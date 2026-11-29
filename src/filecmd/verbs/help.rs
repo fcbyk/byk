@@ -147,9 +147,9 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str) -> String {
     output.push_str(&usage);
     output.push_str("\n\n");
     output.push_str(&render_section("Options:", &entries));
-    if info.verb == Verb::Clone {
+    if matches!(info.verb, Verb::Clone | Verb::Merge) {
         output.push('\n');
-        output.push_str(&render_section("Sources:", &clone_sources()));
+        output.push_str(&render_section("Sources:", &source_rows()));
         output.push_str(
             "  <spec> = <user>/<repo>[@<ref>][#<path>]; <ref> defaults to HEAD, a\n  directory <path> ends with `/`, and the `#` form lets the ref contain `/`.\n",
         );
@@ -162,11 +162,11 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str) -> String {
     output
 }
 
-/// `clone` 的来源形态：位置参数的全部写法。
+/// `clone` / `merge` 的来源形态：位置参数的全部写法。
 ///
-/// `--tap` 已经在 Options 里，这里不再重复；四个前缀的名字取自
-/// [`Prefix::NAMES`]，将来加通道只需要改那一处。
-fn clone_sources() -> Vec<(String, &'static str)> {
+/// `--tap` 已经在 Options 里，这里不再重复；前缀的名字取自
+/// [`Forge::NAMES`]，将来加平台只需要改那一处。
+fn source_rows() -> Vec<(String, &'static str)> {
     let mut rows = vec![
         (
             "work@name, global@name".to_string(),
@@ -276,6 +276,11 @@ mod tests {
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
         assert!(text.contains("  rename   Rename this alias file\n"));
         assert!(text.contains("  clone    Copy a local or remote alias file into this file\n"));
+        assert!(
+            text.contains(
+                "  merge    Merge another alias file's top-level aliases into this file\n"
+            )
+        );
         assert!(text.contains("  link     Point this file at another alias file\n"));
         assert!(
             text.contains("  deps     Install, uninstall, or inspect this file's dependencies\n")
@@ -377,6 +382,18 @@ mod tests {
     }
 
     #[test]
+    fn command_help_for_merge_lists_sources_and_tap() {
+        let text =
+            strip_ansi(&run(FileScope::Global, "ops", &args(&["merge"]), &layout()).unwrap());
+
+        assert!(text.contains("Usage: byk global@ops merge [OPTIONS] <source>"));
+        assert!(text.contains("\nSources:\n"));
+        assert!(text.contains("github:<spec>"));
+        assert!(text.contains("-t, --tap <spec>"));
+        assert!(!text.contains("--deps"));
+    }
+
+    #[test]
     fn command_help_for_deps_lists_options_and_subcommands() {
         let text = strip_ansi(&run(FileScope::Global, "ops", &args(&["deps"]), &layout()).unwrap());
 
@@ -418,7 +435,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown file command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, link, deps"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
         ));
         assert!(!err.contains(", help"));
     }

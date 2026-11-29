@@ -9,7 +9,9 @@ mod status;
 pub(crate) mod sync;
 
 pub(crate) use install::install_declaration;
-pub(crate) use packages::{installed_pip_packages, npm_package_installed, pip_package_name};
+pub(crate) use packages::{
+    installed_pip_packages, npm_package_installed, npm_package_name, pip_package_name,
+};
 pub(crate) use remove::{remove_all, remove_dir, rename_dir, warn_stale_dir};
 pub(crate) use status::inspect;
 

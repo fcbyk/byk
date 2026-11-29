@@ -59,8 +59,8 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
             }
             options(verb, partial)
         }
-        Verb::Clone | Verb::Link | Verb::Init => {
-            if let Some(prefixes) = clone_prefix(verb, args, partial) {
+        Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
+            if let Some(prefixes) = source_prefix(verb, args, partial) {
                 return Some(prefixes);
             }
             if let Some(sources) = source_args(verb, args, partial, layout) {
@@ -117,7 +117,7 @@ fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     Some(candidates)
 }
 
-/// 补全 clone/link 的来源参数，以及 `init --link` 的值。
+/// 补全 clone/merge/link 的来源参数，以及 `init --link` 的值。
 ///
 /// 作用域形态给别名文件候选；其他形态返回空，让 shell 回退到路径补全。
 fn source_args(
@@ -127,7 +127,7 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Clone | Verb::Link => {
+        Verb::Clone | Verb::Merge | Verb::Link => {
             if !args.is_empty() {
                 // 源已给：clone 还能补 `-d`/`--deps`，交给 options；
                 // link 无选项，落下去也只会得到空列表。
@@ -151,12 +151,12 @@ fn source_args(
     Some(source_candidates(partial, layout))
 }
 
-/// 补全 `clone` 的来源前缀：`git` → `github:` / `gitee:`。
+/// 补全 `clone` / `merge` 的来源前缀：`git` → `github:` / `gitee:`。
 ///
 /// 只在还没给出来源时生效。`-` 开头是选项，作用域形态与 `.` / `/` / `~` 开头交给
 /// 别名与路径补全，空词则让 shell 回退到文件路径。
-fn clone_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<String>> {
-    if verb != Verb::Clone
+fn source_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<String>> {
+    if !matches!(verb, Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
         || Scope::split(partial).is_some()
@@ -293,6 +293,7 @@ mod tests {
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
+                "merge".to_string(),
                 "link".to_string(),
                 "deps".to_string()
             ])
@@ -419,6 +420,10 @@ mod tests {
             Some(vec!["global@ops".to_string(), "global@src".to_string()])
         );
         assert_eq!(
+            complete(&words(&["global@ops", "merge"]), "global@", &layout),
+            Some(vec!["global@ops".to_string(), "global@src".to_string()])
+        );
+        assert_eq!(
             complete(&words(&["global@ops", "link"]), "global@s", &layout),
             Some(vec!["global@src".to_string()])
         );
@@ -465,6 +470,10 @@ mod tests {
         assert_eq!(
             complete(&words(&["global@ops", "clone"]), "jsd", &layout),
             Some(Vec::new())
+        );
+        assert_eq!(
+            complete(&words(&["global@ops", "merge"]), "git", &layout),
+            Some(vec!["github:".to_string(), "gitee:".to_string()])
         );
         // 来源已给就不再补前缀
         assert_eq!(

@@ -6,6 +6,7 @@
 
 ### Features
 
+- **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
 - **`$priority`**: the object form `{ "work": -1, "global": 0 }` picks a value by the identity the file enters the merged space with; a missing key uses that identity's default
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `$deps.base` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
 

@@ -92,6 +92,7 @@ def test_completes_file_commands_after_the_key(runner):
         "path",
         "rename",
         "clone",
+        "merge",
         "link",
         "deps",
     ]

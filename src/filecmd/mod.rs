@@ -12,7 +12,9 @@ use crate::filecmd::spec::{FileCommand, ParseResult, Verb, parse};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
-use verbs::{clear, clone, deps, destroy, help, init, json, link, path, remove, rename, set};
+use verbs::{
+    clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
+};
 
 /// 命中文件命令时返回退出码；未命中返回 `None`，交由别名查找。
 pub(crate) fn run(command_name: &str, args: &[String], layout: &PathLayout) -> Option<i32> {
@@ -96,6 +98,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             })
         }
         Verb::Clone => clone::run(command.scope, &command.stem, args, layout),
+        Verb::Merge => merge::run(command.scope, &command.stem, args, layout),
         Verb::Link => {
             link::run(command.scope, &command.stem, args, layout).map(|(path, target)| {
                 deps::warn_stale_dir(command.scope, &command.stem, layout);

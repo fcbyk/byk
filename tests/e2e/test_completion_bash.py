@@ -49,7 +49,7 @@ run intact_verbs 'byk work@demo ' byk 'work@demo' ''
 run intact_set_keys 'byk work@demo set ' byk 'work@demo' set ''
 """
 
-VERBS = "init destroy clear set remove json path rename clone link deps"
+VERBS = "init destroy clear set remove json path rename clone merge link deps"
 
 
 def run_cases(runner, tmp_path):

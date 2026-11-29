@@ -1,6 +1,6 @@
 ---
 title: 文件命令
-description: 绑定在别名文件上的保留命令：创建、修改、克隆、链接与查看
+description: 绑定在别名文件上的保留命令：创建、修改、克隆、合并、链接与查看
 ---
 
 # 文件命令
@@ -33,7 +33,7 @@ byk global@ops -h                              # 列出全部文件命令
 - `work@` 与 `global@` 是两个别名文件作用域，可缩写为 `w@` / `wo@` / `wor@` 与 `g@`；`special@`（`s@`）是第三个作用域，指向不是别名的其他文件，不走这些文件命令——见 [特殊文件](/cli/special-files)。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持字母、数字、`-`、`_` 与中文。
 - 省略动词（只写 `work@文件`）、或写 `-h` / `--help`，都会显示该文件的命令帮助。
-- 改写类命令只写被寻址的这个文件；`clone`、`link`、`init --link` 的来源只读。
+- 改写类命令只写被寻址的这个文件；`clone`、`merge`、`link`、`init --link` 的来源只读。
 - `set` 与 `remove` 拒绝改写链接文件（单元素数组）；要改内容请直接编辑链接目标。`clear` 清空的是链接文件自身。
 - 需要文件存在的命令在目标缺失时，如果另一侧（当前目录 / 全局目录）有同名文件，会提示换用 `work@` 或 `global@`；`path` 不要求文件存在。
 - 修改类命令的提示写 stderr；`json`、`path` 与帮助输出写 stdout，方便管道和 `$(...)`。
@@ -51,6 +51,7 @@ byk global@ops -h                              # 列出全部文件命令
 | `path` | 输出文件绝对路径 |
 | `rename` | 重命名别名文件 |
 | `clone` | 从本地或远程复制一份别名文件 |
+| `merge` | 把另一个别名文件的顶层别名并入当前文件 |
 | `link` | 把当前文件改为指向另一个文件的链接 |
 | `deps` | 安装、卸载或查看本文件声明的依赖 |
 
@@ -197,7 +198,7 @@ byk global@ops set build -h   # 同样是 set 的帮助
 
 命令列表会先说明这是工作目录还是全局别名文件，并提示用 `<command> -h` 查看单个命令；随后是 `FilePath`（绝对路径，未创建时标注 `(not created yet)`，链接文件标注 `(link)`）、Usage、Options、Commands。单个命令的帮助依次给出描述、`FilePath`、Usage 与 Options。未知命令会列出全部可用命令。
 
-## 克隆与链接
+## 克隆、合并与链接
 
 ### `clone <source>`
 
@@ -345,6 +346,24 @@ byk global@hello clone https://example.com/hello.byk.json -d
 - `-d` 对局部文件同样有效：依赖落在当前目录的 `.byk/deps/work@<文件名>/` 里，和 `deps i` 一致。
 - 安装不二次确认，也不需要 `--yes`：从 clone 到资产就位是一条命令的事，适合脚本与非交互环境。
 - 装依赖失败**不**回滚克隆：文件已经落盘且合法，按提示重跑 `global@<file> deps i` 即可，已就位的资产不会重复下载。
+
+### `merge <source>`
+
+```bash
+byk global@ops merge work@shared
+byk global@ops merge ./tools/release
+byk global@ops merge --tap user/repo/build
+```
+
+- 把来源的**顶层别名**并入被寻址的文件。这是文件层面的合并，与运行时的「合并空间」无关。目标必须已存在且是对象别名文件：缺失时提示 `init`，链接文件直接拒绝。
+- 来源接受 `clone` 的全部写法（路径、`work@名称` / `global@名称`、URL、`github:` / `gitee:`、`-t` / `--tap`），并同样做 `$clone` 过滤与凭证校验；标了 `$clone: false` 的别名不会搬过来。
+- 浅合并：只搬顶层 key，目标已有同名 key 就跳过，绝不覆盖；分组整体搬过去，组内的 key 不做合并。
+- 文件级 `$cwd` / `$mode` / `$paths` / `$private` 会下沉到每个搬过来的节点，否则节点会反过来继承目标文件的设置。目标声明了、来源没声明时，节点补上显式中性值（`${work_dir}`、`normal`、`[]`、`false`），保证行为不变；节点自己写过的值永远优先。
+- 相对 `$cwd` / `$paths`（包括被搬子树里的）会按本地来源目录绝对化；`~` 与 `${...}` 原样保留。远程来源没有本地目录，相对值仍按目标文件目录解析，并打印一行提示。
+- 来源的 `$var` 用它自己的 `file_dir` 展开；`${work_dir}` 与 `${deps_dir}` 保持符号，继续表示未来的调用目录与目标的依赖目录。`$var` 表本身不会搬进目标。
+- `$priority` 与 `$clone` 不合并，`$deps.base` 也不复制。
+- `$deps`：`pip` / `npm` 按包名去重追加，重名时保留目标已有的声明；`files` 与目标条目完全相同时静默去重（重复执行是 no-op），落点相同但来源不同则报错。相对 `src` 配 URL base 时展开成绝对 URL；配本地 base 时由目标接管该 base，目标已有不同 base 则拒绝合并。
+- 什么都没加进来时输出 `Nothing to merge`，不重写文件。新增依赖后会提示运行 `deps install`；`merge` 不接受 `-d`。
 
 ### `link <target>`
 

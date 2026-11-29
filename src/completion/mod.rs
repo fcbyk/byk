@@ -796,6 +796,7 @@ mod tests {
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
+                "merge".to_string(),
                 "link".to_string(),
                 "deps".to_string()
             ]

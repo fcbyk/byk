@@ -116,6 +116,7 @@ pub(crate) enum Verb {
     Path,
     Rename,
     Clone,
+    Merge,
     Link,
     Deps,
     Help,
@@ -183,6 +184,12 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         name: "clone",
         verb: Verb::Clone,
         description: "Copy a local or remote alias file into this file",
+        usage: "<source>",
+    },
+    VerbInfo {
+        name: "merge",
+        verb: Verb::Merge,
+        description: "Merge another alias file's top-level aliases into this file",
         usage: "<source>",
     },
     VerbInfo {
@@ -322,6 +329,12 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         flag: "--deps",
         syntax: "-d, --deps",
         description: "Also install the cloned file's dependencies",
+    },
+    OptionInfo {
+        verb: Verb::Merge,
+        flag: "--tap",
+        syntax: "-t, --tap <spec>",
+        description: "Resolve a key from a local or GitHub byk.tap.json index",
     },
     OptionInfo {
         verb: Verb::Deps,

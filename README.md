@@ -53,7 +53,7 @@ Five invocation forms:
 
 - `byk <alias> [args...]` — look it up across the current and global directories, then run it
 - `byk work@file.key` / `global@file.key` — route straight to one exact file
-- `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
+- `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
 - `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@tap` (tap repositories), `special@shell` (your shell's startup file); `byk special@config -h` lists them
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 

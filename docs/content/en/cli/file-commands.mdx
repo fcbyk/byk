@@ -1,6 +1,6 @@
 ---
 title: File Commands
-description: Reserved commands attached to every alias file — create, edit, clone, link, and inspect
+description: Reserved commands attached to every alias file — create, edit, clone, merge, link, and inspect
 ---
 
 # File Commands
@@ -33,7 +33,7 @@ byk global@ops -h                              # list all file commands
 - `work@` and `global@` are the two alias-file scopes, abbreviated `w@` / `wo@` / `wor@` and `g@`; `special@` (`s@`) is the third scope, for files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - A missing verb (just `work@file`), `-h`, or `--help` prints this file's command help.
-- Mutating commands only write the addressed file; sources of `clone`, `link`, and `init --link` are read-only.
+- Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (single-element array); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or global directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
 - Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
@@ -51,6 +51,7 @@ byk global@ops -h                              # list all file commands
 | `path` | Print the absolute file path |
 | `rename` | Rename the alias file |
 | `clone` | Copy a local or remote alias file |
+| `merge` | Merge another alias file's top-level aliases into this file |
 | `link` | Turn the current file into a link to another file |
 | `deps` | Install, uninstall, or inspect the file's declared dependencies |
 
@@ -197,7 +198,7 @@ byk global@ops set build -h   # also shows help for set
 
 The index first says whether this is a work or global alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available file command.
 
-## Cloning and Linking
+## Cloning, Merging, and Linking
 
 ### `clone <source>`
 
@@ -345,6 +346,24 @@ byk global@hello clone https://example.com/hello.byk.json -d
 - `-d` is global-only — dependency directories are keyed by the global file key, so a local destination is rejected before anything is downloaded.
 - The install step never asks twice and needs no `--yes`: clone-to-assets-fetched is a single command, which suits scripts and non-interactive shells.
 - A failed install does **not** roll back the clone: the file is already valid, so rerun `global@<file> deps i` as suggested; assets already in place are never downloaded twice.
+
+### `merge <source>`
+
+```bash
+byk global@ops merge work@shared
+byk global@ops merge ./tools/release
+byk global@ops merge --tap user/repo/build
+```
+
+- Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
+- The source accepts every `clone` form (paths, `work@name` / `global@name`, URLs, `github:` / `gitee:`, `-t` / `--tap`) and goes through the same `$clone` filtering and credential check; aliases marked `$clone: false` never arrive.
+- Shallow: only top-level keys are copied, and an existing key is skipped, never overwritten. Groups move as a whole — keys inside them are not merged.
+- File-level `$cwd` / `$mode` / `$paths` / `$private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
+- Relative `$cwd` / `$paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
+- The source's `$var` is expanded with its own `file_dir`; `${work_dir}` and `${deps_dir}` stay symbolic, so they keep following the invocation directory and the destination's dependency directory. The `$var` table itself is not copied.
+- `$priority` and `$clone` are not merged, and `$deps.base` is not copied.
+- `$deps`: `pip` / `npm` are appended by package name, keeping the destination's declaration on a collision. `files` entries are appended unless an identical asset is already there (same landing point, source, and flags — rerunning is a no-op); the same landing point with a different asset is an error. A relative `src` with a URL base becomes an absolute URL; with a local base the destination adopts that base, or the merge fails when the destination already uses a different one.
+- A merge that adds nothing reports `Nothing to merge` and does not rewrite the file. New dependencies print a hint to run `deps install`; there is no `-d`.
 
 ### `link <target>`
 

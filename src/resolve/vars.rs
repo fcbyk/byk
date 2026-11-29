@@ -312,7 +312,7 @@ pub fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
     expand_with(value, &VarTable::new())
 }
 
-fn expand_with(value: &mut Value, vars: &VarTable) -> Vec<VarIssue> {
+pub(crate) fn expand_with(value: &mut Value, vars: &VarTable) -> Vec<VarIssue> {
     let issues = preprocess_vars(value, vars);
     if let Some(obj) = value.as_object_mut() {
         obj.remove("$var");
