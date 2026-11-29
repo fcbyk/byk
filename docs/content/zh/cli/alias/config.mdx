@@ -32,8 +32,8 @@ type Deps = {
 // 一个 *.byk.json 文件：别名对象，或单链接数组
 type AliasFileJSON =
   | {
-      $priority?: number | { work?: number; global?: number };
-                               // 排序优先级，默认当前目录（work）= 1、全局（global）= 0；负数会真正排在 0 之前
+      $priority?: number | { work?: number; other?: number };
+                               // 排序优先级，默认当前目录（work）= 1、其余文件域（other）= 0；负数会真正排在 0 之前
       $cwd?: string;           // 文件级 / 分组级工作目录，子别名自动继承
       $mode?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
       $private?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
@@ -629,7 +629,7 @@ byk global@ops.build     # 精确调用走链接的 key
 }
 ```
 
-数字对两个身份都生效。现在允许负数，负数会排在全局默认 `0` 之前——适合一份会被 clone / link 到项目里、但在项目里不该压过全局已装好依赖的那份文件：
+数字对两个身份都生效。现在允许负数，负数会排在默认值 `0` 之前——适合一份会被 clone / link 到项目里、但在项目里不该压过全局已装好依赖的那份文件：
 
 ```json title="项目里的 run.byk.json"
 {
@@ -638,12 +638,12 @@ byk global@ops.build     # 精确调用走链接的 key
 }
 ```
 
-对象写法按文件进入合并空间时的身份取值——当前目录是 `work`，`~/.byk/alias/` 是 `global`。缺键取该身份的默认值（work `1`、global `0`）。只认 `work` / `global` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
+对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`other` 是其余所有文件域。缺键取该身份的默认值（work `1`、other `0`）。只认 `work` / `other` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
 
 `$priority` 只负责同名冲突时的排序；是否进入合并空间由 `$private` 决定。精确调用 `work@文件.key` / `global@文件.key` 不经过合并空间，因此不受优先级影响。
 
 :::note
-`$priority` 是保留字段，不会被当成别名 key。不写时当前目录为 1、全局为 0。
+`$priority` 是保留字段，不会被当成别名 key。不写时当前目录为 1、其他文件域为 0。
 :::
 
 ### 可见性

@@ -1,7 +1,7 @@
 //! 原始 JSON → 结构化别名数据的转换：文件名校验、优先级解析、key 过滤、值类型转换。
 
 use crate::model::AliasValue;
-use crate::model::{DEFAULT_DOMAIN, Domains, Scope};
+use crate::model::{Domains, Scope};
 
 /// 文件名 stem 是否合法：空串（匿名文件）或仅含字母、数字、`-`、`_`、中文。
 pub(crate) fn validate_filename(stem: &str) -> bool {
@@ -87,15 +87,15 @@ fn parse_priority_object(
     domains: &Domains,
 ) -> (i32, Vec<String>) {
     let mut warnings = Vec::new();
-    // 两档：`work` 是当前目录身份，`global` 代表所有命名域——它与域名无关，
-    // 加一个域不需要用户改 `$priority`。
+    // 两档：`work` 是当前目录身份，`other` 是其余所有文件域。`other` 描述的是关系
+    // 而不是成员资格——配置不需要知道有哪些域，加域不用改 `$priority`。
     let mut work = domains.priority(&Scope::Work);
-    let mut named = domains.priority(&Scope::Named(domains.default_name().to_string()));
+    let mut other = domains.priority(&Scope::Named(domains.default_name().to_string()));
 
     for (key, raw) in object {
         let slot = match key.as_str() {
             "work" => &mut work,
-            DEFAULT_DOMAIN => &mut named,
+            "other" => &mut other,
             _ => {
                 warnings.push(format!(
                     "$priority has unknown field {:?}; expected {}",
@@ -120,16 +120,16 @@ fn parse_priority_object(
 
     let value = match scope {
         Scope::Work => work,
-        Scope::Named(_) => named,
+        Scope::Named(_) => other,
         // 特殊文件不是别名文件，不会走到优先级解析
         Scope::Special => domains.priority(scope),
     };
     (value, warnings)
 }
 
-/// `$priority` 对象认识的键：`work` 与命名域那一档。
+/// `$priority` 对象认识的键：`work` 与其余文件域那一档。
 fn priority_keys() -> [&'static str; 2] {
-    ["work", DEFAULT_DOMAIN]
+    ["work", "other"]
 }
 
 fn quoted_keys(keys: &[&str]) -> String {
@@ -427,7 +427,7 @@ mod tests {
 
     #[test]
     fn priority_object_uses_the_current_identity() {
-        let raw = json!({"work": -1, "global": 5});
+        let raw = json!({"work": -1, "other": 5});
 
         assert_eq!(parse(&raw, &work()).0, -1);
         assert_eq!(parse(&raw, &global()).0, 5);
@@ -435,10 +435,10 @@ mod tests {
     }
 
     #[test]
-    fn priority_global_key_covers_every_named_domain() {
-        let raw = json!({"work": -1, "global": 5});
+    fn priority_other_key_covers_every_named_domain() {
+        let raw = json!({"work": -1, "other": 5});
 
-        // `global` 不是某个域的名字，是所有命名域共用的那一档
+        // `other` 不是某个域的名字，是其余所有文件域共用的那一档
         let (priority, warnings) = parse(&raw, &Scope::Named("proj".into()));
 
         assert_eq!(priority, 5);
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn priority_object_validates_both_identities() {
-        let raw = json!({"work": "low", "global": 2147483648i64});
+        let raw = json!({"work": "low", "other": 2147483648i64});
 
         let (priority, warnings) = parse(&raw, &work());
 
@@ -470,7 +470,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .any(|warning| warning.contains("$priority.global is out of range")),
+                .any(|warning| warning.contains("$priority.other is out of range")),
             "{warnings:?}"
         );
     }

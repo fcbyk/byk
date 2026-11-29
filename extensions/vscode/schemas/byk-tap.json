@@ -31,7 +31,7 @@
       "type": "object",
       "properties": {
         "$priority": {
-          "description": "排序优先级，默认当前目录（work）=1、全局（global）=0（数字大的覆盖小的）。写数字对两个身份同值；也可写 { work, global } 分别取值，负数会排在全局默认 0 之前。只决定同名冲突时谁生效；是否进入合并空间请用 $private。",
+          "description": "排序优先级，默认当前目录（work）=1、其他文件域（other）=0（数字大的覆盖小的）。写数字对两个身份同值；也可写 { work, other } 分别取值，负数会排在默认值 0 之前。只决定同名冲突时谁生效；是否进入合并空间请用 $private。",
           "anyOf": [
             {
               "type": "number",
@@ -46,7 +46,7 @@
                   "minimum": -2147483648,
                   "maximum": 2147483647
                 },
-                "global": {
+                "other": {
                   "type": "number",
                   "minimum": -2147483648,
                   "maximum": 2147483647
