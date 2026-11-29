@@ -325,8 +325,275 @@ function resolvePathCompletions(
   return items;
 }
 
+const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = [
+  { name: 'byk_dir', description: '`~/.byk`：byk 的资源根目录' },
+  { name: 'work_dir', description: '调用 byk 时的目录，不受 `$cwd` 影响' },
+  { name: 'file_dir', description: '当前别名文件所在目录' },
+  {
+    name: 'deps_dir',
+    description:
+      '当前文件的依赖目录：全局为 `~/.byk/deps/global@<文件名>`，局部为 `<文件目录>/.byk/deps/work@<文件名>`',
+  },
+  {
+    name: 'deps_pip_bin',
+    description: '`$deps.pip` 的 venv bin 目录；写进 `$paths` 才会进入 PATH',
+  },
+  {
+    name: 'deps_npm_bin',
+    description: '`$deps.npm` 的 `node_modules/.bin`；写进 `$paths` 才会进入 PATH',
+  },
+  {
+    name: 'cwd_node_bin',
+    description: '别名工作目录下的 `node_modules/.bin`；只在 `$paths` 中按 `$cwd` 解析',
+  },
+];
+
+const BUILTIN_NAMES = new Set(BUILTIN_VARIABLES.map((variable) => variable.name));
+
+/** Names the CLI refuses to declare in `$var`; they would shadow placeholders. */
+const RESERVED_VARIABLE_NAMES = new Set(['args']);
+
+/** Skip a JSON string literal that starts at `start` (a double quote). */
+function skipJsonString(text: string, start: number): number {
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === '"') return i + 1;
+    i++;
+  }
+  return text.length;
+}
+
+/** Skip whitespace and JSONC comments (line and block). */
+function skipJsonTrivia(text: string, start: number): number {
+  let i = start;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      i += 2;
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i = Math.min(i + 2, text.length);
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+/** Locate the `{` of the root-level `$var` object, if any. */
+function findVarObjectStart(text: string): number | undefined {
+  let i = skipJsonTrivia(text, 0);
+  if (text[i] !== '{') return undefined;
+
+  let depth = 0;
+  let expectingKey = false;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '{' || ch === '[') {
+      depth++;
+      expectingKey = ch === '{';
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === '}' || ch === ']') {
+      depth--;
+      expectingKey = false;
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === ',') {
+      expectingKey = depth === 1;
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === '"') {
+      const end = skipJsonString(text, i);
+      if (depth === 1 && expectingKey && text.slice(i + 1, end - 1) === '$var') {
+        let colon = skipJsonTrivia(text, end);
+        if (text[colon] === ':') {
+          colon = skipJsonTrivia(text, colon + 1);
+          if (text[colon] === '{') return colon;
+        }
+      }
+      expectingKey = false;
+      i = skipJsonTrivia(text, end);
+      continue;
+    }
+    i = skipJsonTrivia(text, i + 1);
+  }
+  return undefined;
+}
+
+/** Collect the keys directly inside the object that starts at `openBrace`. */
+function collectObjectKeys(text: string, openBrace: number): string[] {
+  const keys: string[] = [];
+  let i = skipJsonTrivia(text, openBrace + 1);
+  let depth = 1;
+  let expectingKey = true;
+
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth === 0) break;
+      expectingKey = false;
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === '{' || ch === '[') {
+      depth++;
+      expectingKey = false;
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === ',') {
+      expectingKey = depth === 1;
+      i = skipJsonTrivia(text, i + 1);
+      continue;
+    }
+    if (ch === '"') {
+      const end = skipJsonString(text, i);
+      if (depth === 1 && expectingKey) keys.push(text.slice(i + 1, end - 1));
+      expectingKey = false;
+      i = skipJsonTrivia(text, end);
+      continue;
+    }
+    i = skipJsonTrivia(text, i + 1);
+  }
+  return keys;
+}
+
+/**
+ * Read the file's root `$var` keys without parsing JSON: the document is
+ * usually mid-edit, so comments, trailing commas, and unfinished objects
+ * must not break completion.
+ */
+function collectDeclaredVariables(document: vscode.TextDocument): string[] {
+  const text = document.getText();
+  if (!text.includes('$var')) return [];
+
+  const openBrace = findVarObjectStart(text);
+  if (openBrace === undefined) return [];
+
+  const names = new Set<string>();
+  for (const key of collectObjectKeys(text, openBrace)) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !RESERVED_VARIABLE_NAMES.has(key)) {
+      names.add(key);
+    }
+  }
+  return [...names];
+}
+
+/** True when the cursor sits inside a JSON string on the given line. */
+function isInsideJsonString(line: string, character: number): boolean {
+  let inString = false;
+  for (let i = 0; i < character; i++) {
+    const ch = line[i];
+    if (inString && ch === '\\') {
+      i++; // skip the escaped character
+      continue;
+    }
+    if (ch === '"') inString = !inString;
+  }
+  return inString;
+}
+
+/**
+ * Complete `${...}` names after the user types `$` or `${`.
+ *
+ * Candidates are the file's `$var` declarations (custom first, shadowing
+ * built-ins of the same name) plus the built-in directory variables. Shell
+ * variables like `$HOME` simply filter down to no items.
+ */
+function resolveVariableCompletions(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.CompletionItem[] | undefined {
+  const line = document.lineAt(position.line).text;
+  if (!isInsideJsonString(line, position.character)) return undefined;
+
+  const before = line.substring(0, position.character);
+  const match = /\$(\{?)([A-Za-z0-9_]*)$/.exec(before);
+  if (!match) return undefined;
+
+  const dollar = position.character - match[0].length;
+  // An odd number of backslashes means the dollar is escaped: `\${...}`
+  // belongs to the shell and must stay literal.
+  let backslashes = 0;
+  for (let i = dollar - 1; i >= 0 && line[i] === '\\'; i--) backslashes++;
+  if (backslashes % 2 === 1) return undefined;
+
+  const brace = match[1] === '{';
+  const partial = match[2].toLowerCase();
+  const closingBraceAlreadyTyped = brace && line[position.character] === '}';
+  const replaceStart = dollar + (brace ? 2 : 1);
+
+  const declared = collectDeclaredVariables(document);
+  const declaredNames = new Set(declared);
+  const candidates = [
+    ...declared.map((name) => ({
+      name,
+      detail: 'byk 自定义变量',
+      description: BUILTIN_NAMES.has(name)
+        ? '自定义变量，覆盖同名内置变量'
+        : '自定义变量（`$var`）',
+      rank: '0',
+    })),
+    ...BUILTIN_VARIABLES.filter((variable) => !declaredNames.has(variable.name)).map(
+      (variable) => ({
+        name: variable.name,
+        detail: 'byk 内置变量',
+        description: variable.description,
+        rank: '1',
+      }),
+    ),
+  ];
+
+  const items = candidates
+    .filter((candidate) => candidate.name.toLowerCase().startsWith(partial))
+    .map((candidate) => {
+      const item = new vscode.CompletionItem(
+        `\${${candidate.name}}`,
+        vscode.CompletionItemKind.Variable,
+      );
+      item.filterText = candidate.name;
+      item.insertText = brace
+        ? closingBraceAlreadyTyped
+          ? candidate.name
+          : `${candidate.name}}`
+        : `{${candidate.name}}`;
+      item.range = new vscode.Range(
+        position.line,
+        replaceStart,
+        position.line,
+        position.character,
+      );
+      item.detail = candidate.detail;
+      item.documentation = new vscode.MarkdownString(candidate.description);
+      item.sortText = `${candidate.rank}${candidate.name}`;
+      return item;
+    });
+
+  return items.length > 0 ? items : undefined;
+}
+
 const bykCompletionProvider: vscode.CompletionItemProvider = {
   provideCompletionItems(document, position) {
+    const variables = resolveVariableCompletions(document, position);
+    if (variables) return variables;
+
     const fileDir = path.dirname(document.uri.fsPath);
 
     // Check $cwd (single string value)
@@ -1015,6 +1282,8 @@ export function activate(context: vscode.ExtensionContext) {
       [{ pattern: '**/*.byk.json' }, { pattern: '**/byk.tap.json' }],
       bykCompletionProvider,
       '/',
+      '$',
+      '{',
     ),
   );
 

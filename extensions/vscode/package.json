@@ -1,7 +1,7 @@
 {
   "name": "byk",
   "displayName": "BYK",
-  "description": "Run byk aliases from *.byk.json files — right-click to run, with schema validation and path completion",
+  "description": "Run byk aliases from *.byk.json files — right-click to run, with schema validation, path completion, and variable completion",
   "version": "0.9.0",
   "bykBinaryVersion": "0.9.0",
   "publisher": "fcbyk",
