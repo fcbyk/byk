@@ -61,7 +61,7 @@ byk special@config set net-github ghproxy  # 之后 GitHub 文件都经 gh-proxy
 
 扫描别名文件时发现问题，那句 `N alias files have problems` **不受这个设置影响**：它是诊断，不是装饰。
 
-`net-github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 里指向 GitHub 的资产。它不改写 URL 里写的地址，也不进 `$deps.base`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
+`net-github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 里指向 GitHub 的资产。它不改写 URL 里写的地址，也不影响冻结后的 `src`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 
 两条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们；`special@tap add` 走的是 `git clone`，镜像帮不上忙，那条路只有代理管得着（见 `BYK_PROXY`）。
 

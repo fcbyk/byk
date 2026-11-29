@@ -31,7 +31,7 @@ pub(super) fn push_doc_diagnostic(
 }
 
 /// `$deps` 的扫描期校验：局部文件拒绝；全局文件校验声明本身——能不能解析、
-/// 落点是否冲突、相对 `src` 有没有 base。只报告，不改动别名数据，也不看装没装：
+/// 落点是否冲突。只报告，不改动别名数据，也不看装没装：
 /// 依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
 pub(super) fn validate_deps_declaration(
     value: serde_json::Value,
@@ -55,8 +55,8 @@ pub(super) fn validate_deps_declaration(
             return Vec::new();
         }
     };
-    // 缺省 base 就是文档自己的目录：与 clone 的本地冻结一致，不算配置错误
-    deps::fill_default_base(&mut declaration, doc);
+    // 相对 src 以文档自己的目录为基准，不算配置错误
+    declaration.doc_dir = doc.parent().map(Path::to_path_buf);
 
     let key = build_file_key(stem, is_global);
     let deps_dir = deps::deps_dir(&key, is_global, Path::new(&dir_of(owner)), root_dir);

@@ -3,15 +3,17 @@
 use std::path::Path;
 
 use super::parse::validate_asset_name;
-use super::path::{join_path, join_url, last_segment, normalize_url, split_scheme};
-use crate::deps::types::{Base, Declaration, DepEntry, Origin, PlannedAsset};
+use super::path::{
+    foreign_path_error, is_drive_path, join_path, last_segment, normalize_url, split_scheme,
+};
+use crate::deps::types::{Declaration, DepEntry, Origin, PlannedAsset, path_to_slash};
 
 // ── 计划层：URL 校验、文件名推导、落点与冲突 ────────────────────────────
 
 /// 把条目变成绝对落点与绝对来源；冲突即报错。不检查目标是否已存在——
 /// 那是执行期的事，计划要能在安装前完整打印。
 ///
-/// 相对 `src` 在这里拼上 `base`，所以执行层拿到的永远是绝对地址：URL 交给
+/// 相对 `src` 在这里拼上文档目录，所以执行层拿到的永远是绝对地址：URL 交给
 /// `curl`，本机路径交给 `fs::copy`。
 pub(crate) fn plan_entries(
     decl: &Declaration,
@@ -22,7 +24,7 @@ pub(crate) fn plan_entries(
     let mut assets = Vec::with_capacity(files.len());
 
     for entry in files {
-        let origin = resolve_src(entry, decl.base.as_ref())?;
+        let origin = resolve_src(entry, decl.doc_dir.as_deref())?;
         let name = match &entry.name {
             Some(name) => name.clone(),
             None => derive_name(entry.index, &origin)?,
@@ -83,25 +85,29 @@ pub(crate) fn plan_entries(
     Ok(assets)
 }
 
-/// 条目的绝对来源：绝对 `src` 只做点段归约，相对 `src` 拼上 `base`。
+/// 条目的绝对来源：绝对地址原样使用，相对 `src` 拼上文档目录。
 ///
-/// 拼接方式跟着 base 的形态走：URL 按 RFC 3986 归约点段，路径按词法归约。
-/// 两条路都不碰文件系统。
-fn resolve_src(entry: &DepEntry, base: Option<&Base>) -> Result<Origin, String> {
-    if split_scheme(&entry.src).is_some() {
-        return Ok(Origin::Url(normalize_url(&entry.src)));
+/// 盘符要先于 scheme 判定：`C:/x` 里的 `C:` 会被当成 scheme。两条路都不碰
+/// 文件系统，只做词法归约。
+fn resolve_src(entry: &DepEntry, doc_dir: Option<&Path>) -> Result<Origin, String> {
+    let field = format!("files[{}]: \"src\"", entry.index);
+
+    if is_drive_path(&entry.src) {
+        return match Path::new(&entry.src).is_absolute() {
+            true => Ok(Origin::File(Path::new(&entry.src).to_path_buf())),
+            false => Err(foreign_path_error(&field, &entry.src)),
+        };
+    }
+    if split_scheme(&entry.src).is_some() || Path::new(&entry.src).is_absolute() {
+        return match split_scheme(&entry.src) {
+            Some(_) => Ok(Origin::Url(normalize_url(&entry.src))),
+            None => Ok(Origin::File(Path::new(&entry.src).to_path_buf())),
+        };
     }
 
-    let base = base.ok_or_else(|| {
-        format!(
-            "files[{}]: \"src\" is a relative path but \"$deps.base\" is not set\nHint: add \"base\" with the directory these paths are relative to, or write absolute URLs",
-            entry.index
-        )
-    })?;
-    Ok(match base {
-        Base::Url(url) => Origin::Url(join_url(url, &entry.src)),
-        Base::Dir(dir) => Origin::File(join_path(dir, &entry.src)),
-    })
+    let dir =
+        doc_dir.ok_or_else(|| format!("{field}: a relative path needs the document directory"))?;
+    Ok(Origin::File(join_path(&path_to_slash(dir), &entry.src)))
 }
 
 /// 没写 `name` 时从来源的末段推导。
@@ -142,8 +148,9 @@ mod tests {
         parse_deps(&json!({ "files": files }))
     }
 
-    fn parse_with(base: Value, files: Value) -> Result<Declaration, String> {
-        parse_deps(&json!({ "base": base, "files": files }))
+    fn with_doc(mut decl: Declaration, dir: &Path) -> Declaration {
+        decl.doc_dir = Some(dir.to_path_buf());
+        decl
     }
 
     fn tmp_dir() -> PathBuf {
@@ -155,76 +162,53 @@ mod tests {
     }
 
     #[test]
-    fn relative_src_needs_a_base_only_at_plan_time() {
+    fn relative_src_needs_a_document_directory() {
         let decl = parse(json!(["../hhh.js"])).unwrap();
         let err = plan_entries(&decl, &tmp_dir(), "global@t").unwrap_err();
-        assert!(
-            err.contains("relative path but \"$deps.base\" is not set"),
-            "{err}"
-        );
+        assert!(err.contains("needs the document directory"), "{err}");
     }
 
     #[test]
-    fn relative_src_joins_base_and_climbs() {
+    fn relative_src_joins_the_document_directory_and_climbs() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("proj");
         let dir = tmp_dir();
-        let decl = parse_with(
-            json!("https://e.com/sdsd/asfdsg/qwe/we/"),
-            json!(["../hhh.js", "bin/tool", {"src": "./cfg.json", "to": "etc"}]),
-        )
-        .unwrap();
+        let decl = with_doc(
+            parse(json!(["../hhh.js", "bin/tool", {"src": "./cfg.json", "to": "etc"}])).unwrap(),
+            &project,
+        );
 
         let assets = plan_entries(&decl, &dir, "global@t").unwrap();
 
-        assert_eq!(
-            assets[0].origin.as_str(),
-            "https://e.com/sdsd/asfdsg/qwe/hhh.js"
-        );
+        assert_eq!(assets[0].origin, Origin::File(temp.path().join("hhh.js")));
         assert_eq!(assets[0].dest, dir.join("hhh.js"));
         assert_eq!(
-            assets[1].origin.as_str(),
-            "https://e.com/sdsd/asfdsg/qwe/we/bin/tool"
+            assets[1].origin,
+            Origin::File(project.join("bin").join("tool"))
         );
-        assert_eq!(
-            assets[2].origin.as_str(),
-            "https://e.com/sdsd/asfdsg/qwe/we/cfg.json"
-        );
+        assert_eq!(assets[2].origin, Origin::File(project.join("cfg.json")));
         assert_eq!(assets[2].dest, dir.join("etc").join("cfg.json"));
     }
 
     #[test]
-    fn relative_src_keeps_its_query_when_joined() {
-        let decl = parse_with(json!("https://e.com/a/"), json!(["tool?token=x"])).unwrap();
-        let assets = plan_entries(&decl, &tmp_dir(), "global@t").unwrap();
-        assert_eq!(assets[0].origin.as_str(), "https://e.com/a/tool?token=x");
-        assert_eq!(assets[0].label, "global@t/tool");
-    }
-
-    #[test]
-    fn relative_src_joins_a_local_base_as_a_path() {
+    fn absolute_src_ignores_the_document_directory() {
         let dir = tmp_dir();
-        let base = path_to_slash(&dir);
-        let decl = parse_with(json!(base), json!(["../hhh.js", "bin/tool"])).unwrap();
-
-        let assets = plan_entries(&decl, &dir, "global@t").unwrap();
-
-        assert_eq!(
-            assets[0].origin,
-            Origin::File(dir.parent().unwrap().join("hhh.js"))
+        let decl = with_doc(
+            parse(json!([
+                "https://e.com/x.js",
+                path_to_slash(&dir.join("tool"))
+            ]))
+            .unwrap(),
+            Path::new("/other"),
         );
-        assert_eq!(assets[0].label, "global@t/hhh.js");
-        assert_eq!(assets[1].origin, Origin::File(dir.join("bin").join("tool")));
-    }
 
-    #[test]
-    fn absolute_src_ignores_a_local_base() {
-        let dir = tmp_dir();
-        let decl = parse_with(json!(path_to_slash(&dir)), json!(["https://e.com/x.js"])).unwrap();
         let assets = plan_entries(&decl, &dir, "global@t").unwrap();
 
         assert_eq!(
             assets[0].origin,
             Origin::Url("https://e.com/x.js".to_string())
         );
+        assert_eq!(assets[1].origin, Origin::File(dir.join("tool")));
     }
 
     #[test]

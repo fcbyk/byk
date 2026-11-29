@@ -2,17 +2,17 @@
 
 ### Breaking Changes
 
+- **`$deps.base`**: removed — a relative `src` resolves against the file's own directory; `clone` and `merge` freeze every relative `src` into an absolute URL or path, and a remote source refuses absolute local paths. Files still carrying `base` fail as an unknown field; re-clone them or rewrite `src` to absolute addresses
 - **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`
 
 ### Features
 
 - **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
 - **`$priority`**: the object form `{ "work": -1, "global": 0 }` picks a value by the identity the file enters the merged space with; a missing key uses that identity's default
-- **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `$deps.base` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
+- **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
 
 ### Bug Fixes
 
-- **`$deps`**: a relative `src` without `base` resolves against the file's own directory — the same anchor `clone` freezes for a local source — instead of being reported by `--check` and refused by `deps install` / `deps status`
 - **`special@`**: `-h` after a verb shows that verb's own help — usage, options, and sources for `tap add` — instead of being parsed as an argument; completion now offers the help flags after a verb too
 
 ## v0.9.0 (2026-11-26)

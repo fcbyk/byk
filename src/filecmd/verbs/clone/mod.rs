@@ -63,13 +63,14 @@ mod imp {
     //! `clone`：把另一个别名文件复制为当前文件。
     //!
     //! `-d` 在同一次调用里接着装 `$deps`：克隆先落盘再读声明，装依赖失败不回滚。
-    //! 远程来源把 `$deps.base` 冻结成绝对 URL，本地来源成本机绝对路径——落盘之后
-    //! 文件没有自己的位置信息，这是 base 唯一一次能被解释的时刻。
+    //! `$deps.files[].src` 在这里冻结成绝对地址——落盘之后，文件没有自己的位置
+    //! 信息，这是相对来源唯一一次能被解释的时刻。
+
+    use std::path::Path;
 
     use serde_json::{Map, Value};
 
-    use crate::deps::Origin;
-    use crate::deps::freeze_base;
+    use crate::deps::{Origin, freeze_src, parse_deps, pending_var};
     use crate::filecmd::io::create;
     use crate::filecmd::io::path::resolve_target;
     use crate::filecmd::spec::FileScope;
@@ -77,8 +78,12 @@ mod imp {
     use crate::filecmd::verbs::source_load::{self, SourceArg};
     use crate::model::PathLayout;
     use crate::model::build_file_key;
-    use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
+    use crate::resolve::{
+        FILE_DIR_VAR, VarTable, expand, is_alias_value, is_meta_object, is_meta_only, parse_clone,
+        resolve_table_for,
+    };
     use crate::utils::json;
+    use crate::utils::path::dir_of;
 
     pub(crate) fn apply(
         scope: FileScope,
@@ -92,7 +97,7 @@ mod imp {
 
         let loaded = source_load::load(&options.source, layout)?;
         let path = create::destination(scope, stem, layout)?;
-        let prepared = prepare(&loaded.data, &loaded.origin)?;
+        let prepared = prepare(&loaded.data, &loaded.origin, &layout.root_dir)?;
         create::create(&path, &prepared.body)?;
         // 先报落盘结果：后面的装依赖可能失败，但这行必须已经出现过。
         eprintln!("Cloned {} to {}", loaded.label, path.display());
@@ -107,8 +112,16 @@ mod imp {
                 }
             );
         }
-        if let Some(base) = prepared.base {
-            eprintln!("Recorded $deps.base = {base}");
+        if prepared.frozen > 0 {
+            eprintln!(
+                "Froze {} $deps {}",
+                prepared.frozen,
+                if prepared.frozen == 1 {
+                    "source"
+                } else {
+                    "sources"
+                }
+            );
         }
 
         if options.install_deps {
@@ -144,19 +157,22 @@ mod imp {
         deps::install(scope, stem, layout, &decl, false).map_err(fail)
     }
 
-    /// clone 的写回：剔除 `$clone: false` 的子树，并把 `$deps.base` 冻结成绝对地址。
+    /// clone 的写回：剔除 `$clone: false` 的子树，并把每条 `$deps.files[].src`
+    /// 冻结成绝对地址。
     ///
-    /// `removed` 决定「什么都没剩下」是否算失败，`changed` 只决定要不要重新序列化。
-    /// base 冻结成什么由来源决定：远程写 http(s) 目录 URL，本地写本机绝对路径——
-    /// 这条分叉就是安全边界的全部。
+    /// `changed` 只决定要不要重新序列化；`frozen` 是真正被改写的来源条数。
     #[derive(Debug)]
     pub(crate) struct Prepared {
         pub(crate) body: Vec<u8>,
-        pub(crate) base: Option<String>,
+        pub(crate) frozen: usize,
         pub(crate) skipped: usize,
     }
 
-    pub(crate) fn prepare(data: &[u8], origin: &Origin) -> Result<Prepared, String> {
+    pub(crate) fn prepare(
+        data: &[u8],
+        origin: &Origin,
+        byk_root: &Path,
+    ) -> Result<Prepared, String> {
         let mut root: Value = serde_json::from_slice(data).map_err(|e| {
             let label = crate::net::mirror::display_url(&origin.as_str());
             format!("Failed to parse source {label}: {e}")
@@ -164,25 +180,95 @@ mod imp {
         guard_credentials(origin, &root)?;
 
         let strip = strip_clone_disabled(&mut root)?;
-        let recorded = freeze_base(&mut root, origin)?;
-        let changed = strip.changed || recorded.is_some();
+        let frozen = freeze_sources(&mut root, origin, byk_root)?;
+        let changed = strip.changed || frozen > 0;
 
         let body = if changed {
             encode(&root)?
         } else {
-            // 没有标记、没有需要冻结的 base：保持字节副本，连格式都不碰
+            // 没有标记、没有需要冻结的来源：保持字节副本，连格式都不碰
             data.to_vec()
         };
         Ok(Prepared {
             body,
-            base: recorded,
+            frozen,
             skipped: strip.skipped,
         })
     }
 
+    /// 把 `$deps.files[].src` 展开变量后冻结；相对地址的基准是来源本身。
+    ///
+    /// 变量表只放来源 `$var`、`${byk_dir}` 与本地来源的 `${file_dir}`。
+    /// `${work_dir}` / `${deps_dir}` 与未定义变量都留在结果里，随后报错——它们
+    /// 要么是未来调用才确定的目录，要么克隆后会指向别的文件，不能烧进文档。
+    fn freeze_sources(root: &mut Value, origin: &Origin, byk_root: &Path) -> Result<usize, String> {
+        let Some(deps) = root.get("$deps") else {
+            return Ok(0);
+        };
+        if !deps.is_object() {
+            return Err("Source $deps must be an object".to_string());
+        }
+        let vars = source_vars(root, origin, byk_root);
+
+        let mut frozen = 0;
+        if let Some(files) = root
+            .get_mut("$deps")
+            .and_then(|deps| deps.get_mut("files"))
+            .and_then(Value::as_array_mut)
+        {
+            for (index, item) in files.iter_mut().enumerate() {
+                let Some(src) = src_mut(item) else {
+                    continue;
+                };
+                let raw = src.clone();
+                let expanded = expand(&raw, &vars);
+                if let Some(name) = pending_var(&expanded) {
+                    return Err(format!(
+                        "files[{index}]: \"src\" still contains \"${{{name}}}\" after expansion\nHint: write the absolute address, or define it in the source's $var"
+                    ));
+                }
+                let next = freeze_src(&expanded, origin)
+                    .map_err(|err| format!("files[{index}]: {err}"))?;
+                if next != raw {
+                    *src = next;
+                    frozen += 1;
+                }
+            }
+        }
+
+        // 展开、冻结之后再校验：旧字段（base）与结构错误在这里就失败，
+        // 不把一份坏声明落盘。
+        parse_deps(root.get("$deps").expect("checked above"))
+            .map_err(|err| format!("Source $deps: {err}"))?;
+        Ok(frozen)
+    }
+
+    fn src_mut(item: &mut Value) -> Option<&mut String> {
+        match item {
+            Value::String(src) => Some(src),
+            Value::Object(object) => match object.get_mut("src") {
+                Some(Value::String(src)) => Some(src),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn source_vars(root: &Value, origin: &Origin, byk_root: &Path) -> VarTable {
+        let mut builtin = VarTable::new();
+        builtin.insert(
+            "byk_dir".to_string(),
+            byk_root.to_string_lossy().into_owned(),
+        );
+        if let Origin::File(path) = origin {
+            builtin.insert(FILE_DIR_VAR.to_string(), dir_of(path));
+        }
+        resolve_table_for(root, &builtin).0
+    }
+
     /// 凭证不进文档：带凭证的来源不能声明 `$deps`。
     ///
-    /// 否则只有两种结局——`base` 带着凭证落盘（会被下一次 clone 带走），
+    /// 否则只有两种结局——`src` 带着凭证落盘（会被下一次 clone 带走），
     /// 或者被脱敏后让资产静默 404。两种都不该悄悄发生。
     fn guard_credentials(origin: &Origin, root: &Value) -> Result<(), String> {
         let Origin::Url(url) = origin else {
@@ -555,120 +641,13 @@ mod tests {
         );
     }
 
-    // ---------- prepare：远程 base 冻结 ----------
+    // ---------- prepare：$deps.files src 冻结 ----------
 
     const DOC: &str = "https://hello.com/sdsd/asfdsg/qwe/we/aa.byk.json";
 
     fn remote() -> Origin {
         Origin::Url(DOC.to_string())
     }
-
-    fn prepared(content: &str) -> (Value, Option<String>) {
-        prepared_from(content, &remote())
-    }
-
-    fn prepared_from(content: &str, origin: &Origin) -> (Value, Option<String>) {
-        let prepared = prepare(content.as_bytes(), origin).unwrap();
-        (
-            serde_json::from_slice(&prepared.body).unwrap(),
-            prepared.base,
-        )
-    }
-
-    #[test]
-    fn prepare_leaves_documents_without_deps_untouched() {
-        let content = "{ \"z\": \"echo z\",\n  \"a\": \"echo a\" }";
-        let prepared = prepare(content.as_bytes(), &remote()).unwrap();
-        assert_eq!(prepared.base, None);
-        assert_eq!(
-            prepared.body,
-            content.as_bytes(),
-            "没有 $deps 就是纯字节副本"
-        );
-    }
-
-    #[test]
-    fn prepare_fills_the_base_even_without_relative_src() {
-        let (doc, base) = prepared(r#"{"$deps": {"files": ["https://e.com/tool"]}}"#);
-        assert_eq!(
-            base.as_deref(),
-            Some("https://hello.com/sdsd/asfdsg/qwe/we/")
-        );
-        assert_eq!(
-            doc["$deps"]["base"],
-            "https://hello.com/sdsd/asfdsg/qwe/we/"
-        );
-        assert_eq!(doc["$deps"]["files"][0], "https://e.com/tool");
-    }
-
-    #[test]
-    fn prepare_resolves_a_relative_base() {
-        let (doc, _) = prepared(r#"{"$deps": {"base": ".", "files": ["./tool"]}}"#);
-        assert_eq!(
-            doc["$deps"]["base"],
-            "https://hello.com/sdsd/asfdsg/qwe/we/"
-        );
-
-        let (doc, _) = prepared(r#"{"$deps": {"base": "..", "files": ["../x"]}}"#);
-        assert_eq!(doc["$deps"]["base"], "https://hello.com/sdsd/asfdsg/qwe/");
-    }
-
-    #[test]
-    fn prepare_remote_rejects_a_local_base() {
-        // 远程来源只能产出 URL 形态，本地路径形态必须来自本地 clone
-        for bad in [
-            r#"{"$deps": {"base": "/sub", "files": ["x"]}}"#,
-            r#"{"$deps": {"base": "/Users/coke/x", "files": ["x"]}}"#,
-            r#"{"$deps": {"base": "C:/x", "files": ["x"]}}"#,
-        ] {
-            let err = prepare(bad.as_bytes(), &remote()).unwrap_err();
-            assert!(err.contains("is a local path"), "{bad}: {err}");
-        }
-    }
-
-    #[test]
-    fn prepare_keeps_an_authors_absolute_base() {
-        let content = r#"{"$deps": {"base": "https://cdn.example.com/x/", "files": ["a"]}}"#;
-        let prepared = prepare(content.as_bytes(), &remote()).unwrap();
-
-        assert_eq!(prepared.base, None, "已经是对的就不改，也不报");
-        assert_eq!(prepared.body, content.as_bytes());
-    }
-
-    #[test]
-    fn prepare_canonicalizes_an_absolute_base_once() {
-        let (doc, base) =
-            prepared(r#"{"$deps": {"base": "https://cdn.example.com/x", "files": []}}"#);
-        assert_eq!(base.as_deref(), Some("https://cdn.example.com/x/"));
-        assert_eq!(doc["$deps"]["base"], "https://cdn.example.com/x/");
-    }
-
-    #[test]
-    fn prepare_rejects_a_variable_base() {
-        // clone 期没有变量表：`${BASE}` 求不出值，猜一个写死只会更糟
-        for content in [
-            r#"{"$deps": {"base": "${BASE}", "files": ["a"]}}"#,
-            r#"{"$deps": {"base": "${BASE}/x/", "files": ["a"]}}"#,
-            r#"{"$var": {"B": "https://e.com/x/"}, "$deps": {"base": "${B}", "files": ["a"]}}"#,
-        ] {
-            let err = prepare(content.as_bytes(), &remote()).unwrap_err();
-            assert!(
-                err.contains("must not contain variables"),
-                "{content}: {err}"
-            );
-        }
-    }
-
-    #[test]
-    fn prepare_refuses_values_it_cannot_rewrite() {
-        for bad in ["~/x", "ftp://e.com/x", ""] {
-            let content = format!(r#"{{"$deps": {{"base": "{bad}", "files": []}}}}"#);
-            let err = prepare(content.as_bytes(), &remote()).unwrap_err();
-            assert!(err.contains("$deps.base"), "{bad}: {err}");
-        }
-    }
-
-    // ---------- prepare：本地 base 冻结 ----------
 
     fn local(dir: &std::path::Path) -> Origin {
         Origin::File(dir.join("dev.byk.json"))
@@ -678,61 +657,132 @@ mod tests {
         path.to_string_lossy().replace('\\', "/")
     }
 
-    #[test]
-    fn prepare_local_fills_the_source_directory() {
-        let temp = tempfile::tempdir().unwrap();
-        let (doc, base) = prepared_from(r#"{"$deps": {"files": ["./tool"]}}"#, &local(temp.path()));
-        let want = format!("{}/", slash(temp.path()));
+    fn prepared(content: &str, origin: &Origin, byk_root: &std::path::Path) -> Prepared {
+        prepare(content.as_bytes(), origin, byk_root).unwrap()
+    }
 
-        assert_eq!(base.as_deref(), Some(want.as_str()));
-        assert_eq!(doc["$deps"]["base"], want);
-        // 声明保持原样：相对写法留在文件里
-        assert_eq!(doc["$deps"]["files"][0], "./tool");
+    fn prepared_doc(content: &str, origin: &Origin, byk_root: &std::path::Path) -> Value {
+        serde_json::from_slice(&prepared(content, origin, byk_root).body).unwrap()
     }
 
     #[test]
-    fn prepare_local_resolves_a_relative_base() {
-        let temp = tempfile::tempdir().unwrap();
-        let project = temp.path().join("proj");
-        let (doc, _) = prepared_from(
-            r#"{"$deps": {"base": "..", "files": ["x"]}}"#,
-            &local(&project),
+    fn prepare_leaves_documents_without_deps_untouched() {
+        let content = "{ \"z\": \"echo z\",\n  \"a\": \"echo a\" }";
+        let byk = std::path::Path::new("/byk");
+        let prepared = prepared(content, &remote(), byk);
+
+        assert_eq!(prepared.frozen, 0);
+        assert_eq!(
+            prepared.body,
+            content.as_bytes(),
+            "没有 $deps 就是纯字节副本"
+        );
+    }
+
+    #[test]
+    fn prepare_freezes_remote_relative_sources_into_urls() {
+        let byk = std::path::Path::new("/byk");
+        let doc = prepared_doc(
+            r#"{"$deps": {"files": ["tool", "https://cdn.example.com/a/../b"]}}"#,
+            &remote(),
+            byk,
         );
 
-        assert_eq!(doc["$deps"]["base"], format!("{}/", slash(temp.path())));
-    }
-
-    #[test]
-    fn prepare_local_keeps_absolute_bases() {
-        let temp = tempfile::tempdir().unwrap();
-        let origin = local(temp.path());
-
-        // 绝对 URL 照搬：本地 clone 也能引用远程资产
-        let (doc, base) = prepared_from(
-            r#"{"$deps": {"base": "https://cdn.example.com/x/", "files": ["a"]}}"#,
-            &origin,
+        assert_eq!(
+            doc["$deps"]["files"],
+            json!([
+                "https://hello.com/sdsd/asfdsg/qwe/we/tool",
+                "https://cdn.example.com/b"
+            ])
         );
-        assert_eq!(base, None);
-        assert_eq!(doc["$deps"]["base"], "https://cdn.example.com/x/");
-
-        // 绝对路径照搬，只补结尾的 /
-        let shared = temp.path().join("shared");
-        let text = slash(&shared);
-        let content = format!(r#"{{"$deps": {{"base": "{text}", "files": ["a"]}}}}"#);
-        let (doc, base) = prepared_from(&content, &origin);
-        assert_eq!(base.as_deref(), Some(format!("{text}/").as_str()));
-        assert_eq!(doc["$deps"]["base"], format!("{text}/"));
     }
 
     #[test]
-    fn prepare_local_rejects_a_variable_base() {
+    fn prepare_rejects_local_sources_from_a_remote_origin() {
+        let byk = std::path::Path::new("/byk");
         let temp = tempfile::tempdir().unwrap();
-        let err = prepare(
-            r#"{"$deps": {"base": "${DIR}", "files": ["a"]}}"#.as_bytes(),
+        for bad in [
+            format!("\"{}/tool\"", slash(temp.path())),
+            r#""~/tool""#.to_string(),
+        ] {
+            let content = format!(r#"{{"$deps": {{"files": [{bad}]}}}}"#);
+            let err = prepare(content.as_bytes(), &remote(), byk).unwrap_err();
+            assert!(
+                err.contains("local path") || err.contains("must not start with \"~\""),
+                "{bad}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn prepare_freezes_local_relative_sources_into_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let byk = temp.path();
+        let doc = prepared_doc(
+            r#"{"$deps": {"files": ["./bin/tool", "https://e.com/x"]}}"#,
             &local(temp.path()),
+            byk,
+        );
+
+        assert_eq!(
+            doc["$deps"]["files"],
+            json!([
+                format!("{}/bin/tool", slash(temp.path())),
+                "https://e.com/x"
+            ])
+        );
+    }
+
+    #[test]
+    fn prepare_expands_variables_in_sources_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let byk = temp.path();
+        let doc = prepared_doc(
+            r#"{
+                "$var": {"VER": "v1"},
+                "build": "echo ${VER}",
+                "$deps": {"files": ["${VER}/tool", "${file_dir}/local"]}
+            }"#,
+            &local(temp.path()),
+            byk,
+        );
+
+        // 别名里的变量保留，交给克隆后的文件展开
+        assert_eq!(doc["build"], "echo ${VER}");
+        assert_eq!(doc["$var"]["VER"], "v1");
+        assert_eq!(
+            doc["$deps"]["files"],
+            json!([
+                format!("{}/v1/tool", slash(temp.path())),
+                format!("{}/local", slash(temp.path()))
+            ])
+        );
+    }
+
+    #[test]
+    fn prepare_rejects_dynamic_variables_in_sources() {
+        let byk = std::path::Path::new("/byk");
+        let err = prepare(
+            br#"{"$deps": {"files": ["${work_dir}/tool"]}}"#,
+            &local(std::path::Path::new("/tmp")),
+            byk,
         )
         .unwrap_err();
-        assert!(err.contains("must not contain variables"), "{err}");
+
+        assert!(err.contains("${work_dir}"), "{err}");
+    }
+
+    #[test]
+    fn prepare_rejects_the_removed_base_field() {
+        let byk = std::path::Path::new("/byk");
+        let err = prepare(
+            br#"{"$deps": {"base": "/tmp", "files": ["tool"]}}"#,
+            &remote(),
+            byk,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("unknown field \"base\""), "{err}");
     }
 
     #[test]
@@ -759,7 +809,7 @@ mod tests {
     // ---------- prepare：$clone 裁剪 ----------
 
     fn strip(content: &str) -> Prepared {
-        prepare(content.as_bytes(), &remote()).unwrap()
+        prepared(content, &remote(), std::path::Path::new("/byk"))
     }
 
     #[test]
@@ -798,7 +848,6 @@ mod tests {
 
         assert_eq!(doc, json!({"build": "echo build"}));
         assert_eq!(prepared.skipped, 0);
-        assert_eq!(prepared.base, None);
     }
 
     #[test]
@@ -808,7 +857,8 @@ mod tests {
             r#"{"mine": {"$clone": false, "$cmd": "echo mine"}}"#,
             r#"{"group": {"$clone": false, "mine": "echo mine"}}"#,
         ] {
-            let err = prepare(content.as_bytes(), &remote()).unwrap_err();
+            let err =
+                prepare(content.as_bytes(), &remote(), std::path::Path::new("/byk")).unwrap_err();
             assert_eq!(
                 err, "Nothing to clone: every alias is marked $clone: false",
                 "{content}"
@@ -819,26 +869,26 @@ mod tests {
     #[test]
     fn prepare_still_clones_an_empty_document() {
         // 没写过 $clone 的空文件维持原行为：clone 出同样的字节副本
-        let prepared = prepare(b"{}", &remote()).unwrap();
+        let prepared = prepared("{}", &remote(), std::path::Path::new("/byk"));
         assert_eq!(prepared.body, b"{}");
     }
 
     #[test]
     fn prepare_keeps_unmarked_empty_groups() {
         // 只有被标记过、或子级被剔除过的空分组才剪掉
-        let content = br#"{"group": {}, "keep": "echo keep"}"#;
-        let prepared = prepare(content, &remote()).unwrap();
-        assert_eq!(prepared.body, content);
+        let content = r#"{"group": {}, "keep": "echo keep"}"#;
+        let prepared = prepared(content, &remote(), std::path::Path::new("/byk"));
+        assert_eq!(prepared.body, content.as_bytes());
     }
 
     #[test]
-    fn prepare_strips_and_freezes_the_base_in_one_write() {
+    fn prepare_strips_and_freezes_sources_in_one_write() {
         let prepared = strip(
             r#"{
                 "$clone": false,
                 "mine": "echo mine",
                 "keep": {"$cmd": "echo keep", "$clone": true},
-                "$deps": {"files": ["https://e.com/tool"]}
+                "$deps": {"files": ["tool"]}
             }"#,
         );
         let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
@@ -847,20 +897,21 @@ mod tests {
         assert_eq!(doc["keep"]["$cmd"], "echo keep");
         assert!(doc["keep"].get("$clone").is_none());
         assert_eq!(
-            doc["$deps"]["base"],
-            "https://hello.com/sdsd/asfdsg/qwe/we/"
+            doc["$deps"]["files"],
+            json!(["https://hello.com/sdsd/asfdsg/qwe/we/tool"])
         );
         assert_eq!(prepared.skipped, 1);
+        assert_eq!(prepared.frozen, 1);
     }
 
     #[test]
     fn prepare_strips_local_sources_the_same_way() {
         let temp = tempfile::tempdir().unwrap();
-        let prepared = prepare(
-            br#"{"keep": "echo keep", "mine": {"$clone": false, "$cmd": "echo mine"}}"#,
+        let prepared = prepared(
+            r#"{"keep": "echo keep", "mine": {"$clone": false, "$cmd": "echo mine"}}"#,
             &local(temp.path()),
-        )
-        .unwrap();
+            temp.path(),
+        );
         let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));

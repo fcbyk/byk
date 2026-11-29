@@ -4,14 +4,14 @@
 //! 只搬顶层 key，同名跳过。来源的文件级继承属性下沉到节点，目标自己的继承属性
 //! 则用显式默认值抵消，保证来源别名搬过来之后行为不变。
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use crate::deps::apply::{npm_package_name, pip_package_name};
-use crate::deps::types::{Base, PlannedAsset};
-use crate::deps::{Declaration, Origin, deps_dir, fill_default_base, parse_deps, plan_entries};
+use crate::deps::types::PlannedAsset;
+use crate::deps::{Declaration, Origin, deps_dir, parse_deps, plan_entries};
 use crate::filecmd::io::edit;
 use crate::filecmd::spec::FileScope;
 use crate::filecmd::verbs::clone;
@@ -34,7 +34,7 @@ pub(crate) fn run(
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
 
     let loaded = source_load::load(&source, layout)?;
-    let prepared = clone::prepare(&loaded.data, &loaded.origin)
+    let prepared = clone::prepare(&loaded.data, &loaded.origin, &layout.root_dir)
         .map_err(|err| err.replace("Nothing to clone:", "Nothing to merge:"))?;
     let mut source_root: Value = serde_json::from_slice(&prepared.body)
         .map_err(|e| format!("Failed to parse source {}: {e}", loaded.label))?;
@@ -124,16 +124,9 @@ struct Outcome {
     changed: bool,
     added_aliases: usize,
     skipped_aliases: Vec<String>,
-    base: Option<String>,
     added_deps: usize,
     skipped_deps: usize,
     relative_paths_left: bool,
-}
-
-impl Outcome {
-    fn deps_changed(&self) -> bool {
-        self.base.is_some() || self.added_deps > 0
-    }
 }
 
 /// 把已展开变量、已剔除 `$clone: false` 的来源并入目标根对象。
@@ -173,12 +166,11 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
         outcome.added_aliases += 1;
     }
 
-    outcome.base = additions.base.clone();
     outcome.added_deps = additions.added();
     outcome.skipped_deps = additions.skipped;
     apply_deps(target, &additions);
 
-    outcome.changed = outcome.added_aliases > 0 || outcome.deps_changed();
+    outcome.changed = outcome.added_aliases > 0 || outcome.added_deps > 0;
     Ok(outcome)
 }
 
@@ -325,7 +317,6 @@ fn absolutize_one(raw: &mut String, dir: Option<&str>, relative_left: &mut bool)
 
 #[derive(Default)]
 struct DepsAdditions {
-    base: Option<String>,
     files: Vec<Value>,
     pip: Vec<String>,
     npm: Vec<String>,
@@ -338,7 +329,7 @@ impl DepsAdditions {
     }
 
     fn is_empty(&self) -> bool {
-        self.base.is_none() && self.added() == 0
+        self.added() == 0
     }
 }
 
@@ -358,18 +349,14 @@ fn plan_deps(
 
     let mut target_decl = match target.get("$deps") {
         None => Declaration {
-            base: None,
+            doc_dir: None,
             files: Vec::new(),
             pip: Vec::new(),
             npm: Vec::new(),
         },
         Some(raw) => parse_deps(raw).map_err(|e| format!("The target's $deps is invalid: {e}"))?,
     };
-    fill_default_base(&mut target_decl, &ctx.target_path);
-    let target_base = target_decl
-        .base
-        .as_ref()
-        .map(|base| base.as_str().to_string());
+    target_decl.doc_dir = ctx.target_path.parent().map(Path::to_path_buf);
 
     let target_plan = plan_entries(&target_decl, &ctx.deps_dir, &ctx.key)
         .map_err(|e| format!("The target's $deps is invalid: {e}"))?;
@@ -381,63 +368,6 @@ fn plan_deps(
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-
-    // 相对 src：URL base 直接绝对化；本地 base 只能整体搬到目标文件上。
-    let mut url_srcs: BTreeMap<usize, String> = BTreeMap::new();
-    let mut needed_base: Option<String> = None;
-    for entry in &source_decl.files {
-        if !is_relative_src(&entry.src) {
-            continue;
-        }
-        match source_decl.base.as_ref() {
-            Some(Base::Url(_)) => {
-                let asset = source_plan
-                    .iter()
-                    .find(|asset| asset.index == entry.index)
-                    .ok_or_else(|| {
-                        format!(
-                            "$deps in {}: files[{}] is not planned",
-                            ctx.source_label, entry.index
-                        )
-                    })?;
-                url_srcs.insert(entry.index, asset.origin.as_str());
-            }
-            Some(Base::Dir(dir)) => {
-                if let Some(existing) = &needed_base {
-                    if existing != dir {
-                        return Err(format!(
-                            "$deps in {}: entries with different bases cannot be merged",
-                            ctx.source_label
-                        ));
-                    }
-                } else {
-                    needed_base = Some(dir.clone());
-                }
-            }
-            None => {
-                return Err(format!(
-                    "$deps in {}: files[{}] is relative but \"$deps.base\" is not set",
-                    ctx.source_label, entry.index
-                ));
-            }
-        }
-    }
-
-    let mut base = None;
-    if let Some(needed) = &needed_base {
-        match &target_base {
-            Some(current) if current == needed => {}
-            Some(current) => {
-                return Err(format!(
-                    "Cannot merge $deps into {}: the target base is \"{}\" but the source needs \"{}\"\nHint: make the source's relative \"src\" absolute URLs, or merge into a file with the same base",
-                    ctx.target_path.display(),
-                    current,
-                    needed
-                ));
-            }
-            None => base = Some(needed.clone()),
-        }
-    }
 
     let mut known: Vec<Reuse> = target_plan.iter().map(Reuse::of).collect();
     let mut accepted = Vec::new();
@@ -461,13 +391,10 @@ fn plan_deps(
 
     let mut files = Vec::new();
     for index in accepted {
-        let mut raw = raw_files
+        let raw = raw_files
             .get(index)
             .cloned()
             .ok_or_else(|| format!("$deps in {}: files[{index}] is missing", ctx.source_label))?;
-        if let Some(src) = url_srcs.get(&index) {
-            set_src(&mut raw, src);
-        }
         files.push(raw);
     }
 
@@ -500,7 +427,6 @@ fn plan_deps(
     }
 
     Ok(DepsAdditions {
-        base,
         files,
         pip,
         npm,
@@ -560,20 +486,6 @@ fn check_root_extract(
     Ok(())
 }
 
-fn is_relative_src(src: &str) -> bool {
-    !src.contains("://")
-}
-
-fn set_src(raw: &mut Value, src: &str) {
-    match raw {
-        Value::String(value) => *value = src.to_string(),
-        Value::Object(object) => {
-            object.insert("src".to_string(), Value::String(src.to_string()));
-        }
-        _ => {}
-    }
-}
-
 fn apply_deps(target: &mut Map<String, Value>, additions: &DepsAdditions) {
     if additions.is_empty() {
         return;
@@ -586,9 +498,6 @@ fn apply_deps(target: &mut Map<String, Value>, additions: &DepsAdditions) {
         return;
     };
 
-    if let Some(base) = &additions.base {
-        object.insert("base".to_string(), Value::String(base.clone()));
-    }
     push_entries(object, "files", additions.files.iter().cloned());
     push_entries(
         object,
@@ -651,9 +560,6 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
             outcome.skipped_aliases.join(", ")
         );
     }
-    if let Some(base) = &outcome.base {
-        eprintln!("Recorded $deps.base = {base}");
-    }
     if outcome.added_deps > 0 {
         eprintln!(
             "Added {} $deps {}",
@@ -705,7 +611,7 @@ mod tests {
         }
     }
 
-    /// `$deps.base` 的落盘形态统一用 `/`，Windows 上也一样。
+    /// `$deps.files[].src` 的落盘形态统一用 `/`，Windows 上也一样。
     fn slash(path: &Path) -> String {
         path.to_string_lossy().replace('\\', "/")
     }
@@ -919,55 +825,30 @@ mod tests {
     }
 
     #[test]
-    fn adopts_a_local_base_when_the_target_has_none() {
+    fn prepared_sources_are_frozen_before_merging() {
         let temp = tempfile::tempdir().unwrap();
-        let ctx = ctx(temp.path(), None);
-        let src = format!("{}/", slash(&temp.path().join("src")));
+        let project = temp.path().join("project");
+        fs::create_dir_all(&project).unwrap();
+        let project = crate::utils::path::canonical(&project);
+        let source = project.join("src.byk.json");
+        fs::write(&source, r#"{"$deps": {"files": ["tool"]}}"#).unwrap();
 
-        let (target, outcome) = merge(
-            json!({"run": "echo run"}),
-            json!({"new": "echo new", "$deps": {"base": src, "files": ["tool"]}}),
-            &ctx,
-        )
-        .unwrap();
-
-        assert_eq!(target["$deps"]["base"], json!(src));
-        assert_eq!(target["$deps"]["files"], json!(["tool"]));
-        assert_eq!(outcome.base.as_deref(), Some(src.as_str()));
-    }
-
-    #[test]
-    fn different_local_bases_conflict() {
-        let temp = tempfile::tempdir().unwrap();
-        let ctx = ctx(temp.path(), None);
-        let first = format!("{}/", slash(&temp.path().join("a")));
-        let second = format!("{}/", slash(&temp.path().join("b")));
-
-        let err = merge(
-            json!({"$deps": {"base": first, "files": ["https://e.com/x"]}}),
-            json!({"new": "echo new", "$deps": {"base": second, "files": ["tool"]}}),
-            &ctx,
-        )
-        .unwrap_err();
-
-        assert!(err.contains("target base"), "{err}");
-        assert!(err.contains("source needs"), "{err}");
-    }
-
-    #[test]
-    fn url_bases_are_absolutized_instead_of_copied() {
-        let temp = tempfile::tempdir().unwrap();
-        let ctx = ctx(temp.path(), None);
+        let loaded =
+            crate::filecmd::source::load(&source.to_string_lossy(), &layout(temp.path())).unwrap();
+        let prepared = prepare(&loaded.data, &loaded.origin, temp.path()).unwrap();
+        let source_doc: Value = serde_json::from_slice(&prepared.body).unwrap();
 
         let (target, _) = merge(
             json!({"run": "echo run"}),
-            json!({"new": "echo new", "$deps": {"base": "https://e.com/x", "files": ["tool"]}}),
-            &ctx,
+            source_doc,
+            &ctx(temp.path(), None),
         )
         .unwrap();
 
-        assert!(target["$deps"].get("base").is_none());
-        assert_eq!(target["$deps"]["files"], json!(["https://e.com/x/tool"]));
+        assert_eq!(
+            target["$deps"]["files"],
+            json!([format!("{}/tool", slash(&project))])
+        );
     }
 
     #[test]
@@ -1000,7 +881,7 @@ mod tests {
 
         let loaded =
             crate::filecmd::source::load(&source.to_string_lossy(), &layout(temp.path())).unwrap();
-        let prepared = prepare(&loaded.data, &loaded.origin).unwrap();
+        let prepared = prepare(&loaded.data, &loaded.origin, temp.path()).unwrap();
         let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));

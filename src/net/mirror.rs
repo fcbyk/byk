@@ -1,7 +1,7 @@
 //! 访问 GitHub 的传输通道：直连，或经 gh-proxy 反代。
 //!
 //! 通道是这台机器的网络处境，不是文档属性，所以只来自配置，不进语法也不进
-//! `$deps.base`；这里只做地址映射，不读配置、不碰文件系统。
+//! 冻结后的 `$deps.files[].src`；这里只做地址映射，不读配置、不碰文件系统。
 //!
 //! 带凭证的地址一律直连：凭证可能在 query（`?token=…`）或 userinfo
 //! （`user:pass@host`）里，写在路径里的无法判定。
@@ -75,7 +75,7 @@ pub(crate) fn carries_credentials(url: &str) -> bool {
     authority.contains('@')
 }
 
-/// 展示用地址：剥掉 query 与 userinfo，凭证不进日志、不进 `$deps.base`。
+/// 展示用地址：剥掉 query 与 userinfo，凭证不进日志、不进冻结后的 `src`。
 pub(crate) fn display_url(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();

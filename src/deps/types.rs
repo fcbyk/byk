@@ -7,11 +7,11 @@ pub(crate) fn path_to_slash(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// 一份完整的 `$deps` 声明：基准目录加条目列表。
+/// 一份完整的 `$deps` 声明。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Declaration {
-    /// 相对 `src` 的解析基准。落盘态只可能是绝对地址，见 [`Base`]。
-    pub(crate) base: Option<Base>,
+    /// 文档所在目录：把相对 `src` 变成绝对地址的唯一锚点，不落盘。
+    pub(crate) doc_dir: Option<PathBuf>,
     pub(crate) files: Vec<DepEntry>,
     /// pip 包声明（PEP 508/440 规格字符串），装进专属目录的虚拟环境。
     pub(crate) pip: Vec<String>,
@@ -19,31 +19,11 @@ pub(crate) struct Declaration {
     pub(crate) npm: Vec<String>,
 }
 
-/// `$deps.base` 的两种落盘形态。
-///
-/// 两者都是**目录**，都必定以 `/` 结尾：远程 clone 写出 `Url`，本地 clone
-/// 写出 `Dir`。形态决定 `src` 怎么拼、执行层用 `curl` 还是 `fs::copy`。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Base {
-    /// 绝对 http(s) 目录 URL。
-    Url(String),
-    /// 本机绝对目录路径，用 `/` 分隔（Windows 也是）。
-    Dir(String),
-}
-
-impl Base {
-    pub(crate) fn as_str(&self) -> &str {
-        match self {
-            Self::Url(text) | Self::Dir(text) => text,
-        }
-    }
-}
-
 /// 一个依赖条目：语法层校验后的产物，不碰文件系统。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DepEntry {
     pub(crate) index: usize,
-    /// 绝对 http(s) URL，或相对 `$deps.base` 的路径（原样保留，计划期拼接）。
+    /// 绝对 http(s) URL、绝对本地路径，或相对文档目录的路径（计划期拼接）。
     pub(crate) src: String,
     /// 相对专属目录的子目录段，空切片表示根。
     pub(crate) to: Vec<String>,
@@ -71,8 +51,8 @@ pub(crate) struct PlannedAsset {
 
 /// 一个资产的绝对来源：远程 URL，或本机文件。
 ///
-/// 形态由 `base` 的类型决定，`src` 自己不表态——绝对 URL 的 `src` 永远走到
-/// [`Origin::Url`]，只有相对 `src` 才可能被本地 base 拼成本机路径。
+/// 绝对 URL 的 `src` 永远走到 [`Origin::Url`]；绝对本地路径与相对 `src`
+/// （拼上文档目录后）走到 [`Origin::File`]。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Origin {
     Url(String),

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::deps::spec::plan_entries;
-use crate::deps::types::{Base, Declaration, Origin, PlannedAsset};
+use crate::deps::types::{Declaration, Origin, PlannedAsset};
 use crate::net::{Channel, Route};
 
 use super::count_files;
@@ -285,20 +285,6 @@ fn request_url(channel: Channel, url: &str) -> String {
     }
 }
 
-/// 旧文件兼容：`base` 已经是 gh-proxy 地址时，绝对 GitHub 地址也走同一代理。
-///
-/// 新落盘的 `base` 一律是规范上游地址，这条分支只为已经装好的旧文件保留。
-fn with_legacy_base(channel: Channel, base: Option<&Base>) -> Channel {
-    match base {
-        Some(Base::Url(url))
-            if channel == Channel::Direct && url.starts_with(crate::net::mirror::GH_PROXY) =>
-        {
-            Channel::Ghproxy
-        }
-        _ => channel,
-    }
-}
-
 fn fetch(index: usize, origin: &Origin, out: &Path, channel: Channel) -> Result<(), String> {
     match origin {
         Origin::Url(url) => download(index, &request_url(channel, url), out),
@@ -447,7 +433,6 @@ pub(crate) fn install_declaration(
     }
 
     if has_files {
-        let channel = with_legacy_base(channel, decl.base.as_ref());
         sync_files(deps_dir, key, decl, &assets, channel, force, retry_hint)?;
     }
 

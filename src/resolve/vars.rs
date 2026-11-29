@@ -268,6 +268,14 @@ fn resolve_table(
     (table, issues)
 }
 
+/// 只解析出变量表，不改动文档：clone 用它展开 `$deps.files[].src`。
+pub(crate) fn resolve_table_for(root: &Value, builtin: &VarTable) -> (VarTable, Vec<VarIssue>) {
+    match root.as_object() {
+        Some(object) => resolve_table(builtin, &collect_declared(object)),
+        None => (builtin.clone(), Vec::new()),
+    }
+}
+
 /// 扫描期入口：合并内置变量与 `$var`，对整个文件的字符串值做替换（原地修改）。
 ///
 /// 返回被拒绝或冻结的声明，供调用方提示。

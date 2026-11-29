@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::deps::{self, Declaration, parse_deps};
+use crate::deps::{Declaration, parse_deps};
 
 use super::{Diagnostic, Level, VarTable, follow_link, load_document};
 
@@ -25,8 +25,8 @@ pub(crate) fn load_declaration(
         return Ok(None);
     };
     let mut declaration = parse_deps(value)?;
-    // 缺省 base 就是文档自己的目录：与 clone 的本地冻结一致
-    deps::fill_default_base(&mut declaration, &doc_path);
+    // 相对 src 一律以文档自己的目录为基准；这个值只存在于内存里
+    declaration.doc_dir = doc_path.parent().map(Path::to_path_buf);
     Ok(Some(declaration))
 }
 

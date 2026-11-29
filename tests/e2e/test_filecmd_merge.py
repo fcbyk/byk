@@ -100,7 +100,7 @@ def test_merge_appends_dependencies_and_deduplicates_by_name(runner, tmp_path):
     assert "base" not in deps
 
 
-def test_merge_adopts_the_sources_local_deps_base(runner, tmp_path):
+def test_merge_freezes_the_sources_local_deps_to_absolute_paths(runner, tmp_path):
     runner.prepare_alias_json("ops", {"existing": "echo existing"})
     project = tmp_path / "project"
     project.mkdir()
@@ -114,8 +114,8 @@ def test_merge_adopts_the_sources_local_deps_base(runner, tmp_path):
 
     assert result.returncode == 0
     deps = read(runner.byk_dir / "alias" / "ops.byk.json")["$deps"]
-    assert deps["base"] == f"{project}/"
-    assert deps["files"] == ["tool"]
+    assert deps["files"] == [f"{project.resolve()}/tool".replace("\\", "/")]
+    assert "base" not in deps
 
 
 def test_merge_is_idempotent(runner, tmp_path):

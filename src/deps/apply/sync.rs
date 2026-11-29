@@ -64,7 +64,7 @@ impl ManifestEntry {
 /// 从声明条目与计划的落点造一条记录。
 ///
 /// `src` 记**解析后的绝对地址**（URL 或本机路径），不是 `$deps` 里写的原文：
-/// 清单回答的是"上次从哪儿装的"。所以改了 `base` 就是换了来源，下一次必须
+/// 清单回答的是"上次从哪儿装的"。所以改了 `src` 就是换了来源，下一次必须
 /// 判成 `update` 而不是 `keep`。
 pub(crate) fn entry_for(entry: &DepEntry, asset: &PlannedAsset, dest: String) -> ManifestEntry {
     ManifestEntry {

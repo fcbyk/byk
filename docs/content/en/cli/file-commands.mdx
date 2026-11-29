@@ -288,10 +288,10 @@ Local path resolution:
 - A local source is validated first: it must be a JSON object, and a link file (array) is rejected.
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
 - Aliases and groups marked `$clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `$clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted. `$private` does not affect cloning.
-- Either source freezes `$deps.base` into an absolute address and prints `Recorded $deps.base = …`. The form follows the source: **remote** writes an absolute http(s) directory URL, **local** writes a local absolute directory path. The fill-in rules are identical — the source file's directory when absent, resolved against the source file when relative (`.` / `../` / `sub/dir`), kept as-is when already absolute with only the trailing `/` added.
-- `$deps.base` is a best-effort anchor written by the program, not a portability guarantee. Each clone in a chain (`a ← b ← c`) re-freezes it, so the original source semantics can be lost. Don't hand-write it.
-- Neither form crosses into the other: a remote source rejects a local-path `base` (`/x`, `C:/x`), which is why **an alias file taken from the network cannot read local files**; a local source keeps an absolute URL as-is, and those assets still come off the network.
-- A `base` containing variables fails outright: a clone has no variable table, so `${CDN}` cannot be evaluated and guessing would bake a bogus address into the file. Writing it back re-serialises the whole document (keys sorted); files with neither `$deps` nor `$clone` stay byte-for-byte copies.
+- Clone freezes every relative `$deps.files[].src` into an absolute address and reports `Froze N $deps sources`. The form follows the source: **remote** writes an absolute http(s) URL, **local** writes a local absolute path. Absolute URLs are kept as-is.
+- A remote source rejects an absolute local `src` or `~`, which is why **an alias file taken from the network cannot read local files**; a local source keeps absolute paths and URLs alike.
+- Variables in `src` are expanded at clone time with the source's `$var` plus `${byk_dir}` and, for a local source, `${file_dir}`. `${work_dir}`, `${deps_dir}` and undefined names fail: they only make sense relative to a future invocation or another file, so they are never baked into the document. A `$var` platform map resolves for the machine doing the clone.
+- Writing frozen sources back re-serialises the whole document (keys sorted); files with neither `$deps` nor `$clone` stay byte-for-byte copies, and a document whose sources are already absolute is not rewritten.
 - Remote sources require `curl`; without it you get an install hint. A 404 reports `Remote source not found: <url>` with a hint to check the repository, ref, and path — a directory path missing its trailing `/` lands here too.
 - Options may come before or after the source: `github:user/repo@v1/tool -d` equals `-d github:…`.
 
@@ -330,9 +330,9 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
   - Local index: a relative value resolves from the index's directory; absolute paths and `~` are local files; `http(s)` URLs still use the remote clone path.
   - Remote index: a relative value resolves from the repository root; only `http(s)` URLs and repository-relative paths are allowed, never local paths.
 - An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$priority`, `$deps`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
-- Inline values are cloned like pointer targets: `$clone` filtering, `$deps.base` freezing, and `-d` all run unchanged.
+- Inline values are cloned like pointer targets: `$clone` filtering, `src` freezing, and `-d` all run unchanged.
 - Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
-- `$deps.base` is anchored on the target's location. A pointer target uses the target file's directory; an inline object uses the index file itself, i.e. the repository root. Moving an existing file from a subdirectory into the index therefore changes a relative `base` — write `aliases/` instead of `.` when that is what you meant. `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
+- Relative `src` is anchored on the target's location: a pointer target uses the target file's directory, an inline object uses the index file itself (the repository root). The value is then frozen to an absolute URL or path, so moving the file later does not change it. `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
 - A missing index reports `Tap index not found: …` with a hint to add `byk.tap.json`; a missing key lists the available keys.
 - Byk prints which index it used before routing: `Tap index: local <path>` or `Tap index: remote <url>`, followed by `Tap <key> -> <target>`. An inline target is shown as `<index>#<key>`.
 
@@ -361,8 +361,8 @@ byk global@ops merge --tap user/repo/build
 - File-level `$cwd` / `$mode` / `$paths` / `$private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
 - Relative `$cwd` / `$paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
 - The source's `$var` is expanded with its own `file_dir`; `${work_dir}` and `${deps_dir}` stay symbolic, so they keep following the invocation directory and the destination's dependency directory. The `$var` table itself is not copied.
-- `$priority` and `$clone` are not merged, and `$deps.base` is not copied.
-- `$deps`: `pip` / `npm` are appended by package name, keeping the destination's declaration on a collision. `files` entries are appended unless an identical asset is already there (same landing point, source, and flags — rerunning is a no-op); the same landing point with a different asset is an error. A relative `src` with a URL base becomes an absolute URL; with a local base the destination adopts that base, or the merge fails when the destination already uses a different one.
+- `$priority` and `$clone` are not merged. The source goes through the same clone preparation, so every `$deps.files[].src` is already absolute by the time it is copied.
+- `$deps`: `pip` / `npm` are appended by package name, keeping the destination's declaration on a collision. `files` entries are appended unless an identical asset is already there (same landing point, source, and flags — rerunning is a no-op); the same landing point with a different asset is an error.
 - A merge that adds nothing reports `Nothing to merge` and does not rewrite the file. New dependencies print a hint to run `deps install`; there is no `-d`.
 
 ### `link <target>`
@@ -426,13 +426,13 @@ $ byk global@tool deps i
 global@tool: 2 declared, 2 present — up to date
 ```
 
-- A relative `src` is joined with `$deps.base`; when `base` is absent it defaults to the file's own directory (the same anchor `clone` freezes for a local source), so a relative entry never needs a hand-written `base`. When present, `base` must be absolute on disk — the URL form means download, the local-path form means copy, and `clone` picks it by source. Its relative forms only mean something at clone time. The program writes `base`; it is a best-effort anchor, not a portability guarantee, so don't hand-write it.
+- A relative `src` is resolved against the file's own directory. An absolute `http(s)` URL is downloaded; an absolute local path is copied; `~` is rejected. `clone` freezes relative sources to absolute form so a moved file keeps pointing at the same assets.
 - Local entries are compared by source mtime: a newer source is reinstalled, a missing one fails with `cannot read` and its path instead of being skipped.
 - Works for global and local files alike: global assets land in `~/.byk/deps/global@<file-name>/`, local ones in `<file-dir>/.byk/deps/work@<file-name>/` with a self-ignoring `.gitignore` (`*`).
 - The install manifest lives at `<dedicated directory>/.byk-deps.json` and records the last declaration plus where each asset landed. Deleting it just restarts the bookkeeping; the next install adopts whatever is already there.
 - Only paths byk installed are ever removed: anything else in the directory is left alone with a warning.
 - The install step never asks twice and needs no `--yes`; `--force` is the only option, for cases the manifest cannot detect (assets corrupted from outside).
-- The transport never touches `$deps.base`: what lands on disk is always the canonical upstream URL, and the mirror applies at request time. For older files whose `base` is already a gh-proxy address, `deps install` still routes absolute GitHub addresses through the same proxy, release assets included; relative entries already carry the prefix through `base` and are never wrapped twice.
+- The transport never lands in the document: frozen sources are always canonical upstream URLs, and the mirror applies at request time.
 - On a terminal each file shows curl's native progress bar on stderr; non-TTY environments stay quiet so error text remains stable.
 - Downloads check `BYK_USE_PROXY` first (`false` forces a direct connection), then `BYK_PROXY`, then existing proxy environment variables, with a fallback to the static Windows system proxy; see the proxy section in [Options & Commands](/cli/commands) for the full order.
 - Absolute addresses are fetched with the system `curl`, local paths are copied with `fs::copy` (same temp-file-then-rename dance); extraction is delegated to the system `tar` on both paths, and a missing tool errors with an install hint. The summary says `Downloaded` either way and counts the local ones in parentheses (`Downloaded 3 files into … (1 local)`); a run with nothing local has no parentheses. `$deps.files` only fetches files; `$deps.pip` and `$deps.npm` are handed to pip / npm themselves and are not part of the file manifest.
@@ -461,14 +461,13 @@ global@tool: 6 declared, 2 present, 1 stale
   ok        pip:click>=8.0
   unknown   pip:git+https://example.com/tool.git
   missing   npm:chalk
-Base: https://example.com/releases/v1/
 Deps directory: ~/.byk/deps/global@tool
 Hint: run `byk global@tool deps install` to install the missing assets
 ```
 
 `unknown` marks a pip direct reference (URL / VCS): its package name cannot be determined locally, so byk reports it instead of guessing. Unknown entries count as neither present nor missing.
 
-`--check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` without `base` is not a problem — it resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
+`--check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
 
 ## Completion
 

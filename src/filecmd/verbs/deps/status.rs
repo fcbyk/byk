@@ -30,9 +30,6 @@ pub(super) fn status(scope: FileScope, stem: &str, layout: &PathLayout) -> Resul
     for (state, label) in &report.rows {
         output.push_str(&format!("  {:<9}{label}\n", state));
     }
-    if let Some(base) = &report.base {
-        output.push_str(&format!("Base: {base}\n"));
-    }
     output.push_str(&format!("Deps directory: {}\n", report.deps_dir.display()));
 
     if report.todo > 0 {

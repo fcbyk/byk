@@ -1,8 +1,8 @@
 """VS Code 插件 JSON Schema 的回归测试。
 
-`$deps.files[].src` 允许 `${VAR}` 开头的地址与相对 `$deps.base` 的路径——变量
-在扫描期先展开，相对路径在计划期拼接。schema 只做提示，不能比 byk 本身更
-严格，否则合法的声明会在编辑器里报「与模式不匹配」。
+`$deps.files[].src` 允许 `${VAR}` 开头的地址、绝对本地路径与相对文件所在目录
+的路径。schema 只做提示，不能比 byk 本身更严格，否则合法的声明会在编辑器里
+报「与模式不匹配」。
 """
 
 import importlib.util
@@ -66,10 +66,12 @@ def test_src_accepts_http_variables_and_relative_paths():
             assert regex.search(value), f"{value!r} 被 {pattern} 拒绝"
 
 
-def test_src_rejects_paths_that_point_at_the_filesystem():
+def test_src_accepts_local_paths_but_not_other_filesystem_forms():
     for pattern in src_patterns(load_schema()):
         regex = re.compile(pattern)
-        for value in ("/abs/tool", "~/tool", "C:/tool", "ftp://example.com/a"):
+        for value in ("/abs/tool", "C:/tool"):
+            assert regex.search(value), f"{value!r} 被 {pattern} 拒绝"
+        for value in ("~/tool", "ftp://example.com/a"):
             assert not regex.search(value), f"{value!r} 不该被 {pattern} 接受"
 
 
@@ -111,36 +113,30 @@ def test_var_values_may_be_a_platform_map():
     assert value[1]["$ref"] == "#/$defs/PlatformMap"
 
 
-def test_deps_declares_base():
-    base = load_schema()["$defs"]["AliasFileObject"]["properties"]["$deps"][
-        "properties"
-    ]["base"]
-    regex = re.compile(base["pattern"])
+def test_deps_has_no_base_and_src_accepts_local_paths():
+    deps = load_schema()["$defs"]["AliasFileObject"]["properties"]["$deps"]
+    assert "base" not in deps["properties"]
 
-    assert base["type"] == "string"
-    # 三种绝对形态（URL、Unix 路径、盘符路径）与 clone 期的相对写法都放行
-    for value in (
-        "https://example.com/x/",
-        "http://example.com/x",
-        "/Users/coke/proj/",
-        "D:/proj/",
-        "/",
-        ".",
-        "..",
-        "../",
-        "sub/dir",
-    ):
-        assert regex.search(value), value
-    # base 只认字面量：变量、UNC、~、query、反斜杠都提示
-    for value in (
-        "${CDN}",
-        "https://example.com/${v}/",
-        "//server/share",
-        "~/x",
-        "a\\b",
-        "https://example.com/x/?token=1",
-    ):
-        assert not regex.search(value), value
+    patterns = [
+        deps["properties"]["files"]["items"]["oneOf"][0]["pattern"],
+        load_schema()["$defs"]["DepFileEntry"]["properties"]["src"]["pattern"],
+    ]
+    for pattern in patterns:
+        regex = re.compile(pattern)
+        # URL、变量开头、绝对本地路径（Unix / 盘符）与相对路径都放行
+        for value in (
+            "https://example.com/x.js",
+            "${CDN}/x.js",
+            "/Users/coke/proj/tool",
+            "D:/proj/tool",
+            "./tool",
+            "bin/tool",
+            "../hhh.js",
+        ):
+            assert regex.search(value), value
+        # ~、反斜杠、非 http(s) scheme 仍然提示
+        for value in ("~/x", "a\\b", "ftp://e.com/x"):
+            assert not regex.search(value), value
 
 
 def test_tap_schema_matches_the_generator():

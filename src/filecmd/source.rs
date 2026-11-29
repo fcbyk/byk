@@ -20,7 +20,7 @@ pub(crate) struct Loaded {
     pub(crate) data: Vec<u8>,
     /// 来源的绝对地址：远程是 URL，本地是规范化后的路径。
     ///
-    /// `clone` 靠它把 `$deps.base` 冻结成绝对地址——一旦落盘，这份文件
+    /// `clone` 靠它把 `$deps.files[].src` 冻结成绝对地址——一旦落盘，这份文件
     /// 就再也没有自己的位置信息了。形态还决定冻结成 URL 还是本机路径。
     pub(crate) origin: Origin,
 }
@@ -39,7 +39,7 @@ pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String
 /// 读取并校验来源；本地路径返回规范化路径，远程地址通过外部 curl 获取。
 ///
 /// 传输通道（直连 / gh-proxy）从配置读一次，远程请求共用同一个判定：
-/// URL 与 `$deps.base` 里永远只出现规范上游地址。
+/// URL 与冻结后的 `src` 里永远只出现规范上游地址。
 pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
     let channel = crate::filecmd::special::config::channel(layout);
 
@@ -60,7 +60,7 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
 /// 下载并校验一个远程别名文件。
 ///
 /// 标签与 `origin` 都取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进
-/// 日志，也不会被冻结进 `$deps.base`。
+/// 日志，也不会被冻结进 `$deps.files[].src`。
 fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
     let data = fetch(url, FetchKind::Source, channel)?;
     let display = crate::net::mirror::display_url(url);
@@ -68,7 +68,7 @@ fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
     Ok(Loaded {
         label: display,
         data,
-        // origin 保留原地址：`$deps.base` 的冻结规则需要看见完整形态，
+        // origin 保留原地址：`$deps.files[].src` 的冻结规则需要看见完整形态，
         // 而"带凭证的来源不许声明 $deps"由 clone 在落盘前挡住。
         origin: Origin::Url(url.to_string()),
     })
@@ -524,7 +524,7 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
 }
 
 fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
-    // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错与冻结 base。
+    // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错与冻结 src。
     let routed = channel.route(url);
     let hint = failure_hint(&routed, url);
     let target = match routed {

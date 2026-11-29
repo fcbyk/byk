@@ -7,7 +7,7 @@ pub(crate) mod spec;
 pub(crate) mod types;
 
 pub(crate) use spec::{
-    deps_dir, deps_dir_var, fill_default_base, freeze_base, node_modules_bin, parse_deps,
-    plan_entries, venv_bin,
+    deps_dir, deps_dir_var, freeze_src, node_modules_bin, parse_deps, pending_var, plan_entries,
+    venv_bin,
 };
 pub(crate) use types::{Declaration, Origin};

@@ -28,8 +28,8 @@ pub use merge::{
     load_scanned_aliases, resolve_merged_alias,
 };
 pub(crate) use scan::{follow_link, list_alias_files, load_document};
-pub(crate) use vars::expand_with;
 pub use vars::{
     DEPS_DIR_VAR, FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document,
     expand_document_without_builtins, preprocess_vars,
 };
+pub(crate) use vars::{expand, expand_with, resolve_table_for};

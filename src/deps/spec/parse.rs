@@ -1,17 +1,12 @@
 //! `$deps` JSON 声明的语法校验。
 
-use std::path::Path;
-
 use serde_json::Value;
 
-use super::path::{
-    as_dir_path, as_dir_url, check_local_shape, check_src, foreign_path_error, is_drive_path,
-    is_http, pending_var, split_scheme,
-};
-use crate::deps::types::{Base, Declaration, DepEntry};
+use super::path::{check_src, is_drive_path};
+use crate::deps::types::{Declaration, DepEntry};
 
 /// `$deps` 顶层允许的字段；报错时按这个顺序列出。
-const DEP_FIELDS: [&str; 4] = ["files", "base", "pip", "npm"];
+const DEP_FIELDS: [&str; 3] = ["files", "pip", "npm"];
 
 /// `$deps.files` 条目允许的字段；报错时按这个顺序列出。
 const ENTRY_FIELDS: [&str; 5] = ["src", "to", "name", "extract", "exec"];
@@ -36,15 +31,10 @@ pub(crate) fn parse_deps(value: &Value) -> Result<Declaration, String> {
     for key in obj.keys() {
         if !DEP_FIELDS.contains(&key.as_str()) {
             return Err(format!(
-                "$deps has unknown field \"{key}\"; expected \"files\", \"base\", \"pip\" or \"npm\""
+                "$deps has unknown field \"{key}\"; expected \"files\", \"pip\" or \"npm\""
             ));
         }
     }
-
-    let base = match obj.get("base") {
-        None => None,
-        Some(raw) => Some(parse_base(raw)?),
-    };
 
     let pip = match obj.get("pip") {
         None => Vec::new(),
@@ -89,83 +79,11 @@ pub(crate) fn parse_deps(value: &Value) -> Result<Declaration, String> {
     };
 
     Ok(Declaration {
-        base,
+        doc_dir: None,
         files,
         pip,
         npm,
     })
-}
-
-/// `base`：目录，落盘态只认绝对地址——http(s) URL，或本机绝对路径。
-///
-/// 拒绝相对值：解析相对 base 需要文档自己的位置，而那份信息只在 clone 那一
-/// 刻存在（见 `freeze_remote_base` / `freeze_local_base`）。放进来就会
-/// 变成「写了个谁都看不懂的字符串」，或者更糟：被当成本地路径去拼。
-///
-/// Windows 上 `/sub` 也不算绝对地址——它没有盘符，按「当前盘」解释，写法本身
-/// 就带着工作目录依赖，同样拒绝。
-fn parse_base(raw: &Value) -> Result<Base, String> {
-    let Value::String(text) = raw else {
-        return Err("\"$deps.base\" must be a string".to_string());
-    };
-    if text.is_empty() {
-        return Err(
-            "\"$deps.base\" must not be empty (the value is empty after variable expansion)"
-                .to_string(),
-        );
-    }
-    if text.contains('\\') {
-        return Err("\"$deps.base\" must use \"/\" as the path separator".to_string());
-    }
-    if text.contains(['?', '#']) {
-        return Err(
-            "\"$deps.base\" must not contain a query or fragment; it is a directory".to_string(),
-        );
-    }
-
-    // 本地路径形态先过一遍：UNC 与 Windows 上没有盘符的根路径都在这里挡掉，
-    // 否则 `/sub` 会被当成相对值拼到别处。
-    check_local_shape(text)?;
-
-    // 盘符要先于 scheme 判定：`C:/x` 里的 `C:` 会被 `split_scheme` 当成 scheme
-    if is_drive_path(text) || Path::new(text).is_absolute() {
-        return parse_local_base(text);
-    }
-
-    match split_scheme(text) {
-        Some((scheme, rest)) if is_http(scheme) => {
-            if !rest.starts_with("//") {
-                return Err(format!(
-                    "\"$deps.base\" \"{text}\" must contain \"//\" after the scheme; write https://host/path/"
-                ));
-            }
-            Ok(Base::Url(as_dir_url(text)))
-        }
-        Some((scheme, _)) => Err(format!(
-            "\"$deps.base\" uses unsupported scheme \"{scheme}\"; only http and https are supported"
-        )),
-        // 展开后还带着 `${...}`：变量没定义（或自引用），值本身就是半成品
-        None => match pending_var(text) {
-            Some(name) => Err(format!(
-                "\"$deps.base\" \"{text}\" is not an absolute address: \"${{{name}}}\" was not expanded\nHint: a ${{...}} base must resolve to an absolute URL on its own, or write the absolute base yourself"
-            )),
-            None => Err(format!(
-                "\"$deps.base\" \"{text}\" must be an absolute http(s) URL or an absolute directory path; a relative value only resolves while cloning\nHint: clone this file from its source, or write the absolute base yourself"
-            )),
-        },
-    }
-}
-
-/// 本地绝对目录的落盘校验。盘符在非 Windows 上只能报错——`C:/x` 在 Unix 上
-/// 不是绝对路径，当相对值拼会得到一份看似合法、实则指向别处的配置。
-///
-/// 形态（UNC、Windows 的 `/` 根路径）已在调用方过 [`check_local_shape`]，
-/// 这里只剩「这台机器认不认得出这是绝对路径」。
-fn parse_local_base(text: &str) -> Result<Base, String> {
-    if Path::new(text).is_absolute() {
-        return Ok(Base::Dir(as_dir_path(text)));
-    }
-    Err(foreign_path_error(text))
 }
 
 fn parse_entry(index: usize, item: &Value) -> Result<DepEntry, String> {
@@ -367,30 +285,15 @@ pub(super) fn validate_asset_name(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deps::spec::freeze_local_base;
-    use crate::deps::types::path_to_slash;
     use serde_json::{Value, json};
-    use std::path::PathBuf;
 
     fn parse(files: Value) -> Result<Declaration, String> {
         parse_deps(&json!({ "files": files }))
     }
 
-    fn parse_with(base: Value, files: Value) -> Result<Declaration, String> {
-        parse_deps(&json!({ "base": base, "files": files }))
-    }
-
     fn entry(files: Value, index: usize) -> DepEntry {
         let mut decl = parse(files).unwrap();
         decl.files.remove(index)
-    }
-
-    fn tmp_dir() -> PathBuf {
-        tempfile::tempdir()
-            .unwrap()
-            .path()
-            .join("deps")
-            .join("global@t")
     }
 
     #[test]
@@ -526,167 +429,46 @@ mod tests {
     }
 
     #[test]
-    fn src_accepts_http_urls_and_relative_paths() {
-        // 绝对 URL
+    fn src_accepts_urls_relative_and_absolute_local_paths() {
         parse(json!(["http://e.com/a"])).unwrap();
         parse(json!(["HTTPS://e.com/a"])).unwrap();
-
-        // 相对路径：语法层放行，绑定 base 的事留给计划层
         parse(json!(["./tool"])).unwrap();
         parse(json!(["../bin/tool", "bin/tool"])).unwrap();
 
-        // 指向文件系统的形态一律拒绝
-        assert!(
-            parse(json!(["/abs/tool"]))
-                .unwrap_err()
-                .contains("must not start with \"/\"")
-        );
+        if cfg!(windows) {
+            parse(json!(["C:/tool"])).unwrap();
+            assert!(
+                parse(json!(["/abs/tool"]))
+                    .unwrap_err()
+                    .contains("drive letter")
+            );
+        } else {
+            parse(json!(["/abs/tool"])).unwrap();
+            assert!(
+                parse(json!(["C:/tool"]))
+                    .unwrap_err()
+                    .contains("Windows path")
+            );
+        }
+
         assert!(
             parse(json!(["~/tool"]))
                 .unwrap_err()
                 .contains("must not start with \"~\"")
         );
         assert!(
-            parse(json!(["C:/tool"]))
+            parse(json!(["//server/share"]))
                 .unwrap_err()
-                .contains("must not be an absolute path")
+                .contains("UNC")
         );
         assert!(parse(json!(["ftp://e.com/a"])).unwrap_err().contains("ftp"));
         assert!(parse(json!(["https:/e.com/a"])).unwrap_err().contains("//"));
     }
 
-    // ---------- $deps.base ----------
-
     #[test]
-    fn base_is_normalized_as_a_directory() {
-        let decl = parse_with(json!("https://e.com/dist"), json!([])).unwrap();
-        assert_eq!(
-            decl.base.as_ref().map(Base::as_str),
-            Some("https://e.com/dist/")
-        );
-
-        let decl = parse_with(json!("https://e.com/a/../b/"), json!([])).unwrap();
-        assert_eq!(
-            decl.base.as_ref().map(Base::as_str),
-            Some("https://e.com/b/")
-        );
-    }
-
-    #[test]
-    fn relative_base_is_rejected_on_disk() {
-        // `C:/x` 只在 Unix 上落进这里（在 Windows 上它本来就是绝对路径），
-        // 单独由 `base_rejects_a_foreign_drive_path` 管
-        for bad in [
-            "",
-            ".",
-            "..",
-            "sub/",
-            "~/x",
-            "//server/share",
-            "ftp://e.com/x/",
-        ] {
-            let err = parse_with(json!(bad), json!([])).unwrap_err();
-            assert!(err.contains("$deps.base"), "{bad}: {err}");
-        }
-    }
-
-    #[test]
-    fn base_accepts_an_absolute_directory_path() {
-        let dir = tmp_dir();
-        let text = path_to_slash(&dir);
-        let decl = parse_with(json!(text), json!([])).unwrap();
-
-        assert_eq!(
-            decl.base.as_ref().map(Base::as_str),
-            Some(format!("{}/", text.trim_end_matches('/')).as_str())
-        );
-    }
-
-    #[test]
-    fn base_rejects_a_foreign_drive_path() {
-        if cfg!(windows) {
-            return;
-        }
-        let err = parse_with(json!("C:/tool/"), json!([])).unwrap_err();
-        assert!(err.contains("Windows path"), "{err}");
-    }
-
-    #[test]
-    fn a_rooted_base_needs_a_drive_on_windows() {
-        let doc = tmp_dir().join("x.byk.json");
-
-        // Unix 上 `/srv/` 就是绝对路径，读取与 clone 都照收
-        if !cfg!(windows) {
-            assert_eq!(
-                parse_with(json!("/srv/assets/"), json!([]))
-                    .unwrap()
-                    .base
-                    .as_ref()
-                    .map(Base::as_str),
-                Some("/srv/assets/")
-            );
-            assert_eq!(
-                freeze_local_base(Some(&json!("/srv/assets")), &doc).unwrap(),
-                "/srv/assets/"
-            );
-            return;
-        }
-
-        // Windows 上 `/sub` 没有盘符，挂在「当前盘」上：同一份配置换个工作
-        // 目录就指向别处，所以读取期与 clone 期都必须失败，不能悄悄拼成 C:/sub
-        let err = parse_with(json!("/srv/assets/"), json!([])).unwrap_err();
-        assert!(err.contains("has no drive letter"), "{err}");
-        let err = freeze_local_base(Some(&json!("/srv/assets/")), &doc).unwrap_err();
-        assert!(err.contains("has no drive letter"), "{err}");
-    }
-
-    #[test]
-    fn local_base_keeps_its_path_shape() {
-        let dir = tmp_dir();
-        let text = path_to_slash(&dir);
-        let decl = parse_with(json!(format!("{text}//")), json!([])).unwrap();
-
-        match decl.base {
-            Some(Base::Dir(path)) => assert_eq!(path, format!("{text}/")),
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn base_must_be_a_string_without_query() {
-        assert!(
-            parse_with(json!(1), json!([]))
-                .unwrap_err()
-                .contains("must be a string")
-        );
-        assert!(
-            parse_with(json!("https://e.com/x/?t=1"), json!([]))
-                .unwrap_err()
-                .contains("query or fragment")
-        );
-        assert!(
-            parse_with(json!("https://e.com\\x"), json!([]))
-                .unwrap_err()
-                .contains("path separator")
-        );
-    }
-
-    #[test]
-    fn unexpanded_variable_in_base_is_named() {
-        // 变量没定义时展开器原样保留 `${...}`，base 停在半成品形态上：
-        // 报错要点出名字，否则作者只会看到"不是绝对 URL"，想不到是变量名错了
-        let err = parse_with(json!("${NOPE}"), json!([])).unwrap_err();
-        assert!(err.contains("\"${NOPE}\" was not expanded"), "{err}");
-        assert!(err.contains("resolve to an absolute URL"), "{err}");
-
-        // 相对段 + 变量：两个问题同时存在，先点名变量
-        let err = parse_with(json!("../${SUB}/"), json!([])).unwrap_err();
-        assert!(err.contains("\"${SUB}\" was not expanded"), "{err}");
-
-        // 纯相对值不该扯上变量
-        let err = parse_with(json!("../x/"), json!([])).unwrap_err();
-        assert!(!err.contains("was not expanded"), "{err}");
-        assert!(err.contains("only resolves while cloning"), "{err}");
+    fn base_is_no_longer_a_field() {
+        let err = parse_deps(&json!({"base": "/tmp", "files": []})).unwrap_err();
+        assert!(err.contains("unknown field \"base\""), "{err}");
     }
 
     #[test]

@@ -253,8 +253,8 @@ def test_api_check_rejects_arguments(runner, tmp_path):
     assert result.stdout == ""
 
 
-def test_check_accepts_a_relative_src_without_base(runner, tmp_path):
-    # base 缺省就是文件自己的目录，和 clone 的本地冻结一致：不该报警告
+def test_check_accepts_a_relative_src(runner, tmp_path):
+    # 相对 src 以文件所在目录为基准：不该报警告
     runner.prepare_alias_file(
         "rel", json.dumps({"$deps": {"files": ["./tool"]}, "hi": "echo hi"})
     )
@@ -266,12 +266,11 @@ def test_check_accepts_a_relative_src_without_base(runner, tmp_path):
     assert "$deps" not in result.stdout
 
 
-def test_check_accepts_relative_src_with_a_base(runner, tmp_path):
+def test_check_accepts_an_absolute_local_src(runner, tmp_path):
+    target = tmp_path / "tool"
     runner.prepare_alias_file(
         "rel",
-        json.dumps(
-            {"$deps": {"base": "https://example.com/x/", "files": ["./tool"]}, "hi": "echo"}
-        ),
+        json.dumps({"$deps": {"files": [str(target)]}, "hi": "echo"}),
     )
 
     result = runner.run("--check", cwd=str(tmp_path))

@@ -734,7 +734,7 @@ def test_clone_credentials_with_deps_are_refused(runner, tmp_path):
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_clone_mirror_keeps_the_base_canonical(runner, tmp_path):
+def test_clone_mirror_keeps_the_frozen_source_canonical(runner, tmp_path):
     env, log = install_routed_curl(
         tmp_path,
         {
@@ -748,7 +748,9 @@ def test_clone_mirror_keeps_the_base_canonical(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     base = "https://raw.githubusercontent.com/u/r/HEAD/"
-    assert f"Recorded $deps.base = {base}" in result.stderr
+    assert "Froze 1 $deps source" in result.stderr
+    doc = read(runner.byk_dir / "alias" / "ops.byk.json")
+    assert doc["$deps"]["files"] == [f"{base}bin/tool"]
     assert (runner.byk_dir / "deps" / "global@ops" / "tool").read_bytes() == b"tool"
     # 文档里是上游地址，请求时才套镜像
     assert curl_urls(log) == [
@@ -987,13 +989,13 @@ def test_clone_tap_local_index_inline_object(runner, tmp_path):
     ]
 
 
-def test_clone_tap_inline_object_freezes_base_to_the_index_directory(runner, tmp_path):
+def test_clone_tap_inline_object_freezes_sources_to_the_index_directory(runner, tmp_path):
     repo = write_local_tap(
         runner,
         "aaa/bb",
         {
             "build": {
-                "$deps": {"base": "assets/", "files": ["tool"]},
+                "$deps": {"files": ["assets/tool"]},
                 "build": "echo inline",
             }
         },
@@ -1005,7 +1007,9 @@ def test_clone_tap_inline_object_freezes_base_to_the_index_directory(runner, tmp
 
     assert result.returncode == 0, result.stderr
     dest = runner.byk_dir / "alias" / "ops.byk.json"
-    assert read(dest)["$deps"]["base"] == f"{repo.resolve()}/assets/"
+    doc = read(dest)
+    assert doc["$deps"]["files"] == [f"{repo.resolve()}/assets/tool"]
+    assert "base" not in doc["$deps"]
 
 
 def test_clone_tap_mixes_inline_objects_and_pointers(runner, tmp_path):
@@ -1196,7 +1200,7 @@ def test_clone_tap_ref_skips_the_local_index(runner, tmp_path):
     }
 
 
-def test_clone_tap_local_index_anchors_the_base_on_the_local_target(runner, tmp_path):
+def test_clone_tap_local_index_freezes_sources_to_the_local_target(runner, tmp_path):
     repo = write_local_tap(
         runner,
         "aaa/bb",
@@ -1214,10 +1218,12 @@ def test_clone_tap_local_index_anchors_the_base_on_the_local_target(runner, tmp_
     )
 
     assert result.returncode == 0, result.stderr
-    base = f"{(repo / 'pkg').resolve()}/".replace("\\", "/")
-    assert f"Recorded $deps.base = {base}" in result.stderr
+    assert "Froze 1 $deps source" in result.stderr
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
-    assert doc["$deps"]["base"] == base
+    assert doc["$deps"]["files"] == [
+        f"{(repo / 'pkg').resolve()}/bin/tool".replace("\\", "/")
+    ]
+    assert "base" not in doc["$deps"]
     installed = runner.byk_dir / "deps" / "global@ops" / "tool"
     assert installed.read_text(encoding="utf-8") == "tool"
 
@@ -1448,7 +1454,7 @@ def test_clone_tap_invalid_spec_skips_curl(runner, tmp_path):
     assert not args_path.exists()
 
 
-def test_clone_tap_anchors_the_base_on_the_target_file(runner, tmp_path):
+def test_clone_tap_freezes_sources_to_the_target_file(runner, tmp_path):
     env, log = install_routed_curl(
         tmp_path,
         {
@@ -1464,9 +1470,9 @@ def test_clone_tap_anchors_the_base_on_the_target_file(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     base = "https://raw.githubusercontent.com/aaa/bb/HEAD/pkg/deep/"
-    assert f"Recorded $deps.base = {base}" in result.stderr
+    assert "Froze 1 $deps source" in result.stderr
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
-    assert doc["$deps"]["base"] == base
+    assert doc["$deps"]["files"] == [base + "bin/tool"]
     # 落点由 `to` 决定（这里缺省，落在依赖目录根），与 src 的目录结构无关
     assert (runner.byk_dir / "deps" / "global@ops" / "tool").read_bytes() == b"tool"
     assert curl_urls(log) == [
@@ -1602,7 +1608,6 @@ def test_clone_install_deps_installs_without_prompt(runner, tmp_path):
     deps_root = runner.byk_dir / "deps" / "global@ops"
     assert result.stderr.splitlines() == [
         f"Cloned https://example.com/hello.byk.json to {runner.byk_dir / 'alias' / 'ops.byk.json'}",
-        "Recorded $deps.base = https://example.com/",
         f"Downloading 1 file into {deps_root}:",
         "  add     global@ops/bin/tool <- https://example.com/bin/tool",
         f"Downloaded 1 file into {deps_root}",
@@ -1650,7 +1655,7 @@ WITH_RELATIVE_DEPS = (
 )
 
 
-def test_remote_clone_freezes_the_base_and_resolves_relative_src(runner, tmp_path):
+def test_remote_clone_freezes_relative_sources_into_urls(runner, tmp_path):
     env, _ = install_routed_curl(
         tmp_path,
         {
@@ -1665,12 +1670,14 @@ def test_remote_clone_freezes_the_base_and_resolves_relative_src(runner, tmp_pat
     )
 
     assert result.returncode == 0, result.stderr
-    assert "Recorded $deps.base = https://example.com/aaa/bbb/" in result.stderr
+    assert "Froze 2 $deps sources" in result.stderr
 
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
-    assert doc["$deps"]["base"] == "https://example.com/aaa/bbb/"
-    # 声明保持原样：相对写法留在文件里，解析结果只出现在清单里
-    assert doc["$deps"]["files"] == ["../hhh.js", "bin/tool"]
+    assert doc["$deps"]["files"] == [
+        "https://example.com/aaa/hhh.js",
+        "https://example.com/aaa/bbb/bin/tool",
+    ]
+    assert "base" not in doc["$deps"]
 
     deps_root = runner.byk_dir / "deps" / "global@ops"
     assert (deps_root / "hhh.js").read_bytes() == b"hhh"
@@ -1678,41 +1685,34 @@ def test_remote_clone_freezes_the_base_and_resolves_relative_src(runner, tmp_pat
     assert (deps_root / "tool").read_bytes() == b"tool"
 
 
-def test_remote_clone_resolves_a_relative_base(runner, tmp_path):
+def test_remote_clone_rejects_the_removed_base_field(runner, tmp_path):
     body = b'{"$deps": {"base": "..", "files": ["shared/x.js"]}}'
-    env, _ = install_routed_curl(
-        tmp_path,
-        {"/a/b/hello.byk.json": body, "/a/shared/x.js": b"x"},
-    )
+    env, _ = install_routed_curl(tmp_path, {"/a/b/hello.byk.json": body})
 
     result = runner.run(
-        "global@ops", "clone", "https://example.com/a/b/hello.byk.json", "-d", env=env
+        "global@ops", "clone", "https://example.com/a/b/hello.byk.json", env=env
     )
 
-    assert result.returncode == 0, result.stderr
-    doc = read(runner.byk_dir / "alias" / "ops.byk.json")
-    assert doc["$deps"]["base"] == "https://example.com/a/"
-    assert (runner.byk_dir / "deps" / "global@ops" / "x.js").read_bytes() == b"x"
+    assert result.returncode == 1
+    assert 'unknown field "base"' in result.stderr
+    assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_local_clone_freezes_the_base_to_the_source_directory(runner, tmp_path):
+def test_local_clone_freezes_sources_to_the_source_directory(runner, tmp_path):
     project = tmp_path / "proj"
     project.mkdir()
     source = project / "src.byk.json"
-    source.write_text(
-        '{"$deps": {"base": ".", "files": ["./tool"]}}', encoding="utf-8"
-    )
+    source.write_text('{"$deps": {"files": ["./tool"]}}', encoding="utf-8")
     (project / "tool").write_text("#!/bin/sh\necho tool\n", encoding="utf-8")
 
     cloned = runner.run("global@ops", "clone", str(source))
     assert cloned.returncode == 0, cloned.stderr
-    want = f"{project}/".replace("\\", "/")
-    assert f"Recorded $deps.base = {want}" in cloned.stderr
+    assert "Froze 1 $deps source" in cloned.stderr
 
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
-    assert doc["$deps"]["base"] == want
-    # 声明一字未改：相对写法留在文件里，解析结果只出现在清单里
-    assert doc["$deps"]["files"] == ["./tool"]
+    want = f"{project.resolve()}/tool".replace("\\", "/")
+    assert doc["$deps"]["files"] == [want]
+    assert "base" not in doc["$deps"]
 
     result = runner.run("global@ops", "deps", "i")
     assert result.returncode == 0, result.stderr
@@ -1754,7 +1754,7 @@ def test_local_deps_i_reports_a_missing_source(runner, tmp_path):
     assert "tool" in result.stderr
 
 
-def test_deps_i_defaults_base_to_the_file_directory(runner):
+def test_deps_i_resolves_relative_src_from_the_file_directory(runner):
     runner.prepare_alias_json(
         "ops", {"$deps": {"files": ["../hhh.js"]}, "run": "tool"}
     )
@@ -1766,29 +1766,35 @@ def test_deps_i_defaults_base_to_the_file_directory(runner):
     assert (runner.byk_dir / "deps" / "global@ops" / "hhh.js").read_bytes() == b"hhh"
 
 
-def test_remote_clone_rejects_a_variable_base(runner, tmp_path):
-    # clone 期没有变量表：${CDN} 求不出值，与其写死一个假地址不如直接失败
+def test_remote_clone_expands_variables_in_sources(runner, tmp_path):
     body = json.dumps(
         {
             "$var": {"CDN": "https://example.com/cdn/"},
-            "$deps": {"base": "${CDN}", "files": ["x.js"]},
+            "$deps": {"files": ["${CDN}x.js"]},
         }
     ).encode()
-    env, _ = install_routed_curl(tmp_path, {"/p/var.byk.json": body})
+    env, _ = install_routed_curl(
+        tmp_path,
+        {
+            "/p/var.byk.json": body,
+            "/cdn/x.js": b"x",
+        },
+    )
 
     result = runner.run(
         "global@ops", "clone", "https://example.com/p/var.byk.json", "-d", env=env
     )
 
-    assert result.returncode == 1
-    assert "must not contain variables" in result.stderr
-    # 半坏文件比没有更糟：拒绝时不落盘
-    assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
+    assert result.returncode == 0, result.stderr
+    doc = read(runner.byk_dir / "alias" / "ops.byk.json")
+    assert doc["$deps"]["files"] == ["https://example.com/cdn/x.js"]
+    # $var 本身留在文件里，后续别名仍可引用
+    assert doc["$var"]["CDN"] == "https://example.com/cdn/"
+    assert (runner.byk_dir / "deps" / "global@ops" / "x.js").read_bytes() == b"x"
 
 
-def test_remote_clone_rejects_a_leading_slash_base(runner, tmp_path):
-    # 前导 `/` 跟本地绝对路径分不开，不再当包根
-    body = b'{"$deps": {"base": "/sub", "files": ["x.js"]}}'
+def test_remote_clone_rejects_a_local_source(runner, tmp_path):
+    body = b'{"$deps": {"files": ["/sub/x.js"]}}'
     env, _ = install_routed_curl(tmp_path, {"/p/slash.byk.json": body})
 
     result = runner.run(
@@ -1797,14 +1803,16 @@ def test_remote_clone_rejects_a_leading_slash_base(runner, tmp_path):
 
     assert result.returncode == 1
     assert "is a local path" in result.stderr
+    assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_deps_i_names_an_unexpanded_variable_in_base(runner):
+def test_deps_i_names_an_unexpanded_variable_in_src(runner):
     runner.prepare_alias_json(
-        "ops", {"$deps": {"base": "${NOPE}", "files": ["x.js"]}}
+        "ops", {"$deps": {"files": ["${NOPE}/x.js"]}}
     )
 
     result = runner.run("global@ops", "deps", "i")
 
     assert result.returncode == 1
-    assert '"${NOPE}" was not expanded' in result.stderr
+    assert "${NOPE}" in result.stderr
+    assert "still contains" in result.stderr

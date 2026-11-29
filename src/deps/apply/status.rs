@@ -12,7 +12,6 @@ use super::{installed_pip_packages, npm_package_installed, pip_package_name};
 pub(crate) struct StatusReport {
     pub(crate) key: String,
     pub(crate) deps_dir: PathBuf,
-    pub(crate) base: Option<String>,
     pub(crate) declared: usize,
     pub(crate) present: usize,
     pub(crate) stale: usize,
@@ -76,7 +75,6 @@ pub(crate) fn inspect(
     Ok(StatusReport {
         key: key.to_string(),
         deps_dir: deps_dir.to_path_buf(),
-        base: decl.base.as_ref().map(|base| base.as_str().to_string()),
         declared: assets.len() + decl.pip.len() + decl.npm.len(),
         present,
         stale,

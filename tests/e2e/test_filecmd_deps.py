@@ -62,11 +62,8 @@ def manifest_of(runner, stem="global@tool"):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def prepare_tool(runner, files, extra=None, base=None):
-    deps = {"files": files}
-    if base is not None:
-        deps["base"] = base
-    data = {"$deps": deps}
+def prepare_tool(runner, files, extra=None):
+    data = {"$deps": {"files": files}}
     if extra:
         data.update(extra)
     runner.prepare_alias_json("tool", data)
@@ -76,11 +73,13 @@ def install(runner, env, *args):
     return runner.run("global@tool", "deps", "i", *args, env=env)
 
 
-def local_base(tmp_path):
-    """造一个本机目录当 base，返回落盘形态（正斜杠、结尾带 `/`）。"""
+def local_source(tmp_path, body=b"v1"):
+    """造一个本机文件，返回绝对路径（正斜杠）。"""
     project = tmp_path / "proj"
-    project.mkdir()
-    return f"{project}/".replace("\\", "/")
+    project.mkdir(exist_ok=True)
+    path = project / "tool"
+    path.write_bytes(body)
+    return str(path).replace("\\", "/")
 
 
 # ── 首次安装 ────────────────────────────────────────────────────────────
@@ -115,33 +114,6 @@ def test_fresh_install_downloads_and_records_manifest(runner, tmp_path):
     assert manifest["version"] == 1
     assert [entry["dest"] for entry in manifest["entries"]] == ["bin/tool", "cfg.json"]
     assert manifest["entries"][0]["exec"] is True
-
-
-def test_ghproxy_base_routes_absolute_github_urls(runner, tmp_path):
-    env, log = write_fake_curl(
-        tmp_path,
-        {
-            "/releases/latest/download/tool.zip": b"zip",
-            "/HEAD/tool": b"raw",
-        },
-    )
-    prepare_tool(
-        runner,
-        [
-            "https://github.com/u/r/releases/latest/download/tool.zip",
-            "tool",
-        ],
-        base="https://gh-proxy.com/https://raw.githubusercontent.com/u/r/HEAD/",
-    )
-
-    result = install(runner, env)
-
-    assert result.returncode == 0, result.stderr
-    # 绝对 GitHub 地址补上代理；相对地址经 base 已带前缀，不能再套一层
-    assert calls(log) == [
-        "https://gh-proxy.com/https://github.com/u/r/releases/latest/download/tool.zip",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/u/r/HEAD/tool",
-    ]
 
 
 def test_second_install_is_a_noop(runner, tmp_path):
@@ -726,77 +698,72 @@ def test_deps_completion_accepts_short_prefixes(runner):
     assert empty.stdout.splitlines() == ["install", "uninstall", "status"]
 
 
-# ── $deps.base ──────────────────────────────────────────────────────────
+# ── 相对 src 与绝对本地路径 ─────────────────────────────────────────────
 
 
-def test_relative_src_joins_the_base(runner, tmp_path):
-    env, log = write_fake_curl(tmp_path, {"/dist/tool": b"v1", "/shared/x": b"x"})
-    prepare_tool(
-        runner,
-        ["tool", "../shared/x"],
-        base="https://example.com/dist/",
-    )
+def test_relative_src_uses_the_file_directory(runner):
+    alias_dir = runner.byk_dir / "alias"
+    alias_dir.mkdir(parents=True, exist_ok=True)
+    (alias_dir / "tool").write_bytes(b"v1")
+    (runner.byk_dir / "shared").mkdir()
+    (runner.byk_dir / "shared" / "x").write_bytes(b"x")
+    prepare_tool(runner, ["tool", "../shared/x"])
 
-    result = install(runner, env)
+    result = runner.run("global@tool", "deps", "i")
 
+    deps_root = deps_dir(runner)
+    tool = f"{alias_dir}/tool".replace("\\", "/")
+    shared = f"{runner.byk_dir / 'shared' / 'x'}".replace("\\", "/")
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
-        f"Downloading 2 files into {deps_dir(runner)}:",
-        "  add     global@tool/tool <- https://example.com/dist/tool",
-        "  add     global@tool/x <- https://example.com/shared/x",
-        f"Downloaded 2 files into {deps_dir(runner)}",
+        f"Downloading 2 files into {deps_root}:",
+        f"  add     global@tool/tool <- {tool}",
+        f"  add     global@tool/x <- {shared}",
+        f"Downloaded 2 files into {deps_root} (2 local)",
     ]
-    # 清单记的是解析后的地址，相对写法只留在声明里
-    assert [entry["src"] for entry in manifest_of(runner)["entries"]] == [
-        "https://example.com/dist/tool",
-        "https://example.com/shared/x",
-    ]
+    # 清单记的是解析后的绝对地址，相对写法只留在声明里
+    assert [entry["src"] for entry in manifest_of(runner)["entries"]] == [tool, shared]
 
 
-def test_base_is_the_identity_of_the_source(runner, tmp_path):
+def test_src_is_the_identity_of_the_source(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/v1/tool": b"v1", "/v2/tool": b"v2"})
-    prepare_tool(runner, ["tool"], base="https://example.com/v1/")
+    prepare_tool(runner, ["https://example.com/v1/tool"])
     assert install(runner, env).returncode == 0
 
-    # 只改 base，src 一个字没动：来源换了，必须重下
-    prepare_tool(runner, ["tool"], base="https://example.com/v2/")
+    # 换成另一个来源：必须重下
+    prepare_tool(runner, ["https://example.com/v2/tool"])
     result = install(runner, env)
 
     assert result.returncode == 0, result.stderr
-    assert f"  update  global@tool/tool <- https://example.com/v2/tool" in result.stderr
+    assert "  update  global@tool/tool <- https://example.com/v2/tool" in result.stderr
     assert (deps_dir(runner) / "tool").read_bytes() == b"v2"
 
 
-def test_status_shows_the_base(runner, tmp_path):
+def test_status_has_no_base_line(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/dist/tool": b"v1"})
-    prepare_tool(runner, ["tool"], base="https://example.com/dist/")
+    prepare_tool(runner, ["https://example.com/dist/tool"])
     assert install(runner, env).returncode == 0
 
     result = runner.run("global@tool", "deps")
 
     assert result.returncode == 0
-    assert "Base: https://example.com/dist/\n" in result.stdout
+    assert "Base:" not in result.stdout
 
 
-def test_status_defaults_base_to_the_alias_directory(runner):
+def test_status_resolves_relative_src_from_the_alias_directory(runner):
     prepare_tool(runner, ["./tool"])
 
     result = runner.run("global@tool", "deps")
 
-    base = f"{runner.byk_dir / 'alias'}/".replace("\\", "/")
     assert result.returncode == 0
-    assert f"Base: {base}" in result.stdout
     assert "missing" in result.stdout
-
-
-# ── $deps.base 指向本机目录 ──────────────────────────────────────────────
+    assert "Base:" not in result.stdout
 
 
 def test_a_local_source_says_how_many_came_from_disk(runner, tmp_path):
     """汇总行统一说 download，本地那几条在括号里交代。"""
-    base = local_base(tmp_path)
-    (tmp_path / "proj" / "tool").write_text("v1", encoding="utf-8")
-    prepare_tool(runner, ["tool"], base=base)
+    source = local_source(tmp_path)
+    prepare_tool(runner, [source])
 
     result = runner.run("global@tool", "deps", "i")
 
@@ -804,15 +771,14 @@ def test_a_local_source_says_how_many_came_from_disk(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
         f"Downloading 1 file into {deps_root}:",
-        f"  add     global@tool/tool <- {base}tool",
+        f"  add     global@tool/tool <- {source}",
         f"Downloaded 1 file into {deps_root} (1 local)",
     ]
 
 
 def test_a_newer_local_source_is_reinstalled(runner, tmp_path):
-    base = local_base(tmp_path)
-    (tmp_path / "proj" / "tool").write_text("v1", encoding="utf-8")
-    prepare_tool(runner, ["tool"], base=base)
+    source = local_source(tmp_path)
+    prepare_tool(runner, [source])
     assert runner.run("global@tool", "deps", "i").returncode == 0
 
     # URL 可以当内容寻址，本地文件不行：改了源就该重装
@@ -821,17 +787,16 @@ def test_a_newer_local_source_is_reinstalled(runner, tmp_path):
     result = runner.run("global@tool", "deps", "i")
 
     assert result.returncode == 0, result.stderr
-    assert f"  update  global@tool/tool <- {base}tool" in result.stderr
+    assert f"  update  global@tool/tool <- {source}" in result.stderr
     assert "(1 local)" in result.stderr
     assert (deps_dir(runner) / "tool").read_text(encoding="utf-8") == "v2"
 
 
-def test_a_local_base_can_mix_with_absolute_urls(runner, tmp_path):
+def test_a_local_source_can_mix_with_absolute_urls(runner, tmp_path):
     """一条声明里既有复制的也有下载的：括号只数本地那几条。"""
-    base = local_base(tmp_path)
-    (tmp_path / "proj" / "tool").write_text("v1", encoding="utf-8")
+    source = local_source(tmp_path)
     env, log = write_fake_curl(tmp_path, {"/remote.js": b"r"})
-    prepare_tool(runner, ["tool", "https://example.com/remote.js"], base=base)
+    prepare_tool(runner, [source, "https://example.com/remote.js"])
 
     result = install(runner, env)
 
@@ -839,7 +804,7 @@ def test_a_local_base_can_mix_with_absolute_urls(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
         f"Downloading 2 files into {deps_root}:",
-        f"  add     global@tool/tool <- {base}tool",
+        f"  add     global@tool/tool <- {source}",
         "  add     global@tool/remote.js <- https://example.com/remote.js",
         f"Downloaded 2 files into {deps_root} (1 local)",
     ]
