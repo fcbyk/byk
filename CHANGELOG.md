@@ -1,3 +1,9 @@
+## Unreleased
+
+### Bug Fixes
+
+- **`$deps`**: a relative `src` without `base` resolves against the file's own directory — the same anchor `clone` freezes for a local source — instead of being reported by `--check` and refused by `deps install` / `deps status`
+
 ## v0.9.0 (2026-11-26)
 
 ### Breaking Changes

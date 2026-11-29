@@ -368,7 +368,7 @@ byk global@tool clone <source> -d # or install them right after cloning
 | Rule | Description |
 |------|-------------|
 | String shorthand | Equals `{ "src": "..." }`; the file name is derived from the last segment of the address |
-| `base` | The resolution base for relative `src`, as a **directory**. On disk it must be absolute: a remote clone writes an absolute http(s) URL, a local clone writes a local absolute path. **You normally do not write this by hand** — `clone` records it for you. A hand-written value must be a literal: an absolute URL, an absolute path, or a relative form that `clone` will interpret (`.`, `../`, `sub/dir`). Variables are not supported |
+| `base` | The resolution base for relative `src`, as a **directory**. When absent it falls back to the file's own directory (the same anchor `clone` freezes for a local source). When present it must be absolute: a remote clone writes an absolute http(s) URL, a local clone writes a local absolute path. **You normally do not write this by hand** — `clone` records it for you. A hand-written value must be a literal: an absolute URL, an absolute path, or a relative form that `clone` will interpret (`.`, `../`, `sub/dir`). Variables are not supported |
 | `src` | An absolute http(s) URL, or a path relative to `base` (`./x`, `../x`, `bin/tool`); variables are expanded before validation, so a value like `${url}` is fine. Absolute addresses are fetched with the system `curl`, local paths are copied directly, and a missing `curl` errors with an install hint |
 | `to` | A subdirectory relative to the dedicated directory (root by default); `/` separated only, `..`, absolute paths and backslashes rejected |
 | `name` | The saved file name, overriding the derived value; mutually exclusive with `extract` |
@@ -383,7 +383,7 @@ byk global@tool clone <source> -d # or install them right after cloning
 
 **Packages install alongside file entries.** `$deps.pip` and `$deps.npm` run on every `deps install` — pip and npm decide what is current — so `--force` only affects file entries. Neither is recorded in `.byk-deps.json`: removing a spec from the declaration does not uninstall it; `deps uninstall` clears the whole directory instead. `deps status` lists each package as `pip:<spec>` / `npm:<spec>`; a pip direct reference (URL or VCS) is `unknown` because there is no package name to check locally. `files` is optional, so a declaration may contain only packages.
 
-**`base` is the only field clone rewrites.** A landed alias file lives in `~/.byk/alias/` and carries no location of its own, so relative paths can only be interpreted at clone time. The form it is frozen into depends on where the bytes came from, and that form decides how assets are fetched:
+**`base` is the only field clone rewrites.** A landed alias file may live in `~/.byk/alias/`, detached from the assets next to the source document, so `clone` has to freeze the relative anchor at that moment. When `base` is still absent at read time, it falls back to the file's own directory. The form it is frozen into depends on where the bytes came from, and that form decides how assets are fetched:
 
 | Clone source | `base` landed on disk | How assets are fetched |
 |---|---|---|
@@ -408,7 +408,7 @@ On Windows there is one more rule: a `/sub`-style base has no drive letter, so W
 
 Reference the dedicated directory with `${deps_dir}`. byk owns that directory: installing syncs file entries to the declaration, so do not keep anything there that must survive an install.
 
-`--check` only validates the declaration itself (does it parse, do two entries collide, does a relative `src` have a `base`, are package entries non-empty strings); what is missing or outdated is `deps status`'s job.
+`--check` only validates the declaration itself (does it parse, do two entries collide, are package entries non-empty strings); a relative `src` without `base` is fine and resolves against the file's own directory. What is missing or outdated is `deps status`'s job.
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 

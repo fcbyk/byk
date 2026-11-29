@@ -401,7 +401,7 @@ $ byk global@tool deps i
 global@tool: 2 declared, 2 present — up to date
 ```
 
-- `src` 写相对路径时靠 `$deps.base` 拼成绝对地址；两者缺一就报错，不会去猜。base 落盘后必须是绝对地址——URL 形态对应下载，本机路径形态对应复制（`clone` 按来源决定写哪种）。相对写法只在 `clone` 时才有意义。base 由程序写入，是尽力锚点而非可移植性担保，不建议手写。
+- `src` 写相对路径时靠 `$deps.base` 拼成绝对地址；`base` 缺省就是文件所在目录（与 clone 的本地冻结同一基准），所以相对条目不必手写 base。base 写了就必须是绝对地址——URL 形态对应下载，本机路径形态对应复制（`clone` 按来源决定写哪种）。相对写法只在 `clone` 时才有意义。base 由程序写入，是尽力锚点而非可移植性担保，不建议手写。
 - 本地条目按源文件 mtime 判新旧：源比装好的那份新就重装；源不在了就报 `cannot read` 并给出路径，不安静跳过。
 - 全局与局部都支持：全局落到 `~/.byk/deps/global@<文件名>/`，局部落到 `<文件所在目录>/.byk/deps/work@<文件名>/` 并自带 `.gitignore`（内容 `*`）。
 - 已安装清单存在 `<专属目录>/.byk-deps.json`，记录上次声明的快照与落点。删除它等于重新开始记账，安装会重新「接管」现有文件。
@@ -443,7 +443,7 @@ Hint: run `byk global@tool deps install` to install the missing assets
 
 `unknown` 表示 pip 的 URL / VCS 直接引用：本地拿不到包名，byk 如实标注而不去猜。这类条目既不算到位，也不算缺失。
 
-`--check` 只校验声明本身：能不能解析、落点是否冲突、相对 `src` 有没有 `base`、包条目是否非空字符串，不碰装没装。缺哪条、旧没旧是运行时状态，用 `deps status` 看，或者在执行前跑一次 `deps install`。
+`--check` 只校验声明本身：能不能解析、落点是否冲突、包条目是否非空字符串，不碰装没装。相对 `src` 没写 `base` 不算问题——按文件所在目录解析。缺哪条、旧没旧是运行时状态，用 `deps status` 看，或者在执行前跑一次 `deps install`。
 
 ## 补全
 

@@ -778,13 +778,15 @@ def test_status_shows_the_base(runner, tmp_path):
     assert "Base: https://example.com/dist/\n" in result.stdout
 
 
-def test_status_flags_a_missing_base(runner):
+def test_status_defaults_base_to_the_alias_directory(runner):
     prepare_tool(runner, ["./tool"])
 
     result = runner.run("global@tool", "deps")
 
-    assert result.returncode == 1
-    assert 'relative path but "$deps.base" is not set' in result.stderr
+    base = f"{runner.byk_dir / 'alias'}/".replace("\\", "/")
+    assert result.returncode == 0
+    assert f"Base: {base}" in result.stdout
+    assert "missing" in result.stdout
 
 
 # ── $deps.base 指向本机目录 ──────────────────────────────────────────────

@@ -199,11 +199,11 @@
     },
     "DepFileEntry": {
       "title": "依赖文件条目",
-      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL，也可以是相对 $deps.base 的路径。",
+      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL，也可以是相对 $deps.base 的路径；base 缺省时以文件所在目录为基准。",
       "type": "object",
       "properties": {
         "src": {
-          "description": "下载地址：http(s) URL、${...} 变量开头的地址，或相对 $deps.base 的路径（先做变量替换再校验）。写相对路径时必须有 $deps.base，否则安装会报错。",
+          "description": "下载地址：http(s) URL、${...} 变量开头的地址，或相对 $deps.base 的路径（先做变量替换再校验）。相对路径未设置 $deps.base 时按文件所在目录解析。",
           "type": "string",
           "pattern": "^(?:(?:https?://|\\$\\{)[^\\\\]*|(?![/~])(?![A-Za-z]:)[^\\\\:]+(?:/[^\\\\:]*)*)$"
         },

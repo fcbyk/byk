@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::deps::{Declaration, parse_deps};
+use crate::deps::{self, Declaration, parse_deps};
 
 use super::{Diagnostic, Level, VarTable, follow_link, load_document};
 
@@ -19,12 +19,15 @@ pub(crate) fn load_declaration(
 ) -> Result<Option<Declaration>, String> {
     let (link_data, link_path) = load_document(target, vars, deps_dir, target, diagnostics)
         .map_err(|_| first_error(diagnostics))?;
-    let (data, _) = follow_link(link_data, &link_path, vars, deps_dir, diagnostics)
+    let (data, doc_path) = follow_link(link_data, &link_path, vars, deps_dir, diagnostics)
         .ok_or_else(|| first_error(diagnostics))?;
     let Some(value) = data.get("$deps") else {
         return Ok(None);
     };
-    parse_deps(value).map(Some)
+    let mut declaration = parse_deps(value)?;
+    // 缺省 base 就是文档自己的目录：与 clone 的本地冻结一致
+    deps::fill_default_base(&mut declaration, &doc_path);
+    Ok(Some(declaration))
 }
 
 fn first_error(diagnostics: &[Diagnostic]) -> String {

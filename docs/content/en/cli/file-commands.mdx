@@ -401,7 +401,7 @@ $ byk global@tool deps i
 global@tool: 2 declared, 2 present — up to date
 ```
 
-- A relative `src` is joined with `$deps.base`; either one alone is an error, never a guess. `base` must be absolute on disk — the URL form means download, the local-path form means copy, and `clone` picks it by source. Its relative forms only mean something at clone time. The program writes `base`; it is a best-effort anchor, not a portability guarantee, so don't hand-write it.
+- A relative `src` is joined with `$deps.base`; when `base` is absent it defaults to the file's own directory (the same anchor `clone` freezes for a local source), so a relative entry never needs a hand-written `base`. When present, `base` must be absolute on disk — the URL form means download, the local-path form means copy, and `clone` picks it by source. Its relative forms only mean something at clone time. The program writes `base`; it is a best-effort anchor, not a portability guarantee, so don't hand-write it.
 - Local entries are compared by source mtime: a newer source is reinstalled, a missing one fails with `cannot read` and its path instead of being skipped.
 - Works for global and local files alike: global assets land in `~/.byk/deps/global@<file-name>/`, local ones in `<file-dir>/.byk/deps/work@<file-name>/` with a self-ignoring `.gitignore` (`*`).
 - The install manifest lives at `<dedicated directory>/.byk-deps.json` and records the last declaration plus where each asset landed. Deleting it just restarts the bookkeeping; the next install adopts whatever is already there.
@@ -443,7 +443,7 @@ Hint: run `byk global@tool deps install` to install the missing assets
 
 `unknown` marks a pip direct reference (URL / VCS): its package name cannot be determined locally, so byk reports it instead of guessing. Unknown entries count as neither present nor missing.
 
-`--check` only validates the declaration itself: whether it parses, whether two entries collide on one target, whether a relative `src` has a `base`, and whether package entries are non-empty strings. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
+`--check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` without `base` is not a problem — it resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
 
 ## Completion
 

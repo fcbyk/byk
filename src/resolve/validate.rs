@@ -42,7 +42,7 @@ pub(super) fn validate_deps_declaration(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<String> {
-    let declaration = match deps::parse_deps(&value) {
+    let mut declaration = match deps::parse_deps(&value) {
         Ok(decl) => decl,
         Err(message) => {
             push_doc_diagnostic(
@@ -55,6 +55,8 @@ pub(super) fn validate_deps_declaration(
             return Vec::new();
         }
     };
+    // 缺省 base 就是文档自己的目录：与 clone 的本地冻结一致，不算配置错误
+    deps::fill_default_base(&mut declaration, doc);
 
     let key = build_file_key(stem, is_global);
     let deps_dir = deps::deps_dir(&key, is_global, Path::new(&dir_of(owner)), root_dir);

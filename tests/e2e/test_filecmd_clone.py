@@ -1670,15 +1670,16 @@ def test_local_deps_i_reports_a_missing_source(runner, tmp_path):
     assert "tool" in result.stderr
 
 
-def test_deps_i_reports_a_relative_src_without_base(runner):
+def test_deps_i_defaults_base_to_the_file_directory(runner):
     runner.prepare_alias_json(
         "ops", {"$deps": {"files": ["../hhh.js"]}, "run": "tool"}
     )
+    (runner.byk_dir / "hhh.js").write_bytes(b"hhh")
 
     result = runner.run("global@ops", "deps", "i")
 
-    assert result.returncode == 1
-    assert 'relative path but "$deps.base" is not set' in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert (runner.byk_dir / "deps" / "global@ops" / "hhh.js").read_bytes() == b"hhh"
 
 
 def test_remote_clone_rejects_a_variable_base(runner, tmp_path):
