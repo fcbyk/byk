@@ -496,7 +496,7 @@ enum FetchKind {
 
 /// 下载 `byk.tap.json`；404 时提示在仓库根目录补索引，而不是检查路径。
 ///
-/// 与普通来源共用同一个通道：远程索引同样受 `net-github` 约束。
+/// 与普通来源共用同一个通道：远程索引同样受 `net.github` 约束。
 pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
     let channel = crate::filecmd::special::config::channel(layout);
     fetch(url, FetchKind::TapIndex, channel)
@@ -512,10 +512,10 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
     }
     match route {
         crate::net::Route::Direct => Some(
-            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk special@config set net-github ghproxy",
+            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk special@config set net.github ghproxy",
         ),
         crate::net::Route::Mirrored(_) => Some(
-            "\nHint: the mirror may be unreachable; go direct with:\n  byk special@config set net-github direct",
+            "\nHint: the mirror may be unreachable; go direct with:\n  byk special@config set net.github direct",
         ),
         // 凭证地址本来就不该换成镜像，别给一个会泄露凭证的建议
         crate::net::Route::Credentials => None,

@@ -106,5 +106,5 @@ def test_completes_system_file_commands_after_the_name(runner):
         "get",
         "set",
         "unset",
-        "domain",
+        "edit",
     ]

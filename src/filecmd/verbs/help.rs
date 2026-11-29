@@ -185,7 +185,7 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
     ];
     rows.extend(Forge::NAMES.iter().map(|name| {
         let description = match *name {
-            "github" => "A GitHub repository; the transport comes from `net-github`",
+            "github" => "A GitHub repository; the transport comes from `net.github`",
             _ => "A Gitee repository",
         };
         (format!("{name}:<spec>"), description)
@@ -425,7 +425,7 @@ mod tests {
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("work@name, alias@name"));
         assert!(text.contains("github:<spec>"));
-        assert!(text.contains("the transport comes from `net-github`"));
+        assert!(text.contains("the transport comes from `net.github`"));
         assert!(text.contains("gitee:<spec>"));
         // 通道不在来源语法里，帮助的 Sources 段不该再出现它们
         assert!(!text.contains("jsdelivr"));

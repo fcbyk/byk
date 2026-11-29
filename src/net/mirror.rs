@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// gh-proxy 的反代前缀：把完整上游 URL 拼在域名后面。
 pub(crate) const GH_PROXY: &str = "https://gh-proxy.com/";
 
-/// 配置里 `net-github` 的取值。
+/// 配置里 `net.github` 的取值。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Channel {
     #[default]

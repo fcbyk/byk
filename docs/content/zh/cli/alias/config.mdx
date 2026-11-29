@@ -387,7 +387,7 @@ byk alias@tool clone <source> -d # 或者在克隆时顺手装好
 
 `src` 里的变量在 clone 时展开，变量表是来源的 `$var` 加上 `${byk_dir}`，本地来源再加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义变量会直接失败——它们要么跟着未来某次调用走，要么跟着别的文件走，不能烧进这份文档。`$var` 的平台映射按执行 clone 的机器解析。
 
-**通道不写进 `src`。** 落盘的永远是规范上游地址（`https://raw.githubusercontent.com/…`），走不走镜像由 `special@config` 的 `net-github` 在请求那一刻决定，所以同一份文件换台机器不用改写。
+**通道不写进 `src`。** 落盘的永远是规范上游地址（`https://raw.githubusercontent.com/…`），走不走镜像由 `special@config` 的 `net.github` 在请求那一刻决定，所以同一份文件换台机器不用改写。
 
 冻结写回会让 clone 重新序列化整份文档（键按字典序重排）。既没有 `$deps` 也没有 `$clone` 的文件不受影响，仍是字节级副本；每条 `src` 本来就已是绝对地址时也不改写，重复 clone 不会产生 diff。
 
@@ -525,7 +525,7 @@ byk 清理       # find ...
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`special@config domain add`](/cli/special-files#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`special@config set --new domains.<名字>.path`](/cli/special-files#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 

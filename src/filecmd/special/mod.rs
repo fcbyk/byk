@@ -5,7 +5,6 @@
 
 pub(crate) mod config;
 pub(crate) mod shell;
-pub(crate) mod store;
 pub(crate) mod tap;
 
 use colored::Colorize;

@@ -6,14 +6,16 @@
 - **`$deps.base`**: removed — a relative `src` resolves against the file's own directory; `clone` and `merge` freeze every relative `src` into an absolute URL or path, and a remote source refuses absolute local paths. Files still carrying `base` fail as an unknown field; re-clone them or rewrite `src` to absolute addresses
 - **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`
 - **`$deps` / `node_modules/.bin`**: nothing is prepended to `PATH` automatically — `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → write them into `$paths` explicitly, and `$paths: []` now means no extra directories
+- **`special@config`**: settings moved to dotted paths and `config.json` is now nested — `banner` → `ui.banner`, `net-github` → `net.github`; the old flat keys are no longer read, so rewrite them or run `set` once more
 - **`$deps` location**: the dependency directory is now `<file-dir>/.byk_deps/<file-name>/` (anonymous files use `.byk_deps/@/`), with no global/local split — `~/.byk/deps/global@x` and `<dir>/.byk/deps/work@x` → `<file-dir>/.byk_deps/x`. `link` targets are also limited to `*.byk.json`. Reinstall once
 
 ### Features
 
-- **file domains**: `special@config domain` registers any directory as a file domain — `add` / `set` / `remove` / `list`, addressed as `<domain>@<file>`; a new domain stays out of bare lookups until `--merge`, and `--priority` sets its default priority. `--paths`, `__api__ paths` and `--check` all walk every domain
+- **file domains**: `special@config set --new domains.<name>.path <path>` registers any directory as a file domain, addressed as `<domain>@<file>`; a new domain stays out of bare lookups until `domains.<name>.merge true`, and `domains.<name>.priority` sets its default priority. `--paths`, `__api__ paths` and `--check` all walk every domain
 - **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
 - **`$priority`**: the object form `{ "work": -1, "other": 0 }` picks a value by the identity the file enters the merged space with; `other` covers every file domain, and a missing key uses that identity's default
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
+- **`special@config`**: `list --json` prints effective values with defaults filled in; `edit` opens the settings file in `$VISUAL` / `$EDITOR` and reports values it cannot read
 - **`${python}`**: a built-in variable for the cross-platform Python command — `python3` on Unix, `python` on Windows, matching the interpreter `$deps.pip` uses; a `$var` entry can override it
 
 ### Bug Fixes

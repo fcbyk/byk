@@ -664,7 +664,7 @@ def test_api_complete_after_space_flag(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
-        "domain\tAdd, change, or remove file domains",
+        "edit\tOpen the settings file in $EDITOR",
     ]
 
     # 两个开关顺序无关，但都得在词前面
@@ -690,7 +690,7 @@ def test_api_complete_system_file_verbs(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
-        "domain\tAdd, change, or remove file domains",
+        "edit\tOpen the settings file in $EDITOR",
     ]
 
     r = runner.run("__api__", "complete", "--with-descriptions", "special@tap", "")
@@ -723,14 +723,22 @@ def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
 
 
 def test_api_complete_system_settings(runner):
-    """get / set / unset 补设置名，set 之后补该键的候选值"""
+    """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
     r = runner.run("__api__", "complete", "--with-descriptions", "special@config", "set", "")
     assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
-    assert "banner\tShow the banner in help output" in lines
-    assert any(line.startswith("net-github\t") for line in lines)
+    assert r.stdout.splitlines() == [
+        "ui.\tHow byk's output looks",
+        "net.\tHow byk reaches the network",
+        "domains.\tExtra file domains",
+    ]
 
-    r = runner.run("__api__", "complete", "special@config", "set", "banner", "")
+    r = runner.run(
+        "__api__", "complete", "--with-descriptions", "special@config", "set", "ui."
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["ui.banner\tShow the banner in help output"]
+
+    r = runner.run("__api__", "complete", "special@config", "set", "ui.banner", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["auto", "always", "never"]
 

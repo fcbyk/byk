@@ -5,6 +5,7 @@
 
 use crate::filecmd::special;
 use crate::model::PathLayout;
+use crate::model::config::schema;
 
 /// 补全 `special@config <verb> ...` / `special@tap <verb> ...` / `special@shell <verb> ...`。
 ///
@@ -25,7 +26,11 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     let args = &prev[2..];
 
     // 动词之后的 `-h` / `--help` 也是开关，和 filecmd 的补全一致
-    if partial.starts_with('-') && special::verbs(name).iter().any(|info| info.name == verb) {
+    // `config` 自带 `--new` / `--json`，开关交给它自己的候选表
+    if partial.starts_with('-')
+        && name != "config"
+        && special::verbs(name).iter().any(|info| info.name == verb)
+    {
         return Some(help_flags(partial));
     }
 
@@ -55,36 +60,34 @@ fn verb_candidates(name: &str, partial: &str) -> Vec<String> {
         .collect()
 }
 
-/// `get` / `set` / `unset` 认设置名；`set` 的第二位认该设置项的候选值。
+/// `get` / `set` / `unset` 认设置地址；`set` 的第二位认该地址的候选值。
 fn config_args(verb: &str, args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
     if partial.starts_with('-') {
-        return Vec::new();
+        return config_flags(verb, partial);
     }
 
-    match (verb, args.len()) {
-        ("domain", 0) => special::config::domains::names()
-            .into_iter()
-            .filter(|name| name.starts_with(partial))
-            .map(str::to_string)
-            .collect(),
-        ("domain", 1) if matches!(args[0].as_str(), "set" | "remove") => layout
-            .domains()
-            .names()
-            .filter(|name| name.starts_with(partial))
-            .map(str::to_string)
-            .collect(),
-        ("get" | "set" | "unset", 0) => special::config::setting_names()
-            .into_iter()
-            .filter(|key| key.starts_with(partial))
-            .map(str::to_string)
-            .collect(),
-        ("set", 1) => special::config::setting_choices(&args[0])
-            .iter()
-            .filter(|value| value.starts_with(partial))
-            .map(|value| (*value).to_string())
-            .collect(),
+    let positional: Vec<&String> = args.iter().filter(|arg| !arg.starts_with('-')).collect();
+
+    match (verb, positional.len()) {
+        ("get" | "set" | "unset", 0) => schema::candidates(partial, layout.domains()),
+        ("set", 1) => schema::value_candidates(positional[0], partial),
         _ => Vec::new(),
     }
+}
+
+/// 本文件自己的开关：`--help` 之外，`set` 认 `--new`、`list` 认 `--json`。
+fn config_flags(verb: &str, partial: &str) -> Vec<String> {
+    let mut flags = vec!["--help", "-h"];
+    match verb {
+        "set" => flags.push("--new"),
+        "list" => flags.push("--json"),
+        _ => {}
+    }
+    flags
+        .into_iter()
+        .filter(|flag| flag.starts_with(partial))
+        .map(str::to_string)
+        .collect()
 }
 
 /// `remove` / `update` 认账本里的仓库；`add` 的来源在远端，没有候选。
@@ -162,7 +165,7 @@ mod tests {
                 "get".to_string(),
                 "set".to_string(),
                 "unset".to_string(),
-                "domain".to_string()
+                "edit".to_string()
             ])
         );
         assert_eq!(
@@ -205,29 +208,54 @@ mod tests {
     }
 
     #[test]
-    fn completes_setting_names() {
+    fn completes_setting_paths() {
         let (_temp, layout) = fixture();
 
         assert_eq!(
             complete(&words(&["special@config", "get"]), "", &layout),
-            Some(vec!["banner".to_string(), "net-github".to_string()])
+            Some(vec![
+                "ui.".to_string(),
+                "net.".to_string(),
+                "domains.".to_string()
+            ])
         );
         assert_eq!(
             complete(&words(&["special@config", "unset"]), "net", &layout),
-            Some(vec!["net-github".to_string()])
+            Some(vec!["net.".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "b", &layout),
-            Some(vec!["banner".to_string()])
+            complete(&words(&["special@config", "set"]), "u", &layout),
+            Some(vec!["ui.".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["special@config", "set"]), "ui.", &layout),
+            Some(vec!["ui.banner".to_string()])
+        );
+        // 已注册的域直接出现在中间那段
+        assert_eq!(
+            complete(&words(&["special@config", "get"]), "domains.", &layout),
+            Some(vec!["domains.alias.".to_string()])
+        );
+        assert_eq!(
+            complete(
+                &words(&["special@config", "get"]),
+                "domains.alias.",
+                &layout
+            ),
+            Some(vec![
+                "domains.alias.path".to_string(),
+                "domains.alias.merge".to_string(),
+                "domains.alias.priority".to_string()
+            ])
         );
     }
 
     #[test]
-    fn completes_setting_values_after_a_name() {
+    fn completes_setting_values_after_a_path() {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config", "set", "banner"]), "", &layout),
+            complete(&words(&["special@config", "set", "ui.banner"]), "", &layout),
             Some(vec![
                 "auto".to_string(),
                 "always".to_string(),
@@ -235,30 +263,78 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set", "banner"]), "al", &layout),
+            complete(
+                &words(&["special@config", "set", "ui.banner"]),
+                "al",
+                &layout
+            ),
             Some(vec!["always".to_string()])
         );
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "net-github"]),
+                &words(&["special@config", "set", "net.github"]),
                 "g",
                 &layout
             ),
             Some(vec!["ghproxy".to_string()])
         );
+        assert_eq!(
+            complete(
+                &words(&["special@config", "set", "domains.alias.merge"]),
+                "",
+                &layout
+            ),
+            Some(vec!["true".to_string(), "false".to_string()])
+        );
+        // 路径与整数没有候选
+        assert_eq!(
+            complete(
+                &words(&["special@config", "set", "domains.alias.path"]),
+                "",
+                &layout
+            ),
+            Some(Vec::new())
+        );
         // 未知设置项没有候选
         assert_eq!(
-            complete(&words(&["special@config", "set", "baner"]), "", &layout),
+            complete(&words(&["special@config", "set", "ui.baner"]), "", &layout),
             Some(Vec::new())
         );
         // 值已给：不再补
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "banner", "auto"]),
+                &words(&["special@config", "set", "ui.banner", "auto"]),
                 "",
                 &layout
             ),
             Some(Vec::new())
+        );
+        // `--new` 在路径之前，不影响后面的候选
+        assert_eq!(
+            complete(&words(&["special@config", "set", "--new"]), "", &layout),
+            Some(vec![
+                "ui.".to_string(),
+                "net.".to_string(),
+                "domains.".to_string()
+            ])
+        );
+    }
+
+    #[test]
+    fn offers_the_flags_each_verb_owns() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["special@config", "set"]), "--", &layout),
+            Some(vec!["--help".to_string(), "--new".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["special@config", "list"]), "--", &layout),
+            Some(vec!["--help".to_string(), "--json".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["special@config", "get"]), "--", &layout),
+            Some(vec!["--help".to_string()])
         );
     }
 

@@ -46,34 +46,44 @@ Three special files exist today:
 
 ### Commands
 
-With no command it prints every setting (the common case); `-h` prints usage
-help instead.
+Every setting shares one dotted address — `ui.banner`, `net.github`,
+`domains.proj.path` — and the four verbs treat them all the same. With no
+command it prints every setting (settings first, file domains after); `-h`
+prints usage help instead.
 
 | Command | What it does |
 |---------|--------------|
-| `list` | Print every setting (same as no command) |
-| `get <key>` | Print one value, safe for `$(...)` |
-| `set <key> <value>` | Validate, then write |
-| `unset <key>` | Remove the key, falling back to its default |
-| `domain [command]` | Register, repoint, or drop extra file domains (below) |
+| `list [--json]` | Print every setting and file domain (same as no command); `--json` emits effective values |
+| `get <address>` | Print one value: a bare scalar for a leaf, compact JSON for `domains` |
+| `set [--new] <address> <value>` | Validate, then write; `--new` is what may register a domain |
+| `unset <address>` | Remove the key, falling back to its default |
+| `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
 
 ```bash
-byk special@config                        # every setting
-byk special@config get banner             # auto
-byk special@config set banner never       # drop the box above `-h`
-byk special@config unset banner           # back to the default
-byk special@config set net-github ghproxy # read GitHub files through gh-proxy
+byk special@config                         # every setting
+byk special@config get ui.banner           # auto
+byk special@config set ui.banner never     # drop the box above `-h`
+byk special@config unset ui.banner         # back to the default
+byk special@config set net.github ghproxy  # read GitHub files through gh-proxy
+byk special@config list --json             # effective values, for scripts
 ```
 
-`get` prints a bare value; `set` / `unset` report on stderr, so pipelines stay
-clean.
+`get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr,
+so pipelines stay clean. A typo gets the nearest candidate, and using a group as
+a value lists what lives under it:
+
+```text
+$ byk special@config get ui.baner
+Unknown setting: "ui.baner"
+Hint: did you mean ui.banner?
+```
 
 ### Settings
 
-| Key | Values | Default | Purpose |
-|-----|--------|---------|---------|
-| `banner` | `auto` / `always` / `never` | `auto` | The decorative box above `-h` |
-| `net-github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
+| Address | Values | Default | Purpose |
+|---------|--------|---------|---------|
+| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above `-h` |
+| `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
 `auto` hides it when stdout is not a terminal, so `byk -h | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
@@ -81,18 +91,40 @@ editor plugins get clean output for free. `always` and `never` are literal.
 When scanning alias files turns up problems, the `N alias files have problems`
 line **ignores this setting**: it is a warning, not decoration.
 
+`net.github` only affects **requests that read or write GitHub files**: the
+`clone` source, the `--tap` remote index and target, and `$deps` assets pointing
+at GitHub. It never rewrites the URL you wrote, and never touches a frozen
+`src` — what lands on disk is always the canonical upstream address; the mirror
+is applied at request time, so the same file needs no rewriting on another
+machine.
+
+Two edges: addresses carrying credentials (`?token=…`, `user:pass@host`) always
+go direct — a mirror never sees them; and `special@tap add` shells out to
+`git clone`, where a mirror cannot help, so only a proxy (`BYK_PROXY`) reaches
+that path.
+
 ### The file
 
 ```json
-{ "banner": "auto" }
+{
+  "net": { "github": "ghproxy" },
+  "ui": { "banner": "auto" },
+  "domains": {
+    "alias": { "path": "/Users/me/.byk/alias", "merge": true },
+    "proj": { "path": "/Users/me/work/proj", "merge": true, "priority": 5 }
+  }
+}
 ```
 
 - A missing file is normal — every key falls back to its default, no error.
 - Unreadable content (broken JSON, a non-object top level) prints one warning
-  and falls back to defaults with the usual exit code; a broken config must not
-  take `-h` down with it.
-- Writes are atomic and keep every key they read, including keys this version
-  does not know yet.
+  and falls back to defaults; **writes are refused**, so the part we cannot read
+  is never overwritten. A broken config must not take `-h` down with it, and one
+  `set` must not burn what is left of it either.
+- Writes are atomic and keep every key they read — at every level, including
+  fields inside a domain entry that this version does not know yet.
+- Booleans and integers are written as native JSON (`true`, `5`); strings
+  (`"true"`, `"5"`) are accepted when reading.
 - Keys are written back in alphabetical order, so a hand-written order gets
   normalized.
 - The `Config:` line of `byk --paths` is this file.
@@ -103,53 +135,39 @@ Besides `work@` and `alias@`, any directory can be registered as a domain and
 addressed as `<domain>@<file>`:
 
 ```bash
-byk special@config domain add proj ~/work/proj          # the directory must exist
-byk proj@run.dev                                        # `dev` from run.byk.json in proj
-byk special@config domain add dot ~/dotfiles --merge    # also answer bare lookups
-byk special@config domain list                          # root, file count, merge, priority
-byk special@config domain set proj ~/work/other         # repoint the root
-byk special@config domain remove proj                   # unregister; files stay on disk
+byk special@config set --new domains.proj.path ~/work/proj  # the directory must exist
+byk proj@run.dev                                            # `dev` from run.byk.json in proj
+byk special@config set domains.proj.merge true              # also answer bare lookups
+byk special@config set domains.proj.priority 5              # default priority inside the domain
+byk special@config list                                     # root, file count, merge, priority
+byk special@config unset domains.proj                       # unregister; files stay on disk
 ```
 
-| Command | What it does |
-|---------|--------------|
-| `list` | One line per domain; same as no command |
-| `add <name> <path>` | Register a domain |
-| `set <name> <path>` | Repoint it; `--merge` / `--no-merge` toggles bare lookups, `--priority` sets the default priority |
-| `remove <name>` | Unregister it |
-
-A name starts with a lowercase letter, then lowercase letters, digits, `-` or
-`_`; `work` and `special` are reserved. Names may be prefixes of each other —
-a full name always wins, only prefixes can collide.
+The middle segment is the domain name; the last one is its field:
+`domains.<name>.path` / `.merge` / `.priority`. A name starts with a lowercase
+letter, then lowercase letters, digits, `-` or `_`; `work` and `special` are
+reserved. Without `--new` the domain must already be registered — a typo fails
+right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
-are reachable through `<domain>@<file>` only. Pass `--merge` to let `byk <key>`
-find them too. Every file domain shares the `other` slot of `$priority`, so
-same-name ties fall back to the file key's alphabetical order — `alias@dev`
-sorts before `proj@dev`, which makes the default domain win.
+are reachable through `<domain>@<file>` only. `set domains.<name>.merge true`
+lets `byk <key>` find them too. Every file domain shares the `other` slot of
+`$priority`, so same-name ties fall back to the file key's alphabetical order —
+`alias@dev` sorts before `proj@dev`, which makes the default domain win.
 
-**Priority**: a domain can carry a default priority (`--priority <n>`, `0` when
-omitted). It is the starting value of `$priority` for every file in that domain;
-a file-level `$priority` still wins. The defaults are `work` 1 and everything
-else 0, so without a priority the current directory still wins a tie.
+**Priority**: `domains.<name>.priority` is the starting value of `$priority` for
+every file in that domain; a file-level `$priority` still wins. The defaults are
+`work` 1 and everything else 0, so without a priority the current directory
+still wins a tie.
 
 **Roots**: `~` expands, and the directory must already exist — a typo fails
-right away instead of leaving a domain that silently holds nothing. `alias`
-cannot be removed and cannot opt out of merging (the default domain always
-answers bare lookups), but it can be repointed with `set`, priority included.
+right away instead of leaving a domain that silently holds nothing. `path` is
+required: `unset domains.<name>.path` is refused, and `unset domains.<name>`
+unregisters the domain.
 
-`domains` lives in `config.json`: a string is the root-only shorthand, an object
-requires `path` and defaults to no merging and priority 0:
-
-```json
-{
-  "banner": "auto",
-  "domains": {
-    "proj": "/Users/me/work/proj",
-    "dot": { "path": "/Users/me/dotfiles", "merge": true, "priority": 5 }
-  }
-}
-```
+The default domain (`alias`) can be repointed and given a priority, but its
+`merge` is always true (writing `false` is an error); `unset domains.alias`
+drops the override and puts the root back at `~/.byk/alias`.
 
 Hand-written entries that do not fit (a bad name, a missing `path`, a relative
 path, a non-numeric `priority`, `domains` not being an object) are skipped with

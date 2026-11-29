@@ -199,7 +199,7 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
         ));
     }
 
-    // Windows 的 rename 不能覆盖已存在的目标（与 store::write_object 同一处理）
+    // Windows 的 rename 不能覆盖已存在的目标（与 utils::json::write_object 同一处理）
     #[cfg(windows)]
     if target.exists() {
         let _ = fs::remove_file(&target);

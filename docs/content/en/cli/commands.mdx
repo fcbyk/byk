@@ -89,7 +89,7 @@ When `BYK_USE_PROXY` is absent or has any other value, proxying stays enabled �
 
 Windows automatic proxy configuration (PAC, `AutoConfigURL`) and automatic detection (WPAD) require running a script or probing the network, which curl cannot do; when either is set, byk prints a one-line warning and falls back to a direct connection. The static proxy's exception list becomes curl's `no_proxy`, with `<local>` expanded to `localhost`, `127.0.0.1`, and `::1`. Other platforms never read system settings — use `BYK_PROXY`, `BYK_USE_PROXY`, or proxy environment variables.
 
-The proxy and `net-github` are independent layers: the proxy decides which network curl leaves through, while `net-github` decides which URL is downloaded (direct, or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next.
+The proxy and `net.github` are independent layers: the proxy decides which network curl leaves through, while `net.github` decides which URL is downloaded (direct, or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next.
 
 ## Running Aliases
 
@@ -118,7 +118,7 @@ All of them exit with code 1. A `$`-prefixed segment is a reserved field or cust
 
 Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. See [File Commands](/cli/file-commands).
 
-The three domains are named: `work@` is the current directory (it does not search upward), `alias@` is the alias directory, and `special@` is the only one without a directory, holding special files that each have their own dedicated commands. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`, `s@` for `special@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory. `special@` holds the other kind of file: **files that are not aliases** — today `special@config` (`~/.byk/config.json`, read and written with `list` / `get` / `set` / `unset`), `special@tap` (tap repositories under `~/.byk/tap/`, managed with `list` / `add` / `update` / `remove`), and `special@shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Special Files](/cli/special-files).
+The three domains are named: `work@` is the current directory (it does not search upward), `alias@` is the alias directory, and `special@` is the only one without a directory, holding special files that each have their own dedicated commands. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`, `s@` for `special@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory. `special@` holds the other kind of file: **files that are not aliases** — today `special@config` (`~/.byk/config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`), `special@tap` (tap repositories under `~/.byk/tap/`, managed with `list` / `add` / `update` / `remove`), and `special@shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Special Files](/cli/special-files).
 
 ## The `__api__` Program Interface
 

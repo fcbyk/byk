@@ -13,12 +13,12 @@ use std::path::PathBuf;
 use colored::Colorize;
 use serde_json::{Map, Value};
 
-use super::store;
 use super::{VerbInfo, help_options, render_section, render_verb_page};
 
 use crate::model::PathLayout;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
+use crate::utils::json;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
 pub(crate) const VERBS: &[VerbInfo] = &[
@@ -249,7 +249,7 @@ fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
     }
 
     let index_path = layout.tap_index_path();
-    let (object, warning) = store::read_object(&index_path);
+    let (object, warning) = json::read_object(&index_path);
     print_warning(warning);
 
     match &repo.url {
@@ -277,7 +277,7 @@ fn record(repo: &Repo, layout: &PathLayout, mut object: Map<String, Value>) -> R
     }
     object.insert(repo.key.clone(), Value::Object(entry));
 
-    if let Err(err) = store::write_object(&layout.tap_index_path(), &object) {
+    if let Err(err) = json::write_object(&layout.tap_index_path(), &object) {
         // 目录已经就位，账本却写不进去：删掉刚装的那份，不留没人认领的目录
         let _ = fs::remove_dir_all(&dir);
         return Err(format!(
@@ -301,7 +301,7 @@ fn update(args: &[String], layout: &PathLayout) -> Result<(), String> {
         [] => update_all(layout),
         [spec] => {
             let key = parse_repo(spec, None)?.key;
-            let (object, warning) = store::read_object(&layout.tap_index_path());
+            let (object, warning) = json::read_object(&layout.tap_index_path());
             print_warning(warning);
 
             let value = object
@@ -321,7 +321,7 @@ fn update(args: &[String], layout: &PathLayout) -> Result<(), String> {
 
 /// 整批更新：一份失败不拦下其余，逐条说完再把失败的键合成一句退出码 1。
 fn update_all(layout: &PathLayout) -> Result<(), String> {
-    let (object, warning) = store::read_object(&layout.tap_index_path());
+    let (object, warning) = json::read_object(&layout.tap_index_path());
     print_warning(warning);
 
     if object.is_empty() {
@@ -394,13 +394,13 @@ fn print_change(repo: &Repo, change: &fetch::Change) {
 fn remove(spec: &str, layout: &PathLayout) -> Result<(), String> {
     let repo = parse_repo(spec, None)?;
     let index_path = layout.tap_index_path();
-    let (mut object, warning) = store::read_object(&index_path);
+    let (mut object, warning) = json::read_object(&index_path);
     print_warning(warning);
 
     if object.remove(&repo.key).is_none() {
         return Err(not_installed(&repo.key, &object));
     }
-    store::write_object(&index_path, &object)?;
+    json::write_object(&index_path, &object)?;
 
     let dir = repo_dir(&repo.user, &repo.repo, layout);
     match fs::remove_dir_all(&dir) {
@@ -423,7 +423,7 @@ fn remove(spec: &str, layout: &PathLayout) -> Result<(), String> {
 }
 
 fn list(layout: &PathLayout) -> Result<(), String> {
-    let (object, warning) = store::read_object(&layout.tap_index_path());
+    let (object, warning) = json::read_object(&layout.tap_index_path());
     print_warning(warning);
 
     let text = render_list(&index::entries(&object), layout);
@@ -593,7 +593,7 @@ fn sorted_keys(object: &Map<String, Value>) -> Vec<&str> {
 /// 键不合法就没有目录可言，补出来也只会让 `remove` 报错，所以先过一遍
 /// `repo_dir_for_key`。账本读不出来就当没装：补全不该为一个坏文件报错。
 pub(crate) fn installed_repo_keys(layout: &PathLayout) -> Vec<String> {
-    let (object, _) = store::read_object(&layout.tap_index_path());
+    let (object, _) = json::read_object(&layout.tap_index_path());
     sorted_keys(&object)
         .into_iter()
         .filter(|key| repo_dir_for_key(key, layout).is_some())
@@ -666,7 +666,7 @@ mod tests {
             key.to_string(),
             json!({ "origin": ORIGIN, "ref": DEFAULT_REF }),
         );
-        store::write_object(&layout.tap_index_path(), &object).unwrap();
+        json::write_object(&layout.tap_index_path(), &object).unwrap();
     }
 
     fn strip_ansi(s: &str) -> String {
@@ -756,7 +756,7 @@ mod tests {
             !layout.tap_dir().join("aaa").exists(),
             "空的 user 目录也该清掉"
         );
-        let (object, warning) = store::read_object(&layout.tap_index_path());
+        let (object, warning) = json::read_object(&layout.tap_index_path());
         assert!(warning.is_none());
         assert!(object.is_empty());
     }
@@ -788,7 +788,7 @@ mod tests {
 
         remove("aaa/bb", &layout).unwrap();
 
-        let (object, _) = store::read_object(&layout.tap_index_path());
+        let (object, _) = json::read_object(&layout.tap_index_path());
         assert!(object.is_empty());
     }
 
@@ -801,7 +801,7 @@ mod tests {
 
         record(&parse_repo("aaa/bb@v1", None).unwrap(), &layout, Map::new()).unwrap();
 
-        let (object, warning) = store::read_object(&layout.tap_index_path());
+        let (object, warning) = json::read_object(&layout.tap_index_path());
         assert!(warning.is_none());
         assert_eq!(object["aaa/bb"]["origin"], "github");
         assert_eq!(object["aaa/bb"]["ref"], "v1");
@@ -821,7 +821,7 @@ mod tests {
         let repo = parse_repo("aaa/bb", Some("ssh://git@git.example.com/aaa/bb.git")).unwrap();
         record(&repo, &layout, Map::new()).unwrap();
 
-        let (object, _) = store::read_object(&layout.tap_index_path());
+        let (object, _) = json::read_object(&layout.tap_index_path());
         assert_eq!(object["aaa/bb"]["origin"], "git.example.com");
         assert_eq!(
             object["aaa/bb"]["url"],
@@ -946,7 +946,7 @@ mod tests {
         let layout = layout(&temp);
         fake_install(&layout, "aaa/bb");
         fs::remove_dir_all(repo_dir("aaa", "bb", &layout)).unwrap();
-        let (object, _) = store::read_object(&layout.tap_index_path());
+        let (object, _) = json::read_object(&layout.tap_index_path());
 
         let text = strip_ansi(&render_list(&index::entries(&object), &layout));
 

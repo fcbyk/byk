@@ -392,7 +392,7 @@ Absolute URLs are kept as-is. A remote source **rejects** an absolute local path
 
 Variables in `src` are expanded at clone time using the source's `$var` plus `${byk_dir}` and — for a local source — `${file_dir}`. `${work_dir}`, `${deps_dir}` and undefined names fail, because they are only meaningful relative to a future invocation or to another file. A `$var` platform map is resolved for the machine doing the clone.
 
-**The transport never lands in `src`.** What is written is always the canonical upstream URL (`https://raw.githubusercontent.com/…`); whether a mirror is used is decided at request time by `net-github` in `special@config`, so the same file needs no rewriting on another machine.
+**The transport never lands in `src`.** What is written is always the canonical upstream URL (`https://raw.githubusercontent.com/…`); whether a mirror is used is decided at request time by `net.github` in `special@config`, so the same file needs no rewriting on another machine.
 
 Writing frozen sources back makes clone re-serialise the document (keys sorted). Files with neither `$deps` nor `$clone` are untouched and stay byte-for-byte copies; when every `src` is already absolute, nothing is rewritten either, so cloning twice produces no diff.
 
@@ -530,7 +530,7 @@ byk clean         # find ...
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`special@config domain add`](/cli/special-files#file-domains) and are read the same way.
+byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`special@config set --new domains.<name>.path`](/cli/special-files#file-domains) and are read the same way.
 
 ### File Naming
 

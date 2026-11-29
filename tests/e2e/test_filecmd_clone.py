@@ -397,7 +397,7 @@ def test_help_for_clone_shows_usage(runner):
     assert "Usage: byk alias@ops clone [OPTIONS] <source>" in result.stdout
     assert "\nSources:\n" in result.stdout
     assert "github:<spec>" in result.stdout
-    assert "the transport comes from `net-github`" in result.stdout
+    assert "the transport comes from `net.github`" in result.stdout
     assert "gitee:<spec>" in result.stdout
     assert "jsdelivr" not in result.stdout
     assert "ghproxy" not in result.stdout
@@ -484,7 +484,7 @@ def test_clone_github_direct_failure_suggests_cdn(runner, tmp_path):
     assert "curl failed (exit 35)" in result.stderr
     assert "Recv failure: Connection reset by peer" in result.stderr
     assert "cannot reach GitHub directly" in result.stderr
-    assert "byk special@config set net-github ghproxy" in result.stderr
+    assert "byk special@config set net.github ghproxy" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
@@ -662,10 +662,10 @@ def test_clone_bare_repo_hits_root_for_each_forge(runner, tmp_path):
 
 
 def set_net(runner, value):
-    """把 `net-github` 写进隔离的配置里"""
+    """把 `net.github` 写进隔离的配置里"""
     path = runner.byk_dir / "config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"net-github": value}), encoding="utf-8")
+    path.write_text(json.dumps({"net": {"github": value}}), encoding="utf-8")
 
 
 def test_clone_uses_the_configured_mirror(runner, tmp_path):
@@ -702,7 +702,7 @@ def test_clone_mirror_failure_suggests_going_direct(runner, tmp_path):
     result = runner.run("alias@ops", "clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 1
-    assert "byk special@config set net-github direct" in result.stderr
+    assert "byk special@config set net.github direct" in result.stderr
 
 
 def test_clone_credentials_bypass_the_mirror(runner, tmp_path):

@@ -92,7 +92,7 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     assert cases["split_verbs"] == VERBS
     assert cases["split_verb_prefix"] == "set"
     assert cases["split_set_keys"] == "build web web.deploy"
-    assert cases["split_special"] == "list get set unset domain"
+    assert cases["split_special"] == "list get set unset edit"
     assert cases["split_flags"] == "--version --help --paths --check"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""

@@ -1078,7 +1078,7 @@ mod tests {
                 "get".to_string(),
                 "set".to_string(),
                 "unset".to_string(),
-                "domain".to_string()
+                "edit".to_string()
             ]
         );
         assert_eq!(
@@ -1110,16 +1110,20 @@ mod tests {
     }
 
     #[test]
-    fn system_file_descriptions_cover_setting_names() {
+    fn system_file_descriptions_cover_setting_paths() {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
             &words(&["special@config", "set", ""]),
-            &words(&["banner"]),
+            &words(&["ui.banner", "net.github"]),
             &env.layout,
         );
         assert_eq!(
-            map.get("banner").map(String::as_str),
+            map.get("ui.banner").map(String::as_str),
             Some("Show the banner in help output")
+        );
+        assert_eq!(
+            map.get("net.github").map(String::as_str),
+            Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
         );
     }
 

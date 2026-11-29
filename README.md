@@ -13,7 +13,7 @@ byk does two things — **find an alias, run it**. One binary, one config format
 
 ## Use
 
-byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk special@config domain add <name> <path>`.
+byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk special@config set --new domains.<name>.path <path>`.
 
 Write a `run.byk.json` in your project by hand:
 
