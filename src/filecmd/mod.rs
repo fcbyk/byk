@@ -45,12 +45,15 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             eprintln!("Created {}", path.display());
         }),
         Verb::Destroy => {
-            let stem = command.stem.clone();
             destroy::run(command.scope, &command.stem, args, layout).map(|outcome| match outcome {
-                destroy::Outcome::Removed { path, symlink } => {
-                    // 符号链接删的是链接本身，目标的依赖目录不能跟着没
-                    if !symlink {
-                        deps::remove_dir(command.scope, &stem, layout);
+                destroy::Outcome::Removed {
+                    path,
+                    symlink,
+                    link,
+                } => {
+                    // 符号链接与单链接文件删的都只是入口，目标的依赖目录不能跟着没
+                    if !symlink && !link {
+                        deps::remove_dir(&path, layout);
                     }
                     if symlink {
                         eprintln!("Removed symlink {}", path.display());
@@ -90,9 +93,9 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             .and_then(|text| write_stdout(text.as_bytes())),
         Verb::Rename => {
             let new_stem = args.first().cloned();
-            rename::run(command.scope, &command.stem, args, layout).map(|(from, to)| {
-                if let Some(new_stem) = new_stem {
-                    deps::rename_dir(command.scope, &command.stem, &new_stem, layout);
+            rename::run(command.scope, &command.stem, args, layout).map(|(from, to, link)| {
+                if new_stem.is_some() && !link {
+                    deps::rename_dir(&from, &to, layout);
                 }
                 eprintln!("Renamed {} to {}", from.display(), to.display());
             })
@@ -101,7 +104,6 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
         Verb::Merge => merge::run(command.scope, &command.stem, args, layout),
         Verb::Link => {
             link::run(command.scope, &command.stem, args, layout).map(|(path, target)| {
-                deps::warn_stale_dir(command.scope, &command.stem, layout);
                 eprintln!("Linked {} to {}", path.display(), target.display());
             })
         }

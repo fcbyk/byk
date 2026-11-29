@@ -30,8 +30,8 @@ pub const FILE_DIR_VAR: &str = "file_dir";
 
 /// 别名文件专属依赖目录的变量名（`~/.byk/deps/global@<stem>`）。
 ///
-/// 与 `file_dir` 同类：逐文件不同，由扫描阶段注入；只有全局别名文件
-/// 注入，局部文件里的 `${deps_dir}` 按未命中规则原样保留。
+/// 与 `file_dir` 同类：逐文件不同，由加载阶段按文件位置注入；非别名文件的
+/// `${deps_dir}` 按未命中规则原样保留。
 pub const DEPS_DIR_VAR: &str = "deps_dir";
 
 /// `$deps.pip` 专属 venv 的 bin 目录变量名。
@@ -322,9 +322,8 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
 /// 文档级展开：内置变量加 `file_dir` / 可选 `deps_dir` 及两个 deps bin 目录，
 /// 随后移除顶层 `$var`。
 ///
-/// `file_dir` 由调用方按被处理文件的位置给出；`deps_dir` 按扫描语义给出：全局别名
-/// 文件传 `~/.byk/deps/global@<stem>`（链接文件的 key 也是它），其余传 `None`。
-/// 返回值是声明问题，供调用方提示。
+/// `file_dir` 与 `deps_dir` 都由调用方按被处理文件的位置给出；`deps_dir` 为 `None`
+/// 表示目标不是别名文件。返回值是声明问题，供调用方提示。
 pub fn expand_document(
     value: &mut Value,
     byk_root: &Path,

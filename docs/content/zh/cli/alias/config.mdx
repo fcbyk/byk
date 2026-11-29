@@ -372,7 +372,7 @@ byk global@tool clone <source> -d # 或者在克隆时顺手装好
 | 同步（`files`） | 声明是期望状态：缺的装、变的重下、移除的删；已安装清单在 `.byk-deps.json`，没变的不重下 |
 | 不越权 | 只删清单里记过、且声明里已移除的路径；目录里其他文件不动，只提示 |
 | 确认 | install 不再二次确认：先打印每条文件 / pip / npm 动作，然后直接执行；`uninstall` 仍要确认 |
-| 联动 | `rename` 同步改名专属目录，`destroy` 连带删除，`link` 改指向时会提醒旧的依赖目录 |
+| 联动 | `rename` / `destroy` 只作用于文件自己的专属目录；链接文件不碰目标的依赖 |
 
 **包与文件条目一起安装。** `$deps.pip` 与 `$deps.npm` 每次 `deps install` 都会执行——由 pip / npm 自己判断是否最新——所以 `--force` 只影响文件条目。它们不记进 `.byk-deps.json`：从声明里删掉某个包不会卸载它，想清空整个目录用 `deps uninstall`。`deps status` 把每个包列为 `pip:<规格>` / `npm:<规格>`；pip 的 URL / VCS 直接引用显示为 `unknown`，因为本地拿不到包名来比对。`files` 可以省略，所以声明里可以只有包。
 
@@ -403,7 +403,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 `$var`、`$paths` 与 `$deps` 自身都会先经过变量替换，可以用 `${version}` 之类的自定义变量拼 URL。
 
-链接文件的依赖：声明跟着目标文件走，安装位置跟链接文件的 key 走——全局链接落到 `~/.byk/deps/global@<链接文件名>/`，局部链接落到它所在项目的 `.byk/deps/work@<链接文件名>/`。详见 [单链接](#单链接)。
+链接文件的依赖：声明与安装位置都跟着**目标文件**走——目标在全局别名目录里就落到 `~/.byk/deps/global@<目标文件名>/`，否则落到 `<目标目录>/.byk/deps/work@<目标文件名>/`。链接文件没有自己的依赖目录，同一份文件从任何入口访问都只有一份 deps。详见 [单链接](#单链接)。
 
 ### 变量
 
@@ -411,7 +411,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，全局是 `~/.byk/deps/global@<文件名>`、局部是 `<文件所在目录>/.byk/deps/work@<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，文件在全局别名目录时是 `~/.byk/deps/global@<文件名>`、其余是 `<文件所在目录>/.byk/deps/work@<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -588,9 +588,9 @@ byk global@ops.build     # 精确调用走链接的 key
 | 只能一项 | 数组写多项时只用第一项，并在 stderr 提示 |
 | 路径基准 | 相对**链接文件所在目录**解析，支持 `~` 和 `${...}` 变量 |
 | 只允许一层 | 目标文件本身不能也是数组，否则报错并跳过该文件 |
-| 身份 | key、`work@`/`global@` 前缀、默认优先级来自链接；其余全部来自目标 |
+| 身份 | key、`work@`/`global@` 前缀、默认优先级来自链接（依赖目录除外，见下一行）；其余全部来自目标 |
 | `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩精确调用 |
-| 依赖 | 目标文件里的 `$deps` 照常可用，安装位置跟链接文件的 key 走：全局链接落到 `~/.byk/deps/global@<链接文件名>`，局部链接落到它所在项目的 `.byk/deps/work@<链接文件名>` |
+| 依赖 | 目标文件里的 `$deps` 照常可用，安装位置也跟目标文件走：目标在全局别名目录里就落到 `~/.byk/deps/global@<目标文件名>`，否则落到 `<目标目录>/.byk/deps/work@<目标文件名>`；链接文件没有自己的依赖目录 |
 
 :::note
 目标缺失、JSON 损坏、数组为空时，只跳过该文件，其他别名照常可用。

@@ -142,7 +142,7 @@ mod imp {
             format!("Failed to install dependencies: {err}\nHint: run `{hint}` to retry")
         };
 
-        let (_, declared) = deps::declaration(scope, stem, layout).map_err(fail)?;
+        let (target, declared) = deps::declaration(scope, stem, layout).map_err(fail)?;
         let Some(decl) = declared else {
             eprintln!("Cloned file declares no $deps; nothing to install");
             return Ok(());
@@ -154,7 +154,7 @@ mod imp {
             return Ok(());
         }
 
-        deps::install(scope, stem, layout, &decl, false).map_err(fail)
+        deps::install(scope, stem, &target, layout, &decl, false).map_err(fail)
     }
 
     /// clone 的写回：剔除 `$clone: false` 的子树，并把每条 `$deps.files[].src`

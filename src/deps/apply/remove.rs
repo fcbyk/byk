@@ -73,14 +73,3 @@ pub(crate) fn remove_dir(dir: &Path, is_global: bool) {
     }
     eprintln!("Removed {}", dir.display());
 }
-
-/// `link` 改指向时提醒旧的依赖目录还在。
-pub(crate) fn warn_stale_dir(dir: &Path, key: &str) {
-    if dir.is_dir() {
-        eprintln!(
-            "Warning: this file still has a dependency directory at {};\nHint: run `{} deps uninstall` first if the new target needs different assets",
-            dir.display(),
-            key
-        );
-    }
-}

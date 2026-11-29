@@ -11,14 +11,14 @@ use serde_json::{Map, Value};
 
 use crate::deps::apply::{npm_package_name, pip_package_name};
 use crate::deps::types::PlannedAsset;
-use crate::deps::{Declaration, Origin, deps_dir, parse_deps, plan_entries};
+use crate::deps::{Declaration, Origin, parse_deps, plan_entries};
 use crate::filecmd::io::edit;
 use crate::filecmd::spec::FileScope;
 use crate::filecmd::verbs::clone;
 use crate::filecmd::verbs::source_load::{self, SourceArg};
 use crate::model::{Mode, PathLayout, build_file_key};
 use crate::resolve::{
-    FILE_DIR_VAR, VarTable, describe_issue, expand_with, parse_paths, parse_private,
+    FILE_DIR_VAR, VarTable, deps_identity, describe_issue, expand_with, parse_paths, parse_private,
 };
 use crate::utils::path::dir_of;
 
@@ -50,10 +50,11 @@ pub(crate) fn run(
         eprintln!("Warning: {}: {}", loaded.label, describe_issue(&issue));
     }
 
-    let dir = PathBuf::from(dir_of(&path));
+    let identity = deps_identity(&path, layout)
+        .ok_or_else(|| format!("Not an alias file: {}", path.display()))?;
     let ctx = Ctx {
-        deps_dir: deps_dir(&key, scope.is_global(), &dir, &layout.root_dir),
-        key,
+        deps_dir: identity.dir,
+        key: identity.key,
         target_path: path.clone(),
         source_label: loaded.label.clone(),
         source_dir,
@@ -602,7 +603,7 @@ mod tests {
         let target = root.join("ops.byk.json");
         let key = "global@ops".to_string();
         Ctx {
-            deps_dir: deps_dir(&key, true, root, root),
+            deps_dir: crate::deps::deps_dir(&key, true, root, root),
             key,
             target_path: target,
             source_label: "src".to_string(),

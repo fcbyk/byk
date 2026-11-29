@@ -1,10 +1,9 @@
 //! `deps`：安装、卸载或查看别名文件声明的依赖。
 //!
 //! 语法为 `<scope><stem> deps <verb>`，verb 取 `install` / `uninstall` / `status`
-//! 之一，也认无歧义前缀；不带 verb 等于 `status`。依赖目录全局是
-//! `~/.byk/deps/global@<stem>/`，局部是 `<文件所在目录>/.byk/deps/work@<stem>/`。
-//!
-//! install 读链接文件并跟随指针：`$deps` 来自目标文档，落点却跟着链接文件的 key 走。
+//! 之一，也认无歧义前缀；不带 verb 等于 `status`。依赖目录跟着**目标文件**走：
+//! 全局目录里的文件落在 `~/.byk/deps/global@<stem>/`，其余落在
+//! `<文件所在目录>/.byk/deps/work@<stem>/`。链接文件没有自己的依赖目录，它继承目标的。
 
 mod install;
 mod parse;
@@ -14,14 +13,15 @@ use std::path::{Path, PathBuf};
 
 use crate::deps::Declaration;
 use crate::deps::apply;
-use crate::deps::deps_dir;
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::prompt;
 use crate::filecmd::prompt::Confirmation;
 use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
 use crate::model::build_file_key;
-use crate::resolve::{Diagnostic, Level, build_builtin_table, load_declaration};
+use crate::resolve::{
+    DepsIdentity, Diagnostic, Level, build_builtin_table, deps_identity, load_declaration,
+};
 
 use self::parse::{Action, parse_args};
 
@@ -52,18 +52,14 @@ pub(crate) fn run(
         Action::Install { force } => {
             let (target, declared) = declaration(scope, stem, layout)?;
             let decl = declared.ok_or_else(|| no_declaration(&target))?;
-            install(scope, stem, layout, &decl, force)?;
+            install(scope, stem, &target, layout, &decl, force)?;
             Ok(Outcome::Installed)
         }
-        Action::Uninstall { yes } => uninstall(scope, stem, &deps_dir_of(scope, stem, layout), yes),
-    }
-}
-
-/// 被寻址文件所在的目录：全局固定是别名目录，局部就是当前目录。
-fn file_dir_of(scope: FileScope, layout: &PathLayout) -> PathBuf {
-    match scope {
-        FileScope::Global => layout.alias_dir.clone(),
-        FileScope::Work => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        Action::Uninstall { yes } => {
+            let (target, _) = declaration(scope, stem, layout)?;
+            let identity = identity_of(&target, layout)?;
+            uninstall(scope, stem, &identity.dir, identity.is_global, yes)
+        }
     }
 }
 
@@ -75,17 +71,13 @@ fn deps_command(scope: FileScope, stem: &str) -> String {
     )
 }
 
-fn deps_dir_of(scope: FileScope, stem: &str, layout: &PathLayout) -> PathBuf {
-    let key = build_file_key(stem, scope.is_global());
-    deps_dir(
-        &key,
-        scope.is_global(),
-        &file_dir_of(scope, layout),
-        &layout.root_dir,
-    )
+fn identity_of(target: &Path, layout: &PathLayout) -> Result<DepsIdentity, String> {
+    deps_identity(target, layout).ok_or_else(|| format!("Not an alias file: {}", target.display()))
 }
 
 /// 读 `$deps`；`None` 表示文件没有这个字段。链接会跟随到目标。
+///
+/// 返回值里的路径是**最终文档**（链接已跟随），依赖目录按它定位。
 pub(crate) fn declaration(
     scope: FileScope,
     stem: &str,
@@ -101,13 +93,10 @@ pub(crate) fn declaration(
         &layout.root_dir,
         &std::env::current_dir().unwrap_or_default(),
     );
-    let deps_dir = deps_dir_of(scope, stem, layout)
-        .to_string_lossy()
-        .into_owned();
 
-    let declared = load_declaration(&target, &vars, Some(&deps_dir), &mut diagnostics);
+    let (doc, declared) = load_declaration(&target, &vars, layout, &mut diagnostics)?;
     print_warnings(&diagnostics);
-    Ok((target, declared?))
+    Ok((doc, declared))
 }
 
 fn no_declaration(target: &Path) -> String {
@@ -128,7 +117,13 @@ fn print_warnings(diagnostics: &[Diagnostic]) {
 
 // ── uninstall ───────────────────────────────────────────────────────────
 
-fn uninstall(scope: FileScope, stem: &str, deps_dir: &Path, yes: bool) -> Result<Outcome, String> {
+fn uninstall(
+    scope: FileScope,
+    stem: &str,
+    deps_dir: &Path,
+    is_global: bool,
+    yes: bool,
+) -> Result<Outcome, String> {
     if !deps_dir.is_dir() {
         return Err(format!(
             "No dependencies installed for {}{}: {}",
@@ -152,7 +147,7 @@ fn uninstall(scope: FileScope, stem: &str, deps_dir: &Path, yes: bool) -> Result
         }
     }
 
-    apply::remove_all(deps_dir, scope.is_global())?;
+    apply::remove_all(deps_dir, is_global)?;
 
     Ok(Outcome::Removed {
         dir: deps_dir.to_path_buf(),
@@ -161,22 +156,18 @@ fn uninstall(scope: FileScope, stem: &str, deps_dir: &Path, yes: bool) -> Result
 
 // ── 联动：rename / destroy / link 对依赖目录的处理 ──────────────────────
 
-/// `rename` 成功后把依赖目录一起改名；目录不存在时静默跳过。
-pub(crate) fn rename_dir(scope: FileScope, from_stem: &str, to_stem: &str, layout: &PathLayout) {
-    let from = deps_dir_of(scope, from_stem, layout);
-    let to = deps_dir_of(scope, to_stem, layout);
-    apply::rename_dir(&from, &to);
+/// `rename` 成功后把依赖目录一起改名；链接文件不搬（依赖属于目标），目录不存在时静默跳过。
+pub(crate) fn rename_dir(from: &Path, to: &Path, layout: &PathLayout) {
+    let (Some(from), Some(to)) = (deps_identity(from, layout), deps_identity(to, layout)) else {
+        return;
+    };
+    apply::rename_dir(&from.dir, &to.dir);
 }
 
-/// `destroy` 成功后删除依赖目录；目录不存在时静默跳过。
-pub(crate) fn remove_dir(scope: FileScope, stem: &str, layout: &PathLayout) {
-    let dir = deps_dir_of(scope, stem, layout);
-    apply::remove_dir(&dir, scope.is_global());
-}
-
-/// `link` 改指向时提醒旧的依赖目录还在。
-pub(crate) fn warn_stale_dir(scope: FileScope, stem: &str, layout: &PathLayout) {
-    let dir = deps_dir_of(scope, stem, layout);
-    let key = build_file_key(stem, scope.is_global());
-    apply::warn_stale_dir(&dir, &key);
+/// `destroy` 成功后删除依赖目录；链接文件不删（依赖属于目标），目录不存在时静默跳过。
+pub(crate) fn remove_dir(path: &Path, layout: &PathLayout) {
+    let Some(identity) = deps_identity(path, layout) else {
+        return;
+    };
+    apply::remove_dir(&identity.dir, identity.is_global);
 }

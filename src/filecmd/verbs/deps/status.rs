@@ -1,10 +1,9 @@
 //! `deps status`：渲染状态报告。
 
-use super::{Outcome, declaration, deps_command, deps_dir_of, no_declaration};
+use super::{Outcome, declaration, deps_command, identity_of, no_declaration};
 use crate::deps::apply;
 use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
-use crate::model::build_file_key;
 
 pub(super) fn status(scope: FileScope, stem: &str, layout: &PathLayout) -> Result<Outcome, String> {
     let (target, declared) = declaration(scope, stem, layout)?;
@@ -12,9 +11,8 @@ pub(super) fn status(scope: FileScope, stem: &str, layout: &PathLayout) -> Resul
         return Err(no_declaration(&target));
     };
 
-    let deps_dir = deps_dir_of(scope, stem, layout);
-    let key = build_file_key(stem, scope.is_global());
-    let report = apply::inspect(&deps_dir, &key, &decl)?;
+    let identity = identity_of(&target, layout)?;
+    let report = apply::inspect(&identity.dir, &identity.key, &decl)?;
     if let Some(warning) = &report.warning {
         eprintln!("Warning: {warning}");
     }

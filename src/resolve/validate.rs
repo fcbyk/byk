@@ -6,9 +6,8 @@
 use std::path::Path;
 
 use crate::deps;
-use crate::model::build_file_key;
-use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
-use crate::utils::path::dir_of;
+use crate::model::PathLayout;
+use crate::resolve::{Diagnostic, Level, deps_identity, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
 pub(super) fn push_doc_diagnostic(
@@ -35,9 +34,7 @@ pub(super) fn push_doc_diagnostic(
 /// 依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
 pub(super) fn validate_deps_declaration(
     value: serde_json::Value,
-    stem: &str,
-    is_global: bool,
-    root_dir: &Path,
+    layout: &PathLayout,
     doc: &Path,
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
@@ -58,9 +55,10 @@ pub(super) fn validate_deps_declaration(
     // 相对 src 以文档自己的目录为基准，不算配置错误
     declaration.doc_dir = doc.parent().map(Path::to_path_buf);
 
-    let key = build_file_key(stem, is_global);
-    let deps_dir = deps::deps_dir(&key, is_global, Path::new(&dir_of(owner)), root_dir);
-    if let Err(message) = deps::plan_entries(&declaration, &deps_dir, &key) {
+    let Some(identity) = deps_identity(doc, layout) else {
+        return;
+    };
+    if let Err(message) = deps::plan_entries(&declaration, &identity.dir, &identity.key) {
         push_doc_diagnostic(
             diagnostics,
             Level::Warning,

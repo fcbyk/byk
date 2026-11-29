@@ -584,6 +584,101 @@ def test_status_without_declaration_errors(runner):
     assert 'declares no "$deps"' in result.stderr
 
 
+# ── 链接文件：依赖属于目标文件 ─────────────────────────────────────────
+
+
+def prepare_linked_tool(runner, tmp_path):
+    """项目里放一份带 $deps 的别名文件，再让全局链接指向它。"""
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "tool.byk.json").write_text(
+        json.dumps({"$deps": {"files": ["data.txt"]}, "run": "echo hi"}),
+        encoding="utf-8",
+    )
+    (project / "data.txt").write_text("payload", encoding="utf-8")
+    result = runner.run("global@tools", "init", "--link", "work@tool", cwd=str(project))
+    assert result.returncode == 0, result.stderr
+    return project
+
+
+def test_link_installs_deps_beside_the_target_file(runner, tmp_path):
+    project = prepare_linked_tool(runner, tmp_path)
+
+    result = runner.run("global@tools", "deps", "i")
+
+    assert result.returncode == 0, result.stderr
+    target_deps = project / ".byk" / "deps" / "work@tool"
+    assert (target_deps / "data.txt").read_text(encoding="utf-8") == "payload"
+    # 链接文件不再有自己的依赖目录
+    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+
+
+def test_linked_and_local_access_share_one_deps_directory(runner, tmp_path):
+    project = prepare_linked_tool(runner, tmp_path)
+    first = runner.run("global@tools", "deps", "i")
+    second = runner.run("work@tool", "deps", "i", cwd=str(project))
+
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert "up to date" in second.stderr
+    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
+    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+
+
+def test_global_link_to_global_file_uses_the_target_key(runner, tmp_path):
+    payload = tmp_path / "payload.txt"
+    payload.write_bytes(b"x")
+    runner.prepare_alias_json(
+        "lib", {"$deps": {"files": [str(payload).replace("\\", "/")]}}
+    )
+    linked = runner.run("global@tools", "init", "--link", "global@lib")
+    assert linked.returncode == 0, linked.stderr
+
+    result = runner.run("global@tools", "deps", "i")
+
+    assert result.returncode == 0, result.stderr
+    assert (runner.byk_dir / "deps" / "global@lib" / "payload.txt").is_file()
+    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+
+
+def test_destroying_the_link_keeps_the_targets_deps(runner, tmp_path):
+    project = prepare_linked_tool(runner, tmp_path)
+    runner.run("global@tools", "deps", "i")
+
+    result = runner.run("global@tools", "destroy", "--yes")
+
+    assert result.returncode == 0, result.stderr
+    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert (project / "tool.byk.json").exists()
+    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
+
+
+def test_renaming_a_link_does_not_move_the_targets_deps(runner, tmp_path):
+    project = prepare_linked_tool(runner, tmp_path)
+    runner.run("global@tools", "deps", "i")
+
+    result = runner.run("global@tools", "rename", "aliases")
+
+    assert result.returncode == 0, result.stderr
+    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
+    assert not (runner.byk_dir / "deps" / "global@aliases").exists()
+    status = runner.run("global@aliases", "deps")
+    assert status.returncode == 0, status.stderr
+    assert "1 present" in status.stdout
+
+
+def test_retargeting_a_link_does_not_warn_about_deps(runner, tmp_path):
+    prepare_linked_tool(runner, tmp_path)
+    other = tmp_path / "other.byk.json"
+    other.write_text('{"run": "echo other"}', encoding="utf-8")
+    runner.run("global@tools", "deps", "i")
+
+    result = runner.run("global@tools", "link", str(other))
+
+    assert result.returncode == 0, result.stderr
+    assert "Warning" not in result.stderr
+
+
 # ── status ──────────────────────────────────────────────────────────────
 
 

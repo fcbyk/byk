@@ -32,17 +32,15 @@ mod imp {
 
     use std::fs;
     use std::io;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use colored::Colorize;
     use serde_json::Value;
 
-    use crate::deps;
     use crate::filecmd::io::path::{not_found_message, resolve_target};
     use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
-    use crate::model::build_file_key;
-    use crate::resolve::{describe_issue, expand_document};
+    use crate::resolve::{deps_var, describe_issue, expand_document};
     use crate::utils::json;
     use crate::utils::path::dir_of;
 
@@ -87,14 +85,8 @@ mod imp {
         }
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        // 依赖跟 key 走：文件（含链接文件）注入自己的 deps 目录
-        let key = build_file_key(stem, scope.is_global());
-        let deps_dir = Some(deps::deps_dir_var(
-            &key,
-            scope.is_global(),
-            Path::new(&dir_of(&target)),
-            &layout.root_dir,
-        ));
+        // 依赖跟文件走：只对别名文件注入它自己的 deps 目录
+        let deps_dir = deps_var(&target, layout);
         let issues = expand_document(
             &mut value,
             &layout.root_dir,

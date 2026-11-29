@@ -2,6 +2,7 @@
 //! 以及文件契约、变量展开、继承与诊断。
 
 pub(crate) mod declaration;
+mod deps_dir;
 mod diagnostic;
 mod exact;
 mod format;
@@ -14,6 +15,7 @@ mod vars;
 
 pub use crate::model::to_alias_definition;
 pub(crate) use declaration::load_declaration;
+pub(crate) use deps_dir::{DepsIdentity, deps_identity, deps_var};
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub use exact::load_file_by_key;
 pub(crate) use format::{

@@ -377,7 +377,7 @@ byk global@tool clone <source> -d # or install them right after cloning
 | Sync (`files`) | The declaration is the desired state: missing assets are added, changed ones replaced, removed ones deleted; the manifest in `.byk-deps.json` means unchanged assets are never re-downloaded |
 | Scoped removal | Only paths recorded in the manifest and no longer declared are deleted; anything else is left in place with a warning |
 | Confirmation | install no longer asks twice: it prints each file / pip / npm action, then runs; `uninstall` still confirms |
-| Linkage | `rename` renames the dedicated directory along, `destroy` deletes it, `link` warns about a stale directory when retargeting |
+| Linkage | `rename` / `destroy` only touch the file's own dedicated directory; a link file never touches its target's dependencies |
 
 **Packages install alongside file entries.** `$deps.pip` and `$deps.npm` run on every `deps install` — pip and npm decide what is current — so `--force` only affects file entries. Neither is recorded in `.byk-deps.json`: removing a spec from the declaration does not uninstall it; `deps uninstall` clears the whole directory instead. `deps status` lists each package as `pip:<spec>` / `npm:<spec>`; a pip direct reference (URL or VCS) is `unknown` because there is no package name to check locally. `files` is optional, so a declaration may contain only packages.
 
@@ -408,7 +408,7 @@ Reference the dedicated directory with `${deps_dir}`. byk owns that directory: i
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 
-A local file that wants dependencies: first create a global link with `init --link`. The declaration travels with the target file, while the install location follows the link file's key. See [Single Link](#single-link).
+A local file that wants dependencies: first create a global link with `init --link`. Both the declaration and the install location follow the **target file** — `~/.byk/deps/global@<target-name>/` when it lives in the global alias directory, `<target-dir>/.byk/deps/work@<target-name>/` otherwise. A link file has no dedicated directory, so one file has one dependency directory no matter which entry point you use. See [Single Link](#single-link).
 
 ### Variables
 
@@ -416,7 +416,7 @@ Variables come from two places and are merged into **a single table**, substitut
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory: `~/.byk/deps/global@<file-name>` for global files, `<file-dir>/.byk/deps/work@<file-name>` for local ones; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory; `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows |
+| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory: `~/.byk/deps/global@<file-name>` for files in the global alias directory, `<file-dir>/.byk/deps/work@<file-name>` otherwise; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory; `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows |
 | `$var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
@@ -593,9 +593,9 @@ byk global@ops.build     # exact call goes through the link's key
 | One entry only | Extra entries are ignored with a note on stderr; the first is used |
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
 | One level | The target may not itself be an array; that is an error and the file is skipped |
-| Identity | Key, `work@` / `global@` prefix and default priority come from the link; everything else from the target |
+| Identity | Key, `work@` / `global@` prefix and default priority come from the link (the dependency directory is the exception — see below); everything else from the target |
 | `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving exact calls only |
-| Dependencies | `$deps` declared in the target works as usual; the install location follows the link file's key: `~/.byk/deps/global@<link-file-name>` for a global link, `<link-dir>/.byk/deps/work@<link-file-name>` for a local one |
+| Dependencies | `$deps` declared in the target works as usual, and so does the install location: `~/.byk/deps/global@<target-name>` when the target lives in the global alias directory, `<target-dir>/.byk/deps/work@<target-name>` otherwise; a link file has no dedicated directory |
 
 :::note
 A missing target, broken JSON or an empty array only skips that one file — other aliases keep working.

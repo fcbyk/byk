@@ -79,7 +79,7 @@ byk global@ops destroy --yes  # 跳过确认
 
 - 删除被寻址的文件。交互确认要求输入文件名；非 TTY 环境必须带 `--yes`。
 - 符号链接只删除链接本身，不碰目标；目录会被拒绝。
-- 全局文件会连带删除它的依赖目录 `~/.byk/deps/global@<文件名>`。
+- 普通文件会连带删除它自己的依赖目录；单链接文件只删链接，依赖属于目标，留在原处。
 
 ### `clear`
 
@@ -186,7 +186,7 @@ byk global@ops rename tools
 - 在同一个作用域内改名（`work@` 只改当前目录，`global@` 只改全局目录）。
 - 新名字遵循同样的文件名规则；目标已存在时拒绝。
 - 链接文件改的是链接文件本身，目标不动。
-- 全局文件的依赖目录 `~/.byk/deps/global@<旧名>` 会同步改名为 `global@<新名>`，别名里的 `${deps_dir}` 指向不变。
+- 普通文件的依赖目录会跟着改名；单链接文件不动，依赖属于目标。
 
 ### `--help` / `-h`
 
@@ -343,7 +343,7 @@ byk global@hello clone https://example.com/hello.byk.json -d
 ```
 
 - 克隆落盘后立刻读新文件的 `$deps`：有就按 `deps i` 的同步语义装好（新建的 key 没有清单，等于首次安装）；没有就跳过，不当成错误。
-- `-d` 对局部文件同样有效：依赖落在当前目录的 `.byk/deps/work@<文件名>/` 里，和 `deps i` 一致。
+- `-d` 对局部文件同样有效：依赖落在文件所在目录的 `.byk/deps/work@<文件名>/` 里，和 `deps i` 一致。
 - 安装不二次确认，也不需要 `--yes`：从 clone 到资产就位是一条命令的事，适合脚本与非交互环境。
 - 装依赖失败**不**回滚克隆：文件已经落盘且合法，按提示重跑 `global@<file> deps i` 即可，已就位的资产不会重复下载。
 
@@ -376,7 +376,6 @@ byk global@ops link work@shared
 - 目标必须是本地的对象别名文件；URL 会被拒绝并提示改用 `clone`。本地名称遵循与 `clone` 相同的规则：先读字面文件，再补 `.byk.json`，目录名则读取目录里的 `.byk.json`。
 - 拒绝指向自己，也拒绝改写符号链接。
 - 被寻址文件不存在时，会提示用 `init --link` 创建。
-- 全局文件改指向时，如果它的依赖目录已存在，会提醒先 `deps uninstall`，避免继续用旧目标的资产。
 - 链接后的行为、路径基准与身份归属见 [单链接](/cli/alias/config#单链接)。
 
 ### `deps [COMMAND]`
@@ -428,7 +427,7 @@ global@tool: 2 declared, 2 present — up to date
 
 - 相对 `src` 按文件所在目录解析；绝对 `http(s)` URL 下载，绝对本地路径复制，`~` 拒绝。`clone` 会把相对来源冻结成绝对地址，移动文件后仍指向同一批资产。
 - 本地条目按源文件 mtime 判新旧：源比装好的那份新就重装；源不在了就报 `cannot read` 并给出路径，不安静跳过。
-- 全局与局部都支持：全局落到 `~/.byk/deps/global@<文件名>/`，局部落到 `<文件所在目录>/.byk/deps/work@<文件名>/` 并自带 `.gitignore`（内容 `*`）。
+- 全局与局部都支持：全局别名目录里的文件落到 `~/.byk/deps/global@<文件名>/`，其余落到 `<文件所在目录>/.byk/deps/work@<文件名>/` 并自带 `.gitignore`（内容 `*`）。依赖跟着**目标文件**走，链接文件不单独拥有依赖目录。
 - 已安装清单存在 `<专属目录>/.byk-deps.json`，记录上次声明的快照与落点。删除它等于重新开始记账，安装会重新「接管」现有文件。
 - 只删自己装过的路径：目录里多出来的文件永远不动，只提示一句。
 - 安装不二次确认，也不需要 `--yes`；`--force` 是唯一的选项，用于「文件资产被外部改坏」这类清单看不出的情况。
@@ -439,7 +438,7 @@ global@tool: 2 declared, 2 present — up to date
 - `$deps.pip` 把 Python 包装进专属目录里的 `.venv`：venv 缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；缺少 Python 时报错并提示安装。
 - `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`；缺少 npm 时报错并提示安装。
 - 包每次安装都会执行，且不记进 `.byk-deps.json`——是否最新由 pip / npm 判断。`--force` 只影响文件条目；从声明里删掉某个包不会卸载它，想清空整个目录用 `deps uninstall`。`files` 可以省略，所以声明里可以只有包。
-- 落点都圈在专属目录内（全局 `~/.byk/deps/global@<文件名>/`，局部 `<文件所在目录>/.byk/deps/work@<文件名>/`）。字段说明见 [依赖](/cli/alias/config#依赖)。
+- 落点都圈在目标文件自己的专属目录内（全局别名目录里的文件用 `~/.byk/deps/global@<文件名>/`，其余用 `<文件所在目录>/.byk/deps/work@<文件名>/`）。字段说明见 [依赖](/cli/alias/config#依赖)。
 - 带 `extract` 的条目落点是目录，用 `(extract)` 标注；重装时整目录替换，旧归档里没有的文件不会留下。省略 `to` 表示解到专属目录根，这种条目必须单独存在（它会换掉整个目录）：
 
 ```

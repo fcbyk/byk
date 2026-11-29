@@ -12,35 +12,16 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::completion;
-use crate::deps;
 use crate::execution;
 use crate::filecmd::io::path as file_path;
 use crate::filecmd::spec as file_spec;
-use crate::model::build_file_key;
 use crate::model::{Mode, PathLayout};
 use crate::resolve;
-use crate::resolve::{Level, describe_issue, expand_document, expand_document_without_builtins};
+use crate::resolve::{
+    Level, deps_var, describe_issue, expand_document, expand_document_without_builtins,
+};
 use crate::utils::json;
 use crate::utils::path::{canonical, dir_of};
-
-/// expand 请求的 `deps_dir` 注入：目标得是别名文件（`*.byk.json`），
-/// 是全局的注入 `~/.byk/deps/global@<stem>`，局部的注入它自己项目里的 `.byk/deps/work@<stem>`。
-fn deps_dir_for_expand(target: &Path, layout: &PathLayout) -> Option<String> {
-    let stem = target
-        .file_name()?
-        .to_str()?
-        .strip_suffix(".byk.json")?
-        .to_string();
-    let parent = dir_of(target);
-    let is_global = canonical(Path::new(&parent)) == canonical(&layout.alias_dir);
-    let key = build_file_key(&stem, is_global);
-    Some(deps::deps_dir_var(
-        &key,
-        is_global,
-        Path::new(&parent),
-        &layout.root_dir,
-    ))
-}
 
 /// 全部请求；无参调用 `byk __api__` 时原样输出。
 const REQUESTS: &[RequestInfo] = &[
@@ -471,8 +452,8 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                     .map(|parent| parent.to_string_lossy().into_owned())
                     .unwrap_or_else(|| dir_of(&target));
 
-                // deps_dir 只在目标确实是全局别名文件时注入，与扫描语义一致
-                let deps_dir = deps_dir_for_expand(&target, layout);
+                // deps_dir 只在目标确实是别名文件（`*.byk.json`）时注入，与扫描语义一致
+                let deps_dir = deps_var(&target, layout);
 
                 expand_document(
                     &mut value,
