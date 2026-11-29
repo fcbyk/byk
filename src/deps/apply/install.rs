@@ -410,16 +410,13 @@ fn scratch_path(dest: &Path) -> PathBuf {
 pub(crate) fn install_declaration(
     deps_dir: &Path,
     key: &str,
-    is_global: bool,
     decl: &Declaration,
     force: bool,
     channel: Channel,
     retry_hint: &str,
 ) -> Result<(), String> {
-    // 局部依赖落在项目里，先放一个自忽略的 .gitignore，别让二进制进仓库
-    if !is_global {
-        ensure_local_gitignore(deps_dir)?;
-    }
+    // 依赖目录整个不进仓库：放一个内容为 `*` 的 .gitignore，别让二进制进提交
+    ensure_gitignore(deps_dir)?;
 
     let assets = plan_entries(decl, deps_dir, key)?;
     let has_files = !assets.is_empty();
@@ -652,13 +649,13 @@ fn byk_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-/// 局部依赖目录自带一个 `.gitignore`（内容 `*`），仓库里就不会冒出下载产物。
+/// 依赖容器自带一个 `.gitignore`（内容 `*`），仓库里就不会冒出下载产物。
 /// 已存在就不动，用户可以自己改。
-fn ensure_local_gitignore(deps_dir: &Path) -> Result<(), String> {
+fn ensure_gitignore(deps_dir: &Path) -> Result<(), String> {
     let Some(root) = deps_dir.parent() else {
         return Ok(());
     };
-    let path = root.join(".gitignore");
+    let path = root.join(crate::deps::GITIGNORE);
     if path.exists() {
         return Ok(());
     }

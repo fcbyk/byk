@@ -36,6 +36,7 @@ mod imp {
     use crate::filecmd::source;
     use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::resolve::validate_filename;
     use crate::utils::json;
     use crate::utils::path::canonical;
 
@@ -46,6 +47,23 @@ mod imp {
         layout: &PathLayout,
     ) -> Result<(PathBuf, PathBuf), String> {
         let target = source::resolve(spec, layout)?;
+        // 依赖与 ${deps_dir} 只对 `*.byk.json` 有意义；限制目标也挡住了命名撞车。
+        let target_stem = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".byk.json"));
+        let Some(target_stem) = target_stem else {
+            return Err(format!(
+                "Link target must be a *.byk.json file: {}",
+                target.display()
+            ));
+        };
+        if !validate_filename(target_stem) {
+            return Err(format!(
+                "Link target has an invalid file name: {}",
+                target.display()
+            ));
+        }
 
         let path = resolve_target(scope, stem, layout)?;
         let metadata = match fs::symlink_metadata(&path) {
@@ -174,6 +192,21 @@ mod imp {
                 fs::read_to_string(&link_path).unwrap(),
                 r#"{"keep": "echo keep"}"#
             );
+        }
+
+        #[test]
+        fn run_refuses_targets_that_are_not_alias_files() {
+            let temp = tempfile::tempdir().unwrap();
+            let layout = layout(&temp);
+            fs::create_dir_all(&layout.alias_dir).unwrap();
+            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::write(&link_path, "{}\n").unwrap();
+            let target = object_file(temp.path(), "tool.json");
+
+            let err = apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap_err();
+
+            assert!(err.starts_with("Link target must be a *.byk.json file:"));
+            assert_eq!(fs::read_to_string(&link_path).unwrap(), "{}\n");
         }
 
         #[test]

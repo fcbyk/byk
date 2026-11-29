@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use crate::deps;
-use crate::model::PathLayout;
 use crate::resolve::{Diagnostic, Level, deps_identity, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -29,12 +28,10 @@ pub(super) fn push_doc_diagnostic(
     });
 }
 
-/// `$deps` 的扫描期校验：局部文件拒绝；全局文件校验声明本身——能不能解析、
-/// 落点是否冲突。只报告，不改动别名数据，也不看装没装：
-/// 依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
+/// `$deps` 的扫描期校验：声明本身能不能解析、落点是否冲突。只报告，不改动别名数据，
+/// 也不看装没装：依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
 pub(super) fn validate_deps_declaration(
     value: serde_json::Value,
-    layout: &PathLayout,
     doc: &Path,
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
@@ -55,7 +52,7 @@ pub(super) fn validate_deps_declaration(
     // 相对 src 以文档自己的目录为基准，不算配置错误
     declaration.doc_dir = doc.parent().map(Path::to_path_buf);
 
-    let Some(identity) = deps_identity(doc, layout) else {
+    let Some(identity) = deps_identity(doc) else {
         return;
     };
     if let Err(message) = deps::plan_entries(&declaration, &identity.dir, &identity.key) {

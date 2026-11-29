@@ -453,7 +453,7 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                     .unwrap_or_else(|| dir_of(&target));
 
                 // deps_dir 只在目标确实是别名文件（`*.byk.json`）时注入，与扫描语义一致
-                let deps_dir = deps_var(&target, layout);
+                let deps_dir = deps_var(&target);
 
                 expand_document(
                     &mut value,

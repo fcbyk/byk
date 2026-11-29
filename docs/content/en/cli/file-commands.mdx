@@ -343,7 +343,7 @@ byk global@hello clone https://example.com/hello.byk.json -d
 ```
 
 - After the file lands, byk reads the new file's `$deps`: if present it runs the same sync as `deps i` (a fresh key has no manifest, so it is a first install); if absent it is skipped rather than treated as an error.
-- `-d` works for local files too: dependencies land in `.byk/deps/work@<file-name>/` beside the file, exactly like `deps i`.
+- `-d` works for local files too: dependencies land in `.byk_deps/<file-name>/` beside the file, exactly like `deps i`.
 - The install step never asks twice and needs no `--yes`: clone-to-assets-fetched is a single command, which suits scripts and non-interactive shells.
 - A failed install does **not** roll back the clone: the file is already valid, so rerun `global@<file> deps i` as suggested; assets already in place are never downloaded twice.
 
@@ -373,7 +373,7 @@ byk global@ops link work@shared
 
 - Rewrites the addressed file into a single-element array pointing at the target's canonical absolute path.
 - Works only on an empty `{}` object or a file that is already a link; a non-empty alias file is refused.
-- The target must be a local object alias file; a URL is rejected with a hint to use `clone`. Local names follow the same rules as `clone`: literal first, then `.byk.json`, with directories reading their `.byk.json`.
+- The target must be a local object alias file whose name ends in `.byk.json` and is valid (letters, digits, `-`, `_` or CJK ideographs); a URL is rejected with a hint to use `clone`. Local names follow the same rules as `clone`: literal first, then `.byk.json`, with directories reading their `.byk.json`.
 - Pointing at itself is refused, and symlinks are not rewritten.
 - When the addressed file is missing, the error suggests `init --link`.
 - For link behaviour, path resolution, and identity rules, see [Single Link](/cli/alias/config#single-link).
@@ -412,22 +412,22 @@ The subcommand is one of `install` / `uninstall` / `status`, and unambiguous pre
 
 ```bash
 $ byk global@tool deps i
-Syncing 2 declared entries in ~/.byk/deps/global@tool:
-  update  global@tool/bin/tool <- https://example.com/v2/tool
-  keep    global@tool/etc/cfg.json
-Downloaded 1 file into ~/.byk/deps/global@tool
+Syncing 2 declared entries in ~/.byk/alias/.byk_deps/tool:
+  update  tool/bin/tool <- https://example.com/v2/tool
+  keep    tool/etc/cfg.json
+Downloaded 1 file into ~/.byk/alias/.byk_deps/tool
 ```
 
 When no file entry changed and no packages are declared, it is a no-op and never touches the network:
 
 ```bash
 $ byk global@tool deps i
-global@tool: 2 declared, 2 present — up to date
+tool: 2 declared, 2 present — up to date
 ```
 
 - A relative `src` is resolved against the file's own directory. An absolute `http(s)` URL is downloaded; an absolute local path is copied; `~` is rejected. `clone` freezes relative sources to absolute form so a moved file keeps pointing at the same assets.
 - Local entries are compared by source mtime: a newer source is reinstalled, a missing one fails with `cannot read` and its path instead of being skipped.
-- Works for global and local files alike: files in the global alias directory land in `~/.byk/deps/global@<file-name>/`, everything else in `<file-dir>/.byk/deps/work@<file-name>/` with a self-ignoring `.gitignore` (`*`). Dependencies follow the **target file**, so a link file has no dedicated directory of its own.
+- One rule for global and local files: dependencies land in `.byk_deps/<file-name>/` beside the file (anonymous files use `.byk_deps/@/`), with a self-ignoring `.gitignore` (`*`). Dependencies follow the **target file**, so a link file has no dedicated directory of its own.
 - The install manifest lives at `<dedicated directory>/.byk-deps.json` and records the last declaration plus where each asset landed. Deleting it just restarts the bookkeeping; the next install adopts whatever is already there.
 - Only paths byk installed are ever removed: anything else in the directory is left alone with a warning.
 - The install step never asks twice and needs no `--yes`; `--force` is the only option, for cases the manifest cannot detect (assets corrupted from outside).
@@ -438,29 +438,29 @@ global@tool: 2 declared, 2 present — up to date
 - `$deps.pip` installs Python packages into `.venv` inside the dedicated directory: the venv is created with `python3` (`python` on Windows) when missing, then `pip install` runs. Reference the venv's `bin` / `Scripts` with `${deps_pip_bin}`; a missing Python fails with an install hint.
 - `$deps.npm` installs npm packages into the dedicated directory: a minimal `package.json` (`byk-deps`, `private`) is written when absent, then `npm install` runs. Reference `node_modules/.bin` with `${deps_npm_bin}`; a missing npm fails with an install hint.
 - Packages install on every run and are not tracked by `.byk-deps.json` — pip / npm decide what is current. `--force` only affects file entries, and removing a spec from the declaration does not uninstall it; `deps uninstall` clears the whole directory. `files` is optional, so a declaration may contain only packages.
-- Everything lands inside the target file's dedicated directory (`~/.byk/deps/global@<file-name>/` for files in the global alias directory, `<file-dir>/.byk/deps/work@<file-name>/` otherwise). See [Dependencies](/cli/alias/config#dependencies) for the field reference.
+- Everything lands inside the target file's own dependency directory (`.byk_deps/<file-name>/` beside the file). See [Dependencies](/cli/alias/config#dependencies) for the field reference.
 - An `extract` entry lands on a directory and is marked `(extract)`; reinstalling replaces the whole directory, so files dropped from a newer archive never linger. Without `to` it unpacks into the dependency root, which only works as the sole entry (it replaces that whole directory):
 
 ```
-Downloading 2 files into ~/.byk/deps/global@tool:
-  add     global@tool/bin/tool <- https://example.com/cli-linux
-  add     global@tool/dist <- https://example.com/tool-1.4.tar.gz (extract)
-Downloaded 2 files into ~/.byk/deps/global@tool
+Downloading 2 files into ~/.byk/alias/.byk_deps/tool:
+  add     tool/bin/tool <- https://example.com/cli-linux
+  add     tool/dist <- https://example.com/tool-1.4.tar.gz (extract)
+Downloaded 2 files into ~/.byk/alias/.byk_deps/tool
 ```
 
 - A mid-run failure does not roll back finished entries; the error lists what already landed this run, and the manifest is written to match, so rerunning continues where it stopped.
 - uninstall deletes the whole dependency directory; a missing directory is an error. status is read-only and writes to stdout, so it pipes well:
 
 ```
-global@tool: 6 declared, 2 present, 1 stale
-  ok        global@tool/bin/tool
-  missing   global@tool/etc/cfg.json
-  outdated  global@tool/dist
-  stale     global@tool/bin/old-tool
+tool: 6 declared, 2 present, 1 stale
+  ok        tool/bin/tool
+  missing   tool/etc/cfg.json
+  outdated  tool/dist
+  stale     tool/bin/old-tool
   ok        pip:click>=8.0
   unknown   pip:git+https://example.com/tool.git
   missing   npm:chalk
-Deps directory: ~/.byk/deps/global@tool
+Deps directory: /home/u/.byk/alias/.byk_deps/tool
 Hint: run `byk global@tool deps install` to install the missing assets
 ```
 

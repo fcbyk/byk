@@ -53,7 +53,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
                 } => {
                     // 符号链接与单链接文件删的都只是入口，目标的依赖目录不能跟着没
                     if !symlink && !link {
-                        deps::remove_dir(&path, layout);
+                        deps::remove_dir(&path);
                     }
                     if symlink {
                         eprintln!("Removed symlink {}", path.display());
@@ -95,7 +95,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             let new_stem = args.first().cloned();
             rename::run(command.scope, &command.stem, args, layout).map(|(from, to, link)| {
                 if new_stem.is_some() && !link {
-                    deps::rename_dir(&from, &to, layout);
+                    deps::rename_dir(&from, &to);
                 }
                 eprintln!("Renamed {} to {}", from.display(), to.display());
             })

@@ -2,20 +2,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// 某个别名文件的依赖目录：全局是 `~/.byk/deps/global@<stem>`，局部是
-/// `<文件所在目录>/.byk/deps/work@<stem>`；匿名文件用空前缀（`work@` / `global@`）。
+/// 依赖目录的容器：与别名文件同级的隐藏目录，叶子是文件自己的名字。
+pub(crate) const DEPS_ROOT: &str = ".byk_deps";
+
+/// 容器里的自忽略文件：装依赖时放一个，卸载到空时连同容器一起收掉。
+pub(crate) const GITIGNORE: &str = ".gitignore";
+
+/// 某个别名文件的依赖目录：`<文件所在目录>/.byk_deps/<key>`。
 ///
-/// `key` 由文件自己的位置决定（见 `resolve::deps_identity`），不是调用方的前缀：
-/// 所以同一份文件通过链接访问也只有一份依赖。
-///
-/// 目录名带作用域前缀，家目录里的本地文件（`~/.byk/deps/work@ops`）不会和全局文件
-/// （`~/.byk/deps/global@ops`）重合，最终一段也不会是裸 stem（避开 Windows 的保留设备名）。
-pub(crate) fn deps_dir(key: &str, is_global: bool, file_dir: &Path, byk_root: &Path) -> PathBuf {
-    if is_global {
-        byk_root.join("deps").join(key)
-    } else {
-        file_dir.join(".byk").join("deps").join(key)
-    }
+/// `key` 是文件自己的 stem（匿名文件是 `@`），由 `resolve::deps_identity` 决定——
+/// 同一份文件从任何入口访问都只有一份依赖。
+pub(crate) fn deps_dir(file_dir: &Path, key: &str) -> PathBuf {
+    file_dir.join(DEPS_ROOT).join(key)
 }
 
 /// pip 虚拟环境在专属目录里的目录名（隐藏目录，避开文件同步的落点空间）。
@@ -49,28 +47,23 @@ pub(crate) fn node_modules_bin(deps_dir: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+
     #[test]
-    fn deps_dir_mirrors_the_file_key_under_each_root() {
-        let root = PathBuf::from("/home/u/.byk");
-        let project = PathBuf::from("/work/app");
+    fn deps_dir_sits_beside_the_file() {
+        let project = Path::new("/work/app");
 
         assert_eq!(
-            deps_dir("global@ops", true, &project, &root),
-            root.join("deps").join("global@ops")
+            deps_dir(project, "ops"),
+            project.join(".byk_deps").join("ops")
         );
+        // 匿名文件：key 就是 `@`
+        assert_eq!(deps_dir(project, "@"), project.join(".byk_deps").join("@"));
+        // 全局文件在 `~/.byk/alias/` 下，规则相同
         assert_eq!(
-            deps_dir("work@ops", false, &project, &root),
-            project.join(".byk").join("deps").join("work@ops")
-        );
-        // 匿名文件：key 就是前缀本身
-        assert_eq!(
-            deps_dir("work@", false, &project, &root),
-            project.join(".byk").join("deps").join("work@")
-        );
-        assert_eq!(
-            deps_dir("global@", true, &project, &root),
-            root.join("deps").join("global@")
+            deps_dir(Path::new("/home/u/.byk/alias"), "ops"),
+            Path::new("/home/u/.byk/alias")
+                .join(".byk_deps")
+                .join("ops")
         );
     }
 }

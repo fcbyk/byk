@@ -11,7 +11,7 @@ pub(super) fn status(scope: FileScope, stem: &str, layout: &PathLayout) -> Resul
         return Err(no_declaration(&target));
     };
 
-    let identity = identity_of(&target, layout)?;
+    let identity = identity_of(&target)?;
     let report = apply::inspect(&identity.dir, &identity.key, &decl)?;
     if let Some(warning) = &report.warning {
         eprintln!("Warning: {warning}");

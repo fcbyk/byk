@@ -72,7 +72,7 @@
           }
         },
         "$deps": {
-          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。文件在全局别名目录时落到 ~/.byk/deps/global@<文件名>/，其余落到 <文件所在目录>/.byk/deps/work@<文件名>/（链接文件按目标文件算），别名里用 ${deps_dir} 引用。安装：byk <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\"}]}",
+          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\"}]}",
           "type": "object",
           "properties": {
             "files": {
@@ -112,7 +112,7 @@
           "minProperties": 1
         },
         "$var": {
-          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${python}（跨平台 Python 命令名：Unix 为 python3，Windows 为 python）、${deps_dir}（该文件的依赖目录：文件在全局别名目录时为 ~/.byk/deps/global@<文件名>，其余为 <文件所在目录>/.byk/deps/work@<文件名>）、${deps_pip_bin}（该文件 venv 的 bin 目录）、${deps_npm_bin}（该文件专属目录里的 node_modules/.bin）与 ${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）也在这张表里，同名声明覆盖它们。目录类变量展开为绝对路径，${python} 展开为命令名。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
+          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${python}（跨平台 Python 命令名：Unix 为 python3，Windows 为 python）、${deps_dir}（该文件的依赖目录：文件所在目录的 .byk_deps/<文件名>，匿名文件是 .byk_deps/@）、${deps_pip_bin}（该文件 venv 的 bin 目录）、${deps_npm_bin}（该文件专属目录里的 node_modules/.bin）与 ${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）也在这张表里，同名声明覆盖它们。目录类变量展开为绝对路径，${python} 展开为命令名。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
           "type": "object",
           "additionalProperties": {
             "oneOf": [

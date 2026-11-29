@@ -336,7 +336,7 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   {
     name: 'deps_dir',
     description:
-      '当前文件的依赖目录：文件在全局别名目录时为 `~/.byk/deps/global@<文件名>`，其余为 `<文件目录>/.byk/deps/work@<文件名>`；链接文件用目标文件的目录',
+      '当前文件的依赖目录：文件所在目录的 `.byk_deps/<文件名>`（匿名文件是 `.byk_deps/@`）；链接文件用目标文件的目录',
   },
   {
     name: 'deps_pip_bin',

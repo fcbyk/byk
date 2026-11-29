@@ -50,8 +50,8 @@ pub(crate) fn run(
         eprintln!("Warning: {}: {}", loaded.label, describe_issue(&issue));
     }
 
-    let identity = deps_identity(&path, layout)
-        .ok_or_else(|| format!("Not an alias file: {}", path.display()))?;
+    let identity =
+        deps_identity(&path).ok_or_else(|| format!("Not an alias file: {}", path.display()))?;
     let ctx = Ctx {
         deps_dir: identity.dir,
         key: identity.key,
@@ -601,9 +601,9 @@ mod tests {
 
     fn ctx(root: &Path, source_dir: Option<&str>) -> Ctx {
         let target = root.join("ops.byk.json");
-        let key = "global@ops".to_string();
+        let key = "ops".to_string();
         Ctx {
-            deps_dir: crate::deps::deps_dir(&key, true, root, root),
+            deps_dir: crate::deps::deps_dir(root, &key),
             key,
             target_path: target,
             source_label: "src".to_string(),

@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::deps::{Declaration, parse_deps};
-use crate::model::PathLayout;
 
 use super::{Diagnostic, Level, VarTable, follow_link, load_document};
 
@@ -16,12 +15,11 @@ use super::{Diagnostic, Level, VarTable, follow_link, load_document};
 pub(crate) fn load_declaration(
     target: &Path,
     vars: &VarTable,
-    layout: &PathLayout,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(PathBuf, Option<Declaration>), String> {
-    let (link_data, link_path) = load_document(target, vars, layout, target, diagnostics)
-        .map_err(|_| first_error(diagnostics))?;
-    let (data, doc_path) = follow_link(link_data, &link_path, vars, layout, diagnostics)
+    let (link_data, link_path) =
+        load_document(target, vars, target, diagnostics).map_err(|_| first_error(diagnostics))?;
+    let (data, doc_path) = follow_link(link_data, &link_path, vars, diagnostics)
         .ok_or_else(|| first_error(diagnostics))?;
     let Some(value) = data.get("$deps") else {
         return Ok((doc_path, None));

@@ -333,10 +333,10 @@ A resolved `$cwd` is appended in parentheses only when no description is set —
 
 | File | Dedicated directory |
 |------|---------------------|
-| Global `~/.byk/alias/hello.byk.json` | `~/.byk/deps/global@hello/` |
-| Local `./hello.byk.json` | `./.byk/deps/work@hello/` |
+| Global `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
+| Local `./hello.byk.json` | `./.byk_deps/hello/` |
 
-Both scopes follow the same rules, only the root differs: global dependencies stay under `~/.byk`, local ones travel with the project (delete the project, delete its dependencies — no global clutter). A local install writes `.byk/deps/.gitignore` containing `*`, so downloaded assets never show up in `git status`.
+One rule: dependencies live in `.byk_deps/<file-name>/` **beside the file**, and an anonymous file uses `.byk_deps/@/`. For a global file, "beside" means `~/.byk/alias/`; for a local one, the project directory (delete the project, delete its dependencies). An install always writes `.byk_deps/.gitignore` containing `*`, so downloaded assets never show up in `git status`.
 
 The declaration itself never touches the network — installing is an explicit verb:
 
@@ -408,7 +408,7 @@ Reference the dedicated directory with `${deps_dir}`. byk owns that directory: i
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 
-A local file that wants dependencies: first create a global link with `init --link`. Both the declaration and the install location follow the **target file** — `~/.byk/deps/global@<target-name>/` when it lives in the global alias directory, `<target-dir>/.byk/deps/work@<target-name>/` otherwise. A link file has no dedicated directory, so one file has one dependency directory no matter which entry point you use. See [Single Link](#single-link).
+A local file that wants dependencies: first create a global link with `init --link`. Both the declaration and the install location follow the **target file** — `<target-dir>/.byk_deps/<target-name>/`. A link file has no dedicated directory, so one file has one dependency directory no matter which entry point you use. See [Single Link](#single-link).
 
 ### Variables
 
@@ -416,7 +416,7 @@ Variables come from two places and are merged into **a single table**, substitut
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory: `~/.byk/deps/global@<file-name>` for files in the global alias directory, `<file-dir>/.byk/deps/work@<file-name>` otherwise; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory; `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows |
+| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory, i.e. `<file-dir>/.byk_deps/<file-name>`; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory; `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows |
 | `$var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
@@ -592,10 +592,11 @@ byk global@ops.build     # exact call goes through the link's key
 |---|---|
 | One entry only | Extra entries are ignored with a note on stderr; the first is used |
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
+| Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be an array; that is an error and the file is skipped |
 | Identity | Key, `work@` / `global@` prefix and default priority come from the link (the dependency directory is the exception — see below); everything else from the target |
 | `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving exact calls only |
-| Dependencies | `$deps` declared in the target works as usual, and so does the install location: `~/.byk/deps/global@<target-name>` when the target lives in the global alias directory, `<target-dir>/.byk/deps/work@<target-name>` otherwise; a link file has no dedicated directory |
+| Dependencies | `$deps` declared in the target works as usual, and so does the install location: `<target-dir>/.byk_deps/<target-name>`; a link file has no dedicated directory |
 
 :::note
 A missing target, broken JSON or an empty array only skips that one file — other aliases keep working.

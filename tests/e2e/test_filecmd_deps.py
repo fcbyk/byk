@@ -51,11 +51,11 @@ def calls(log):
     ]
 
 
-def deps_dir(runner, stem="global@tool"):
-    return runner.byk_dir / "deps" / stem
+def deps_dir(runner, stem="tool"):
+    return runner.byk_dir / "alias" / ".byk_deps" / stem
 
 
-def manifest_of(runner, stem="global@tool"):
+def manifest_of(runner, stem="tool"):
     path = deps_dir(runner, stem) / ".byk-deps.json"
     if not path.exists():
         return None
@@ -101,8 +101,8 @@ def test_fresh_install_downloads_and_records_manifest(runner, tmp_path):
     assert result.stdout == ""
     assert result.stderr.splitlines() == [
         f"Downloading 2 files into {deps_dir(runner)}:",
-        "  add     global@tool/bin/tool <- https://example.com/bin/tool",
-        "  add     global@tool/cfg.json <- https://example.com/cfg.json",
+        "  add     tool/bin/tool <- https://example.com/bin/tool",
+        "  add     tool/cfg.json <- https://example.com/cfg.json",
         f"Downloaded 2 files into {deps_dir(runner)}",
     ]
 
@@ -143,7 +143,7 @@ def test_changed_url_updates_the_file(runner, tmp_path):
     assert result.returncode == 0
     assert result.stderr.splitlines() == [
         f"Syncing 1 declared entry in {deps_dir(runner)}:",
-        "  update  global@tool/tool <- https://example.com/v2/tool",
+        "  update  tool/tool <- https://example.com/v2/tool",
         f"Downloaded 1 file into {deps_dir(runner)}",
     ]
     assert (deps_dir(runner) / "tool").read_bytes() == b"v2"
@@ -161,8 +161,8 @@ def test_renamed_entry_adds_and_removes(runner, tmp_path):
     assert result.returncode == 0
     assert result.stderr.splitlines() == [
         f"Syncing 1 declared entry in {deps_dir(runner)}:",
-        "  add     global@tool/new-tool <- https://example.com/new-tool",
-        "  remove  global@tool/old-tool",
+        "  add     tool/new-tool <- https://example.com/new-tool",
+        "  remove  tool/old-tool",
         f"Downloaded 1 file into {deps_dir(runner)}",
         f"Removed 1 file from {deps_dir(runner)}",
     ]
@@ -194,7 +194,7 @@ def test_exec_flag_only_rechmods(runner, tmp_path):
     result = install(runner, env)
 
     assert result.returncode == 0
-    assert "chmod   global@tool/tool" in result.stderr
+    assert "chmod   tool/tool" in result.stderr
     # 只改 exec 不重取：汇总行不该出现
     assert "Downloaded" not in result.stderr
     assert len(calls(log)) == before
@@ -216,8 +216,8 @@ def test_missing_file_is_repaired(runner, tmp_path):
     assert result.returncode == 0
     assert result.stderr.splitlines() == [
         f"Syncing 2 declared entries in {deps_dir(runner)}:",
-        "  keep    global@tool/tool",
-        "  repair  global@tool/cfg.json <- https://example.com/cfg.json",
+        "  keep    tool/tool",
+        "  repair  tool/cfg.json <- https://example.com/cfg.json",
         f"Downloaded 1 file into {deps_dir(runner)}",
     ]
     assert (deps_dir(runner) / "cfg.json").read_bytes() == b"cfg"
@@ -255,7 +255,7 @@ def test_legacy_directory_is_adopted_without_downloading(runner, tmp_path):
     assert result.returncode == 0
     assert result.stderr.splitlines() == [
         f"Syncing 1 declared entry in {deps_dir(runner)}:",
-        "  adopt   global@tool/bin/tool",
+        "  adopt   tool/bin/tool",
     ]
     assert calls(log) == []
     assert legacy.read_bytes() == b"preinstalled"
@@ -273,7 +273,7 @@ def test_broken_manifest_falls_back_to_adopting(runner, tmp_path):
 
     assert result.returncode == 0
     assert "ignoring .byk-deps.json" in result.stderr
-    assert "adopt   global@tool/tool" in result.stderr
+    assert "adopt   tool/tool" in result.stderr
     assert manifest_of(runner)["entries"][0]["dest"] == "tool"
 
 
@@ -310,7 +310,7 @@ def test_force_rebuilds_everything(runner, tmp_path):
 
     assert result.returncode == 0
     assert "--force" in result.stderr
-    assert "update  global@tool/tool" in result.stderr
+    assert "update  tool/tool" in result.stderr
     assert len(calls(log)) == before + 1
 
 
@@ -364,7 +364,7 @@ def test_extract_replaces_the_whole_directory(runner, tmp_path):
 
     assert result.returncode == 0
     assert (
-        "update  global@tool/dist <- https://example.com/v2.tar.gz (extract)"
+        "update  tool/dist <- https://example.com/v2.tar.gz (extract)"
         in result.stderr
     )
     # 整目录替换：旧归档里的 ghost 不能留
@@ -382,14 +382,14 @@ def test_root_extract_actually_downloads(runner, tmp_path):
 
     status = runner.run("global@tool", "deps")
     assert "0 present" in status.stdout
-    assert "missing  global@tool" in status.stdout
+    assert "missing  tool" in status.stdout
 
     result = install(runner, env)
 
     assert result.returncode == 0
     assert result.stderr.splitlines() == [
         f"Downloading 1 file into {deps_dir(runner)}:",
-        "  add     global@tool <- https://example.com/v1.tar.gz (extract)",
+        "  add     tool <- https://example.com/v1.tar.gz (extract)",
         f"Downloaded 1 file into {deps_dir(runner)}",
     ]
     assert (deps_dir(runner) / "lansend").is_file()
@@ -400,7 +400,7 @@ def test_root_extract_actually_downloads(runner, tmp_path):
 
     ok = runner.run("global@tool", "deps")
     assert "1 present" in ok.stdout
-    assert "ok       global@tool" in ok.stdout
+    assert "ok       tool" in ok.stdout
 
 
 def test_root_extract_recorded_over_an_empty_directory_is_repaired(runner, tmp_path):
@@ -431,7 +431,7 @@ def test_root_extract_recorded_over_an_empty_directory_is_repaired(runner, tmp_p
     result = install(runner, env)
 
     assert result.returncode == 0
-    assert "repair  global@tool <- https://example.com/v1.tar.gz (extract)" in result.stderr
+    assert "repair  tool <- https://example.com/v1.tar.gz (extract)" in result.stderr
     assert (root / "lansend").is_file()
 
 
@@ -516,13 +516,13 @@ def test_local_deps_install_into_the_project(runner, tmp_path):
     result = runner.run("work@tool", "deps", "i", cwd=str(tmp_path), env=env)
 
     assert result.returncode == 0
-    local_deps = tmp_path / ".byk" / "deps" / "work@tool"
+    local_deps = tmp_path / ".byk_deps" / "tool"
     assert (local_deps / "tool").read_bytes() == b"local"
     assert (local_deps / ".byk-deps.json").is_file()
     # 自忽略的 .gitignore，免得仓库里冒出二进制
-    assert (tmp_path / ".byk" / "deps" / ".gitignore").read_text() == "*\n"
+    assert (tmp_path / ".byk_deps" / ".gitignore").read_text() == "*\n"
     # 全局那份不受影响
-    assert not (runner.byk_dir / "deps" / "global@tool").exists()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "tool").exists()
 
 
 def test_local_deps_do_not_mix_between_projects(runner, tmp_path):
@@ -536,8 +536,8 @@ def test_local_deps_do_not_mix_between_projects(runner, tmp_path):
         result = runner.run("work@tool", "deps", "i", cwd=str(project), env=env)
         assert result.returncode == 0, result.stderr
 
-    assert (project_a / ".byk" / "deps" / "work@tool" / "tool").read_bytes() == b"A"
-    assert (project_b / ".byk" / "deps" / "work@tool" / "tool").read_bytes() == b"B"
+    assert (project_a / ".byk_deps" / "tool" / "tool").read_bytes() == b"A"
+    assert (project_b / ".byk_deps" / "tool" / "tool").read_bytes() == b"B"
 
 
 def test_local_deps_dir_expands_in_the_file(runner, tmp_path):
@@ -550,19 +550,19 @@ def test_local_deps_dir_expands_in_the_file(runner, tmp_path):
     result = runner.run("work@tool", "json", "--expand", cwd=str(tmp_path))
 
     assert result.returncode == 0
-    assert f"{tmp_path}/.byk/deps/work@tool" in result.stdout
+    assert f"{tmp_path}/.byk_deps/tool" in result.stdout
 
 
 def test_destroy_removes_local_deps(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/tool": b"x"})
     prepare_local(tmp_path, ["https://example.com/tool"])
     runner.run("work@tool", "deps", "i", cwd=str(tmp_path), env=env)
-    assert (tmp_path / ".byk" / "deps" / "work@tool").is_dir()
+    assert (tmp_path / ".byk_deps" / "tool").is_dir()
 
     result = runner.run("work@tool", "destroy", "--yes", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
-    assert not (tmp_path / ".byk").exists(), "空壳目录也要收掉"
+    assert not (tmp_path / ".byk_deps").exists(), "空壳目录也要收掉"
 
 
 def test_check_ignores_install_state_of_local_deps(runner, tmp_path):
@@ -607,10 +607,10 @@ def test_link_installs_deps_beside_the_target_file(runner, tmp_path):
     result = runner.run("global@tools", "deps", "i")
 
     assert result.returncode == 0, result.stderr
-    target_deps = project / ".byk" / "deps" / "work@tool"
+    target_deps = project / ".byk_deps" / "tool"
     assert (target_deps / "data.txt").read_text(encoding="utf-8") == "payload"
     # 链接文件不再有自己的依赖目录
-    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "tools").exists()
 
 
 def test_linked_and_local_access_share_one_deps_directory(runner, tmp_path):
@@ -621,8 +621,8 @@ def test_linked_and_local_access_share_one_deps_directory(runner, tmp_path):
     assert first.returncode == 0, first.stderr
     assert second.returncode == 0, second.stderr
     assert "up to date" in second.stderr
-    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
-    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+    assert (project / ".byk_deps" / "tool" / "data.txt").is_file()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "tools").exists()
 
 
 def test_global_link_to_global_file_uses_the_target_key(runner, tmp_path):
@@ -637,8 +637,8 @@ def test_global_link_to_global_file_uses_the_target_key(runner, tmp_path):
     result = runner.run("global@tools", "deps", "i")
 
     assert result.returncode == 0, result.stderr
-    assert (runner.byk_dir / "deps" / "global@lib" / "payload.txt").is_file()
-    assert not (runner.byk_dir / "deps" / "global@tools").exists()
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "lib" / "payload.txt").is_file()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "tools").exists()
 
 
 def test_destroying_the_link_keeps_the_targets_deps(runner, tmp_path):
@@ -650,7 +650,7 @@ def test_destroying_the_link_keeps_the_targets_deps(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
     assert (project / "tool.byk.json").exists()
-    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
+    assert (project / ".byk_deps" / "tool" / "data.txt").is_file()
 
 
 def test_renaming_a_link_does_not_move_the_targets_deps(runner, tmp_path):
@@ -660,8 +660,8 @@ def test_renaming_a_link_does_not_move_the_targets_deps(runner, tmp_path):
     result = runner.run("global@tools", "rename", "aliases")
 
     assert result.returncode == 0, result.stderr
-    assert (project / ".byk" / "deps" / "work@tool" / "data.txt").is_file()
-    assert not (runner.byk_dir / "deps" / "global@aliases").exists()
+    assert (project / ".byk_deps" / "tool" / "data.txt").is_file()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "aliases").exists()
     status = runner.run("global@aliases", "deps")
     assert status.returncode == 0, status.stderr
     assert "1 present" in status.stdout
@@ -725,11 +725,11 @@ def test_status_reports_four_states(runner):
     assert result.returncode == 0
     assert result.stderr == ""
     assert result.stdout.splitlines() == [
-        "global@tool: 3 declared, 1 present, 1 stale",
-        "  ok       global@tool/bin/a",
-        "  missing  global@tool/bin/b",
-        "  outdated global@tool/cfg/c.json",
-        "  stale    global@tool/old.bin",
+        "tool: 3 declared, 1 present, 1 stale",
+        "  ok       tool/bin/a",
+        "  missing  tool/bin/b",
+        "  outdated tool/cfg/c.json",
+        "  stale    tool/old.bin",
         f"Deps directory: {deps_dir(runner)}",
         "Hint: run `byk global@tool deps install` to install the missing assets",
     ]
@@ -812,8 +812,8 @@ def test_relative_src_uses_the_file_directory(runner):
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
         f"Downloading 2 files into {deps_root}:",
-        f"  add     global@tool/tool <- {tool}",
-        f"  add     global@tool/x <- {shared}",
+        f"  add     tool/tool <- {tool}",
+        f"  add     tool/x <- {shared}",
         f"Downloaded 2 files into {deps_root} (2 local)",
     ]
     # 清单记的是解析后的绝对地址，相对写法只留在声明里
@@ -830,7 +830,7 @@ def test_src_is_the_identity_of_the_source(runner, tmp_path):
     result = install(runner, env)
 
     assert result.returncode == 0, result.stderr
-    assert "  update  global@tool/tool <- https://example.com/v2/tool" in result.stderr
+    assert "  update  tool/tool <- https://example.com/v2/tool" in result.stderr
     assert (deps_dir(runner) / "tool").read_bytes() == b"v2"
 
 
@@ -866,7 +866,7 @@ def test_a_local_source_says_how_many_came_from_disk(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
         f"Downloading 1 file into {deps_root}:",
-        f"  add     global@tool/tool <- {source}",
+        f"  add     tool/tool <- {source}",
         f"Downloaded 1 file into {deps_root} (1 local)",
     ]
 
@@ -882,7 +882,7 @@ def test_a_newer_local_source_is_reinstalled(runner, tmp_path):
     result = runner.run("global@tool", "deps", "i")
 
     assert result.returncode == 0, result.stderr
-    assert f"  update  global@tool/tool <- {source}" in result.stderr
+    assert f"  update  tool/tool <- {source}" in result.stderr
     assert "(1 local)" in result.stderr
     assert (deps_dir(runner) / "tool").read_text(encoding="utf-8") == "v2"
 
@@ -899,8 +899,8 @@ def test_a_local_source_can_mix_with_absolute_urls(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stderr.splitlines() == [
         f"Downloading 2 files into {deps_root}:",
-        f"  add     global@tool/tool <- {source}",
-        "  add     global@tool/remote.js <- https://example.com/remote.js",
+        f"  add     tool/tool <- {source}",
+        "  add     tool/remote.js <- https://example.com/remote.js",
         f"Downloaded 2 files into {deps_root} (1 local)",
     ]
     assert len(calls(log)) == 1

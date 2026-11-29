@@ -198,7 +198,7 @@ def test_cwd_node_bin_variable_opts_in(runner):
 
 def test_deps_pip_bin_variable_opts_in(runner):
     """${deps_pip_bin} 按文件 key 定位专属 venv，显式写进 $paths 才生效"""
-    venv_bin = runner.byk_dir / "deps" / "global@env" / ".venv" / "bin"
+    venv_bin = runner.byk_dir / "alias" / ".byk_deps" / "env" / ".venv" / "bin"
     venv_bin.mkdir(parents=True)
     script = venv_bin / "greet.sh"
     script.write_text("#!/bin/sh\necho from-venv-bin\n", encoding="utf-8")

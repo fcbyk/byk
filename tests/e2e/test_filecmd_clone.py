@@ -751,7 +751,7 @@ def test_clone_mirror_keeps_the_frozen_source_canonical(runner, tmp_path):
     assert "Froze 1 $deps source" in result.stderr
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
     assert doc["$deps"]["files"] == [f"{base}bin/tool"]
-    assert (runner.byk_dir / "deps" / "global@ops" / "tool").read_bytes() == b"tool"
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool").read_bytes() == b"tool"
     # 文档里是上游地址，请求时才套镜像
     assert curl_urls(log) == [
         f"https://gh-proxy.com/{base}.byk.json",
@@ -1224,7 +1224,7 @@ def test_clone_tap_local_index_freezes_sources_to_the_local_target(runner, tmp_p
         f"{(repo / 'pkg').resolve()}/bin/tool".replace("\\", "/")
     ]
     assert "base" not in doc["$deps"]
-    installed = runner.byk_dir / "deps" / "global@ops" / "tool"
+    installed = runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool"
     assert installed.read_text(encoding="utf-8") == "tool"
 
 
@@ -1474,7 +1474,7 @@ def test_clone_tap_freezes_sources_to_the_target_file(runner, tmp_path):
     doc = read(runner.byk_dir / "alias" / "ops.byk.json")
     assert doc["$deps"]["files"] == [base + "bin/tool"]
     # 落点由 `to` 决定（这里缺省，落在依赖目录根），与 src 的目录结构无关
-    assert (runner.byk_dir / "deps" / "global@ops" / "tool").read_bytes() == b"tool"
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool").read_bytes() == b"tool"
     assert curl_urls(log) == [
         "https://raw.githubusercontent.com/aaa/bb/HEAD/byk.tap.json",
         "https://raw.githubusercontent.com/aaa/bb/HEAD/pkg/deep/tool.byk.json",
@@ -1556,7 +1556,7 @@ def test_clone_install_deps_skips_without_declaration(runner):
     assert result.returncode == 0
     assert "Cloned" in result.stderr
     assert "declares no $deps" in result.stderr
-    assert not (runner.byk_dir / "deps" / "global@ops").exists()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "ops").exists()
 
 
 def test_clone_install_deps_combines_with_forge(runner, tmp_path):
@@ -1586,10 +1586,10 @@ def test_clone_into_local_installs_into_the_project(runner, tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    local_deps = tmp_path / ".byk" / "deps" / "work@ops"
+    local_deps = tmp_path / ".byk_deps" / "ops"
     assert (local_deps / "bin" / "tool").read_bytes() == b"local"
     assert (local_deps / ".byk-deps.json").is_file()
-    assert not (runner.byk_dir / "deps" / "global@ops").exists()
+    assert not (runner.byk_dir / "alias" / ".byk_deps" / "ops").exists()
 
 
 def test_clone_install_deps_installs_without_prompt(runner, tmp_path):
@@ -1605,11 +1605,11 @@ def test_clone_install_deps_installs_without_prompt(runner, tmp_path):
     )
 
     assert result.returncode == 0
-    deps_root = runner.byk_dir / "deps" / "global@ops"
+    deps_root = runner.byk_dir / "alias" / ".byk_deps" / "ops"
     assert result.stderr.splitlines() == [
         f"Cloned https://example.com/hello.byk.json to {runner.byk_dir / 'alias' / 'ops.byk.json'}",
         f"Downloading 1 file into {deps_root}:",
-        "  add     global@ops/bin/tool <- https://example.com/bin/tool",
+        "  add     ops/bin/tool <- https://example.com/bin/tool",
         f"Downloaded 1 file into {deps_root}",
     ]
     assert (deps_root / "bin" / "tool").read_bytes() == payload
@@ -1679,7 +1679,7 @@ def test_remote_clone_freezes_relative_sources_into_urls(runner, tmp_path):
     ]
     assert "base" not in doc["$deps"]
 
-    deps_root = runner.byk_dir / "deps" / "global@ops"
+    deps_root = runner.byk_dir / "alias" / ".byk_deps" / "ops"
     assert (deps_root / "hhh.js").read_bytes() == b"hhh"
     # 落点由 `to` 决定，与 src 的目录结构无关
     assert (deps_root / "tool").read_bytes() == b"tool"
@@ -1716,7 +1716,7 @@ def test_local_clone_freezes_sources_to_the_source_directory(runner, tmp_path):
 
     result = runner.run("global@ops", "deps", "i")
     assert result.returncode == 0, result.stderr
-    installed = runner.byk_dir / "deps" / "global@ops" / "tool"
+    installed = runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool"
     assert installed.read_text(encoding="utf-8") == "#!/bin/sh\necho tool\n"
 
 
@@ -1736,7 +1736,7 @@ def test_local_clone_installs_without_any_network(runner, tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert (runner.byk_dir / "deps" / "global@ops" / "tool").read_bytes() == b"binary"
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool").read_bytes() == b"binary"
 
 
 def test_local_deps_i_reports_a_missing_source(runner, tmp_path):
@@ -1763,7 +1763,7 @@ def test_deps_i_resolves_relative_src_from_the_file_directory(runner):
     result = runner.run("global@ops", "deps", "i")
 
     assert result.returncode == 0, result.stderr
-    assert (runner.byk_dir / "deps" / "global@ops" / "hhh.js").read_bytes() == b"hhh"
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "hhh.js").read_bytes() == b"hhh"
 
 
 def test_remote_clone_expands_variables_in_sources(runner, tmp_path):
@@ -1790,7 +1790,7 @@ def test_remote_clone_expands_variables_in_sources(runner, tmp_path):
     assert doc["$deps"]["files"] == ["https://example.com/cdn/x.js"]
     # $var 本身留在文件里，后续别名仍可引用
     assert doc["$var"]["CDN"] == "https://example.com/cdn/"
-    assert (runner.byk_dir / "deps" / "global@ops" / "x.js").read_bytes() == b"x"
+    assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "x.js").read_bytes() == b"x"
 
 
 def test_remote_clone_rejects_a_local_source(runner, tmp_path):

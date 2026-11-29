@@ -86,7 +86,7 @@ mod imp {
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         // 依赖跟文件走：只对别名文件注入它自己的 deps 目录
-        let deps_dir = deps_var(&target, layout);
+        let deps_dir = deps_var(&target);
         let issues = expand_document(
             &mut value,
             &layout.root_dir,

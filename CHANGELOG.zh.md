@@ -5,7 +5,7 @@
 - **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
 - **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
 - **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
-- **`$deps` 落点**: 改为跟着目标文件走——链接文件不再有独立依赖目录，`global@tools` 指向 `~/proj/tool.byk.json` 时依赖从 `~/.byk/deps/global@tools` → `~/proj/.byk/deps/work@tool`；重装一次依赖即可
+- **`$deps` 落点**: 依赖目录改为 `<文件所在目录>/.byk_deps/<文件名>/`（匿名文件是 `.byk_deps/@/`），不再区分全局与本地——旧 `~/.byk/deps/global@x`、`<目录>/.byk/deps/work@x` → 新 `<文件目录>/.byk_deps/x`；`link` 目标也限制为 `*.byk.json`。重装一次依赖即可
 
 ### 新功能
 

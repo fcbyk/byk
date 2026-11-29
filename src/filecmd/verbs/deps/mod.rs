@@ -2,8 +2,8 @@
 //!
 //! 语法为 `<scope><stem> deps <verb>`，verb 取 `install` / `uninstall` / `status`
 //! 之一，也认无歧义前缀；不带 verb 等于 `status`。依赖目录跟着**目标文件**走：
-//! 全局目录里的文件落在 `~/.byk/deps/global@<stem>/`，其余落在
-//! `<文件所在目录>/.byk/deps/work@<stem>/`。链接文件没有自己的依赖目录，它继承目标的。
+//! 落在文件所在目录的 `.byk_deps/<stem>/`（匿名文件是 `.byk_deps/@/`）。
+//! 链接文件没有自己的依赖目录，它继承目标的。
 
 mod install;
 mod parse;
@@ -57,8 +57,8 @@ pub(crate) fn run(
         }
         Action::Uninstall { yes } => {
             let (target, _) = declaration(scope, stem, layout)?;
-            let identity = identity_of(&target, layout)?;
-            uninstall(scope, stem, &identity.dir, identity.is_global, yes)
+            let identity = identity_of(&target)?;
+            uninstall(scope, stem, &identity.dir, yes)
         }
     }
 }
@@ -71,8 +71,8 @@ fn deps_command(scope: FileScope, stem: &str) -> String {
     )
 }
 
-fn identity_of(target: &Path, layout: &PathLayout) -> Result<DepsIdentity, String> {
-    deps_identity(target, layout).ok_or_else(|| format!("Not an alias file: {}", target.display()))
+fn identity_of(target: &Path) -> Result<DepsIdentity, String> {
+    deps_identity(target).ok_or_else(|| format!("Not an alias file: {}", target.display()))
 }
 
 /// 读 `$deps`；`None` 表示文件没有这个字段。链接会跟随到目标。
@@ -94,7 +94,7 @@ pub(crate) fn declaration(
         &std::env::current_dir().unwrap_or_default(),
     );
 
-    let (doc, declared) = load_declaration(&target, &vars, layout, &mut diagnostics)?;
+    let (doc, declared) = load_declaration(&target, &vars, &mut diagnostics)?;
     print_warnings(&diagnostics);
     Ok((doc, declared))
 }
@@ -117,13 +117,7 @@ fn print_warnings(diagnostics: &[Diagnostic]) {
 
 // ── uninstall ───────────────────────────────────────────────────────────
 
-fn uninstall(
-    scope: FileScope,
-    stem: &str,
-    deps_dir: &Path,
-    is_global: bool,
-    yes: bool,
-) -> Result<Outcome, String> {
+fn uninstall(scope: FileScope, stem: &str, deps_dir: &Path, yes: bool) -> Result<Outcome, String> {
     if !deps_dir.is_dir() {
         return Err(format!(
             "No dependencies installed for {}{}: {}",
@@ -147,7 +141,7 @@ fn uninstall(
         }
     }
 
-    apply::remove_all(deps_dir, is_global)?;
+    apply::remove_all(deps_dir)?;
 
     Ok(Outcome::Removed {
         dir: deps_dir.to_path_buf(),
@@ -157,17 +151,17 @@ fn uninstall(
 // ── 联动：rename / destroy / link 对依赖目录的处理 ──────────────────────
 
 /// `rename` 成功后把依赖目录一起改名；链接文件不搬（依赖属于目标），目录不存在时静默跳过。
-pub(crate) fn rename_dir(from: &Path, to: &Path, layout: &PathLayout) {
-    let (Some(from), Some(to)) = (deps_identity(from, layout), deps_identity(to, layout)) else {
+pub(crate) fn rename_dir(from: &Path, to: &Path) {
+    let (Some(from), Some(to)) = (deps_identity(from), deps_identity(to)) else {
         return;
     };
     apply::rename_dir(&from.dir, &to.dir);
 }
 
 /// `destroy` 成功后删除依赖目录；链接文件不删（依赖属于目标），目录不存在时静默跳过。
-pub(crate) fn remove_dir(path: &Path, layout: &PathLayout) {
-    let Some(identity) = deps_identity(path, layout) else {
+pub(crate) fn remove_dir(path: &Path) {
+    let Some(identity) = deps_identity(path) else {
         return;
     };
-    apply::remove_dir(&identity.dir, identity.is_global);
+    apply::remove_dir(&identity.dir);
 }

@@ -16,13 +16,12 @@ pub(crate) fn install(
     decl: &Declaration,
     force: bool,
 ) -> Result<(), String> {
-    let identity = identity_of(target, layout)?;
+    let identity = identity_of(target)?;
     let retry_hint = deps_command(scope, stem);
     let channel = crate::filecmd::special::config::channel(layout);
     apply::install_declaration(
         &identity.dir,
         &identity.key,
-        identity.is_global,
         decl,
         force,
         channel,

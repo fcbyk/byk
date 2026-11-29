@@ -28,7 +28,7 @@ pub type VarTable = BTreeMap<String, String>;
 /// 而这个值逐文件不同，由扫描阶段克隆一份局部表再注入。
 pub const FILE_DIR_VAR: &str = "file_dir";
 
-/// 别名文件专属依赖目录的变量名（`~/.byk/deps/global@<stem>`）。
+/// 别名文件专属依赖目录的变量名（`<文件所在目录>/.byk_deps/<stem>`）。
 ///
 /// 与 `file_dir` 同类：逐文件不同，由加载阶段按文件位置注入；非别名文件的
 /// `${deps_dir}` 按未命中规则原样保留。
@@ -720,7 +720,7 @@ mod tests {
 
     #[test]
     fn deps_bin_vars_expand_from_deps_dir() {
-        let deps_dir = "/home/u/.byk/deps/global@ops";
+        let deps_dir = "/home/u/.byk/alias/.byk_deps/ops";
         let mut value = json!({"$paths": [
             "${deps_pip_bin}",
             "${deps_npm_bin}",
