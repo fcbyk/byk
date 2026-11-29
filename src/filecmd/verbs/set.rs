@@ -3,12 +3,12 @@
 use std::path::PathBuf;
 
 use crate::filecmd::io::key;
-use crate::filecmd::spec::FileScope;
+use crate::model::Scope;
 use crate::model::{Mode, PathLayout};
 use imp::{SetArgs, UnsetField};
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -263,9 +263,9 @@ mod imp {
     use serde_json::{Map, Value};
 
     use crate::filecmd::io::edit;
-    use crate::filecmd::spec::FileScope;
     use crate::model::Mode;
     use crate::model::PathLayout;
+    use crate::model::Scope;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum UnsetField {
@@ -292,7 +292,7 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         parsed: SetArgs,
         layout: &PathLayout,
@@ -523,15 +523,15 @@ mod tests {
     use std::fs;
 
     fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join(".byk").join("alias"),
-        }
+        PathLayout::from_dirs(
+            temp.path().to_path_buf(),
+            temp.path().join(".byk").join("alias"),
+        )
     }
 
     fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
-        fs::create_dir_all(&layout.alias_dir).unwrap();
-        let path = layout.alias_dir.join("ops.byk.json");
+        fs::create_dir_all(layout.alias_dir()).unwrap();
+        let path = layout.alias_dir().join("ops.byk.json");
         fs::write(&path, content).unwrap();
         path
     }
@@ -545,8 +545,8 @@ mod tests {
     }
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-        run(FileScope::Global, "ops", &args(values), layout).unwrap();
-        read(&layout.alias_dir.join("ops.byk.json"))
+        run(&Scope::Named("global".into()), "ops", &args(values), layout).unwrap();
+        read(&layout.alias_dir().join("ops.byk.json"))
     }
 
     #[test]
@@ -766,7 +766,7 @@ mod tests {
         prepare(&layout, r#"{"web":{"deploy":"echo hi"}}"#);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["web", "--description", "x"]),
             &layout,
@@ -783,7 +783,7 @@ mod tests {
         prepare(&layout, r#"{"web":"echo hi"}"#);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["web.deploy", "--cmd", "echo hi"]),
             &layout,
@@ -800,7 +800,7 @@ mod tests {
         prepare(&layout, r#"{"build":42}"#);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -892,7 +892,7 @@ mod tests {
         prepare(&layout, "{}\n");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cwd", "."]),
             &layout,
@@ -909,7 +909,7 @@ mod tests {
         prepare(&layout, r#"["shared.byk.json"]"#);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -926,7 +926,7 @@ mod tests {
         prepare(&layout, "{not json");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -942,7 +942,7 @@ mod tests {
         let layout = test_layout(&temp);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -957,11 +957,11 @@ mod tests {
     fn refuses_directory() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let path = layout.alias_dir.join("ops.byk.json");
+        let path = layout.alias_dir().join("ops.byk.json");
         fs::create_dir_all(&path).unwrap();
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -978,14 +978,14 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        fs::create_dir_all(&layout.alias_dir).unwrap();
+        fs::create_dir_all(layout.alias_dir()).unwrap();
         let real = temp.path().join("real.byk.json");
         fs::write(&real, "{}").unwrap();
-        let link = layout.alias_dir.join("ops.byk.json");
+        let link = layout.alias_dir().join("ops.byk.json");
         symlink(&real, &link).unwrap();
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,

@@ -5,11 +5,11 @@ use std::path::Path;
 use super::{deps_command, identity_of};
 use crate::deps::Declaration;
 use crate::deps::apply;
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 
 pub(crate) fn install(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     target: &Path,
     layout: &PathLayout,

@@ -4,21 +4,21 @@ use std::path::PathBuf;
 
 use colored::Colorize;
 
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::resolve;
 
-/// 文件分组之间的分隔线；不带标题，作用域靠 key 的 `work@` / `global@` 前缀区分。
+/// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
 const SEPARATOR: &str = "---------------------------";
 
 /// 渲染 CLI 目录与别名文件位置。
 pub fn run(layout: &PathLayout) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let global = resolve::list_alias_files(&layout.alias_dir, true);
-    let local = resolve::list_alias_files(&cwd, false);
+    let global = resolve::list_alias_files(&layout.alias_dir(), &layout.default_scope());
+    let local = resolve::list_alias_files(&cwd, &Scope::Work);
 
     println!();
     println!("{}: {}", "CLI Home".yellow(), layout.root_dir.display());
-    println!("{}: {}", "Alias".yellow(), layout.alias_dir.display());
+    println!("{}: {}", "Alias".yellow(), layout.alias_dir().display());
     println!("{}: {}", "Config".yellow(), layout.config_path().display());
     println!("{}: {}", "Workdir".yellow(), cwd.display());
 

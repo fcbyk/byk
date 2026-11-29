@@ -18,7 +18,7 @@ use verbs::{
 
 /// 命中文件命令时返回退出码；未命中返回 `None`，交由别名查找。
 pub(crate) fn run(command_name: &str, args: &[String], layout: &PathLayout) -> Option<i32> {
-    match parse(command_name, args) {
+    match parse(layout, command_name, args) {
         ParseResult::NotFileCommand => None,
         ParseResult::Command(command) => Some(dispatch(&command, layout)),
         ParseResult::System { stem, args } => {
@@ -28,7 +28,7 @@ pub(crate) fn run(command_name: &str, args: &[String], layout: &PathLayout) -> O
                 Err(message) => fail(message),
             })
         }
-        ParseResult::Error(err) => Some(fail(err.render(command_name))),
+        ParseResult::Error(err) => Some(fail(err.render(command_name, layout))),
     }
 }
 
@@ -40,12 +40,13 @@ fn fail(message: String) -> i32 {
 
 fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
     let args = command.args.as_slice();
+    let scope = &command.scope;
     let result = match command.verb {
-        Verb::Init => init::run(command.scope, &command.stem, args, layout).map(|path| {
+        Verb::Init => init::run(scope, &command.stem, args, layout).map(|path| {
             eprintln!("Created {}", path.display());
         }),
         Verb::Destroy => {
-            destroy::run(command.scope, &command.stem, args, layout).map(|outcome| match outcome {
+            destroy::run(scope, &command.stem, args, layout).map(|outcome| match outcome {
                 destroy::Outcome::Removed {
                     path,
                     symlink,
@@ -68,7 +69,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             })
         }
         Verb::Clear => {
-            clear::run(command.scope, &command.stem, args, layout).map(|outcome| match outcome {
+            clear::run(scope, &command.stem, args, layout).map(|outcome| match outcome {
                 clear::Outcome::Cleared(path) => eprintln!("Cleared {}", path.display()),
                 clear::Outcome::AlreadyEmpty(path) => {
                     eprintln!("Already empty: {}", path.display());
@@ -79,35 +80,32 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
                 }
             })
         }
-        Verb::Set => {
-            set::run(command.scope, &command.stem, args, layout).map(|(path, key)| match key {
-                Some(key) => eprintln!("Set {} in {}", key, path.display()),
-                None => eprintln!("Set file metadata in {}", path.display()),
-            })
-        }
-        Verb::Remove => remove::run(command.scope, &command.stem, args, layout)
+        Verb::Set => set::run(scope, &command.stem, args, layout).map(|(path, key)| match key {
+            Some(key) => eprintln!("Set {} in {}", key, path.display()),
+            None => eprintln!("Set file metadata in {}", path.display()),
+        }),
+        Verb::Remove => remove::run(scope, &command.stem, args, layout)
             .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
-        Verb::Json => json::run(command.scope, &command.stem, args, layout)
-            .and_then(|content| write_stdout(&content)),
-        Verb::Path => path::run(command.scope, &command.stem, args, layout)
+        Verb::Json => {
+            json::run(scope, &command.stem, args, layout).and_then(|content| write_stdout(&content))
+        }
+        Verb::Path => path::run(scope, &command.stem, args, layout)
             .and_then(|text| write_stdout(text.as_bytes())),
         Verb::Rename => {
             let new_stem = args.first().cloned();
-            rename::run(command.scope, &command.stem, args, layout).map(|(from, to, link)| {
+            rename::run(scope, &command.stem, args, layout).map(|(from, to, link)| {
                 if new_stem.is_some() && !link {
                     deps::rename_dir(&from, &to);
                 }
                 eprintln!("Renamed {} to {}", from.display(), to.display());
             })
         }
-        Verb::Clone => clone::run(command.scope, &command.stem, args, layout),
-        Verb::Merge => merge::run(command.scope, &command.stem, args, layout),
-        Verb::Link => {
-            link::run(command.scope, &command.stem, args, layout).map(|(path, target)| {
-                eprintln!("Linked {} to {}", path.display(), target.display());
-            })
-        }
-        Verb::Deps => match deps::run(command.scope, &command.stem, args, layout) {
+        Verb::Clone => clone::run(scope, &command.stem, args, layout),
+        Verb::Merge => merge::run(scope, &command.stem, args, layout),
+        Verb::Link => link::run(scope, &command.stem, args, layout).map(|(path, target)| {
+            eprintln!("Linked {} to {}", path.display(), target.display());
+        }),
+        Verb::Deps => match deps::run(scope, &command.stem, args, layout) {
             // 安装过程自己打完输出，这里不用再报一遍
             Ok(deps::Outcome::Installed) => Ok(()),
             Ok(deps::Outcome::Removed { dir }) => {
@@ -125,7 +123,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             }
             Err(message) => Err(message),
         },
-        Verb::Help => help::run(command.scope, &command.stem, args, layout)
+        Verb::Help => help::run(scope, &command.stem, args, layout)
             .and_then(|text| write_stdout(text.as_bytes())),
     };
 

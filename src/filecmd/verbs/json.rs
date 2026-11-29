@@ -1,11 +1,11 @@
 //! `json` 的选项解析。
 
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 use imp::Mode;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -38,14 +38,14 @@ mod imp {
     use serde_json::Value;
 
     use crate::filecmd::io::path::{not_found_message, resolve_target};
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
     use crate::resolve::{deps_var, describe_issue, expand_document};
     use crate::utils::json;
     use crate::utils::path::dir_of;
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         mode: Mode,
         layout: &PathLayout,
@@ -120,15 +120,15 @@ mod imp {
         use std::fs;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         fn write_file(layout: &PathLayout, stem: &str, content: &str) -> std::path::PathBuf {
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let path = layout.alias_dir.join(format!("{}.byk.json", stem));
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join(format!("{}.byk.json", stem));
             fs::write(&path, content).unwrap();
             path
         }
@@ -140,7 +140,13 @@ mod imp {
             let raw = "{\n  \"z\": \"echo z\",\n  \"a\": \"echo a\"\n}";
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -152,7 +158,13 @@ mod imp {
             let raw = "{\"a\": \"echo a\"}\n";
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -164,7 +176,13 @@ mod imp {
             let raw = "[\"shared.byk.json\"]\n";
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -176,13 +194,14 @@ mod imp {
             let raw = r#"{"$var":{"TOOLS":"${byk_dir}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::Expand, &layout).unwrap();
+            let output =
+                apply(&Scope::Named("global".into()), "ops", Mode::Expand, &layout).unwrap();
             let value: Value = serde_json::from_slice(&output).unwrap();
 
             assert!(value.get("$var").is_none());
             let expected = format!(
                 "cd {} && {}/tools/build.sh",
-                layout.alias_dir.display(),
+                layout.alias_dir().display(),
                 layout.root_dir.display()
             );
             assert_eq!(value["build"], serde_json::json!(expected));
@@ -196,7 +215,8 @@ mod imp {
             let raw = r#"["${byk_dir}/shared.byk.json"]"#;
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::Expand, &layout).unwrap();
+            let output =
+                apply(&Scope::Named("global".into()), "ops", Mode::Expand, &layout).unwrap();
             let value: Value = serde_json::from_slice(&output).unwrap();
 
             assert_eq!(
@@ -211,7 +231,13 @@ mod imp {
             let layout = test_layout(&temp);
             write_file(&layout, "ops", "{not json");
 
-            let err = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Invalid JSON in "));
             assert!(err.contains("line 1"));
@@ -222,7 +248,13 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -231,10 +263,16 @@ mod imp {
         fn directory_is_refused() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir.join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.contains("Refusing to read directory"));
         }
@@ -246,7 +284,13 @@ mod imp {
             let raw = "{not json";
             write_file(&layout, "ops", raw);
 
-            let output = apply(FileScope::Global, "ops", Mode::NoCheck, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::NoCheck,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -255,11 +299,17 @@ mod imp {
         fn no_check_outputs_non_utf8_bytes() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let raw = vec![0xff, 0xfe, b'{'];
-            fs::write(layout.alias_dir.join("ops.byk.json"), &raw).unwrap();
+            fs::write(layout.alias_dir().join("ops.byk.json"), &raw).unwrap();
 
-            let output = apply(FileScope::Global, "ops", Mode::NoCheck, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::NoCheck,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, raw);
         }
@@ -271,13 +321,19 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             fs::write(&real, "{\"a\": \"echo a\"}\n").unwrap();
-            let link = layout.alias_dir.join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let output = apply(FileScope::Global, "ops", Mode::Checked, &layout).unwrap();
+            let output = apply(
+                &Scope::Named("global".into()),
+                "ops",
+                Mode::Checked,
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(output, b"{\"a\": \"echo a\"}\n");
         }

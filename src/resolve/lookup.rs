@@ -40,7 +40,7 @@ pub enum LookupFailure {
 
 /// 按 `key` 查找别名：精确语法只解析目标文件，其余走合并命名空间。
 pub fn lookup(layout: &PathLayout, key: &str) -> Result<LookupMatch, LookupFailure> {
-    if let Some((file_key, alias_key)) = parse_exact_syntax(key) {
+    if let Some((file_key, alias_key)) = parse_exact_syntax(layout, key) {
         return match resolve_exact_alias(layout, &file_key, &alias_key) {
             ExactLookup::Found {
                 resolved,
@@ -99,10 +99,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().join("alias");
         fs::create_dir_all(&alias_dir).unwrap();
-        let layout = PathLayout {
-            root_dir: tmp.path().to_path_buf(),
-            alias_dir,
-        };
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir);
         (tmp, layout)
     }
 
@@ -132,7 +129,7 @@ mod tests {
     fn exact_hit_keeps_exact_display_source() {
         let (_tmp, layout) = temp_layout();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build": "make build"}"#,
         )
         .unwrap();
@@ -150,14 +147,14 @@ mod tests {
             Err(LookupFailure::FileNotFound { .. })
         ));
 
-        fs::write(layout.alias_dir.join("broken.byk.json"), "{not json").unwrap();
+        fs::write(layout.alias_dir().join("broken.byk.json"), "{not json").unwrap();
         assert!(matches!(
             lookup(&layout, "global@broken.build"),
             Err(LookupFailure::FileUnavailable { .. })
         ));
 
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build":{"$cmd":"echo hi"}}"#,
         )
         .unwrap();

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::scan::{scan_alias_files, sort_alias_files};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, Mode, ResolvedAlias};
+use crate::model::{AliasFile, MergedConfig, Mode, ResolvedAlias, Scope};
 use crate::resolve::{
     Diagnostic, DiagnosticReport, Level, apply_inherited, build_builtin_table, is_alias_value,
     parse_paths, parse_private, to_alias_definition, to_alias_value,
@@ -194,29 +194,33 @@ pub(crate) fn load_merged_aliases_at(
 fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir / deps_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let local = scan_alias_files(cwd, false, &vars);
-    let global = scan_alias_files(&layout.alias_dir, true, &vars);
+    let mut scans = vec![scan_alias_files(layout, cwd, &Scope::Work, &vars)];
+    for domain in layout.domains().merge_domains() {
+        let scope = Scope::Named(domain.name.clone());
+        scans.push(scan_alias_files(layout, &domain.root, &scope, &vars));
+    }
 
-    let scanned = local
-        .seen
-        .iter()
-        .chain(global.seen.iter())
-        .map(|path| canonical(path))
-        .collect::<HashSet<_>>()
-        .len();
-
-    // cwd 恰好是全局目录时同一批文件会扫两次，诊断也重复；按规范化路径去重。
+    let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    for diagnostic in local.diagnostics.into_iter().chain(global.diagnostics) {
-        let key = (
-            canonical(&diagnostic.path),
-            diagnostic.level,
-            diagnostic.message.clone(),
-        );
-        if seen_diagnostics.insert(key) {
-            diagnostics.push(diagnostic);
+    let mut files: Vec<AliasFile> = Vec::new();
+
+    // 同一批文件可能被扫两次（例如 cwd 恰好是某个域的根），诊断按规范化路径去重。
+    for scan in scans {
+        for path in &scan.seen {
+            seen_paths.insert(canonical(path));
         }
+        for diagnostic in scan.diagnostics {
+            let key = (
+                canonical(&diagnostic.path),
+                diagnostic.level,
+                diagnostic.message.clone(),
+            );
+            if seen_diagnostics.insert(key) {
+                diagnostics.push(diagnostic);
+            }
+        }
+        files.extend(scan.files);
     }
     diagnostics.sort_by(|a, b| {
         a.path
@@ -224,15 +228,12 @@ fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
             .then(a.level.cmp(&b.level))
             .then(a.message.cmp(&b.message))
     });
-
-    let mut files = local.files;
-    files.extend(global.files);
     sort_alias_files(&mut files);
 
     ScannedAliases {
         files,
         report: DiagnosticReport {
-            scanned,
+            scanned: seen_paths.len(),
             items: diagnostics,
         },
     }
@@ -246,16 +247,30 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     }
 }
 
-// cwd 恰好是全局目录时，同一批文件会被扫两次（@f 与 global@f）。
-// 两个身份都保留——这个文件确实同时可通过两种前缀访问；
-// 但合并只做一次，按全局身份参与，避免同一份声明被合并两遍。
+// 某个命名域的根恰好就是 cwd 时，同一份文件会被扫两次（`work@f` 与 `domain@f`）。
+// 两个身份都保留——都能精确调用；但合并只做一次，并统一保留 `work` 身份。
 fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfig {
-    if same_dir(cwd, &layout.alias_dir) {
-        let global_only: Vec<AliasFile> = files.iter().filter(|f| f.is_global()).cloned().collect();
-        build_merged_aliases(&global_only)
-    } else {
-        build_merged_aliases(files)
+    let overlaps = layout
+        .domains()
+        .merge_domains()
+        .any(|domain| same_dir(cwd, &domain.root));
+    if !overlaps {
+        return build_merged_aliases(files);
     }
+
+    let work_paths: HashSet<PathBuf> = files
+        .iter()
+        .filter(|file| matches!(file.scope, Scope::Work))
+        .map(|file| canonical(&file.path))
+        .collect();
+    let kept: Vec<AliasFile> = files
+        .iter()
+        .filter(|file| {
+            matches!(file.scope, Scope::Work) || !work_paths.contains(&canonical(&file.path))
+        })
+        .cloned()
+        .collect();
+    build_merged_aliases(&kept)
 }
 
 /// 两个路径是否指向同一目录（规范化后比较，符号链接也视作相同）。
@@ -312,10 +327,7 @@ mod tests {
         let cwd = tmp.path().join("proj");
         fs::create_dir_all(&alias_dir).unwrap();
         fs::create_dir_all(&cwd).unwrap();
-        let layout = PathLayout {
-            root_dir: tmp.path().to_path_buf(),
-            alias_dir,
-        };
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir);
         (tmp, layout, cwd)
     }
 
@@ -469,6 +481,7 @@ mod tests {
         );
         let files = vec![AliasFile {
             key: "work@test".into(),
+            scope: Scope::Work,
             priority: 0,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
@@ -491,6 +504,7 @@ mod tests {
         );
         let files = vec![AliasFile {
             key: "work@test".into(),
+            scope: Scope::Work,
             priority: 0,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
@@ -649,7 +663,7 @@ mod tests {
     fn work_file_overrides_global_by_default() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir.join("g.byk.json"),
+            layout.alias_dir().join("g.byk.json"),
             r#"{"dev": "echo global"}"#,
         )
         .unwrap();
@@ -664,7 +678,7 @@ mod tests {
     fn negative_priority_sorts_below_the_global_default() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir.join("g.byk.json"),
+            layout.alias_dir().join("g.byk.json"),
             r#"{"dev": "echo global"}"#,
         )
         .unwrap();
@@ -686,7 +700,7 @@ mod tests {
     fn priority_object_uses_the_identity_it_enters_with() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir.join("g.byk.json"),
+            layout.alias_dir().join("g.byk.json"),
             r#"{"dev": "echo global"}"#,
         )
         .unwrap();
@@ -711,7 +725,7 @@ mod tests {
     fn private_file_skips_merge_but_stays_scannable() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir.join("g.byk.json"),
+            layout.alias_dir().join("g.byk.json"),
             r#"{"dev": "echo global"}"#,
         )
         .unwrap();
@@ -779,24 +793,21 @@ mod tests {
     }
 
     #[test]
-    fn global_dir_as_cwd_merges_once_via_global_identity() {
+    fn global_dir_as_cwd_merges_once_via_work_identity() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
         fs::write(alias_dir.join("f.byk.json"), r#"{"hi": "echo hi"}"#).unwrap();
 
-        let layout = PathLayout {
-            root_dir: tmp.path().to_path_buf(),
-            alias_dir: alias_dir.clone(),
-        };
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：@f 与 global@f 都能精确调用同一个文件
+        // 两个身份都保留：work@f 与 global@f 都能精确调用同一个文件
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "work@f"));
         assert!(files.iter().any(|f| f.key == "global@f"));
 
-        // 合并只发生一次，来源是全局身份
+        // 合并只发生一次，统一保留 work 身份
         let resolved = resolve_merged_alias(&merged, "hi").unwrap();
-        assert_eq!(resolved.source, "global@f");
+        assert_eq!(resolved.source, "work@f");
     }
 }

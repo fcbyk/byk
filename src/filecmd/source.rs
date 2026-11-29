@@ -348,20 +348,19 @@ pub(crate) fn encode_segment(segment: &str) -> String {
 }
 
 fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
-    if let Some((scope, stem)) = Scope::split(spec) {
+    if let Some((scope, stem)) = layout.domains().parse(spec) {
         if scope == Scope::Special {
             return Err(format!(
-                "Special files are not alias-file sources: {}\nHint: clone and link take alias files, e.g. work@ops or global@ops",
-                spec
+                "Special files are not alias-file sources: {}\nHint: clone and link take alias files, e.g. work@ops or {}@ops",
+                spec,
+                layout.domains().default_name()
             ));
         }
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }
-        let dir = if scope.is_global() {
-            layout.alias_dir.clone()
-        } else {
-            current_dir()?
+        let Some(dir) = layout.root_of(&scope) else {
+            return Err(format!("Unknown domain: {}", scope.name()));
         };
         return read_source(target_path(&dir, stem));
     }
@@ -596,10 +595,10 @@ mod tests {
     use std::path::Path;
 
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join(".byk").join("alias"),
-        }
+        PathLayout::from_dirs(
+            temp.path().to_path_buf(),
+            temp.path().join(".byk").join("alias"),
+        )
     }
 
     fn object_file(dir: &Path, name: &str) -> PathBuf {
@@ -627,7 +626,7 @@ mod tests {
     fn resolves_global_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
-        let target = object_file(&layout.alias_dir, "tool.byk.json");
+        let target = object_file(&layout.alias_dir(), "tool.byk.json");
 
         let resolved = resolve("global@tool", &layout).unwrap();
 

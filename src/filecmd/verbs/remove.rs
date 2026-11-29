@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use crate::filecmd::io::key;
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -34,12 +34,12 @@ mod imp {
     use serde_json::{Map, Value};
 
     use crate::filecmd::io::edit;
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
     use crate::resolve::{is_meta_object, is_meta_only};
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         key: &str,
         layout: &PathLayout,
@@ -90,15 +90,15 @@ mod imp {
         use serde_json::json;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
-            std::fs::create_dir_all(&layout.alias_dir).unwrap();
-            let path = layout.alias_dir.join("ops.byk.json");
+            std::fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join("ops.byk.json");
             std::fs::write(&path, content).unwrap();
             path
         }
@@ -108,8 +108,8 @@ mod imp {
         }
 
         fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-            apply(FileScope::Global, "ops", values[0], layout).unwrap();
-            read(&layout.alias_dir.join("ops.byk.json"))
+            apply(&Scope::Named("global".into()), "ops", values[0], layout).unwrap();
+            read(&layout.alias_dir().join("ops.byk.json"))
         }
 
         #[test]
@@ -190,7 +190,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "{}");
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert_eq!(err, "Alias not found: build");
         }
@@ -201,7 +201,8 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "{}");
 
-            let err = apply(FileScope::Global, "ops", "web.deploy", &layout).unwrap_err();
+            let err =
+                apply(&Scope::Named("global".into()), "ops", "web.deploy", &layout).unwrap_err();
 
             assert_eq!(err, "Alias not found: web.deploy");
         }
@@ -212,7 +213,8 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, r#"{"web":"echo hi"}"#);
 
-            let err = apply(FileScope::Global, "ops", "web.deploy", &layout).unwrap_err();
+            let err =
+                apply(&Scope::Named("global".into()), "ops", "web.deploy", &layout).unwrap_err();
 
             assert_eq!(err, "Cannot remove below non-object alias: web");
         }
@@ -223,7 +225,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, r#"["shared.byk.json"]"#);
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert!(err.starts_with("Cannot remove aliases in a link file:"));
         }
@@ -233,7 +235,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
             assert!(!err.contains("Hint:"));
@@ -245,7 +247,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{not json");
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert!(err.starts_with("Failed to parse"));
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
@@ -258,13 +260,13 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            std::fs::create_dir_all(&layout.alias_dir).unwrap();
+            std::fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             std::fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir.join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to rewrite symlink:"));
             assert_eq!(std::fs::read_to_string(&real).unwrap(), "{}");
@@ -274,9 +276,9 @@ mod imp {
         fn refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            std::fs::create_dir_all(layout.alias_dir.join("ops.byk.json")).unwrap();
+            std::fs::create_dir_all(layout.alias_dir().join("ops.byk.json")).unwrap();
 
-            let err = apply(FileScope::Global, "ops", "build", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "build", &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to edit directory:"));
         }

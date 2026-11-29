@@ -2,13 +2,13 @@
 
 use std::path::PathBuf;
 
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 
 pub(crate) use imp::content;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -34,14 +34,14 @@ mod imp {
 
     use crate::filecmd::io::path::resolve_target;
     use crate::filecmd::source;
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
     use crate::resolve::validate_filename;
     use crate::utils::json;
     use crate::utils::path::canonical;
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         spec: &str,
         layout: &PathLayout,
@@ -125,10 +125,10 @@ mod imp {
         use super::*;
 
         fn layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         fn object_file(dir: &Path, name: &str) -> PathBuf {
@@ -145,13 +145,18 @@ mod imp {
         fn run_retargets_existing_link() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, r#"["/old/tool.byk.json"]"#).unwrap();
             let target = object_file(temp.path(), "new.byk.json");
 
-            let (path, linked) =
-                apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap();
+            let (path, linked) = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(path, link_path);
             assert_eq!(linked, canonical(&target));
@@ -164,12 +169,18 @@ mod imp {
         fn run_converts_empty_object() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap();
+            apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap();
 
             let raw = fs::read_to_string(&link_path).unwrap();
             assert!(raw.starts_with("[\""));
@@ -180,12 +191,18 @@ mod imp {
         fn run_refuses_non_empty_object() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, r#"{"keep": "echo keep"}"#).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Not a link:"));
             assert_eq!(
@@ -198,12 +215,18 @@ mod imp {
         fn run_refuses_targets_that_are_not_alias_files() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.json");
 
-            let err = apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Link target must be a *.byk.json file:"));
             assert_eq!(fs::read_to_string(&link_path).unwrap(), "{}\n");
@@ -215,7 +238,13 @@ mod imp {
             let layout = layout(&temp);
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
             assert!(err.contains("global@tools init --link"));
@@ -225,11 +254,17 @@ mod imp {
         fn run_rejects_self_link() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, "{}\n").unwrap();
 
-            let err = apply(FileScope::Global, "tools", &spec(&link_path), &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&link_path),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Link cannot point to itself:"));
         }
@@ -241,14 +276,20 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             fs::write(&real, "{}\n").unwrap();
-            let link_path = layout.alias_dir.join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.json");
             symlink(&real, &link_path).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(FileScope::Global, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Scope::Named("global".into()),
+                "tools",
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to rewrite symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{}\n");

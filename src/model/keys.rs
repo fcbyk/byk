@@ -1,48 +1,33 @@
 //! 别名文件 key 的构建规则。
 //!
-//! key 文本只有本模块写；其余代码判断作用域一律走字段或 `AliasFile::is_global`。
+//! key 文本只有本模块写；其余代码判断归属走 `AliasFile.scope`，不自己比字符串。
 
-use super::scope::Scope;
+use super::Scope;
 
-/// 构建文件 key：`work@<stem>` / `global@<stem>`，空 stem 为 `work@` / `global@`。
-pub(crate) fn build_file_key(stem: &str, is_global: bool) -> String {
-    let prefix = if is_global {
-        Scope::Global.token()
-    } else {
-        Scope::Work.token()
-    };
-    format!("{}{}", prefix, stem)
+/// 构建文件 key：`<域名>@<stem>`，空 stem 为 `<域名>@`。
+pub(crate) fn build_file_key(stem: &str, scope: &Scope) -> String {
+    format!("{}{}", scope.token(), stem)
 }
 
-/// key 是否指向匿名文件。
-///
-/// 依赖 `stem` 不含 `@`：`work@x` 的 `x` 不可能是空串之外的前缀形态。
+/// key 是否指向匿名文件。stem 不含 `@`，所以以 `@` 结尾即空 stem。
 pub(crate) fn is_anonymous_key(key: &str) -> bool {
-    key == Scope::Work.token() || key == Scope::Global.token()
+    key.ends_with('@')
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn build_key_local_empty_stem() {
-        assert_eq!(build_file_key("", false), "work@");
+    fn global() -> Scope {
+        Scope::Named("global".into())
     }
 
     #[test]
-    fn build_key_global_empty_stem() {
-        assert_eq!(build_file_key("", true), "global@");
-    }
-
-    #[test]
-    fn build_key_local_with_stem() {
-        assert_eq!(build_file_key("release", false), "work@release");
-    }
-
-    #[test]
-    fn build_key_global_with_stem() {
-        assert_eq!(build_file_key("release", true), "global@release");
+    fn build_key_for_every_domain() {
+        assert_eq!(build_file_key("", &Scope::Work), "work@");
+        assert_eq!(build_file_key("", &global()), "global@");
+        assert_eq!(build_file_key("release", &Scope::Work), "work@release");
+        assert_eq!(build_file_key("release", &global()), "global@release");
     }
 
     #[test]

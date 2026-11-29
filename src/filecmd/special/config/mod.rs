@@ -538,10 +538,7 @@ mod tests {
     #[test]
     fn channel_defaults_to_direct_and_reads_ghproxy() {
         let temp = tempfile::tempdir().unwrap();
-        let layout = PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        };
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
 
         assert_eq!(channel(&layout), crate::net::Channel::Direct);
 
@@ -607,10 +604,7 @@ mod tests {
     }
 
     fn temp_layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        }
+        PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
     }
 
     #[test]

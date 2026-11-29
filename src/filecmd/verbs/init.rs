@@ -5,11 +5,10 @@ use std::path::PathBuf;
 use super::link;
 use crate::filecmd::io::create::{self as create, EMPTY_ALIAS_FILE};
 use crate::filecmd::source;
-use crate::filecmd::spec::FileScope;
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -43,10 +42,10 @@ mod tests {
     use std::fs;
 
     fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join(".byk").join("alias"),
-        }
+        PathLayout::from_dirs(
+            temp.path().to_path_buf(),
+            temp.path().join(".byk").join("alias"),
+        )
     }
 
     fn args(values: &[&str]) -> Vec<String> {
@@ -79,9 +78,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(FileScope::Global, "ops", &[], &layout).unwrap();
+        let path = run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap();
 
-        assert_eq!(path, layout.alias_dir.join("ops.byk.json"));
+        assert_eq!(path, layout.alias_dir().join("ops.byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
     }
 
@@ -90,9 +89,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(FileScope::Global, "", &[], &layout).unwrap();
+        let path = run(&Scope::Named("global".into()), "", &[], &layout).unwrap();
 
-        assert_eq!(path, layout.alias_dir.join(".byk.json"));
+        assert_eq!(path, layout.alias_dir().join(".byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
     }
 
@@ -105,7 +104,7 @@ mod tests {
         let canonical = crate::utils::path::canonical(&source);
 
         let path = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["--link", source.to_str().unwrap()]),
             &layout,
@@ -124,7 +123,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["--link", missing.to_str().unwrap()]),
             &layout,
@@ -132,6 +131,6 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("Source not found:"));
-        assert!(!layout.alias_dir.exists());
+        assert!(!layout.alias_dir().exists());
     }
 }

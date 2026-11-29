@@ -142,6 +142,8 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 pub struct AliasFile {
     /// 文件 key: "work@release" | "global@release" | "work@" | "global@"
     pub key: String,
+    /// 该文件属于哪个域
+    pub scope: Scope,
     pub priority: i32,
     /// 过滤后的原始 JSON（已去除 $priority/$cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
@@ -155,15 +157,6 @@ pub struct AliasFile {
     pub inherited_private: bool,
     /// 文件级 $paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
-}
-
-impl AliasFile {
-    /// 是否来自全局别名目录。
-    ///
-    /// `key` 是拼出来的文本；需要判断作用域的地方一律走这里，不自己比字符串。
-    pub fn is_global(&self) -> bool {
-        self.key.starts_with(Scope::Global.token())
-    }
 }
 
 /// 合并后叶子节点，包含来源信息。

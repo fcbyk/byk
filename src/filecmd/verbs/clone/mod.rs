@@ -4,15 +4,15 @@
 //! `github:` / `gitee:` / `jsdelivr:` / `ghproxy:` 前缀——平台与传输通道都写在
 //! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由，`-d` 顺带装依赖。
 
-use crate::filecmd::spec::FileScope;
 use crate::filecmd::verbs::source_load::SourceArg;
 use crate::model::PathLayout;
+use crate::model::Scope;
 use imp::Options;
 
 pub(crate) use imp::prepare;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -73,10 +73,10 @@ mod imp {
     use crate::deps::{Origin, freeze_src, parse_deps, pending_var};
     use crate::filecmd::io::create;
     use crate::filecmd::io::path::resolve_target;
-    use crate::filecmd::spec::FileScope;
     use crate::filecmd::verbs::deps;
     use crate::filecmd::verbs::source_load::{self, SourceArg};
     use crate::model::PathLayout;
+    use crate::model::Scope;
     use crate::model::build_file_key;
     use crate::resolve::{
         FILE_DIR_VAR, VarTable, expand, is_alias_value, is_meta_object, is_meta_only, parse_clone,
@@ -86,7 +86,7 @@ mod imp {
     use crate::utils::path::dir_of;
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         options: Options,
         layout: &PathLayout,
@@ -133,11 +133,8 @@ mod imp {
     /// 克隆成功后再装依赖。
     ///
     /// 安装不二次确认，进度直接打出来；失败不回滚，提示重跑 `deps install` 比删掉更安全。
-    fn install_deps(scope: FileScope, stem: &str, layout: &PathLayout) -> Result<(), String> {
-        let hint = format!(
-            "byk {} deps install",
-            build_file_key(stem, scope.is_global())
-        );
+    fn install_deps(scope: &Scope, stem: &str, layout: &PathLayout) -> Result<(), String> {
+        let hint = format!("byk {} deps install", build_file_key(stem, scope));
         let fail = |err: String| {
             format!("Failed to install dependencies: {err}\nHint: run `{hint}` to retry")
         };
@@ -389,10 +386,10 @@ mod tests {
     use std::fs;
 
     fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join(".byk").join("alias"),
-        }
+        PathLayout::from_dirs(
+            temp.path().to_path_buf(),
+            temp.path().join(".byk").join("alias"),
+        )
     }
 
     fn source_file(dir: &std::path::Path, name: &str, content: &str) -> std::path::PathBuf {
@@ -414,7 +411,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -422,7 +419,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            fs::read_to_string(layout.alias_dir.join("ops.byk.json")).unwrap(),
+            fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
             content
         );
     }
@@ -431,12 +428,18 @@ mod tests {
     fn clones_global_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        source_file(&layout.alias_dir, "src.byk.json", "{\"a\": \"echo a\"}");
+        source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
 
-        run(FileScope::Global, "ops", &args(&["global@src"]), &layout).unwrap();
+        run(
+            &Scope::Named("global".into()),
+            "ops",
+            &args(&["global@src"]),
+            &layout,
+        )
+        .unwrap();
 
         assert_eq!(
-            fs::read_to_string(layout.alias_dir.join("ops.byk.json")).unwrap(),
+            fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
             "{\"a\": \"echo a\"}"
         );
     }
@@ -446,12 +449,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
         let source = source_file(temp.path(), "src.byk.json", "{\"a\": \"echo a\"}");
-        fs::create_dir_all(&layout.alias_dir).unwrap();
-        let path = layout.alias_dir.join("ops.byk.json");
+        fs::create_dir_all(layout.alias_dir()).unwrap();
+        let path = layout.alias_dir().join("ops.byk.json");
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -472,7 +475,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[missing.to_str().unwrap()]),
             &layout,
@@ -480,7 +483,7 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("Source not found:"));
-        assert!(!layout.alias_dir.exists());
+        assert!(!layout.alias_dir().exists());
     }
 
     #[test]
@@ -490,7 +493,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", r#"["other.byk.json"]"#);
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -498,7 +501,7 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("Source is itself a link:"));
-        assert!(!layout.alias_dir.exists());
+        assert!(!layout.alias_dir().exists());
     }
 
     #[test]
@@ -508,7 +511,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{not json");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -525,7 +528,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "42");
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -616,14 +619,14 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{\"a\": \"echo a\"}");
 
         run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap(), "-d"]),
             &layout,
         )
         .unwrap();
 
-        assert!(layout.alias_dir.join("ops.byk.json").is_file());
+        assert!(layout.alias_dir().join("ops.byk.json").is_file());
     }
 
     #[test]
@@ -632,11 +635,17 @@ mod tests {
         let layout = test_layout(&temp);
 
         assert_eq!(
-            run(FileScope::Global, "ops", &[], &layout).unwrap_err(),
+            run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap_err(),
             "clone requires a source"
         );
         assert_eq!(
-            run(FileScope::Global, "ops", &args(&["a", "b"]), &layout).unwrap_err(),
+            run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["a", "b"]),
+                &layout
+            )
+            .unwrap_err(),
             "clone takes exactly one source"
         );
     }
@@ -793,7 +802,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -801,7 +810,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            fs::read_to_string(layout.alias_dir.join("ops.byk.json")).unwrap(),
+            fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
             content
         );
     }
@@ -928,7 +937,7 @@ mod tests {
         );
 
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -936,6 +945,6 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, "Nothing to clone: every alias is marked $clone: false");
-        assert!(!layout.alias_dir.join("ops.byk.json").exists());
+        assert!(!layout.alias_dir().join("ops.byk.json").exists());
     }
 }

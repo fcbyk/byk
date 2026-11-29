@@ -16,9 +16,8 @@ use crate::deps::apply;
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::prompt;
 use crate::filecmd::prompt::Confirmation;
-use crate::filecmd::spec::FileScope;
-use crate::model::PathLayout;
 use crate::model::build_file_key;
+use crate::model::{PathLayout, Scope};
 use crate::resolve::{
     DepsIdentity, Diagnostic, Level, build_builtin_table, deps_identity, load_declaration,
 };
@@ -42,7 +41,7 @@ pub(crate) enum Outcome {
 }
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -64,11 +63,8 @@ pub(crate) fn run(
 }
 
 /// 提示里那条可复制的命令：`global@hello deps install` / `work@hello deps install`。
-fn deps_command(scope: FileScope, stem: &str) -> String {
-    format!(
-        "byk {} deps install",
-        build_file_key(stem, scope.is_global())
-    )
+fn deps_command(scope: &Scope, stem: &str) -> String {
+    format!("byk {} deps install", build_file_key(stem, scope))
 }
 
 fn identity_of(target: &Path) -> Result<DepsIdentity, String> {
@@ -79,7 +75,7 @@ fn identity_of(target: &Path) -> Result<DepsIdentity, String> {
 ///
 /// 返回值里的路径是**最终文档**（链接已跟随），依赖目录按它定位。
 pub(crate) fn declaration(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     layout: &PathLayout,
 ) -> Result<(PathBuf, Option<Declaration>), String> {
@@ -117,7 +113,7 @@ fn print_warnings(diagnostics: &[Diagnostic]) {
 
 // ── uninstall ───────────────────────────────────────────────────────────
 
-fn uninstall(scope: FileScope, stem: &str, deps_dir: &Path, yes: bool) -> Result<Outcome, String> {
+fn uninstall(scope: &Scope, stem: &str, deps_dir: &Path, yes: bool) -> Result<Outcome, String> {
     if !deps_dir.is_dir() {
         return Err(format!(
             "No dependencies installed for {}{}: {}",

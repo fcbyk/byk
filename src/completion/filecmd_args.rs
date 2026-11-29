@@ -10,7 +10,6 @@ use crate::resolve::validate_filename;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::FileScope;
 use crate::filecmd::spec::subcommand_names;
 use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 
@@ -19,7 +18,7 @@ use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, spl
 /// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词
 /// 不是别名文件头，调用方继续按别名补全。
 pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
-    let (scope, stem) = split_head(prev.first()?)?;
+    let (scope, stem) = split_head(layout, prev.first()?)?;
     if !validate_filename(stem) {
         return Some(Vec::new());
     }
@@ -49,18 +48,18 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
         }
         Verb::Remove => {
             if arg_index == 0 && !partial.starts_with('-') {
-                return Some(existing_keys(scope, stem, partial, layout));
+                return Some(existing_keys(&scope, stem, partial, layout));
             }
             options(verb, partial)
         }
         Verb::Set => {
             if arg_index == 0 && !partial.starts_with('-') {
-                return Some(existing_keys(scope, stem, partial, layout));
+                return Some(existing_keys(&scope, stem, partial, layout));
             }
             options(verb, partial)
         }
         Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
-            if let Some(prefixes) = source_prefix(verb, args, partial) {
+            if let Some(prefixes) = source_prefix(verb, args, partial, layout) {
                 return Some(prefixes);
             }
             if let Some(sources) = source_args(verb, args, partial, layout) {
@@ -145,7 +144,7 @@ fn source_args(
     if partial.starts_with('-') {
         return None;
     }
-    if Scope::split(partial).is_none() {
+    if layout.domains().parse(partial).is_none() {
         return Some(Vec::new());
     }
     Some(source_candidates(partial, layout))
@@ -155,11 +154,16 @@ fn source_args(
 ///
 /// 只在还没给出来源时生效。`-` 开头是选项，作用域形态与 `.` / `/` / `~` 开头交给
 /// 别名与路径补全，空词则让 shell 回退到文件路径。
-fn source_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<String>> {
+fn source_prefix(
+    verb: Verb,
+    args: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Option<Vec<String>> {
     if !matches!(verb, Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
-        || Scope::split(partial).is_some()
+        || layout.domains().parse(partial).is_some()
     {
         return None;
     }
@@ -176,7 +180,7 @@ fn source_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<Strin
     (!candidates.is_empty()).then_some(candidates)
 }
 
-fn existing_keys(scope: FileScope, stem: &str, partial: &str, layout: &PathLayout) -> Vec<String> {
+fn existing_keys(scope: &Scope, stem: &str, partial: &str, layout: &PathLayout) -> Vec<String> {
     let Ok(path) = resolve_target(scope, stem, layout) else {
         return Vec::new();
     };
@@ -195,7 +199,7 @@ fn existing_keys(scope: FileScope, stem: &str, partial: &str, layout: &PathLayou
 }
 
 fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Some((scope, rest)) = Scope::split(partial) else {
+    let Some((scope, rest)) = layout.domains().parse(partial) else {
         return Vec::new();
     };
     // 特殊文件不是 clone / link 的来源
@@ -204,13 +208,8 @@ fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
     }
     let typed = &partial[..partial.len() - rest.len()];
 
-    let dir = if scope.is_global() {
-        layout.alias_dir.clone()
-    } else {
-        match std::env::current_dir() {
-            Ok(dir) => dir,
-            Err(_) => return Vec::new(),
-        }
+    let Some(dir) = layout.root_of(&scope) else {
+        return Vec::new();
     };
 
     let mut candidates = alias_file_tokens(&dir, typed);
@@ -270,11 +269,8 @@ mod tests {
 
     fn fixture() -> (tempfile::TempDir, PathLayout) {
         let temp = tempfile::tempdir().unwrap();
-        let layout = PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        };
-        fs::create_dir_all(&layout.alias_dir).unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        fs::create_dir_all(layout.alias_dir()).unwrap();
         (temp, layout)
     }
 
@@ -411,9 +407,9 @@ mod tests {
     #[test]
     fn complete_source_args_offers_alias_files() {
         let (_temp, layout) = fixture();
-        fs::write(layout.alias_dir.join("ops.byk.json"), "{}").unwrap();
-        fs::write(layout.alias_dir.join("src.byk.json"), "{}").unwrap();
-        fs::write(layout.alias_dir.join("bad.name.byk.json"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("ops.byk.json"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("src.byk.json"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("bad.name.byk.json"), "{}").unwrap();
 
         assert_eq!(
             complete(&words(&["global@ops", "clone"]), "global@", &layout),
@@ -501,7 +497,7 @@ mod tests {
     fn complete_remove_args_lists_keys_and_groups() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
         )
         .unwrap();
@@ -528,7 +524,7 @@ mod tests {
     fn complete_remove_args_skips_link_files() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"["shared.byk.json"]"#,
         )
         .unwrap();
@@ -543,7 +539,7 @@ mod tests {
     fn complete_set_args_lists_existing_keys() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
         )
         .unwrap();

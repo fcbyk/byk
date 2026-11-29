@@ -15,8 +15,8 @@ use crate::resolve::{
 ///
 /// `work@.build` 的 file_key 是 `work@`（匿名文件）；无点号或 key 为空时返回 None，
 /// 走普通查找。`special@` 没有别名键，不参与点号语法。
-pub fn parse_exact_syntax(input: &str) -> Option<(String, String)> {
-    let (scope, rest) = Scope::split(input)?;
+pub fn parse_exact_syntax(layout: &PathLayout, input: &str) -> Option<(String, String)> {
+    let (scope, rest) = layout.domains().parse(input)?;
     if scope == Scope::Special {
         return None;
     }
@@ -29,10 +29,7 @@ pub fn parse_exact_syntax(input: &str) -> Option<(String, String)> {
         return None;
     }
 
-    Some((
-        build_file_key(file_name, scope.is_global()),
-        alias_key.to_string(),
-    ))
+    Some((build_file_key(file_name, &scope), alias_key.to_string()))
 }
 
 /// 精确执行结果。
@@ -64,7 +61,7 @@ pub enum LoadFailure {
 /// `work@` 指向当前目录，`global@` 指向全局别名目录；文件 key 与扫描阶段的命名规则一致。
 /// 文件名不合法时视作文件不存在，避免 `work@../x` 这类路径穿越。
 pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
-    let Some((is_global, stem)) = split_file_key(file_key) else {
+    let Some((scope, stem)) = split_file_key(layout, file_key) else {
         return Err(LoadFailure::NotFound);
     };
     if !validate_filename(stem) {
@@ -72,10 +69,8 @@ pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile
     }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let dir = if is_global {
-        layout.alias_dir.clone()
-    } else {
-        cwd.clone()
+    let Some(dir) = layout.root_of(&scope) else {
+        return Err(LoadFailure::NotFound);
     };
     let path = dir.join(format!("{}.byk.json", stem));
 
@@ -125,7 +120,7 @@ pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile
 
     let vars = build_builtin_table(&layout.root_dir, &cwd);
     let mut diagnostics = Vec::new();
-    match load_alias_file(&dir, is_global, stem, &vars, &mut diagnostics) {
+    match load_alias_file(layout, &dir, &scope, stem, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
         None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
     }
@@ -171,12 +166,12 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     }
 }
 
-fn split_file_key(file_key: &str) -> Option<(bool, &str)> {
-    let (scope, stem) = Scope::split(file_key)?;
+fn split_file_key<'a>(layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
+    let (scope, stem) = layout.domains().parse(file_key)?;
     if scope == Scope::Special {
         return None;
     }
-    Some((scope.is_global(), stem))
+    Some((scope, stem))
 }
 
 /// 按 file_key 在文件列表里查找别名，返回 (别名, 展示用来源串)。
@@ -250,18 +245,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().join("alias");
         fs::create_dir_all(&alias_dir).unwrap();
-        let layout = PathLayout {
-            root_dir: tmp.path().to_path_buf(),
-            alias_dir,
-        };
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir);
         (tmp, layout)
+    }
+
+    fn layout() -> PathLayout {
+        PathLayout::from_dirs(PathBuf::from("/x"), PathBuf::from("/x/alias"))
     }
 
     #[test]
     fn resolve_global_exact_alias() {
         let (_tmp, layout) = temp_layout();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build": "make build"}"#,
         )
         .unwrap();
@@ -276,7 +272,7 @@ mod tests {
         assert_eq!(resolved.source, "global@ops");
         assert_eq!(
             resolved.source_path.as_deref(),
-            Some(layout.alias_dir.join("ops.byk.json").as_path())
+            Some(layout.alias_dir().join("ops.byk.json").as_path())
         );
         assert_eq!(display_source, "global@ops.build");
         assert_eq!(resolved.definition.command, "make build");
@@ -286,7 +282,7 @@ mod tests {
     fn resolve_exact_bypasses_private() {
         let (_tmp, layout) = temp_layout();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"$private": true, "deploy": "echo private"}"#,
         )
         .unwrap();
@@ -303,7 +299,7 @@ mod tests {
     fn resolve_exact_respects_paths_inheritance() {
         let (_tmp, layout) = temp_layout();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{
                 "$paths": ["./file"],
                 "top": "echo top",
@@ -344,7 +340,7 @@ mod tests {
     #[test]
     fn resolve_exact_missing_key() {
         let (_tmp, layout) = temp_layout();
-        fs::write(layout.alias_dir.join("ops.byk.json"), r#"{"other": "x"}"#).unwrap();
+        fs::write(layout.alias_dir().join("ops.byk.json"), r#"{"other": "x"}"#).unwrap();
         assert!(matches!(
             resolve_exact_alias(&layout, "global@ops", "build"),
             ExactLookup::KeyNotFound
@@ -354,7 +350,7 @@ mod tests {
     #[test]
     fn resolve_exact_reports_unloadable_file() {
         let (_tmp, layout) = temp_layout();
-        fs::write(layout.alias_dir.join("broken.byk.json"), "{not json").unwrap();
+        fs::write(layout.alias_dir().join("broken.byk.json"), "{not json").unwrap();
         match resolve_exact_alias(&layout, "global@broken", "build") {
             ExactLookup::FileUnavailable { reason } => {
                 assert!(
@@ -370,7 +366,7 @@ mod tests {
     fn resolve_exact_rejects_reserved_fields() {
         let (_tmp, layout) = temp_layout();
         fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             r#"{"build":{"$cmd":"echo hi","$description":"d"}}"#,
         )
         .unwrap();
@@ -398,7 +394,7 @@ mod tests {
     #[test]
     fn parse_at_file_dot_key() {
         assert_eq!(
-            parse_exact_syntax("work@release.build"),
+            parse_exact_syntax(&layout(), "work@release.build"),
             Some(("work@release".into(), "build".into()))
         );
     }
@@ -406,7 +402,7 @@ mod tests {
     #[test]
     fn parse_double_at_file_dot_key() {
         assert_eq!(
-            parse_exact_syntax("global@release.build"),
+            parse_exact_syntax(&layout(), "global@release.build"),
             Some(("global@release".into(), "build".into()))
         );
     }
@@ -414,7 +410,7 @@ mod tests {
     #[test]
     fn parse_at_dot_key() {
         assert_eq!(
-            parse_exact_syntax("work@.build"),
+            parse_exact_syntax(&layout(), "work@.build"),
             Some(("work@".into(), "build".into()))
         );
     }
@@ -422,33 +418,33 @@ mod tests {
     #[test]
     fn parse_double_at_dot_key() {
         assert_eq!(
-            parse_exact_syntax("global@.build"),
+            parse_exact_syntax(&layout(), "global@.build"),
             Some(("global@".into(), "build".into()))
         );
     }
 
     #[test]
     fn parse_at_only_no_dot() {
-        assert_eq!(parse_exact_syntax("work@release"), None);
+        assert_eq!(parse_exact_syntax(&layout(), "work@release"), None);
     }
 
     #[test]
     fn parse_no_at_prefix() {
-        assert_eq!(parse_exact_syntax("release.build"), None);
-        assert_eq!(parse_exact_syntax("normal"), None);
+        assert_eq!(parse_exact_syntax(&layout(), "release.build"), None);
+        assert_eq!(parse_exact_syntax(&layout(), "normal"), None);
     }
 
     #[test]
     fn parse_at_dot_empty_key() {
-        assert_eq!(parse_exact_syntax("work@release."), None);
-        assert_eq!(parse_exact_syntax("work@."), None);
+        assert_eq!(parse_exact_syntax(&layout(), "work@release."), None);
+        assert_eq!(parse_exact_syntax(&layout(), "work@."), None);
     }
 
     #[test]
     fn parse_dot_in_file_name() {
         // file_name 部分不含 dot（第一个 dot 即分隔符），多 dot 后面的归 alias_key
         assert_eq!(
-            parse_exact_syntax("work@release.build.prod"),
+            parse_exact_syntax(&layout(), "work@release.build.prod"),
             Some(("work@release".into(), "build.prod".into()))
         );
     }
@@ -456,7 +452,7 @@ mod tests {
     #[test]
     fn parse_with_hyphens() {
         assert_eq!(
-            parse_exact_syntax("work@my-file.run-test"),
+            parse_exact_syntax(&layout(), "work@my-file.run-test"),
             Some(("work@my-file".into(), "run-test".into()))
         );
     }

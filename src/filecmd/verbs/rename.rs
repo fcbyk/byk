@@ -2,12 +2,12 @@
 
 use std::path::PathBuf;
 
-use crate::filecmd::spec::{FileScope, invalid_stem_message};
-use crate::model::PathLayout;
+use crate::filecmd::spec::invalid_stem_message;
+use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -34,12 +34,12 @@ mod imp {
 
     use crate::filecmd::io::path::{not_found_message, resolve_target};
     use crate::filecmd::io::summary::{self, ContentSummary};
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
 
     /// 返回 `(旧路径, 新路径, 是否是单链接文件)`；链接文件的依赖属于目标，不跟着搬。
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         new_stem: &str,
         layout: &PathLayout,
@@ -85,15 +85,15 @@ mod imp {
         use super::*;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         fn prepare(layout: &PathLayout, stem: &str) -> PathBuf {
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let path = layout.alias_dir.join(format!("{}.byk.json", stem));
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join(format!("{}.byk.json", stem));
             fs::write(&path, "{}").unwrap();
             path
         }
@@ -105,11 +105,11 @@ mod imp {
             let from = prepare(&layout, "ops");
 
             let (renamed_from, renamed_to, link) =
-                apply(FileScope::Global, "ops", "new", &layout).unwrap();
+                apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap();
 
             assert!(!link);
             assert_eq!(renamed_from, from);
-            assert_eq!(renamed_to, layout.alias_dir.join("new.byk.json"));
+            assert_eq!(renamed_to, layout.alias_dir().join("new.byk.json"));
             assert!(fs::symlink_metadata(&from).is_err());
             assert!(renamed_to.exists());
         }
@@ -120,9 +120,9 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let (_, to, _) = apply(FileScope::Global, "ops", "", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Named("global".into()), "ops", "", &layout).unwrap();
 
-            assert_eq!(to, layout.alias_dir.join(".byk.json"));
+            assert_eq!(to, layout.alias_dir().join(".byk.json"));
             assert!(to.exists());
         }
 
@@ -131,7 +131,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(FileScope::Global, "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -143,7 +143,7 @@ mod imp {
             let from = prepare(&layout, "ops");
             let to = prepare(&layout, "new");
 
-            let err = apply(FileScope::Global, "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());
@@ -156,7 +156,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let err = apply(FileScope::Global, "ops", "ops", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "ops", &layout).unwrap_err();
 
             assert!(err.starts_with("Source and target are the same:"));
         }
@@ -165,10 +165,10 @@ mod imp {
         fn rejects_directory_source() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir.join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(FileScope::Global, "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to rename directory:"));
             assert!(path.is_dir());
@@ -181,13 +181,13 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir.join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let (_, to, _) = apply(FileScope::Global, "ops", "new", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap();
 
             assert!(fs::symlink_metadata(&link).is_err());
             assert!(fs::symlink_metadata(&to).unwrap().file_type().is_symlink());
@@ -203,10 +203,10 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             let from = prepare(&layout, "ops");
-            let to = layout.alias_dir.join("new.byk.json");
+            let to = layout.alias_dir().join("new.byk.json");
             symlink(temp.path().join("gone.byk.json"), &to).unwrap();
 
-            let err = apply(FileScope::Global, "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());

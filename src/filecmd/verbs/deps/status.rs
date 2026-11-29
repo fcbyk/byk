@@ -2,10 +2,9 @@
 
 use super::{Outcome, declaration, deps_command, identity_of, no_declaration};
 use crate::deps::apply;
-use crate::filecmd::spec::FileScope;
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 
-pub(super) fn status(scope: FileScope, stem: &str, layout: &PathLayout) -> Result<Outcome, String> {
+pub(super) fn status(scope: &Scope, stem: &str, layout: &PathLayout) -> Result<Outcome, String> {
     let (target, declared) = declaration(scope, stem, layout)?;
     let Some(decl) = declared else {
         return Err(no_declaration(&target));

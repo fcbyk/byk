@@ -5,31 +5,24 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::filecmd::io::path::target_path;
-use crate::filecmd::spec::FileScope;
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 
 /// 新建内容：空 JSON 对象加一个结尾换行。
 pub(crate) const EMPTY_ALIAS_FILE: &[u8] = b"{}\n";
 
 pub(crate) fn destination(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     layout: &PathLayout,
 ) -> Result<PathBuf, String> {
-    let base = match scope {
-        FileScope::Work => std::env::current_dir()
-            .map_err(|e| format!("Failed to resolve current directory: {}", e))?,
-        FileScope::Global => {
-            fs::create_dir_all(&layout.alias_dir).map_err(|e| {
-                format!(
-                    "Failed to create directory {}: {}",
-                    layout.alias_dir.display(),
-                    e
-                )
-            })?;
-            layout.alias_dir.clone()
-        }
-    };
+    let base = layout
+        .root_of(scope)
+        .ok_or_else(|| format!("Unknown domain: {}", scope.name()))?;
+    // 命名域的根可能还不存在；`work` 就是当前目录，不需要建
+    if !matches!(scope, Scope::Work) {
+        fs::create_dir_all(&base)
+            .map_err(|e| format!("Failed to create directory {}: {}", base.display(), e))?;
+    }
     Ok(target_path(&base, stem))
 }
 

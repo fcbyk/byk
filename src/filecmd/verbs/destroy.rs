@@ -1,12 +1,12 @@
 //! `destroy` 的入口参数解析。
 
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 
 pub(crate) use imp::Outcome;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -34,8 +34,8 @@ mod imp {
     use crate::filecmd::io::summary::ContentSummary;
     use crate::filecmd::prompt;
     use crate::filecmd::prompt::Confirmation;
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
 
     #[derive(Debug)]
     pub(crate) enum Outcome {
@@ -50,7 +50,7 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         yes: bool,
         layout: &PathLayout,
@@ -116,21 +116,21 @@ mod imp {
         use super::*;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         #[test]
         fn run_with_yes_removes_file() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let path = layout.alias_dir.join("ops.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::write(&path, "{}").unwrap();
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Removed { symlink: false, .. }));
             assert!(!path.exists());
@@ -141,7 +141,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(FileScope::Global, "ops", true, &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -150,10 +150,10 @@ mod imp {
         fn run_refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir.join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(FileScope::Global, "ops", true, &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap_err();
 
             assert!(err.contains("Refusing to remove directory"));
             assert!(path.is_dir());
@@ -166,13 +166,13 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir.join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Removed { symlink: true, .. }));
             assert!(fs::symlink_metadata(&link).is_err());

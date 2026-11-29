@@ -13,23 +13,22 @@ use crate::deps::apply::{npm_package_name, pip_package_name};
 use crate::deps::types::PlannedAsset;
 use crate::deps::{Declaration, Origin, parse_deps, plan_entries};
 use crate::filecmd::io::edit;
-use crate::filecmd::spec::FileScope;
 use crate::filecmd::verbs::clone;
 use crate::filecmd::verbs::source_load::{self, SourceArg};
-use crate::model::{Mode, PathLayout, build_file_key};
+use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
     FILE_DIR_VAR, VarTable, deps_identity, describe_issue, expand_with, parse_paths, parse_private,
 };
 use crate::utils::path::dir_of;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<(), String> {
     let source = parse_args(args)?;
-    let key = build_file_key(stem, scope.is_global());
+    let key = build_file_key(stem, scope);
     let hint = Some(format!("Hint: run `byk {} init`", key));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
 
@@ -890,9 +889,6 @@ mod tests {
     }
 
     fn layout(root: &Path) -> PathLayout {
-        PathLayout {
-            root_dir: root.to_path_buf(),
-            alias_dir: root.join("alias"),
-        }
+        PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
     }
 }

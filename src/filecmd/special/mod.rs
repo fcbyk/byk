@@ -92,10 +92,7 @@ pub(crate) fn names() -> impl Iterator<Item = &'static str> {
 
 /// 把 `special@name` 换成注册表里的名字；未注册或只是 `special@` 时返回 `None`。
 pub(crate) fn parse_token(token: &str) -> Option<&'static str> {
-    let (scope, stem) = Scope::split(token)?;
-    if scope != Scope::Special {
-        return None;
-    }
+    let stem = Scope::special_stem(token)?;
     FILES
         .iter()
         .find(|(name, _)| *name == stem)

@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::filecmd::io::path::resolve_target;
-use crate::filecmd::spec::FileScope;
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::utils::json;
 
 /// 读取对象根文件并做全部前置检查，交给调用方决定怎么改、要不要写回。
@@ -16,7 +15,7 @@ use crate::utils::json;
 /// `action` 用于链接文件报错（`set` / `remove` / `merge`）；`missing_hint` 追加到
 /// “File not found” 之后。
 pub(crate) fn load_object(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     layout: &PathLayout,
     missing_hint: Option<String>,
@@ -66,7 +65,7 @@ pub(crate) fn store_object(path: &Path, root: &Value) -> Result<(), String> {
 /// `action` 用于链接文件报错（`set` / `remove`）；`missing_hint` 追加到
 /// “File not found” 之后。
 pub(crate) fn object<T>(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     layout: &PathLayout,
     missing_hint: Option<String>,

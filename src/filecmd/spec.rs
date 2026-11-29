@@ -2,7 +2,7 @@
 //!
 //! 路由层（`src/alias/filecmd`）和 ops 业务共用这里，避免互相依赖。
 
-use crate::model::Scope;
+use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
 /// `deps` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
@@ -26,38 +26,9 @@ pub(crate) fn describe_subcommand(name: &str) -> Option<&'static str> {
         .map(|(_, description)| *description)
 }
 
-/// `work@` 指向当前目录，`global@` 指向全局别名目录。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FileScope {
-    Work,
-    Global,
-}
-
-impl FileScope {
-    pub(crate) fn is_global(self) -> bool {
-        self == FileScope::Global
-    }
-
-    /// 面向 `__api__` JSON 的小写名。
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            FileScope::Work => "work",
-            FileScope::Global => "global",
-        }
-    }
-
-    /// 命令里写的作用域前缀，用于拼提示文案。
-    pub(crate) fn token(self) -> &'static str {
-        match self {
-            FileScope::Work => Scope::Work.token(),
-            FileScope::Global => Scope::Global.token(),
-        }
-    }
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct FileCommand {
-    pub(crate) scope: FileScope,
+    pub(crate) scope: Scope,
     pub(crate) stem: String,
     pub(crate) verb: Verb,
     /// 动词后面的参数。
@@ -90,7 +61,7 @@ pub(crate) enum FileCommandError {
 }
 
 impl FileCommandError {
-    pub(crate) fn render(&self, token: &str) -> String {
+    pub(crate) fn render(&self, token: &str, layout: &PathLayout) -> String {
         match self {
             Self::UnknownVerb(verb) => format!(
                 "{}\nHint: to run an alias from this file, use {}.<key>",
@@ -99,7 +70,11 @@ impl FileCommandError {
             ),
             Self::InvalidStem(stem) => invalid_stem_message(stem),
             Self::UnknownScope(head) => {
-                format!("Unknown scope: {}@\nAvailable: {}", head, Scope::tokens())
+                format!(
+                    "Unknown scope: {}@\nAvailable: {}",
+                    head,
+                    layout.domains().tokens()
+                )
             }
         }
     }
@@ -384,40 +359,38 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
 /// `work@file` / `global@file` 的文件命令头；带点号的是精确别名语法，返回 `None`。
 ///
 /// `special@` 不是别名文件，也不参与点号规则：它交给 `special`，由那边决定名字是否合法。
-pub(crate) fn split_head(token: &str) -> Option<(FileScope, &str)> {
-    let (scope, rest) = Scope::split(token)?;
+pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
+    let (scope, rest) = layout.domains().parse(token)?;
     if rest.contains('.') {
         return None;
     }
-    let scope = match scope {
-        Scope::Work => FileScope::Work,
-        Scope::Global => FileScope::Global,
-        Scope::Special => return None,
-    };
+    if scope == Scope::Special {
+        return None;
+    }
     Some((scope, rest))
 }
 
 /// token 是否是文件命令头（不看后面的动词）。
 ///
 /// `special@` 不算：它没有动词表，参数含义由目标文件自己定。
-pub(crate) fn is_file_head(token: &str) -> bool {
-    split_head(token).is_some()
+pub(crate) fn is_file_head(layout: &PathLayout, token: &str) -> bool {
+    split_head(layout, token).is_some()
 }
 
 /// 解析 `work@file <verb> [args...]` / `global@file <verb> [args...]` / `special@file [args...]`。
 ///
 /// 首个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
 /// `special@` 只切出文件名，后面的参数原样带走——有没有动词、`-h` 算什么，都由该文件自己定。
-pub(crate) fn parse(command_name: &str, args: &[String]) -> ParseResult {
-    if let Some((Scope::Special, stem)) = Scope::split(command_name) {
+pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) -> ParseResult {
+    if let Some((Scope::Special, stem)) = layout.domains().parse(command_name) {
         return ParseResult::System {
             stem: stem.to_string(),
             args: args.to_vec(),
         };
     }
 
-    let Some((scope, stem)) = split_head(command_name) else {
-        if let Some(head) = Scope::unknown_prefix(command_name) {
+    let Some((scope, stem)) = split_head(layout, command_name) else {
+        if let Some(head) = layout.domains().unknown_prefix(command_name) {
             return ParseResult::Error(FileCommandError::UnknownScope(head.to_string()));
         }
         return ParseResult::NotFileCommand;
@@ -429,7 +402,7 @@ pub(crate) fn parse(command_name: &str, args: &[String]) -> ParseResult {
 
     let build = |verb: Verb, args: Vec<String>| {
         ParseResult::Command(FileCommand {
-            scope,
+            scope: scope.clone(),
             stem: stem.to_string(),
             verb,
             args,
@@ -457,8 +430,11 @@ pub(crate) fn parse(command_name: &str, args: &[String]) -> ParseResult {
 /// token 是否属于文件命令命名空间（含 `special@` 特殊文件与非法形式）。
 ///
 /// 供只读接口判断：命中后不能继续当作别名解析或执行。
-pub(crate) fn claims(command_name: &str, args: &[String]) -> bool {
-    !matches!(parse(command_name, args), ParseResult::NotFileCommand)
+pub(crate) fn claims(layout: &PathLayout, command_name: &str, args: &[String]) -> bool {
+    !matches!(
+        parse(layout, command_name, args),
+        ParseResult::NotFileCommand
+    )
 }
 
 /// 动词的静态描述；未知动词返回 `None`。

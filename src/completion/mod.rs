@@ -43,7 +43,7 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
     let prefer_file_option = args.len() >= 2
         && args
             .first()
-            .is_some_and(|token| file_spec::is_file_head(token))
+            .is_some_and(|token| file_spec::is_file_head(layout, token))
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
     let candidates = candidates(args, layout);
@@ -99,7 +99,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     let scoped: Vec<(crate::model::Scope, &str, &String)> = candidates
         .iter()
         .filter_map(|candidate| {
-            let (scope, rest) = crate::model::Scope::split(candidate)?;
+            let (scope, rest) = layout.domains().parse(candidate)?;
             (scope != crate::model::Scope::Special && !rest.contains('.'))
                 .then_some((scope, rest, candidate))
         })
@@ -110,11 +110,15 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let files: HashMap<String, String> = resolve::list_alias_files(&cwd, false)
-        .into_iter()
-        .chain(resolve::list_alias_files(&layout.alias_dir, true))
-        .map(|(key, path)| (key, display_path(&path)))
-        .collect();
+    let files: HashMap<String, String> =
+        resolve::list_alias_files(&cwd, &crate::model::Scope::Work)
+            .into_iter()
+            .chain(resolve::list_alias_files(
+                &layout.alias_dir(),
+                &layout.default_scope(),
+            ))
+            .map(|(key, path)| (key, display_path(&path)))
+            .collect();
 
     scoped
         .into_iter()
@@ -193,7 +197,7 @@ fn get_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
         return get_top_level_completions("", layout);
     }
 
-    if crate::model::Scope::split(partial).is_some() {
+    if layout.domains().parse(partial).is_some() {
         return complete_at_prefix(partial, layout);
     }
 
@@ -381,10 +385,7 @@ mod tests {
 
             fs::create_dir_all(&alias_dir).unwrap();
 
-            let layout = PathLayout {
-                root_dir: root_dir.clone(),
-                alias_dir,
-            };
+            let layout = PathLayout::from_dirs(root_dir.clone(), alias_dir);
 
             TestEnv {
                 _temp: temp,
@@ -394,7 +395,7 @@ mod tests {
 
         /// 在 alias_dir 中创建一个 .byk.json 文件。
         fn add_alias_file(&self, stem: &str, content: &serde_json::Value) {
-            let path = self.layout.alias_dir.join(format!("{}.byk.json", stem));
+            let path = self.layout.alias_dir().join(format!("{}.byk.json", stem));
             fs::write(&path, serde_json::to_string_pretty(content).unwrap()).unwrap();
         }
     }

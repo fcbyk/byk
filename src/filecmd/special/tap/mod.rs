@@ -647,10 +647,7 @@ mod tests {
     use serde_json::json;
 
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        }
+        PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
     }
 
     fn args(values: &[&str]) -> Vec<String> {

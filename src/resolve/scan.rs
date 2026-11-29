@@ -6,12 +6,11 @@ use std::path::{Path, PathBuf};
 
 use crate::deps;
 use crate::model::build_file_key;
-use crate::model::{AliasFile, Mode};
+use crate::model::{AliasFile, Mode, PathLayout, Scope};
 use crate::resolve::{
     DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable,
-    default_priority, deps_var, describe_issue, filter_invalid_keys, is_valid_clone,
-    is_valid_private, parse_paths, parse_priority, parse_private, preprocess_vars,
-    validate_filename,
+    deps_var, describe_issue, filter_invalid_keys, is_valid_clone, is_valid_private, parse_paths,
+    parse_priority, parse_private, preprocess_vars, validate_filename,
 };
 use crate::utils::path::{canonical, dir_of, expand_home};
 
@@ -60,10 +59,15 @@ fn symlink_problem(path: &Path) -> Option<String> {
     }
 }
 
-pub(crate) fn scan_alias_files(dir: &Path, is_global: bool, vars: &VarTable) -> ScanResult {
-    // 本地文件默认参与合并，且优先级高于全局（1 > 0）——进目录就能 `byk <key>`。
+pub(crate) fn scan_alias_files(
+    layout: &PathLayout,
+    dir: &Path,
+    scope: &Scope,
+    vars: &VarTable,
+) -> ScanResult {
+    // 本地文件默认参与合并，且优先级高于命名域（1 > 0）——进目录就能 `byk <key>`。
     // 只想给本文件用（仅 work@file.key 可达）时写 `$private: true`。
-    let fallback_priority = default_priority(is_global);
+    let fallback_priority = layout.domains().priority(scope);
     let mut result = ScanResult::default();
 
     let entries = match fs::read_dir(dir) {
@@ -102,8 +106,9 @@ pub(crate) fn scan_alias_files(dir: &Path, is_global: bool, vars: &VarTable) -> 
         }
 
         if let Some(alias_file) = parse_alias_file(
+            layout,
             &path,
-            is_global,
+            scope,
             fallback_priority,
             vars,
             &mut result.diagnostics,
@@ -121,17 +126,19 @@ pub(crate) fn scan_alias_files(dir: &Path, is_global: bool, vars: &VarTable) -> 
 /// [`parse_alias_file`]，链接文件、`$var` / `${file_dir}`、继承的
 /// `$cwd` / `$mode` / `$paths` 都与扫描路径一致。
 pub(crate) fn load_alias_file(
+    layout: &PathLayout,
     dir: &Path,
-    is_global: bool,
+    scope: &Scope,
     stem: &str,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<AliasFile> {
     let path = dir.join(format!("{}.byk.json", stem));
     parse_alias_file(
+        layout,
         &path,
-        is_global,
-        default_priority(is_global),
+        scope,
+        layout.domains().priority(scope),
         vars,
         diagnostics,
     )
@@ -142,7 +149,7 @@ pub(crate) fn load_alias_file(
 /// 与 [`scan_alias_files`] 的区别：这里只做文件名层面的检查，JSON 损坏、
 /// 链接目标缺失之类的文件照样返回。`--paths` 需要展示“文件在哪”，
 /// 内容是否可用交给 `--check`。返回 `(file key, path)`，按 key 排序。
-pub(crate) fn list_alias_files(dir: &Path, is_global: bool) -> Vec<(String, PathBuf)> {
+pub(crate) fn list_alias_files(dir: &Path, scope: &Scope) -> Vec<(String, PathBuf)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -165,7 +172,7 @@ pub(crate) fn list_alias_files(dir: &Path, is_global: bool) -> Vec<(String, Path
                     }
                 }
             }
-            Some((build_file_key(stem, is_global), path))
+            Some((build_file_key(stem, scope), path))
         })
         .collect();
 
@@ -332,8 +339,9 @@ fn resolve_link_path(spec: &str, link_path: &Path) -> PathBuf {
 /// 根是对象时按别名文件处理；根是数组时视为**单链接指针**，转去解析它指向的
 /// 文件（见 `follow_link`）。
 fn parse_alias_file(
+    layout: &PathLayout,
     path: &Path,
-    is_global: bool,
+    scope: &Scope,
     fallback_priority: i32,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
@@ -374,7 +382,7 @@ fn parse_alias_file(
     let priority = match obj.remove("$priority") {
         None => fallback_priority,
         Some(raw) => {
-            let (value, warnings) = parse_priority(&raw, is_global);
+            let (value, warnings) = parse_priority(&raw, scope, layout.domains());
             for warning in warnings {
                 push_doc_diagnostic(diagnostics, Level::Warning, owner, doc, warning);
             }
@@ -474,7 +482,8 @@ fn parse_alias_file(
     let filtered = filter_invalid_keys(obj);
 
     Some(AliasFile {
-        key: build_file_key(stem, is_global),
+        key: build_file_key(stem, scope),
+        scope: scope.clone(),
         priority,
         aliases: filtered,
         path: source_path,
@@ -505,9 +514,14 @@ mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
 
+    fn layout(dir: &Path) -> PathLayout {
+        PathLayout::from_dirs(dir.to_path_buf(), dir.join("alias"))
+    }
+
     fn make_file(key: &str, priority: i32) -> AliasFile {
         AliasFile {
             key: key.into(),
+            scope: Scope::Work,
             priority,
             aliases: serde_json::Map::new(),
             path: PathBuf::from(format!("/fake/{}.byk.json", key.trim_start_matches('@'))),
@@ -582,7 +596,13 @@ mod tests {
             r#"{"$paths": ["./scripts", "~/tools/bin"], "build": "make build"}"#,
         )
         .unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].inherited_paths, vec!["./scripts", "~/tools/bin"]);
     }
@@ -592,7 +612,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"build": "make build"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert!(files[0].inherited_paths.is_empty());
     }
@@ -606,7 +632,13 @@ mod tests {
             r#"{"$paths": ["./good", 42, null, "./also-good"], "build": "echo"}"#,
         )
         .unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].inherited_paths, vec!["./good", "./also-good"]);
     }
@@ -616,7 +648,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"$paths": "not-an-array", "build": "echo"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert!(files[0].inherited_paths.is_empty());
     }
@@ -626,7 +664,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"$private": true, "build": "make"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert!(files[0].inherited_private);
         assert!(!files[0].aliases.contains_key("$private"));
@@ -637,7 +681,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"build": "make"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert!(!files[0].inherited_private);
     }
 
@@ -646,7 +696,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"$clone": false, "build": "make"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert!(files[0].aliases.contains_key("build"));
         assert!(!files[0].aliases.contains_key("$clone"));
@@ -657,7 +713,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"$clone": "ture", "build": "make"}"#).unwrap();
-        let result = scan_alias_files(dir.path(), false, &VarTable::new());
+        let result = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        );
 
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.level == Level::Warning
@@ -672,7 +733,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
         std::fs::write(&file, r#"{"$paths": ["./bin"], "build": "make"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), false, &VarTable::new()).files;
+        let files = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        )
+        .files;
         assert_eq!(files.len(), 1);
         assert!(!files[0].aliases.contains_key("$paths"));
     }
@@ -687,7 +754,7 @@ mod tests {
         std::fs::write(dir.path().join("notes.txt"), "{}").unwrap();
         std::fs::create_dir(dir.path().join("nested.byk.json")).unwrap();
 
-        let files = list_alias_files(dir.path(), false);
+        let files = list_alias_files(dir.path(), &Scope::Work);
         assert_eq!(
             files
                 .iter()
@@ -702,9 +769,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ops.byk.json"), "{}").unwrap();
 
-        let files = list_alias_files(dir.path(), true);
+        let files = list_alias_files(dir.path(), &Scope::Named("global".into()));
         assert_eq!(files[0].0, "global@ops");
-        assert!(list_alias_files(Path::new("/nonexistent/byk-test-dir"), true).is_empty());
+        assert!(
+            list_alias_files(
+                Path::new("/nonexistent/byk-test-dir"),
+                &Scope::Named("global".into())
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -712,7 +785,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("bad.name.byk.json"), "{}").unwrap();
 
-        let result = scan_alias_files(dir.path(), false, &VarTable::new());
+        let result = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        );
 
         assert_eq!(result.seen.len(), 1);
         assert!(result.files.is_empty());
@@ -735,7 +813,14 @@ mod tests {
         std::fs::create_dir_all(&alias).unwrap();
         std::fs::write(alias.join("tools.byk.json"), r#"["../proj/tool.byk.json"]"#).unwrap();
 
-        let files = scan_alias_files(&alias, true, &VarTable::new()).files;
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), alias.clone());
+        let files = scan_alias_files(
+            &layout,
+            &alias,
+            &Scope::Named("global".into()),
+            &VarTable::new(),
+        )
+        .files;
 
         assert_eq!(files.len(), 1);
         let expected = canonical(&project).join(".byk_deps").join("tool");
@@ -751,7 +836,12 @@ mod tests {
         std::fs::write(temp.path().join("tool.json"), r#"{"dir": "echo hi"}"#).unwrap();
         std::fs::write(temp.path().join("tools.byk.json"), r#"["tool.json"]"#).unwrap();
 
-        let result = scan_alias_files(temp.path(), true, &VarTable::new());
+        let result = scan_alias_files(
+            &layout(temp.path()),
+            temp.path(),
+            &Scope::Named("global".into()),
+            &VarTable::new(),
+        );
 
         assert!(result.files.is_empty());
         assert!(result.diagnostics.iter().any(|diagnostic| {
@@ -771,14 +861,19 @@ mod tests {
         )
         .unwrap();
 
-        let result = scan_alias_files(dir.path(), false, &VarTable::new());
+        let result = scan_alias_files(
+            &layout(dir.path()),
+            dir.path(),
+            &Scope::Work,
+            &VarTable::new(),
+        );
         assert_eq!(result.seen.len(), 1);
         assert!(result.files.is_empty());
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.level == Level::Error && diagnostic.message.contains("broken symlink")
         }));
 
-        let files = list_alias_files(dir.path(), false);
+        let files = list_alias_files(dir.path(), &Scope::Work);
         assert_eq!(files[0].0, "work@ops");
     }
 }

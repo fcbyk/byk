@@ -15,7 +15,7 @@ use crate::completion;
 use crate::execution;
 use crate::filecmd::io::path as file_path;
 use crate::filecmd::spec as file_spec;
-use crate::model::{Mode, PathLayout};
+use crate::model::{Mode, PathLayout, Scope};
 use crate::resolve;
 use crate::resolve::{
     Level, deps_var, describe_issue, expand_document, expand_document_without_builtins,
@@ -135,7 +135,7 @@ struct PathsResponse {
 #[derive(Serialize)]
 struct AliasFileInfo {
     key: String,
-    scope: &'static str,
+    scope: String,
     path: PathBuf,
     dir: PathBuf,
 }
@@ -147,31 +147,24 @@ struct FilesResponse {
 }
 
 /// 只按文件名枚举两处目录；不解析内容，坏文件与链接文件照样列出。
-/// 先全局后本地，各自按 key 排序。
+/// 先默认域后本地，各自按 key 排序。
 fn alias_files(layout: &PathLayout, workdir: &Path) -> Vec<AliasFileInfo> {
     let mut files = Vec::new();
-    for (key, path) in resolve::list_alias_files(&layout.alias_dir, true) {
-        files.push(alias_file_info(
-            key,
-            file_spec::FileScope::Global.as_str(),
-            path,
-        ));
+    let default = layout.default_scope();
+    for (key, path) in resolve::list_alias_files(&layout.alias_dir(), &default) {
+        files.push(alias_file_info(key, default.as_str(), path));
     }
-    for (key, path) in resolve::list_alias_files(workdir, false) {
-        files.push(alias_file_info(
-            key,
-            file_spec::FileScope::Work.as_str(),
-            path,
-        ));
+    for (key, path) in resolve::list_alias_files(workdir, &Scope::Work) {
+        files.push(alias_file_info(key, Scope::Work.as_str(), path));
     }
     files
 }
 
-fn alias_file_info(key: String, scope: &'static str, path: PathBuf) -> AliasFileInfo {
+fn alias_file_info(key: String, scope: &str, path: PathBuf) -> AliasFileInfo {
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
     AliasFileInfo {
         key,
-        scope,
+        scope: scope.to_string(),
         path,
         dir,
     }
@@ -207,7 +200,7 @@ fn current_workdir() -> PathBuf {
 fn path_for(name: &str, layout: &PathLayout) -> Option<PathBuf> {
     match name {
         "root" => Some(layout.root_dir.clone()),
-        "alias" => Some(layout.alias_dir.clone()),
+        "alias" => Some(layout.alias_dir()),
         "workdir" => Some(current_workdir()),
         _ => None,
     }
@@ -252,7 +245,7 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
             let command_args = &args[2..];
 
             // 文件命令不是别名：只读接口绝不能执行或创建文件
-            if file_spec::claims(key, command_args) {
+            if file_spec::claims(layout, key, command_args) {
                 fail("resolve", &format!("not an alias (file command): {}", key));
             }
 
@@ -316,7 +309,7 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                 let workdir = current_workdir();
                 let payload = PathsResponse {
                     root: layout.root_dir.clone(),
-                    alias: layout.alias_dir.clone(),
+                    alias: layout.alias_dir(),
                     alias_files: alias_file_paths(layout, &workdir),
                     workdir,
                 };

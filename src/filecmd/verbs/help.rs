@@ -9,13 +9,12 @@ use serde_json::Value;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::FileScope;
 use crate::filecmd::spec::{OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message};
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::utils::display::get_display_width;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -27,7 +26,7 @@ pub(crate) fn run(
     }
 }
 
-fn base(scope: FileScope, stem: &str) -> String {
+fn base(scope: &Scope, stem: &str) -> String {
     format!("{}{}", scope.token(), stem)
 }
 
@@ -36,7 +35,7 @@ fn help_options() -> Vec<(String, &'static str)> {
 }
 
 /// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 链接文件）。
-fn target_line(scope: FileScope, stem: &str, layout: &PathLayout) -> String {
+fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let Ok(path) = resolve_target(scope, stem, layout) else {
         return "-".to_string();
     };
@@ -60,15 +59,12 @@ fn is_link_file(path: &Path) -> bool {
     )
 }
 
-fn render_index(scope: FileScope, stem: &str, layout: &PathLayout) -> String {
+fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
         .map(|info| (info.name.to_string(), info.description))
         .collect();
-    let kind = match scope {
-        FileScope::Work => "work",
-        FileScope::Global => "global",
-    };
+    let kind = scope.name();
     let base = base(scope, stem);
 
     let mut output = String::from("\n");
@@ -95,7 +91,7 @@ fn render_index(scope: FileScope, stem: &str, layout: &PathLayout) -> String {
 }
 
 fn render_command(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     name: &str,
     layout: &PathLayout,
@@ -226,10 +222,7 @@ mod tests {
     }
 
     fn layout() -> PathLayout {
-        PathLayout {
-            root_dir: PathBuf::from("/root"),
-            alias_dir: PathBuf::from("/root/alias"),
-        }
+        PathLayout::from_dirs(PathBuf::from("/root"), PathBuf::from("/root/alias"))
     }
 
     fn strip_ansi(s: &str) -> String {
@@ -257,7 +250,7 @@ mod tests {
 
     #[test]
     fn index_describes_the_addressed_file() {
-        let text = strip_ansi(&run(FileScope::Global, "ops", &[], &layout()).unwrap());
+        let text = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout()).unwrap());
 
         assert!(text.starts_with(
             "\nCommands for this global alias file. Run `byk global@ops <command> -h` for details.\n\nFilePath: "
@@ -292,31 +285,37 @@ mod tests {
     #[test]
     fn target_line_marks_missing_plain_and_link_files() {
         let temp = tempfile::tempdir().unwrap();
-        let layout = PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        };
-        std::fs::create_dir_all(&layout.alias_dir).unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        std::fs::create_dir_all(layout.alias_dir()).unwrap();
 
-        let missing = strip_ansi(&run(FileScope::Global, "ops", &[], &layout).unwrap());
+        let missing =
+            strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
         assert!(missing.contains("ops.byk.json (not created yet)"));
 
-        std::fs::write(layout.alias_dir.join("ops.byk.json"), "{}\n").unwrap();
-        let plain = strip_ansi(&run(FileScope::Global, "ops", &[], &layout).unwrap());
+        std::fs::write(layout.alias_dir().join("ops.byk.json"), "{}\n").unwrap();
+        let plain = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
         assert!(plain.contains("ops.byk.json\nUsage:"));
 
         std::fs::write(
-            layout.alias_dir.join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.json"),
             "[\"/tmp/other.byk.json\"]\n",
         )
         .unwrap();
-        let link = strip_ansi(&run(FileScope::Global, "ops", &[], &layout).unwrap());
+        let link = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
         assert!(link.contains("ops.byk.json (link)"));
     }
 
     #[test]
     fn command_help_shows_usage_and_options() {
-        let text = strip_ansi(&run(FileScope::Global, "ops", &args(&["set"]), &layout()).unwrap());
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["set"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
 
         assert!(text.starts_with("\nCreate or update an alias\n\nFilePath: "));
         assert!(text.contains("\nUsage: byk global@ops set [OPTIONS] [key]\n\nOptions:\n"));
@@ -332,7 +331,15 @@ mod tests {
 
     #[test]
     fn command_help_still_lists_help_option_without_other_options() {
-        let text = strip_ansi(&run(FileScope::Global, "ops", &args(&["path"]), &layout()).unwrap());
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["path"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
 
         assert!(text.starts_with("\nPrint this alias file's absolute path\n\nFilePath: "));
         assert!(text.contains("\nUsage: byk global@ops path [OPTIONS]\n\nOptions:\n"));
@@ -341,29 +348,73 @@ mod tests {
 
     #[test]
     fn command_help_includes_positional_placeholders() {
-        let rename =
-            strip_ansi(&run(FileScope::Global, "ops", &args(&["rename"]), &layout()).unwrap());
+        let rename = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["rename"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(rename.contains("Usage: byk global@ops rename [OPTIONS] <new-name>"));
 
-        let link = strip_ansi(&run(FileScope::Global, "ops", &args(&["link"]), &layout()).unwrap());
+        let link = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["link"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(link.contains("Usage: byk global@ops link [OPTIONS] <target>"));
 
-        let clone =
-            strip_ansi(&run(FileScope::Global, "ops", &args(&["clone"]), &layout()).unwrap());
+        let clone = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["clone"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(clone.contains("Usage: byk global@ops clone [OPTIONS] <source>"));
 
-        let init = strip_ansi(&run(FileScope::Global, "ops", &args(&["init"]), &layout()).unwrap());
+        let init = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["init"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(init.contains("Usage: byk global@ops init [OPTIONS]"));
 
-        let remove =
-            strip_ansi(&run(FileScope::Global, "ops", &args(&["remove"]), &layout()).unwrap());
+        let remove = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["remove"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(remove.contains("Usage: byk global@ops remove [OPTIONS] <key>"));
     }
 
     #[test]
     fn command_help_for_clone_lists_sources_instead_of_options() {
-        let text =
-            strip_ansi(&run(FileScope::Global, "ops", &args(&["clone"]), &layout()).unwrap());
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["clone"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
 
         assert!(text.contains("Usage: byk global@ops clone [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
@@ -383,8 +434,15 @@ mod tests {
 
     #[test]
     fn command_help_for_merge_lists_sources_and_tap() {
-        let text =
-            strip_ansi(&run(FileScope::Global, "ops", &args(&["merge"]), &layout()).unwrap());
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["merge"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
 
         assert!(text.contains("Usage: byk global@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
@@ -395,7 +453,15 @@ mod tests {
 
     #[test]
     fn command_help_for_deps_lists_options_and_subcommands() {
-        let text = strip_ansi(&run(FileScope::Global, "ops", &args(&["deps"]), &layout()).unwrap());
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "ops",
+                &args(&["deps"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
 
         assert!(text.contains("Usage: byk global@ops deps [OPTIONS] [COMMAND]"));
         assert!(text.contains("  --force"));
@@ -410,28 +476,41 @@ mod tests {
 
     #[test]
     fn local_and_anonymous_prefix() {
-        let local = strip_ansi(&run(FileScope::Work, "ops", &[], &layout()).unwrap());
+        let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
             "\nCommands for this work alias file. Run `byk work@ops <command> -h` for details.\n\nFilePath: "
         ));
         assert!(local.contains("Usage: byk work@ops [OPTIONS]"));
         assert!(local.contains("  init     Create this alias file"));
 
-        let anonymous = strip_ansi(&run(FileScope::Global, "", &[], &layout()).unwrap());
+        let anonymous =
+            strip_ansi(&run(&Scope::Named("global".into()), "", &[], &layout()).unwrap());
         assert!(anonymous.contains("Usage: byk global@ [OPTIONS]"));
 
-        let local_set =
-            strip_ansi(&run(FileScope::Work, "ops", &args(&["set"]), &layout()).unwrap());
+        let local_set = strip_ansi(&run(&Scope::Work, "ops", &args(&["set"]), &layout()).unwrap());
         assert!(local_set.contains("Usage: byk work@ops set [OPTIONS] [key]"));
 
-        let anonymous_set =
-            strip_ansi(&run(FileScope::Global, "", &args(&["set"]), &layout()).unwrap());
+        let anonymous_set = strip_ansi(
+            &run(
+                &Scope::Named("global".into()),
+                "",
+                &args(&["set"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
         assert!(anonymous_set.contains("Usage: byk global@ set [OPTIONS] [key]"));
     }
 
     #[test]
     fn rejects_unknown_command() {
-        let err = run(FileScope::Global, "ops", &args(&["bogus"]), &layout()).unwrap_err();
+        let err = run(
+            &Scope::Named("global".into()),
+            "ops",
+            &args(&["bogus"]),
+            &layout(),
+        )
+        .unwrap_err();
 
         assert!(err.starts_with("Unknown file command: \"bogus\""));
         assert!(err.contains(
@@ -443,7 +522,7 @@ mod tests {
     #[test]
     fn rejects_extra_arguments() {
         let err = run(
-            FileScope::Global,
+            &Scope::Named("global".into()),
             "ops",
             &args(&["set", "extra"]),
             &layout(),

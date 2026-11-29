@@ -1,11 +1,16 @@
-use std::path::PathBuf;
+//! CLI 持久化目录布局。
+//!
+//! byk 只碰两处：家目录（`~/.byk`）与默认域的根（`~/.byk/alias`）。
+//! 默认域的名字与根都放在 [`Domains`] 里，以后加域不需要改这里。
 
-/// CLI 持久化目录布局。
-///
-/// byk 只碰两处：家目录（`~/.byk`）与别名目录（`~/.byk/alias`）。
+use std::path::{Path, PathBuf};
+
+use super::domain::Domains;
+use super::{DEFAULT_DOMAIN, Scope};
+
 pub struct PathLayout {
     pub root_dir: PathBuf,
-    pub alias_dir: PathBuf,
+    domains: Domains,
 }
 
 impl PathLayout {
@@ -21,10 +26,39 @@ impl PathLayout {
         });
         let root_dir = home.join(format!(".{}", app_name));
         let alias_dir = root_dir.join("alias");
+        Self::from_dirs(root_dir, alias_dir)
+    }
 
-        PathLayout {
+    /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
+    pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
+        Self {
             root_dir,
-            alias_dir,
+            domains: Domains::with_default(DEFAULT_DOMAIN, alias_dir),
+        }
+    }
+
+    pub(crate) fn domains(&self) -> &Domains {
+        &self.domains
+    }
+
+    /// 默认域（CLI 别名目录）。
+    pub fn alias_dir(&self) -> PathBuf {
+        self.domains
+            .root(DEFAULT_DOMAIN)
+            .unwrap_or(Path::new(""))
+            .to_path_buf()
+    }
+
+    pub(crate) fn default_scope(&self) -> Scope {
+        self.domains.default_scope()
+    }
+
+    /// 某个域对应的根目录；`work` 取当前目录，`special` 没有目录。
+    pub(crate) fn root_of(&self, scope: &Scope) -> Option<PathBuf> {
+        match scope {
+            Scope::Work => std::env::current_dir().ok(),
+            Scope::Named(name) => self.domains.root(name).map(Path::to_path_buf),
+            Scope::Special => None,
         }
     }
 
@@ -64,7 +98,7 @@ mod tests {
 
         assert_eq!(layout.root_dir, home.join(".fcbyk_test_paths"));
         assert_eq!(
-            layout.alias_dir,
+            layout.alias_dir(),
             home.join(".fcbyk_test_paths").join("alias")
         );
     }
@@ -74,7 +108,7 @@ mod tests {
         let layout = PathLayout::with_name("fcbyk_test_paths2");
 
         assert!(!layout.root_dir.exists());
-        assert!(!layout.alias_dir.exists());
+        assert!(!layout.alias_dir().exists());
         assert!(!layout.config_path().exists());
     }
 
@@ -97,5 +131,20 @@ mod tests {
 
         assert_eq!(layout.tap_dir(), root.join("tap"));
         assert_eq!(layout.tap_index_path(), root.join("tap").join("index.json"));
+    }
+
+    #[test]
+    fn default_domain_root_is_the_alias_directory() {
+        let layout = PathLayout::with_name("fcbyk_test_paths5");
+        let home = dirs::home_dir().unwrap();
+
+        assert_eq!(
+            layout.domains().root(DEFAULT_DOMAIN),
+            Some(home.join(".fcbyk_test_paths5").join("alias").as_path())
+        );
+        assert_eq!(
+            layout.default_scope(),
+            Scope::Named(DEFAULT_DOMAIN.to_string())
+        );
     }
 }

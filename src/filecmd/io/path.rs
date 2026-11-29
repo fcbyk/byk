@@ -3,15 +3,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
-use crate::filecmd::spec::{FileScope, invalid_stem_message};
-use crate::model::Scope;
+use crate::filecmd::spec::invalid_stem_message;
 
-/// `__api__ file` 的返回内容：key 对应的 scope 与目标文件路径。
+/// `__api__ file` 的返回内容：key 对应的域与目标文件路径。
 pub(crate) struct FileAddress {
-    pub scope: FileScope,
+    pub scope: Scope,
     pub path: PathBuf,
 }
 
@@ -24,52 +23,66 @@ pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
     }
 }
 
-/// 按 scope 解析文件命令的目标路径。
+/// 按域解析文件命令的目标路径；`work` 取当前目录，命名域查注册表。
 pub(crate) fn resolve_target(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     layout: &PathLayout,
 ) -> Result<PathBuf, String> {
-    match scope {
-        FileScope::Work => {
-            let cwd = std::env::current_dir()
-                .map_err(|e| format!("Failed to resolve current directory: {}", e))?;
-            Ok(target_path(&cwd, stem))
-        }
-        FileScope::Global => Ok(target_path(&layout.alias_dir, stem)),
-    }
+    let root = layout
+        .root_of(scope)
+        .ok_or_else(|| format!("Unknown domain: {}", scope.name()))?;
+    Ok(target_path(&root, stem))
 }
 
 /// 解析文件 key（`work@name` / `global@name` / `work@` / `global@`）为目标地址。
 ///
-/// 与 `path` 共用文件名校验和 scope 选择；不读取文件，也不要求文件存在。
+/// 与 `path` 共用文件名校验和域选择；不读取文件，也不要求文件存在。
 pub(crate) fn address_for_key(key: &str, layout: &PathLayout) -> Result<FileAddress, String> {
-    let Some((scope, stem)) = Scope::split(key) else {
+    let Some((scope, stem)) = layout.domains().parse(key) else {
         return Err(format!(
-            "Invalid file key: {:?}\nHint: expected work@<name>, global@<name>, work@ or global@",
-            key
+            "Invalid file key: {:?}\nHint: expected {}",
+            key,
+            key_forms(layout)
         ));
     };
-    let scope = match scope {
-        Scope::Work => FileScope::Work,
-        Scope::Global => FileScope::Global,
-        Scope::Special => {
-            return Err(format!(
-                "Special files are not alias files: {}\nHint: alias file keys are work@<name> or global@<name>",
-                key
-            ));
-        }
-    };
+    if scope == Scope::Special {
+        return Err(format!(
+            "Special files are not alias files: {}\nHint: alias file keys are {}",
+            key,
+            stem_forms(layout)
+        ));
+    }
     if !validate_filename(stem) {
         return Err(invalid_stem_message(stem));
     }
-    let path = resolve_target(scope, stem, layout)?;
+    let path = resolve_target(&scope, stem, layout)?;
     Ok(FileAddress { scope, path })
 }
 
-/// 目标不存在时的错误；另一 scope 有同名文件时给出切换提示。
+/// 带 `<name>` 的 key 写法；顺序与域名列表一致。
+fn stem_forms(layout: &PathLayout) -> String {
+    let mut forms = vec!["work@<name>".to_string()];
+    forms.extend(
+        layout
+            .domains()
+            .names()
+            .map(|name| format!("{}@<name>", name)),
+    );
+    forms.join(" or ")
+}
+
+fn key_forms(layout: &PathLayout) -> String {
+    let mut forms = vec![stem_forms(layout)];
+    let mut anonymous = vec!["work@".to_string()];
+    anonymous.extend(layout.domains().names().map(|name| format!("{}@", name)));
+    forms.push(anonymous.join(" or "));
+    forms.join(", ")
+}
+
+/// 目标不存在时的错误；别的域有同名文件时给出切换提示。
 pub(crate) fn not_found_message(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     target: &Path,
     layout: &PathLayout,
@@ -77,27 +90,30 @@ pub(crate) fn not_found_message(
 ) -> String {
     let mut message = format!("File not found: {}", target.display());
 
-    let other = match scope {
-        FileScope::Work => target_path(&layout.alias_dir, stem),
-        FileScope::Global => match std::env::current_dir() {
-            Ok(cwd) => target_path(&cwd, stem),
-            Err(_) => return message,
-        },
-    };
-
-    if other != target && fs::symlink_metadata(&other).is_ok() {
-        let (label, prefix) = match scope {
-            FileScope::Work => ("global", Scope::Global.token()),
-            FileScope::Global => ("work", Scope::Work.token()),
+    for other in std::iter::once(Scope::Work).chain(
+        layout
+            .domains()
+            .names()
+            .map(|name| Scope::Named(name.to_string())),
+    ) {
+        if &other == scope {
+            continue;
+        }
+        let Ok(other_path) = resolve_target(&other, stem, layout) else {
+            continue;
         };
+        if other_path == target || fs::symlink_metadata(&other_path).is_err() {
+            continue;
+        }
         message.push_str(&format!(
             "\nHint: a {} file exists at {}; use {}{} {}",
-            label,
-            other.display(),
-            prefix,
+            other.name(),
+            other_path.display(),
+            other.token(),
             stem,
             verb
         ));
+        break;
     }
 
     message
@@ -111,19 +127,23 @@ mod tests {
         parse,
     };
 
+    fn layout() -> PathLayout {
+        PathLayout::from_dirs(PathBuf::from("/base"), PathBuf::from("/base/alias"))
+    }
+
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
     }
 
     fn parse_ok(head: &str, values: &[&str]) -> FileCommand {
-        match parse(head, &args(values)) {
+        match parse(&layout(), head, &args(values)) {
             ParseResult::Command(command) => command,
             other => panic!("expected command, got {:?}", other),
         }
     }
 
     fn parse_err(head: &str, values: &[&str]) -> FileCommandError {
-        match parse(head, &args(values)) {
+        match parse(&layout(), head, &args(values)) {
             ParseResult::Error(err) => err,
             other => panic!("expected error, got {:?}", other),
         }
@@ -134,7 +154,7 @@ mod tests {
         assert_eq!(
             parse_ok("global@ops", &["init"]),
             FileCommand {
-                scope: FileScope::Global,
+                scope: Scope::Named("global".into()),
                 stem: "ops".into(),
                 verb: Verb::Init,
                 args: Vec::new(),
@@ -147,7 +167,7 @@ mod tests {
         assert_eq!(
             parse_ok("work@ops", &["init"]),
             FileCommand {
-                scope: FileScope::Work,
+                scope: Scope::Work,
                 stem: "ops".into(),
                 verb: Verb::Init,
                 args: Vec::new(),
@@ -158,7 +178,7 @@ mod tests {
     #[test]
     fn parse_anonymous_files() {
         assert_eq!(parse_ok("global@", &["init"]).stem, "");
-        assert_eq!(parse_ok("work@", &["init"]).scope, FileScope::Work);
+        assert_eq!(parse_ok("work@", &["init"]).scope, Scope::Work);
     }
 
     #[test]
@@ -166,7 +186,7 @@ mod tests {
         assert_eq!(
             parse_ok("global@ops", &[]),
             FileCommand {
-                scope: FileScope::Global,
+                scope: Scope::Named("global".into()),
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: Vec::new(),
@@ -185,7 +205,7 @@ mod tests {
         assert_eq!(
             parse_ok("global@ops", &["init", "-h"]),
             FileCommand {
-                scope: FileScope::Global,
+                scope: Scope::Named("global".into()),
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: vec!["init".into()],
@@ -207,13 +227,22 @@ mod tests {
 
     #[test]
     fn parse_exact_alias_is_not_a_file_command() {
-        assert_eq!(parse("global@ops.init", &[]), ParseResult::NotFileCommand);
         assert_eq!(
-            parse("work@ops.init.prod", &[]),
+            parse(&layout(), "global@ops.init", &[]),
             ParseResult::NotFileCommand
         );
-        assert_eq!(parse("ops.init", &[]), ParseResult::NotFileCommand);
-        assert_eq!(parse("global@ops.", &[]), ParseResult::NotFileCommand);
+        assert_eq!(
+            parse(&layout(), "work@ops.init.prod", &[]),
+            ParseResult::NotFileCommand
+        );
+        assert_eq!(
+            parse(&layout(), "ops.init", &[]),
+            ParseResult::NotFileCommand
+        );
+        assert_eq!(
+            parse(&layout(), "global@ops.", &[]),
+            ParseResult::NotFileCommand
+        );
     }
 
     #[test]
@@ -239,7 +268,7 @@ mod tests {
     #[test]
     fn parse_system_file_keeps_args_verbatim() {
         assert_eq!(
-            parse("special@config", &args(&["banner", "never"])),
+            parse(&layout(), "special@config", &args(&["banner", "never"])),
             ParseResult::System {
                 stem: "config".into(),
                 args: args(&["banner", "never"]),
@@ -247,7 +276,7 @@ mod tests {
         );
         // 特殊文件没有动词表，`-h` 也原样交给目标文件
         assert_eq!(
-            parse("special@config", &args(&["-h"])),
+            parse(&layout(), "special@config", &args(&["-h"])),
             ParseResult::System {
                 stem: "config".into(),
                 args: args(&["-h"]),
@@ -260,7 +289,7 @@ mod tests {
         // 点号规则只属于别名：`special@config.set` 必须留在特殊文件命名空间里，
         // 否则会掉进别名查找，报一句 "alias not found"。
         assert_eq!(
-            parse("special@config.set", &[]),
+            parse(&layout(), "special@config.set", &[]),
             ParseResult::System {
                 stem: "config.set".into(),
                 args: Vec::new(),
@@ -272,7 +301,7 @@ mod tests {
     fn system_file_keeps_an_empty_stem() {
         // 空名字归 special 报错，解析层既不 panic 也不吞掉
         assert_eq!(
-            parse("special@", &[]),
+            parse(&layout(), "special@", &[]),
             ParseResult::System {
                 stem: String::new(),
                 args: Vec::new(),
@@ -285,24 +314,24 @@ mod tests {
         // 三级前缀不能把 `global@file` 的 Global 语义带歪
         assert_eq!(
             parse_ok("global@config", &["init"]).scope,
-            FileScope::Global
+            Scope::Named("global".into())
         );
     }
 
     #[test]
     fn system_files_are_claimed_but_not_alias_file_heads() {
-        assert!(claims("special@config", &args(&["banner"])));
-        assert!(!is_file_head("special@config"));
-        assert!(is_file_head("global@config"));
+        assert!(claims(&layout(), "special@config", &args(&["banner"])));
+        assert!(!is_file_head(&layout(), "special@config"));
+        assert!(is_file_head(&layout(), "global@config"));
     }
 
     #[test]
     fn claims_file_command_namespace() {
-        assert!(claims("global@ops", &args(&["init"])));
-        assert!(claims("global@ops", &args(&["explode"])));
-        assert!(claims("global@ops", &[]));
-        assert!(!claims("global@ops.init", &[]));
-        assert!(!claims("normal", &args(&["init"])));
+        assert!(claims(&layout(), "global@ops", &args(&["init"])));
+        assert!(claims(&layout(), "global@ops", &args(&["explode"])));
+        assert!(claims(&layout(), "global@ops", &[]));
+        assert!(!claims(&layout(), "global@ops.init", &[]));
+        assert!(!claims(&layout(), "normal", &args(&["init"])));
     }
 
     #[test]
@@ -338,7 +367,7 @@ mod tests {
         assert_eq!(
             parse_ok("global@ops", &["destroy"]),
             FileCommand {
-                scope: FileScope::Global,
+                scope: Scope::Named("global".into()),
                 stem: "ops".into(),
                 verb: Verb::Destroy,
                 args: Vec::new(),

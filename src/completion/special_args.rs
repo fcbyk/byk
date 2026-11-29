@@ -116,11 +116,8 @@ mod tests {
 
     fn fixture() -> (tempfile::TempDir, PathLayout) {
         let temp = tempfile::tempdir().unwrap();
-        let layout = PathLayout {
-            root_dir: temp.path().to_path_buf(),
-            alias_dir: temp.path().join("alias"),
-        };
-        fs::create_dir_all(&layout.alias_dir).unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        fs::create_dir_all(layout.alias_dir()).unwrap();
         (temp, layout)
     }
 

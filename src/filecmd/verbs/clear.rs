@@ -1,12 +1,12 @@
 //! `clear` 的入口参数解析。
 
-use crate::filecmd::spec::FileScope;
 use crate::model::PathLayout;
+use crate::model::Scope;
 
 pub(crate) use imp::Outcome;
 
 pub(crate) fn run(
-    scope: FileScope,
+    scope: &Scope,
     stem: &str,
     args: &[String],
     layout: &PathLayout,
@@ -35,8 +35,8 @@ mod imp {
     use crate::filecmd::io::summary::ContentSummary;
     use crate::filecmd::prompt;
     use crate::filecmd::prompt::Confirmation;
-    use crate::filecmd::spec::FileScope;
     use crate::model::PathLayout;
+    use crate::model::Scope;
 
     #[derive(Debug)]
     pub(crate) enum Outcome {
@@ -47,7 +47,7 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: FileScope,
+        scope: &Scope,
         stem: &str,
         yes: bool,
         layout: &PathLayout,
@@ -104,15 +104,15 @@ mod imp {
         use super::*;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
-            PathLayout {
-                root_dir: temp.path().to_path_buf(),
-                alias_dir: temp.path().join(".byk").join("alias"),
-            }
+            PathLayout::from_dirs(
+                temp.path().to_path_buf(),
+                temp.path().join(".byk").join("alias"),
+            )
         }
 
         fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
-            fs::create_dir_all(&layout.alias_dir).unwrap();
-            let path = layout.alias_dir.join("ops.byk.json");
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::write(&path, content).unwrap();
             path
         }
@@ -123,7 +123,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, r#"{"build": "echo build"}"#);
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -137,7 +137,7 @@ mod imp {
             fs::write(&target, "{\"hi\": \"echo hi\"}").unwrap();
             let path = prepare(&layout, &format!("[\"{}\"]", target.display()));
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -153,7 +153,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{}\n");
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::AlreadyEmpty(empty) if empty == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -165,7 +165,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{not json");
 
-            let outcome = apply(FileScope::Global, "ops", true, &layout).unwrap();
+            let outcome = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -176,7 +176,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(FileScope::Global, "ops", true, &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -185,10 +185,10 @@ mod imp {
         fn run_refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir.join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(FileScope::Global, "ops", true, &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to clear directory:"));
             assert!(path.is_dir());
@@ -201,13 +201,13 @@ mod imp {
 
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            fs::create_dir_all(&layout.alias_dir).unwrap();
+            fs::create_dir_all(layout.alias_dir()).unwrap();
             let real = temp.path().join("real.byk.json");
             fs::write(&real, "{\"hi\": \"echo hi\"}").unwrap();
-            let link = layout.alias_dir.join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let err = apply(FileScope::Global, "ops", true, &layout).unwrap_err();
+            let err = apply(&Scope::Named("global".into()), "ops", true, &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to clear symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{\"hi\": \"echo hi\"}");

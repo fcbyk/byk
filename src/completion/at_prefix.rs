@@ -9,7 +9,7 @@ use crate::resolve;
 ///
 /// 候选回显用户已经敲的前缀（`wor@` 给 `wor@build`），否则光标处的词会被换成完整写法。
 pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Some((scope, rest)) = Scope::split(partial) else {
+    let Some((scope, rest)) = layout.domains().parse(partial) else {
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];
@@ -26,7 +26,7 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
     if let Some(dot_idx) = rest.find('.') {
         let stem = &rest[..dot_idx];
         let key_partial = &rest[dot_idx + 1..];
-        let file_key = build_file_key(stem, scope.is_global());
+        let file_key = build_file_key(stem, &scope);
 
         let Ok(file) = resolve::load_file_by_key(layout, &file_key) else {
             return Vec::new();
@@ -38,20 +38,15 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
             .collect();
     }
 
-    // 补全文件 key：只列该作用域下的文件
-    let dir = if scope.is_global() {
-        layout.alias_dir.clone()
-    } else {
-        match std::env::current_dir() {
-            Ok(dir) => dir,
-            Err(_) => return Vec::new(),
-        }
+    // 补全文件 key：只列该域下的文件
+    let Some(dir) = layout.root_of(&scope) else {
+        return Vec::new();
     };
 
-    let mut candidates: Vec<String> = resolve::list_alias_files(&dir, scope.is_global())
+    let mut candidates: Vec<String> = resolve::list_alias_files(&dir, &scope)
         .into_iter()
         .filter_map(|(key, _)| {
-            key.strip_prefix(scope.token())
+            key.strip_prefix(&scope.token())
                 .map(|stem| format!("{}{}", typed, stem))
         })
         .filter(|candidate| candidate.starts_with(partial))
