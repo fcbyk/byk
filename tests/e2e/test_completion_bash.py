@@ -25,7 +25,9 @@ run() {
     COMP_WORDS=("$@")
     COMP_CWORD=$(( $# - 1 ))
     _byk_completion
-    printf '%s=%s\\n' "$id" "${COMPREPLY[*]}"
+    # bash 3.2（macOS 自带）在 `set -u` 下把空数组的 `${arr[*]}` 当成 unbound；
+    # `-` 的默认值形式让零候选的用例照常输出空串。
+    printf '%s=%s\\n' "$id" "${COMPREPLY[*]-}"
 }
 
 # Git Bash：@ 也是词分隔符
