@@ -58,6 +58,11 @@ pub(crate) enum FileCommandError {
     InvalidStem(String),
     /// `@` 左侧像作用域名，却不是任何作用域的前缀。
     UnknownScope(String),
+    /// `@` 左侧同时是多个域名的前缀；`matches` 是完整域名，供报错列候选。
+    AmbiguousScope {
+        head: String,
+        matches: Vec<String>,
+    },
 }
 
 impl FileCommandError {
@@ -76,6 +81,11 @@ impl FileCommandError {
                     layout.domains().tokens()
                 )
             }
+            Self::AmbiguousScope { head, matches } => format!(
+                "Ambiguous scope: {}@\nMatches: {}\nHint: write the full name",
+                head,
+                matches.join(", ")
+            ),
         }
     }
 }
@@ -389,6 +399,15 @@ pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) ->
         };
     }
 
+    // 歧义只在全名没命中时成立，`ambiguous_prefix` 自己挡掉了全名。放在 `split_head`
+    // 之前，好让 `ab@ops` 与 `ab@ops.build` 报同一种错，而不是一个报歧义、一个报未知。
+    if let Some((head, matches)) = layout.domains().ambiguous_prefix(command_name) {
+        return ParseResult::Error(FileCommandError::AmbiguousScope {
+            head: head.to_string(),
+            matches: matches.into_iter().map(str::to_string).collect(),
+        });
+    }
+
     let Some((scope, stem)) = split_head(layout, command_name) else {
         if let Some(head) = layout.domains().unknown_prefix(command_name) {
             return ParseResult::Error(FileCommandError::UnknownScope(head.to_string()));
@@ -457,4 +476,58 @@ pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
         .iter()
         .find(|info| info.flag == canonical)
         .map(|info| info.description)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// 两个互为前缀的域：`abc` 与 `abcde`。
+    fn layout() -> PathLayout {
+        let mut layout = PathLayout::from_dirs(
+            PathBuf::from("/tmp/byk-test"),
+            PathBuf::from("/tmp/byk-test/alias"),
+        );
+        for name in ["abc", "abcde"] {
+            layout
+                .domains_mut()
+                .insert(name, PathBuf::from(format!("/tmp/{name}")), true);
+        }
+        layout
+    }
+
+    #[test]
+    fn ambiguous_scope_is_reported_with_the_candidates() {
+        match parse(&layout(), "ab@ops", &[]) {
+            ParseResult::Error(FileCommandError::AmbiguousScope { head, matches }) => {
+                assert_eq!(head, "ab");
+                assert_eq!(matches, vec!["abc".to_string(), "abcde".to_string()]);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn full_name_wins_over_its_own_prefix() {
+        match parse(&layout(), "abc@ops", &[]) {
+            ParseResult::Command(command) => {
+                assert_eq!(command.scope, Scope::Named("abc".into()));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn ambiguous_scope_message_lists_candidates() {
+        let error = FileCommandError::AmbiguousScope {
+            head: "ab".into(),
+            matches: vec!["abc".into(), "abcde".into()],
+        };
+
+        assert_eq!(
+            error.render("ab@ops", &layout()),
+            "Ambiguous scope: ab@\nMatches: abc, abcde\nHint: write the full name"
+        );
+    }
 }

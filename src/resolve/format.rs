@@ -1,7 +1,7 @@
 //! 原始 JSON → 结构化别名数据的转换：文件名校验、优先级解析、key 过滤、值类型转换。
 
 use crate::model::AliasValue;
-use crate::model::{Domains, Scope};
+use crate::model::{DEFAULT_DOMAIN, Domains, Scope};
 
 /// 文件名 stem 是否合法：空串（匿名文件）或仅含字母、数字、`-`、`_`、中文。
 pub(crate) fn validate_filename(stem: &str) -> bool {
@@ -71,7 +71,7 @@ pub(crate) fn parse_priority(
             default_priority(scope, domains),
             vec![format!(
                 "$priority must be a number or an object with {}; using the default",
-                priority_keys(domains)
+                priority_keys()
                     .iter()
                     .map(|key| format!("\"{}\"", key))
                     .collect::<Vec<_>>()
@@ -87,25 +87,23 @@ fn parse_priority_object(
     domains: &Domains,
 ) -> (i32, Vec<String>) {
     let mut warnings = Vec::new();
-    let keys = priority_keys(domains);
-    let mut values: Vec<(String, i32)> =
-        std::iter::once(("work".to_string(), domains.priority(&Scope::Work)))
-            .chain(domains.names().map(|name| {
-                (
-                    name.to_string(),
-                    domains.priority(&Scope::Named(name.to_string())),
-                )
-            }))
-            .collect();
+    // 两档：`work` 是当前目录身份，`global` 代表所有命名域——它与域名无关，
+    // 加一个域不需要用户改 `$priority`。
+    let mut work = domains.priority(&Scope::Work);
+    let mut named = domains.priority(&Scope::Named(domains.default_name().to_string()));
 
     for (key, raw) in object {
-        let Some((_, slot)) = values.iter_mut().find(|(name, _)| name == key) else {
-            warnings.push(format!(
-                "$priority has unknown field {:?}; expected {}",
-                key,
-                quoted_keys(&keys)
-            ));
-            continue;
+        let slot = match key.as_str() {
+            "work" => &mut work,
+            DEFAULT_DOMAIN => &mut named,
+            _ => {
+                warnings.push(format!(
+                    "$priority has unknown field {:?}; expected {}",
+                    key,
+                    quoted_keys(&priority_keys())
+                ));
+                continue;
+            }
         };
         match raw {
             serde_json::Value::Number(number) => match priority_number(number) {
@@ -120,22 +118,21 @@ fn parse_priority_object(
         }
     }
 
-    let value = values
-        .into_iter()
-        .find(|(name, _)| name == scope.name())
-        .map(|(_, value)| value)
-        .unwrap_or_else(|| domains.priority(scope));
+    let value = match scope {
+        Scope::Work => work,
+        Scope::Named(_) => named,
+        // 特殊文件不是别名文件，不会走到优先级解析
+        Scope::Special => domains.priority(scope),
+    };
     (value, warnings)
 }
 
-/// `$priority` 对象认识的键：`work` 加所有命名域。
-fn priority_keys(domains: &Domains) -> Vec<String> {
-    std::iter::once("work".to_string())
-        .chain(domains.names().map(str::to_string))
-        .collect()
+/// `$priority` 对象认识的键：`work` 与命名域那一档。
+fn priority_keys() -> [&'static str; 2] {
+    ["work", DEFAULT_DOMAIN]
 }
 
-fn quoted_keys(keys: &[String]) -> String {
+fn quoted_keys(keys: &[&str]) -> String {
     match keys {
         [only] => format!("\"{}\"", only),
         [first, second] => format!("\"{}\" or \"{}\"", first, second),
@@ -435,6 +432,17 @@ mod tests {
         assert_eq!(parse(&raw, &work()).0, -1);
         assert_eq!(parse(&raw, &global()).0, 5);
         assert!(parse(&raw, &work()).1.is_empty());
+    }
+
+    #[test]
+    fn priority_global_key_covers_every_named_domain() {
+        let raw = json!({"work": -1, "global": 5});
+
+        // `global` 不是某个域的名字，是所有命名域共用的那一档
+        let (priority, warnings) = parse(&raw, &Scope::Named("proj".into()));
+
+        assert_eq!(priority, 5);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

@@ -41,6 +41,12 @@ impl PathLayout {
         &self.domains
     }
 
+    /// 测试专用：往注册表里插域，验证多域下的解析。
+    #[cfg(test)]
+    pub(crate) fn domains_mut(&mut self) -> &mut Domains {
+        &mut self.domains
+    }
+
     /// 默认域（CLI 别名目录）。
     pub fn alias_dir(&self) -> PathBuf {
         self.domains
