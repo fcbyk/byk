@@ -14,18 +14,37 @@ use colored::Colorize;
 use serde_json::{Map, Value};
 
 use super::store;
+use super::{VerbInfo, help_options, render_section, render_verb_page};
 
 use crate::model::PathLayout;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
-pub(crate) const VERBS: &[(&str, &str)] = &[
-    ("list", "Show every installed repository"),
-    ("add", "Install a repository, optionally from any git URL"),
-    ("update", "Pull the latest commits from upstream"),
-    ("remove", "Delete an installed repository"),
+pub(crate) const VERBS: &[VerbInfo] = &[
+    VerbInfo {
+        name: "list",
+        description: "Show every installed repository",
+        usage: "",
+    },
+    VerbInfo {
+        name: "add",
+        description: "Install a repository, optionally from any git URL",
+        usage: "<user>/<repo>[@<ref>] [<git-url>]",
+    },
+    VerbInfo {
+        name: "update",
+        description: "Pull the latest commits from upstream",
+        usage: "[<user>/<repo>]",
+    },
+    VerbInfo {
+        name: "remove",
+        description: "Delete an installed repository",
+        usage: "<user>/<repo>",
+    },
 ];
+
+const BASE: &str = "byk special@tap";
 
 const USAGE: &str = "byk special@tap [OPTIONS] [COMMAND] [ARGS]...";
 
@@ -136,8 +155,7 @@ fn valid_reference(value: &str) -> bool {
 }
 
 fn shape_error() -> String {
-    "Tap repository must be <user>/<repo>[@<ref>]\nHint: e.g. `byk special@tap add aaa/bb`"
-        .to_string()
+    "Tap repository must be <user>/<repo>[@<ref>]\nHint: e.g. `aaa/bb` or `aaa/bb@v1`".to_string()
 }
 
 fn invalid_component(kind: &str, value: &str) -> String {
@@ -468,7 +486,7 @@ fn render_list(entries: &[index::Entry], layout: &PathLayout) -> String {
 fn render_help(layout: &PathLayout) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|info| (info.name.to_string(), info.description))
         .collect();
 
     let mut output = String::from("\n");
@@ -483,33 +501,39 @@ fn render_help(layout: &PathLayout) -> String {
         layout.tap_index_path().display()
     ));
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&render_section(
-        "Options:",
-        &[("--help, -h".to_string(), "Show this help")],
-    ));
+    output.push_str(&render_section("Options:", &help_options()));
     output.push('\n');
     output.push_str(&render_section("Commands:", &commands));
     output.push('\n');
     output
 }
 
-fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
-    let width = entries
-        .iter()
-        .map(|(name, _)| get_display_width(name))
-        .max()
-        .unwrap_or(0);
-
-    let mut output = format!("{}\n", title.green().bold());
-    for (name, description) in entries {
-        output.push_str(&format!(
-            "  {}{}  {}\n",
-            name.cyan().bold(),
-            " ".repeat(width - get_display_width(name)),
-            description
-        ));
+/// 单个动词的帮助页；`add` 额外列出第二个参数能接受的地址形态。
+pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
+    let context = format!(
+        "{} {}\n{} {}\n",
+        "Tap:".green().bold(),
+        layout.tap_dir().display(),
+        "Index:".green().bold(),
+        layout.tap_index_path().display()
+    );
+    let mut output = render_verb_page(BASE, info, &context);
+    if info.name == "add" {
+        output.push('\n');
+        output.push_str(&render_section("Sources:", &add_sources()));
+        output.push_str(
+            "  Omitting it uses `https://github.com/<user>/<repo>.git`; `<ref>` defaults\n  to HEAD and may contain `/`.\n",
+        );
     }
+    output.push('\n');
     output
+}
+
+fn add_sources() -> Vec<(String, &'static str)> {
+    vec![(
+        "<git-url>".to_string(),
+        "Passed to `git clone` verbatim: https://, ssh://, git@host:path, file://, or a local path",
+    )]
 }
 
 /// 仓库目录：`<tap>/<user>/<repo>`。
@@ -581,8 +605,8 @@ pub(crate) fn installed_repo_keys(layout: &PathLayout) -> Vec<String> {
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     VERBS
         .iter()
-        .find(|(name, _)| *name == candidate)
-        .map(|(_, description)| *description)
+        .find(|info| info.name == candidate)
+        .map(|info| info.description)
 }
 
 fn unknown_command(command: &str) -> String {
@@ -591,7 +615,7 @@ fn unknown_command(command: &str) -> String {
         command,
         VERBS
             .iter()
-            .map(|(name, _)| *name)
+            .map(|info| info.name)
             .collect::<Vec<_>>()
             .join(", ")
     )
@@ -981,6 +1005,35 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("  remove  Delete an installed repository"));
+    }
+
+    #[test]
+    fn add_help_lists_the_url_and_ref_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let info = VERBS.iter().find(|info| info.name == "add").unwrap();
+
+        let text = strip_ansi(&render_verb_help(info, &layout));
+
+        assert!(
+            text.contains("Usage: byk special@tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]")
+        );
+        assert!(text.contains("\nSources:\n"));
+        assert!(text.contains("Passed to `git clone` verbatim"));
+        assert!(text.contains("Omitting it uses `https://github.com/<user>/<repo>.git`"));
+        assert!(text.contains("<ref>` defaults"));
+    }
+
+    #[test]
+    fn other_verb_help_has_no_sources_section() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let info = VERBS.iter().find(|info| info.name == "remove").unwrap();
+
+        let text = strip_ansi(&render_verb_help(info, &layout));
+
+        assert!(text.contains("Usage: byk special@tap remove [OPTIONS] <user>/<repo>"));
+        assert!(!text.contains("Sources:"), "{text}");
     }
 
     #[test]

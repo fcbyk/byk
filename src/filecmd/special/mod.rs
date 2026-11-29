@@ -8,7 +8,73 @@ pub(crate) mod shell;
 pub(crate) mod store;
 pub(crate) mod tap;
 
+use colored::Colorize;
+
+use crate::filecmd::spec::is_help_flag;
 use crate::model::{PathLayout, Scope};
+use crate::utils::display::get_display_width;
+use crate::utils::io::write_stdout;
+
+/// 一个特殊文件动词：名字、描述与位置参数片段。
+///
+/// `usage` 只写参数部分，渲染时自动补上 `[OPTIONS]`，和 filecmd 的帮助同形。
+pub(crate) struct VerbInfo {
+    pub(crate) name: &'static str,
+    pub(crate) description: &'static str,
+    pub(crate) usage: &'static str,
+}
+
+impl VerbInfo {
+    /// `Usage: byk special@<file> <verb> [OPTIONS] <usage>` 的完整一行。
+    fn usage_line(&self, base: &str) -> String {
+        match self.usage {
+            "" => format!("{base} {} [OPTIONS]", self.name),
+            usage => format!("{base} {} [OPTIONS] {usage}", self.name),
+        }
+    }
+}
+
+/// 帮助页的通用选项：special 的动词目前只有帮助开关。
+pub(crate) fn help_options() -> Vec<(String, &'static str)> {
+    vec![("--help, -h".to_string(), "Show this help")]
+}
+
+/// 两列一组的帮助段；三份文件帮助共用同一份排版。
+pub(crate) fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
+    let width = entries
+        .iter()
+        .map(|(name, _)| get_display_width(name))
+        .max()
+        .unwrap_or(0);
+
+    let mut output = format!("{}\n", title.green().bold());
+    for (name, description) in entries {
+        output.push_str(&format!(
+            "  {}{}  {}\n",
+            name.cyan().bold(),
+            " ".repeat(width - get_display_width(name)),
+            description
+        ));
+    }
+    output
+}
+
+/// 逐动词页的公共骨架：描述、文件自己的上下文行、Usage、Options。
+///
+/// 返回文本停在 Options 段的末尾换行上，调用方还能追加自己的段，最后再补空行。
+pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> String {
+    let mut output = String::from("\n");
+    output.push_str(info.description);
+    output.push_str("\n\n");
+    output.push_str(context);
+    output.push_str(&format!(
+        "{} {}\n\n",
+        "Usage:".green().bold(),
+        info.usage_line(base)
+    ));
+    output.push_str(&render_section("Options:", &help_options()));
+    output
+}
 
 /// 已注册的特殊文件；顺序即错误提示与补全顺序。
 ///
@@ -39,7 +105,7 @@ pub(crate) fn parse_token(token: &str) -> Option<&'static str> {
 /// 某个特殊文件的动词表。
 ///
 /// 补全向这里要名单而不是另抄一份：动词是各文件自己定的，抄一份迟早会漏。
-pub(crate) fn verbs(name: &str) -> &'static [(&'static str, &'static str)] {
+pub(crate) fn verbs(name: &str) -> &'static [VerbInfo] {
     match name {
         "config" => config::VERBS,
         "tap" => tap::VERBS,
@@ -72,11 +138,36 @@ pub(crate) fn describe(name: &str, candidate: &str) -> Option<&'static str> {
 
 /// 分发一次特殊文件调用；返回的错误已是可以直接打印的完整文案。
 pub(crate) fn run(stem: &str, args: &[String], layout: &PathLayout) -> Result<(), String> {
-    match resolve_name(stem)? {
+    let name = resolve_name(stem)?;
+    // 动词后的帮助开关在这里统一拦，三个文件不必各写一遍
+    if let Some(info) = requested_verb_help(name, args) {
+        return write_stdout(render_verb_help(name, info, layout).as_bytes());
+    }
+
+    match name {
         "config" => config::run(args, layout),
         "tap" => tap::run(args, layout),
         "shell" => shell::run(args, layout),
         other => unreachable!("special file {other:?} is registered but not dispatched"),
+    }
+}
+
+/// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
+///
+/// 只认注册过的动词：`special@tap bogus -h` 仍交给分发层报 `Unknown command`，
+/// 与 filecmd 先校验动词、再看帮助开关的顺序一致。
+fn requested_verb_help(name: &str, args: &[String]) -> Option<&'static VerbInfo> {
+    let (verb, rest) = args.split_first()?;
+    let info = verbs(name).iter().find(|info| info.name == verb.as_str())?;
+    rest.iter().any(|arg| is_help_flag(arg)).then_some(info)
+}
+
+fn render_verb_help(name: &str, info: &VerbInfo, layout: &PathLayout) -> String {
+    match name {
+        "config" => config::render_verb_help(info, layout),
+        "tap" => tap::render_verb_help(info, layout),
+        "shell" => shell::render_verb_help(info),
+        other => unreachable!("special file {other:?} is registered but has no help"),
     }
 }
 
@@ -147,5 +238,33 @@ mod tests {
             "{err}"
         );
         assert!(err.contains("byk special@config banner never"), "{err}");
+    }
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn help_after_a_registered_verb_is_intercepted() {
+        assert_eq!(
+            requested_verb_help("tap", &args(&["add", "-h"]))
+                .unwrap()
+                .name,
+            "add"
+        );
+        // 任意位置都认，和 filecmd 一致
+        assert_eq!(
+            requested_verb_help("config", &args(&["set", "banner", "--help"]))
+                .unwrap()
+                .name,
+            "set"
+        );
+    }
+
+    #[test]
+    fn help_after_an_unknown_verb_is_left_to_dispatch() {
+        assert!(requested_verb_help("tap", &args(&["bogus", "-h"])).is_none());
+        // 文件级的 `-h` 仍归各文件的裸调用/首个词处理
+        assert!(requested_verb_help("tap", &args(&["-h"])).is_none());
     }
 }

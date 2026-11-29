@@ -25,6 +25,7 @@ byk special@文件 命令 [参数...]
 - `special@` 后面的名字必须是注册过的特殊文件，拼错会报 `Unknown special file` 并列出可用项。
 - 动词与名字之间用空格，不是点号：`special@config.set` 会报 `Invalid special file`。
 - `config` 与 `tap` 的目标是 byk 自己的文件，坏了最多回退默认值；`shell` 的目标是**别人的文件**，所以它只增删一段标记块，绝不整体重写。
+- `-h` / `--help` 在动词前后都能用：`special@tap -h` 列出该文件的命令，`special@tap add -h` 显示该动词的用法、选项与来源。
 
 ## config
 

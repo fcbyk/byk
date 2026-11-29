@@ -15,18 +15,28 @@ use colored::Colorize;
 use detect::{Detected, Detection, Shell, Source};
 use rc::State;
 
+use super::{VerbInfo, help_options, render_section, render_verb_page};
 use crate::model::PathLayout;
-use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
-pub(crate) const VERBS: &[(&str, &str)] = &[
-    ("add", "Enable shell completion"),
-    ("remove", "Disable shell completion"),
+pub(crate) const VERBS: &[VerbInfo] = &[
+    VerbInfo {
+        name: "add",
+        description: "Enable shell completion",
+        usage: "<item>",
+    },
+    VerbInfo {
+        name: "remove",
+        description: "Disable shell completion",
+        usage: "<item>",
+    },
 ];
 
 /// `add` / `remove` 的对象。v1 只有一个，但位置留着：`path` 迟早要来。
 const ITEMS: &[(&str, &str)] = &[("completion", "Shell completion")];
+
+const BASE: &str = "byk special@shell";
 
 // shell 由环境决定，多写一个词就会被拒绝，所以用法行照实说。
 const USAGE: &str = "byk special@shell [OPTIONS] [COMMAND] [ITEM]";
@@ -68,8 +78,8 @@ pub(crate) fn items() -> Vec<&'static str> {
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     VERBS
         .iter()
-        .find(|(name, _)| *name == candidate)
-        .map(|(_, description)| *description)
+        .find(|info| info.name == candidate)
+        .map(|info| info.description)
         .or_else(|| {
             ITEMS
                 .iter()
@@ -334,7 +344,7 @@ fn render_fields(fields: &[(&'static str, String, Tone)]) -> String {
 fn render_help(status: &str) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|info| (info.name.to_string(), info.description))
         .collect();
     let items: Vec<(String, &'static str)> = ITEMS
         .iter()
@@ -345,10 +355,7 @@ fn render_help(status: &str) -> String {
     let mut output = String::from(status);
     output.push('\n');
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&render_section(
-        "Options:",
-        &[("--help, -h".to_string(), "Show this help")],
-    ));
+    output.push_str(&render_section("Options:", &help_options()));
     output.push('\n');
     output.push_str(&render_section("Commands:", &commands));
     output.push('\n');
@@ -357,22 +364,16 @@ fn render_help(status: &str) -> String {
     output
 }
 
-fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
-    let width = entries
+/// 单个动词的帮助页：不带状态块，只给描述、Usage、Options 与对象清单。
+pub(crate) fn render_verb_help(info: &VerbInfo) -> String {
+    let mut output = render_verb_page(BASE, info, "");
+    output.push('\n');
+    let items: Vec<(String, &'static str)> = ITEMS
         .iter()
-        .map(|(name, _)| get_display_width(name))
-        .max()
-        .unwrap_or(0);
-
-    let mut output = format!("{}\n", title.green().bold());
-    for (name, description) in entries {
-        output.push_str(&format!(
-            "  {}{}  {}\n",
-            name.cyan().bold(),
-            " ".repeat(width - get_display_width(name)),
-            description
-        ));
-    }
+        .map(|(name, description)| ((*name).to_string(), *description))
+        .collect();
+    output.push_str(&render_section("Items:", &items));
+    output.push('\n');
     output
 }
 
@@ -382,7 +383,7 @@ fn unknown_command(command: &str) -> String {
         command,
         VERBS
             .iter()
-            .map(|(name, _)| *name)
+            .map(|info| info.name)
             .collect::<Vec<_>>()
             .join(", ")
     )
@@ -597,6 +598,18 @@ mod tests {
         assert!(text.contains("  add     Enable shell completion"));
         assert!(text.contains("  remove  Disable shell completion"));
         assert!(text.contains("  completion  Shell completion"));
+    }
+
+    #[test]
+    fn verb_help_lists_items_without_the_status_block() {
+        let info = VERBS.iter().find(|info| info.name == "add").unwrap();
+
+        let text = strip_ansi(&render_verb_help(info));
+
+        assert!(text.starts_with("\nEnable shell completion\n\nUsage: "));
+        assert!(text.contains("Usage: byk special@shell add [OPTIONS] <item>"));
+        assert!(text.contains("\nItems:\n  completion  Shell completion\n"));
+        assert!(!text.contains("Shell:"), "{text}");
     }
 
     #[test]

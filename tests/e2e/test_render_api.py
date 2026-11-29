@@ -708,15 +708,15 @@ def test_api_complete_system_file_tokens_have_descriptions(runner):
     ]
 
 
-def test_api_complete_system_flags_stay_in_the_verb_slot(runner):
-    """帮助开关只在动词位；动词之后的 `-h` 属于该动词的参数"""
+def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
+    """帮助开关在文件 token 后与动词后都是开关"""
     r = runner.run("__api__", "complete", "special@config", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
     r = runner.run("__api__", "complete", "special@tap", "list", "-")
     assert r.returncode == 0, r.stderr
-    assert r.stdout == ""
+    assert r.stdout.splitlines() == ["--help", "-h"]
 
 
 def test_api_complete_system_settings(runner):

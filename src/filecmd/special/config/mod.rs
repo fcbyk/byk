@@ -12,6 +12,7 @@ use colored::Colorize;
 use serde_json::{Map, Value};
 
 use super::store;
+use super::{VerbInfo, help_options, render_section, render_verb_page};
 
 use crate::model::PathLayout;
 use crate::utils::display::get_display_width;
@@ -42,11 +43,27 @@ pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
 }
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
-pub(crate) const VERBS: &[(&str, &str)] = &[
-    ("list", "Show every setting"),
-    ("get", "Print one value"),
-    ("set", "Change one value"),
-    ("unset", "Reset one value to its default"),
+pub(crate) const VERBS: &[VerbInfo] = &[
+    VerbInfo {
+        name: "list",
+        description: "Show every setting",
+        usage: "",
+    },
+    VerbInfo {
+        name: "get",
+        description: "Print one value",
+        usage: "<setting>",
+    },
+    VerbInfo {
+        name: "set",
+        description: "Change one value",
+        usage: "<setting> <value>",
+    },
+    VerbInfo {
+        name: "unset",
+        description: "Reset one value to its default",
+        usage: "<setting>",
+    },
 ];
 
 /// 补全用：设置名。
@@ -63,10 +80,12 @@ pub(crate) fn setting_choices(key: &str) -> &'static [&'static str] {
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     VERBS
         .iter()
-        .find(|(name, _)| *name == candidate)
-        .map(|(_, description)| *description)
+        .find(|info| info.name == candidate)
+        .map(|info| info.description)
         .or_else(|| keys::find(candidate).map(|info| info.description))
 }
+
+const BASE: &str = "byk special@config";
 
 const USAGE: &str = "byk special@config [OPTIONS] [COMMAND] [ARGS]...";
 
@@ -294,7 +313,7 @@ fn render_table(rows: &[Row], path: &Path) -> String {
 fn render_help(path: &Path) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|info| (info.name.to_string(), info.description))
         .collect();
 
     let mut output = String::from("\n");
@@ -304,33 +323,22 @@ fn render_help(path: &Path) -> String {
         path.display()
     ));
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&render_section(
-        "Options:",
-        &[("--help, -h".to_string(), "Show this help")],
-    ));
+    output.push_str(&render_section("Options:", &help_options()));
     output.push('\n');
     output.push_str(&render_section("Commands:", &commands));
     output.push('\n');
     output
 }
 
-fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
-    let width = entries
-        .iter()
-        .map(|(name, _)| get_display_width(name))
-        .max()
-        .unwrap_or(0);
-
-    let mut output = format!("{}\n", title.green().bold());
-    for (name, description) in entries {
-        let padding = " ".repeat(width - get_display_width(name));
-        output.push_str(&format!(
-            "  {}{}  {}\n",
-            name.cyan().bold(),
-            padding,
-            description
-        ));
-    }
+/// 单个动词的帮助页：描述、设置文件路径、Usage 与 Options。
+pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
+    let context = format!(
+        "{} {}\n",
+        "FilePath:".green().bold(),
+        layout.config_path().display()
+    );
+    let mut output = render_verb_page(BASE, info, &context);
+    output.push('\n');
     output
 }
 
@@ -340,7 +348,7 @@ fn unknown_command(command: &str) -> String {
         command,
         VERBS
             .iter()
-            .map(|(name, _)| *name)
+            .map(|info| info.name)
             .collect::<Vec<_>>()
             .join(", ")
     )
@@ -474,6 +482,24 @@ mod tests {
         assert!(text.contains("  set    Change one value"));
         assert!(text.contains("  unset  Reset one value to its default"));
         assert!(text.contains("  --help, -h  Show this help"));
+    }
+
+    #[test]
+    fn verb_help_shows_usage_and_options() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = temp_layout(&temp);
+        let info = VERBS.iter().find(|info| info.name == "set").unwrap();
+
+        let text = strip_ansi(&render_verb_help(info, &layout));
+
+        assert!(text.starts_with("\nChange one value\n\nFilePath: "));
+        assert!(
+            text.contains(
+                "\nUsage: byk special@config set [OPTIONS] <setting> <value>\n\nOptions:\n"
+            )
+        );
+        assert!(text.contains("  --help, -h  Show this help"));
+        assert!(text.ends_with("\n\n"));
     }
 
     #[test]

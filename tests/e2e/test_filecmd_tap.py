@@ -347,6 +347,26 @@ def test_help_lists_the_verbs(runner):
         assert verb in result.stdout
 
 
+def test_help_after_a_verb_shows_its_usage(runner):
+    result = runner.run("special@tap", "add", "-h")
+
+    assert result.returncode == 0
+    assert (
+        "Usage: byk special@tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]"
+        in result.stdout
+    )
+    assert "Sources:" in result.stdout
+    assert "git@host:path" in result.stdout
+    assert "https://github.com/<user>/<repo>.git" in result.stdout
+
+
+def test_help_after_an_unknown_verb_still_fails(runner):
+    result = runner.run("special@tap", "bogus", "-h")
+
+    assert result.returncode == 1
+    assert 'Unknown command: "bogus"' in result.stderr
+
+
 # ── update：把装好的仓库拉到上游当前位置 ──────────────────────────────
 
 

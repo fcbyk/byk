@@ -38,6 +38,9 @@ Three special files exist today:
 - `config` and `tap` point at byk's own files, so the worst case is falling back
   to defaults; `shell` points at **someone else's file**, so it only inserts or
   removes one marked block and never rewrites the file.
+- `-h` / `--help` works before a command and after it: `special@tap -h` lists the
+  file's commands, while `special@tap add -h` shows that command's usage, options,
+  and sources.
 
 ## config
 

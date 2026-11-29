@@ -24,6 +24,11 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     let verb = prev[1].as_str();
     let args = &prev[2..];
 
+    // 动词之后的 `-h` / `--help` 也是开关，和 filecmd 的补全一致
+    if partial.starts_with('-') && special::verbs(name).iter().any(|info| info.name == verb) {
+        return Some(help_flags(partial));
+    }
+
     match name {
         "config" => Some(config_args(verb, args, partial)),
         "tap" => Some(tap_args(verb, args, partial, layout)),
@@ -32,8 +37,7 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     }
 }
 
-/// `-h` / `--help` 只在动词位认（`special@config -h`）；`special@config set -h` 里的
-/// `-h` 是 `set` 的参数，各文件的 `run` 就是这么解的第一个词。
+/// `-h` / `--help` 在文件 token 后与动词后都是开关；和 filecmd 保持一致。
 fn help_flags(partial: &str) -> Vec<String> {
     ["--help", "-h"]
         .iter()
@@ -45,7 +49,7 @@ fn help_flags(partial: &str) -> Vec<String> {
 fn verb_candidates(name: &str, partial: &str) -> Vec<String> {
     special::verbs(name)
         .iter()
-        .map(|(verb, _)| *verb)
+        .map(|info| info.name)
         .filter(|verb| verb.starts_with(partial))
         .map(str::to_string)
         .collect()
@@ -168,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn offers_help_flags_only_in_the_verb_position() {
+    fn offers_help_flags_after_the_file_and_after_a_verb() {
         let (_temp, layout) = fixture();
 
         assert_eq!(
@@ -179,9 +183,14 @@ mod tests {
             complete(&words(&["special@tap"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
-        // 动词之后 `-h` 是参数，不是开关
+        // 动词之后也认，和 filecmd 一致
         assert_eq!(
             complete(&words(&["special@tap", "list"]), "-", &layout),
+            Some(vec!["--help".to_string(), "-h".to_string()])
+        );
+        // 未知动词不补，避免把开关补在错误的位置
+        assert_eq!(
+            complete(&words(&["special@tap", "bogus"]), "-", &layout),
             Some(Vec::new())
         );
     }

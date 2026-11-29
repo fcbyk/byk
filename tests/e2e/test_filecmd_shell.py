@@ -309,6 +309,16 @@ def test_rejects_unknown_commands_and_items(runner):
     assert item.stderr.strip() == 'Unknown item: "path"\nAvailable: completion'
 
 
+def test_help_after_a_verb_shows_its_usage(runner):
+    result = shell_cmd(runner, "add", "-h")
+
+    assert result.returncode == 0
+    assert "Usage: byk special@shell add [OPTIONS] <item>" in result.stdout
+    assert "Items:" in result.stdout
+    # 逐动词页不带状态块
+    assert "Shell:" not in result.stdout
+
+
 def test_a_shell_argument_is_rejected_with_where_to_run_it(runner):
     result = shell_cmd(runner, "add", "completion", "bash")
 
