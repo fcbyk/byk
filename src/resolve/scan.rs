@@ -8,9 +8,9 @@ use crate::deps;
 use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode};
 use crate::resolve::{
-    DEPS_DIR_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable, default_priority, describe_issue,
-    filter_invalid_keys, is_valid_clone, is_valid_private, parse_paths, parse_priority,
-    parse_private, preprocess_vars, validate_filename,
+    DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable,
+    default_priority, describe_issue, filter_invalid_keys, is_valid_clone, is_valid_private,
+    parse_paths, parse_priority, parse_private, preprocess_vars, validate_filename,
 };
 use crate::utils::path::{canonical, dir_of, expand_home};
 
@@ -201,6 +201,17 @@ pub(crate) fn load_document(
     file_vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
     if let Some(deps_dir) = deps_dir {
         file_vars.insert(DEPS_DIR_VAR.to_string(), deps_dir.to_string());
+        let deps_dir = Path::new(deps_dir);
+        file_vars.insert(
+            DEPS_PIP_BIN_VAR.to_string(),
+            deps::venv_bin(deps_dir).to_string_lossy().into_owned(),
+        );
+        file_vars.insert(
+            DEPS_NPM_BIN_VAR.to_string(),
+            deps::node_modules_bin(deps_dir)
+                .to_string_lossy()
+                .into_owned(),
+        );
     }
 
     // 变量替换：内置变量与文件 $var 合成一张表，扫描期一次替换完成
@@ -454,12 +465,9 @@ fn parse_alias_file(
         },
     };
 
-    // $deps 是声明而非别名：移除后校验并报告，不进合并空间；
-    // 声明了 pip / npm 时返回要前置到 PATH 的可执行目录，执行期自动生效
-    let mut prepend_paths = Vec::new();
+    // $deps 是声明而非别名：移除后校验并报告，不进合并空间
     if let Some(value) = obj.remove("$deps") {
-        prepend_paths =
-            validate_deps_declaration(value, stem, is_global, root_dir, doc, owner, diagnostics);
+        validate_deps_declaration(value, stem, is_global, root_dir, doc, owner, diagnostics);
     }
 
     validate_aliases(obj, "", doc, owner, diagnostics);
@@ -475,7 +483,6 @@ fn parse_alias_file(
         inherited_mode,
         inherited_private,
         inherited_paths,
-        prepend_paths,
     })
 }
 
@@ -509,7 +516,6 @@ mod tests {
             inherited_mode: None,
             inherited_private: false,
             inherited_paths: Vec::new(),
-            prepend_paths: Vec::new(),
         }
     }
 

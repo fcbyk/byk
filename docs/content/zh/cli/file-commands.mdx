@@ -436,8 +436,8 @@ global@tool: 2 declared, 2 present — up to date
 - 终端下每个文件显示 curl 原生进度条（写 stderr）；非 TTY 环境静默，错误文本保持稳定。
 - 下载用的 curl 优先看 `BYK_USE_PROXY`（`false` 强制直连），再读 `BYK_PROXY`、已有代理环境变量，Windows 上还会回落到静态系统代理；完整顺序见[选项与命令](/cli/commands)的代理一节。
 - 绝对地址交给系统 `curl`，本地路径直接 `fs::copy`（同样先落临时文件再 rename）；解压两条路都交给系统 `tar`，缺失时报错并提示安装。汇总行两种来源都写 `Downloaded`，其中来自本地复制的条数在括号里交代（`Downloaded 3 files into … (1 local)`），一条本地都没有时不出现括号——`$deps.files` 只负责取文件；`$deps.pip` 与 `$deps.npm` 交给 pip / npm 自己处理，不记账在文件清单里。
-- `$deps.pip` 把 Python 包装进专属目录里的 `.venv`：venv 缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。venv 的 `bin` / `Scripts` 会前置到 `PATH`；缺少 Python 时报错并提示安装。
-- `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。`node_modules/.bin` 会前置到 `PATH`；缺少 npm 时报错并提示安装。
+- `$deps.pip` 把 Python 包装进专属目录里的 `.venv`：venv 缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；缺少 Python 时报错并提示安装。
+- `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`；缺少 npm 时报错并提示安装。
 - 包每次安装都会执行，且不记进 `.byk-deps.json`——是否最新由 pip / npm 判断。`--force` 只影响文件条目；从声明里删掉某个包不会卸载它，想清空整个目录用 `deps uninstall`。`files` 可以省略，所以声明里可以只有包。
 - 落点都圈在专属目录内（全局 `~/.byk/deps/global@<文件名>/`，局部 `<文件所在目录>/.byk/deps/work@<文件名>/`）。字段说明见 [依赖](/cli/alias/config#依赖)。
 - 带 `extract` 的条目落点是目录，用 `(extract)` 标注；重装时整目录替换，旧归档里没有的文件不会留下。省略 `to` 表示解到专属目录根，这种条目必须单独存在（它会换掉整个目录）：

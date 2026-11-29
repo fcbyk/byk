@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 use crate::utils::path::{canonical, expand_home};
 
+/// 别名工作目录下 `node_modules/.bin` 的变量名；只在执行期解析。
+const CWD_NODE_BIN_VAR: &str = "cwd_node_bin";
+
 /// 把 `$paths` 里的相对条目按配置文件目录展开为绝对路径。
 ///
 /// `build_alias_env` 仍会把相对条目按命令落地目录兜底解析，
@@ -43,7 +46,25 @@ pub(super) fn resolve_working_dir(cwd: Option<&str>, base_dir: Option<&Path>) ->
     path
 }
 
-/// 计算需要前置到 PATH 的目录列表（`$paths` + `node_modules/.bin`）。
+/// 把 `$paths` 里的运行期变量替换成具体目录。
+///
+/// 目前只有 `${cwd_node_bin}`：工作目录在扫描期还不可知，所以它留在
+/// `$paths` 字符串里，等执行前按解析后的工作目录再换。
+pub(super) fn resolve_runtime_paths(paths: &[String], working_dir: &Path) -> Vec<String> {
+    let node_bin = working_dir
+        .join("node_modules")
+        .join(".bin")
+        .to_string_lossy()
+        .into_owned();
+    let token = format!("${{{}}}", CWD_NODE_BIN_VAR);
+
+    paths
+        .iter()
+        .map(|raw| raw.replace(&token, &node_bin))
+        .collect()
+}
+
+/// 计算需要前置到 PATH 的目录列表。
 ///
 /// 与 `build_alias_env` 共用同一套前缀规则，保证 `byk __api__ resolve` 返回的
 /// `paths` 与实际执行时的 PATH 完全一致。相对条目以 `working_dir` 为基准解析，
@@ -64,15 +85,10 @@ pub(super) fn build_path_prefixes(working_dir: &Path, custom_paths: &[String]) -
         }
     }
 
-    let node_bin = working_dir.join("node_modules").join(".bin");
-    if node_bin.is_dir() {
-        prefixes.push(node_bin.to_string_lossy().into_owned());
-    }
-
     prefixes
 }
 
-/// 构造别名执行环境，将自定义路径和 node_modules/.bin 前置到 PATH。
+/// 构造别名执行环境，将 `$paths` 前置到 PATH。
 ///
 /// `custom_paths` 来自别名文件的 `$paths` 字段，支持 `~` 展开和基于
 /// `working_dir` 的相对路径解析。非字符串元素已在扫描阶段过滤。
@@ -212,17 +228,38 @@ mod tests {
     }
 
     #[test]
-    fn env_node_modules_bin_appended_after_custom() {
+    fn node_modules_bin_is_not_added_automatically() {
         let dir = tempfile::tempdir().unwrap();
         let nm_bin = dir.path().join("node_modules").join(".bin");
         std::fs::create_dir_all(&nm_bin).unwrap();
-        let custom = dir.path().join("custom");
-        std::fs::create_dir(&custom).unwrap();
 
-        let env = build_alias_env(dir.path(), &[custom.to_string_lossy().into_owned()]);
+        let env = build_alias_env(dir.path(), &[]);
         let path = env.get("PATH").unwrap();
-        let custom_pos = path.find(&custom.to_string_lossy().into_owned()).unwrap();
-        let nm_pos = path.find(&nm_bin.to_string_lossy().into_owned()).unwrap();
-        assert!(custom_pos < nm_pos, "$paths 应在 node_modules/.bin 之前");
+        assert!(!path.starts_with(&nm_bin.to_string_lossy().into_owned()));
+    }
+
+    #[test]
+    fn runtime_paths_replace_cwd_node_bin() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = vec![format!("${{{}}}", CWD_NODE_BIN_VAR)];
+        let resolved = resolve_runtime_paths(&paths, dir.path());
+
+        assert_eq!(
+            resolved,
+            vec![
+                dir.path()
+                    .join("node_modules")
+                    .join(".bin")
+                    .to_string_lossy()
+                    .into_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn runtime_paths_leave_other_entries_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = vec!["./scripts".to_string()];
+        assert_eq!(resolve_runtime_paths(&paths, dir.path()), paths);
     }
 }

@@ -21,7 +21,6 @@ struct MergeContext<'a> {
     inherited_mode: Option<Mode>,
     inherited_private: bool,
     inherited_paths: &'a [String],
-    prepend_paths: &'a [String],
 }
 
 /// 将 source 深度合并进 target。
@@ -87,7 +86,6 @@ fn deep_merge_dict(
                         source: ctx.file_key.to_string(),
                         source_path: ctx.source_path.map(|p| p.to_path_buf()),
                         paths: alias_paths.clone(),
-                        prepend_paths: ctx.prepend_paths.to_vec(),
                     });
                 }
 
@@ -135,7 +133,6 @@ pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
                 inherited_mode: f.inherited_mode,
                 inherited_private: f.inherited_private,
                 inherited_paths: &f.inherited_paths,
-                prepend_paths: &f.prepend_paths,
             },
         );
     }
@@ -328,7 +325,6 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
-            prepend_paths: Vec::new(),
         }
     }
 
@@ -480,7 +476,6 @@ mod tests {
             inherited_mode: None,
             inherited_private: false,
             inherited_paths: vec!["./scripts".into(), "~/tools/bin".into()],
-            prepend_paths: Vec::new(),
         }];
         let merged = build_merged_aliases(&files);
         let resolved = resolve_merged_alias(&merged, "build").unwrap();
@@ -503,7 +498,6 @@ mod tests {
             inherited_mode: None,
             inherited_private: false,
             inherited_paths: Vec::new(),
-            prepend_paths: Vec::new(),
         }];
         let merged = build_merged_aliases(&files);
         let resolved = resolve_merged_alias(&merged, "build").unwrap();

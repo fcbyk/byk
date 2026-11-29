@@ -113,7 +113,6 @@ mod tests {
                 source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
-                prepend_paths: Vec::new(),
             }),
             children: HashMap::new(),
         }

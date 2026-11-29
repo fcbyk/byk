@@ -159,6 +159,57 @@ def test_paths_empty_array_clears_inherited(runner):
     assert str(bin_dir) not in system.stdout
 
 
+def test_working_dir_node_modules_bin_is_not_added_automatically(runner):
+    """工作目录的 node_modules/.bin 不再自动进 PATH"""
+    work = make_dir(runner, "work")
+    nm_bin = work / "node_modules" / ".bin"
+    nm_bin.mkdir(parents=True)
+    script = nm_bin / "greet.sh"
+    script.write_text("#!/bin/sh\necho from-node-bin\n", encoding="utf-8")
+    script.chmod(0o755)
+
+    runner.prepare_alias_json(
+        "env", {"run": {"$cmd": "greet.sh", "$cwd": str(work)}}
+    )
+    r = runner.run("run")
+    assert r.returncode != 0
+    assert "from-node-bin" not in r.stdout
+
+
+def test_cwd_node_bin_variable_opts_in(runner):
+    """${cwd_node_bin} 按别名工作目录显式前置 node_modules/.bin"""
+    work = make_dir(runner, "work")
+    nm_bin = work / "node_modules" / ".bin"
+    nm_bin.mkdir(parents=True)
+    script = nm_bin / "greet.sh"
+    script.write_text("#!/bin/sh\necho from-node-bin\n", encoding="utf-8")
+    script.chmod(0o755)
+
+    runner.prepare_alias_json(
+        "env",
+        {"run": {"$cmd": "greet.sh", "$cwd": str(work), "$paths": ["${cwd_node_bin}"]}},
+    )
+    r = runner.run("run")
+    assert r.returncode == 0, r.stderr
+    assert "from-node-bin" in r.stdout
+
+
+def test_deps_pip_bin_variable_opts_in(runner):
+    """${deps_pip_bin} 按文件 key 定位专属 venv，显式写进 $paths 才生效"""
+    venv_bin = runner.byk_dir / "deps" / "global@env" / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    script = venv_bin / "greet.sh"
+    script.write_text("#!/bin/sh\necho from-venv-bin\n", encoding="utf-8")
+    script.chmod(0o755)
+
+    runner.prepare_alias_json(
+        "env", {"$paths": ["${deps_pip_bin}"], "run": "greet.sh"}
+    )
+    r = runner.run("run")
+    assert r.returncode == 0, r.stderr
+    assert "from-venv-bin" in r.stdout
+
+
 def test_paths_invalid_group_value_warns_in_check(runner):
     """分组级 $paths 类型写错时告警，并按没写继续继承"""
     runner.prepare_alias_json("env", {"g": {"$paths": "nope", "hi": "echo hi"}})

@@ -240,7 +240,6 @@ pub fn lookup_exact_alias(
                     source: file_key.to_string(),
                     source_path,
                     paths: effective_paths,
-                    prepend_paths: f.prepend_paths.clone(),
                 },
                 display_source,
             ));

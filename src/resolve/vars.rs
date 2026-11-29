@@ -34,10 +34,25 @@ pub const FILE_DIR_VAR: &str = "file_dir";
 /// 注入，局部文件里的 `${deps_dir}` 按未命中规则原样保留。
 pub const DEPS_DIR_VAR: &str = "deps_dir";
 
+/// `$deps.pip` 专属 venv 的 bin 目录变量名。
+///
+/// 与 `deps_dir` 同类，由扫描阶段按文件注入；引用它才会进 `PATH`。
+pub const DEPS_PIP_BIN_VAR: &str = "deps_pip_bin";
+
+/// `$deps.npm` 专属 node_modules 的 `.bin` 目录变量名。
+pub const DEPS_NPM_BIN_VAR: &str = "deps_npm_bin";
+
 /// 允许被 `$var` 覆盖的内置变量名。
 ///
-/// 内置变量只有目录这一类，名字一律以 `_dir` 结尾，值是绝对路径。
-pub const BUILTIN_NAMES: &[&str] = &["byk_dir", "work_dir", FILE_DIR_VAR, DEPS_DIR_VAR];
+/// 内置变量只有目录这一类，名字一律以 `_dir` / `_bin` 结尾，值是绝对路径。
+pub const BUILTIN_NAMES: &[&str] = &[
+    "byk_dir",
+    "work_dir",
+    FILE_DIR_VAR,
+    DEPS_DIR_VAR,
+    DEPS_PIP_BIN_VAR,
+    DEPS_NPM_BIN_VAR,
+];
 
 /// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
 pub const RESERVED_DECL_NAMES: &[&str] = &["args"];
@@ -292,7 +307,8 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     issues
 }
 
-/// 文档级展开：内置变量加 `file_dir` / 可选 `deps_dir`，随后移除顶层 `$var`。
+/// 文档级展开：内置变量加 `file_dir` / 可选 `deps_dir` 及两个 deps bin 目录，
+/// 随后移除顶层 `$var`。
 ///
 /// `file_dir` 由调用方按被处理文件的位置给出；`deps_dir` 按扫描语义给出：全局别名
 /// 文件传 `~/.byk/deps/global@<stem>`（链接文件的 key 也是它），其余传 `None`。
@@ -308,6 +324,19 @@ pub fn expand_document(
     vars.insert(FILE_DIR_VAR.to_string(), file_dir.to_string());
     if let Some(deps_dir) = deps_dir {
         vars.insert(DEPS_DIR_VAR.to_string(), deps_dir.to_string());
+        let deps_dir = Path::new(deps_dir);
+        vars.insert(
+            DEPS_PIP_BIN_VAR.to_string(),
+            crate::deps::venv_bin(deps_dir)
+                .to_string_lossy()
+                .into_owned(),
+        );
+        vars.insert(
+            DEPS_NPM_BIN_VAR.to_string(),
+            crate::deps::node_modules_bin(deps_dir)
+                .to_string_lossy()
+                .into_owned(),
+        );
     }
     expand_with(value, &vars)
 }
@@ -655,11 +684,57 @@ mod tests {
     }
 
     #[test]
-    fn every_builtin_name_ends_with_dir() {
-        // 约定：内置变量只有目录一类，名字都以 _dir 结尾
+    fn every_builtin_name_is_a_directory() {
+        // 约定：内置变量只有目录一类，名字以 _dir / _bin 结尾
         for name in BUILTIN_NAMES {
-            assert!(name.ends_with("_dir"), "{name} should end with _dir");
+            assert!(
+                name.ends_with("_dir") || name.ends_with("_bin"),
+                "{name} should end with _dir or _bin"
+            );
         }
+    }
+
+    #[test]
+    fn deps_bin_vars_expand_from_deps_dir() {
+        let deps_dir = "/home/u/.byk/deps/global@ops";
+        let mut value = json!({"$paths": [
+            "${deps_pip_bin}",
+            "${deps_npm_bin}",
+            "${cwd_node_bin}"
+        ]});
+        let issues = expand_document(
+            &mut value,
+            Path::new("/home/u/.byk"),
+            Path::new("/home/u/invoke"),
+            "/home/u/proj/conf",
+            Some(deps_dir),
+        );
+
+        assert!(issues.is_empty());
+        assert_eq!(
+            value["$paths"][0],
+            json!(
+                crate::deps::venv_bin(Path::new(deps_dir))
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert_eq!(
+            value["$paths"][1],
+            json!(
+                crate::deps::node_modules_bin(Path::new(deps_dir))
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        // 运行期变量不参与扫描期展开，留给执行期按工作目录替换
+        assert_eq!(value["$paths"][2], json!("${cwd_node_bin}"));
+    }
+
+    #[test]
+    fn deps_bin_vars_stay_literal_without_deps_dir() {
+        let (value, _) = expand_doc(json!({"p": "${deps_pip_bin}"}));
+        assert_eq!(value["p"], json!("${deps_pip_bin}"));
     }
 
     #[test]

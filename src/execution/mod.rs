@@ -21,7 +21,7 @@ pub(crate) use prepare::{ResolvedCommand, prepare};
 use self::placeholder::collect_placeholders;
 
 use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
-use environment::{absolutize_paths, resolve_working_dir};
+use environment::{absolutize_paths, resolve_runtime_paths, resolve_working_dir};
 use interactive::execute_interactive_impl;
 use runner::execute_direct_impl;
 
@@ -58,14 +58,10 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
 
     // 相对 $paths 以配置文件所在目录为基准，与调用时的当前目录无关
     let config_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
-    let mut custom_paths = absolutize_paths(&resolved.paths, config_dir);
-    // $deps 声明的可执行目录（venv 的 bin / node_modules/.bin）也自动前置到 PATH
-    custom_paths.extend(resolved.prepend_paths.iter().cloned());
-
-    let working_dir = resolve_working_dir(
-        cwd.as_deref(),
-        resolved.source_path.as_deref().and_then(|p| p.parent()),
-    );
+    let working_dir = resolve_working_dir(cwd.as_deref(), config_dir);
+    // ${cwd_node_bin} 依赖工作目录，扫描期展开不了，这里再换成绝对路径
+    let runtime_paths = resolve_runtime_paths(&resolved.paths, &working_dir);
+    let custom_paths = absolutize_paths(&runtime_paths, config_dir);
     let placeholders = collect_placeholders(&command);
 
     let announce = should_announce(mode);

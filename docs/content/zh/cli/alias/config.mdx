@@ -319,8 +319,8 @@ Aliases:
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
 - **不存在的目录静默跳过**，不会出现在子进程的 `PATH` 里
 - `$paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
-- 空数组只清空显式继承的 `$paths`；`$deps` 自动前置的 venv bin / `node_modules/.bin` 和工作目录下的 `node_modules/.bin` 照常存在，不受影响
-- 另外，别名运行时 byk 会自动把工作目录下的 `node_modules/.bin` 追加到 `PATH` 前面；声明了 `$deps.pip` / `$deps.npm` 时，依赖目录里的 venv bin / `node_modules/.bin` 也会一并前置——这些都不需要自己写进 `$paths`
+- byk **不再自动前置任何目录**：依赖目录里的可执行文件与工作目录下的 `node_modules/.bin` 都要显式写进来，用 `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` 三个内置变量（见[变量](#变量)）
+- 因此空数组 `[]` 表示不给子进程额外加任何目录
 
 ### 依赖
 
@@ -367,8 +367,8 @@ byk global@tool clone <source> -d # 或者在克隆时顺手装好
 | `name` | 保存的文件名，覆盖 URL 推导值；与 `extract` 互斥 |
 | `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2` 自动检测），交给系统 `tar`；`to` 即解压目标目录，日志用 `(extract)` 标注。省略 `to` 表示解到专属目录根，此时**必须是唯一条目**（重装整目录替换）。归档条目路径越界直接拒绝安装。与 `exec` 互斥 |
 | `exec` | 给下载的文件补可执行位（Windows 无此概念，忽略） |
-| `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。venv 的 `bin` / `Scripts` 会前置到 `PATH`。需要 Python 3 |
-| `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。`node_modules/.bin` 会前置到 `PATH`。需要 Node.js / npm |
+| `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`，它不会自动进 `PATH`。需要 Python 3 |
+| `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`，它不会自动进 `PATH`。需要 Node.js / npm |
 | 同步（`files`） | 声明是期望状态：缺的装、变的重下、移除的删；已安装清单在 `.byk-deps.json`，没变的不重下 |
 | 不越权 | 只删清单里记过、且声明里已移除的路径；目录里其他文件不动，只提示 |
 | 确认 | install 不再二次确认：先打印每条文件 / pip / npm 动作，然后直接执行；`uninstall` 仍要确认 |
@@ -407,11 +407,11 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 ### 变量
 
-变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量只有目录这一类，名字一律以 `_dir` 结尾、值都是绝对路径：
+变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量只有目录这一类，名字一律以 `_dir` / `_bin` 结尾、值都是绝对路径：
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，全局是 `~/.byk/deps/global@<文件名>`、局部是 `<文件所在目录>/.byk/deps/work@<文件名>` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，全局是 `~/.byk/deps/global@<文件名>`、局部是 `<文件所在目录>/.byk/deps/work@<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin` |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -445,6 +445,8 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 | 交叉引用 | 变量值之间可互相引用，与书写顺序无关，最多展开 8 轮 |
 | 未定义 | `${XXX}` 原样保留；`args` 是参数占位符保留名，声明会被忽略 |
 | 非法名 | 不符合标识符规则的名字被忽略，并在 stderr 提示 |
+
+`${deps_pip_bin}` / `${deps_npm_bin}` 跟随文件身份，扫描期即可确定；`${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
 
 :::tip 为什么必须写花括号
 裸 `$byk_dir` 没有结束符，`$byk_dirfoo` 到底是变量 `byk_dirfoo` 还是 `byk_dir` 接上 `foo`，无法判断。`${byk_dir}foo` 没有这个歧义——这也是它和 shell 写法一致的原因。

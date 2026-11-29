@@ -155,8 +155,6 @@ pub struct AliasFile {
     pub inherited_private: bool,
     /// 文件级 $paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
-    /// 文件级 $deps 声明推导出的可执行目录（venv 的 bin / node_modules/.bin），自动前置到 PATH
-    pub prepend_paths: Vec<String>,
 }
 
 impl AliasFile {
@@ -179,8 +177,6 @@ pub struct ResolvedAlias {
     pub source_path: Option<PathBuf>,
     /// 解析后生效的 `$paths`（文件 / 分组 / 别名逐层覆盖的结果），需要前置到 PATH 环境变量
     pub paths: Vec<String>,
-    /// 来源文件 $deps 推导出的可执行目录（venv 的 bin / node_modules/.bin），自动前置到 PATH
-    pub prepend_paths: Vec<String>,
 }
 
 /// 合并配置树节点。每个节点可以同时拥有别名和子节点。

@@ -41,7 +41,7 @@ pub(super) fn validate_deps_declaration(
     doc: &Path,
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Vec<String> {
+) {
     let mut declaration = match deps::parse_deps(&value) {
         Ok(decl) => decl,
         Err(message) => {
@@ -52,7 +52,7 @@ pub(super) fn validate_deps_declaration(
                 doc,
                 format!("$deps ignored: {message}"),
             );
-            return Vec::new();
+            return;
         }
     };
     // 相对 src 以文档自己的目录为基准，不算配置错误
@@ -68,21 +68,7 @@ pub(super) fn validate_deps_declaration(
             doc,
             format!("$deps ignored: {message}"),
         );
-        return Vec::new();
     }
-
-    let mut paths = Vec::new();
-    if !declaration.pip.is_empty() {
-        paths.push(deps::venv_bin(&deps_dir).to_string_lossy().into_owned());
-    }
-    if !declaration.npm.is_empty() {
-        paths.push(
-            deps::node_modules_bin(&deps_dir)
-                .to_string_lossy()
-                .into_owned(),
-        );
-    }
-    paths
 }
 
 /// 校验别名树里的字段类型；这些错误会被后续解析静默丢弃，所以必须在这里报告。

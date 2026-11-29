@@ -162,7 +162,6 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
-            prepend_paths: Vec::new(),
         }
     }
 
@@ -178,7 +177,6 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
-            prepend_paths: Vec::new(),
         }
     }
 
@@ -289,7 +287,6 @@ mod tests {
                 source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
-                prepend_paths: Vec::new(),
             }),
             ..Default::default()
         };
@@ -314,7 +311,6 @@ mod tests {
                 source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
-                prepend_paths: Vec::new(),
             }),
             ..Default::default()
         };

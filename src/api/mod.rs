@@ -72,7 +72,7 @@ const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
         name: "expand",
         args: "[--no-builtins] <path>",
-        description: "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/deps_dir unset",
+        description: "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/deps_dir/deps_pip_bin/deps_npm_bin unset",
     },
     RequestInfo {
         name: "check",
