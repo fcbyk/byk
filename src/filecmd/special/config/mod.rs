@@ -3,6 +3,7 @@
 //! 语法和别名文件一致——`文件 动词 参数`。不用 `special@config banner never` 那种位置式，
 //! 是为了和 `alias@ops` 保持同一个节奏，也给将来的 `edit` / `reset` 留位置。
 
+pub(crate) mod domains;
 mod keys;
 
 use std::io::IsTerminal;
@@ -64,6 +65,11 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         description: "Reset one value to its default",
         usage: "<setting>",
     },
+    VerbInfo {
+        name: "domain",
+        description: "Add, change, or remove file domains",
+        usage: "[COMMAND]",
+    },
 ];
 
 /// 补全用：设置名。
@@ -77,7 +83,11 @@ pub(crate) fn setting_choices(key: &str) -> &'static [&'static str] {
 }
 
 /// 补全说明：本文件的动词或设置名。
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
+pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
+    if context.first().is_some_and(|verb| verb == "domain") {
+        return domains::describe(candidate);
+    }
+
     VERBS
         .iter()
         .find(|info| info.name == candidate)
@@ -123,6 +133,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
             eprintln!("Unset {}", key);
             Ok(())
         }
+        "domain" => domains::run(rest, layout),
         other => Err(unknown_command(other)),
     }
 }
@@ -332,6 +343,10 @@ fn render_help(path: &Path) -> String {
 
 /// 单个动词的帮助页：描述、设置文件路径、Usage 与 Options。
 pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
+    // `domain` 有子命令，通用骨架只认识 `[OPTIONS]`，交给它自己排版
+    if info.name == "domain" {
+        return domains::render_help(&layout.config_path());
+    }
     let context = format!(
         "{} {}\n",
         "FilePath:".green().bold(),
@@ -477,10 +492,11 @@ mod tests {
     fn help_lists_every_command() {
         let text = strip_ansi(&render_help(&path()));
         assert!(text.contains("Usage: byk special@config [OPTIONS] [COMMAND] [ARGS]..."));
-        assert!(text.contains("  list   Show every setting"));
-        assert!(text.contains("  get    Print one value"));
-        assert!(text.contains("  set    Change one value"));
-        assert!(text.contains("  unset  Reset one value to its default"));
+        assert!(text.contains("  list    Show every setting"));
+        assert!(text.contains("  get     Print one value"));
+        assert!(text.contains("  set     Change one value"));
+        assert!(text.contains("  unset   Reset one value to its default"));
+        assert!(text.contains("  domain  Add, change, or remove file domains"));
         assert!(text.contains("  --help, -h  Show this help"));
     }
 
@@ -507,7 +523,7 @@ mod tests {
         let message = unknown_command("delete");
         assert_eq!(
             message,
-            "Unknown command: \"delete\"\nAvailable: list, get, set, unset"
+            "Unknown command: \"delete\"\nAvailable: list, get, set, unset, domain"
         );
     }
 

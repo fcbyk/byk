@@ -441,7 +441,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 |------|-------------|
 | Syntax | `${name}` — the braces are the delimiter and are required |
 | Bare `$xx` | Not recognized; passed to the shell as-is (`$HOME`, `$PATH` are still expanded by the shell) |
-| Scope | File-level: applies to all string values including `$cmd` / `$cwd` / `$paths`; JSON keys are untouched |
+| Reach | File-level: applies to all string values including `$cmd` / `$cwd` / `$paths`; JSON keys are untouched |
 | Result | Directory built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value. `${python}` expands to a command name |
 | Override | A `$var` entry with a built-in's name takes that built-in's place |
 | Self-reference | In `"byk_dir": "${byk_dir}/tools"` the right-hand side is the built-in value, yielding `~/.byk/tools` |
@@ -530,7 +530,7 @@ byk clean         # find ...
 
 ## Alias Files
 
-byk reads two locations: the **alias directory** `~/.byk/alias/` and the **current working directory** (non-recursive).
+byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`special@config domain add`](/cli/special-files#file-domains) and are read the same way.
 
 ### File Naming
 
@@ -643,7 +643,7 @@ A number applies to every identity. Negative values are allowed and sort below t
 }
 ```
 
-The object form picks a value by the identity the file enters the merged space with — `work` for the current directory, `other` for every other file domain. A missing key uses that identity's default (work `1`, other `0`). Only `work` and `other` are accepted; unknown keys, non-numbers and values outside a 32-bit integer are reported and fall back to the default. Fractional values are floored.
+The object form picks a value by the identity the file enters the merged space with — `work` for the current directory, `other` for every other file domain. A missing key uses that identity's default (work `1`; `other` uses the file domain's own default priority, `0` unless set). Only `work` and `other` are accepted; unknown keys, non-numbers and values outside a 32-bit integer are reported and fall back to the default. Fractional values are floored.
 
 `$priority` only orders same-name collisions; whether a subtree enters the merged space is controlled by `$private`. Exact calls (`work@file.key` / `alias@file.key`) bypass the merged space, so priority does not affect them.
 
@@ -716,7 +716,7 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 Conventions:
 
 - Pure file routing, no fallback
-- The scope may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
+- A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release` (`alias@release` on the alias side)
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk --check` hint
 - File exists but key not found → `Alias key not found in file work@release: build`

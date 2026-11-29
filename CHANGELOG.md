@@ -2,7 +2,7 @@
 
 ### Breaking Changes
 
-- **scope**: `global@` → `alias@` (abbreviation `g@` → `a@`); the directory it points at is unchanged (`~/.byk/alias/`)
+- **domain**: `global@` → `alias@` (abbreviation `g@` → `a@`); the directory it points at is unchanged (`~/.byk/alias/`)
 - **`$deps.base`**: removed — a relative `src` resolves against the file's own directory; `clone` and `merge` freeze every relative `src` into an absolute URL or path, and a remote source refuses absolute local paths. Files still carrying `base` fail as an unknown field; re-clone them or rewrite `src` to absolute addresses
 - **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`
 - **`$deps` / `node_modules/.bin`**: nothing is prepended to `PATH` automatically — `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → write them into `$paths` explicitly, and `$paths: []` now means no extra directories
@@ -10,6 +10,7 @@
 
 ### Features
 
+- **file domains**: `special@config domain` registers any directory as a file domain — `add` / `set` / `remove` / `list`, addressed as `<domain>@<file>`; a new domain stays out of bare lookups until `--merge`, and `--priority` sets its default priority. `--paths`, `__api__ paths` and `--check` all walk every domain
 - **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
 - **`$priority`**: the object form `{ "work": -1, "other": 0 }` picks a value by the identity the file enters the merged space with; `other` covers every file domain, and a missing key uses that identity's default
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries

@@ -5,10 +5,10 @@ description: Address non-alias files that carry their own commands with special@
 
 # Special Files
 
-Three scopes are named: `work@` is the current directory (it does not search
-upward), `alias@` is the alias directory, and `special@` gathers the
-non-alias files that each have their own dedicated commands — `config`, `tap`,
-and `shell`. Only the scope may be abbreviated, to a unique prefix — `w@` /
+Three domains are named: `work@` is the current directory (it does not search
+upward), `alias@` is the alias directory, and `special@` is the only one without
+a directory — it holds special files that each have their own dedicated
+commands: `config`, `tap`, and `shell`. Only a domain may be abbreviated, to a unique prefix — `w@` /
 `wo@` / `wor@`, `a@`, `s@`.
 
 `work@` and `alias@` look for alias files; `special@` is their inverse: it
@@ -55,6 +55,7 @@ help instead.
 | `get <key>` | Print one value, safe for `$(...)` |
 | `set <key> <value>` | Validate, then write |
 | `unset <key>` | Remove the key, falling back to its default |
+| `domain [command]` | Register, repoint, or drop extra file domains (below) |
 
 ```bash
 byk special@config                        # every setting
@@ -95,6 +96,66 @@ line **ignores this setting**: it is a warning, not decoration.
 - Keys are written back in alphabetical order, so a hand-written order gets
   normalized.
 - The `Config:` line of `byk --paths` is this file.
+
+### File domains
+
+Besides `work@` and `alias@`, any directory can be registered as a domain and
+addressed as `<domain>@<file>`:
+
+```bash
+byk special@config domain add proj ~/work/proj          # the directory must exist
+byk proj@run.dev                                        # `dev` from run.byk.json in proj
+byk special@config domain add dot ~/dotfiles --merge    # also answer bare lookups
+byk special@config domain list                          # root, file count, merge, priority
+byk special@config domain set proj ~/work/other         # repoint the root
+byk special@config domain remove proj                   # unregister; files stay on disk
+```
+
+| Command | What it does |
+|---------|--------------|
+| `list` | One line per domain; same as no command |
+| `add <name> <path>` | Register a domain |
+| `set <name> <path>` | Repoint it; `--merge` / `--no-merge` toggles bare lookups, `--priority` sets the default priority |
+| `remove <name>` | Unregister it |
+
+A name starts with a lowercase letter, then lowercase letters, digits, `-` or
+`_`; `work` and `special` are reserved. Names may be prefixes of each other —
+a full name always wins, only prefixes can collide.
+
+**Merging**: a newly registered domain stays **out** of bare lookups; its files
+are reachable through `<domain>@<file>` only. Pass `--merge` to let `byk <key>`
+find them too. Every file domain shares the `other` slot of `$priority`, so
+same-name ties fall back to the file key's alphabetical order — `alias@dev`
+sorts before `proj@dev`, which makes the default domain win.
+
+**Priority**: a domain can carry a default priority (`--priority <n>`, `0` when
+omitted). It is the starting value of `$priority` for every file in that domain;
+a file-level `$priority` still wins. The defaults are `work` 1 and everything
+else 0, so without a priority the current directory still wins a tie.
+
+**Roots**: `~` expands, and the directory must already exist — a typo fails
+right away instead of leaving a domain that silently holds nothing. `alias`
+cannot be removed and cannot opt out of merging (the default domain always
+answers bare lookups), but it can be repointed with `set`, priority included.
+
+`domains` lives in `config.json`: a string is the root-only shorthand, an object
+requires `path` and defaults to no merging and priority 0:
+
+```json
+{
+  "banner": "auto",
+  "domains": {
+    "proj": "/Users/me/work/proj",
+    "dot": { "path": "/Users/me/dotfiles", "merge": true, "priority": 5 }
+  }
+}
+```
+
+Hand-written entries that do not fit (a bad name, a missing `path`, a relative
+path, a non-numeric `priority`, `domains` not being an object) are skipped with
+a warning, and `--check` counts them in its exit code. `--paths` and
+`__api__ paths` list files per domain, and `--check` scans domains that do not
+merge too.
 
 ## tap (`special@tap`)
 

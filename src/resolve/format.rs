@@ -89,8 +89,9 @@ fn parse_priority_object(
     let mut warnings = Vec::new();
     // 两档：`work` 是当前目录身份，`other` 是其余所有文件域。`other` 描述的是关系
     // 而不是成员资格——配置不需要知道有哪些域，加域不用改 `$priority`。
+    // 缺键时落回「这个域自己的默认优先级」，所以每个域的兜底可以不一样。
     let mut work = domains.priority(&Scope::Work);
-    let mut other = domains.priority(&Scope::Named(domains.default_name().to_string()));
+    let mut other = domains.priority(scope);
 
     for (key, raw) in object {
         let slot = match key.as_str() {

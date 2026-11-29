@@ -41,7 +41,7 @@ byk hello
 
 `*.byk.json` files in the current directory are merged in by default, with higher priority than the alias directory — `cd` into a project and its aliases just work, no declaration required.
 
-When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the third scope, for the non-alias files that each have their own dedicated commands. Only the scope can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
+When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the only domain without a directory, holding special files that each have their own dedicated commands. Only a domain can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
 
 ```bash
 byk work@hello.hello

@@ -13,7 +13,7 @@ byk 只做两件事——**找到别名，执行命令**。一个二进制，一
 
 ## 使用
 
-byk 扫描**当前目录**和 `alias` 目录 `~/.byk/alias/` 下的所有 `*.byk.json`，文件里的 key 都能直接当命令敲。
+byk 扫描**当前目录**和 `alias` 目录 `~/.byk/alias/` 下的所有 `*.byk.json`，文件里的 key 都能直接当命令敲。其他目录用 `byk special@config domain add <名字> <路径>` 登记后同样可用。
 
 项目里手写一个 `run.byk.json`：
 

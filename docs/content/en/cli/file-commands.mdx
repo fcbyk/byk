@@ -30,7 +30,7 @@ byk alias@ops -h                           # list all file commands
 | `work@ json` | anonymous file `./.byk.json` |
 | `alias@ json` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two alias-file scopes, abbreviated `w@` / `wo@` / `wor@` and `a@`; `special@` (`s@`) is the third scope, for files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
+- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; `special@` (`s@`) is the third domain, the only one without a directory — it holds special files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - A missing verb (just `work@file`), `-h`, or `--help` prints this file's command help.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
@@ -183,7 +183,7 @@ Prints the absolute path. The file does not need to exist, and the command takes
 byk alias@ops rename tools
 ```
 
-- Renames within the same scope (`work@` only affects the current directory, `alias@` only the alias one).
+- Renames within the same domain (`work@` only affects the current directory, `alias@` only the alias one).
 - The new name follows the same file-name rules; an existing target is refused.
 - For a link file, only the link file is renamed; its target is untouched.
 - A regular file's dependency directory is renamed along with it; a link file is left alone because the dependencies belong to its target.

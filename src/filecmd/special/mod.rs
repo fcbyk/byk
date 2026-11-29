@@ -120,13 +120,14 @@ pub(crate) fn describe_file(token: &str) -> Option<&'static str> {
         .map(|(_, description)| *description)
 }
 
-/// 补全说明：`name` 文件下的候选（动词、设置名）。
+/// 补全说明：`name` 文件下的候选（动词、设置名、子命令）。
 ///
 /// 说明归各文件自己管：`config` 与 `tap` 都有 `list`，含义并不相同，
-/// 一张全局表查不出正确答案。
-pub(crate) fn describe(name: &str, candidate: &str) -> Option<&'static str> {
+/// 一张全局表查不出正确答案。`context` 是文件 token 之后已经敲过的词——
+/// `config domain add` 里的 `add` 和顶层的动词不是一回事。
+pub(crate) fn describe(name: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match name {
-        "config" => config::describe(candidate),
+        "config" => config::describe(context, candidate),
         "tap" => tap::describe(candidate),
         "shell" => shell::describe(candidate),
         _ => None,

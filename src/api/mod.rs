@@ -125,7 +125,7 @@ struct PathsResponse {
     root: PathBuf,
     alias: PathBuf,
     workdir: PathBuf,
-    /// 两处目录下的别名文件绝对路径，先默认域后本地，各自按 key 排序；
+    /// 每个文件域（含默认域）与本地目录下的别名文件绝对路径，先域后本地，各自按 key 排序；
     /// 同一目录兼作两种作用域时只出现一次。需要 key / scope / dir 时用 `file --list`。
     #[serde(rename = "aliasFiles")]
     alias_files: Vec<PathBuf>,
@@ -146,13 +146,15 @@ struct FilesResponse {
     files: Vec<AliasFileInfo>,
 }
 
-/// 只按文件名枚举两处目录；不解析内容，坏文件与链接文件照样列出。
-/// 先默认域后本地，各自按 key 排序。
+/// 只按文件名枚举每个域与本地目录；不解析内容，坏文件与链接文件照样列出。
+/// 先域后本地，各自按 key 排序。
 fn alias_files(layout: &PathLayout, workdir: &Path) -> Vec<AliasFileInfo> {
     let mut files = Vec::new();
-    let default = layout.default_scope();
-    for (key, path) in resolve::list_alias_files(&layout.alias_dir(), &default) {
-        files.push(alias_file_info(key, default.as_str(), path));
+    for domain in layout.domains().iter() {
+        let scope = Scope::Named(domain.name.clone());
+        for (key, path) in resolve::list_alias_files(&domain.root, &scope) {
+            files.push(alias_file_info(key, scope.as_str(), path));
+        }
     }
     for (key, path) in resolve::list_alias_files(workdir, &Scope::Work) {
         files.push(alias_file_info(key, Scope::Work.as_str(), path));

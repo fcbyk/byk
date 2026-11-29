@@ -2,7 +2,7 @@
 
 ### 破坏性变更
 
-- **作用域**: `global@` → `alias@`（缩写 `g@` → `a@`），指向的目录不变，仍是 `~/.byk/alias/`
+- **域**: `global@` → `alias@`（缩写 `g@` → `a@`），指向的目录不变，仍是 `~/.byk/alias/`
 - **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
 - **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
 - **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
@@ -10,8 +10,9 @@
 
 ### 新功能
 
+- **文件域**: `special@config domain` 把任意目录登记成文件域——`add` / `set` / `remove` / `list`，之后用 `<域名>@<文件名>` 调用；新域默认不参与裸调用，`--merge` 显式加入，`--priority` 配域内默认优先级。`--paths`、`__api__ paths` 与 `--check` 都按域遍历
 - **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级 `$cwd` / `$mode` / `$paths` / `$private` 跟着每个节点下沉，`$deps` 条目按包名与落点去重追加
-- **`$priority`**: 对象写法 `{ "work": -1, "other": 0 }` 按文件进入合并空间的身份分别取值——`other` 覆盖所有文件域，缺键取该身份的默认值
+- **`$priority`**: 对象写法 `{ "work": -1, "other": 0 }` 按文件进入合并空间的身份分别取值——`other` 覆盖所有文件域，缺键取该身份的默认值（命名域可以是域自己配的优先级）
 - **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
 - **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
 

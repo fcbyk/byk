@@ -30,7 +30,7 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     }
 
     match name {
-        "config" => Some(config_args(verb, args, partial)),
+        "config" => Some(config_args(verb, args, partial, layout)),
         "tap" => Some(tap_args(verb, args, partial, layout)),
         "shell" => Some(shell_args(verb, args, partial)),
         _ => Some(Vec::new()),
@@ -56,12 +56,23 @@ fn verb_candidates(name: &str, partial: &str) -> Vec<String> {
 }
 
 /// `get` / `set` / `unset` 认设置名；`set` 的第二位认该设置项的候选值。
-fn config_args(verb: &str, args: &[String], partial: &str) -> Vec<String> {
+fn config_args(verb: &str, args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
     if partial.starts_with('-') {
         return Vec::new();
     }
 
     match (verb, args.len()) {
+        ("domain", 0) => special::config::domains::names()
+            .into_iter()
+            .filter(|name| name.starts_with(partial))
+            .map(str::to_string)
+            .collect(),
+        ("domain", 1) if matches!(args[0].as_str(), "set" | "remove") => layout
+            .domains()
+            .names()
+            .filter(|name| name.starts_with(partial))
+            .map(str::to_string)
+            .collect(),
         ("get" | "set" | "unset", 0) => special::config::setting_names()
             .into_iter()
             .filter(|key| key.starts_with(partial))
@@ -150,7 +161,8 @@ mod tests {
                 "list".to_string(),
                 "get".to_string(),
                 "set".to_string(),
-                "unset".to_string()
+                "unset".to_string(),
+                "domain".to_string()
             ])
         );
         assert_eq!(

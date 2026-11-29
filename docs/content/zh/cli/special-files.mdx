@@ -5,7 +5,7 @@ description: 用 special@ 寻址各自带专属命令的非别名文件——con
 
 # 特殊文件
 
-三个作用域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 收纳的是各自带专属命令的非别名文件——`config`、`tap` 与 `shell`。只有作用域可以缩写成唯一前缀——`w@` / `wo@` / `wor@`、`a@`、`s@`。
+三个域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 是唯一没有目录的域，里面是各自带专属命令的特殊文件——`config`、`tap` 与 `shell`。只有域可以缩写成唯一前缀——`w@` / `wo@` / `wor@`、`a@`、`s@`。
 
 `work@` 与 `alias@` 找的是别名文件，`special@` 与它们相反：指向**不是别名文件**的那些，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
 
@@ -39,6 +39,7 @@ byk special@文件 命令 [参数...]
 | `get <键>` | 打印一个值，可直接进 `$(...)` |
 | `set <键> <值>` | 校验后写入 |
 | `unset <键>` | 删除该键，回到默认值 |
+| `domain [命令]` | 登记、改根、注销额外的文件域（见下） |
 
 ```bash
 byk special@config                        # 看全部设置
@@ -76,6 +77,48 @@ byk special@config set net-github ghproxy # 之后 GitHub 文件都经 gh-proxy 
 - 写入是原子的，并且保留读到的全部键，包括当前版本还不认识的键。
 - 键按字母顺序写回，手写的顺序会被规范化。
 - `byk --paths` 的 `Config:` 一行就是这个文件的位置。
+
+### 文件域
+
+除了 `work@` 与 `alias@`，还能把任意目录登记成一个域，之后用 `<域名>@<文件名>` 调用它：
+
+```bash
+byk special@config domain add proj ~/work/proj              # 登记；目录必须已存在
+byk proj@run.dev                                            # proj 目录里 run.byk.json 的 dev
+byk special@config domain add dot ~/dotfiles --merge        # 同时参与裸调用
+byk special@config domain list                              # 每个域的根、文件数、合并与优先级
+byk special@config domain set proj ~/work/other             # 改根
+byk special@config domain remove proj                        # 只注销，磁盘上的文件不动
+```
+
+| 命令 | 作用 |
+|------|------|
+| `list` | 每个域一行；等于不带命令 |
+| `add <名字> <路径>` | 登记一个域 |
+| `set <名字> <路径>` | 改根；`--merge` / `--no-merge` 改合并，`--priority` 改默认优先级 |
+| `remove <名字>` | 注销一个域 |
+
+名字以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 与 `special` 保留。名字之间互为前缀是允许的——写全名永远命中自己，只有前缀会撞。
+
+**合并**：新登记的域**不参与**裸调用，只能用 `<域>@<文件>` 精确调用；要让 `byk <key>` 也能命中，得显式写 `--merge`。所有文件域共用 `$priority` 的 `other` 一档，同名时按文件 key 的字母序决出——`alias@dev` 排在 `proj@dev` 之前，所以默认域天然优先。
+
+**优先级**：域可以带一个默认优先级（`--priority <数字>`，缺省 0），等于这个域里每个文件的 `$priority` 初值；文件自己写了 `$priority` 就以文件为准。默认域是 `work` 1、其余 0，所以不配优先级时同名冲突仍由当前目录赢。
+
+**根目录**：路径会展开 `~`，且必须是已经存在的目录——打错字当场报错，而不是变成一个「一个文件都没有」的空域。`alias` 不能 `remove`、也不能 `--no-merge`（默认域永远参与合并），但可以 `set`，等于把默认域指到别的目录，优先级也能一起改。
+
+`domains` 写在 `config.json` 里：字符串是「只给根」的简写，对象必须带 `path`，`merge` 缺省为假、`priority` 缺省为 0：
+
+```json
+{
+  "banner": "auto",
+  "domains": {
+    "proj": "/Users/me/work/proj",
+    "dot": { "path": "/Users/me/dotfiles", "merge": true, "priority": 5 }
+  }
+}
+```
+
+手写坏了的条目（名字不合法、缺 `path`、相对路径、`priority` 不是数字、`domains` 不是对象）会被跳过并给一行警告，`--check` 会把它算进退出码。`--paths` 与 `__api__ paths` 会按域列出文件，`--check` 连不参与合并的域一起扫。
 
 ## tap（`special@tap`）
 

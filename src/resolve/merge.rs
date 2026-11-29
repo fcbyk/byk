@@ -175,9 +175,12 @@ pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
 }
 
 /// 只扫描不合并：`--check` 与文件作用域补全只需要文件与诊断。
+///
+/// 这里连不参与合并的域一起扫——`--check` 要能发现那些文件写错了，
+/// 哪怕它们只能通过精确语法调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    scan_at(layout, &cwd)
+    scan_at(layout, &cwd, true)
 }
 
 /// 指定工作目录加载（测试与需要显式 cwd 的调用方使用）。
@@ -186,16 +189,17 @@ pub(crate) fn load_merged_aliases_at(
     layout: &PathLayout,
     cwd: &Path,
 ) -> (MergedConfig, Vec<AliasFile>) {
-    let scanned = scan_at(layout, cwd);
+    let scanned = scan_at(layout, cwd, false);
     let merged = merge_at(layout, cwd, &scanned.files);
     (merged, scanned.files)
 }
 
-fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
+/// `all` 为假时只扫参与合并的域（执行路径）；为真时连不参与的一起扫（检查路径）。
+fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir / deps_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
     let mut scans = vec![scan_alias_files(layout, cwd, &Scope::Work, &vars)];
-    for domain in layout.domains().merge_domains() {
+    for domain in scanned_domains(layout, all) {
         let scope = Scope::Named(domain.name.clone());
         scans.push(scan_alias_files(layout, &domain.root, &scope, &vars));
     }
@@ -240,7 +244,7 @@ fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
 }
 
 fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
-    let scanned = scan_at(layout, cwd);
+    let scanned = scan_at(layout, cwd, false);
     LoadedAliases {
         merged: merge_at(layout, cwd, &scanned.files),
         report: scanned.report,
@@ -249,6 +253,14 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
 
 // 某个命名域的根恰好就是 cwd 时，同一份文件会被扫两次（`work@f` 与 `domain@f`）。
 // 两个身份都保留——都能精确调用；但合并只做一次，并统一保留 `work` 身份。
+fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
+    if all {
+        layout.domains().iter().collect()
+    } else {
+        layout.domains().merge_domains().collect()
+    }
+}
+
 fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfig {
     let overlaps = layout
         .domains()

@@ -436,7 +436,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 |------|------|
 | 语法 | `${name}`，花括号是定界符，必须写 |
 | 裸 `$xx` | 不识别，原样交给 shell（`$HOME`、`$PATH` 照常由 shell 展开） |
-| 作用域 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
+| 生效范围 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
 | 展开结果 | 目录类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值。`${python}` 展开为命令名 |
 | 覆盖 | `$var` 与内置同名时取 `$var` 的值 |
 | 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
@@ -525,7 +525,7 @@ byk 清理       # find ...
 
 ## 别名文件
 
-byk 读取两个位置：**`alias` 目录** `~/.byk/alias/` 与**当前工作目录**（不递归）。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`special@config domain add`](/cli/special-files#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 
@@ -638,7 +638,7 @@ byk alias@ops.build # 精确调用走链接的 key
 }
 ```
 
-对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`other` 是其余所有文件域。缺键取该身份的默认值（work `1`、other `0`）。只认 `work` / `other` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
+对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`other` 是其余所有文件域。缺键取该身份的默认值（work 恒 `1`，`other` 取这个文件域自己配的默认优先级，缺省 `0`）。只认 `work` / `other` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
 
 `$priority` 只负责同名冲突时的排序；是否进入合并空间由 `$private` 决定。精确调用 `work@文件.key` / `alias@文件.key` 不经过合并空间，因此不受优先级影响。
 
@@ -711,7 +711,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 约定：
 
 - 只做文件路由，不做 fallback
-- 作用域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
+- 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`（默认域报 `alias@release`）
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk --check`
 - 文件存在但 key 不存在 → `Alias key not found in file work@release: build`

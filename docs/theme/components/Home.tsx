@@ -137,12 +137,12 @@ export function BykHome() {
             <pre className="b-term__body">
               <code>
                 <span className="t-p">$ </span>
-                <span className="t-c">byk global@hi init</span>
+                <span className="t-c">byk alias@hi init</span>
                 {'\n'}
                 <span className="t-x">Created ~/.byk/alias/hi.byk.json</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
-                <span className="t-c">byk global@hi set hello</span>{' '}
+                <span className="t-c">byk alias@hi set hello</span>{' '}
                 <span className="t-a">--cmd</span>{' '}
                 <span className="t-v">{'"echo hello world"'}</span>
                 {'\n'}
@@ -225,18 +225,18 @@ export function BykHome() {
               <pre className="b-term__body b-term__body--sm">
                 <code>
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk global@ops init</span>
+                  <span className="t-c">byk alias@ops init</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk global@ops set clean</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk alias@ops set clean</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"cargo clean"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk global@ops set serve</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk alias@ops set serve</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"cargo run --release"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk global@ops set deploy</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk alias@ops set deploy</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"deploy --env {env}"'}</span> {'\\'}
                   {'\n'}
                   <span className="t-a">{'    --mode interactive'}</span>
@@ -303,7 +303,7 @@ export function BykHome() {
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile6Label')}</span>
-            <p className="b-tile__cmd">byk global@ops -h</p>
+            <p className="b-tile__cmd">byk alias@ops -h</p>
             <p className="b-tile__desc">{t('homeTile6Desc')}</p>
           </div>
           <div className="b-tile">

@@ -82,7 +82,7 @@ fn dynamic_descriptions(
         .and_then(|token| special_files::parse_token(token))
     {
         for candidate in candidates {
-            if let Some(description) = special_files::describe(name, candidate) {
+            if let Some(description) = special_files::describe(name, &args[1..], candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -1077,7 +1077,8 @@ mod tests {
                 "list".to_string(),
                 "get".to_string(),
                 "set".to_string(),
-                "unset".to_string()
+                "unset".to_string(),
+                "domain".to_string()
             ]
         );
         assert_eq!(

@@ -97,8 +97,8 @@ export const i18nSource = {
     en: 'Command Aliases',
   },
   homeShowTitle: {
-    zh: '全局那份，不用开编辑器',
-    en: 'The global file, without an editor',
+    zh: '家目录那份，不用开编辑器',
+    en: 'The home copy, without an editor',
   },
   homeShowSub: {
     zh: '项目里的别名文件，手写最直接；家目录那份 ~/.byk/alias/ 用文件命令改，四条命令就写完。',
@@ -141,8 +141,8 @@ export const i18nSource = {
     en: 'Paths',
   },
   homeTile3Desc: {
-    zh: 'CLI 家目录与全局别名目录的实际位置',
-    en: 'The actual locations of the CLI home and global alias directory',
+    zh: 'CLI 家目录与 alias 目录的实际位置',
+    en: 'The actual locations of the CLI home and the alias directory',
   },
   homeTile5Label: {
     zh: '体检',
@@ -189,12 +189,12 @@ export const i18nSource = {
     en: '→ aliases — first match wins; on a miss, candidates are listed and it exits 1.',
   },
   homeWhy2Term: {
-    zh: '作用域清晰',
-    en: 'Clear scoping',
+    zh: '域划分清晰',
+    en: 'Clear domains',
   },
   homeWhy2BodyA: {
-    zh: '就近优先：项目文件（1）覆盖全局文件（0），进目录就能用短名字；只想给单个文件用，写',
-    en: 'Near-first: project files (1) override global files (0), so short names work as soon as you cd in; to limit a file to itself, set',
+    zh: '就近优先：项目文件（1）覆盖 alias 域的文件（0），进目录就能用短名字；只想给单个文件用，写',
+    en: 'Near-first: project files (1) override alias-domain files (0), so short names work as soon as you cd in; to limit a file to itself, set',
   },
   homeWhy2BodyB: {
     zh: '。',

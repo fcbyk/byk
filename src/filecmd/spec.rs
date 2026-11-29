@@ -56,10 +56,10 @@ pub(crate) enum ParseResult {
 pub(crate) enum FileCommandError {
     UnknownVerb(String),
     InvalidStem(String),
-    /// `@` 左侧像作用域名，却不是任何作用域的前缀。
-    UnknownScope(String),
+    /// `@` 左侧像域名，却不是任何域的前缀。
+    UnknownDomain(String),
     /// `@` 左侧同时是多个域名的前缀；`matches` 是完整域名，供报错列候选。
-    AmbiguousScope {
+    AmbiguousDomain {
         head: String,
         matches: Vec<String>,
     },
@@ -74,15 +74,15 @@ impl FileCommandError {
                 token
             ),
             Self::InvalidStem(stem) => invalid_stem_message(stem),
-            Self::UnknownScope(head) => {
+            Self::UnknownDomain(head) => {
                 format!(
-                    "Unknown scope: {}@\nAvailable: {}",
+                    "Unknown domain: {}@\nAvailable: {}",
                     head,
                     layout.domains().tokens()
                 )
             }
-            Self::AmbiguousScope { head, matches } => format!(
-                "Ambiguous scope: {}@\nMatches: {}\nHint: write the full name",
+            Self::AmbiguousDomain { head, matches } => format!(
+                "Ambiguous domain: {}@\nMatches: {}\nHint: write the full name",
                 head,
                 matches.join(", ")
             ),
@@ -402,7 +402,7 @@ pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) ->
     // 歧义只在全名没命中时成立，`ambiguous_prefix` 自己挡掉了全名。放在 `split_head`
     // 之前，好让 `ab@ops` 与 `ab@ops.build` 报同一种错，而不是一个报歧义、一个报未知。
     if let Some((head, matches)) = layout.domains().ambiguous_prefix(command_name) {
-        return ParseResult::Error(FileCommandError::AmbiguousScope {
+        return ParseResult::Error(FileCommandError::AmbiguousDomain {
             head: head.to_string(),
             matches: matches.into_iter().map(str::to_string).collect(),
         });
@@ -410,7 +410,7 @@ pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) ->
 
     let Some((scope, stem)) = split_head(layout, command_name) else {
         if let Some(head) = layout.domains().unknown_prefix(command_name) {
-            return ParseResult::Error(FileCommandError::UnknownScope(head.to_string()));
+            return ParseResult::Error(FileCommandError::UnknownDomain(head.to_string()));
         }
         return ParseResult::NotFileCommand;
     };
@@ -492,7 +492,7 @@ mod tests {
         for name in ["abc", "abcde"] {
             layout
                 .domains_mut()
-                .insert(name, PathBuf::from(format!("/tmp/{name}")), true);
+                .insert(name, PathBuf::from(format!("/tmp/{name}")), true, 0);
         }
         layout
     }
@@ -500,7 +500,7 @@ mod tests {
     #[test]
     fn ambiguous_scope_is_reported_with_the_candidates() {
         match parse(&layout(), "ab@ops", &[]) {
-            ParseResult::Error(FileCommandError::AmbiguousScope { head, matches }) => {
+            ParseResult::Error(FileCommandError::AmbiguousDomain { head, matches }) => {
                 assert_eq!(head, "ab");
                 assert_eq!(matches, vec!["abc".to_string(), "abcde".to_string()]);
             }
@@ -520,14 +520,14 @@ mod tests {
 
     #[test]
     fn ambiguous_scope_message_lists_candidates() {
-        let error = FileCommandError::AmbiguousScope {
+        let error = FileCommandError::AmbiguousDomain {
             head: "ab".into(),
             matches: vec!["abc".into(), "abcde".into()],
         };
 
         assert_eq!(
             error.render("ab@ops", &layout()),
-            "Ambiguous scope: ab@\nMatches: abc, abcde\nHint: write the full name"
+            "Ambiguous domain: ab@\nMatches: abc, abcde\nHint: write the full name"
         );
     }
 }

@@ -664,6 +664,7 @@ def test_api_complete_after_space_flag(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
+        "domain\tAdd, change, or remove file domains",
     ]
 
     # 两个开关顺序无关，但都得在词前面
@@ -689,6 +690,7 @@ def test_api_complete_system_file_verbs(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
+        "domain\tAdd, change, or remove file domains",
     ]
 
     r = runner.run("__api__", "complete", "--with-descriptions", "special@tap", "")

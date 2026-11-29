@@ -166,7 +166,7 @@ byk __api__ resolve work@run.build --env staging
 | `root` | CLI 根目录，也就是别名里可用的 `${byk_dir}` |
 | `alias` | 默认域的目录 |
 | `workdir` | 进程工作目录，也就是本地别名文件的查找目录 |
-| `aliasFiles` | 两处目录下的别名文件绝对路径：先 `alias` 后本地，各自按 key 排序；同一目录兼作两种作用域时只列一次；没有文件时为空数组。需要 key、scope 或所在目录时用 `file --list` |
+| `aliasFiles` | 每个文件域与当前目录下的别名文件绝对路径：先域后本地，各自按 key 排序；同一目录同时是两个域的根时只列一次；没有文件时为空数组。需要 key、域名（JSON 字段名是 `scope`）或所在目录时用 `file --list` |
 
 清单只按文件名枚举、不读取内容：JSON 损坏、链接目标缺失或符号链接断链的文件照样列出，能否使用交给 `check`；文件名非法的文件不会出现。所有值都只回答"在哪"，**不会顺手创建目录**。
 
@@ -209,16 +209,16 @@ byk __api__ file work@run
 }
 ```
 
-接受与文件命令相同的 key 形式：`work@name`（工作目录）、`alias@name`（`alias` 目录）、`work@` / `alias@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope` 与 `dir`。
+接受与文件命令相同的 key 形式：`work@name`（工作目录）、`alias@name`（`alias` 目录）、`work@` / `alias@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope`（域名）与 `dir`。
 
-- **不要求文件存在**：它回答的是"按 byk 的规则会落在哪里"，与 `work@run path` 的输出路径相同，另外附带 `scope` 与 `dir`。
+- **不要求文件存在**：它回答的是"按 byk 的规则会落在哪里"，与 `work@run path` 的输出路径相同，另外附带 `scope`（域名）与 `dir`。
 - **只解析地址，不解析内容**：想知道某个别名来自哪个文件、最终命令是什么，用 `resolve`。
 - **不跟随链接**：返回的是链接文件本身的位置，不是它指向的目标。
 - **别名 key 会被拒绝**：`work@run.build` 里的点让它成为非法文件名，退出码 1。
 
 ### `--list`
 
-不带 key、只给 `--list` 时返回全部别名文件，排序与 `paths.aliasFiles` 相同：先 `alias` 后本地，各自按 key 排序。与 `aliasFiles` 不同，它保留两种作用域身份，因此同一目录兼作 `alias` 域与本地时会出现两条。每项与单查的返回体同形。
+不带 key、只给 `--list` 时返回全部别名文件，排序与 `paths.aliasFiles` 相同：先 `alias` 后本地，各自按 key 排序。与 `aliasFiles` 不同，它保留两个域身份，因此同一目录同时是 `alias` 域与本地时会出现两条。每项与单查的返回体同形。
 
 ```bash
 byk __api__ file --list

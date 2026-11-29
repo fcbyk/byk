@@ -1,7 +1,10 @@
-//! 域的类型：`work`、`special` 与命名域（默认 `alias`）。
+//! 一次解析的结果：`@` 左边是哪个域。
 //!
-//! 名字到根目录的映射在 [`crate::model::Domains`]；这里只表示一次解析的结果。
-//! `work` 与 `special` 是结构性的特殊域，其余都由注册表提供，名字可以随时改。
+//! 用户与文档叫它「域」（domain），代码沿用 `Scope`——`Domain` 已经是注册表里
+//! 那条目录记录，两者不是一回事：`special` 是域但没有目录。
+//!
+//! 名字到根目录的映射在 [`crate::model::Domains`]；`work` 与 `special` 是结构性的
+//! 内置域，其余由注册表提供，名字可以随时改。
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {

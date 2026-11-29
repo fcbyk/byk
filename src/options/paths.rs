@@ -1,4 +1,4 @@
-//! `--paths` 输出：byk 实际使用的目录，以及两处目录下的别名文件。
+//! `--paths` 输出：byk 实际使用的目录，以及每个文件域下的别名文件。
 
 use std::path::PathBuf;
 
@@ -13,7 +13,14 @@ const SEPARATOR: &str = "---------------------------";
 /// 渲染 CLI 目录与别名文件位置。
 pub fn run(layout: &PathLayout) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let alias = resolve::list_alias_files(&layout.alias_dir(), &layout.default_scope());
+    let domains: Vec<Vec<(String, PathBuf)>> = layout
+        .domains()
+        .iter()
+        .map(|domain| {
+            let scope = Scope::Named(domain.name.clone());
+            resolve::list_alias_files(&domain.root, &scope)
+        })
+        .collect();
     let local = resolve::list_alias_files(&cwd, &Scope::Work);
 
     println!();
@@ -22,7 +29,9 @@ pub fn run(layout: &PathLayout) -> i32 {
     println!("{}: {}", "Config".yellow(), layout.config_path().display());
     println!("{}: {}", "Workdir".yellow(), cwd.display());
 
-    render_files(&alias);
+    for files in &domains {
+        render_files(files);
+    }
     render_files(&local);
     println!();
     0
