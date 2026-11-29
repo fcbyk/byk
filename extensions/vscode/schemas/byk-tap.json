@@ -1,0 +1,299 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cli.fcbyk.com/schemas/byk-tap.json",
+  "title": "byk CLI Tap Index",
+  "description": "Schema for byk.tap.json tap indexes",
+  "type": "object",
+  "properties": {
+    "$description": {
+      "description": "tap 仓库说明；$ 开头的键是元数据，不参与 key 查找。",
+      "type": "string"
+    }
+  },
+  "patternProperties": {
+    "^\\$": {}
+  },
+  "additionalProperties": {
+    "oneOf": [
+      {
+        "type": "string",
+        "minLength": 1,
+        "description": "指向别名文件的相对路径、绝对路径或 http(s) URL。"
+      },
+      {
+        "$ref": "#/$defs/AliasFileObject"
+      }
+    ]
+  },
+  "$defs": {
+    "AliasFileObject": {
+      "title": "别名文件（对象模式）",
+      "type": "object",
+      "properties": {
+        "$priority": {
+          "description": "排序优先级，默认当前目录（work）=1、全局（global）=0（数字大的覆盖小的）。写数字对两个身份同值；也可写 { work, global } 分别取值，负数会排在全局默认 0 之前。只决定同名冲突时谁生效；是否进入合并空间请用 $private。",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            {
+              "type": "object",
+              "properties": {
+                "work": {
+                  "type": "number",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "global": {
+                  "type": "number",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "$private": {
+          "description": "为 true 时不进入合并空间，只能通过 work@文件名.key（全局是 global@文件名.key）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
+          "type": "boolean"
+        },
+        "$clone": {
+          "description": "为 false 时不进入 clone 的副本，整份文件默认不可复制。子别名自动继承；子级写 true 可重新暴露。默认 true。只影响 clone，不影响合并空间与执行。",
+          "type": "boolean"
+        },
+        "$cwd": {
+          "description": "文件级工作目录，所有子别名未单独指定 $cwd 时会自动继承。写 \"${work_dir}\" 可回到调用 byk 时的目录。",
+          "type": "string"
+        },
+        "$mode": {
+          "description": "文件级执行方式，子别名自动继承。normal 打印提示行后直接执行；interactive 逐项提示占位符、确认后执行；silent 不打印 byk 自己的提示行，stdout 只剩子进程输出。",
+          "type": "string",
+          "enum": [
+            "normal",
+            "interactive",
+            "silent"
+          ],
+          "default": "normal"
+        },
+        "$paths": {
+          "description": "文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；分组或别名写自己的 $paths 会整体覆盖继承值（空数组表示清空），不合并。支持 ~ 和相对路径，相对路径以配置文件所在目录为基准。声明 $deps.pip / $deps.npm 时，依赖目录的 venv bin / node_modules/.bin 会自动前置，无需写在这里，也不受空数组影响。示例：[\"./scripts\", \"~/tools/bin\"]",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "$deps": {
+          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。全局别名落到 ~/.byk/deps/global@<文件名>/，局部别名落到 <文件所在目录>/.byk/deps/work@<文件名>/，别名里用 ${deps_dir} 引用。安装：byk <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\"}]}",
+          "type": "object",
+          "properties": {
+            "base": {
+              "description": "相对 src 的解析基准：目录。通常由 clone 写入，不建议手写。远程 clone 写绝对 http(s) URL，本地 clone 写本机绝对路径；手写只认字面量（绝对 URL、绝对路径，或 clone 时才被解释的相对形态 . 、../、sub/dir），不支持变量。落盘之后必须是绝对地址——文档已经没有自己的位置信息，猜不出来源。",
+              "type": "string",
+              "pattern": "^(?!.*\\$\\{)(?!~)(?!//)(?!.*[\\\\?#]).+$"
+            },
+            "files": {
+              "description": "要下载的文件列表。字符串简写等于 {\"src\": \"...\"}。",
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "下载地址：http(s) URL，或以 ${...} 变量开头，或相对 $deps.base 的路径（./tool、../hhh.js、bin/tool）。文件名从地址末段推导，可用 name 覆盖",
+                    "pattern": "^(?:(?:https?://|\\$\\{)[^\\\\]*|(?![/~])(?![A-Za-z]:)[^\\\\:]+(?:/[^\\\\:]*)*)$"
+                  },
+                  {
+                    "$ref": "#/$defs/DepFileEntry"
+                  }
+                ]
+              }
+            },
+            "pip": {
+              "description": "要装进专属目录虚拟环境（.venv）的 Python 包列表，条目是 PEP 508 规格字符串（如 \"requests\"、\"click>=8.0\"）。装好后 venv 的 bin/Scripts 目录自动前置到 PATH。",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "npm": {
+              "description": "要装进专属目录 node_modules 的 npm 包列表，条目是包名加可选版本约束（如 \"chalk\"、\"commander@^12\"、\"@scope/pkg\"）。无需虚拟环境，包直接装进专属目录，node_modules/.bin 自动前置到 PATH。",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        },
+        "$var": {
+          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）与 ${deps_dir}（该文件的依赖目录：全局为 ~/.byk/deps/global@<文件名>，局部为 <文件所在目录>/.byk/deps/work@<文件名>）也在这张表里，同名声明覆盖它们。展开结果都是绝对路径，等价于直接写绝对路径。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "普通字符串值"
+              },
+              {
+                "$ref": "#/$defs/PlatformMap"
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"vite\""
+          },
+          {
+            "$ref": "#/$defs/AliasObject"
+          },
+          {
+            "type": "boolean",
+            "description": "布尔值属性。"
+          }
+        ]
+      }
+    },
+    "LinkFile": {
+      "title": "单链接（数组模式）",
+      "description": "根是只含一个路径的数组：本文件是链接文件，放弃自己的别名，内容与一切声明都来自目标文件，相对路径以目标文件所在目录为基准。key 与默认优先级仍留在本文件上，目标文件的 $private 照常生效。只支持一层，目标文件不能再是数组。依赖跟着 key 走：目标文件里的 $deps 会安装到 ~/.byk/deps/global@<本文件名>/。",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "目标别名文件路径，支持 ~ 与 ${...} 变量，相对路径按本文件所在目录解析"
+      },
+      "minItems": 1
+    },
+    "AliasObject": {
+      "title": "别名对象（对象模式）",
+      "description": "使用 $cmd / $cwd / $mode / $paths / $private / $clone / $description / $recursive 系统字段配置别名，可嵌套子别名。",
+      "type": "object",
+      "properties": {
+        "$cmd": {
+          "description": "执行命令（可选）。示例：\"npm i\"",
+          "type": "string"
+        },
+        "$private": {
+          "description": "为 true 时不进入合并空间，只能精确调用；子级自动继承，写 false 可重新暴露。",
+          "type": "boolean"
+        },
+        "$clone": {
+          "description": "为 false 时不进入 clone 的副本；子级自动继承，写 true 可重新暴露。默认 true。只影响 clone。",
+          "type": "boolean"
+        },
+        "$cwd": {
+          "description": "工作目录（可选），覆盖继承的 $cwd。写 \"${work_dir}\" 可回到调用 byk 时的目录。示例：\"/project/web\"",
+          "type": "string"
+        },
+        "$mode": {
+          "description": "执行方式（可选），覆盖继承的 $mode。normal 直接执行，interactive 交互确认，silent 不打印提示行。",
+          "type": "string",
+          "enum": [
+            "normal",
+            "interactive",
+            "silent"
+          ]
+        },
+        "$paths": {
+          "description": "PATH 目录列表（可选），整体覆盖继承的 $paths，不合并；空数组表示清空，用于让个别命令回到系统 PATH。只影响显式 $paths，不影响 $deps 自动前置的目录。",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "$description": {
+          "description": "描述文本，在帮助页中替代命令映射显示。仅对当前别名生效，不可继承。",
+          "type": "string"
+        },
+        "$recursive": {
+          "description": "为 true 时允许该别名在调用链上重复进入，用于刻意自调用（如 FOO=1 byk build）。仅对当前别名生效，不可继承，默认 false。BYK_ALLOW_RECURSION=1 可临时全局放行，链深超过 32 层始终会被拦截。",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/AliasObject"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    "DepFileEntry": {
+      "title": "依赖文件条目",
+      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL，也可以是相对 $deps.base 的路径；base 缺省时以文件所在目录为基准。",
+      "type": "object",
+      "properties": {
+        "src": {
+          "description": "下载地址：http(s) URL、${...} 变量开头的地址，或相对 $deps.base 的路径（先做变量替换再校验）。相对路径未设置 $deps.base 时按文件所在目录解析。",
+          "type": "string",
+          "pattern": "^(?:(?:https?://|\\$\\{)[^\\\\]*|(?![/~])(?![A-Za-z]:)[^\\\\:]+(?:/[^\\\\:]*)*)$"
+        },
+        "to": {
+          "description": "相对专属目录的子目录（用 / 分隔，默认根）。示例：\"bin\"、\"etc/\"",
+          "type": "string"
+        },
+        "name": {
+          "description": "保存的文件名，默认从 URL 末段推导。与 extract 互斥。",
+          "type": "string"
+        },
+        "extract": {
+          "description": "为 true 时按 tar 系压缩包解压（tar.gz / tar.xz / tar.bz2，自动检测压缩），条目路径越界会拒绝安装。省略 to 表示解到专属目录根，此时必须是不带其它条目的唯一项。与 name、exec 互斥。",
+          "type": "boolean"
+        },
+        "exec": {
+          "description": "为 true 时给下载的文件加可执行位。与 extract 互斥。",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "src"
+      ]
+    },
+    "PlatformMap": {
+      "title": "平台映射",
+      "description": "$var 取值按平台区分。平台键取自 linux-x86_64 / linux-arm64 / darwin-x86_64 / darwin-arm64 / windows-x64，键名与构建目标一一对应，写错或缺少当前平台时该变量视为未定义（`${NAME}` 原样透传）。",
+      "type": "object",
+      "properties": {
+        "linux-x86_64": {
+          "type": "string",
+          "description": "Linux x86_64"
+        },
+        "linux-arm64": {
+          "type": "string",
+          "description": "Linux ARM64"
+        },
+        "darwin-x86_64": {
+          "type": "string",
+          "description": "macOS Intel"
+        },
+        "darwin-arm64": {
+          "type": "string",
+          "description": "macOS Apple Silicon"
+        },
+        "windows-x64": {
+          "type": "string",
+          "description": "Windows x64"
+        }
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}

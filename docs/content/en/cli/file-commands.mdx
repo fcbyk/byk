@@ -305,29 +305,35 @@ byk global@ops clone --tap build                      # search every local tap i
 byk global@ops clone -t user/repo@v1/build -d
 ```
 
-The index is a flat JSON object. Keys starting with `$` are reserved for metadata and never match:
+The index is a flat JSON object. A non-`$` value is either a pointer string or an inline alias-file object; keys starting with `$` are reserved for metadata and never match:
 
 ```json
 {
-  "build": "aliases/build.byk.json",
-  "release": "https://example.com/other/tool.byk.json"
+  "$description": "small tooling tap",
+  "build": {
+    "build": "cargo build",
+    "release": "cargo build --release"
+  },
+  "fmt": "aliases/fmt.byk.json"
 }
 ```
 
 - Tap source shape: `<user>/<repo>[@<ref>][#<key>]`. `<ref>` defaults to `HEAD`; `<key>` is exactly one path segment and cannot contain `/`, be `.` or `..`, or start with `$`. When the ref contains `/`, put `#` before the key (`user/repo@feature/x#build`); without `#` the key is still the last segment.
 - `--tap` is GitHub-only and is itself a source form: it cannot be combined with a positional source (`clone takes exactly one source`).
-- **Local index first (full form).** Byk reads `~/.byk/tap/<user>/<repo>/byk.tap.json` when the spec has no `@<ref>`. When that file exists it is authoritative: parse errors, a missing key, a non-string entry, or a missing target all fail; only a missing index file falls back to GitHub. An explicit `@<ref>` always uses the remote index.
+- **Local index first (full form).** Byk reads `~/.byk/tap/<user>/<repo>/byk.tap.json` when the spec has no `@<ref>`. When that file exists it is authoritative: parse errors, a missing key, an entry that is neither a string nor an object, or a missing target all fail; only a missing index file falls back to GitHub. An explicit `@<ref>` always uses the remote index.
 - **Single-key shorthand.** `--tap <key>` with no `/` searches every valid `~/.byk/tap/<user>/<repo>/byk.tap.json` without fetching an index from the network. A unique match is cloned from that local index (a URL value still uses the remote clone path); when several repositories contain the key, the command lists the full forms `user/repo/key` and asks you to pick one; when none contain it, the command fails without any remote fallback.
 - The shorthand reads exactly two levels: `tap/<user>/<repo>/byk.tap.json`. Directory names must be valid GitHub usernames / repository names; invalid names and directories without an index are skipped. Unreadable or invalid indexes are reported as warnings and skipped, so uniqueness only covers readable indexes.
 - The shorthand has no `work@ref`; use the full form to pin a ref, which reads the remote index.
 - Only `special@tap` writes to `~/.byk/tap/`: `clone --tap` reads it and never creates, updates, or deletes anything there. Install repositories with `byk special@tap add <user>/<repo>`, which touches just `tap/<user>/<repo>` and the ledger `tap/index.json`; `byk special@tap update` moves those checkouts to upstream and leaves the ledger alone.
-- Values are literal pointers; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `global@` is a literal file name, never an alias reference.
+- A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `global@` is a literal file name, never an alias reference.
   - Local index: a relative value resolves from the index's directory; absolute paths and `~` are local files; `http(s)` URLs still use the remote clone path.
   - Remote index: a relative value resolves from the repository root; only `http(s)` URLs and repository-relative paths are allowed, never local paths.
-- Only one level is routed. The target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
-- `$deps.base` is anchored on the target's location, not the index. A local target freezes it to a local absolute directory inside the cache; a URL target keeps the http(s) directory URL.
+- An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$priority`, `$deps`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
+- Inline values are cloned like pointer targets: `$clone` filtering, `$deps.base` freezing, and `-d` all run unchanged.
+- Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
+- `$deps.base` is anchored on the target's location. A pointer target uses the target file's directory; an inline object uses the index file itself, i.e. the repository root. Moving an existing file from a subdirectory into the index therefore changes a relative `base` — write `aliases/` instead of `.` when that is what you meant. `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
 - A missing index reports `Tap index not found: …` with a hint to add `byk.tap.json`; a missing key lists the available keys.
-- Byk prints which index it used before routing: `Tap index: local <path>` or `Tap index: remote <url>`, followed by `Tap <key> -> <target>`.
+- Byk prints which index it used before routing: `Tap index: local <path>` or `Tap index: remote <url>`, followed by `Tap <key> -> <target>`. An inline target is shown as `<index>#<key>`.
 
 #### Clone and install dependencies (`-d`)
 

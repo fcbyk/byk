@@ -1012,7 +1012,7 @@ export function activate(context: vscode.ExtensionContext) {
   // Register path completion for $cwd values
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
-      { pattern: '**/*.byk.json' },
+      [{ pattern: '**/*.byk.json' }, { pattern: '**/byk.tap.json' }],
       bykCompletionProvider,
       '/',
     ),

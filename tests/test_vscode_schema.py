@@ -5,21 +5,32 @@
 严格，否则合法的声明会在编辑器里报「与模式不匹配」。
 """
 
+import importlib.util
 import json
 import re
 from pathlib import Path
 
-SCHEMA = (
-    Path(__file__).resolve().parents[1]
-    / "extensions"
-    / "vscode"
-    / "schemas"
-    / "byk-alias.json"
-)
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = ROOT / "extensions" / "vscode" / "schemas" / "byk-alias.json"
+TAP_SCHEMA = ROOT / "extensions" / "vscode" / "schemas" / "byk-tap.json"
+PACKAGE = ROOT / "extensions" / "vscode" / "package.json"
+GENERATOR = ROOT / "scripts" / "gen_tap_schema.py"
+EXTENSION = ROOT / "extensions" / "vscode" / "src" / "extension.ts"
 
 
 def load_schema():
     return json.loads(SCHEMA.read_text(encoding="utf-8"))
+
+
+def load_tap_schema():
+    return json.loads(TAP_SCHEMA.read_text(encoding="utf-8"))
+
+
+def load_generator():
+    spec = importlib.util.spec_from_file_location("gen_tap_schema", GENERATOR)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def src_patterns(schema):
@@ -130,3 +141,33 @@ def test_deps_declares_base():
         "https://example.com/x/?token=1",
     ):
         assert not regex.search(value), value
+
+
+def test_tap_schema_matches_the_generator():
+    module = load_generator()
+    generated = module.build(load_schema())
+
+    assert load_tap_schema() == generated
+    assert TAP_SCHEMA.read_text(encoding="utf-8") == module.render(generated)
+
+
+def test_tap_schema_accepts_pointers_and_inline_objects():
+    schema = load_tap_schema()
+    value = schema["additionalProperties"]["oneOf"]
+
+    assert value[0]["type"] == "string"
+    assert value[1]["$ref"] == "#/$defs/AliasFileObject"
+    assert "AliasFileObject" in schema["$defs"]
+    # $ 开头的键是 tap 元数据，不能落进 value 的 oneOf 校验
+    assert schema["patternProperties"] == {"^\\$": {}}
+
+
+def test_vscode_maps_and_completes_the_tap_schema():
+    package = json.loads(PACKAGE.read_text(encoding="utf-8"))
+    assert {
+        "fileMatch": "**/byk.tap.json",
+        "url": "./schemas/byk-tap.json",
+    } in package["contributes"]["jsonValidation"]
+
+    # 内联对象里的 $cwd / $paths 也要有路径补全
+    assert "**/byk.tap.json" in EXTENSION.read_text(encoding="utf-8")

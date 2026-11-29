@@ -479,7 +479,7 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(text)
 }
 
-fn validate(data: &[u8], label: &str) -> Result<(), String> {
+pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
     match serde_json::from_slice::<Value>(data) {
         Ok(Value::Object(_)) => Ok(()),
         Ok(Value::Array(_)) => Err(format!("Source is itself a link: {}", label)),

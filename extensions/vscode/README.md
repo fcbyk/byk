@@ -6,9 +6,9 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 
 - **Right-click to run** — execute the alias under the cursor, from the editor or the Explorer
 - **Quick Pick** — search every alias in a file via the command palette
-- **JSON validation** — validates `*.byk.json` against the alias schema
+- **JSON validation** — validates `*.byk.json` against the alias schema and `byk.tap.json` against the tap index schema
 - **Problems panel** — invalid JSON, bad metadata types, and broken links in `*.byk.json` show up as diagnostics while you edit
-- **Path completion** — completes file paths in `$cwd` values and `$paths` entries
+- **Path completion** — completes file paths in `$cwd` values and `$paths` entries, including inline `byk.tap.json` entries
 - **Task provider** — registers `byk` as a VS Code task type, so output lands in the task panel
 - **Bundled binary** — ships with platform binaries and uses them by default; two settings reorder the lookup when you need a system or development build instead
 
@@ -116,9 +116,9 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 - **右键运行** —— 在编辑器或资源管理器里执行光标所在的别名
 - **快速选择** —— 通过命令面板搜索文件里的每一个别名
-- **JSON 校验** —— 按别名 schema 校验 `*.byk.json`
+- **JSON 校验** —— 按别名 schema 校验 `*.byk.json`，按 tap 索引 schema 校验 `byk.tap.json`
 - **问题面板** —— `*.byk.json` 里的 JSON 错误、元数据类型错误与链接问题会作为诊断实时显示
-- **路径补全** —— 为 `$cwd` 的值和 `$paths` 的条目补全文件路径
+- **路径补全** —— 为 `$cwd` 的值和 `$paths` 的条目补全文件路径，包括 `byk.tap.json` 里的内联对象
 - **任务提供器** —— 把 `byk` 注册成 VS Code 的任务类型，输出落在任务面板里
 - **内置二进制** —— 随包分发各平台的二进制并默认使用；需要换成系统版本或自编译版本时，两个设置可以改变查找顺序
 

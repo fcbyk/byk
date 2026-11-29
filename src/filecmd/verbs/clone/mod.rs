@@ -144,18 +144,18 @@ mod imp {
             let index = canonical(&path);
             eprintln!("Tap index: local {}", index.display());
             let label = index.display().to_string();
-            let value =
+            let entry =
                 tap::select(&data, spec, &label).map_err(|err| local_index_hint(err, &index))?;
-            let target =
-                tap::local_target(&index, &value).map_err(|err| local_index_hint(err, &index))?;
+            let target = tap::local_target(&index, &spec.key, &entry)
+                .map_err(|err| local_index_hint(err, &index))?;
             return load_target(&spec.key, target, layout, Some(&index));
         }
 
         let url = spec.index_url();
         eprintln!("Tap index: remote {}", url);
         let data = source::fetch_tap_index(&url, layout)?;
-        let value = tap::select(&data, spec, &url)?;
-        let target = tap::Target::Remote(tap::target_url(spec, &value)?);
+        let entry = tap::select(&data, spec, &url)?;
+        let target = tap::remote_target(spec, &entry)?;
         load_target(&spec.key, target, layout, None)
     }
 
@@ -170,7 +170,7 @@ mod imp {
             [] => Err(tap_key_not_found(key, &outcome, &layout.root_dir)),
             [matched] => {
                 eprintln!("Tap index: local {}", matched.index_path.display());
-                let target = tap::local_target(&matched.index_path, &matched.value)?;
+                let target = tap::local_target(&matched.index_path, key, &matched.value)?;
                 load_target(key, target, layout, None)
             }
             many => Err(tap_key_ambiguous(key, many)),
@@ -231,6 +231,7 @@ mod imp {
         let label = match &target {
             tap::Target::Local(path) => path.display().to_string(),
             tap::Target::Remote(url) => crate::net::mirror::display_url(url),
+            tap::Target::Inline { label, .. } => label.clone(),
         };
         // 先报路由结果：目标不存在时也能看出这个键指向了什么。
         eprintln!("Tap {} -> {}", key, label);
@@ -245,6 +246,18 @@ mod imp {
                 None => err,
             }),
             tap::Target::Remote(url) => source::load(&url, layout),
+            tap::Target::Inline {
+                label,
+                origin,
+                data,
+            } => {
+                source::validate(&data, &label)?;
+                Ok(source::Loaded {
+                    label,
+                    data,
+                    origin,
+                })
+            }
         }
     }
 

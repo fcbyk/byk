@@ -92,6 +92,10 @@
       {
         "fileMatch": "*.byk.json",
         "url": "./schemas/byk-alias.json"
+      },
+      {
+        "fileMatch": "**/byk.tap.json",
+        "url": "./schemas/byk-tap.json"
       }
     ],
     "menus": {

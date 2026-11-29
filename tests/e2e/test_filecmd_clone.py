@@ -966,6 +966,90 @@ def test_clone_tap_uses_a_local_index_without_network(runner, tmp_path):
     ]
 
 
+def test_clone_tap_local_index_inline_object(runner, tmp_path):
+    repo = write_local_tap(
+        runner, "aaa/bb", {"build": {"build": "echo inline"}}
+    )
+    index = (repo / "byk.tap.json").resolve()
+
+    result = runner.run(
+        "global@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    )
+
+    assert result.returncode == 0, result.stderr
+    dest = runner.byk_dir / "alias" / "ops.byk.json"
+    assert read(dest) == {"build": "echo inline"}
+    label = f"{index}#build"
+    assert result.stderr.splitlines() == [
+        f"Tap index: local {index}",
+        f"Tap build -> {label}",
+        f"Cloned {label} to {dest}",
+    ]
+
+
+def test_clone_tap_inline_object_freezes_base_to_the_index_directory(runner, tmp_path):
+    repo = write_local_tap(
+        runner,
+        "aaa/bb",
+        {
+            "build": {
+                "$deps": {"base": "assets/", "files": ["tool"]},
+                "build": "echo inline",
+            }
+        },
+    )
+
+    result = runner.run(
+        "global@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    )
+
+    assert result.returncode == 0, result.stderr
+    dest = runner.byk_dir / "alias" / "ops.byk.json"
+    assert read(dest)["$deps"]["base"] == f"{repo.resolve()}/assets/"
+
+
+def test_clone_tap_mixes_inline_objects_and_pointers(runner, tmp_path):
+    repo = write_local_tap(
+        runner,
+        "aaa/bb",
+        {"build": {"build": "echo inline"}, "fmt": "fmt.byk.json"},
+        {"fmt.byk.json": '{"fmt": "echo pointer"}'},
+    )
+
+    inline = runner.run(
+        "global@ops", "clone", "-t", "aaa/bb/build", env=without_curl(tmp_path)
+    )
+    assert inline.returncode == 0, inline.stderr
+    assert read(runner.byk_dir / "alias" / "ops.byk.json") == {"build": "echo inline"}
+
+    pointer = runner.run(
+        "global@ops2", "clone", "-t", "aaa/bb/fmt", env=without_curl(tmp_path)
+    )
+    assert pointer.returncode == 0, pointer.stderr
+    assert read(runner.byk_dir / "alias" / "ops2.byk.json") == {"fmt": "echo pointer"}
+    assert pointer.stderr.splitlines()[1] == f"Tap fmt -> {(repo / 'fmt.byk.json').resolve()}"
+
+
+def test_clone_tap_remote_index_inline_object_needs_only_the_index(runner, tmp_path):
+    env, log = install_routed_curl(
+        tmp_path,
+        {"/byk.tap.json": json.dumps({"build": {"run": "echo inline"}}).encode()},
+    )
+
+    result = runner.run("global@ops", "clone", "--tap", "aaa/bb/build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    index = "https://raw.githubusercontent.com/aaa/bb/HEAD/byk.tap.json"
+    assert curl_urls(log) == [index]
+    dest = runner.byk_dir / "alias" / "ops.byk.json"
+    assert read(dest) == {"run": "echo inline"}
+    assert result.stderr.splitlines() == [
+        f"Tap index: remote {index}",
+        f"Tap build -> {index}#build",
+        f"Cloned {index}#build to {dest}",
+    ]
+
+
 def test_clone_tap_local_index_key_miss_never_falls_back(runner, tmp_path):
     write_local_tap(runner, "aaa/bb", {"deploy": "x.byk.json"})
     env, args_path = install_fake_curl(

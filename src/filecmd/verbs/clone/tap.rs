@@ -1,9 +1,10 @@
 //! `clone --tap` 的 GitHub 索引路由：`byk.tap.json` 只做一层查找。
 //!
 //! 索引可以来自本地只读缓存，也可以来自仓库根目录。键到目标是一对一映射：
-//! 值可以是相对路径、本地绝对路径或完整的 http(s) 地址；目标必须是别名文件，
-//! 不能再是索引——所以这里只解析一次，绝不递归。路由结果交给本地或远程的
-//! 普通来源加载，clone 的裁剪、base 冻结与 `-d` 都不需要知道 tap 的存在。
+//! 值可以是指向别名文件的相对路径、本地绝对路径或完整 http(s) 地址，也可以
+//! 直接内联别名文件对象；目标不能再是索引——所以这里只解析一次，绝不递归。
+//! 路由结果交给本地或远程的普通来源加载，clone 的裁剪、base 冻结与 `-d` 都不
+//! 需要知道 tap 的存在。
 
 use std::fs;
 use std::io;
@@ -11,7 +12,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use crate::deps::Origin;
 use crate::filecmd::source::{self, Forge};
+use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};
 
 const INDEX_FILE: &str = "byk.tap.json";
@@ -192,10 +195,17 @@ fn host_error(host: &str, rest: &str) -> String {
     message
 }
 
+/// 索引里的 value：指针字符串，或直接内联的别名文件对象。
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Entry {
+    Pointer(String),
+    Inline(Value),
+}
+
 /// 从索引里取出请求的键。`$` 开头的键是元数据，不参与查找。
 ///
 /// `index` 既可能是本地路径也可能是 URL，只用于报错定位。
-pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<String, String> {
+pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, String> {
     let root: Value = serde_json::from_slice(data)
         .map_err(|e| format!("Failed to parse tap index {index}: {e}"))?;
     let Some(object) = root.as_object() else {
@@ -203,10 +213,13 @@ pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<String, St
     };
 
     match object.get(&spec.key) {
-        Some(Value::String(value)) if !value.trim().is_empty() => Ok(value.trim().to_string()),
+        Some(Value::String(value)) if !value.trim().is_empty() => {
+            Ok(Entry::Pointer(value.trim().to_string()))
+        }
         Some(Value::String(_)) => Err(format!("Tap entry {:?} is empty in {index}", spec.key)),
+        Some(Value::Object(inner)) => Ok(Entry::Inline(Value::Object(inner.clone()))),
         Some(_) => Err(format!(
-            "Tap entry {:?} must be a string in {index}",
+            "Tap entry {:?} must be a string or an object in {index}",
             spec.key
         )),
         None => Err(missing_key(object, spec, index)),
@@ -241,11 +254,16 @@ fn missing_key(object: &Map<String, Value>, spec: &Spec, index: &str) -> String 
     message
 }
 
-/// 路由结果：本地文件按本地 clone 处理，URL 按远程 clone 处理。
+/// 路由结果：本地文件按本地 clone 处理，URL 按远程 clone 处理，内联对象直接落盘。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Target {
     Local(PathBuf),
     Remote(String),
+    Inline {
+        label: String,
+        origin: Origin,
+        data: Vec<u8>,
+    },
 }
 
 /// 只读本地索引：只有文件真正不存在才返回 `None`。
@@ -275,7 +293,7 @@ pub(super) fn read_local_index(path: &Path) -> Result<Option<Vec<u8>>, String> {
 pub(super) struct Match {
     pub(super) repo: String,
     pub(super) index_path: PathBuf,
-    pub(super) value: String,
+    pub(super) value: Entry,
 }
 
 /// 扫描结果。`searched` 是成功读取的索引数，`skipped` 是因错误跳过的索引数。
@@ -421,7 +439,7 @@ pub(super) fn search_local(root: &Path, key: &str) -> Result<SearchOutcome, Stri
 }
 
 /// 只取请求的 key，不关心其他条目；返回 `None` 表示索引里没有这个 key。
-fn find_key(data: &[u8], key: &str) -> Result<Option<String>, String> {
+fn find_key(data: &[u8], key: &str) -> Result<Option<Entry>, String> {
     let root: Value = serde_json::from_slice(data).map_err(|e| format!("invalid JSON: {e}"))?;
     let Some(object) = root.as_object() else {
         return Err("index must be a JSON object".to_string());
@@ -429,18 +447,28 @@ fn find_key(data: &[u8], key: &str) -> Result<Option<String>, String> {
     match object.get(key) {
         None => Ok(None),
         Some(Value::String(value)) if !value.trim().is_empty() => {
-            Ok(Some(value.trim().to_string()))
+            Ok(Some(Entry::Pointer(value.trim().to_string())))
         }
         Some(Value::String(_)) => Err(format!("tap entry {:?} is empty", key)),
-        Some(_) => Err(format!("tap entry {:?} must be a string", key)),
+        Some(Value::Object(inner)) => Ok(Some(Entry::Inline(Value::Object(inner.clone())))),
+        Some(_) => Err(format!("tap entry {:?} must be a string or an object", key)),
     }
 }
 
 /// 本地索引里的值：相对路径按索引目录拼，绝对路径 / `~` 原样展开，URL 交给远程。
 ///
 /// 不做 `.byk.json` 补全或目录回退：索引是精确指针，写什么就是什么。
-pub(super) fn local_target(index_path: &Path, value: &str) -> Result<Target, String> {
-    let value = value.trim();
+pub(super) fn local_target(index_path: &Path, key: &str, entry: &Entry) -> Result<Target, String> {
+    let value = match entry {
+        Entry::Inline(value) => {
+            return inline_target(
+                format!("{}#{}", index_path.display(), key),
+                Origin::File(index_path.to_path_buf()),
+                value,
+            );
+        }
+        Entry::Pointer(value) => value.trim(),
+    };
 
     if let Some((scheme, _)) = value.split_once("://") {
         if scheme != "http" && scheme != "https" {
@@ -464,6 +492,26 @@ pub(super) fn local_target(index_path: &Path, value: &str) -> Result<Target, Str
         return Err(index_target_error(&path.display().to_string()));
     }
     Ok(Target::Local(path))
+}
+
+/// 远程索引里的值：指针交给 `target_url`，内联对象直接作为来源。
+pub(super) fn remote_target(spec: &Spec, entry: &Entry) -> Result<Target, String> {
+    match entry {
+        Entry::Pointer(value) => Ok(Target::Remote(target_url(spec, value)?)),
+        Entry::Inline(value) => inline_target(
+            format!("{}#{}", spec.index_url(), spec.key),
+            Origin::Url(spec.index_url()),
+            value,
+        ),
+    }
+}
+
+fn inline_target(label: String, origin: Origin, value: &Value) -> Result<Target, String> {
+    Ok(Target::Inline {
+        label,
+        origin,
+        data: pretty_line(value)?.into_bytes(),
+    })
 }
 
 /// 把索引里的值变成最终要下载的 URL。
@@ -565,6 +613,7 @@ fn index_target_error(target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn spec() -> Spec {
         parse_spec("aaa/bb@v1/build").unwrap()
@@ -663,7 +712,17 @@ mod tests {
         }"#;
         assert_eq!(
             select(index, &spec(), "idx").unwrap(),
-            "aliases/build.byk.json"
+            Entry::Pointer("aliases/build.byk.json".to_string())
+        );
+    }
+
+    #[test]
+    fn selects_an_inline_object() {
+        let index = br#"{"build": {"run": "echo hi"}}"#;
+
+        assert_eq!(
+            select(index, &spec(), "idx").unwrap(),
+            Entry::Inline(json!({"run": "echo hi"}))
         );
     }
 
@@ -685,9 +744,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_values_that_are_not_usable_strings() {
-        let err = select(br#"{"build": 1}"#, &spec(), "idx").unwrap_err();
-        assert!(err.contains("must be a string"), "{err}");
+    fn rejects_values_that_are_not_usable_strings_or_objects() {
+        for bad in ["1", "true", "null", "[]"] {
+            let index = format!(r#"{{"build": {bad}}}"#);
+            let err = select(index.as_bytes(), &spec(), "idx").unwrap_err();
+            assert!(err.contains("must be a string or an object"), "{err}");
+        }
 
         let err = select(br#"{"build": "  "}"#, &spec(), "idx").unwrap_err();
         assert!(err.contains("is empty"), "{err}");
@@ -832,6 +894,10 @@ mod tests {
         assert!(err.contains("Failed to read local tap index"), "{err}");
     }
 
+    fn pointer(value: &str) -> Entry {
+        Entry::Pointer(value.to_string())
+    }
+
     #[test]
     fn resolves_local_targets_without_path_sugar() {
         let temp = tempfile::tempdir().unwrap();
@@ -844,25 +910,62 @@ mod tests {
         let wanted = canonical(&target);
 
         assert_eq!(
-            local_target(&index, "aliases/build.byk.json").unwrap(),
+            local_target(&index, "build", &pointer("aliases/build.byk.json")).unwrap(),
             Target::Local(wanted.clone())
         );
         assert_eq!(
-            local_target(&index, "./aliases/build.byk.json").unwrap(),
+            local_target(&index, "build", &pointer("./aliases/build.byk.json")).unwrap(),
             Target::Local(wanted)
         );
         // 无路径糖：`build` 就是字面文件，不会去找 `build.byk.json`
         assert_eq!(
-            local_target(&index, "build").unwrap(),
+            local_target(&index, "build", &pointer("build")).unwrap(),
             Target::Local(canonical(&repo.join("build")))
         );
         // 目录也不会回退到目录里的 .byk.json
         let dir = repo.join("directory");
         fs::create_dir(&dir).unwrap();
         assert_eq!(
-            local_target(&index, "directory").unwrap(),
+            local_target(&index, "build", &pointer("directory")).unwrap(),
             Target::Local(canonical(&dir))
         );
+    }
+
+    #[test]
+    fn local_inline_object_uses_the_index_as_origin() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let index = repo.join(INDEX_FILE);
+        let value = json!({"$deps": {"files": ["tool"]}, "run": "echo hi"});
+
+        let target = local_target(&index, "build", &Entry::Inline(value.clone())).unwrap();
+
+        let Target::Inline {
+            label,
+            origin,
+            data,
+        } = target
+        else {
+            panic!("expected an inline target: {target:?}");
+        };
+        assert_eq!(label, format!("{}#build", index.display()));
+        assert_eq!(origin, Origin::File(index));
+        assert_eq!(serde_json::from_slice::<Value>(&data).unwrap(), value);
+    }
+
+    #[test]
+    fn remote_inline_object_uses_the_index_url_as_origin() {
+        let spec = spec();
+        let value = json!({"run": "echo hi"});
+
+        let target = remote_target(&spec, &Entry::Inline(value.clone())).unwrap();
+
+        let Target::Inline { label, origin, .. } = target else {
+            panic!("expected an inline target: {target:?}");
+        };
+        assert_eq!(label, format!("{}#build", spec.index_url()));
+        assert_eq!(origin, Origin::Url(spec.index_url()));
     }
 
     #[test]
@@ -876,11 +979,11 @@ mod tests {
         fs::write(&absolute, "{}").unwrap();
 
         assert_eq!(
-            local_target(&index, absolute.to_str().unwrap()).unwrap(),
+            local_target(&index, "build", &pointer(absolute.to_str().unwrap())).unwrap(),
             Target::Local(canonical(&absolute))
         );
         assert_eq!(
-            local_target(&index, "https://example.com/x.byk.json").unwrap(),
+            local_target(&index, "build", &pointer("https://example.com/x.byk.json")).unwrap(),
             Target::Remote("https://example.com/x.byk.json".to_string())
         );
     }
@@ -889,7 +992,8 @@ mod tests {
     fn rejects_bad_local_targets() {
         let index = Path::new("/cache/tap/aaa/bb/byk.tap.json");
 
-        let err = local_target(index, "ftp://example.com/x.byk.json").unwrap_err();
+        let err =
+            local_target(index, "build", &pointer("ftp://example.com/x.byk.json")).unwrap_err();
         assert!(err.contains("Unsupported tap target scheme: ftp"), "{err}");
 
         for bad in [
@@ -898,7 +1002,7 @@ mod tests {
             "https://example.com/byk.tap.json",
             "https://example.com/byk.tap.json?x=1",
         ] {
-            let err = local_target(index, bad).unwrap_err();
+            let err = local_target(index, "build", &pointer(bad)).unwrap_err();
             assert!(err.contains("not another tap index"), "{bad}: {err}");
         }
     }
@@ -966,7 +1070,10 @@ mod tests {
         assert_eq!(outcome.matches.len(), 1);
         assert_eq!(outcome.matches[0].repo, "aaa/bb");
         assert_eq!(outcome.matches[0].index_path, canonical(&index));
-        assert_eq!(outcome.matches[0].value, "aliases/build.byk.json");
+        assert_eq!(
+            outcome.matches[0].value,
+            Entry::Pointer("aliases/build.byk.json".to_string())
+        );
     }
 
     #[test]
