@@ -11,6 +11,7 @@
 - **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级 `$cwd` / `$mode` / `$paths` / `$private` 跟着每个节点下沉，`$deps` 条目按包名与落点去重追加
 - **`$priority`**: 对象写法 `{ "work": -1, "global": 0 }` 按文件进入合并空间的身份分别取值，缺键取该身份的默认值
 - **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
+- **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
 
 ### 问题修复
 

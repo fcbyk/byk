@@ -412,11 +412,11 @@ A local file that wants dependencies: first create a global link with `init --li
 
 ### Variables
 
-Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins are all directories, their names end in `_dir` / `_bin`, and their values are absolute paths:
+Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins are mostly directories whose names end in `_dir` / `_bin` and whose values are absolute paths; `${python}` is the exception and yields a command name:
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory: `~/.byk/deps/global@<file-name>` for global files, `<file-dir>/.byk/deps/work@<file-name>` for local ones; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory |
+| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → that file's dependency directory: `~/.byk/deps/global@<file-name>` for global files, `<file-dir>/.byk/deps/work@<file-name>` for local ones; `${deps_pip_bin}` → the file's venv bin directory; `${deps_npm_bin}` → `node_modules/.bin` inside the file's dedicated directory; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory; `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows |
 | `$var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
@@ -442,7 +442,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 | Syntax | `${name}` — the braces are the delimiter and are required |
 | Bare `$xx` | Not recognized; passed to the shell as-is (`$HOME`, `$PATH` are still expanded by the shell) |
 | Scope | File-level: applies to all string values including `$cmd` / `$cwd` / `$paths`; JSON keys are untouched |
-| Result | Every built-in expands to an absolute path, equivalent to writing that absolute path directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value |
+| Result | Directory built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value. `${python}` expands to a command name |
 | Override | A `$var` entry with a built-in's name takes that built-in's place |
 | Self-reference | In `"byk_dir": "${byk_dir}/tools"` the right-hand side is the built-in value, yielding `~/.byk/tools` |
 | Escaping | `\${byk_dir}` is passed to the shell untouched, printing the literal `${byk_dir}` |

@@ -6,6 +6,7 @@ pub(crate) mod apply;
 pub(crate) mod spec;
 pub(crate) mod types;
 
+pub(crate) use apply::system_python;
 pub(crate) use spec::{
     deps_dir, deps_dir_var, freeze_src, node_modules_bin, parse_deps, pending_var, plan_entries,
     venv_bin,

@@ -1,5 +1,7 @@
 """E2E —— 执行环境：$cwd / $mode 三级继承、$paths 前置、$mode 三态行为"""
 
+import os
+
 
 def make_dir(runner, name: str):
     path = runner.home / name
@@ -232,6 +234,15 @@ def test_paths_non_string_entry_warns_in_check(runner):
     check = runner.run("--check")
     assert check.returncode == 1
     assert 'group "g": $paths contains 1 non-string entry' in check.stdout
+
+
+def test_python_builtin_variable_matches_platform(runner):
+    """${python} 按平台展开：Unix 是 python3，Windows 是 python"""
+    runner.prepare_alias_json("env", {"py": "echo ${python}"})
+
+    r = runner.run("py")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == ("python" if os.name == "nt" else "python3")
 
 
 def test_preamble_skipped_when_stderr_is_not_a_tty(runner):

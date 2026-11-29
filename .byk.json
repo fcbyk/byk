@@ -24,7 +24,7 @@
     "fmt-check": "cargo fmt --check",
     "fmt": "cargo fmt",
     "e2e": "pytest",
-    "test-arch":"python3 scripts/check_arch.py"
+    "test-arch":"${python} scripts/check_arch.py"
   },
 
   "git": {
@@ -36,7 +36,7 @@
 
   "发布": {
     "$mode": "silent",
-    "更新版本号":"python3 scripts/release.py",
+    "更新版本号":"${python} scripts/release.py",
     "生成变更日志": "cz changelog --incremental",
     "maturin": {
       "打包arm": "maturin build --release --out dist",

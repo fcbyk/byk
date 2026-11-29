@@ -330,6 +330,10 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   { name: 'work_dir', description: '调用 byk 时的目录，不受 `$cwd` 影响' },
   { name: 'file_dir', description: '当前别名文件所在目录' },
   {
+    name: 'python',
+    description: '跨平台 Python 命令名：Unix 为 `python3`，Windows 为 `python`',
+  },
+  {
     name: 'deps_dir',
     description:
       '当前文件的依赖目录：全局为 `~/.byk/deps/global@<文件名>`，局部为 `<文件目录>/.byk/deps/work@<文件名>`',

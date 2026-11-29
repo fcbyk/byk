@@ -407,11 +407,11 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 ### 变量
 
-变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量只有目录这一类，名字一律以 `_dir` / `_bin` 结尾、值都是绝对路径：
+变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量绝大多数是目录，名字以 `_dir` / `_bin` 结尾、值是绝对路径；`${python}` 是例外，值是命令名：
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，全局是 `~/.byk/deps/global@<文件名>`、局部是 `<文件所在目录>/.byk/deps/work@<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，全局是 `~/.byk/deps/global@<文件名>`、局部是 `<文件所在目录>/.byk/deps/work@<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -437,7 +437,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 | 语法 | `${name}`，花括号是定界符，必须写 |
 | 裸 `$xx` | 不识别，原样交给 shell（`$HOME`、`$PATH` 照常由 shell 展开） |
 | 作用域 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
-| 展开结果 | 内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值 |
+| 展开结果 | 目录类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值。`${python}` 展开为命令名 |
 | 覆盖 | `$var` 与内置同名时取 `$var` 的值 |
 | 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
 | 转义 | `\${byk_dir}` 原样交给 shell，最终打印字面量 `${byk_dir}` |

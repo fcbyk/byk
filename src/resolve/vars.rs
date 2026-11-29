@@ -42,9 +42,16 @@ pub const DEPS_PIP_BIN_VAR: &str = "deps_pip_bin";
 /// `$deps.npm` 专属 node_modules 的 `.bin` 目录变量名。
 pub const DEPS_NPM_BIN_VAR: &str = "deps_npm_bin";
 
+/// 跨平台 Python 命令名：Unix 是 `python3`，Windows 是 `python`。
+///
+/// 和 `$deps.pip` 选同一个解释器，只给 `$cmd` 之类的字符串用；它是命令名，
+/// 不是绝对路径。
+pub const PYTHON_VAR: &str = "python";
+
 /// 允许被 `$var` 覆盖的内置变量名。
 ///
-/// 内置变量只有目录这一类，名字一律以 `_dir` / `_bin` 结尾，值是绝对路径。
+/// 内置变量绝大多数是目录，名字以 `_dir` / `_bin` 结尾、值是绝对路径；
+/// `python` 是例外，值是跨平台的命令名。
 pub const BUILTIN_NAMES: &[&str] = &[
     "byk_dir",
     "work_dir",
@@ -52,6 +59,7 @@ pub const BUILTIN_NAMES: &[&str] = &[
     DEPS_DIR_VAR,
     DEPS_PIP_BIN_VAR,
     DEPS_NPM_BIN_VAR,
+    PYTHON_VAR,
 ];
 
 /// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
@@ -110,6 +118,10 @@ pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     table.insert(
         "work_dir".to_string(),
         work_dir.to_string_lossy().into_owned(),
+    );
+    table.insert(
+        PYTHON_VAR.to_string(),
+        crate::deps::system_python().to_string(),
     );
     table
 }
@@ -624,11 +636,14 @@ mod tests {
         let (v, issues) = expand_doc_without_builtins(json!({
             "$var": {"P": "X", "Q": "${P}/y"},
             "a": "${Q}",
-            "b": "${byk_dir} ${work_dir} ${file_dir}",
+            "b": "${byk_dir} ${work_dir} ${file_dir} ${python}",
         }));
         assert!(issues.is_empty());
         assert_eq!(v["a"], json!("X/y"));
-        assert_eq!(v["b"], json!("${byk_dir} ${work_dir} ${file_dir}"));
+        assert_eq!(
+            v["b"],
+            json!("${byk_dir} ${work_dir} ${file_dir} ${python}")
+        );
         assert!(v.get("$var").is_none());
     }
 
@@ -678,20 +693,30 @@ mod tests {
         let t = build_builtin_table(&PathBuf::from("/r/.byk"), &PathBuf::from("/r/proj"));
         assert_eq!(t["byk_dir"], "/r/.byk");
         assert_eq!(t["work_dir"], "/r/proj");
+        assert_eq!(t[PYTHON_VAR], crate::deps::system_python());
         // file_dir 逐文件不同，不能出现在共享表里
-        assert_eq!(t.len(), 2);
+        assert_eq!(t.len(), 3);
         assert!(!t.contains_key("file_dir"));
     }
 
     #[test]
-    fn every_builtin_name_is_a_directory() {
-        // 约定：内置变量只有目录一类，名字以 _dir / _bin 结尾
+    fn every_builtin_name_is_a_directory_or_the_python_command() {
         for name in BUILTIN_NAMES {
             assert!(
-                name.ends_with("_dir") || name.ends_with("_bin"),
-                "{name} should end with _dir or _bin"
+                name.ends_with("_dir") || name.ends_with("_bin") || *name == PYTHON_VAR,
+                "{name} should be a directory variable or {PYTHON_VAR}"
             );
         }
+    }
+
+    #[test]
+    fn python_var_expands_to_platform_command() {
+        let (v, issues) = expand_doc(json!({"run": "echo ${python}"}));
+        assert!(issues.is_empty());
+        assert_eq!(
+            v,
+            json!({"run": format!("echo {}", crate::deps::system_python())})
+        );
     }
 
     #[test]
