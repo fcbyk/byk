@@ -124,7 +124,7 @@ byk global@ops set build --unset mode
 
 | 选项 | 说明 |
 |------|------|
-| `--priority <n>` | 排序优先级；小于 0 按 0 处理 |
+| `--priority <n>` | 排序优先级；负数会排在全局默认值之前 |
 | `--paths <dir>` | 前置到 PATH 的目录；可重复，**整体覆盖**旧的 `$paths` |
 | `--cwd <path>` | 文件级工作目录 |
 | `--mode <mode>` | 文件级执行方式 |

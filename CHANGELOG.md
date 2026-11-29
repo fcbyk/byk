@@ -1,5 +1,13 @@
 ## Unreleased
 
+### Breaking Changes
+
+- **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`
+
+### Features
+
+- **`$priority`**: the object form `{ "work": -1, "global": 0 }` picks a value by the identity the file enters the merged space with; a missing key uses that identity's default
+
 ### Bug Fixes
 
 - **`$deps`**: a relative `src` without `base` resolves against the file's own directory — the same anchor `clone` freezes for a local source — instead of being reported by `--check` and refused by `deps install` / `deps status`

@@ -195,6 +195,25 @@ def test_local_overrides_global(runner):
     assert "global-hi" in r2.stdout
 
 
+def test_priority_object_lets_global_win_bare_call(runner):
+    """work 身份设为 -1 后，裸调用让给全局那份；精确调用仍命中本地"""
+    runner.prepare_alias_file("g", '{"hello": "echo global-hi"}')
+    work = runner.home / "proj-priority"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "p.byk.json").write_text(
+        '{"$priority": {"work": -1}, "hello": "echo local-hi"}',
+        encoding="utf-8",
+    )
+
+    r = runner.run("hello", cwd=str(work))
+    assert r.returncode == 0, r.stderr
+    assert "global-hi" in r.stdout
+
+    r2 = runner.run("work@p.hello", cwd=str(work))
+    assert r2.returncode == 0, r2.stderr
+    assert "local-hi" in r2.stdout
+
+
 def test_private_file_needs_scope(runner):
     """$private: true 的文件不参与合并，只能 work@file.key 精确调用"""
     work = runner.home / "proj3"

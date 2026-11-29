@@ -154,7 +154,7 @@ def test_check_reports_file_level_metadata_types(runner, tmp_path):
     result = runner.run("--check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "$priority must be an integer" in result.stdout
+    assert '$priority must be a number or an object with "work" / "global"' in result.stdout
     assert '$private must be a boolean; "ture" is treated as false' in result.stdout
     assert '$clone must be a boolean; "nope" is treated as true' in result.stdout
     assert "$cwd must be a string" in result.stdout

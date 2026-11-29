@@ -165,9 +165,15 @@ fn parse_mode(raw: &str) -> Result<Mode, String> {
 }
 
 fn parse_priority(raw: &str) -> Result<i32, String> {
-    raw.parse::<i32>().map(|n| n.max(0)).map_err(|_| {
+    let value: i64 = raw.parse().map_err(|_| {
         format!(
             "Invalid priority: {:?}\nHint: priority must be an integer",
+            raw
+        )
+    })?;
+    i32::try_from(value).map_err(|_| {
+        format!(
+            "Invalid priority: {:?}\nHint: priority must fit in a 32-bit integer",
             raw
         )
     })
@@ -827,14 +833,20 @@ mod tests {
     }
 
     #[test]
-    fn negative_priority_is_stored_as_zero() {
+    fn negative_priority_is_stored_as_is() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
         prepare(&layout, r#"{"build":"echo hi"}"#);
 
         let value = run_ok(&layout, &["--priority", "-1"]);
 
-        assert_eq!(value["$priority"], json!(0));
+        assert_eq!(value["$priority"], json!(-1));
+    }
+
+    #[test]
+    fn priority_out_of_i32_range_is_rejected() {
+        let err = parse_args(&args(&["--priority", "2147483648"])).unwrap_err();
+        assert!(err.contains("32-bit integer"), "{err}");
     }
 
     #[test]

@@ -667,11 +667,11 @@ mod tests {
     }
 
     #[test]
-    fn negative_priority_is_treated_as_zero() {
+    fn negative_priority_sorts_below_the_global_default() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir.join("g.byk.json"),
-            r#"{"$priority": 5, "dev": "echo global"}"#,
+            r#"{"dev": "echo global"}"#,
         )
         .unwrap();
         fs::write(
@@ -682,12 +682,35 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolve_merged_alias(&merged, "dev").unwrap();
-        assert_eq!(
-            resolved.source, "global@g",
-            "负数按 0 处理，不应压过优先级 5"
-        );
+
+        assert_eq!(resolved.source, "global@g", "负数应排在全局默认 0 之前");
         let local = files.iter().find(|f| f.key == "work@p").unwrap();
-        assert_eq!(local.priority, 0);
+        assert_eq!(local.priority, -1);
+    }
+
+    #[test]
+    fn priority_object_uses_the_identity_it_enters_with() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir.join("g.byk.json"),
+            r#"{"dev": "echo global"}"#,
+        )
+        .unwrap();
+        fs::write(
+            cwd.join("p.byk.json"),
+            r#"{"$priority": {"work": -1}, "dev": "echo local"}"#,
+        )
+        .unwrap();
+
+        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
+        let resolved = resolve_merged_alias(&merged, "dev").unwrap();
+
+        // work 身份取 -1，global 缺键回默认 0，于是全局那份赢裸调用
+        assert_eq!(resolved.source, "global@g");
+        let local = files.iter().find(|f| f.key == "work@p").unwrap();
+        let global = files.iter().find(|f| f.key == "global@g").unwrap();
+        assert_eq!(local.priority, -1);
+        assert_eq!(global.priority, 0);
     }
 
     #[test]

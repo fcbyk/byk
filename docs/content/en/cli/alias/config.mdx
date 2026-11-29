@@ -33,7 +33,8 @@ type Deps = {
 // A single *.byk.json file: an alias object, or a one-entry link array
 type AliasFileJSON =
   | {
-      $priority?: number;      // ordering priority; defaults to 1 in the current directory, 0 globally; negatives become 0
+      $priority?: number | { work?: number; global?: number };
+                               // ordering priority; work defaults to 1, global to 0; negatives sort below 0
       $cwd?: string;           // file- or group-level working directory, inherited by child aliases
       $mode?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
       $private?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
@@ -635,7 +636,18 @@ Only write a number when you need to outrank other files in the same directory:
 }
 ```
 
-`$priority` only orders same-name collisions; values below 0 are treated as 0. Whether a subtree enters the merged space is controlled by `$private`.
+A number applies to every identity. Negative values are allowed and sort below the global default `0` — useful for a file that is cloned or linked into a project but should not beat its installed global copy:
+
+```json title="run.byk.json in a project"
+{
+  "$priority": { "work": -1 },
+  "build": "cargo build --release"
+}
+```
+
+The object form picks a value by the identity the file enters the merged space with — `work` for the current directory, `global` for `~/.byk/alias/`. A missing key uses that identity's default (work `1`, global `0`). Only `work` and `global` are accepted; unknown keys, non-numbers and values outside a 32-bit integer are reported and fall back to the default. Fractional values are floored.
+
+`$priority` only orders same-name collisions; whether a subtree enters the merged space is controlled by `$private`. Exact calls (`work@file.key` / `global@file.key`) bypass the merged space, so priority does not affect them.
 
 :::note
 `$priority` is a reserved field and is never treated as an alias key. When omitted, the current directory uses 1 and the global directory uses 0.

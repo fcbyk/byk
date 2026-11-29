@@ -8,9 +8,9 @@ use crate::deps;
 use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode};
 use crate::resolve::{
-    DEPS_DIR_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable, describe_issue, filter_invalid_keys,
-    is_valid_clone, is_valid_private, parse_paths, parse_priority, parse_private, preprocess_vars,
-    validate_filename,
+    DEPS_DIR_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable, default_priority, describe_issue,
+    filter_invalid_keys, is_valid_clone, is_valid_private, parse_paths, parse_priority,
+    parse_private, preprocess_vars, validate_filename,
 };
 use crate::utils::path::{canonical, dir_of, expand_home};
 
@@ -67,7 +67,7 @@ pub(crate) fn scan_alias_files(
 ) -> ScanResult {
     // 本地文件默认参与合并，且优先级高于全局（1 > 0）——进目录就能 `byk <key>`。
     // 只想给本文件用（仅 work@file.key 可达）时写 `$private: true`。
-    let default_priority = default_priority(is_global);
+    let fallback_priority = default_priority(is_global);
     let mut result = ScanResult::default();
 
     let entries = match fs::read_dir(dir) {
@@ -109,7 +109,7 @@ pub(crate) fn scan_alias_files(
             &path,
             is_global,
             root_dir,
-            default_priority,
+            fallback_priority,
             vars,
             &mut result.diagnostics,
         ) {
@@ -142,10 +142,6 @@ pub(crate) fn load_alias_file(
         vars,
         diagnostics,
     )
-}
-
-fn default_priority(is_global: bool) -> i32 {
-    if is_global { 0 } else { 1 }
 }
 
 /// 只枚举目录里的别名文件，不读取内容。
@@ -316,7 +312,7 @@ fn parse_alias_file(
     path: &Path,
     is_global: bool,
     root_dir: &Path,
-    default_priority: i32,
+    fallback_priority: i32,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<AliasFile> {
@@ -366,17 +362,13 @@ fn parse_alias_file(
     };
 
     let priority = match obj.remove("$priority") {
-        None => default_priority,
-        Some(raw) if raw.is_number() => parse_priority(&raw, default_priority),
-        Some(_) => {
-            push_doc_diagnostic(
-                diagnostics,
-                Level::Warning,
-                owner,
-                doc,
-                "$priority must be an integer; using the default".to_string(),
-            );
-            default_priority
+        None => fallback_priority,
+        Some(raw) => {
+            let (value, warnings) = parse_priority(&raw, is_global);
+            for warning in warnings {
+                push_doc_diagnostic(diagnostics, Level::Warning, owner, doc, warning);
+            }
+            value
         }
     };
 
