@@ -1,11 +1,11 @@
-//! 作用域前缀（`work@` / `global@` / `special@`）的补全与 key 收集。
+//! 作用域前缀（`work@` / `alias@` / `special@`）的补全与 key 收集。
 
 use std::collections::HashMap;
 
 use crate::model::{MergedNode, PathLayout, Scope, build_file_key};
 use crate::resolve;
 
-/// 补全 `work@` / `global@` / `special@`：先补文件 key，输入点号后补该文件内的别名路径。
+/// 补全 `work@` / `alias@` / `special@`：先补文件 key，输入点号后补该文件内的别名路径。
 ///
 /// 候选回显用户已经敲的前缀（`wor@` 给 `wor@build`），否则光标处的词会被换成完整写法。
 pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<String> {

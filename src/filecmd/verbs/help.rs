@@ -64,13 +64,12 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
         .iter()
         .map(|info| (info.name.to_string(), info.description))
         .collect();
-    let kind = scope.name();
     let base = base(scope, stem);
 
     let mut output = String::from("\n");
     output.push_str(&format!(
-        "Commands for this {} alias file. Run `byk {} <command> -h` for details.\n\n",
-        kind, base
+        "Commands for this alias file. Run `byk {} <command> -h` for details.\n\n",
+        base
     ));
     output.push_str(&format!(
         "{} {}\n",
@@ -103,10 +102,11 @@ fn render_command(
         &base(scope, stem),
         info,
         &target_line(scope, stem, layout),
+        layout,
     ))
 }
 
-fn render_verb(base: &str, info: &VerbInfo, target: &str) -> String {
+fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -> String {
     let options: Vec<(String, &'static str)> = OPTIONS
         .iter()
         .filter(|option| option.verb == info.verb)
@@ -145,7 +145,7 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str) -> String {
     output.push_str(&render_section("Options:", &entries));
     if matches!(info.verb, Verb::Clone | Verb::Merge) {
         output.push('\n');
-        output.push_str(&render_section("Sources:", &source_rows()));
+        output.push_str(&render_section("Sources:", &source_rows(layout)));
         output.push_str(
             "  <spec> = <user>/<repo>[@<ref>][#<path>]; <ref> defaults to HEAD, a\n  directory <path> ends with `/`, and the `#` form lets the ref contain `/`.\n",
         );
@@ -160,13 +160,19 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str) -> String {
 
 /// `clone` / `merge` 的来源形态：位置参数的全部写法。
 ///
-/// `--tap` 已经在 Options 里，这里不再重复；前缀的名字取自
-/// [`Forge::NAMES`]，将来加平台只需要改那一处。
-fn source_rows() -> Vec<(String, &'static str)> {
+/// `--tap` 已经在 Options 里，这里不再重复；域名单取自注册表、前缀名取自
+/// [`Forge::NAMES`]，将来加域或加平台都只需要改那一处。
+fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
+    let names = layout
+        .domains()
+        .names()
+        .map(|name| format!("{}@name", name))
+        .collect::<Vec<_>>()
+        .join(", ");
     let mut rows = vec![
         (
-            "work@name, global@name".to_string(),
-            "An alias file in the current or global directory",
+            format!("work@name, {names}"),
+            "An alias file in the current directory or a file domain",
         ),
         (
             "<path>".to_string(),
@@ -250,13 +256,13 @@ mod tests {
 
     #[test]
     fn index_describes_the_addressed_file() {
-        let text = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout()).unwrap());
+        let text = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout()).unwrap());
 
         assert!(text.starts_with(
-            "\nCommands for this global alias file. Run `byk global@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk alias@ops <command> -h` for details.\n\nFilePath: "
         ));
         assert!(text.contains(
-            "ops.byk.json (not created yet)\nUsage: byk global@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
+            "ops.byk.json (not created yet)\nUsage: byk alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
         ));
         assert!(text.contains("Options:\n  --help, -h  Show this help\n"));
         assert!(text.contains("Commands:\n"));
@@ -288,12 +294,11 @@ mod tests {
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
         std::fs::create_dir_all(layout.alias_dir()).unwrap();
 
-        let missing =
-            strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
+        let missing = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
         assert!(missing.contains("ops.byk.json (not created yet)"));
 
         std::fs::write(layout.alias_dir().join("ops.byk.json"), "{}\n").unwrap();
-        let plain = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
+        let plain = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
         assert!(plain.contains("ops.byk.json\nUsage:"));
 
         std::fs::write(
@@ -301,7 +306,7 @@ mod tests {
             "[\"/tmp/other.byk.json\"]\n",
         )
         .unwrap();
-        let link = strip_ansi(&run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap());
+        let link = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
         assert!(link.contains("ops.byk.json (link)"));
     }
 
@@ -309,7 +314,7 @@ mod tests {
     fn command_help_shows_usage_and_options() {
         let text = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["set"]),
                 &layout(),
@@ -318,7 +323,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nCreate or update an alias\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk global@ops set [OPTIONS] [key]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk alias@ops set [OPTIONS] [key]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h"));
         assert!(text.contains("Show this help"));
         assert!(text.contains("  --cmd <command>"));
@@ -333,7 +338,7 @@ mod tests {
     fn command_help_still_lists_help_option_without_other_options() {
         let text = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["path"]),
                 &layout(),
@@ -342,7 +347,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nPrint this alias file's absolute path\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk global@ops path [OPTIONS]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk alias@ops path [OPTIONS]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h  Show this help"));
     }
 
@@ -350,65 +355,65 @@ mod tests {
     fn command_help_includes_positional_placeholders() {
         let rename = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["rename"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(rename.contains("Usage: byk global@ops rename [OPTIONS] <new-name>"));
+        assert!(rename.contains("Usage: byk alias@ops rename [OPTIONS] <new-name>"));
 
         let link = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["link"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(link.contains("Usage: byk global@ops link [OPTIONS] <target>"));
+        assert!(link.contains("Usage: byk alias@ops link [OPTIONS] <target>"));
 
         let clone = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["clone"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(clone.contains("Usage: byk global@ops clone [OPTIONS] <source>"));
+        assert!(clone.contains("Usage: byk alias@ops clone [OPTIONS] <source>"));
 
         let init = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["init"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(init.contains("Usage: byk global@ops init [OPTIONS]"));
+        assert!(init.contains("Usage: byk alias@ops init [OPTIONS]"));
 
         let remove = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["remove"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(remove.contains("Usage: byk global@ops remove [OPTIONS] <key>"));
+        assert!(remove.contains("Usage: byk alias@ops remove [OPTIONS] <key>"));
     }
 
     #[test]
     fn command_help_for_clone_lists_sources_instead_of_options() {
         let text = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["clone"]),
                 &layout(),
@@ -416,9 +421,9 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk global@ops clone [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk alias@ops clone [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
-        assert!(text.contains("work@name, global@name"));
+        assert!(text.contains("work@name, alias@name"));
         assert!(text.contains("github:<spec>"));
         assert!(text.contains("the transport comes from `net-github`"));
         assert!(text.contains("gitee:<spec>"));
@@ -436,7 +441,7 @@ mod tests {
     fn command_help_for_merge_lists_sources_and_tap() {
         let text = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["merge"]),
                 &layout(),
@@ -444,7 +449,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk global@ops merge [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk alias@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
         assert!(text.contains("-t, --tap <spec>"));
@@ -455,7 +460,7 @@ mod tests {
     fn command_help_for_deps_lists_options_and_subcommands() {
         let text = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["deps"]),
                 &layout(),
@@ -463,7 +468,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk global@ops deps [OPTIONS] [COMMAND]"));
+        assert!(text.contains("Usage: byk alias@ops deps [OPTIONS] [COMMAND]"));
         assert!(text.contains("  --force"));
         assert!(text.contains("Reinstall dependencies from source (install)"));
         assert!(text.contains("  --yes"));
@@ -478,34 +483,34 @@ mod tests {
     fn local_and_anonymous_prefix() {
         let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
-            "\nCommands for this work alias file. Run `byk work@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk work@ops <command> -h` for details.\n\nFilePath: "
         ));
         assert!(local.contains("Usage: byk work@ops [OPTIONS]"));
         assert!(local.contains("  init     Create this alias file"));
 
         let anonymous =
-            strip_ansi(&run(&Scope::Named("global".into()), "", &[], &layout()).unwrap());
-        assert!(anonymous.contains("Usage: byk global@ [OPTIONS]"));
+            strip_ansi(&run(&Scope::Named("alias".into()), "", &[], &layout()).unwrap());
+        assert!(anonymous.contains("Usage: byk alias@ [OPTIONS]"));
 
         let local_set = strip_ansi(&run(&Scope::Work, "ops", &args(&["set"]), &layout()).unwrap());
         assert!(local_set.contains("Usage: byk work@ops set [OPTIONS] [key]"));
 
         let anonymous_set = strip_ansi(
             &run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "",
                 &args(&["set"]),
                 &layout(),
             )
             .unwrap(),
         );
-        assert!(anonymous_set.contains("Usage: byk global@ set [OPTIONS] [key]"));
+        assert!(anonymous_set.contains("Usage: byk alias@ set [OPTIONS] [key]"));
     }
 
     #[test]
     fn rejects_unknown_command() {
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["bogus"]),
             &layout(),
@@ -522,7 +527,7 @@ mod tests {
     #[test]
     fn rejects_extra_arguments() {
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["set", "extra"]),
             &layout(),

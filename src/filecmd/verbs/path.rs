@@ -28,28 +28,28 @@ mod tests {
         )
     }
 
-    fn global() -> Scope {
-        Scope::Named("global".into())
+    fn alias() -> Scope {
+        Scope::Named("alias".into())
     }
 
     #[test]
-    fn global_path() {
+    fn alias_path() {
         let layout = layout();
         let expected = format!("{}\n", layout.alias_dir().join("ops.byk.json").display());
-        assert_eq!(run(&global(), "ops", &[], &layout).unwrap(), expected);
+        assert_eq!(run(&alias(), "ops", &[], &layout).unwrap(), expected);
     }
 
     #[test]
     fn anonymous_path() {
         let layout = layout();
         let expected = format!("{}\n", layout.alias_dir().join(".byk.json").display());
-        assert_eq!(run(&global(), "", &[], &layout).unwrap(), expected);
+        assert_eq!(run(&alias(), "", &[], &layout).unwrap(), expected);
     }
 
     #[test]
     fn rejects_arguments() {
         assert_eq!(
-            run(&global(), "ops", &["extra".to_string()], &layout()).unwrap_err(),
+            run(&alias(), "ops", &["extra".to_string()], &layout()).unwrap_err(),
             "path takes no arguments"
         );
     }

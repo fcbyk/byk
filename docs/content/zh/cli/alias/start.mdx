@@ -31,7 +31,7 @@ byk build
 byk deploy            # 交互：先问 env，确认后再执行
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并、优先级 1（全局目录是 0）。所以进目录就能用短名字调用，同名时项目里的覆盖全局的——这就是「就近优先」。
+当前目录里的 `*.byk.json` 默认参与合并、优先级 1（`alias` 目录是 0）。所以进目录就能用短名字调用，同名时项目里的覆盖 `alias` 域的——这就是「就近优先」。
 
 ### 不想让它在目录里生效
 
@@ -45,14 +45,14 @@ byk deploy            # 交互：先问 env，确认后再执行
 ```
 
 ```bash
-byk dev                  # 找不到
-byk work@run.dev         # 精确调用，只能这样用
+byk dev          # 找不到
+byk work@run.dev # 精确调用，只能这样用
 ```
 
 ### 想让它在家目录也能用
 
 ```bash
-byk global@run clone work@run     # 把当前目录的 run.byk.json 复制到 ~/.byk/alias/
+byk alias@run clone work@run     # 把当前目录的 run.byk.json 复制到 ~/.byk/alias/
 byk dev
 ```
 

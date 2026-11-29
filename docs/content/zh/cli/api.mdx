@@ -60,7 +60,7 @@ byk __api__
     {
       "name": "file",
       "args": "<file-key> | --list",
-      "description": "resolve an alias file key (work@name / global@name) to its path, or list every alias file with --list"
+      "description": "resolve an alias file key (work@name / alias@name) to its path, or list every alias file with --list"
     },
     {
       "name": "expand",
@@ -89,7 +89,7 @@ Unsupported shell: nushell
 
 ## complete `[--with-descriptions] <words...>`
 
-把命令行上已经敲下的词原样传进去，返回候选，一行一个。带 `work@` / `global@` 前缀时只返回文件 key，带分组前缀时只返回该组的子项。空输入只列合并别名——文件 key 要等词以 `work@` / `global@` 开头才出现。带 `--with-descriptions` 时，内置选项、文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+把命令行上已经敲下的词原样传进去，返回候选，一行一个。带 `work@` / `alias@` 前缀时只返回文件 key，带分组前缀时只返回该组的子项。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。带 `--with-descriptions` 时，内置选项、文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
 $ byk __api__ complete grp.
@@ -104,7 +104,7 @@ grp.inner
 
 ## resolve `<key> [args...]`
 
-解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。键支持两种写法——合并空间里的名字（`dep`），或精确语法（`work@run.build`、`global@ops.deploy`）。文件命令不是别名，`work@文件 命令` 会被拒绝并以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。
+解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。键支持两种写法——合并空间里的名字（`dep`），或精确语法（`work@run.build`、`alias@ops.deploy`）。文件命令不是别名，`work@文件 命令` 会被拒绝并以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。
 
 :::warning 不是 `file.key`
 `run.build` 是**点号路径**，会在合并空间里当成分组名查找，通常找不到。文件 key 必须带前缀：`work@run.build`。
@@ -117,7 +117,7 @@ byk __api__ resolve work@run.build --env staging
 | 字段 | 说明 |
 |------|------|
 | `key` | 传入的键，原样回显 |
-| `source` | 命中的文件 key，如 `work@run` / `global@ops` |
+| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
 | `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
 | `command` | 非交互别名：占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互别名：**未解析的模板** |
 | `cwd` | 执行时的工作目录（绝对路径） |
@@ -164,15 +164,15 @@ byk __api__ resolve work@run.build --env staging
 | 字段 | 说明 |
 |------|------|
 | `root` | CLI 根目录，也就是别名里可用的 `${byk_dir}` |
-| `alias` | 全局别名目录 |
+| `alias` | 默认域的目录 |
 | `workdir` | 进程工作目录，也就是本地别名文件的查找目录 |
-| `aliasFiles` | 两处目录下的别名文件绝对路径：先全局后本地，各自按 key 排序；同一目录兼作两种作用域时只列一次；没有文件时为空数组。需要 key、scope 或所在目录时用 `file --list` |
+| `aliasFiles` | 两处目录下的别名文件绝对路径：先 `alias` 后本地，各自按 key 排序；同一目录兼作两种作用域时只列一次；没有文件时为空数组。需要 key、scope 或所在目录时用 `file --list` |
 
 清单只按文件名枚举、不读取内容：JSON 损坏、链接目标缺失或符号链接断链的文件照样列出，能否使用交给 `check`；文件名非法的文件不会出现。所有值都只回答"在哪"，**不会顺手创建目录**。
 
 ### 取路径
 
-shell 脚本用 `paths <name>`：它只打印那个值的裸字符串，不带引号、不带标签、结尾只有一个换行，正好是 `$()` 想要的形状。`<name>` 可取 `root`、`alias`、`workdir`，与 JSON 字段一一对应。
+shell 脚本用 `paths <name>`：它只打印那个值的裸字符串，不带引号、不带标签、结尾只有一个换行，正好是 `$()` 想要的形状。`<name>` 可取 `root`、 `alias`、`workdir`，与 JSON 字段一一对应。
 
 ```bash
 INSTALL_DIR="$(byk __api__ paths root)/bin"
@@ -209,7 +209,7 @@ byk __api__ file work@run
 }
 ```
 
-接受与文件命令相同的 key 形式：`work@name`（工作目录）、`global@name`（全局别名目录）、`work@` / `global@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope` 与 `dir`。
+接受与文件命令相同的 key 形式：`work@name`（工作目录）、`alias@name`（`alias` 目录）、`work@` / `alias@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope` 与 `dir`。
 
 - **不要求文件存在**：它回答的是"按 byk 的规则会落在哪里"，与 `work@run path` 的输出路径相同，另外附带 `scope` 与 `dir`。
 - **只解析地址，不解析内容**：想知道某个别名来自哪个文件、最终命令是什么，用 `resolve`。
@@ -218,7 +218,7 @@ byk __api__ file work@run
 
 ### `--list`
 
-不带 key、只给 `--list` 时返回全部别名文件，排序与 `paths.aliasFiles` 相同：先全局后本地，各自按 key 排序。与 `aliasFiles` 不同，它保留两种作用域身份，因此同一目录兼作全局与本地时会出现两条。每项与单查的返回体同形。
+不带 key、只给 `--list` 时返回全部别名文件，排序与 `paths.aliasFiles` 相同：先 `alias` 后本地，各自按 key 排序。与 `aliasFiles` 不同，它保留两种作用域身份，因此同一目录兼作 `alias` 域与本地时会出现两条。每项与单查的返回体同形。
 
 ```bash
 byk __api__ file --list
@@ -228,8 +228,8 @@ byk __api__ file --list
 {
   "files": [
     {
-      "key": "global@ops",
-      "scope": "global",
+      "key": "alias@ops",
+      "scope": "alias",
       "path": "/Users/you/.byk/alias/ops.byk.json",
       "dir": "/Users/you/.byk/alias"
     },
@@ -284,7 +284,7 @@ byk __api__ expand ./config.json
 
 ## check
 
-`byk --check` 的机器版本：扫描工作目录与全局别名目录——和正常执行读的是同两处——把发现的问题返回为 JSON。
+`byk --check` 的机器版本：扫描工作目录与 `alias` 目录——和正常执行读的是同两处——把发现的问题返回为 JSON。
 
 ```bash
 byk __api__ check
@@ -320,7 +320,7 @@ byk __api__ check
 
 **发现问题不改变退出码。** 只要请求跑完就算成功：stdout 一定是一份完整数据，调用方读 `items`；只有用法错误（多写参数）才退出 1。这样「有问题」和「请求失败」从一开始就是两件事，上面那条 `__api__` 退出码约定不适用于检查结果。
 
-扫描和正常执行一样不递归：只覆盖进程工作目录与全局别名目录，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+扫描和正常执行一样不递归：只覆盖进程工作目录与 `alias` 目录，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
 
 ## 补全是怎么接上的
 

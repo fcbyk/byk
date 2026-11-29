@@ -212,7 +212,7 @@ fn get_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
 
 /// 补全顶级命令：只列合并树里的顶层 key。
 ///
-/// 文件命名空间属于精确执行语法，只在词命中作用域前缀（`work@` / `global@` / `special@`）
+/// 文件命名空间属于精确执行语法，只在词命中作用域前缀（`work@` / `alias@` / `special@`）
 /// 时由 `complete_at_prefix` 提供，避免和可执行别名混在同一张菜单里。
 fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();
@@ -517,9 +517,9 @@ mod tests {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
-        // alias_dir 中是全局文件，key 为 global@ 前缀
-        let completions = complete_at_prefix("global@r", &env.layout);
-        assert_eq!(completions, vec!["global@release".to_string()]);
+        // alias_dir 中是默认域文件，key 为 alias@ 前缀
+        let completions = complete_at_prefix("alias@r", &env.layout);
+        assert_eq!(completions, vec!["alias@release".to_string()]);
     }
 
     #[test]
@@ -528,8 +528,8 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         assert_eq!(
-            complete_at_prefix("global@", &env.layout),
-            vec!["global@debug".to_string(), "global@release".to_string()]
+            complete_at_prefix("alias@", &env.layout),
+            vec!["alias@debug".to_string(), "alias@release".to_string()]
         );
     }
 
@@ -540,15 +540,15 @@ mod tests {
             "release",
             &json!({"deploy": "echo deploy", "build": "echo build"}),
         );
-        let mut completions = complete_at_prefix("global@release.d", &env.layout);
+        let mut completions = complete_at_prefix("alias@release.d", &env.layout);
         completions.sort();
-        assert_eq!(completions, vec!["global@release.deploy".to_string()]);
+        assert_eq!(completions, vec!["alias@release.deploy".to_string()]);
     }
 
     #[test]
     fn at_prefix_unknown_file_returns_empty() {
         let env = TestEnv::new();
-        let completions = complete_at_prefix("global@nope.x", &env.layout);
+        let completions = complete_at_prefix("alias@nope.x", &env.layout);
         assert!(completions.is_empty());
     }
 
@@ -571,7 +571,7 @@ mod tests {
             vec!["special@tap".to_string()]
         );
         assert!(complete_at_prefix("special@nope", &env.layout).is_empty());
-        // 三级前缀不能被 `global@` 的文件 key 分支吞掉
+        // 三级前缀不能被 `alias@` 的文件 key 分支吞掉
         assert_eq!(get_completions("special@", &env.layout), files);
     }
 
@@ -579,7 +579,7 @@ mod tests {
     fn at_prefix_double_dot_is_not_a_file_command() {
         // 文件命令改成空格分隔后，`..` 不再保留含义，只是普通点号路径。
         let env = TestEnv::new();
-        assert!(complete_at_prefix("global@anything..", &env.layout).is_empty());
+        assert!(complete_at_prefix("alias@anything..", &env.layout).is_empty());
         assert!(complete_at_prefix("work@..i", &env.layout).is_empty());
     }
 
@@ -587,8 +587,8 @@ mod tests {
     fn at_prefix_single_dot_does_not_offer_file_commands() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let completions = complete_at_prefix("global@release.", &env.layout);
-        assert_eq!(completions, vec!["global@release.deploy".to_string()]);
+        let completions = complete_at_prefix("alias@release.", &env.layout);
+        assert_eq!(completions, vec!["alias@release.deploy".to_string()]);
     }
 
     #[test]
@@ -758,8 +758,8 @@ mod tests {
     fn get_completions_at_prefix_delegates() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let result = get_completions("global@r", &env.layout);
-        assert_eq!(result, vec!["global@release".to_string()]);
+        let result = get_completions("alias@r", &env.layout);
+        assert_eq!(result, vec!["alias@release".to_string()]);
     }
 
     #[test]
@@ -782,11 +782,11 @@ mod tests {
     fn candidates_file_command_verbs_after_file_token() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["global@ops", "i"]), &env.layout),
+            candidates(&words(&["alias@ops", "i"]), &env.layout),
             vec!["init".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", ""]), &env.layout),
+            candidates(&words(&["alias@ops", ""]), &env.layout),
             vec![
                 "init".to_string(),
                 "destroy".to_string(),
@@ -803,14 +803,14 @@ mod tests {
             ]
         );
         // 精确别名不受影响
-        assert!(candidates(&words(&["global@ops.init", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias@ops.init", ""]), &env.layout).is_empty());
     }
 
     #[test]
     fn candidates_file_command_options() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["global@ops", "json", "--"]), &env.layout),
+            candidates(&words(&["alias@ops", "json", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--expand".to_string(),
@@ -818,17 +818,15 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "json", "--n"]), &env.layout),
+            candidates(&words(&["alias@ops", "json", "--n"]), &env.layout),
             vec!["--no-check".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "destroy", "--"]), &env.layout),
+            candidates(&words(&["alias@ops", "destroy", "--"]), &env.layout),
             vec!["--help".to_string(), "--yes".to_string()]
         );
-        assert!(candidates(&words(&["global@ops", "json", ""]), &env.layout).is_empty());
-        assert!(
-            candidates(&words(&["global@ops", "json", "--expand", ""]), &env.layout).is_empty()
-        );
+        assert!(candidates(&words(&["alias@ops", "json", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias@ops", "json", "--expand", ""]), &env.layout).is_empty());
         assert!(candidates(&words(&["hello", "--"]), &env.layout).is_empty());
     }
 
@@ -836,21 +834,21 @@ mod tests {
     fn candidates_file_command_help_flags() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["global@ops", "--"]), &env.layout),
+            candidates(&words(&["alias@ops", "--"]), &env.layout),
             vec!["--help".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "-"]), &env.layout),
+            candidates(&words(&["alias@ops", "-"]), &env.layout),
             vec!["--help".to_string(), "-h".to_string()]
         );
-        assert!(candidates(&words(&["global@ops", "help", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias@ops", "help", ""]), &env.layout).is_empty());
     }
 
     #[test]
     fn candidates_file_command_options_after_positional() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["global@ops", "set", "build", "--"]), &env.layout),
+            candidates(&words(&["alias@ops", "set", "build", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--cmd".to_string(),
@@ -867,7 +865,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "set", "build", "--c"]), &env.layout),
+            candidates(&words(&["alias@ops", "set", "build", "--c"]), &env.layout),
             vec!["--cmd".to_string(), "--cwd".to_string()]
         );
     }
@@ -876,7 +874,7 @@ mod tests {
     fn candidates_deps_completes_options_after_subcommand() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["global@ops", "deps", ""]), &env.layout),
+            candidates(&words(&["alias@ops", "deps", ""]), &env.layout),
             vec![
                 "install".to_string(),
                 "uninstall".to_string(),
@@ -884,10 +882,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(
-                &words(&["global@ops", "deps", "install", "--"]),
-                &env.layout
-            ),
+            candidates(&words(&["alias@ops", "deps", "install", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--force".to_string(),
@@ -896,14 +891,14 @@ mod tests {
         );
         assert_eq!(
             candidates(
-                &words(&["global@ops", "deps", "install", "--f"]),
+                &words(&["alias@ops", "deps", "install", "--f"]),
                 &env.layout
             ),
             vec!["--force".to_string()]
         );
         assert_eq!(
             candidates(
-                &words(&["global@ops", "deps", "uninstall", "--"]),
+                &words(&["alias@ops", "deps", "uninstall", "--"]),
                 &env.layout
             ),
             vec![
@@ -912,9 +907,7 @@ mod tests {
                 "--yes".to_string()
             ]
         );
-        assert!(
-            candidates(&words(&["global@ops", "deps", "install", "x"]), &env.layout).is_empty()
-        );
+        assert!(candidates(&words(&["alias@ops", "deps", "install", "x"]), &env.layout).is_empty());
     }
 
     #[test]
@@ -926,7 +919,7 @@ mod tests {
         );
 
         assert_eq!(
-            candidates(&words(&["global@ops", "remove", ""]), &env.layout),
+            candidates(&words(&["alias@ops", "remove", ""]), &env.layout),
             vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -934,10 +927,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "remove", "web."]), &env.layout),
+            candidates(&words(&["alias@ops", "remove", "web."]), &env.layout),
             vec!["web.deploy".to_string()]
         );
-        assert!(candidates(&words(&["global@ops", "remove", "build", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias@ops", "remove", "build", ""]), &env.layout).is_empty());
     }
 
     #[test]
@@ -946,10 +939,10 @@ mod tests {
         env.add_alias_file("src", &json!({"build": "echo hi"}));
 
         assert_eq!(
-            candidates(&words(&["global@ops", "clone", "global@"]), &env.layout),
-            vec!["global@src".to_string()]
+            candidates(&words(&["alias@ops", "clone", "alias@"]), &env.layout),
+            vec!["alias@src".to_string()]
         );
-        assert!(candidates(&words(&["global@ops", "clone", "./x"]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias@ops", "clone", "./x"]), &env.layout).is_empty());
     }
 
     #[test]
@@ -960,7 +953,7 @@ mod tests {
         // 源已给之后仍能补其余选项
         assert_eq!(
             candidates(
-                &words(&["global@ops", "clone", "global@src", "-"]),
+                &words(&["alias@ops", "clone", "alias@src", "-"]),
                 &env.layout
             ),
             vec![
@@ -974,7 +967,7 @@ mod tests {
         );
         assert_eq!(
             candidates(
-                &words(&["global@ops", "clone", "global@src", "--d"]),
+                &words(&["alias@ops", "clone", "alias@src", "--d"]),
                 &env.layout
             ),
             vec!["--deps".to_string()]
@@ -982,7 +975,7 @@ mod tests {
         // 第二个源不补
         assert!(
             candidates(
-                &words(&["global@ops", "clone", "global@src", "work@"]),
+                &words(&["alias@ops", "clone", "alias@src", "work@"]),
                 &env.layout
             )
             .is_empty()
@@ -994,17 +987,17 @@ mod tests {
         let env = TestEnv::new();
 
         assert_eq!(
-            candidates(&words(&["global@ops", "clone", "git"]), &env.layout),
+            candidates(&words(&["alias@ops", "clone", "git"]), &env.layout),
             vec!["github:".to_string(), "gitee:".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "clone", "gitee"]), &env.layout),
+            candidates(&words(&["alias@ops", "clone", "gitee"]), &env.layout),
             vec!["gitee:".to_string()]
         );
         // 来源已给：不再补前缀
         assert!(
             candidates(
-                &words(&["global@ops", "clone", "github:a/b", "j"]),
+                &words(&["alias@ops", "clone", "github:a/b", "j"]),
                 &env.layout
             )
             .is_empty()
@@ -1020,7 +1013,7 @@ mod tests {
         );
 
         assert_eq!(
-            candidates(&words(&["global@ops", "set", ""]), &env.layout),
+            candidates(&words(&["alias@ops", "set", ""]), &env.layout),
             vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -1028,12 +1021,12 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["global@ops", "set", "web."]), &env.layout),
+            candidates(&words(&["alias@ops", "set", "web."]), &env.layout),
             vec!["web.deploy".to_string()]
         );
         // key 之后还能补选项
         assert_eq!(
-            candidates(&words(&["global@ops", "set", "build", "--"]), &env.layout),
+            candidates(&words(&["alias@ops", "set", "build", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--cmd".to_string(),
@@ -1151,16 +1144,16 @@ mod tests {
         );
         assert_eq!(
             format_candidate(
-                "global@release",
+                "alias@release",
                 true,
                 false,
                 Some("~/.byk/alias/release.byk.json")
             ),
-            "global@release\t~/.byk/alias/release.byk.json"
+            "alias@release\t~/.byk/alias/release.byk.json"
         );
         assert_eq!(
-            format_candidate("global@release", false, false, Some("ignored")),
-            "global@release"
+            format_candidate("alias@release", false, false, Some("ignored")),
+            "alias@release"
         );
     }
 
@@ -1168,10 +1161,10 @@ mod tests {
     fn file_key_descriptions_use_display_path() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let descriptions = file_key_descriptions(&["global@release".to_string()], &env.layout);
+        let descriptions = file_key_descriptions(&["alias@release".to_string()], &env.layout);
         let path = descriptions
-            .get("global@release")
-            .expect("path for global@release");
+            .get("alias@release")
+            .expect("path for alias@release");
         assert!(path.ends_with("release.byk.json"));
         assert!(!path.contains('\\'));
     }

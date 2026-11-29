@@ -545,7 +545,7 @@ mod tests {
     }
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-        run(&Scope::Named("global".into()), "ops", &args(values), layout).unwrap();
+        run(&Scope::Named("alias".into()), "ops", &args(values), layout).unwrap();
         read(&layout.alias_dir().join("ops.byk.json"))
     }
 
@@ -766,7 +766,7 @@ mod tests {
         prepare(&layout, r#"{"web":{"deploy":"echo hi"}}"#);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["web", "--description", "x"]),
             &layout,
@@ -783,7 +783,7 @@ mod tests {
         prepare(&layout, r#"{"web":"echo hi"}"#);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["web.deploy", "--cmd", "echo hi"]),
             &layout,
@@ -800,7 +800,7 @@ mod tests {
         prepare(&layout, r#"{"build":42}"#);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -892,7 +892,7 @@ mod tests {
         prepare(&layout, "{}\n");
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cwd", "."]),
             &layout,
@@ -909,7 +909,7 @@ mod tests {
         prepare(&layout, r#"["shared.byk.json"]"#);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -926,7 +926,7 @@ mod tests {
         prepare(&layout, "{not json");
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -942,7 +942,7 @@ mod tests {
         let layout = test_layout(&temp);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -950,7 +950,7 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("File not found:"));
-        assert!(err.contains("global@ops init"));
+        assert!(err.contains("alias@ops init"));
     }
 
     #[test]
@@ -961,7 +961,7 @@ mod tests {
         fs::create_dir_all(&path).unwrap();
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
@@ -985,7 +985,7 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&["build", "--cmd", "echo hi"]),
             &layout,

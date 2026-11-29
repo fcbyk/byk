@@ -44,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn global_files_live_beside_the_alias_file() {
+    fn alias_files_live_beside_the_alias_file() {
         let id = deps_identity(Path::new("/home/u/.byk/alias/ops.byk.json")).unwrap();
         assert_eq!(id.key, "ops");
         assert_eq!(id.dir, Path::new("/home/u/.byk/alias/.byk_deps/ops"));

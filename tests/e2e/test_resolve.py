@@ -81,14 +81,14 @@ def test_resolve_reports_mode_and_derived_interactive(runner):
     assert payload["interactive"] is True
 
 
-def test_resolve_exact_global_syntax(runner):
-    """global@file.key 精确语法（全局别名目录）"""
+def test_resolve_exact_alias_syntax(runner):
+    """alias@file.key 精确语法（`alias` 目录）"""
     runner.prepare_alias_json("r", {"hello": "echo hi"})
-    r = runner.run("__api__", "resolve", "global@r.hello")
+    r = runner.run("__api__", "resolve", "alias@r.hello")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["command"] == "echo hi"
-    assert payload["source"] == "global@r"
+    assert payload["source"] == "alias@r"
 
 
 def test_resolve_exact_local_syntax(runner):
@@ -111,7 +111,7 @@ def test_resolve_unknown_alias_fails(runner):
 
 def test_resolve_reports_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("__api__", "resolve", "global@broken.build")
+    r = runner.run("__api__", "resolve", "alias@broken.build")
     assert r.returncode == 1
     assert "cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
@@ -122,7 +122,7 @@ def test_resolve_rejects_reserved_fields(runner):
         "ops",
         {"$custom": "echo custom", "build": {"$cmd": "echo hi"}},
     )
-    r = runner.run("__api__", "resolve", "global@ops.build.$cmd")
+    r = runner.run("__api__", "resolve", "alias@ops.build.$cmd")
     assert r.returncode == 1
     assert "reserved $ field" in r.stderr
 

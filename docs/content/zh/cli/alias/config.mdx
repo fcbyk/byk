@@ -328,18 +328,18 @@ Aliases:
 
 | 文件 | 专属目录 |
 |------|----------|
-| 全局 `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
+| `alias` 域 `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
 | 局部 `./hello.byk.json` | `./.byk_deps/hello/` |
 
-规则只有一条：依赖落在**文件所在目录**的 `.byk_deps/<文件名>/` 下，匿名文件是 `.byk_deps/@/`。全局文件的「所在目录」就是 `~/.byk/alias/`，本地的就是项目目录（删项目即删依赖）。安装时总会写一个 `.byk_deps/.gitignore`（内容 `*`），所以下载产物不会出现在 `git status` 里。
+规则只有一条：依赖落在**文件所在目录**的 `.byk_deps/<文件名>/` 下，匿名文件是 `.byk_deps/@/`。`alias` 域的文件，「所在目录」就是 `~/.byk/alias/`，本地的就是项目目录（删项目即删依赖）。安装时总会写一个 `.byk_deps/.gitignore`（内容 `*`），所以下载产物不会出现在 `git status` 里。
 
 声明本身不触发任何网络行为，安装是显式动词：
 
 ```bash
-byk global@tool deps install      # 取回文件并安装声明的包
-byk global@tool deps status       # 声明、到位、缺失、过期
-byk global@tool deps uninstall    # 删除整个专属目录
-byk global@tool clone <source> -d # 或者在克隆时顺手装好
+byk alias@tool deps install      # 取回文件并安装声明的包
+byk alias@tool deps status       # 声明、到位、缺失、过期
+byk alias@tool deps uninstall    # 删除整个专属目录
+byk alias@tool clone <source> -d # 或者在克隆时顺手装好
 ```
 
 ```json title="~/.byk/alias/tool.byk.json"
@@ -381,7 +381,7 @@ byk global@tool clone <source> -d # 或者在克隆时顺手装好
 | clone 来源 | 落盘的 `src` | 资产怎么取 |
 |---|---|---|
 | 远程（URL、`github:` / `gitee:` 前缀） | 绝对 http(s) URL | `curl` 下载 |
-| 本地（`global@name`、`work@name`、路径） | 本机绝对路径 | 直接复制 |
+| 本地（`alias@name`、`work@name`、路径） | 本机绝对路径 | 直接复制 |
 
 绝对 URL 原样保留。远程来源**拒绝**绝对本地路径（`/opt/tool`、`C:/tool`）和 `~`，所以从网上拿到的别名文件读不了本机文件；本地来源则绝对路径、绝对 URL 都照收。
 
@@ -514,10 +514,10 @@ byk install          # 在 /Users/me/project/web 下运行 npm i
 ```
 
 ```bash
-byk 开发.测试          # pytest -q
-byk 开发.构建          # pnpm run build
-byk 开发.构建.前端     # pnpm run build:web
-byk 清理               # find ...
+byk 开发.测试    # pytest -q
+byk 开发.构建    # pnpm run build
+byk 开发.构建.前端 # pnpm run build:web
+byk 清理       # find ...
 ```
 
 </Tab>
@@ -525,7 +525,7 @@ byk 清理               # find ...
 
 ## 别名文件
 
-byk 读取两个位置：**全局目录** `~/.byk/alias/` 与**当前工作目录**（不递归）。
+byk 读取两个位置：**`alias` 目录** `~/.byk/alias/` 与**当前工作目录**（不递归）。
 
 ### 文件命名规范
 
@@ -545,7 +545,7 @@ byk 读取两个位置：**全局目录** `~/.byk/alias/` 与**当前工作目�
 ### 目录结构
 
 ```tree
-# 全局
+# alias 域
 ~/.byk/alias/
 ├── alias.byk.json
 ├── work.byk.json
@@ -568,7 +568,7 @@ byk 读取两个位置：**全局目录** `~/.byk/alias/` 与**当前工作目�
 ["~/proj/web/run.byk.json"]
 ```
 
-含义是「放弃自己的身份」：`work@`/`global@` 前缀、key、默认优先级留在链接文件上，别名内容与一切声明都来自目标文件，相对路径也以**目标文件所在目录**为基准。所以同一份 bundle，直接扫描和通过链接，行为完全一致。
+含义是「放弃自己的身份」：`work@`/`alias@` 前缀、key、默认优先级留在链接文件上，别名内容与一切声明都来自目标文件，相对路径也以**目标文件所在目录**为基准。所以同一份 bundle，直接扫描和通过链接，行为完全一致。
 
 ```json title="~/proj/web/run.byk.json"
 {
@@ -580,7 +580,7 @@ byk 读取两个位置：**全局目录** `~/.byk/alias/` 与**当前工作目�
 
 ```bash
 byk build           # 在 ~/proj/web 里执行 node build.js
-byk global@ops.build     # 精确调用走链接的 key
+byk alias@ops.build # 精确调用走链接的 key
 ```
 
 | 规则 | 说明 |
@@ -589,7 +589,7 @@ byk global@ops.build     # 精确调用走链接的 key
 | 路径基准 | 相对**链接文件所在目录**解析，支持 `~` 和 `${...}` 变量 |
 | 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
 | 只允许一层 | 目标文件本身不能也是数组，否则报错并跳过该文件 |
-| 身份 | key、`work@`/`global@` 前缀、默认优先级来自链接（依赖目录除外，见下一行）；其余全部来自目标 |
+| 身份 | key、`work@`/`alias@` 前缀、默认优先级来自链接（依赖目录除外，见下一行）；其余全部来自目标 |
 | `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩精确调用 |
 | 依赖 | 目标文件里的 `$deps` 照常可用，安装位置也跟目标文件走：落在目标文件所在目录的 `.byk_deps/<目标文件名>`；链接文件没有自己的依赖目录 |
 
@@ -607,15 +607,15 @@ byk global@ops.build     # 精确调用走链接的 key
 |---------|-----------|
 | 当前目录 `[name].byk.json` | 1 |
 | 当前目录 `.byk.json` | 1（同级最后加载） |
-| 全局 `[name].byk.json` | 0 |
-| 全局 `.byk.json` | 0（同级最后加载） |
+| `alias` 域 `[name].byk.json` | 0 |
+| `alias` 域 `.byk.json` | 0（同级最后加载） |
 
-所以「就近优先」：项目里的文件自动覆盖全局同名别名，进目录就能 `byk <key>`，不用写任何声明。
+所以「就近优先」：项目里的文件自动覆盖 `alias` 域的同名别名，进目录就能 `byk <key>`，不用写任何声明。
 
 同优先级文件按文件名字母序加载，匿名文件 `.byk.json` 排在同级最后，**后加载的覆盖先加载的**。所以同一目录里若 `a.byk.json` 与 `.byk.json` 都有 `build`，生效的是 `.byk.json` 那份。
 
-:::note 在全局目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「全局目录」。它会以两个身份被扫描（`work@f` 与 `global@f` 都能精确调用），但**只按全局身份参与一次合并**，不会被合并两遍。
+:::note 在 `alias` 目录里运行
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`work@f` 与 `alias@f` 都能精确调用），但**只按 `alias` 身份参与一次合并**，不会被合并两遍。
 :::
 
 #### 自定义顺序
@@ -629,7 +629,7 @@ byk global@ops.build     # 精确调用走链接的 key
 }
 ```
 
-数字对两个身份都生效。现在允许负数，负数会排在默认值 `0` 之前——适合一份会被 clone / link 到项目里、但在项目里不该压过全局已装好依赖的那份文件：
+数字对两个身份都生效。现在允许负数，负数会排在默认值 `0` 之前——适合一份会被 clone / link 到项目里、但在项目里不该压过已装好依赖的那份文件：
 
 ```json title="项目里的 run.byk.json"
 {
@@ -640,7 +640,7 @@ byk global@ops.build     # 精确调用走链接的 key
 
 对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`other` 是其余所有文件域。缺键取该身份的默认值（work `1`、other `0`）。只认 `work` / `other` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
 
-`$priority` 只负责同名冲突时的排序；是否进入合并空间由 `$private` 决定。精确调用 `work@文件.key` / `global@文件.key` 不经过合并空间，因此不受优先级影响。
+`$priority` 只负责同名冲突时的排序；是否进入合并空间由 `$private` 决定。精确调用 `work@文件.key` / `alias@文件.key` 不经过合并空间，因此不受优先级影响。
 
 :::note
 `$priority` 是保留字段，不会被当成别名 key。不写时当前目录为 1、其他文件域为 0。
@@ -648,7 +648,7 @@ byk global@ops.build     # 精确调用走链接的 key
 
 ### 可见性
 
-`$private: true` 让一段别名**不进入合并空间**，只能通过精确语法 `work@文件.key` / `global@文件.key` 调用。
+`$private: true` 让一段别名**不进入合并空间**，只能通过精确语法 `work@文件.key` / `alias@文件.key` 调用。
 
 它和 `$cwd` / `$mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
@@ -704,15 +704,15 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 | 语法 | 说明 |
 |------|------|
 | `byk work@release.build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk global@release.build` | 全局 `~/.byk/alias/release.byk.json` 的 `build` |
+| `byk alias@release.build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
 | `byk work@.build` | 当前目录匿名文件 `.byk.json` 的 `build` |
-| `byk global@.build` | 全局匿名文件 `.byk.json` 的 `build` |
+| `byk alias@.build` | `alias` 匿名文件 `.byk.json` 的 `build` |
 
 约定：
 
 - 只做文件路由，不做 fallback
-- 作用域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`global@` 写 `g@`；文件名与 key 永远不缩写
-- 文件不存在 → `Alias file not found: work@release`（全局报 `global@release`）
+- 作用域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
+- 文件不存在 → `Alias file not found: work@release`（默认域报 `alias@release`）
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk --check`
 - 文件存在但 key 不存在 → `Alias key not found in file work@release: build`
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名

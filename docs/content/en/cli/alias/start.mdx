@@ -31,7 +31,7 @@ byk build
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default at priority 1 (the global directory is 0). So short names work the moment you enter the directory, and project aliases override global ones with the same name — that is "near-first".
+`*.byk.json` files in the current directory are merged in by default at priority 1 (the alias directory is 0). So short names work the moment you enter the directory, and project aliases override alias-domain ones with the same name — that is "near-first".
 
 ### Keep It Out of the Directory
 
@@ -45,14 +45,14 @@ Some files belong to a single script and shouldn't show up under `byk <key>`. Ad
 ```
 
 ```bash
-byk dev                  # not found
-byk work@run.dev         # exact invocation — the only way to call it
+byk dev          # not found
+byk work@run.dev # exact invocation — the only way to call it
 ```
 
 ### Make It Available in Your Home Directory
 
 ```bash
-byk global@run clone work@run     # copy ./run.byk.json into ~/.byk/alias/
+byk alias@run clone work@run     # copy ./run.byk.json into ~/.byk/alias/
 byk dev
 ```
 

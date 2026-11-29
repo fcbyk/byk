@@ -31,7 +31,7 @@ curl -fsSL https://cli.fcbyk.com/install.sh | bash
 }
 ```
 
-项目里这份手写最直接。想放进全局目录 `~/.byk/alias/` 时不必开编辑器：`byk global@hello init` 建文件，`byk global@hello set hello --cmd "echo hello world"` 加条目。详见[文件命令](/cli/file-commands)。
+项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk alias@hello init` 建文件，`byk alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件命令](/cli/file-commands)。
 
 执行：
 
@@ -39,9 +39,9 @@ curl -fsSL https://cli.fcbyk.com/install.sh | bash
 byk hello
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并，而且优先级高于全局目录——`cd` 进项目就能直接调用，不用写任何声明。
+当前目录里的 `*.byk.json` 默认参与合并，而且优先级高于 `alias` 目录——`cd` 进项目就能直接调用，不用写任何声明。
 
-需要精确指定「哪个文件里的哪个别名」时，用 `work@文件.key`（当前目录）或 `global@文件.key`（CLI 别名目录）；`special@` 是第三个作用域，指向各自带专属命令的非别名文件。只有作用域能缩写成唯一前缀（`w@` / `g@` / `s@`），只写 `work@` 则指向当前目录的匿名 `.byk.json`：
+需要精确指定「哪个文件里的哪个别名」时，用 `work@文件.key`（当前目录）或 `alias@文件.key`（`alias` 目录）；`special@` 是第三个作用域，指向各自带专属命令的非别名文件。只有作用域能缩写成唯一前缀（`w@` / `a@` / `s@`），只写 `work@` 则指向当前目录的匿名 `.byk.json`：
 
 ```bash
 byk work@hello.hello
@@ -55,7 +55,7 @@ byk work@hello.hello
 2. 剩下第一个词作为别名名，其余作为参数
 3. 以 `special@` 开头 → 交给对应的特殊文件命令，不参与别名查找
 4. 命中 `work@文件.key` 精确语法 → 直接读该文件
-5. 否则在合并后的别名空间里查找（全局 `~/.byk/alias/` + 当前目录）
+5. 否则在合并后的别名空间里查找（`alias` 域 `~/.byk/alias/` + 当前目录）
 6. 替换变量（`${byk_dir}` / `${file_dir}` / `${deps_dir}` 与 `$var`），解析参数占位符
 7. 在 `$cwd` 下执行命令；未命中则列出候选并退出 1
 

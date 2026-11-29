@@ -6,12 +6,12 @@ description: Address non-alias files that carry their own commands with special@
 # Special Files
 
 Three scopes are named: `work@` is the current directory (it does not search
-upward), `global@` is the CLI alias directory, and `special@` gathers the
+upward), `alias@` is the alias directory, and `special@` gathers the
 non-alias files that each have their own dedicated commands — `config`, `tap`,
 and `shell`. Only the scope may be abbreviated, to a unique prefix — `w@` /
-`wo@` / `wor@`, `g@`, `s@`.
+`wo@` / `wor@`, `a@`, `s@`.
 
-`work@` and `global@` look for alias files; `special@` is their inverse: it
+`work@` and `alias@` look for alias files; `special@` is their inverse: it
 points at **files that are not aliases**, each with its own dedicated commands.
 None of them is an alias file or an operating-system "system file": `config` is
 byk's own configuration inside the CLI home (`~/.byk/`), `tap` is the tap
@@ -57,11 +57,11 @@ help instead.
 | `unset <key>` | Remove the key, falling back to its default |
 
 ```bash
-byk special@config                    # every setting
-byk special@config get banner         # auto
-byk special@config set banner never   # drop the box above `-h`
-byk special@config unset banner       # back to the default
-byk special@config set net-github ghproxy  # read GitHub files through gh-proxy
+byk special@config                        # every setting
+byk special@config get banner             # auto
+byk special@config set banner never       # drop the box above `-h`
+byk special@config unset banner           # back to the default
+byk special@config set net-github ghproxy # read GitHub files through gh-proxy
 ```
 
 `get` prints a bare value; `set` / `unset` report on stderr, so pipelines stay
@@ -104,13 +104,13 @@ line **ignores this setting**: it is a warning, not decoration.
 need git on the machine.
 
 ```bash
-byk special@tap                      # what is installed (same as list)
-byk special@tap add aaa/bb           # GitHub by default, ref defaults to HEAD
-byk special@tap add aaa/bb@v1        # pin a ref
-byk special@tap add my/tools https://git.example.com/my/tools.git   # any git URL
-byk special@tap update               # bring every repository in the ledger up to date
-byk special@tap update aaa/bb        # update just that one
-byk special@tap remove aaa/bb        # unrecord and delete
+byk special@tap                                                   # what is installed (same as list)
+byk special@tap add aaa/bb                                        # GitHub by default, ref defaults to HEAD
+byk special@tap add aaa/bb@v1                                     # pin a ref
+byk special@tap add my/tools https://git.example.com/my/tools.git # any git URL
+byk special@tap update                                            # bring every repository in the ledger up to date
+byk special@tap update aaa/bb                                     # update just that one
+byk special@tap remove aaa/bb                                     # unrecord and delete
 ```
 
 | Command | What it does |
@@ -158,8 +158,8 @@ plus `git reset --hard`, deliberately not `git pull`:
 - the shallow clone stays shallow instead of quietly turning into full history.
 
 ```bash
-byk special@tap update               # every repository in the ledger
-byk special@tap update aaa/bb        # just one
+byk special@tap update        # every repository in the ledger
+byk special@tap update aaa/bb # just one
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
@@ -246,9 +246,9 @@ Manages shell completion: insert one marked block into your shell's startup
 file, or take it out.
 
 ```bash
-byk special@shell                    # same as -h: shell, file, state, and the usage in one screen
-byk special@shell add completion     # enable completion for the current shell
-byk special@shell remove completion  # disable it
+byk special@shell                   # same as -h: shell, file, state, and the usage in one screen
+byk special@shell add completion    # enable completion for the current shell
+byk special@shell remove completion # disable it
 ```
 
 | Command | What it does |

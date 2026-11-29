@@ -15,7 +15,7 @@ def test_merge_adds_new_aliases_and_skips_existing_keys(runner, tmp_path):
     runner.prepare_alias_json("ops", {"keep": "echo keep"})
     source = write_source(tmp_path, {"keep": "echo source", "new": "echo new"})
 
-    result = runner.run("global@ops", "merge", str(source))
+    result = runner.run("alias@ops", "merge", str(source))
 
     assert result.returncode == 0
     assert "Merged" in result.stderr
@@ -44,7 +44,7 @@ def test_merge_sinks_file_level_properties_for_a_local_source(runner, tmp_path):
         encoding="utf-8",
     )
 
-    result = runner.run("global@ops", "merge", str(source))
+    result = runner.run("alias@ops", "merge", str(source))
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.json")["build"] == {
@@ -62,7 +62,7 @@ def test_merge_neutralizes_target_file_level_defaults(runner, tmp_path):
     )
     source = write_source(tmp_path, {"run": "echo run"})
 
-    result = runner.run("global@ops", "merge", str(source))
+    result = runner.run("alias@ops", "merge", str(source))
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.json")["run"] == {
@@ -88,7 +88,7 @@ def test_merge_appends_dependencies_and_deduplicates_by_name(runner, tmp_path):
         },
     )
 
-    result = runner.run("global@ops", "merge", str(source))
+    result = runner.run("alias@ops", "merge", str(source))
 
     assert result.returncode == 0
     assert "Added 2 $deps entries" in result.stderr
@@ -110,7 +110,7 @@ def test_merge_freezes_the_sources_local_deps_to_absolute_paths(runner, tmp_path
         encoding="utf-8",
     )
 
-    result = runner.run("global@ops", "merge", str(source))
+    result = runner.run("alias@ops", "merge", str(source))
 
     assert result.returncode == 0
     deps = read(runner.byk_dir / "alias" / "ops.byk.json")["$deps"]
@@ -122,12 +122,12 @@ def test_merge_is_idempotent(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
     source = write_source(tmp_path, {"run": "echo run"})
 
-    first = runner.run("global@ops", "merge", str(source))
+    first = runner.run("alias@ops", "merge", str(source))
     assert first.returncode == 0
     path = runner.byk_dir / "alias" / "ops.byk.json"
     before = path.read_text(encoding="utf-8")
 
-    second = runner.run("global@ops", "merge", str(source))
+    second = runner.run("alias@ops", "merge", str(source))
 
     assert second.returncode == 0
     assert "Nothing to merge" in second.stderr
@@ -137,22 +137,22 @@ def test_merge_is_idempotent(runner, tmp_path):
 def test_merge_requires_an_existing_object_file(runner, tmp_path):
     source = write_source(tmp_path, {"run": "echo run"})
 
-    missing = runner.run("global@nope", "merge", str(source))
+    missing = runner.run("alias@nope", "merge", str(source))
     assert missing.returncode == 1
     assert "File not found" in missing.stderr
     assert "init" in missing.stderr
 
     runner.prepare_alias_file("ops", '["other.byk.json"]')
-    linked = runner.run("global@ops", "merge", str(source))
+    linked = runner.run("alias@ops", "merge", str(source))
     assert linked.returncode == 1
     assert "Cannot merge aliases in a link file" in linked.stderr
 
 
 def test_merge_help_lists_the_source_forms(runner):
-    result = runner.run("global@ops", "merge", "-h")
+    result = runner.run("alias@ops", "merge", "-h")
 
     assert result.returncode == 0
-    assert "Usage: byk global@ops merge [OPTIONS] <source>" in result.stdout
+    assert "Usage: byk alias@ops merge [OPTIONS] <source>" in result.stdout
     assert "Sources:" in result.stdout
     assert "github:<spec>" in result.stdout
     assert "-t, --tap <spec>" in result.stdout

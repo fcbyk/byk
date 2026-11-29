@@ -43,7 +43,7 @@
           ]
         },
         "$private": {
-          "description": "为 true 时不进入合并空间，只能通过 work@文件名.key（全局是 global@文件名.key）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
+          "description": "为 true 时不进入合并空间，只能通过 work@文件名.key（`alias` 域是 alias@文件名.key）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
         "$clone": {

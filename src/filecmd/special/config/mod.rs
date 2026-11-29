@@ -1,7 +1,7 @@
 //! `special@config`：byk 的设置文件，落在 `~/.byk/config.json`。
 //!
 //! 语法和别名文件一致——`文件 动词 参数`。不用 `special@config banner never` 那种位置式，
-//! 是为了和 `global@ops` 保持同一个节奏，也给将来的 `edit` / `reset` 留位置。
+//! 是为了和 `alias@ops` 保持同一个节奏，也给将来的 `edit` / `reset` 留位置。
 
 mod keys;
 

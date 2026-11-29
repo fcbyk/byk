@@ -58,7 +58,7 @@ mod tests {
         );
         // 匿名文件：key 就是 `@`
         assert_eq!(deps_dir(project, "@"), project.join(".byk_deps").join("@"));
-        // 全局文件在 `~/.byk/alias/` 下，规则相同
+        // 默认域文件在 `~/.byk/alias/` 下，规则相同
         assert_eq!(
             deps_dir(Path::new("/home/u/.byk/alias"), "ops"),
             Path::new("/home/u/.byk/alias")

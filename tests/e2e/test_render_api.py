@@ -68,9 +68,9 @@ def test_paths_option(runner):
     assert any(line.startswith("Workdir: ") for line in lines)
 
 
-def test_paths_lists_global_and_local_alias_files(runner, tmp_path):
+def test_paths_lists_alias_and_local_alias_files(runner, tmp_path):
     """--paths 列出两处目录下的别名文件，只校验文件名不解析内容"""
-    global_file = runner.prepare_alias_json("g", {"build": "echo g"})
+    alias_file = runner.prepare_alias_json("g", {"build": "echo g"})
     local_file = tmp_path / "l.byk.json"
     local_file.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
@@ -82,10 +82,10 @@ def test_paths_lists_global_and_local_alias_files(runner, tmp_path):
 
     assert f"Workdir: {tmp_path}" in lines
     assert lines.count(SEPARATOR) == 2
-    global_idx = lines.index(f"global@g: {global_file}")
+    alias_idx = lines.index(f"alias@g: {alias_file}")
     local_idx = lines.index(f"work@l: {local_file}")
-    assert lines.index(SEPARATOR) < global_idx
-    assert lines.index(SEPARATOR, global_idx) < local_idx
+    assert lines.index(SEPARATOR) < alias_idx
+    assert lines.index(SEPARATOR, alias_idx) < local_idx
     # 内容损坏的文件仍然列出；文件名非法的文件不列出
     assert any(
         line.startswith("work@broken: ") and "broken.byk.json" in line for line in lines
@@ -120,7 +120,7 @@ def test_paths_omits_only_missing_group(runner, tmp_path):
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
     assert any(line.startswith("work@l: ") for line in lines)
-    assert not any(line.startswith("global@") for line in lines)
+    assert not any(line.startswith("alias@") for line in lines)
 
     runner.prepare_alias_json("g", {"build": "echo g"})
     empty = tmp_path / "empty"
@@ -128,7 +128,7 @@ def test_paths_omits_only_missing_group(runner, tmp_path):
     r = runner.run("--paths", cwd=str(empty))
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
-    assert any(line.startswith("global@g: ") for line in lines)
+    assert any(line.startswith("alias@g: ") for line in lines)
     assert not any(line.startswith("work@") for line in lines)
 
 
@@ -165,8 +165,8 @@ def test_api_paths_json(runner, tmp_path):
 
 
 def test_api_paths_json_lists_alias_files(runner, tmp_path):
-    """aliasFiles 是路径数组，先全局后本地，按 key 排序；只校验文件名不解析内容"""
-    global_file = runner.prepare_alias_json("g", {"build": "echo g"})
+    """aliasFiles 是路径数组，先 `alias` 后本地，按 key 排序；只校验文件名不解析内容"""
+    alias_file = runner.prepare_alias_json("g", {"build": "echo g"})
     local_file = tmp_path / "l.byk.json"
     local_file.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
@@ -176,27 +176,27 @@ def test_api_paths_json_lists_alias_files(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     workdir = tmp_path.resolve()
     assert json.loads(r.stdout)["aliasFiles"] == [
-        str(global_file),
+        str(alias_file),
         str(workdir / "broken.byk.json"),
         str(workdir / "l.byk.json"),
     ]
 
 
 def test_api_paths_alias_files_dedupes_shared_directory(runner):
-    """cwd 就是全局别名目录时 aliasFiles 只列一次；file --list 仍保留两种身份"""
-    global_file = runner.prepare_alias_json("ops", {"build": "echo ops"})
+    """cwd 就是`alias` 目录时 aliasFiles 只列一次；file --list 仍保留两种身份"""
+    alias_file = runner.prepare_alias_json("ops", {"build": "echo ops"})
     alias_dir = runner.byk_dir / "alias"
 
     r = runner.run("__api__", "paths", cwd=str(alias_dir))
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["aliasFiles"] == [str(global_file)]
+    assert json.loads(r.stdout)["aliasFiles"] == [str(alias_file)]
 
     r = runner.run("__api__", "file", "--list", cwd=str(alias_dir))
     assert r.returncode == 0, r.stderr
     files = json.loads(r.stdout)["files"]
-    assert [item["key"] for item in files] == ["global@ops", "work@ops"]
+    assert [item["key"] for item in files] == ["alias@ops", "work@ops"]
     assert {os.path.realpath(item["path"]) for item in files} == {
-        os.path.realpath(global_file)
+        os.path.realpath(alias_file)
     }
 
 
@@ -214,14 +214,14 @@ def test_api_file_local(runner, tmp_path):
     assert not (workdir / "p.byk.json").exists()
 
 
-def test_api_file_global(runner, tmp_path):
-    """file 解析全局文件 key"""
-    r = runner.run("__api__", "file", "global@ops", cwd=str(tmp_path))
+def test_api_file_alias(runner, tmp_path):
+    """file 解析`alias` 域文件 key"""
+    r = runner.run("__api__", "file", "alias@ops", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     alias_dir = runner.byk_dir / "alias"
     assert json.loads(r.stdout) == {
-        "key": "global@ops",
-        "scope": "global",
+        "key": "alias@ops",
+        "scope": "alias",
         "path": str(alias_dir / "ops.byk.json"),
         "dir": str(alias_dir),
     }
@@ -234,7 +234,7 @@ def test_api_file_anonymous(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["path"] == str(tmp_path.resolve() / ".byk.json")
 
-    r = runner.run("__api__", "file", "global@", cwd=str(tmp_path))
+    r = runner.run("__api__", "file", "alias@", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["path"] == str(
         runner.byk_dir / "alias" / ".byk.json"
@@ -243,7 +243,7 @@ def test_api_file_anonymous(runner, tmp_path):
 
 def test_api_file_list(runner, tmp_path):
     """--list 返回对象数组，与 paths.aliasFiles 同序；坏文件列出，非法文件名不列"""
-    global_file = runner.prepare_alias_json("g", {"build": "echo g"})
+    alias_file = runner.prepare_alias_json("g", {"build": "echo g"})
     local_file = tmp_path / "l.byk.json"
     local_file.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
@@ -255,9 +255,9 @@ def test_api_file_list(runner, tmp_path):
     assert json.loads(r.stdout) == {
         "files": [
             {
-                "key": "global@g",
-                "scope": "global",
-                "path": str(global_file),
+                "key": "alias@g",
+                "scope": "alias",
+                "path": str(alias_file),
                 "dir": str(runner.byk_dir / "alias"),
             },
             {
@@ -545,7 +545,7 @@ def test_api_complete_lists_aliases(runner):
     lines = r.stdout.split("\n")
     assert "alpha" in lines
     assert "beta" in lines
-    assert not any(line.startswith(("work@", "global@", "special@")) for line in lines)
+    assert not any(line.startswith(("work@", "alias@", "special@")) for line in lines)
 
 
 def test_api_complete_default_has_no_descriptions(runner):
@@ -566,7 +566,7 @@ def test_api_complete_with_descriptions_flags(runner):
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "global@ops", "")
+    r = runner.run("__api__", "complete", "--with-descriptions", "alias@ops", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "init\tCreate this alias file",
@@ -599,21 +599,21 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 
 
 def test_api_complete_at_prefix(runner):
-    """global@ 前缀只返回精确语法候选"""
+    """alias@ 前缀只返回精确语法候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("__api__", "complete", "global@")
+    r = runner.run("__api__", "complete", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
-    assert lines, "expected at least one global@ candidate"
-    assert all(line.startswith("global@") for line in lines)
+    assert lines, "expected at least one alias@ candidate"
+    assert all(line.startswith("alias@") for line in lines)
 
 
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("__api__", "complete", "--with-descriptions", "global@")
+    r = runner.run("__api__", "complete", "--with-descriptions", "alias@")
     assert r.returncode == 0, r.stderr
-    assert "global@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
 
 def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):

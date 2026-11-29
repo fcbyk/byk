@@ -40,7 +40,7 @@ Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is 
 | `release.byk.json` | `byk work@release.publish`|
 | `.byk.json`        | `byk work@.build`         |
 
-The `work@file.key` form calls the alias in that exact file, so a project file works even though it does not take part in global alias merging.
+The `work@file.key` form calls the alias in that exact file, so a project file works even though it does not take part in the merged alias merging.
 
 The file key is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk __api__ check` in the Problems panel.
 

@@ -269,7 +269,7 @@ Deliberate self-invocation (`FOO=1 byk build`, `sudo byk serve`) needs an explic
 ```
 
 ```bash
-BYK_ALLOW_RECURSION=1 byk build   # temporary, global
+BYK_ALLOW_RECURSION=1 byk build   # temporary, alias domain
 ```
 
 Opting in only disables the "same alias re-entered" check; the depth limit still applies.
@@ -336,15 +336,15 @@ A resolved `$cwd` is appended in parentheses only when no description is set —
 | Global `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
 | Local `./hello.byk.json` | `./.byk_deps/hello/` |
 
-One rule: dependencies live in `.byk_deps/<file-name>/` **beside the file**, and an anonymous file uses `.byk_deps/@/`. For a global file, "beside" means `~/.byk/alias/`; for a local one, the project directory (delete the project, delete its dependencies). An install always writes `.byk_deps/.gitignore` containing `*`, so downloaded assets never show up in `git status`.
+One rule: dependencies live in `.byk_deps/<file-name>/` **beside the file**, and an anonymous file uses `.byk_deps/@/`. For a file in the alias domain, "beside" means `~/.byk/alias/`; for a local one, the project directory (delete the project, delete its dependencies). An install always writes `.byk_deps/.gitignore` containing `*`, so downloaded assets never show up in `git status`.
 
 The declaration itself never touches the network — installing is an explicit verb:
 
 ```bash
-byk global@tool deps install      # fetch files and install declared packages
-byk global@tool deps status       # declared, present, missing, stale
-byk global@tool deps uninstall    # delete the whole dedicated directory
-byk global@tool clone <source> -d # or install them right after cloning
+byk alias@tool deps install      # fetch files and install declared packages
+byk alias@tool deps status       # declared, present, missing, stale
+byk alias@tool deps uninstall    # delete the whole dedicated directory
+byk alias@tool clone <source> -d # or install them right after cloning
 ```
 
 ```json title="~/.byk/alias/tool.byk.json"
@@ -386,7 +386,7 @@ byk global@tool clone <source> -d # or install them right after cloning
 | Clone source | `src` landed on disk | How assets are fetched |
 |---|---|---|
 | Remote (a URL, or a `github:` / `gitee:` prefix) | Absolute http(s) URL | `curl` |
-| Local (`global@name`, `work@name`, a path) | Local absolute path | direct copy |
+| Local (`alias@name`, `work@name`, a path) | Local absolute path | direct copy |
 
 Absolute URLs are kept as-is. A remote source **rejects** an absolute local path (`/opt/tool`, `C:/tool`) or `~`, so an alias file you got from the network cannot read local files; a local source keeps absolute paths and URLs alike.
 
@@ -408,7 +408,7 @@ Reference the dedicated directory with `${deps_dir}`. byk owns that directory: i
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 
-A local file that wants dependencies: first create a global link with `init --link`. Both the declaration and the install location follow the **target file** — `<target-dir>/.byk_deps/<target-name>/`. A link file has no dedicated directory, so one file has one dependency directory no matter which entry point you use. See [Single Link](#single-link).
+A local file that wants dependencies: first create a link in the alias domain with `init --link`. Both the declaration and the install location follow the **target file** — `<target-dir>/.byk_deps/<target-name>/`. A link file has no dedicated directory, so one file has one dependency directory no matter which entry point you use. See [Single Link](#single-link).
 
 ### Variables
 
@@ -519,10 +519,10 @@ byk install          # runs npm i in /Users/me/project/web
 ```
 
 ```bash
-byk dev.test          # pytest -q
-byk dev.build         # pnpm run build
-byk dev.build.web     # pnpm run build:web
-byk clean             # find ...
+byk dev.test      # pytest -q
+byk dev.build     # pnpm run build
+byk dev.build.web # pnpm run build:web
+byk clean         # find ...
 ```
 
 </Tab>
@@ -530,7 +530,7 @@ byk clean             # find ...
 
 ## Alias Files
 
-byk reads two locations: the **global directory** `~/.byk/alias/` and the **current working directory** (non-recursive).
+byk reads two locations: the **alias directory** `~/.byk/alias/` and the **current working directory** (non-recursive).
 
 ### File Naming
 
@@ -550,7 +550,7 @@ Illegally named files (such as `aaa.bbb.byk.json`) are **silently skipped** — 
 ### Directory Layout
 
 ```tree
-# global
+# alias domain
 ~/.byk/alias/
 ├── alias.byk.json
 ├── work.byk.json
@@ -573,7 +573,7 @@ When the root is an **array holding one path**, the file is a link file: a point
 ["~/proj/web/run.byk.json"]
 ```
 
-The link file gives up its own identity: the `work@` / `global@` prefix, its key and its default priority stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
+The link file gives up its own identity: the `work@` / `alias@` prefix, its key and its default priority stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
 
 ```json title="~/proj/web/run.byk.json"
 {
@@ -585,7 +585,7 @@ The link file gives up its own identity: the `work@` / `global@` prefix, its key
 
 ```bash
 byk build           # runs node build.js inside ~/proj/web
-byk global@ops.build     # exact call goes through the link's key
+byk alias@ops.build # exact call goes through the link's key
 ```
 
 | Rule | Behavior |
@@ -594,7 +594,7 @@ byk global@ops.build     # exact call goes through the link's key
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be an array; that is an error and the file is skipped |
-| Identity | Key, `work@` / `global@` prefix and default priority come from the link (the dependency directory is the exception — see below); everything else from the target |
+| Identity | Key, `work@` / `alias@` prefix and default priority come from the link (the dependency directory is the exception — see below); everything else from the target |
 | `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving exact calls only |
 | Dependencies | `$deps` declared in the target works as usual, and so does the install location: `<target-dir>/.byk_deps/<target-name>`; a link file has no dedicated directory |
 
@@ -615,12 +615,12 @@ All merged files share a single key space, and higher-priority files override lo
 | Global `[name].byk.json` | 0 |
 | Global `.byk.json` | 0 (loads last among its peers) |
 
-Hence "near-first": project files automatically override same-named global aliases, so `byk <key>` works the moment you enter a directory — no declaration needed.
+Hence "near-first": project files automatically override same-named aliases in the alias domain, so `byk <key>` works the moment you enter a directory — no declaration needed.
 
 Files at the same priority load in alphabetical order by filename, and the anonymous `.byk.json` sorts **last** among its peers; later files override earlier ones. So if both `a.byk.json` and `.byk.json` in one directory define `build`, the `.byk.json` copy is the one that runs.
 
-:::note Running inside the global directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "global directory". They are scanned in both roles (`work@f` and `global@f` both work), but they participate in the merge **only once, as the global role** — they are never merged twice.
+:::note Running inside the alias directory
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the alias role** — they are never merged twice.
 :::
 
 #### Custom Ordering
@@ -634,7 +634,7 @@ Only write a number when you need to outrank other files in the same directory:
 }
 ```
 
-A number applies to every identity. Negative values are allowed and sort below the default `0` — useful for a file that is cloned or linked into a project but should not beat its installed global copy:
+A number applies to every identity. Negative values are allowed and sort below the default `0` — useful for a file that is cloned or linked into a project but should not beat its installed copy:
 
 ```json title="run.byk.json in a project"
 {
@@ -645,7 +645,7 @@ A number applies to every identity. Negative values are allowed and sort below t
 
 The object form picks a value by the identity the file enters the merged space with — `work` for the current directory, `other` for every other file domain. A missing key uses that identity's default (work `1`, other `0`). Only `work` and `other` are accepted; unknown keys, non-numbers and values outside a 32-bit integer are reported and fall back to the default. Fractional values are floored.
 
-`$priority` only orders same-name collisions; whether a subtree enters the merged space is controlled by `$private`. Exact calls (`work@file.key` / `global@file.key`) bypass the merged space, so priority does not affect them.
+`$priority` only orders same-name collisions; whether a subtree enters the merged space is controlled by `$private`. Exact calls (`work@file.key` / `alias@file.key`) bypass the merged space, so priority does not affect them.
 
 :::note
 `$priority` is a reserved field and is never treated as an alias key. When omitted, the current directory uses 1 and other file domains use 0.
@@ -653,7 +653,7 @@ The object form picks a value by the identity the file enters the merged space w
 
 ### Visibility
 
-`$private: true` keeps a subtree **out of the merged space**; it stays reachable through exact syntax `work@file.key` / `global@file.key`.
+`$private: true` keeps a subtree **out of the merged space**; it stays reachable through exact syntax `work@file.key` / `alias@file.key`.
 
 Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -709,15 +709,15 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 | Syntax | Description |
 |--------|-------------|
 | `byk work@release.build` | `build` from `release.byk.json` in the current directory |
-| `byk global@release.build` | `build` from `~/.byk/alias/release.byk.json` |
+| `byk alias@release.build` | `build` from `~/.byk/alias/release.byk.json` |
 | `byk work@.build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk global@.build` | `build` from the anonymous `.byk.json` globally |
+| `byk alias@.build` | `build` from the anonymous `.byk.json` in the alias domain |
 
 Conventions:
 
 - Pure file routing, no fallback
-- The scope may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `g@` for `global@`; the file name and key are never abbreviated
-- File not found → `Alias file not found: work@release` (`global@release` on the global side)
+- The scope may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
+- File not found → `Alias file not found: work@release` (`alias@release` on the alias side)
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk --check` hint
 - File exists but key not found → `Alias key not found in file work@release: build`
 - A path segment starts with `$` → `Not an alias (reserved $ field)`; `$` fields are reserved or custom metadata, not aliases

@@ -62,7 +62,7 @@ pub(crate) fn run(
     }
 }
 
-/// 提示里那条可复制的命令：`global@hello deps install` / `work@hello deps install`。
+/// 提示里那条可复制的命令：`alias@hello deps install` / `work@hello deps install`。
 fn deps_command(scope: &Scope, stem: &str) -> String {
     format!("byk {} deps install", build_file_key(stem, scope))
 }

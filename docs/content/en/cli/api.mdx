@@ -60,7 +60,7 @@ byk __api__
     {
       "name": "file",
       "args": "<file-key> | --list",
-      "description": "resolve an alias file key (work@name / global@name) to its path, or list every alias file with --list"
+      "description": "resolve an alias file key (work@name / alias@name) to its path, or list every alias file with --list"
     },
     {
       "name": "expand",
@@ -89,7 +89,7 @@ This request exists for the install script; day to day you only need one line (s
 
 ## complete `[--with-descriptions] <words...>`
 
-Hand it the words already typed on the command line and it returns candidates, one per line. With a `work@` / `global@` prefix it returns file keys only; with a group prefix it returns that group's children. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `global@`. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+Hand it the words already typed on the command line and it returns candidates, one per line. With a `work@` / `alias@` prefix it returns file keys only; with a group prefix it returns that group's children. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
 ```bash
 $ byk __api__ complete grp.
@@ -104,7 +104,7 @@ Each call is a read-only scan, and scan-time warnings about alias files (an inva
 
 ## resolve `<key> [args...]`
 
-Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. The key accepts either form — a name from the merged space (`dep`), or the exact syntax (`work@run.build`, `global@ops.deploy`). File commands are not aliases: `work@file command` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
+Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. The key accepts either form — a name from the merged space (`dep`), or the exact syntax (`work@run.build`, `alias@ops.deploy`). File commands are not aliases: `work@file command` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
 
 :::warning Not `file.key`
 `run.build` is a **dotted path**, looked up as a group name inside the merged space, and will usually miss. File keys take a prefix: `work@run.build`.
@@ -117,7 +117,7 @@ byk __api__ resolve work@run.build --env staging
 | Field | Meaning |
 |-------|---------|
 | `key` | The key you passed, echoed back |
-| `source` | The file key that matched, e.g. `work@run` / `global@ops` |
+| `source` | The file key that matched, e.g. `work@run` / `alias@ops` |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
 | `command` | Non-interactive: the final command with placeholders resolved (arguments are already quoted for the shell, so it can go straight to `sh -c`); interactive: **the unresolved template** |
 | `cwd` | Working directory the alias would run in (absolute) |
@@ -166,7 +166,7 @@ Called without a name it returns the directories plus the alias file list, for p
 | `root` | CLI root directory, the same as `${byk_dir}` inside aliases |
 | `alias` | Global alias directory |
 | `workdir` | Process working directory, where local alias files are looked up |
-| `aliasFiles` | Absolute paths of alias files in both directories: global first, then local, each sorted by key; a directory used as both scopes is listed once; an empty array when there are none. Use `file --list` when you need key, scope, or directory |
+| `aliasFiles` | Absolute paths of alias files in both directories: alias domain first, then local, each sorted by key; a directory used as both scopes is listed once; an empty array when there are none. Use `file --list` when you need key, scope, or directory |
 
 The list is enumerated by filename only and content is never read: a file with broken JSON, a missing link target, or a broken symlink is still listed, and whether it is usable is `check`'s job; files with invalid names do not appear. Every value only answers "where is it" and **never creates anything**.
 
@@ -209,7 +209,7 @@ byk __api__ file work@run
 }
 ```
 
-It accepts the same key forms as file commands: `work@name` (working directory), `global@name` (global alias directory), `work@` / `global@` (the anonymous `.byk.json`). `path` matches an entry in `paths.aliasFiles`; `key`, `scope`, and `dir` come on top.
+It accepts the same key forms as file commands: `work@name` (working directory), `alias@name` (alias directory), `work@` / `alias@` (the anonymous `.byk.json`). `path` matches an entry in `paths.aliasFiles`; `key`, `scope`, and `dir` come on top.
 
 - **No existence check**: it answers "where would this land under byk's rules", the same path `work@run path` prints, plus `scope` and `dir`.
 - **Address only, not content**: to learn which file an alias came from and what it finally runs, use `resolve`.
@@ -218,7 +218,7 @@ It accepts the same key forms as file commands: `work@name` (working directory),
 
 ### `--list`
 
-With no key and `--list`, it returns every alias file, ordered like `paths.aliasFiles`: global first, then local, each sorted by key. Unlike `aliasFiles`, it keeps both scope identities, so a directory that serves as both scopes yields two entries. Every entry has the same shape as the single-key response.
+With no key and `--list`, it returns every alias file, ordered like `paths.aliasFiles`: alias domain first, then local, each sorted by key. Unlike `aliasFiles`, it keeps both scope identities, so a directory that serves as both scopes yields two entries. Every entry has the same shape as the single-key response.
 
 ```bash
 byk __api__ file --list
@@ -228,8 +228,8 @@ byk __api__ file --list
 {
   "files": [
     {
-      "key": "global@ops",
-      "scope": "global",
+      "key": "alias@ops",
+      "scope": "alias",
       "path": "/Users/you/.byk/alias/ops.byk.json",
       "dir": "/Users/you/.byk/alias"
     },
@@ -284,7 +284,7 @@ Problems with `$var` declarations (invalid names, self-references) only warn on 
 
 ## check
 
-The machine form of `byk --check`: scans the working directory and the global alias directory — the same two places normal execution reads — and returns the problems found there.
+The machine form of `byk --check`: scans the working directory and the alias directory — the same two places normal execution reads — and returns the problems found there.
 
 ```bash
 byk __api__ check
@@ -320,7 +320,7 @@ byk __api__ check
 
 **Problems do not change the exit code.** The request succeeds as long as it ran, so stdout carries a complete payload and the caller reads `items` — only a usage error (an extra argument) exits 1. This keeps "there are problems" apart from "the request failed", which is also why the `__api__` exit-code rule above does not apply to findings.
 
-The scan is not recursive, exactly like execution: it covers the process working directory plus the global alias directory, so an editor plugin runs one request per directory it wants covered.
+The scan is not recursive, exactly like execution: it covers the process working directory plus the alias directory, so an editor plugin runs one request per directory it wants covered.
 
 ## How completion hooks up
 

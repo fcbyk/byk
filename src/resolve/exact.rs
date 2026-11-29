@@ -1,4 +1,4 @@
-//! 精确执行语法：work@file.key 和 global@file.key。
+//! 精确执行语法：work@file.key 和 alias@file.key。
 
 use std::io;
 use std::path::PathBuf;
@@ -11,7 +11,7 @@ use crate::resolve::{
     to_alias_definition, to_alias_value, validate_filename,
 };
 
-/// 解析 `work@file.key` / `global@file.key`，返回 (file_key, alias_key)。
+/// 解析 `work@file.key` / `alias@file.key`，返回 (file_key, alias_key)。
 ///
 /// `work@.build` 的 file_key 是 `work@`（匿名文件）；无点号或 key 为空时返回 None，
 /// 走普通查找。`special@` 没有别名键，不参与点号语法。
@@ -56,9 +56,9 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按 `work@file` / `global@file` 加载并解析目标文件，不扫描目录、不建合并树。
+/// 按 `work@file` / `alias@file` 加载并解析目标文件，不扫描目录、不建合并树。
 ///
-/// `work@` 指向当前目录，`global@` 指向全局别名目录；文件 key 与扫描阶段的命名规则一致。
+/// `work@` 指向当前目录，`alias@` 指向默认域目录；文件 key 与扫描阶段的命名规则一致。
 /// 文件名不合法时视作文件不存在，避免 `work@../x` 这类路径穿越。
 pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
     let Some((scope, stem)) = split_file_key(layout, file_key) else {
@@ -126,7 +126,7 @@ pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile
     }
 }
 
-/// 解析目标文件来响应 `work@file.key` / `global@file.key`。
+/// 解析目标文件来响应 `work@file.key` / `alias@file.key`。
 pub fn resolve_exact_alias(layout: &PathLayout, file_key: &str, alias_key: &str) -> ExactLookup {
     let file = match load_file_by_key(layout, file_key) {
         Ok(file) => file,
@@ -254,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_global_exact_alias() {
+    fn resolve_alias_exact_alias() {
         let (_tmp, layout) = temp_layout();
         fs::write(
             layout.alias_dir().join("ops.byk.json"),
@@ -265,16 +265,16 @@ mod tests {
         let ExactLookup::Found {
             resolved,
             display_source,
-        } = resolve_exact_alias(&layout, "global@ops", "build")
+        } = resolve_exact_alias(&layout, "alias@ops", "build")
         else {
             panic!("expected the alias to resolve");
         };
-        assert_eq!(resolved.source, "global@ops");
+        assert_eq!(resolved.source, "alias@ops");
         assert_eq!(
             resolved.source_path.as_deref(),
             Some(layout.alias_dir().join("ops.byk.json").as_path())
         );
-        assert_eq!(display_source, "global@ops.build");
+        assert_eq!(display_source, "alias@ops.build");
         assert_eq!(resolved.definition.command, "make build");
     }
 
@@ -288,7 +288,7 @@ mod tests {
         .unwrap();
 
         let ExactLookup::Found { resolved, .. } =
-            resolve_exact_alias(&layout, "global@ops", "deploy")
+            resolve_exact_alias(&layout, "alias@ops", "deploy")
         else {
             panic!("exact calls must reach private files");
         };
@@ -315,7 +315,7 @@ mod tests {
 
         let paths = |key: &str| {
             let ExactLookup::Found { resolved, .. } =
-                resolve_exact_alias(&layout, "global@ops", key)
+                resolve_exact_alias(&layout, "alias@ops", key)
             else {
                 panic!("expected {key} to resolve");
             };
@@ -332,7 +332,7 @@ mod tests {
     fn resolve_exact_missing_file() {
         let (_tmp, layout) = temp_layout();
         assert!(matches!(
-            resolve_exact_alias(&layout, "global@nope", "build"),
+            resolve_exact_alias(&layout, "alias@nope", "build"),
             ExactLookup::FileNotFound
         ));
     }
@@ -342,7 +342,7 @@ mod tests {
         let (_tmp, layout) = temp_layout();
         fs::write(layout.alias_dir().join("ops.byk.json"), r#"{"other": "x"}"#).unwrap();
         assert!(matches!(
-            resolve_exact_alias(&layout, "global@ops", "build"),
+            resolve_exact_alias(&layout, "alias@ops", "build"),
             ExactLookup::KeyNotFound
         ));
     }
@@ -351,7 +351,7 @@ mod tests {
     fn resolve_exact_reports_unloadable_file() {
         let (_tmp, layout) = temp_layout();
         fs::write(layout.alias_dir().join("broken.byk.json"), "{not json").unwrap();
-        match resolve_exact_alias(&layout, "global@broken", "build") {
+        match resolve_exact_alias(&layout, "alias@broken", "build") {
             ExactLookup::FileUnavailable { reason } => {
                 assert!(
                     reason.contains("invalid JSON"),
@@ -374,7 +374,7 @@ mod tests {
         for key in ["build.$cmd", "build.$description", "$custom"] {
             assert!(
                 matches!(
-                    resolve_exact_alias(&layout, "global@ops", key),
+                    resolve_exact_alias(&layout, "alias@ops", key),
                     ExactLookup::ReservedField { .. }
                 ),
                 "expected {key} to be rejected"
@@ -386,7 +386,7 @@ mod tests {
     fn resolve_exact_rejects_path_traversal() {
         let (_tmp, layout) = temp_layout();
         assert!(matches!(
-            resolve_exact_alias(&layout, "global@../evil", "build"),
+            resolve_exact_alias(&layout, "alias@../evil", "build"),
             ExactLookup::FileNotFound
         ));
     }
@@ -402,8 +402,8 @@ mod tests {
     #[test]
     fn parse_double_at_file_dot_key() {
         assert_eq!(
-            parse_exact_syntax(&layout(), "global@release.build"),
-            Some(("global@release".into(), "build".into()))
+            parse_exact_syntax(&layout(), "alias@release.build"),
+            Some(("alias@release".into(), "build".into()))
         );
     }
 
@@ -418,8 +418,8 @@ mod tests {
     #[test]
     fn parse_double_at_dot_key() {
         assert_eq!(
-            parse_exact_syntax(&layout(), "global@.build"),
-            Some(("global@".into(), "build".into()))
+            parse_exact_syntax(&layout(), "alias@.build"),
+            Some(("alias@".into(), "build".into()))
         );
     }
 

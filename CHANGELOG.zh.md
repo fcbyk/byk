@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **作用域**: `global@` → `alias@`（缩写 `g@` → `a@`），指向的目录不变，仍是 `~/.byk/alias/`
 - **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
 - **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
 - **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录

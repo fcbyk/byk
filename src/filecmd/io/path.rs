@@ -35,7 +35,7 @@ pub(crate) fn resolve_target(
     Ok(target_path(&root, stem))
 }
 
-/// 解析文件 key（`work@name` / `global@name` / `work@` / `global@`）为目标地址。
+/// 解析文件 key（`work@name` / `alias@name` / `work@` / `alias@`）为目标地址。
 ///
 /// 与 `path` 共用文件名校验和域选择；不读取文件，也不要求文件存在。
 pub(crate) fn address_for_key(key: &str, layout: &PathLayout) -> Result<FileAddress, String> {
@@ -150,11 +150,11 @@ mod tests {
     }
 
     #[test]
-    fn parse_global_init() {
+    fn parse_alias_init() {
         assert_eq!(
-            parse_ok("global@ops", &["init"]),
+            parse_ok("alias@ops", &["init"]),
             FileCommand {
-                scope: Scope::Named("global".into()),
+                scope: Scope::Named("alias".into()),
                 stem: "ops".into(),
                 verb: Verb::Init,
                 args: Vec::new(),
@@ -177,42 +177,42 @@ mod tests {
 
     #[test]
     fn parse_anonymous_files() {
-        assert_eq!(parse_ok("global@", &["init"]).stem, "");
+        assert_eq!(parse_ok("alias@", &["init"]).stem, "");
         assert_eq!(parse_ok("work@", &["init"]).scope, Scope::Work);
     }
 
     #[test]
     fn parse_bare_file_shows_help() {
         assert_eq!(
-            parse_ok("global@ops", &[]),
+            parse_ok("alias@ops", &[]),
             FileCommand {
-                scope: Scope::Named("global".into()),
+                scope: Scope::Named("alias".into()),
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: Vec::new(),
             }
         );
-        assert_eq!(parse_ok("global@ops", &["--help"]).verb, Verb::Help);
+        assert_eq!(parse_ok("alias@ops", &["--help"]).verb, Verb::Help);
         assert_eq!(
-            parse_ok("global@ops", &["--help"]).args,
+            parse_ok("alias@ops", &["--help"]).args,
             Vec::<String>::new()
         );
-        assert_eq!(parse_ok("global@ops", &["-h"]).verb, Verb::Help);
+        assert_eq!(parse_ok("alias@ops", &["-h"]).verb, Verb::Help);
     }
 
     #[test]
     fn parse_verb_help_flag_targets_the_verb() {
         assert_eq!(
-            parse_ok("global@ops", &["init", "-h"]),
+            parse_ok("alias@ops", &["init", "-h"]),
             FileCommand {
-                scope: Scope::Named("global".into()),
+                scope: Scope::Named("alias".into()),
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: vec!["init".into()],
             }
         );
         assert_eq!(
-            parse_ok("global@ops", &["set", "build", "--help"]).args,
+            parse_ok("alias@ops", &["set", "build", "--help"]).args,
             vec!["set".to_string()]
         );
     }
@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn help_is_not_a_verb() {
         assert_eq!(
-            parse_err("global@ops", &["help"]),
+            parse_err("alias@ops", &["help"]),
             FileCommandError::UnknownVerb("help".into())
         );
     }
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn parse_exact_alias_is_not_a_file_command() {
         assert_eq!(
-            parse(&layout(), "global@ops.init", &[]),
+            parse(&layout(), "alias@ops.init", &[]),
             ParseResult::NotFileCommand
         );
         assert_eq!(
@@ -240,7 +240,7 @@ mod tests {
             ParseResult::NotFileCommand
         );
         assert_eq!(
-            parse(&layout(), "global@ops.", &[]),
+            parse(&layout(), "alias@ops.", &[]),
             ParseResult::NotFileCommand
         );
     }
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn parse_unknown_verb() {
         assert_eq!(
-            parse_err("global@ops", &["explode"]),
+            parse_err("alias@ops", &["explode"]),
             FileCommandError::UnknownVerb("explode".into())
         );
     }
@@ -256,11 +256,11 @@ mod tests {
     #[test]
     fn parse_invalid_stem() {
         assert_eq!(
-            parse_err("global@a/b", &["init"]),
+            parse_err("alias@a/b", &["init"]),
             FileCommandError::InvalidStem("a/b".into())
         );
         assert_eq!(
-            parse_err("global@a b", &["init"]),
+            parse_err("alias@a b", &["init"]),
             FileCommandError::InvalidStem("a b".into())
         );
     }
@@ -311,10 +311,10 @@ mod tests {
 
     #[test]
     fn double_at_keeps_its_scope() {
-        // 三级前缀不能把 `global@file` 的 Global 语义带歪
+        // 三级前缀不能把 `alias@file` 的 Global 语义带歪
         assert_eq!(
-            parse_ok("global@config", &["init"]).scope,
-            Scope::Named("global".into())
+            parse_ok("alias@config", &["init"]).scope,
+            Scope::Named("alias".into())
         );
     }
 
@@ -322,15 +322,15 @@ mod tests {
     fn system_files_are_claimed_but_not_alias_file_heads() {
         assert!(claims(&layout(), "special@config", &args(&["banner"])));
         assert!(!is_file_head(&layout(), "special@config"));
-        assert!(is_file_head(&layout(), "global@config"));
+        assert!(is_file_head(&layout(), "alias@config"));
     }
 
     #[test]
     fn claims_file_command_namespace() {
-        assert!(claims(&layout(), "global@ops", &args(&["init"])));
-        assert!(claims(&layout(), "global@ops", &args(&["explode"])));
-        assert!(claims(&layout(), "global@ops", &[]));
-        assert!(!claims(&layout(), "global@ops.init", &[]));
+        assert!(claims(&layout(), "alias@ops", &args(&["init"])));
+        assert!(claims(&layout(), "alias@ops", &args(&["explode"])));
+        assert!(claims(&layout(), "alias@ops", &[]));
+        assert!(!claims(&layout(), "alias@ops.init", &[]));
         assert!(!claims(&layout(), "normal", &args(&["init"])));
     }
 
@@ -363,11 +363,11 @@ mod tests {
     }
 
     #[test]
-    fn parse_global_destroy() {
+    fn parse_alias_destroy() {
         assert_eq!(
-            parse_ok("global@ops", &["destroy"]),
+            parse_ok("alias@ops", &["destroy"]),
             FileCommand {
-                scope: Scope::Named("global".into()),
+                scope: Scope::Named("alias".into()),
                 stem: "ops".into(),
                 verb: Verb::Destroy,
                 args: Vec::new(),

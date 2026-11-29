@@ -48,7 +48,7 @@ const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
         name: "file",
         args: "<file-key> | --list",
-        description: "resolve an alias file key (work@name / global@name) to its path, or list every alias file with --list",
+        description: "resolve an alias file key (work@name / alias@name) to its path, or list every alias file with --list",
     },
     RequestInfo {
         name: "expand",
@@ -125,7 +125,7 @@ struct PathsResponse {
     root: PathBuf,
     alias: PathBuf,
     workdir: PathBuf,
-    /// 两处目录下的别名文件绝对路径，先全局后本地，各自按 key 排序；
+    /// 两处目录下的别名文件绝对路径，先默认域后本地，各自按 key 排序；
     /// 同一目录兼作两种作用域时只出现一次。需要 key / scope / dir 时用 `file --list`。
     #[serde(rename = "aliasFiles")]
     alias_files: Vec<PathBuf>,
@@ -170,9 +170,9 @@ fn alias_file_info(key: String, scope: &str, path: PathBuf) -> AliasFileInfo {
     }
 }
 
-/// `aliasFiles` 只要文件清单：同一目录兼作两种作用域时只保留先出现的全局路径。
+/// `aliasFiles` 只要文件清单：同一目录兼作两种作用域时只保留先出现的默认域路径。
 ///
-/// `file --list` 不去重 —— `work@` / `global@` 是两个不同的地址身份。
+/// `file --list` 不去重 —— `work@` / `alias@` 是两个不同的地址身份。
 fn alias_file_paths(layout: &PathLayout, workdir: &Path) -> Vec<PathBuf> {
     let mut seen: HashSet<(PathBuf, OsString)> = HashSet::new();
     alias_files(layout, workdir)

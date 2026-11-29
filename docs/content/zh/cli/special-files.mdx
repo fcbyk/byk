@@ -5,9 +5,9 @@ description: 用 special@ 寻址各自带专属命令的非别名文件——con
 
 # 特殊文件
 
-三个作用域都有名字：`work@` 是当前目录（不向上查找），`global@` 是 CLI 别名目录，`special@` 收纳的是各自带专属命令的非别名文件——`config`、`tap` 与 `shell`。只有作用域可以缩写成唯一前缀——`w@` / `wo@` / `wor@`、`g@`、`s@`。
+三个作用域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 收纳的是各自带专属命令的非别名文件——`config`、`tap` 与 `shell`。只有作用域可以缩写成唯一前缀——`w@` / `wo@` / `wor@`、`a@`、`s@`。
 
-`work@` 与 `global@` 找的是别名文件，`special@` 与它们相反：指向**不是别名文件**的那些，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
+`work@` 与 `alias@` 找的是别名文件，`special@` 与它们相反：指向**不是别名文件**的那些，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
 
 ```bash
 byk special@文件 命令 [参数...]
@@ -41,11 +41,11 @@ byk special@文件 命令 [参数...]
 | `unset <键>` | 删除该键，回到默认值 |
 
 ```bash
-byk special@config                    # 看全部设置
-byk special@config get banner         # auto
-byk special@config set banner never   # 关掉帮助页顶部的装饰框
-byk special@config unset banner       # 回到默认
-byk special@config set net-github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
+byk special@config                        # 看全部设置
+byk special@config get banner             # auto
+byk special@config set banner never       # 关掉帮助页顶部的装饰框
+byk special@config unset banner           # 回到默认
+byk special@config set net-github ghproxy # 之后 GitHub 文件都经 gh-proxy 取
 ```
 
 `get` 打印裸值；`set` / `unset` 的状态提示写 stderr，管道里不会混进输出。
@@ -82,13 +82,13 @@ byk special@config set net-github ghproxy  # 之后 GitHub 文件都经 gh-proxy
 `special@tap` 干两件事：把 tap 仓库装进 `~/.byk/tap/<user>/<repo>`，以及把它们拉到上游最新——都不用再手敲 `git clone` / `git pull`。它只走 git，所以 `add` 与 `update` 需要系统里有 git。
 
 ```bash
-byk special@tap                      # 看已装的仓库（等于 list）
-byk special@tap add aaa/bb           # 默认从 GitHub 装，ref 默认 HEAD
-byk special@tap add aaa/bb@v1        # 固定 ref
-byk special@tap add my/tools https://git.example.com/my/tools.git   # 任意 git 地址
-byk special@tap update               # 把账本里的每一份都拉到上游最新
-byk special@tap update aaa/bb        # 只更新这一份
-byk special@tap remove aaa/bb        # 注销并删除目录
+byk special@tap                                                   # 看已装的仓库（等于 list）
+byk special@tap add aaa/bb                                        # 默认从 GitHub 装，ref 默认 HEAD
+byk special@tap add aaa/bb@v1                                     # 固定 ref
+byk special@tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
+byk special@tap update                                            # 把账本里的每一份都拉到上游最新
+byk special@tap update aaa/bb                                     # 只更新这一份
+byk special@tap remove aaa/bb                                     # 注销并删除目录
 ```
 
 | 命令 | 作用 |
@@ -124,8 +124,8 @@ byk special@tap add local/scratch ~/src/tap          # 本地仓库，装完 ori
 - 浅克隆保持浅克隆，不会被悄悄补成一整份历史。
 
 ```bash
-byk special@tap update               # 账本里的每一份都更新
-byk special@tap update aaa/bb        # 只更新一份
+byk special@tap update        # 账本里的每一份都更新
+byk special@tap update aaa/bb # 只更新一份
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
@@ -176,9 +176,9 @@ byk special@tap update aaa/bb        # 只更新一份
 管理 shell 补全：在你当前 shell 的启动文件里加一段带标记的块，或者把它摘掉。
 
 ```bash
-byk special@shell                    # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
-byk special@shell add completion     # 给当前 shell 装补全
-byk special@shell remove completion  # 摘掉
+byk special@shell                   # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
+byk special@shell add completion    # 给当前 shell 装补全
+byk special@shell remove completion # 摘掉
 ```
 
 | 命令 | 作用 |

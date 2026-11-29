@@ -313,7 +313,7 @@ mod tests {
         Scope::Work
     }
 
-    fn global() -> Scope {
+    fn alias() -> Scope {
         Scope::Named(DEFAULT_DOMAIN.to_string())
     }
 
@@ -430,7 +430,7 @@ mod tests {
         let raw = json!({"work": -1, "other": 5});
 
         assert_eq!(parse(&raw, &work()).0, -1);
-        assert_eq!(parse(&raw, &global()).0, 5);
+        assert_eq!(parse(&raw, &alias()).0, 5);
         assert!(parse(&raw, &work()).1.is_empty());
     }
 
@@ -450,7 +450,7 @@ mod tests {
         let raw = json!({"work": -1});
 
         assert_eq!(parse(&raw, &work()).0, -1);
-        assert_eq!(parse(&raw, &global()).0, 0);
+        assert_eq!(parse(&raw, &alias()).0, 0);
     }
 
     #[test]
@@ -531,7 +531,7 @@ mod tests {
             assert_eq!(priority, 1, "{value}");
             assert_eq!(warnings.len(), 1, "{value}");
         }
-        assert_eq!(parse(&json!("high"), &global()).0, 0);
+        assert_eq!(parse(&json!("high"), &alias()).0, 0);
     }
 
     #[test]

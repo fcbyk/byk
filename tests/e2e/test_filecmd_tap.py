@@ -310,7 +310,7 @@ def test_added_repository_feeds_clone_tap(runner, tmp_path):
     )
     assert runner.run("special@tap", "add", "aaa/bb", env=env).returncode == 0
 
-    result = runner.run("global@ops", "clone", "--tap", "aaa/bb/build")
+    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build")
 
     assert result.returncode == 0, result.stderr
     assert (runner.byk_dir / "alias" / "ops.byk.json").read_text(

@@ -1,4 +1,4 @@
-//! 域的类型：`work`、`special` 与命名域（默认 `global`）。
+//! 域的类型：`work`、`special` 与命名域（默认 `alias`）。
 //!
 //! 名字到根目录的映射在 [`crate::model::Domains`]；这里只表示一次解析的结果。
 //! `work` 与 `special` 是结构性的特殊域，其余都由注册表提供，名字可以随时改。
@@ -9,7 +9,7 @@ pub(crate) enum Scope {
     Work,
     /// 非别名的特殊文件（config / tap / shell）
     Special,
-    /// 命名域，如默认域 `global`
+    /// 命名域，如默认域 `alias`
     Named(String),
 }
 

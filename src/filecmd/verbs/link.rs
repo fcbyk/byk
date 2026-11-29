@@ -151,7 +151,7 @@ mod imp {
             let target = object_file(temp.path(), "new.byk.json");
 
             let (path, linked) = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,
@@ -175,7 +175,7 @@ mod imp {
             let target = object_file(temp.path(), "tool.byk.json");
 
             apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,
@@ -197,7 +197,7 @@ mod imp {
             let target = object_file(temp.path(), "tool.byk.json");
 
             let err = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,
@@ -221,7 +221,7 @@ mod imp {
             let target = object_file(temp.path(), "tool.json");
 
             let err = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,
@@ -239,7 +239,7 @@ mod imp {
             let target = object_file(temp.path(), "tool.byk.json");
 
             let err = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,
@@ -247,7 +247,7 @@ mod imp {
             .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
-            assert!(err.contains("global@tools init --link"));
+            assert!(err.contains("alias@tools init --link"));
         }
 
         #[test]
@@ -259,7 +259,7 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
 
             let err = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&link_path),
                 &layout,
@@ -284,7 +284,7 @@ mod imp {
             let target = object_file(temp.path(), "tool.byk.json");
 
             let err = apply(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "tools",
                 &spec(&target),
                 &layout,

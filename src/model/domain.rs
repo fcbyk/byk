@@ -11,11 +11,8 @@ use std::path::{Path, PathBuf};
 
 use super::scope::Scope;
 
-/// 默认域的名字：CLI 别名目录。
-///
-/// 代码里没有第二处硬编码它，但它不是「改了就没事」：它同时是 `$priority` 里代表
-/// 「所有命名域」的键，改名会改到用户配置。那处的语义与域名无关，别把两者混为一谈。
-pub(crate) const DEFAULT_DOMAIN: &str = "global";
+/// 默认域的名字：CLI 别名目录。改这个名字只影响用户可见写法——代码里没有第二处硬编码。
+pub(crate) const DEFAULT_DOMAIN: &str = "alias";
 
 /// 一个命名域。
 pub(crate) struct Domain {
@@ -165,7 +162,7 @@ impl Domains {
         (!head.is_empty() && head.bytes().all(|byte| byte.is_ascii_alphabetic())).then_some(head)
     }
 
-    /// 帮助与报错里的完整域名列表：`work@, global@, special@`。
+    /// 帮助与报错里的完整域名列表：`work@, alias@, special@`。
     pub(crate) fn tokens(&self) -> String {
         let mut items = vec![Scope::Work.token()];
         items.extend(self.names().map(|name| format!("{}@", name)));
@@ -209,8 +206,8 @@ mod tests {
             );
         }
         assert_eq!(
-            domains().parse("g@ops"),
-            Some((Scope::Named("global".into()), "ops"))
+            domains().parse("a@ops"),
+            Some((Scope::Named("alias".into()), "ops"))
         );
         assert_eq!(
             domains().parse("s@config"),
@@ -280,8 +277,8 @@ mod tests {
             Some((Scope::Work, ".build"))
         );
         assert_eq!(
-            domains().parse("global@.build"),
-            Some((Scope::Named("global".into()), ".build"))
+            domains().parse("alias@.build"),
+            Some((Scope::Named("alias".into()), ".build"))
         );
     }
 
@@ -311,23 +308,20 @@ mod tests {
 
     #[test]
     fn lists_every_domain() {
-        assert_eq!(domains().tokens(), "work@, global@, special@");
+        assert_eq!(domains().tokens(), "work@, alias@, special@");
     }
 
     #[test]
     fn work_outranks_named_domains_by_default() {
         let domains = domains();
         assert_eq!(domains.priority(&Scope::Work), 1);
-        assert_eq!(domains.priority(&Scope::Named("global".into())), 0);
+        assert_eq!(domains.priority(&Scope::Named("alias".into())), 0);
     }
 
     #[test]
     fn roots_come_from_the_table() {
         let domains = domains();
-        assert_eq!(
-            domains.root("global"),
-            Some(Path::new("/home/u/.byk/alias"))
-        );
+        assert_eq!(domains.root("alias"), Some(Path::new("/home/u/.byk/alias")));
         assert_eq!(domains.root("missing"), None);
     }
 }

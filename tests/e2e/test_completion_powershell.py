@@ -3,7 +3,7 @@
 装了 pwsh 才跑（brew 的 powershell 或官方 tar 包都行）；没有就 skip。
 CI 的 ubuntu runner 自带 pwsh，这条链在那里照样覆盖。
 
-PowerShell 这边覆盖全局选项与 byk 自己解释的参数（文件域动词、key、选项）。
+PowerShell 这边覆盖 `alias` 域选项与 byk 自己解释的参数（文件域动词、key、选项）。
 """
 
 import os
@@ -69,7 +69,7 @@ def test_stops_after_the_first_word(runner):
     assert "hello" not in complete(runner, "byk hello ")
 
 
-def test_completes_global_options(runner):
+def test_completes_alias_options(runner):
     assert complete(runner, "byk --c") == ["--check"]
     assert complete(runner, "byk --p") == ["--paths"]
 
@@ -79,10 +79,10 @@ def test_descriptions_land_in_tooltips(runner):
 
 
 def test_completes_file_commands_after_the_key(runner):
-    """`byk global@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+    """`byk alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk global@ops ") == [
+    assert complete(runner, "byk alias@ops ") == [
         "init",
         "destroy",
         "clear",
@@ -96,8 +96,8 @@ def test_completes_file_commands_after_the_key(runner):
         "link",
         "deps",
     ]
-    assert complete(runner, "byk global@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk global@ops set ")
+    assert complete(runner, "byk alias@ops r") == ["remove", "rename"]
+    assert "build" in complete(runner, "byk alias@ops set ")
 
 
 def test_completes_system_file_commands_after_the_name(runner):

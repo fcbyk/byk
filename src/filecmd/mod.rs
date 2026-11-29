@@ -1,4 +1,4 @@
-//! 文件命令路由：`work@file` / `global@file` 归别名文件命令，`special@<name>` 归特殊文件命令，
+//! 文件命令路由：`work@file` / `alias@file` 归别名文件命令，`special@<name>` 归特殊文件命令，
 //! 两者都在别名查找之前处理。
 
 pub(crate) mod io;

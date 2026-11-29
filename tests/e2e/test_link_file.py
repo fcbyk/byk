@@ -12,7 +12,7 @@ def bundle(runner, rel: str, data: dict) -> str:
 
 
 def test_link_resolves_to_target(runner):
-    """全局链接指向 bundle，别名进入合并命名空间"""
+    """`alias` 域链接指向 bundle，别名进入合并命名空间"""
     bundle(runner, "proj/web/run.byk.json", {"hi": "echo from-bundle"})
     runner.prepare_alias_file("ops", '["../../proj/web/run.byk.json"]')
     r = runner.run("hi")
@@ -40,10 +40,10 @@ def test_link_file_dir_is_target_dir(runner):
 
 
 def test_link_exact_call_uses_link_key(runner):
-    """身份留在链接文件上：global@ops.key 可以精确调用"""
+    """身份留在链接文件上：alias@ops.key 可以精确调用"""
     bundle(runner, "proj/web/run.byk.json", {"hi": "echo exact-ok"})
     runner.prepare_alias_file("ops", '["../../proj/web/run.byk.json"]')
-    r = runner.run("global@ops.hi")
+    r = runner.run("alias@ops.hi")
     assert r.returncode == 0, r.stderr
     assert "exact-ok" in r.stdout
 
@@ -170,6 +170,6 @@ def test_link_target_private_honored(runner):
     merged = runner.run("priv")
     assert merged.returncode == 1
     assert "Unrecognized" in merged.stderr
-    exact = runner.run("global@ops.priv")
+    exact = runner.run("alias@ops.priv")
     assert exact.returncode == 0, exact.stderr
     assert "private-ok" in exact.stdout

@@ -9,8 +9,8 @@ def test_builtin_byk_dir_expands(runner):
     assert str(runner.byk_dir) in r.stdout
 
 
-def test_file_dir_points_at_global_alias_dir(runner):
-    """${file_dir} 指向别名文件所在目录：全局文件的目录与调用目录无关"""
+def test_file_dir_points_at_alias_alias_dir(runner):
+    """${file_dir} 指向别名文件所在目录：`alias` 域文件的目录与调用目录无关"""
     work = runner.home / "somewhere"
     work.mkdir(parents=True, exist_ok=True)
     runner.prepare_alias_file("vars", '{"w": "echo ${file_dir}"}')
@@ -178,9 +178,9 @@ def test_local_file_is_callable_without_scope(runner):
     assert "local-hi" in r.stdout
 
 
-def test_local_overrides_global(runner):
-    """同名时项目文件（优先级 1）覆盖全局（0）"""
-    runner.prepare_alias_file("g", '{"hello": "echo global-hi"}')
+def test_local_overrides_alias(runner):
+    """同名时项目文件（优先级 1）覆盖 `alias` 域（0）"""
+    runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj2"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
@@ -189,15 +189,15 @@ def test_local_overrides_global(runner):
     assert r.returncode == 0, r.stderr
     assert "local-hi" in r.stdout
 
-    # 离开该目录后回到全局那份
+    # 离开该目录后回到`alias` 域那份
     r2 = runner.run("hello")
     assert r2.returncode == 0, r2.stderr
-    assert "global-hi" in r2.stdout
+    assert "alias-hi" in r2.stdout
 
 
-def test_priority_object_lets_global_win_bare_call(runner):
-    """work 身份设为 -1 后，裸调用让给全局那份；精确调用仍命中本地"""
-    runner.prepare_alias_file("g", '{"hello": "echo global-hi"}')
+def test_priority_object_lets_alias_win_bare_call(runner):
+    """work 身份设为 -1 后，裸调用让给 `alias` 域那份；精确调用仍命中本地"""
+    runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj-priority"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
@@ -207,7 +207,7 @@ def test_priority_object_lets_global_win_bare_call(runner):
 
     r = runner.run("hello", cwd=str(work))
     assert r.returncode == 0, r.stderr
-    assert "global-hi" in r.stdout
+    assert "alias-hi" in r.stdout
 
     r2 = runner.run("work@p.hello", cwd=str(work))
     assert r2.returncode == 0, r2.stderr

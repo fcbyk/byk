@@ -10,7 +10,7 @@ def test_private_file_is_not_in_merged_lookup(runner):
     assert merged.returncode == 1
     assert "deploy" in merged.stderr
 
-    exact = runner.run("global@ops.deploy")
+    exact = runner.run("alias@ops.deploy")
     assert exact.returncode == 0
     assert "private" in exact.stdout
 
@@ -29,7 +29,7 @@ def test_private_alias_mixes_with_public_siblings(runner):
     assert opened.returncode == 0
     assert "open" in opened.stdout
 
-    exact = runner.run("global@ops.secret")
+    exact = runner.run("alias@ops.secret")
     assert exact.returncode == 0
     assert "secret" in exact.stdout
 
@@ -51,13 +51,13 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
-    exact = runner.run("global@ops.group.hidden")
+    exact = runner.run("alias@ops.group.hidden")
     assert exact.returncode == 0
     assert "hidden" in exact.stdout
 
 
-def test_private_local_file_does_not_shadow_global(runner, tmp_path):
-    runner.prepare_alias_json("g", {"deploy": "echo global"})
+def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
+    runner.prepare_alias_json("g", {"deploy": "echo alias"})
     (tmp_path / "p.byk.json").write_text(
         json.dumps({"$private": True, "deploy": "echo local"}),
         encoding="utf-8",
@@ -65,7 +65,7 @@ def test_private_local_file_does_not_shadow_global(runner, tmp_path):
 
     merged = runner.run("deploy", cwd=str(tmp_path))
     assert merged.returncode == 0
-    assert "global" in merged.stdout
+    assert "alias" in merged.stdout
 
     exact = runner.run("work@p.deploy", cwd=str(tmp_path))
     assert exact.returncode == 0

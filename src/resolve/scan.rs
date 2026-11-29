@@ -496,7 +496,7 @@ fn parse_alias_file(
 
 /// 原地排序 AliasFile 列表：低优先级在前，高优先级在后。
 ///
-/// 同优先级时非匿名文件按 key 字母序，匿名文件（`work@` 或 `global@`）排在最后——
+/// 同优先级时非匿名文件按 key 字母序，匿名文件（`work@` 或 `alias@`）排在最后——
 /// 因为后面的覆盖前面的，所以同目录里 `.byk.json` 的别名最后生效。
 pub(crate) fn sort_alias_files(files: &mut [AliasFile]) {
     files.sort_by(|a, b| {
@@ -550,14 +550,14 @@ mod tests {
         let mut files = vec![
             make_file("work@named", 10),
             make_file("work@", 10),
-            make_file("global@", 10),
+            make_file("alias@", 10),
             make_file("work@other", 10),
         ];
         sort_alias_files(&mut files);
         // 非匿名文件排在前面（false.cmp(&true) == Less）
-        // 匿名文件（@, global@）排在后面
-        assert!(matches!(files[2].key.as_str(), "work@" | "global@"));
-        assert!(matches!(files[3].key.as_str(), "work@" | "global@"));
+        // 匿名文件（@, alias@）排在后面
+        assert!(matches!(files[2].key.as_str(), "work@" | "alias@"));
+        assert!(matches!(files[3].key.as_str(), "work@" | "alias@"));
     }
 
     #[test]
@@ -765,16 +765,16 @@ mod tests {
     }
 
     #[test]
-    fn list_alias_files_uses_global_prefix_and_missing_dir_is_empty() {
+    fn list_alias_files_uses_alias_prefix_and_missing_dir_is_empty() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ops.byk.json"), "{}").unwrap();
 
-        let files = list_alias_files(dir.path(), &Scope::Named("global".into()));
-        assert_eq!(files[0].0, "global@ops");
+        let files = list_alias_files(dir.path(), &Scope::Named("alias".into()));
+        assert_eq!(files[0].0, "alias@ops");
         assert!(
             list_alias_files(
                 Path::new("/nonexistent/byk-test-dir"),
-                &Scope::Named("global".into())
+                &Scope::Named("alias".into())
             )
             .is_empty()
         );
@@ -817,7 +817,7 @@ mod tests {
         let files = scan_alias_files(
             &layout,
             &alias,
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             &VarTable::new(),
         )
         .files;
@@ -839,7 +839,7 @@ mod tests {
         let result = scan_alias_files(
             &layout(temp.path()),
             temp.path(),
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             &VarTable::new(),
         );
 

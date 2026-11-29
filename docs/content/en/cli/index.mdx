@@ -31,7 +31,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the global directory `~/.byk/alias/` there is no editor to open: `byk global@hello init` creates the file, then `byk global@hello set hello --cmd "echo hello world"` adds the entry. See [File Commands](/cli/file-commands).
+The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk alias@hello init` creates the file, then `byk alias@hello set hello --cmd "echo hello world"` adds the entry. See [File Commands](/cli/file-commands).
 
 Run it:
 
@@ -39,9 +39,9 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, with higher priority than the global directory — `cd` into a project and its aliases just work, no declaration required.
+`*.byk.json` files in the current directory are merged in by default, with higher priority than the alias directory — `cd` into a project and its aliases just work, no declaration required.
 
-When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `global@file.key` (the CLI alias directory); `special@` is the third scope, for the non-alias files that each have their own dedicated commands. Only the scope can be shortened to a unique prefix (`w@` / `g@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
+When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the third scope, for the non-alias files that each have their own dedicated commands. Only the scope can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
 
 ```bash
 byk work@hello.hello
@@ -55,7 +55,7 @@ If a subtree should only ever be invoked explicitly and never appear under `byk 
 2. The first remaining word is the alias name; everything after it is passed as arguments
 3. A `special@` prefix routes to the matching special file command, without touching alias lookup
 4. A `work@file.key` exact match reads that file directly
-5. Otherwise the alias is looked up in the merged alias space (global `~/.byk/alias/` + current directory)
+5. Otherwise the alias is looked up in the merged alias space (the alias domain `~/.byk/alias/` + current directory)
 6. Variables (`${byk_dir}` / `${file_dir}` / `${deps_dir}` and `$var`) are substituted, then argument placeholders are resolved
 7. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 

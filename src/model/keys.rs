@@ -18,23 +18,23 @@ pub(crate) fn is_anonymous_key(key: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn global() -> Scope {
-        Scope::Named("global".into())
+    fn alias() -> Scope {
+        Scope::Named("alias".into())
     }
 
     #[test]
     fn build_key_for_every_domain() {
         assert_eq!(build_file_key("", &Scope::Work), "work@");
-        assert_eq!(build_file_key("", &global()), "global@");
+        assert_eq!(build_file_key("", &alias()), "alias@");
         assert_eq!(build_file_key("release", &Scope::Work), "work@release");
-        assert_eq!(build_file_key("release", &global()), "global@release");
+        assert_eq!(build_file_key("release", &alias()), "alias@release");
     }
 
     #[test]
     fn detects_anonymous_keys() {
         assert!(is_anonymous_key("work@"));
-        assert!(is_anonymous_key("global@"));
+        assert!(is_anonymous_key("alias@"));
         assert!(!is_anonymous_key("work@ops"));
-        assert!(!is_anonymous_key("global@ops"));
+        assert!(!is_anonymous_key("alias@ops"));
     }
 }

@@ -13,7 +13,7 @@ use crate::utils::path::canonical;
 /// 来源位置参数的两种写法。
 #[derive(Debug)]
 pub(crate) enum SourceArg {
-    /// 本地路径、`@name` / `global@name`、URL，或带前缀的仓库简写。
+    /// 本地路径、`@name` / `alias@name`、URL，或带前缀的仓库简写。
     Raw(String),
     Tap(String),
 }

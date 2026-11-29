@@ -13,7 +13,7 @@ const SEPARATOR: &str = "---------------------------";
 /// 渲染 CLI 目录与别名文件位置。
 pub fn run(layout: &PathLayout) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let global = resolve::list_alias_files(&layout.alias_dir(), &layout.default_scope());
+    let alias = resolve::list_alias_files(&layout.alias_dir(), &layout.default_scope());
     let local = resolve::list_alias_files(&cwd, &Scope::Work);
 
     println!();
@@ -22,7 +22,7 @@ pub fn run(layout: &PathLayout) -> i32 {
     println!("{}: {}", "Config".yellow(), layout.config_path().display());
     println!("{}: {}", "Workdir".yellow(), cwd.display());
 
-    render_files(&global);
+    render_files(&alias);
     render_files(&local);
     println!();
     0

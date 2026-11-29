@@ -140,7 +140,7 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 /// 单个别名文件的数据结构。
 #[derive(Debug, Clone)]
 pub struct AliasFile {
-    /// 文件 key: "work@release" | "global@release" | "work@" | "global@"
+    /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
     /// 该文件属于哪个域
     pub scope: Scope,

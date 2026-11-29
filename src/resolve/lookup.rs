@@ -134,22 +134,22 @@ mod tests {
         )
         .unwrap();
 
-        let hit = lookup(&layout, "global@ops.build").unwrap();
-        assert_eq!(hit.resolved.source, "global@ops");
-        assert_eq!(hit.display_source, "global@ops.build");
+        let hit = lookup(&layout, "alias@ops.build").unwrap();
+        assert_eq!(hit.resolved.source, "alias@ops");
+        assert_eq!(hit.display_source, "alias@ops.build");
     }
 
     #[test]
     fn exact_failures_keep_their_identity() {
         let (_tmp, layout) = temp_layout();
         assert!(matches!(
-            lookup(&layout, "global@nope.build"),
+            lookup(&layout, "alias@nope.build"),
             Err(LookupFailure::FileNotFound { .. })
         ));
 
         fs::write(layout.alias_dir().join("broken.byk.json"), "{not json").unwrap();
         assert!(matches!(
-            lookup(&layout, "global@broken.build"),
+            lookup(&layout, "alias@broken.build"),
             Err(LookupFailure::FileUnavailable { .. })
         ));
 
@@ -159,11 +159,11 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            lookup(&layout, "global@ops.build.$cmd"),
+            lookup(&layout, "alias@ops.build.$cmd"),
             Err(LookupFailure::ReservedField { .. })
         ));
         assert!(matches!(
-            lookup(&layout, "global@ops.deploy"),
+            lookup(&layout, "alias@ops.deploy"),
             Err(LookupFailure::KeyNotFound { .. })
         ));
     }

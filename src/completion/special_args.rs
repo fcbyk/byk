@@ -329,7 +329,7 @@ mod tests {
     fn ignores_tokens_it_does_not_own() {
         let (_temp, layout) = fixture();
         assert_eq!(complete(&words(&["special@nope"]), "", &layout), None);
-        assert_eq!(complete(&words(&["global@"]), "", &layout), None);
+        assert_eq!(complete(&words(&["alias@"]), "", &layout), None);
         assert_eq!(complete(&words(&["ops"]), "", &layout), None);
         assert_eq!(complete(&words(&["special@"]), "", &layout), None);
     }

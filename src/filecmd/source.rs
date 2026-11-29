@@ -1,4 +1,4 @@
-//! 别名文件来源解析：`work@name` / `global@name` / 路径，link 与 clone 共用。
+//! 别名文件来源解析：`work@name` / `alias@name` / 路径，link 与 clone 共用。
 
 use std::fs;
 use std::io;
@@ -76,7 +76,7 @@ fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
 
 /// 直接按路径读取别名文件。
 ///
-/// 与 [`load`] 的区别是跳过 `work@` / `global@` 与裸名补全：tap 索引里的值
+/// 与 [`load`] 的区别是跳过 `work@` / `alias@` 与裸名补全：tap 索引里的值
 /// 是精确指针，`@foo` 也必须当普通文件名，不能被解释成作用域。
 pub(crate) fn load_file(path: &Path) -> Result<Loaded, String> {
     let (path, data) = read_source(path.to_path_buf())?;
@@ -623,12 +623,12 @@ mod tests {
     }
 
     #[test]
-    fn resolves_global_name() {
+    fn resolves_alias_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
         let target = object_file(&layout.alias_dir(), "tool.byk.json");
 
-        let resolved = resolve("global@tool", &layout).unwrap();
+        let resolved = resolve("alias@tool", &layout).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -1064,7 +1064,7 @@ mod tests {
     fn rejects_invalid_name() {
         let temp = tempfile::tempdir().unwrap();
 
-        let err = resolve("global@a/b", &layout(&temp)).unwrap_err();
+        let err = resolve("alias@a/b", &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Invalid file name:"));
     }

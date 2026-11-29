@@ -8,17 +8,17 @@ description: Reserved commands attached to every alias file — create, edit, cl
 Every alias file carries a set of reserved commands for creating, editing, and inspecting the file itself:
 
 ```bash
-byk work@file command [args...]     # current directory
-byk global@file command [args...]    # global directory ~/.byk/alias/
+byk work@file command [args...]  # current directory
+byk alias@file command [args...] # alias directory ~/.byk/alias/
 ```
 
-Commands are separated from the file token by a space. A bare `work@file` / `global@file` (no dot) followed by a verb always runs a file command; a dotted `work@file.key` is a precise alias path, so `byk global@ops set` and `byk global@ops.set` never collide. `byk global@ops` on its own prints the file's command help.
+Commands are separated from the file token by a space. A bare `work@file` / `alias@file` (no dot) followed by a verb always runs a file command; a dotted `work@file.key` is a precise alias path, so `byk alias@ops set` and `byk alias@ops.set` never collide. `byk alias@ops` on its own prints the file's command help.
 
 ```bash
-byk global@ops init                            # create ~/.byk/alias/ops.byk.json
-byk global@ops set build --cmd "pnpm build"    # add the build alias
-byk global@ops json                            # inspect the file
-byk global@ops -h                              # list all file commands
+byk alias@ops init                         # create ~/.byk/alias/ops.byk.json
+byk alias@ops set build --cmd "pnpm build" # add the build alias
+byk alias@ops json                         # inspect the file
+byk alias@ops -h                           # list all file commands
 ```
 
 ## Addressing
@@ -26,16 +26,16 @@ byk global@ops -h                              # list all file commands
 | Form | Target file |
 |------|-------------|
 | `work@ops json` | `./ops.byk.json` in the current directory |
-| `global@ops json` | `~/.byk/alias/ops.byk.json` |
+| `alias@ops json` | `~/.byk/alias/ops.byk.json` |
 | `work@ json` | anonymous file `./.byk.json` |
-| `global@ json` | anonymous global file `~/.byk/alias/.byk.json` |
+| `alias@ json` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `global@` are the two alias-file scopes, abbreviated `w@` / `wo@` / `wor@` and `g@`; `special@` (`s@`) is the third scope, for files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
+- `work@` and `alias@` are the two alias-file scopes, abbreviated `w@` / `wo@` / `wor@` and `a@`; `special@` (`s@`) is the third scope, for files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - A missing verb (just `work@file`), `-h`, or `--help` prints this file's command help.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (single-element array); edit the link target instead. `clear` empties the link file itself.
-- When a command that requires the file finds it missing but the other side (current or global directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
+- When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
 - Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
 
 ## Command Index
@@ -60,21 +60,21 @@ byk global@ops -h                              # list all file commands
 ### `init`
 
 ```bash
-byk global@ops init                          # create an empty file {}
-byk work@ops init --link work@shared       # link to ./shared.byk.json
+byk alias@ops init                   # create an empty file {}
+byk work@ops init --link work@shared # link to ./shared.byk.json
 ```
 
 - Contents are always `{}` plus a trailing newline; an existing file is never overwritten.
 - `--link <source>` creates a **link file** (a single-element array) holding the source's canonical absolute path.
-- The source may be `work@name` (current directory), `global@name` (global directory), or a path (`~` expands, relative paths resolve from the current directory). It must be an existing object alias file; a link file is rejected because links support only one level.
+- The source may be `work@name` (current directory), `alias@name` (alias directory), or a path (`~` expands, relative paths resolve from the current directory). It must be an existing object alias file; a link file is rejected because links support only one level.
 - A bare local name is literal first and falls back to `.byk.json`; `.`, `..`, a trailing `/`, or a directory name reads that directory's `.byk.json` — the same local rules as `clone`.
-- Creating a global file creates `~/.byk/alias/` when it does not exist.
+- Creating a file in the alias domain creates `~/.byk/alias/` when it does not exist.
 
 ### `destroy`
 
 ```bash
-byk global@ops destroy        # interactive confirmation
-byk global@ops destroy --yes  # skip confirmation
+byk alias@ops destroy       # interactive confirmation
+byk alias@ops destroy --yes # skip confirmation
 ```
 
 - Deletes the addressed file. Interactive confirmation asks you to type the file name; non-TTY environments must pass `--yes`.
@@ -84,7 +84,7 @@ byk global@ops destroy --yes  # skip confirmation
 ### `clear`
 
 ```bash
-byk global@ops clear --yes
+byk alias@ops clear --yes
 ```
 
 - Resets the file to `{}`. An already-empty file only reports `Already empty` and is left alone.
@@ -97,16 +97,16 @@ byk global@ops clear --yes
 ### `set`
 
 ```bash
-byk global@ops set <key> [options...]    # edit one alias
-byk global@ops set [options...]          # edit file-level metadata
+byk alias@ops set <key> [options...] # edit one alias
+byk alias@ops set [options...]       # edit file-level metadata
 ```
 
 The first argument that does not start with `-` is the alias key; dots express group paths, and missing intermediate groups are created automatically.
 
 ```bash
-byk global@ops set build --cmd "pnpm build"
-byk global@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
-byk global@ops set build --unset mode
+byk alias@ops set build --cmd "pnpm build"
+byk alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
+byk alias@ops set build --unset mode
 ```
 
 Alias options:
@@ -125,7 +125,7 @@ File-root options (no key):
 
 | Option | Description |
 |--------|-------------|
-| `--priority <n>` | Ordering priority; negative values sort below the global default |
+| `--priority <n>` | Ordering priority; negative values sort below the the default |
 | `--paths <dir>` | Prepend a directory to PATH; repeatable, **replaces** the whole `$paths` list |
 | `--cwd <path>` | File-level working directory |
 | `--mode <mode>` | File-level execution mode |
@@ -133,7 +133,7 @@ File-root options (no key):
 | `--unset <fields>` | Remove metadata; combine `priority,paths,cwd,mode` |
 
 ```bash
-byk global@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
+byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 ```
 
 - Adding metadata to a string alias converts it to the `{ "$cmd": ... }` object form; removing the extra metadata folds it back to a string.
@@ -143,8 +143,8 @@ byk global@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 ### `remove`
 
 ```bash
-byk global@ops remove build
-byk global@ops remove web.deploy
+byk alias@ops remove build
+byk alias@ops remove web.deploy
 ```
 
 - Removes an alias or an entire subtree by dotted path.
@@ -157,9 +157,9 @@ byk global@ops remove web.deploy
 ### `json`
 
 ```bash
-byk global@ops json               # validate, then print raw bytes
-byk global@ops json --no-check    # print raw bytes without validation
-byk global@ops json --expand      # expand variables and pretty-print
+byk alias@ops json            # validate, then print raw bytes
+byk alias@ops json --no-check # print raw bytes without validation
+byk alias@ops json --expand   # expand variables and pretty-print
 ```
 
 - The default validates JSON but prints the **exact original bytes**: no reordering and no added newline.
@@ -171,7 +171,7 @@ byk global@ops json --expand      # expand variables and pretty-print
 ### `path`
 
 ```bash
-byk global@ops path
+byk alias@ops path
 # /Users/me/.byk/alias/ops.byk.json
 ```
 
@@ -180,10 +180,10 @@ Prints the absolute path. The file does not need to exist, and the command takes
 ### `rename`
 
 ```bash
-byk global@ops rename tools
+byk alias@ops rename tools
 ```
 
-- Renames within the same scope (`work@` only affects the current directory, `global@` only the global one).
+- Renames within the same scope (`work@` only affects the current directory, `alias@` only the alias one).
 - The new name follows the same file-name rules; an existing target is refused.
 - For a link file, only the link file is renamed; its target is untouched.
 - A regular file's dependency directory is renamed along with it; a link file is left alone because the dependencies belong to its target.
@@ -191,40 +191,40 @@ byk global@ops rename tools
 ### `--help` / `-h`
 
 ```bash
-byk global@ops -h             # command index
-byk global@ops set -h         # usage and options for set
-byk global@ops set build -h   # also shows help for set
+byk alias@ops -h           # command index
+byk alias@ops set -h       # usage and options for set
+byk alias@ops set build -h # also shows help for set
 ```
 
-The index first says whether this is a work or global alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available file command.
+The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available file command.
 
 ## Cloning, Merging, and Linking
 
 ### `clone <source>`
 
 ```bash
-byk global@ops clone work@shared
-byk global@ops clone ~/src/tool.byk.json
-byk global@ops clone ~/src/tool               # resolved as tool.byk.json
-byk global@ops clone ./tools/release          # release.byk.json in a subdirectory
-byk global@ops clone ./tools/                 # tools/.byk.json
-byk global@ops clone .                        # the current directory's .byk.json
-byk global@ops clone https://example.com/tool.byk.json
-byk global@ops clone github:user/repo                     # the repository root .byk.json
-byk global@ops clone github:user/repo@main/tools/release.byk.json
-byk global@ops clone github:user/repo@release/1.2#tools/release.byk.json
-byk global@ops clone gitee:user/repo                      # read from Gitee
-byk global@ops clone github:user/repo -d                  # install $deps in the same go
-byk global@ops clone --tap user/repo/build            # resolve `build` from byk.tap.json
-byk global@ops clone -t user/repo@v1/build -d
-byk global@ops clone https://example.com/tool.byk.json -d   # install $deps in the same go
+byk alias@ops clone work@shared
+byk alias@ops clone ~/src/tool.byk.json
+byk alias@ops clone ~/src/tool      # resolved as tool.byk.json
+byk alias@ops clone ./tools/release # release.byk.json in a subdirectory
+byk alias@ops clone ./tools/        # tools/.byk.json
+byk alias@ops clone .               # the current directory's .byk.json
+byk alias@ops clone https://example.com/tool.byk.json
+byk alias@ops clone github:user/repo                     # the repository root .byk.json
+byk alias@ops clone github:user/repo@main/tools/release.byk.json
+byk alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
+byk alias@ops clone gitee:user/repo       # read from Gitee
+byk alias@ops clone github:user/repo -d   # install $deps in the same go
+byk alias@ops clone --tap user/repo/build # resolve `build` from byk.tap.json
+byk alias@ops clone -t user/repo@v1/build -d
+byk alias@ops clone https://example.com/tool.byk.json -d   # install $deps in the same go
 ```
 
 Sources:
 
 | Source | Description |
 |--------|-------------|
-| `work@name` / `global@name` | An alias file in the current / global directory |
+| `work@name` / `alias@name` | An alias file in the current / alias directory |
 | Path | `~` expands; relative paths resolve from the current directory; a bare name gets `.byk.json` |
 | `http://` / `https://` | Fetched through external `curl` |
 | `github:<spec>` | GitHub raw; `<spec>` is the repository shorthand below |
@@ -301,9 +301,9 @@ A repository can publish many alias files without keeping them all at the root: 
 
 ```bash
 git clone https://github.com/user/repo ~/.byk/tap/user/repo   # or: byk special@tap add user/repo
-byk global@ops clone --tap user/repo/build
-byk global@ops clone --tap build                      # search every local tap index
-byk global@ops clone -t user/repo@v1/build -d
+byk alias@ops clone --tap user/repo/build
+byk alias@ops clone --tap build                      # search every local tap index
+byk alias@ops clone -t user/repo@v1/build -d
 ```
 
 The index is a flat JSON object. A non-`$` value is either a pointer string or an inline alias-file object; keys starting with `$` are reserved for metadata and never match:
@@ -326,7 +326,7 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 - The shorthand reads exactly two levels: `tap/<user>/<repo>/byk.tap.json`. Directory names must be valid GitHub usernames / repository names; invalid names and directories without an index are skipped. Unreadable or invalid indexes are reported as warnings and skipped, so uniqueness only covers readable indexes.
 - The shorthand has no `work@ref`; use the full form to pin a ref, which reads the remote index.
 - Only `special@tap` writes to `~/.byk/tap/`: `clone --tap` reads it and never creates, updates, or deletes anything there. Install repositories with `byk special@tap add <user>/<repo>`, which touches just `tap/<user>/<repo>` and the ledger `tap/index.json`; `byk special@tap update` moves those checkouts to upstream and leaves the ledger alone.
-- A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `global@` is a literal file name, never an alias reference.
+- A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
   - Local index: a relative value resolves from the index's directory; absolute paths and `~` are local files; `http(s)` URLs still use the remote clone path.
   - Remote index: a relative value resolves from the repository root; only `http(s)` URLs and repository-relative paths are allowed, never local paths.
 - An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$priority`, `$deps`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
@@ -339,24 +339,24 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 #### Clone and install dependencies (`-d`)
 
 ```bash
-byk global@hello clone https://example.com/hello.byk.json -d
+byk alias@hello clone https://example.com/hello.byk.json -d
 ```
 
 - After the file lands, byk reads the new file's `$deps`: if present it runs the same sync as `deps i` (a fresh key has no manifest, so it is a first install); if absent it is skipped rather than treated as an error.
 - `-d` works for local files too: dependencies land in `.byk_deps/<file-name>/` beside the file, exactly like `deps i`.
 - The install step never asks twice and needs no `--yes`: clone-to-assets-fetched is a single command, which suits scripts and non-interactive shells.
-- A failed install does **not** roll back the clone: the file is already valid, so rerun `global@<file> deps i` as suggested; assets already in place are never downloaded twice.
+- A failed install does **not** roll back the clone: the file is already valid, so rerun `alias@<file> deps i` as suggested; assets already in place are never downloaded twice.
 
 ### `merge <source>`
 
 ```bash
-byk global@ops merge work@shared
-byk global@ops merge ./tools/release
-byk global@ops merge --tap user/repo/build
+byk alias@ops merge work@shared
+byk alias@ops merge ./tools/release
+byk alias@ops merge --tap user/repo/build
 ```
 
 - Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
-- The source accepts every `clone` form (paths, `work@name` / `global@name`, URLs, `github:` / `gitee:`, `-t` / `--tap`) and goes through the same `$clone` filtering and credential check; aliases marked `$clone: false` never arrive.
+- The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`, `-t` / `--tap`) and goes through the same `$clone` filtering and credential check; aliases marked `$clone: false` never arrive.
 - Shallow: only top-level keys are copied, and an existing key is skipped, never overwritten. Groups move as a whole — keys inside them are not merged.
 - File-level `$cwd` / `$mode` / `$paths` / `$private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
 - Relative `$cwd` / `$paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
@@ -368,7 +368,7 @@ byk global@ops merge --tap user/repo/build
 ### `link <target>`
 
 ```bash
-byk global@ops link work@shared
+byk alias@ops link work@shared
 ```
 
 - Rewrites the addressed file into a single-element array pointing at the target's canonical absolute path.
@@ -387,13 +387,13 @@ byk global@ops link work@shared
 | `status` | Show what is declared, installed, or stale |
 
 ```bash
-byk global@tool deps                       # current state: declared, present, missing, outdated, stale, unknown
-byk global@tool deps install               # sync files and install declared packages
-byk global@tool deps i                     # same, via an unambiguous prefix
-byk global@tool deps i --force             # ignore the manifest and re-download file entries
-byk global@tool deps uninstall             # delete the whole dependency directory (interactive confirmation)
-byk global@tool deps u                     # same; u / un / uni all work
-byk global@tool deps uninstall --yes       # skip the uninstall confirmation
+byk alias@tool deps                 # current state: declared, present, missing, outdated, stale, unknown
+byk alias@tool deps install         # sync files and install declared packages
+byk alias@tool deps i               # same, via an unambiguous prefix
+byk alias@tool deps i --force       # ignore the manifest and re-download file entries
+byk alias@tool deps uninstall       # delete the whole dependency directory (interactive confirmation)
+byk alias@tool deps u               # same; u / un / uni all work
+byk alias@tool deps uninstall --yes # skip the uninstall confirmation
 ```
 
 The subcommand is one of `install` / `uninstall` / `status`, and unambiguous prefixes are accepted; no subcommand means `status`.
@@ -411,7 +411,7 @@ The subcommand is one of `install` / `uninstall` / `status`, and unambiguous pre
 | Identical | `keep`, skipped |
 
 ```bash
-$ byk global@tool deps i
+$ byk alias@tool deps i
 Syncing 2 declared entries in ~/.byk/alias/.byk_deps/tool:
   update  tool/bin/tool <- https://example.com/v2/tool
   keep    tool/etc/cfg.json
@@ -421,13 +421,13 @@ Downloaded 1 file into ~/.byk/alias/.byk_deps/tool
 When no file entry changed and no packages are declared, it is a no-op and never touches the network:
 
 ```bash
-$ byk global@tool deps i
+$ byk alias@tool deps i
 tool: 2 declared, 2 present — up to date
 ```
 
 - A relative `src` is resolved against the file's own directory. An absolute `http(s)` URL is downloaded; an absolute local path is copied; `~` is rejected. `clone` freezes relative sources to absolute form so a moved file keeps pointing at the same assets.
 - Local entries are compared by source mtime: a newer source is reinstalled, a missing one fails with `cannot read` and its path instead of being skipped.
-- One rule for global and local files: dependencies land in `.byk_deps/<file-name>/` beside the file (anonymous files use `.byk_deps/@/`), with a self-ignoring `.gitignore` (`*`). Dependencies follow the **target file**, so a link file has no dedicated directory of its own.
+- One rule for alias-domain and local files: dependencies land in `.byk_deps/<file-name>/` beside the file (anonymous files use `.byk_deps/@/`), with a self-ignoring `.gitignore` (`*`). Dependencies follow the **target file**, so a link file has no dedicated directory of its own.
 - The install manifest lives at `<dedicated directory>/.byk-deps.json` and records the last declaration plus where each asset landed. Deleting it just restarts the bookkeeping; the next install adopts whatever is already there.
 - Only paths byk installed are ever removed: anything else in the directory is left alone with a warning.
 - The install step never asks twice and needs no `--yes`; `--force` is the only option, for cases the manifest cannot detect (assets corrupted from outside).
@@ -461,7 +461,7 @@ tool: 6 declared, 2 present, 1 stale
   unknown   pip:git+https://example.com/tool.git
   missing   npm:chalk
 Deps directory: /home/u/.byk/alias/.byk_deps/tool
-Hint: run `byk global@tool deps install` to install the missing assets
+Hint: run `byk alias@tool deps install` to install the missing assets
 ```
 
 `unknown` marks a pip direct reference (URL / VCS): its package name cannot be determined locally, so byk reports it instead of guessing. Unknown entries count as neither present nor missing.
@@ -472,7 +472,7 @@ Hint: run `byk global@tool deps install` to install the missing assets
 
 File-command completion covers:
 
-- file names after `work@` / `global@`, and verbs after the file token and a space;
+- file names after `work@` / `alias@`, and verbs after the file token and a space;
 - options after a command (for example `set --`), including `--help` / `-h`;
 - existing key paths after `remove` (read from the target file; link files are not completed);
 - source arguments for `clone`, `link`, and `init --link` (alias files starting with `work@`);

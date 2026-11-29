@@ -161,7 +161,7 @@ pub struct LoadedAliases {
     pub report: DiagnosticReport,
 }
 
-/// 扫描当前目录与全局目录，只返回合并配置。
+/// 扫描当前目录与默认域，只返回合并配置。
 ///
 /// 每次调用都重新扫描：几十个文件的扫描以毫秒计，不值得为此维护缓存状态。
 pub fn load_merged(layout: &PathLayout) -> MergedConfig {
@@ -660,26 +660,26 @@ mod tests {
     }
 
     #[test]
-    fn work_file_overrides_global_by_default() {
+    fn work_file_overrides_alias_by_default() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo global"}"#,
+            r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
         fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolve_merged_alias(&merged, "dev").unwrap();
-        assert_eq!(resolved.source, "work@p", "本地文件应覆盖全局同名别名");
+        assert_eq!(resolved.source, "work@p", "本地文件应覆盖默认域同名别名");
     }
 
     #[test]
-    fn negative_priority_sorts_below_the_global_default() {
+    fn negative_priority_sorts_below_the_alias_default() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo global"}"#,
+            r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
         fs::write(
@@ -691,7 +691,7 @@ mod tests {
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolve_merged_alias(&merged, "dev").unwrap();
 
-        assert_eq!(resolved.source, "global@g", "负数应排在全局默认 0 之前");
+        assert_eq!(resolved.source, "alias@g", "负数应排在默认值 0 之前");
         let local = files.iter().find(|f| f.key == "work@p").unwrap();
         assert_eq!(local.priority, -1);
     }
@@ -701,7 +701,7 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo global"}"#,
+            r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
         fs::write(
@@ -713,12 +713,12 @@ mod tests {
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolve_merged_alias(&merged, "dev").unwrap();
 
-        // work 身份取 -1，global 缺键回默认 0，于是全局那份赢裸调用
-        assert_eq!(resolved.source, "global@g");
+        // work 身份取 -1，alias 缺键回默认 0，于是默认域那份赢裸调用
+        assert_eq!(resolved.source, "alias@g");
         let local = files.iter().find(|f| f.key == "work@p").unwrap();
-        let global = files.iter().find(|f| f.key == "global@g").unwrap();
+        let alias = files.iter().find(|f| f.key == "alias@g").unwrap();
         assert_eq!(local.priority, -1);
-        assert_eq!(global.priority, 0);
+        assert_eq!(alias.priority, 0);
     }
 
     #[test]
@@ -726,7 +726,7 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo global"}"#,
+            r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
         fs::write(
@@ -737,7 +737,7 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolve_merged_alias(&merged, "dev").unwrap();
-        assert_eq!(resolved.source, "global@g", "private 文件不应参与合并");
+        assert_eq!(resolved.source, "alias@g", "private 文件不应参与合并");
         assert!(files.iter().any(|f| f.key == "work@p"));
     }
 
@@ -793,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn global_dir_as_cwd_merges_once_via_work_identity() {
+    fn alias_dir_as_cwd_merges_once_via_work_identity() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
         fs::write(alias_dir.join("f.byk.json"), r#"{"hi": "echo hi"}"#).unwrap();
@@ -801,10 +801,10 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：work@f 与 global@f 都能精确调用同一个文件
+        // 两个身份都保留：work@f 与 alias@f 都能精确调用同一个文件
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "work@f"));
-        assert!(files.iter().any(|f| f.key == "global@f"));
+        assert!(files.iter().any(|f| f.key == "alias@f"));
 
         // 合并只发生一次，统一保留 work 身份
         let resolved = resolve_merged_alias(&merged, "hi").unwrap();

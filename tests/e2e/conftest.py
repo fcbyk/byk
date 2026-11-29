@@ -36,7 +36,7 @@ class BykRunner:
                 为 None 时 stdin 指向 DEVNULL，避免子进程继承终端
                 导致交互提示卡住测试。
         cwd:    子进程工作目录（默认继承 pytest 的 cwd）。
-                测试全局文件“缺省根 = 工作目录”时须传隔离目录，
+                测试 `alias` 域的文件「缺省根 = 工作目录」时须传隔离目录，
                 避免污染项目根。
         tty_stderr: 把 stderr 接到伪终端，模拟「有人坐在终端前」。
                 byk 的提示行只在 stderr 是终端时打印，验证它必须给个 tty；

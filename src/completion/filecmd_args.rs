@@ -278,7 +278,7 @@ mod tests {
     fn complete_verbs_at_second_word() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["global@ops"]), "", &layout),
+            complete(&words(&["alias@ops"]), "", &layout),
             Some(vec![
                 "init".to_string(),
                 "destroy".to_string(),
@@ -295,11 +295,11 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["global@ops"]), "i", &layout),
+            complete(&words(&["alias@ops"]), "i", &layout),
             Some(vec!["init".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops"]), "d", &layout),
+            complete(&words(&["alias@ops"]), "d", &layout),
             Some(vec!["destroy".to_string(), "deps".to_string()])
         );
         assert_eq!(
@@ -307,11 +307,11 @@ mod tests {
             Some(vec!["init".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops"]), "--", &layout),
+            complete(&words(&["alias@ops"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops"]), "-", &layout),
+            complete(&words(&["alias@ops"]), "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
     }
@@ -319,10 +319,10 @@ mod tests {
     #[test]
     fn complete_ignores_precise_alias_and_flags() {
         let (_temp, layout) = fixture();
-        assert_eq!(complete(&words(&["global@ops.init"]), "", &layout), None);
+        assert_eq!(complete(&words(&["alias@ops.init"]), "", &layout), None);
         assert_eq!(complete(&words(&["ops"]), "i", &layout), None);
         assert_eq!(
-            complete(&words(&["global@ops", "explode"]), "", &layout),
+            complete(&words(&["alias@ops", "explode"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -331,7 +331,7 @@ mod tests {
     fn complete_options_per_verb() {
         let (_temp, layout) = fixture();
         let opts =
-            |verb: &str, partial: &str| complete(&words(&["global@ops", verb]), partial, &layout);
+            |verb: &str, partial: &str| complete(&words(&["alias@ops", verb]), partial, &layout);
 
         assert_eq!(
             opts("init", "--"),
@@ -412,24 +412,20 @@ mod tests {
         fs::write(layout.alias_dir().join("bad.name.byk.json"), "{}").unwrap();
 
         assert_eq!(
-            complete(&words(&["global@ops", "clone"]), "global@", &layout),
-            Some(vec!["global@ops".to_string(), "global@src".to_string()])
+            complete(&words(&["alias@ops", "clone"]), "alias@", &layout),
+            Some(vec!["alias@ops".to_string(), "alias@src".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "merge"]), "global@", &layout),
-            Some(vec!["global@ops".to_string(), "global@src".to_string()])
+            complete(&words(&["alias@ops", "merge"]), "alias@", &layout),
+            Some(vec!["alias@ops".to_string(), "alias@src".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "link"]), "global@s", &layout),
-            Some(vec!["global@src".to_string()])
+            complete(&words(&["alias@ops", "link"]), "alias@s", &layout),
+            Some(vec!["alias@src".to_string()])
         );
         assert_eq!(
-            complete(
-                &words(&["global@ops", "init", "--link"]),
-                "global@",
-                &layout
-            ),
-            Some(vec!["global@ops".to_string(), "global@src".to_string()])
+            complete(&words(&["alias@ops", "init", "--link"]), "alias@", &layout),
+            Some(vec!["alias@ops".to_string(), "alias@src".to_string()])
         );
     }
 
@@ -438,19 +434,19 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["global@ops", "clone"]), "./x", &layout),
+            complete(&words(&["alias@ops", "clone"]), "./x", &layout),
             Some(Vec::new())
         );
         assert_eq!(
-            complete(&words(&["global@ops", "clone", "src"]), "", &layout),
+            complete(&words(&["alias@ops", "clone", "src"]), "", &layout),
             Some(Vec::new())
         );
         assert_eq!(
-            complete(&words(&["global@ops", "init"]), "--", &layout),
+            complete(&words(&["alias@ops", "init"]), "--", &layout),
             Some(vec!["--help".to_string(), "--link".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "set"]), "work@", &layout),
+            complete(&words(&["alias@ops", "set"]), "work@", &layout),
             Some(Vec::new())
         );
     }
@@ -459,36 +455,36 @@ mod tests {
     fn complete_clone_source_prefixes() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["global@ops", "clone"]), "git", &layout),
+            complete(&words(&["alias@ops", "clone"]), "git", &layout),
             Some(vec!["github:".to_string(), "gitee:".to_string()])
         );
         // 通道已经搬进配置，不再有 jsdelivr / ghproxy 前缀
         assert_eq!(
-            complete(&words(&["global@ops", "clone"]), "jsd", &layout),
+            complete(&words(&["alias@ops", "clone"]), "jsd", &layout),
             Some(Vec::new())
         );
         assert_eq!(
-            complete(&words(&["global@ops", "merge"]), "git", &layout),
+            complete(&words(&["alias@ops", "merge"]), "git", &layout),
             Some(vec!["github:".to_string(), "gitee:".to_string()])
         );
         // 来源已给就不再补前缀
         assert_eq!(
-            complete(&words(&["global@ops", "clone", "github:a/b"]), "j", &layout),
+            complete(&words(&["alias@ops", "clone", "github:a/b"]), "j", &layout),
             Some(Vec::new())
         );
         // `-t` 的取值是路由 spec，不是前缀
         assert_eq!(
-            complete(&words(&["global@ops", "clone", "-t"]), "a", &layout),
+            complete(&words(&["alias@ops", "clone", "-t"]), "a", &layout),
             Some(Vec::new())
         );
         // `-d` 不占用来源位置
         assert_eq!(
-            complete(&words(&["global@ops", "clone", "-d"]), "gith", &layout),
+            complete(&words(&["alias@ops", "clone", "-d"]), "gith", &layout),
             Some(vec!["github:".to_string()])
         );
         // 其他命令没有前缀补全
         assert_eq!(
-            complete(&words(&["global@ops", "link"]), "git", &layout),
+            complete(&words(&["alias@ops", "link"]), "git", &layout),
             Some(Vec::new())
         );
     }
@@ -503,7 +499,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            complete(&words(&["global@ops", "remove"]), "", &layout),
+            complete(&words(&["alias@ops", "remove"]), "", &layout),
             Some(vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -511,11 +507,11 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "remove"]), "web.", &layout),
+            complete(&words(&["alias@ops", "remove"]), "web.", &layout),
             Some(vec!["web.deploy".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "remove", "build"]), "", &layout),
+            complete(&words(&["alias@ops", "remove", "build"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -530,7 +526,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            complete(&words(&["global@ops", "remove"]), "", &layout),
+            complete(&words(&["alias@ops", "remove"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -545,7 +541,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            complete(&words(&["global@ops", "set"]), "", &layout),
+            complete(&words(&["alias@ops", "set"]), "", &layout),
             Some(vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -553,11 +549,11 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "set"]), "web.", &layout),
+            complete(&words(&["alias@ops", "set"]), "web.", &layout),
             Some(vec!["web.deploy".to_string()])
         );
         assert_eq!(
-            complete(&words(&["global@ops", "set"]), "--", &layout),
+            complete(&words(&["alias@ops", "set"]), "--", &layout),
             Some(vec![
                 "--help".to_string(),
                 "--cmd".to_string(),
@@ -579,7 +575,7 @@ mod tests {
     fn complete_invalid_stem_is_empty() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["global@a/b"]), "", &layout),
+            complete(&words(&["alias@a/b"]), "", &layout),
             Some(Vec::new())
         );
     }

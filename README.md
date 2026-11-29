@@ -13,7 +13,7 @@ byk does two things — **find an alias, run it**. One binary, one config format
 
 ## Use
 
-byk scans every `*.byk.json` in the **current directory** and in the global `~/.byk/alias/` — each key in those files is a command you can run.
+byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run.
 
 Write a `run.byk.json` in your project by hand:
 
@@ -30,29 +30,29 @@ Write a `run.byk.json` in your project by hand:
 ```
 
 ```bash
-byk dev             # pnpm dev
-byk build           # pnpm build
-byk deploy          # asks for {env}, confirms, then runs
+byk dev    # pnpm dev
+byk build  # pnpm build
+byk deploy # asks for {env}, confirms, then runs
 ```
 
 `{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/cli/alias/config).
 
-To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`global@` targets the global directory):
+To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
-byk global@ops init                          # create ~/.byk/alias/ops.byk.json
-byk global@ops set clean --cmd "cargo clean" # add one entry
-byk global@ops json                          # look at what is there now
+byk alias@ops init                          # create ~/.byk/alias/ops.byk.json
+byk alias@ops set clean --cmd "cargo clean" # add one entry
+byk alias@ops json                          # look at what is there now
 ```
 
-Already have one in a project? `byk global@run clone work@run` copies it over.
+Already have one in a project? `byk alias@run clone work@run` copies it over.
 
 ## CLI
 
 Five invocation forms:
 
-- `byk <alias> [args...]` — look it up across the current and global directories, then run it
-- `byk work@file.key` / `global@file.key` — route straight to one exact file
+- `byk <alias> [args...]` — look it up across the current and alias directories, then run it
+- `byk work@file.key` / `alias@file.key` — route straight to one exact file
 - `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
 - `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@tap` (tap repositories), `special@shell` (your shell's startup file); `byk special@config -h` lists them
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)

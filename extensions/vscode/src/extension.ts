@@ -783,10 +783,10 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk __api__ check` scans the working directory and the global alias
+// `byk __api__ check` scans the working directory and the alias
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
-// and merged by file: two directories that both scan the global dir
+// and merged by file: two directories that both scan the alias dir
 // report the same items.
 
 interface CheckItem {
@@ -1047,7 +1047,7 @@ function validateStem(stem: string): boolean {
  * the CLI for it only made a missing binary fatal — including for run-direct,
  * whose whole point is to work without the CLI.
  *
- * Files in the global alias directory would need `global@`; the editor only
+ * Files in the alias directory would need `alias@`; the editor only
  * addresses files it opens in the workspace, so `work@` is the right scope.
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`

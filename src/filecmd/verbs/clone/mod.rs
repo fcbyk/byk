@@ -1,6 +1,6 @@
 //! `clone` 的入口参数解析。
 //!
-//! 来源只占一个位置参数：`@name` / `global@name`、本地路径、`https://…`，以及
+//! 来源只占一个位置参数：`@name` / `alias@name`、本地路径、`https://…`，以及
 //! `github:` / `gitee:` / `jsdelivr:` / `ghproxy:` 前缀——平台与传输通道都写在
 //! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由，`-d` 顺带装依赖。
 
@@ -411,7 +411,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -425,15 +425,15 @@ mod tests {
     }
 
     #[test]
-    fn clones_global_name() {
+    fn clones_alias_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
         source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
 
         run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
-            &args(&["global@src"]),
+            &args(&["alias@src"]),
             &layout,
         )
         .unwrap();
@@ -454,7 +454,7 @@ mod tests {
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -475,7 +475,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[missing.to_str().unwrap()]),
             &layout,
@@ -493,7 +493,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", r#"["other.byk.json"]"#);
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -511,7 +511,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{not json");
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -528,7 +528,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "42");
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -619,7 +619,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{\"a\": \"echo a\"}");
 
         run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap(), "-d"]),
             &layout,
@@ -635,12 +635,12 @@ mod tests {
         let layout = test_layout(&temp);
 
         assert_eq!(
-            run(&Scope::Named("global".into()), "ops", &[], &layout).unwrap_err(),
+            run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap_err(),
             "clone requires a source"
         );
         assert_eq!(
             run(
-                &Scope::Named("global".into()),
+                &Scope::Named("alias".into()),
                 "ops",
                 &args(&["a", "b"]),
                 &layout
@@ -802,7 +802,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -937,7 +937,7 @@ mod tests {
         );
 
         let err = run(
-            &Scope::Named("global".into()),
+            &Scope::Named("alias".into()),
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,

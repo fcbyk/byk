@@ -37,7 +37,7 @@ pub(crate) struct FileCommand {
     pub(crate) args: Vec<String>,
 }
 
-/// 解析结果。`work@file` / `global@file` / `special@file` 一旦归文件命令处理，失败时不再回退到别名查找。
+/// 解析结果。`work@file` / `alias@file` / `special@file` 一旦归文件命令处理，失败时不再回退到别名查找。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ParseResult {
     NotFileCommand,
@@ -366,7 +366,7 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
     )
 }
 
-/// `work@file` / `global@file` 的文件命令头；带点号的是精确别名语法，返回 `None`。
+/// `work@file` / `alias@file` 的文件命令头；带点号的是精确别名语法，返回 `None`。
 ///
 /// `special@` 不是别名文件，也不参与点号规则：它交给 `special`，由那边决定名字是否合法。
 pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
@@ -387,7 +387,7 @@ pub(crate) fn is_file_head(layout: &PathLayout, token: &str) -> bool {
     split_head(layout, token).is_some()
 }
 
-/// 解析 `work@file <verb> [args...]` / `global@file <verb> [args...]` / `special@file [args...]`。
+/// 解析 `work@file <verb> [args...]` / `alias@file <verb> [args...]` / `special@file [args...]`。
 ///
 /// 首个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
 /// `special@` 只切出文件名，后面的参数原样带走——有没有动词、`-h` 算什么，都由该文件自己定。
