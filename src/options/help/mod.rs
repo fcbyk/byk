@@ -1,4 +1,4 @@
-//! 帮助信息渲染（Usage / Options / Aliases）。
+//! 帮助信息渲染（Usage / Options / Domains / Aliases）。
 //!
 //! `run` 为 -h/--help 回调及无参数时的默认输出。
 
@@ -7,10 +7,10 @@ mod banner;
 
 use colored::Colorize;
 
-use crate::model::{MergedConfig, PathLayout};
+use crate::model::{Domains, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 
-/// 渲染完整帮助信息（Banner + Usage + Options + Aliases）。
+/// 渲染完整帮助信息（Banner + Usage + Options + Domains + Aliases）。
 ///
 /// `byk`、`byk -h`、`byk --help` 三条入口输出完全一致，banner 在最上方。
 /// `show_banner` 来自 `special@config banner`：它只管那个装饰框，扫描出问题时
@@ -29,6 +29,7 @@ pub fn run(layout: &PathLayout, options: &[(String, String)], show_banner: bool)
     render_usage();
     println!();
     render_options(options);
+    render_domains(layout);
     alias_list::render(&loaded.merged);
 
     println!();
@@ -37,7 +38,7 @@ pub fn run(layout: &PathLayout, options: &[(String, String)], show_banner: bool)
 
 fn render_usage() {
     println!(
-        "{} byk [OPTIONS] [ALIAS] [ARGS]...",
+        "{} byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...",
         "Usage:".green().bold()
     );
 }
@@ -73,6 +74,37 @@ fn render_options(options: &[(String, String)]) {
     for line in &lines {
         println!("{}", line);
     }
+}
+
+/// 第一 token 的域清单：内置的 `work` / `special` 拼在注册表两侧，
+/// 命名域（含默认域）取自 `layout.domains()`，新增域无需再改这里。
+fn render_domains(layout: &PathLayout) {
+    let rows = domain_rows(layout.domains());
+
+    println!();
+    println!("{}", "Domains:".green().bold());
+    for line in format_options_lines(&rows) {
+        println!("{}", line);
+    }
+}
+
+fn domain_rows(domains: &Domains) -> Vec<(String, String)> {
+    let default = domains.default_name();
+    let mut rows = vec![(
+        "work@<name>".to_string(),
+        domain_description("work", false).to_string(),
+    )];
+    for domain in domains.iter() {
+        rows.push((
+            format!("{}@<name>", domain.name),
+            domain_description(&domain.name, domain.name == default).to_string(),
+        ));
+    }
+    rows.push((
+        "special@<name>".to_string(),
+        domain_description("special", false).to_string(),
+    ));
+    rows
 }
 
 fn format_options_lines(options: &[(String, String)]) -> Vec<String> {
@@ -180,5 +212,36 @@ mod tests {
         assert_eq!(result.len(), 1);
         let plain = strip_ansi(&result[0]);
         assert_eq!(plain, "  --cdn  Use CDN");
+    }
+
+    fn default_domains() -> Domains {
+        Domains::with_default("alias", std::path::PathBuf::from("/home/u/.byk/alias"))
+    }
+
+    #[test]
+    fn domain_rows_wrap_builtins_around_the_registry() {
+        let rows = domain_rows(&default_domains());
+        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(labels, ["work@<name>", "alias@<name>", "special@<name>"]);
+        assert_eq!(rows[1].1, "Alias files under the CLI home");
+    }
+
+    #[test]
+    fn domain_rows_include_configured_domains() {
+        let mut domains = default_domains();
+        domains.insert("proj", std::path::PathBuf::from("/work/proj"), true, 0);
+
+        let rows = domain_rows(&domains);
+        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "work@<name>",
+                "alias@<name>",
+                "proj@<name>",
+                "special@<name>"
+            ]
+        );
+        assert_eq!(rows[2].1, "Configured file domain");
     }
 }

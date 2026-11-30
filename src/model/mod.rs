@@ -8,7 +8,7 @@ mod scope;
 mod types;
 
 pub(crate) use config::{Banner, Config};
-pub(crate) use domain::{DEFAULT_DOMAIN, Domain, Domains};
+pub(crate) use domain::{DEFAULT_DOMAIN, Domain, Domains, domain_description};
 pub(crate) use keys::{build_file_key, is_anonymous_key};
 pub use paths::PathLayout;
 pub(crate) use scope::Scope;

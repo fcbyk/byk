@@ -540,14 +540,21 @@ def test_api_paths_rejects_extra_args(runner):
 
 
 def test_api_complete_lists_aliases(runner):
-    """complete 输出候选，一行一个；空输入不混入文件作用域"""
+    """complete 输出候选，一行一个；空输入混入域 token，但不混入文件 key"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
     r = runner.run("__api__", "complete", "")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.split("\n")
     assert "alpha" in lines
     assert "beta" in lines
-    assert not any(line.startswith(("work@", "alias@", "special@")) for line in lines)
+    assert "work@" in lines
+    assert "alias@" in lines
+    assert "special@" in lines
+    # 只补到 `@` 为止，`work@<file>` 这类文件 key 留给第二次 TAB
+    assert not any(
+        line.startswith(("work@", "alias@", "special@")) and not line.endswith("@")
+        for line in lines
+    )
 
 
 def test_api_complete_default_has_no_descriptions(runner):

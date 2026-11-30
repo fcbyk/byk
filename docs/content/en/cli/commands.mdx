@@ -8,19 +8,21 @@ description: The full command-line surface of byk — four options, merged and f
 byk's command line has only four layers: **options**, **aliases**, **file commands**, and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like.
 
 ```
-Usage: byk [OPTIONS] [ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 ```
 
 ## Options
 
 | Option | Description |
 |--------|-------------|
-| `-h, --help` | Help: banner + Usage + Options + aliases in the merged space |
+| `-h, --help` | Help: banner + Usage + Options + Domains + aliases in the merged space |
 | `-v, --version` | Version, build info, and install path |
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
 Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. Running `byk` with no arguments produces exactly the same output as `byk -h`. The first line is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+
+`Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), every domain registered in `domains`, and `special@<name>` (config, tap, shell).
 
 ```bash title="-v"
 $ byk -v
@@ -119,6 +121,8 @@ All of them exit with code 1. A `$`-prefixed segment is a reserved field or cust
 Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. They never execute an alias — that is what `work@file.key` is for. See [File Commands](/cli/file-commands).
 
 The three domains are named: `work@` is the current directory (it does not search upward), `alias@` is the alias directory, and `special@` is the only one without a directory, holding special files that each have their own dedicated commands. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`, `s@` for `special@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory. `special@` holds the other kind of file: **files that are not aliases** — today `special@config` (`~/.byk/config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`), `special@tap` (tap repositories under `~/.byk/tap/`, managed with `list` / `add` / `update` / `remove`), and `special@shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Special Files](/cli/special-files).
+
+Completion follows the same split: a bare first word offers the domain tokens (`work@`, `alias@`, `special@`, and every registered domain) next to aliases; the `@` then switches to file names, and a dot switches to the keys inside one file.
 
 ## The `__api__` Program Interface
 

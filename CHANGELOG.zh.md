@@ -19,6 +19,8 @@
 - **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
 - **`special@config`**: `list --json` 输出填好默认值的有效设置；`edit` 用 `$VISUAL` / `$EDITOR` 打开设置文件，保存后报出读不懂的值
 - **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
+- **帮助**: `byk --help` 在别名列表上方列出第一 token 能寻址的域（`work@`、`alias@`、登记的域、`special@`），Usage 行改为 `[DOMAIN@NAME | ALIAS]`
+- **补全**: 第一个词会把 `work@`、`alias@`、登记的每个域与 `special@` 和别名一起列出；再按一次 TAB 才列该域下的文件
 
 ### 问题修复
 

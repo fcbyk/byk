@@ -17,6 +17,18 @@ pub(crate) const DEFAULT_DOMAIN: &str = "alias";
 /// `config.json` 里登记额外域的键。
 pub(crate) const DOMAINS_KEY: &str = "domains";
 
+/// 一行的域说明：帮助的 `Domains:` 段与首词补全共用，避免两处文案漂移。
+///
+/// `work` / `special` 是结构性内置域，`is_default` 只对命名域有意义。
+pub(crate) fn domain_description(name: &str, is_default: bool) -> &'static str {
+    match name {
+        "work" => "Alias files in the current directory",
+        "special" => "Special files: config, tap, shell",
+        _ if is_default => "Alias files under the CLI home",
+        _ => "Configured file domain",
+    }
+}
+
 /// 名字是否合法：小写字母开头，后接小写字母、数字、`-`、`_`。
 ///
 /// 必须是字母开头——`unknown_prefix` 只把全 ASCII 字母的头当域名形态，

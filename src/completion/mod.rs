@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use crate::filecmd::spec as file_spec;
 use crate::filecmd::special as special_files;
-use crate::model::{MergedNode, PathLayout};
+use crate::model::{MergedNode, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::path::display_path;
 
@@ -228,7 +228,7 @@ fn merged_path_completion(
 
 const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
 
-/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 作用域前缀。
+/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 域 token / 作用域前缀。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
         return ResolvedCompletion {
@@ -241,10 +241,6 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
         };
     }
 
-    if partial.is_empty() {
-        return merged_top_level_completion("", layout);
-    }
-
     if layout.domains().parse(partial).is_some() {
         return ResolvedCompletion {
             candidates: complete_at_prefix(partial, layout),
@@ -252,13 +248,43 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
         };
     }
 
-    merged_top_level_completion(partial, layout)
+    let mut result = merged_top_level_completion(partial, layout);
+    // 只补到 `@` 为止：`work` → `work@`，文件 key 留给第二次 TAB。
+    if !partial.contains('@') {
+        add_domain_tokens(partial, layout, &mut result);
+    }
+    result
+}
+
+/// 把域 token（`work@` / `<name>@` / `special@`）并入顶层候选；
+/// 说明与帮助的 `Domains:` 段共用 [`domain_description`]。
+fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCompletion) {
+    let domains = layout.domains();
+    let default = domains.default_name();
+
+    let mut tokens = vec!["work".to_string()];
+    tokens.extend(domains.names().map(|name| name.to_string()));
+    tokens.push("special".to_string());
+
+    for name in tokens {
+        let token = format!("{}@", name);
+        if !token.starts_with(partial) {
+            continue;
+        }
+        result.descriptions.insert(
+            token.clone(),
+            domain_description(&name, name == default).to_string(),
+        );
+        result.candidates.push(token);
+    }
+    result.candidates.sort();
+    result.candidates.dedup();
 }
 
 /// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 文件命名空间属于文件命令语法，只在词命中作用域前缀（`work@` / `alias@` / `special@`）
-/// 时由 `complete_at_prefix` 提供，避免和可执行别名混在同一张菜单里。
+/// 只列合并树里的顶层可执行别名；文件 key（`work@<file>`）仍属于文件命令语法，
+/// 留给第二次 TAB 的 `complete_at_prefix`，不混进这张菜单。
 fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
     let mut result = ResolvedCompletion {
@@ -505,6 +531,64 @@ mod tests {
         let completions = get_top_level_completions("te", &env.layout);
         assert!(completions.contains(&"test".to_string()));
         assert!(!completions.contains(&"task".to_string()));
+    }
+
+    #[test]
+    fn top_level_completes_domain_tokens() {
+        let env = TestEnv::new();
+        let completions = get_completions("", &env.layout);
+
+        assert!(completions.contains(&"work@".to_string()));
+        assert!(completions.contains(&"alias@".to_string()));
+        assert!(completions.contains(&"special@".to_string()));
+        // 只补到 `@`：文件 key 仍留给第二次 TAB
+        assert!(
+            !completions
+                .iter()
+                .any(|c| c.contains('@') && !c.ends_with('@'))
+        );
+    }
+
+    #[test]
+    fn top_level_filters_domain_tokens_by_prefix() {
+        let env = TestEnv::new();
+
+        assert!(get_completions("wor", &env.layout).contains(&"work@".to_string()));
+        assert!(get_completions("spe", &env.layout).contains(&"special@".to_string()));
+        assert!(
+            !get_completions("wor", &env.layout)
+                .iter()
+                .any(|c| c.ends_with("@") && c != "work@")
+        );
+    }
+
+    #[test]
+    fn domain_tokens_coexist_with_aliases() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"workspace": "echo ws"}));
+
+        let completions = get_completions("work", &env.layout);
+        assert!(completions.contains(&"workspace".to_string()));
+        assert!(completions.contains(&"work@".to_string()));
+    }
+
+    #[test]
+    fn domain_tokens_describe_like_help() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&[""]), &env.layout);
+
+        assert_eq!(
+            resolved.descriptions.get("work@").map(String::as_str),
+            Some("Alias files in the current directory")
+        );
+        assert_eq!(
+            resolved.descriptions.get("alias@").map(String::as_str),
+            Some("Alias files under the CLI home")
+        );
+        assert_eq!(
+            resolved.descriptions.get("special@").map(String::as_str),
+            Some("Special files: config, tap, shell")
+        );
     }
 
     #[test]

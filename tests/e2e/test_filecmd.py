@@ -136,5 +136,5 @@ def test_main_help_does_not_mention_file_commands(runner):
     result = runner.run("-h")
 
     assert result.returncode == 0
-    assert "Usage: byk [OPTIONS] [ALIAS] [ARGS]..." in result.stdout
+    assert "Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]..." in result.stdout
     assert "Commands:" not in result.stdout

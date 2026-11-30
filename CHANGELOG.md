@@ -19,6 +19,8 @@
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
 - **`special@config`**: `list --json` prints effective values with defaults filled in; `edit` opens the settings file in `$VISUAL` / `$EDITOR` and reports values it cannot read
 - **`${python}`**: a built-in variable for the cross-platform Python command — `python3` on Unix, `python` on Windows, matching the interpreter `$deps.pip` uses; a `$var` entry can override it
+- **help**: `byk --help` lists the domains a first token can address (`work@`, `alias@`, every registered domain, `special@`) above the aliases, and the usage line now reads `[DOMAIN@NAME | ALIAS]`
+- **completion**: the first word offers `work@`, `alias@`, every registered domain and `special@` next to aliases; a second TAB lists the files under that domain
 
 ### Bug Fixes
 
