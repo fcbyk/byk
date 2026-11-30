@@ -12,7 +12,6 @@ mod options;
 mod resolve;
 mod utils;
 
-use clap::{CommandFactory, Parser};
 use std::process::exit;
 
 use cli::{Cli, extract_options};
@@ -34,8 +33,7 @@ fn restore_sigpipe() {}
 fn main() {
     restore_sigpipe();
 
-    let cmd = Cli::command();
-    let option_specs = extract_options(&cmd);
+    let option_specs = extract_options();
     let layout = PathLayout::new();
 
     let cli = Cli::parse();

@@ -16,7 +16,6 @@ authors = ["fcbyk <731240932@qq.com>"]
 bindings = "bin"
 
 [dependencies]
-clap = { version = "4.6", features = ["derive"] }
 colored = "2"
 dirs = "6"
 serde = { version = "1", features = ["derive"] }
