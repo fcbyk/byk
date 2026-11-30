@@ -430,7 +430,7 @@ mod tests {
         // 通道不在来源语法里，帮助的 Sources 段不该再出现它们
         assert!(!text.contains("jsdelivr"));
         assert!(!text.contains("ghproxy"));
-        // 旧选项已随前缀一起消失，不能再出现在帮助里
+        // 已移除的选项不出现在帮助里
         assert!(!text.contains("-gh"));
         assert!(!text.contains("--gitee"));
         assert!(text.contains("-t, --tap <spec>"));

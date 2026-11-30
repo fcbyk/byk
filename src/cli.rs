@@ -29,37 +29,33 @@ impl Cli {
             trailing: Vec::new(),
         };
 
-        // 一旦第一个位置参数进入 trailing，其后 token 都不再解析为选项。
-        let mut positional = false;
-        let mut i = 0;
-        while i < args.len() {
-            let arg = &args[i];
-
-            if positional {
-                cli.trailing.push(arg.clone());
-                i += 1;
-                continue;
+        // 全局选项与 `__api__` 只认第一个 token；其余位置（含 `--help`）
+        // 一律原样进 trailing，作为别名寻址或参数。
+        match args.first().map(String::as_str) {
+            Some("__api__") => {
+                cli.command = Some(Commands::Api {
+                    request: args[1..].to_vec(),
+                });
             }
-
-            match arg.as_str() {
-                "--" => positional = true,
-                "__api__" => {
-                    cli.command = Some(Commands::Api {
-                        request: args[i + 1..].to_vec(),
-                    });
-                    return cli;
-                }
-                "-v" | "--version" => cli.version = true,
-                "-h" | "--help" => cli.help = true,
-                "--paths" => cli.paths = true,
-                "--check" => cli.check = true,
-                _ => {
-                    cli.trailing.push(arg.clone());
-                    positional = true;
-                }
+            Some("-v" | "--version") => {
+                cli.version = true;
+                cli.trailing = args[1..].to_vec();
             }
-
-            i += 1;
+            Some("-h" | "--help") => {
+                cli.help = true;
+                cli.trailing = args[1..].to_vec();
+            }
+            Some("--paths") => {
+                cli.paths = true;
+                cli.trailing = args[1..].to_vec();
+            }
+            Some("--check") => {
+                cli.check = true;
+                cli.trailing = args[1..].to_vec();
+            }
+            _ => {
+                cli.trailing = args.to_vec();
+            }
         }
 
         cli
@@ -110,9 +106,10 @@ mod tests {
     }
 
     #[test]
-    fn paths_and_check_flags() {
+    fn only_first_token_is_global_option() {
         let cli = parse(&["--paths", "--check"]);
-        assert!(cli.paths && cli.check);
+        assert!(cli.paths && !cli.check);
+        assert_eq!(cli.trailing, ["--check"]);
     }
 
     #[test]
@@ -125,9 +122,9 @@ mod tests {
     }
 
     #[test]
-    fn double_dash_switches_to_positional() {
+    fn double_dash_is_not_special() {
         let cli = parse(&["--", "hello", "--help"]);
-        assert_eq!(cli.trailing, ["hello", "--help"]);
+        assert_eq!(cli.trailing, ["--", "hello", "--help"]);
         assert!(!cli.help);
     }
 

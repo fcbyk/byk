@@ -165,7 +165,6 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
     (specs, warnings)
 }
 
-/// 一个命名域。
 pub(crate) struct Domain {
     pub(crate) name: String,
     pub(crate) root: PathBuf,

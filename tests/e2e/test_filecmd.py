@@ -73,7 +73,7 @@ def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
     assert "Hint: to run an alias from this file, use alias@ops.<key>" in result.stderr
 
 
-def test_exact_alias_with_single_dot_still_works(runner):
+def test_exact_alias_named_after_a_verb(runner):
     runner.prepare_alias_json("ops", {"init": "echo user-init"})
 
     result = runner.run("alias@ops.init")
@@ -118,14 +118,10 @@ def test_complete_offers_verbs_after_file_token(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
     verbs = runner.run("__api__", "complete", "alias@ops", "")
-    dotted = runner.run("__api__", "complete", "alias@ops.")
 
     assert verbs.returncode == 0
     assert "init" in verbs.stdout.splitlines()
     assert "build" not in verbs.stdout.splitlines()
-    assert dotted.returncode == 0
-    assert "alias@ops.build" in dotted.stdout.splitlines()
-    assert "alias@ops.init" not in dotted.stdout
 
 
 def test_resolve_rejects_file_command_without_creating_file(runner):

@@ -39,13 +39,13 @@ def test_link_file_dir_is_target_dir(runner):
     assert "alias" not in r.stdout
 
 
-def test_link_exact_call_uses_link_key(runner):
-    """身份留在链接文件上：alias@ops.key 可以精确调用"""
-    bundle(runner, "proj/web/run.byk.json", {"hi": "echo exact-ok"})
+def test_link_scoped_call_uses_link_key(runner):
+    """身份留在链接文件上：alias@ops.key 可以调用"""
+    bundle(runner, "proj/web/run.byk.json", {"hi": "echo scoped-ok"})
     runner.prepare_alias_file("ops", '["../../proj/web/run.byk.json"]')
     r = runner.run("alias@ops.hi")
     assert r.returncode == 0, r.stderr
-    assert "exact-ok" in r.stdout
+    assert "scoped-ok" in r.stdout
 
 
 def test_link_local_file(runner):

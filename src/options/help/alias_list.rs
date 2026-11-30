@@ -1,148 +1,210 @@
 //! 把合并后的别名配置渲染成对齐的终端展示行（CJK 宽度对齐 + 终端宽度感知换行）。
+//!
+//! 分组只占一行（描述或 `Alias group` + `#N`），叶子显示命令；同层名字按显示宽度对齐。
 
 use colored::Colorize;
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
 
 use crate::model::MergedConfig;
-use crate::resolve;
+use crate::resolve::{alias_display_text, count_direct_aliases};
 use crate::utils::display;
-use crate::utils::path::display_path;
 
-/// 输出 Aliases 区块：按名排序、统一对齐。
 pub fn render(merged: &MergedConfig) {
-    let lines = align_entries(&collect_alias_entries(merged));
+    let lines = render_lines(merged);
     if lines.is_empty() {
         return;
     }
 
     println!();
     println!("{}", "Aliases:".green().bold());
+    for line in &lines {
+        println!("{}", line);
+    }
+}
 
-    for (name, line) in &lines {
-        if name.is_empty() {
-            println!("{}", line);
+pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
+    let mut entries = Vec::new();
+    collect_entries(merged, 2, &mut entries);
+    render_entries(&entries)
+}
+
+/// 一条渲染单元：分组名（不可执行，显示 `$description` 或 `Alias group` + 计数）或叶子（名字 + 展示文本）。
+enum Entry {
+    Group {
+        indent: usize,
+        name: String,
+        count: usize,
+        description: Option<String>,
+    },
+    Leaf {
+        indent: usize,
+        name: String,
+        text: String,
+    },
+}
+
+/// 收集顶层节点，按 key 排序。分组只显示一行摘要：有 `$description` 用描述，
+/// 否则用 `Alias group`，计数只统计直接子别名。
+fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
+    let mut keys: Vec<&String> = merged.keys().collect();
+    keys.sort();
+    for key in keys {
+        let node = &merged[key];
+        if node.children.is_empty() {
+            if let Some(alias) = &node.alias {
+                out.push(Entry::Leaf {
+                    indent,
+                    name: key.clone(),
+                    text: alias_display_text(alias),
+                });
+            }
         } else {
-            let rest = &line[name.len()..];
-            print!("  {}", name.cyan().bold());
-            println!("{}", rest);
+            out.push(Entry::Group {
+                indent,
+                name: key.clone(),
+                count: count_direct_aliases(node),
+                description: node.description.clone(),
+            });
         }
     }
 }
 
-/// 收集别名的展示条目（path, display_text）。
-fn collect_alias_entries(merged: &MergedConfig) -> Vec<(String, String)> {
-    let mut paths = resolve::collect_merged_paths(merged, "");
-    paths.sort();
-
-    paths
-        .iter()
-        .filter_map(|path| {
-            let resolved = resolve::resolve_merged_alias(merged, path)?;
-            let definition = &resolved.definition;
-            // cwd 相对路径以别名来源文件所在目录为基准解析，
-            // 无 source_path 时回退到 ~/.byk/alias/
-            let base_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
-            // 有描述时描述就是用户挑好的一行摘要，cwd 属于实现细节；
-            // 无描述时回退显示命令，此时路径才有辨识价值。
-            let display_text = if let Some(ref desc) = definition.description {
-                desc.clone()
-            } else {
-                let command = display::escape_for_display(&definition.command);
-                match definition.cwd.as_ref() {
-                    Some(cwd) => {
-                        format!("{} ({})", command, resolve_cwd_display(cwd, base_dir))
-                    }
-                    None => command,
-                }
-            };
-            Some((path.clone(), display_text))
-        })
-        .collect()
-}
-
-/// 对齐并输出，超出终端宽度时换行。
-fn align_entries(entries: &[(String, String)]) -> Vec<(String, String)> {
-    if entries.is_empty() {
-        return Vec::new();
+/// 叶子/分组混合渲染：名字统一按显示宽度对齐（分组与叶子同一列），
+/// 文本超宽按终端宽度换行。
+fn render_entries(entries: &[Entry]) -> Vec<String> {
+    // 各缩进层级名字的最大显示宽度（分组与叶子一起参与对齐）
+    let mut name_width: HashMap<usize, usize> = HashMap::new();
+    for entry in entries {
+        let (indent, name) = match entry {
+            Entry::Group { indent, name, .. } => (indent, name),
+            Entry::Leaf { indent, name, .. } => (indent, name),
+        };
+        let width = display::get_display_width(name);
+        name_width
+            .entry(*indent)
+            .and_modify(|m| *m = (*m).max(width))
+            .or_insert(width);
     }
 
-    let aligned = display::align_kv_pairs(entries, "");
-
     let terminal_width = display::get_terminal_width() as usize;
-    let indent = 2;
+
+    let mut lines = Vec::new();
+    for entry in entries {
+        match entry {
+            Entry::Group {
+                indent,
+                name,
+                count,
+                description,
+            } => {
+                let text = description
+                    .clone()
+                    .unwrap_or_else(|| "Alias group".to_string());
+                let suffix = format!("#{}", count);
+                push_name_line(
+                    &mut lines,
+                    *indent,
+                    name,
+                    &text,
+                    Some(&suffix),
+                    &name_width,
+                    terminal_width,
+                );
+            }
+            Entry::Leaf { indent, name, text } => {
+                push_name_line(
+                    &mut lines,
+                    *indent,
+                    name,
+                    text,
+                    None,
+                    &name_width,
+                    terminal_width,
+                );
+            }
+        }
+    }
+    lines
+}
+
+/// 渲染一行「名字 + 文本」：名字统一着色为青色粗体（分组与叶子一致），
+/// 名字按同层最大显示宽度补齐，文本超宽按终端宽度换行。
+/// `suffix`（如 `#4`）作为浅色计数后缀，始终位于整行文本末尾。
+fn push_name_line(
+    lines: &mut Vec<String>,
+    indent: usize,
+    name: &str,
+    text: &str,
+    suffix: Option<&str>,
+    name_width: &HashMap<usize, usize>,
+    terminal_width: usize,
+) {
+    let max_name = name_width.get(&indent).copied().unwrap_or(0);
+    let width = display::get_display_width(name);
+    let padding = " ".repeat(max_name.saturating_sub(width));
+    let colored = name.cyan().bold();
     let separator = "  ";
-    let max_key_width = entries
-        .iter()
-        .map(|(k, _)| display::get_display_width(k))
-        .max()
-        .unwrap_or(0);
-    let name_and_sep_width = max_key_width + separator.len();
-    let max_command_width = if terminal_width > indent + name_and_sep_width {
+    let name_and_sep_width = max_name + separator.len();
+    let max_text = if terminal_width > indent + name_and_sep_width {
         terminal_width - indent - name_and_sep_width
     } else {
         usize::MAX
     };
 
-    let mut lines: Vec<(String, String)> = Vec::new();
-    for ((path, command), (_, aligned_line)) in entries.iter().zip(aligned.iter()) {
-        if max_command_width == usize::MAX
-            || display::get_display_width(aligned_line) <= terminal_width - indent
-        {
-            lines.push((path.clone(), aligned_line.clone()));
-        } else {
-            let wrapped = display::wrap_text(command, max_command_width);
-            if wrapped.is_empty() {
-                continue;
-            }
-            let padded_key = display::pad_to_width(path, max_key_width);
-            let first_line = format!("{}  {}", padded_key, wrapped[0]);
-            lines.push((path.clone(), first_line));
-            for cmd_line in &wrapped[1..] {
-                let indented = format!("{}{}", " ".repeat(indent + name_and_sep_width), cmd_line);
-                lines.push((String::new(), indented));
-            }
-        }
-    }
-
-    lines
-}
-
-#[cfg(test)]
-fn format_lines(merged: &MergedConfig, _alias_dir: &Path) -> Vec<(String, String)> {
-    align_entries(&collect_alias_entries(merged))
-}
-
-/// 将 alias 文件中存储的 cwd 路径解析为直观的显示路径。
-///
-/// 相对路径以 `base_dir`（来源文件所在目录）为基准 resolve，
-/// 绝对路径直接使用。手动消除 `.` 和 `..` 组件（不依赖文件系统，
-/// 路径不存在也能正确计算）。若在 `$HOME` 下则替换为 `~` 前缀。
-pub(crate) fn resolve_cwd_display(cwd: &str, base_dir: Option<&Path>) -> String {
-    let cwd_path = Path::new(cwd);
-    let resolved = if cwd_path.is_absolute() {
-        cwd_path.to_path_buf()
-    } else if let Some(base) = base_dir {
-        normalize(&base.join(cwd_path))
-    } else {
-        normalize(cwd_path)
+    // 原始（无色）完整文本：基础文本 + 可选计数后缀。
+    let raw_full = match suffix {
+        Some(s) => format!("{} {}", text, s),
+        None => text.to_string(),
     };
-    display_path(&resolved)
-}
 
-/// 手动标准化路径，消除 `.` 和 `..` 组件。
-/// 不依赖文件系统，路径不存在也能正确计算。
-fn normalize(path: &Path) -> PathBuf {
-    let mut result = PathBuf::new();
-    for component in path.components() {
-        match component {
-            std::path::Component::CurDir => { /* skip "." */ }
-            std::path::Component::ParentDir => {
-                result.pop();
-            }
-            other => result.push(other),
+    if max_text == usize::MAX || display::get_display_width(&raw_full) <= max_text {
+        let body = match suffix {
+            Some(s) => format!("{} {}", text, s.dimmed()),
+            None => text.to_string(),
+        };
+        lines.push(format!(
+            "{}{}{}{}{}",
+            " ".repeat(indent),
+            colored,
+            padding,
+            separator,
+            body
+        ));
+        return;
+    }
+
+    // 超宽：按原始文本折行，再把行尾的黄色计数后缀着色。
+    let wrapped = display::wrap_text(&raw_full, max_text);
+    if wrapped.is_empty() {
+        return;
+    }
+    let mut iter = wrapped.into_iter();
+    let first = iter.next().expect("wrapped 非空");
+    lines.push(format!(
+        "{}{}{}{}{}",
+        " ".repeat(indent),
+        colored,
+        padding,
+        separator,
+        first
+    ));
+    let mut rest: Vec<String> = iter.collect();
+    if let Some(s) = suffix {
+        // 计数后缀一定是最后一行末尾的字符。
+        if let Some(last) = rest.last_mut()
+            && last.ends_with(s)
+        {
+            let cut = last.len() - s.len();
+            *last = format!("{}{}", &last[..cut], s.dimmed());
         }
     }
-    result
+    for text_line in rest {
+        lines.push(format!(
+            "{}{}",
+            " ".repeat(indent + name_and_sep_width),
+            text_line
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -151,10 +213,30 @@ mod tests {
     use crate::model::{AliasValue, MergedNode, ResolvedAlias};
     use crate::resolve::to_alias_definition;
     use std::collections::HashMap;
-    use std::path::Path;
 
-    /// 测试用的虚拟 alias 目录。
-    const TEST_ALIAS_DIR: &str = "/tmp";
+    /// 去除 ANSI 转义码，方便断言。
+    fn strip_ansi(s: &str) -> String {
+        let mut result = String::new();
+        let mut chars = s.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            if c == '\x1b' {
+                chars.next(); // skip ESC
+                if chars.peek() == Some(&'[') {
+                    chars.next(); // skip '['
+                    while let Some(&inner) = chars.peek() {
+                        chars.next();
+                        if inner.is_alphabetic() {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                result.push(c);
+                chars.next();
+            }
+        }
+        result
+    }
 
     fn make_resolved_alias(cmd: &str) -> ResolvedAlias {
         ResolvedAlias {
@@ -199,21 +281,26 @@ mod tests {
         entry.children.insert(key.into(), node);
     }
 
+    /// 渲染并剥离颜色码，得到可断言的纯文本行。
+    fn format_lines(merged: &MergedConfig) -> Vec<String> {
+        render_lines(merged)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect()
+    }
+
     #[test]
     fn alias_format_lines_empty() {
         let merged: MergedConfig = HashMap::new();
-        assert!(format_lines(&merged, Path::new(TEST_ALIAS_DIR)).is_empty());
+        assert!(format_lines(&merged).is_empty());
     }
 
     #[test]
     fn alias_format_lines_single_alias() {
         let mut merged: MergedConfig = HashMap::new();
         insert_alias(&mut merged, "greet", "echo hello");
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0, "greet");
-        // format: "greet  echo hello" (no prefix in format_lines)
-        assert_eq!(result[0].1, "greet  echo hello");
+        let result = format_lines(&merged);
+        assert_eq!(result, vec!["  greet  echo hello"]);
     }
 
     #[test]
@@ -222,21 +309,95 @@ mod tests {
         insert_alias(&mut merged, "zzz", "cmd-z");
         insert_alias(&mut merged, "aaa", "cmd-a");
         insert_alias(&mut merged, "mmm", "cmd-m");
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
-        assert_eq!(result.len(), 3);
-        assert_eq!(result[0].0, "aaa");
-        assert_eq!(result[1].0, "mmm");
-        assert_eq!(result[2].0, "zzz");
+        let result = format_lines(&merged);
+        assert_eq!(
+            result,
+            vec![
+                "  aaa  cmd-a".to_string(),
+                "  mmm  cmd-m".to_string(),
+                "  zzz  cmd-z".to_string(),
+            ]
+        );
     }
 
     #[test]
     fn alias_format_lines_nested() {
         let mut merged: MergedConfig = HashMap::new();
         insert_nested_alias(&mut merged, "ns", "cmd", "echo nested");
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0, "ns.cmd");
-        assert!(result[0].1.contains("echo nested"));
+        let result = format_lines(&merged);
+        assert_eq!(result, vec!["  ns  Alias group #1".to_string()]);
+    }
+
+    #[test]
+    fn alias_format_lines_group_and_leaf_mixed() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_alias(&mut merged, "build", "make build");
+        insert_nested_alias(&mut merged, "deploy", "dev", "deploy-dev.sh");
+        insert_nested_alias(&mut merged, "deploy", "prod", "deploy-prod.sh");
+        let result = format_lines(&merged);
+        assert_eq!(
+            result,
+            vec![
+                "  build   make build".to_string(),
+                "  deploy  Alias group #2".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn alias_format_group_with_description() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_nested_alias(&mut merged, "win", "创建目录", "cmd /c mkdir");
+        if let Some(node) = merged.get_mut("win") {
+            node.description = Some("创建软链接，需要管理员权限".into());
+        }
+        let result = format_lines(&merged);
+        assert_eq!(
+            result,
+            vec!["  win  创建软链接，需要管理员权限 #1".to_string()]
+        );
+    }
+
+    #[test]
+    fn alias_format_lines_deeply_nested() {
+        let mut merged: MergedConfig = HashMap::new();
+        let leaf = MergedNode {
+            alias: Some(make_resolved_alias("run leaf")),
+            ..Default::default()
+        };
+        let mut mid = MergedNode::default();
+        mid.children.insert("leaf".into(), leaf);
+        let mut root = MergedNode::default();
+        root.children.insert("mid".into(), mid);
+        merged.insert("top".into(), root);
+        let result = format_lines(&merged);
+        // 只统计直接子别名：top 的直接子节点只有分组 mid（无别名），故为 0。
+        assert_eq!(result, vec!["  top  Alias group #0".to_string()]);
+    }
+
+    #[test]
+    fn alias_format_counts_direct_aliases_excluding_nested_group() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_nested_alias(
+            &mut merged,
+            "发布",
+            "更新版本号",
+            "python3 scripts/release.py",
+        );
+        insert_nested_alias(&mut merged, "发布", "上传到PyPI", "twine upload dist/*");
+        // maturin 是嵌套分组：其下还有一个叶子，但不算入「发布」的直接子别名计数。
+        let publish = merged.entry("发布".into()).or_default();
+        let mut maturin = MergedNode::default();
+        maturin.children.insert(
+            "打包arm".into(),
+            MergedNode {
+                alias: Some(make_resolved_alias("maturin build")),
+                ..Default::default()
+            },
+        );
+        publish.children.insert("maturin".into(), maturin);
+        let result = format_lines(&merged);
+        assert_eq!(result, vec!["  发布  Alias group #2".to_string()]);
     }
 
     #[test]
@@ -250,10 +411,10 @@ mod tests {
             ..Default::default()
         };
         merged.insert("build".into(), node);
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
+        let result = format_lines(&merged);
         assert_eq!(result.len(), 1);
-        assert!(result[0].1.contains("npm run build"));
-        assert!(result[0].1.contains("(/path/to/project)"));
+        assert!(result[0].contains("npm run build"));
+        assert!(result[0].contains("(/path/to/project)"));
     }
 
     #[test]
@@ -261,14 +422,14 @@ mod tests {
         let mut merged: MergedConfig = HashMap::new();
         insert_alias(&mut merged, "a", "cmd-a");
         insert_alias(&mut merged, "verylongkey", "cmd-long");
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
+        let result = format_lines(&merged);
         // "a" 应补齐到和 "verylongkey" 相同的宽度
         assert_eq!(result.len(), 2);
-        let a_line = result.iter().find(|(k, _)| k == "a").unwrap();
-        let long_line = result.iter().find(|(k, _)| k == "verylongkey").unwrap();
-        // 两行的对齐部分（key + 2 空格）应该等宽
-        let a_prefix_len = a_line.1.find("cmd-a").unwrap();
-        let long_prefix_len = long_line.1.find("cmd-long").unwrap();
+        let a_line = result.iter().find(|l| l.contains("cmd-a")).unwrap();
+        let long_line = result.iter().find(|l| l.contains("cmd-long")).unwrap();
+        // 两行的命令起始位置应该对齐
+        let a_prefix_len = a_line.find("cmd-a").unwrap();
+        let long_prefix_len = long_line.find("cmd-long").unwrap();
         assert_eq!(a_prefix_len, long_prefix_len);
     }
 
@@ -291,9 +452,9 @@ mod tests {
             ..Default::default()
         };
         merged.insert("greet".into(), node);
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
+        let result = format_lines(&merged);
         assert_eq!(result.len(), 1);
-        assert!(result[0].1.contains("Say hello"));
+        assert!(result[0].contains("Say hello"));
     }
 
     #[test]
@@ -315,67 +476,9 @@ mod tests {
             ..Default::default()
         };
         merged.insert("sprout".into(), node);
-        let result = format_lines(&merged, Path::new(TEST_ALIAS_DIR));
+        let result = format_lines(&merged);
         assert_eq!(result.len(), 1);
-        assert!(result[0].1.contains("A general-purpose AI agent"));
-        assert!(!result[0].1.contains("/path/to/project"));
-    }
-
-    #[test]
-    fn resolve_cwd_absolute_path() {
-        let result = resolve_cwd_display("/usr/local/bin", None);
-        assert_eq!(result, "/usr/local/bin");
-    }
-
-    #[test]
-    fn resolve_cwd_relative_with_base() {
-        let base = Path::new("/home/user/project");
-        let result = resolve_cwd_display("./src", Some(base));
-        assert_eq!(result, "/home/user/project/src");
-    }
-
-    #[test]
-    fn resolve_cwd_relative_without_base() {
-        let result = resolve_cwd_display("./foo", None);
-        assert_eq!(result, "foo");
-    }
-
-    #[test]
-    fn resolve_cwd_with_parent_dir() {
-        let base = Path::new("/home/user/project/src");
-        let result = resolve_cwd_display("../lib", Some(base));
-        assert_eq!(result, "/home/user/project/lib");
-    }
-
-    #[test]
-    fn normalize_simple_path() {
-        let result = normalize(Path::new("foo/bar"));
-        assert_eq!(result, PathBuf::from("foo/bar"));
-    }
-
-    #[test]
-    fn normalize_removes_current_dir() {
-        let result = normalize(Path::new("./foo/./bar"));
-        assert_eq!(result, PathBuf::from("foo/bar"));
-    }
-
-    #[test]
-    fn normalize_resolves_parent_dir() {
-        let result = normalize(Path::new("foo/bar/../baz"));
-        assert_eq!(result, PathBuf::from("foo/baz"));
-    }
-
-    #[test]
-    fn normalize_multiple_parent_dirs() {
-        let result = normalize(Path::new("a/b/c/../../d"));
-        assert_eq!(result, PathBuf::from("a/d"));
-    }
-
-    #[test]
-    fn normalize_parent_beyond_root() {
-        // ".." beyond root keeps popping until empty
-        let result = normalize(Path::new("foo/../../.."));
-        // On Unix: "foo" → ".." pops → empty → ".." no-op → empty → ".." no-op → empty
-        assert_eq!(result.as_os_str(), "");
+        assert!(result[0].contains("A general-purpose AI agent"));
+        assert!(!result[0].contains("/path/to/project"));
     }
 }

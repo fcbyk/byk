@@ -232,21 +232,30 @@ pub(crate) fn parse_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
     )
 }
 
-/// 递归过滤：丢掉 key 含 `@`/`.` 的条目与非法的值类型。
+/// 递归过滤：丢掉 key 含 `@`/`.`/空格 的条目与非法的值类型。
 ///
-/// 含 `$` 前缀 key 的 object 是别名元数据，整体保留；其余 object 视为分组继续递归。
+/// 含 `$cmd` 且无非 `$` 子键的 object 是别名叶子，整体保留；含 `$cmd` 又有普通子键的
+/// 违反叶子互斥，忽略 `$cmd`、作为分组继续递归；其余 object 视为分组继续递归。
 /// array / number / bool / null 静默丢弃。
 pub(crate) fn filter_invalid_keys(
     data: &serde_json::Map<String, serde_json::Value>,
 ) -> serde_json::Map<String, serde_json::Value> {
     let mut result = serde_json::Map::new();
     for (key, val) in data {
-        if key.contains('@') || key.contains('.') {
+        if key.contains('@') || key.contains('.') || key.contains(' ') {
             continue;
         }
         match val {
             serde_json::Value::Object(inner) => {
-                if is_meta_object(inner) {
+                // 叶子互斥：既有 $cmd 又有普通子键 → 忽略 $cmd，按分组处理。
+                if is_meta_object(inner) && !is_meta_only(inner) {
+                    let mut group = inner.clone();
+                    group.remove("$cmd");
+                    let filtered = filter_invalid_keys(&group);
+                    if !filtered.is_empty() {
+                        result.insert(key.clone(), serde_json::Value::Object(filtered));
+                    }
+                } else if is_meta_object(inner) {
                     result.insert(key.clone(), val.clone());
                 } else {
                     let filtered = filter_invalid_keys(inner);
@@ -270,7 +279,6 @@ pub(crate) fn filter_invalid_keys(
 }
 
 /// object 是否含 `$cmd`（叶子节点）；只有 `$cwd`/`$mode` 的是分组。
-/// 对象是否是别名叶子（含 `$cmd`）。
 pub(crate) fn is_meta_object(object: &serde_json::Map<String, serde_json::Value>) -> bool {
     object.contains_key("$cmd")
 }
@@ -582,6 +590,17 @@ mod tests {
     }
 
     #[test]
+    fn filter_rejects_space_in_key() {
+        let data = json!({"ke y": "val", "ok": "yes"})
+            .as_object()
+            .unwrap()
+            .clone();
+        let result = filter_invalid_keys(&data);
+        assert_eq!(result.len(), 1);
+        assert!(result.contains_key("ok"));
+    }
+
+    #[test]
     fn filter_keeps_string_value() {
         let data = json!({"cmd": "echo hello"}).as_object().unwrap().clone();
         let result = filter_invalid_keys(&data);
@@ -624,6 +643,28 @@ mod tests {
         let result = filter_invalid_keys(&data);
         assert_eq!(result.len(), 1);
         assert!(result["deploy"].as_object().unwrap().contains_key("$cmd"));
+    }
+
+    #[test]
+    fn filter_leaf_mutual_exclusion_drops_cmd_keeps_children() {
+        // 既有 $cmd 又有普通子键 → 忽略 $cmd，保留子节点作为分组。
+        let data = json!({
+            "deploy": {
+                "$cmd": "echo default",
+                "$cwd": "/app",
+                "prod": "echo prod",
+                "dev": "echo dev"
+            }
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let result = filter_invalid_keys(&data);
+        let deploy = result["deploy"].as_object().unwrap();
+        assert!(!deploy.contains_key("$cmd"));
+        assert_eq!(deploy["$cwd"], json!("/app"));
+        assert_eq!(deploy["prod"], json!("echo prod"));
+        assert_eq!(deploy["dev"], json!("echo dev"));
     }
 
     #[test]

@@ -233,7 +233,7 @@ mod imp {
             }
         }
 
-        // 展开、冻结之后再校验：旧字段（base）与结构错误在这里就失败，
+        // 展开、冻结之后再校验：`base` 与结构错误在这里就失败，
         // 不把一份坏声明落盘。
         parse_deps(root.get("$deps").expect("checked above"))
             .map_err(|err| format!("Source $deps: {err}"))?;
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn rejects_the_removed_source_options() {
-        // 平台与通道都变成前缀了，旧选项必须响亮地失败，而不是被当成路径
+        // 平台与通道都是前缀，已移除的选项必须报错，而不是被当成路径
         for flag in ["-gh", "--github", "-ge", "--gitee"] {
             assert_eq!(
                 parse_args(&args(&[flag, "a/b"])).unwrap_err(),

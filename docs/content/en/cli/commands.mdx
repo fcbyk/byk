@@ -1,6 +1,6 @@
 ---
 title: Options & Commands
-description: The full command-line surface of byk — four options, two execution forms, file commands, one hidden program interface and a short list of reserved words
+description: The full command-line surface of byk — four options, merged and file-scoped execution, file commands, one hidden program interface and a short list of reserved words
 ---
 
 # Options & Commands
@@ -20,7 +20,7 @@ Usage: byk [OPTIONS] [ALIAS] [ARGS]...
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
-Running `byk` with no arguments produces exactly the same output as `byk -h`. The first line is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. Running `byk` with no arguments produces exactly the same output as `byk -h`. The first line is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
 ```bash title="-v"
 $ byk -v
@@ -49,7 +49,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 `--paths` also lists the top-level alias files in every file domain and in the current working directory, one group per source. The `alias@` / `work@` key prefix tells the domain from the current directory. File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `--check` to find content problems. Empty groups are omitted, including their separator.
 
-The alias list in the help page covers the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. An alias with a `$cwd` gets its effective directory appended, as in `deploy  deploy.sh (/Users/me/proj)`.
+The alias list in the help page covers the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$description`), while a leaf shows its command or description; an alias with a `$cwd` gets its effective directory appended.
 
 ### Diagnostics `--check`
 
@@ -71,7 +71,7 @@ Scanned 2 alias files; 1 has problems (1 error).
   error: cannot load link target /Users/me/.byk/alias/missing.byk.json
 ```
 
-With no problems it prints `Scanned N alias files; no problems.` and exits 0; otherwise it exits 1. `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It currently covers file reading, JSON parsing, root type, alias and metadata field types, link files, invalid file names, broken symlinks, `$mode`, `$var`, and the `$deps` declaration (including target collisions and package entries). It only looks at configuration: whether dependencies are installed is runtime state, reported by `deps status`. `--check` takes no alias argument — anything extra fails with `check takes no arguments`.
+With no problems it prints `Scanned N alias files; no problems.` and exits 0; otherwise it exits 1. `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It currently covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, `$var`, and the `$deps` declaration (including target collisions and package entries). It only looks at configuration: whether dependencies are installed is runtime state, reported by `deps status`. `--check` takes no alias argument — anything extra fails with `check takes no arguments`.
 
 ### Network proxy
 
@@ -95,14 +95,14 @@ The proxy and `net.github` are independent layers: the proxy decides which netwo
 
 | Form | Description |
 |------|-------------|
-| `byk <key> [args...]` | Look up and run from the merged alias space |
+| `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
 | `byk work@file.key [args...]` | Run an alias from a specific file in the **current directory** |
 | `byk alias@file.key [args...]` | Run an alias from a specific file in the **alias directory** `~/.byk/alias/` |
 
 The merged space consists of the alias directory `~/.byk/alias/` (priority 0) and the current directory (priority 1); on name collisions, the project's alias wins.
 
 ```bash
-byk dev               # merged-space lookup (project takes priority)
+byk dev build         # merged-space path (project takes priority)
 byk work@run.build    # build from ./run.byk.json
 byk alias@work.deploy # deploy from ~/.byk/alias/work.byk.json
 ```
@@ -114,9 +114,9 @@ The exact syntax is pure file routing with no fallback:
 - missing key → `Alias key not found in file work@run: build`
 - a path segment starts with `$` → `Not an alias (reserved $ field): work@run.build.$cmd`
 
-All of them exit with code 1. A `$`-prefixed segment is a reserved field or custom metadata and is never executed as an alias.
+All of them exit with code 1. A `$`-prefixed segment is a reserved field or custom metadata and is never executed as an alias. If the key lands on a group, byk lists its sub-aliases — `byk dev` and `byk dev -h` are equivalent; passing other arguments with that group call is an error.
 
-Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. See [File Commands](/cli/file-commands).
+Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. They never execute an alias — that is what `work@file.key` is for. See [File Commands](/cli/file-commands).
 
 The three domains are named: `work@` is the current directory (it does not search upward), `alias@` is the alias directory, and `special@` is the only one without a directory, holding special files that each have their own dedicated commands. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`, `s@` for `special@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory. `special@` holds the other kind of file: **files that are not aliases** — today `special@config` (`~/.byk/config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`), `special@tap` (tap repositories under `~/.byk/tap/`, managed with `list` / `add` / `update` / `remove`), and `special@shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Special Files](/cli/special-files).
 
@@ -147,13 +147,12 @@ Everything else is free — even words like `version` or `paths` work as aliases
 
 ## Match Order
 
-When you run `byk <word> ...`, the following order applies — the first match wins:
+When you run `byk <word...>`, the following order applies — the first match wins:
 
-1. The `__api__` hidden interface
-2. Options such as `-h` / `-v` / `--paths` / `--check`
-3. `work@file.key` / `alias@file.key` exact execution
-4. Aliases in the merged space
-
-File commands are handled right before step 3: a dotless `work@file` followed by a verb never reaches alias lookup. When several options are given at once, `-h` wins, followed by `--check`, `--paths`, and `-v`.
+1. The `__api__` hidden interface or a global option — only in the first token
+2. A `special@` special file command
+3. A file command: dotless `work@file` / `alias@file` followed by a verb
+4. A dotted `work@file.key` / `alias@file.key` exact alias
+5. Aliases in the merged space, walked by space-separated words
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.

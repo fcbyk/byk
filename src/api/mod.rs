@@ -89,10 +89,8 @@ struct ResolveResponse {
     command: String,
     cwd: PathBuf,
     paths: Vec<String>,
-    /// 执行方式：`normal` / `interactive` / `silent`
+    /// `normal` / `interactive` / `silent`
     mode: &'static str,
-    /// `mode == "interactive"` 的派生布尔。保留它是为了版本错配时的安全：
-    /// 只认 `mode` 的旧插件读到 `null` 会把交互别名直接执行、跳过确认。
     interactive: bool,
     description: Option<String>,
 }
@@ -241,7 +239,7 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
         }
         Some("resolve") => {
             let key = match args.get(1) {
-                Some(s) if !s.is_empty() => s,
+                Some(value) if !value.is_empty() => value,
                 _ => fail("resolve", "missing <key>"),
             };
             let command_args = &args[2..];
@@ -251,15 +249,27 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                 fail("resolve", &format!("not an alias (file command): {}", key));
             }
 
-            let resolved = match resolve::lookup(layout, key) {
-                Ok(hit) => hit.resolved,
-                Err(failure) => fail("resolve", &describe_lookup_failure(key, failure)),
-            };
+            let resolved =
+                if let Some((file_key, alias_key)) = resolve::parse_exact_syntax(layout, key) {
+                    match resolve::resolve_exact_alias(layout, &file_key, &alias_key) {
+                        resolve::ExactLookup::Found { resolved, .. } => resolved,
+                        failure => fail(
+                            "resolve",
+                            &describe_resolve_failure(key, &file_key, failure),
+                        ),
+                    }
+                } else {
+                    let merged = resolve::load_merged(layout);
+                    match resolve::resolve_merged_key(&merged, key) {
+                        Some(resolved) => resolved.clone(),
+                        None => fail("resolve", &format!("alias not found: {}", key)),
+                    }
+                };
 
             let rc: execution::ResolvedCommand = execution::prepare(&resolved, command_args);
 
             let response = ResolveResponse {
-                key: key.to_string(),
+                key: key.clone(),
                 source: resolved.source.clone(),
                 source_path: resolved.source_path.clone(),
                 command: rc.command,
@@ -490,25 +500,24 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
     }
 }
 
-/// 把查找失败转成 `resolve` 的稳定错误文案；建议列表只属于终端交互。
-fn describe_lookup_failure(key: &str, failure: resolve::LookupFailure) -> String {
+/// 把精确查找失败转成 `resolve` 的稳定错误文案。
+fn describe_resolve_failure(key: &str, file_key: &str, failure: resolve::ExactLookup) -> String {
     match failure {
-        resolve::LookupFailure::FileNotFound { file_key } => {
-            format!("alias file not found: {}", file_key)
-        }
-        resolve::LookupFailure::FileUnavailable { file_key, reason } => {
+        resolve::ExactLookup::FileNotFound => format!("alias file not found: {}", file_key),
+        resolve::ExactLookup::FileUnavailable { reason } => {
             format!("alias file cannot be loaded: {}: {}", file_key, reason)
         }
-        resolve::LookupFailure::ReservedField {
-            file_key,
-            alias_key,
-        } => format!(
-            "not an alias (reserved $ field): {}.{}",
-            file_key, alias_key
-        ),
-        resolve::LookupFailure::KeyNotFound { .. }
-        | resolve::LookupFailure::AliasNotFound { .. } => {
+        resolve::ExactLookup::ReservedField { key: alias_key } => {
+            format!(
+                "not an alias (reserved $ field): {}.{}",
+                file_key, alias_key
+            )
+        }
+        resolve::ExactLookup::KeyNotFound | resolve::ExactLookup::Group { .. } => {
             format!("alias not found: {}", key)
+        }
+        resolve::ExactLookup::Found { .. } => {
+            unreachable!("found is handled before the failure message")
         }
     }
 }

@@ -1,12 +1,9 @@
 //! 别名调用链与递归保护。
 
-/// 调用链标记：逗号分隔的 `file.key` 标识列表，随环境变量下发给子进程。
+/// 调用链标记：逗号分隔的别名身份，随环境变量下发给子进程。
 ///
-/// 环境变量是唯一能被任意 shell 透传的通道：`$cmd` 是任意 shell 字符串，
-/// 没有别的办法把「谁调了我」告诉下一层 byk。它有两个已知的粗糙边角：
-/// `env -i`、外部包装器主动清空环境时标记会丢（由深度兜底接住）；
-/// 别名起了一个交互式 shell 时，标记会一直留在那层 shell 里，直到它退出。
-/// 两者都可以用 `BYK_ALLOW_RECURSION` / `$recursive` 绕过。
+/// 环境变量是唯一能被任意 shell 透传的通道。`env -i` 或常驻交互 shell 会让标记丢失或滞留，
+/// 由深度上限兜底；`BYK_ALLOW_RECURSION` / `$recursive` 可显式跳过检查。
 pub(super) const ENV_ALIAS_STACK: &str = "BYK_ALIAS_STACK";
 
 /// 逃生口：置为真值时跳过环路检查（深度上限仍然生效）。
@@ -44,8 +41,8 @@ impl ChainError {
 
 /// 读取从父进程继承下来的调用链。
 ///
-/// 解析取宽容策略：空段直接丢掉。别名 key 理论上可以含逗号（只禁了 `@` 和 `.`），
-/// 那种情况下拆出来的身份对不上，环路检查落空——深度上限仍在后面兜着。
+/// 空段直接丢掉；别名 key 可以含逗号，那种情况下拆出的身份对不上，环路检查落空，
+/// 深度上限仍在后面兜着。
 pub(super) fn inherited_stack() -> Vec<String> {
     match std::env::var(ENV_ALIAS_STACK) {
         Ok(raw) => raw
@@ -117,22 +114,22 @@ mod tests {
 
     #[test]
     fn chain_first_entry_is_allowed() {
-        let chain = push_identity(&[], "@f.build", false).unwrap();
-        assert_eq!(chain, ids(&["@f.build"]));
+        let chain = push_identity(&[], "@f build", false).unwrap();
+        assert_eq!(chain, ids(&["@f build"]));
     }
 
     #[test]
     fn chain_nested_different_aliases_allowed() {
         // 别名套别名是正常编排：只要链路上没有同一个身份就放行
-        let chain = push_identity(&ids(&["@f.build"]), "@f.test", false).unwrap();
-        assert_eq!(chain, ids(&["@f.build", "@f.test"]));
+        let chain = push_identity(&ids(&["@f build"]), "@f test", false).unwrap();
+        assert_eq!(chain, ids(&["@f build", "@f test"]));
     }
 
     #[test]
     fn chain_direct_self_reference_detected() {
-        let err = push_identity(&ids(&["@f.add"]), "@f.add", false).unwrap_err();
+        let err = push_identity(&ids(&["@f add"]), "@f add", false).unwrap_err();
         match err {
-            ChainError::Cycle { chain } => assert_eq!(chain, ids(&["@f.add", "@f.add"])),
+            ChainError::Cycle { chain } => assert_eq!(chain, ids(&["@f add", "@f add"])),
             other => panic!("expected Cycle, got {:?}", other),
         }
     }
@@ -140,9 +137,9 @@ mod tests {
     #[test]
     fn chain_mutual_recursion_detected() {
         // A -> B -> A：单值比对看不出问题，栈才能看见
-        let err = push_identity(&ids(&["@f.a", "@f.b"]), "@f.a", false).unwrap_err();
+        let err = push_identity(&ids(&["@f a", "@f b"]), "@f a", false).unwrap_err();
         match err {
-            ChainError::Cycle { chain } => assert_eq!(chain, ids(&["@f.a", "@f.b", "@f.a"])),
+            ChainError::Cycle { chain } => assert_eq!(chain, ids(&["@f a", "@f b", "@f a"])),
             other => panic!("expected Cycle, got {:?}", other),
         }
     }
@@ -150,20 +147,20 @@ mod tests {
     #[test]
     fn chain_same_key_in_different_files_is_not_recursion() {
         // 两个文件里的同名别名是两张不同的配置，链路标识带 file 前缀正是为此
-        let chain = push_identity(&ids(&["@dev.build"]), "@release.build", false).unwrap();
-        assert_eq!(chain, ids(&["@dev.build", "@release.build"]));
+        let chain = push_identity(&ids(&["@dev build"]), "@release build", false).unwrap();
+        assert_eq!(chain, ids(&["@dev build", "@release build"]));
     }
 
     #[test]
     fn chain_allow_recursion_bypasses_cycle_check() {
-        let chain = push_identity(&ids(&["@f.loop"]), "@f.loop", true).unwrap();
-        assert_eq!(chain, ids(&["@f.loop", "@f.loop"]));
+        let chain = push_identity(&ids(&["@f loop"]), "@f loop", true).unwrap();
+        assert_eq!(chain, ids(&["@f loop", "@f loop"]));
     }
 
     #[test]
     fn chain_depth_limit_is_backstop() {
-        let stack: Vec<String> = (0..MAX_ALIAS_DEPTH).map(|i| format!("@f.a{}", i)).collect();
-        let err = push_identity(&stack, "@f.last", false).unwrap_err();
+        let stack: Vec<String> = (0..MAX_ALIAS_DEPTH).map(|i| format!("@f a{}", i)).collect();
+        let err = push_identity(&stack, "@f last", false).unwrap_err();
         assert!(matches!(err, ChainError::TooDeep { .. }));
         assert!(err.message().contains("depth limit"));
     }
@@ -171,27 +168,27 @@ mod tests {
     #[test]
     fn chain_allows_exactly_max_depth() {
         let stack: Vec<String> = (0..MAX_ALIAS_DEPTH - 1)
-            .map(|i| format!("@f.a{}", i))
+            .map(|i| format!("@f a{}", i))
             .collect();
-        let chain = push_identity(&stack, "@f.last", false).unwrap();
+        let chain = push_identity(&stack, "@f last", false).unwrap();
         assert_eq!(chain.len(), MAX_ALIAS_DEPTH);
     }
 
     #[test]
     fn chain_depth_limit_applies_even_when_recursion_allowed() {
         let stack: Vec<String> = (0..MAX_ALIAS_DEPTH)
-            .map(|_| "@f.loop".to_string())
+            .map(|_| "@f loop".to_string())
             .collect();
-        let err = push_identity(&stack, "@f.loop", true).unwrap_err();
+        let err = push_identity(&stack, "@f loop", true).unwrap_err();
         assert!(matches!(err, ChainError::TooDeep { .. }));
     }
 
     #[test]
     fn chain_message_reports_full_path() {
-        let err = push_identity(&ids(&["@f.a", "@f.b"]), "@f.a", false).unwrap_err();
+        let err = push_identity(&ids(&["@f a", "@f b"]), "@f a", false).unwrap_err();
         assert_eq!(
             err.message(),
-            "alias recursion detected: @f.a -> @f.b -> @f.a"
+            "alias recursion detected: @f a -> @f b -> @f a"
         );
     }
 

@@ -7,7 +7,7 @@ mod banner;
 
 use colored::Colorize;
 
-use crate::model::PathLayout;
+use crate::model::{MergedConfig, PathLayout};
 use crate::resolve;
 
 /// 渲染完整帮助信息（Banner + Usage + Options + Aliases）。
@@ -42,6 +42,27 @@ fn render_usage() {
     );
 }
 
+/// 直接执行分组时的子别名清单：标题换成 `Usage:` + 分组路径，子项标题换成
+/// `Sub Aliases:`，条目本身与 `-h` 的 `Aliases:` 区共用同一套渲染逻辑。
+pub fn render_group(path: &str, children: &MergedConfig) {
+    let lines = alias_list::render_lines(children);
+
+    println!();
+    println!(
+        "{} byk {} [SUB_ALIAS] [ARGS]...",
+        "Usage:".green().bold(),
+        path
+    );
+    if !lines.is_empty() {
+        println!();
+        println!("{}", "Sub Aliases:".green().bold());
+        for line in &lines {
+            println!("{}", line);
+        }
+    }
+    println!();
+}
+
 fn render_options(options: &[(String, String)]) {
     let lines = format_options_lines(options);
     if lines.is_empty() {
@@ -54,7 +75,6 @@ fn render_options(options: &[(String, String)]) {
     }
 }
 
-/// 选项的展示行（不含标题）。
 fn format_options_lines(options: &[(String, String)]) -> Vec<String> {
     if options.is_empty() {
         return Vec::new();

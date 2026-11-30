@@ -52,9 +52,9 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@` 或 `.`，违规则该条目被静默忽略
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`--check` 会报告
 - 支持中文 key 名
-- 支持嵌套分组（object），通过 `.` 分隔符访问
+- 嵌套分组（object）在合并空间里用空格访问；文件作用域精确 key 用点号（`work@文件.分组.别名`）
 
 ### 系统字段
 
@@ -147,7 +147,7 @@ type AliasFileJSON =
 | `interactive` | 打印提示行，逐项询问占位符，回车确认后才执行 |
 | `silent` | 连终端上也不打提示（管道场景本来就不打） |
 
-执行前 byk 会往 **stderr** 打两行提示：来源（`文件.key` 与落地目录）和解析后的最终命令。
+执行前 byk 会往 **stderr** 打两行提示：命中的完整 key 或合并命令路径（与落地目录）和解析后的最终命令。
 走 stderr 而不是 stdout，是因为这两行是给人看的旁白，不该混进可以被管道消费的数据：
 
 - `byk build > log.txt`、`byk build | grep error` 拿到的只有命令自己的输出；
@@ -156,7 +156,7 @@ type AliasFileJSON =
 
 ```bash
 byk build
-# > work@.build /project
+# > work@ build /project
 #
 # > pnpm build
 #
@@ -240,11 +240,11 @@ byk deploy
 `byk add`，每一层都会再展开同一个别名；每层都是独立进程，没有栈溢出这种天然上限，
 只有进程数一路往上涨，直到机器吃不下为止。
 
-byk 为此给调用链留了标记：执行别名前把 `文件.key` 压进环境变量 `BYK_ALIAS_STACK`
+byk 为此给调用链留了标记：执行别名前把命中的完整 key 或合并命令路径压进环境变量 `BYK_ALIAS_STACK`
 （逗号分隔）交给子进程。下一层发现自己已经在链路上，就报错退出：
 
 ```text
-Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
+Error: alias recursion detected: work@dev build -> work@dev release -> work@dev build
 ```
 
 报的是**完整链路**而不只是首尾两个名字，因为「谁绕回来的」才是要定位的东西。
@@ -504,7 +504,6 @@ byk install          # 在 /Users/me/project/web 下运行 npm i
   "开发": {
     "测试": "pytest -q",
     "构建": {
-      "$cmd": "pnpm run build",
       "前端": "pnpm run build:web",
       "后端": "python -m build"
     }
@@ -514,10 +513,10 @@ byk install          # 在 /Users/me/project/web 下运行 npm i
 ```
 
 ```bash
-byk 开发.测试    # pytest -q
-byk 开发.构建    # pnpm run build
-byk 开发.构建.前端 # pnpm run build:web
-byk 清理       # find ...
+byk 开发 测试       # pytest -q
+byk 开发 构建 前端  # pnpm run build:web
+byk 开发 构建 后端  # python -m build
+byk 清理            # find ...
 ```
 
 </Tab>
@@ -662,7 +661,7 @@ byk alias@ops.build # 精确调用走链接的 key
 }
 ```
 
-`byk shared` 照常可用；`byk scratch.deploy` 找不到，只能 `byk work@run.scratch.deploy`。
+`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk work@run.scratch.deploy`。
 
 整个文件都不进合并空间时，把 `$private` 写在文件根：
 
@@ -717,3 +716,4 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 文件存在但 key 不存在 → `Alias key not found in file work@release: build`
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束
+- 落到分组的 key 会列出子别名而不是执行；在分组后继续带参数会报错

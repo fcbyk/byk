@@ -1,5 +1,6 @@
 //! 文件命令的补全候选：动词、选项、来源文件与已有 key。
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -13,62 +14,92 @@ use crate::filecmd::source::Forge;
 use crate::filecmd::spec::subcommand_names;
 use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 
+/// 补全结果：候选列表 + 候选描述。
+pub(crate) struct FileCompletion {
+    pub(crate) candidates: Vec<String>,
+    pub(crate) descriptions: HashMap<String, String>,
+}
+
+impl FileCompletion {
+    fn new(candidates: Vec<String>) -> Self {
+        FileCompletion {
+            candidates,
+            descriptions: HashMap::new(),
+        }
+    }
+}
+
 /// 补全 `work@file <verb> ...`。
 ///
 /// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词
 /// 不是别名文件头，调用方继续按别名补全。
+#[cfg(test)]
 pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
+    complete_full(prev, partial, layout).map(|result| result.candidates)
+}
+
+/// 与 [`complete`] 相同，但附带候选描述。
+pub(crate) fn complete_full(
+    prev: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Option<FileCompletion> {
     let (scope, stem) = split_head(layout, prev.first()?)?;
     if !validate_filename(stem) {
-        return Some(Vec::new());
+        return Some(FileCompletion::new(Vec::new()));
     }
 
     // 刚敲完文件 token：补动词；`-` 开头则补帮助开关
     if prev.len() == 1 {
         if partial.starts_with('-') {
-            return Some(help_flags(partial));
+            return Some(FileCompletion::new(help_flags(partial)));
         }
-        return Some(verb_candidates(partial));
+        return Some(FileCompletion::new(verb_candidates(partial)));
     }
 
     let verb = match Verb::parse(&prev[1]) {
         Some(verb) => verb,
-        None => return Some(Vec::new()),
+        None => return Some(FileCompletion::new(Vec::new())),
     };
     let args = &prev[2..];
     let arg_index = args.len();
 
-    match verb {
-        Verb::Help => Some(Vec::new()),
+    let candidates = match verb {
+        Verb::Help => Vec::new(),
         Verb::Deps => {
             if arg_index == 0 {
-                return Some(subcommand_candidates(partial));
+                subcommand_candidates(partial)
+            } else {
+                options(verb, partial).unwrap_or_default()
             }
-            options(verb, partial)
         }
         Verb::Remove => {
             if arg_index == 0 && !partial.starts_with('-') {
-                return Some(existing_keys(&scope, stem, partial, layout));
+                existing_keys(&scope, stem, partial, layout)
+            } else {
+                options(verb, partial).unwrap_or_default()
             }
-            options(verb, partial)
         }
         Verb::Set => {
             if arg_index == 0 && !partial.starts_with('-') {
-                return Some(existing_keys(&scope, stem, partial, layout));
+                existing_keys(&scope, stem, partial, layout)
+            } else {
+                options(verb, partial).unwrap_or_default()
             }
-            options(verb, partial)
         }
         Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
             if let Some(prefixes) = source_prefix(verb, args, partial, layout) {
-                return Some(prefixes);
+                prefixes
+            } else if let Some(sources) = source_args(verb, args, partial, layout) {
+                sources
+            } else {
+                options(verb, partial).unwrap_or_default()
             }
-            if let Some(sources) = source_args(verb, args, partial, layout) {
-                return Some(sources);
-            }
-            options(verb, partial)
         }
-        _ => options(verb, partial),
-    }
+        _ => options(verb, partial).unwrap_or_default(),
+    };
+
+    Some(FileCompletion::new(candidates))
 }
 
 fn verb_candidates(partial: &str) -> Vec<String> {
@@ -458,7 +489,7 @@ mod tests {
             complete(&words(&["alias@ops", "clone"]), "git", &layout),
             Some(vec!["github:".to_string(), "gitee:".to_string()])
         );
-        // 通道已经搬进配置，不再有 jsdelivr / ghproxy 前缀
+        // jsdelivr / ghproxy 不是补全前缀。
         assert_eq!(
             complete(&words(&["alias@ops", "clone"]), "jsd", &layout),
             Some(Vec::new())

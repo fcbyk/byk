@@ -286,8 +286,7 @@ mod tests {
 
     #[test]
     fn system_file_skips_the_dot_rule() {
-        // 点号规则只属于别名：`special@config.set` 必须留在特殊文件命名空间里，
-        // 否则会掉进别名查找，报一句 "alias not found"。
+        // `special@config.set` 留在特殊文件命名空间，不掉进别名查找。
         assert_eq!(
             parse(&layout(), "special@config.set", &[]),
             ParseResult::System {

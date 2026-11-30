@@ -1,6 +1,6 @@
 //! 文件命令的共享语法：scope、token 解析与 verb/option 注册表。
 //!
-//! 路由层（`src/alias/filecmd`）和 ops 业务共用这里，避免互相依赖。
+//! 路由层与各动词共用这里，避免互相依赖。
 
 use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
@@ -366,15 +366,12 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
     )
 }
 
-/// `work@file` / `alias@file` 的文件命令头；带点号的是精确别名语法，返回 `None`。
+/// `work@file` / `alias@file` 的文件命令头；带点号的是别名 key，返回 `None`。
 ///
-/// `special@` 不是别名文件，也不参与点号规则：它交给 `special`，由那边决定名字是否合法。
+/// `special@` 不是别名文件，交给 `special`，由那边决定名字是否合法。
 pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
     let (scope, rest) = layout.domains().parse(token)?;
-    if rest.contains('.') {
-        return None;
-    }
-    if scope == Scope::Special {
+    if rest.contains('.') || scope == Scope::Special {
         return None;
     }
     Some((scope, rest))
@@ -399,8 +396,7 @@ pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) ->
         };
     }
 
-    // 歧义只在全名没命中时成立，`ambiguous_prefix` 自己挡掉了全名。放在 `split_head`
-    // 之前，好让 `ab@ops` 与 `ab@ops.build` 报同一种错，而不是一个报歧义、一个报未知。
+    // 歧义只在全名没命中时成立；先判歧义再切头，免得落到未知动词。
     if let Some((head, matches)) = layout.domains().ambiguous_prefix(command_name) {
         return ParseResult::Error(FileCommandError::AmbiguousDomain {
             head: head.to_string(),
@@ -456,7 +452,6 @@ pub(crate) fn claims(layout: &PathLayout, command_name: &str, args: &[String]) -
     )
 }
 
-/// 动词的静态描述；未知动词返回 `None`。
 pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()
@@ -464,7 +459,6 @@ pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
         .map(|info| info.description)
 }
 
-/// 文件命令选项的静态描述；未知选项返回 `None`。
 pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
     let canonical = OPTION_ALIASES
         .iter()

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::scan::{scan_alias_files, sort_alias_files};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, Mode, ResolvedAlias, Scope};
+use crate::model::{AliasFile, MergedConfig, MergedNode, Mode, ResolvedAlias, Scope};
 use crate::resolve::{
     Diagnostic, DiagnosticReport, Level, apply_inherited, build_builtin_table, is_alias_value,
     parse_paths, parse_private, to_alias_definition, to_alias_value,
@@ -104,8 +104,13 @@ fn deep_merge_dict(
                 }
             }
         } else if let serde_json::Value::Object(inner) = val {
+            let entry = target.entry(key.clone()).or_default();
+            // 分组级 $description 只描述本组，不继承给子别名；有则写入，无则保留已有值。
+            if let Some(desc) = inner.get("$description").and_then(|v| v.as_str()) {
+                entry.description = Some(desc.to_string());
+            }
             deep_merge_dict(
-                &mut target.entry(key.clone()).or_default().children,
+                &mut entry.children,
                 inner,
                 &MergeContext {
                     inherited_cwd: group_cwd,
@@ -177,7 +182,7 @@ pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
 /// 只扫描不合并：`--check` 与文件作用域补全只需要文件与诊断。
 ///
 /// 这里连不参与合并的域一起扫——`--check` 要能发现那些文件写错了，
-/// 哪怕它们只能通过精确语法调用。
+/// 哪怕它们只能通过 `work@file.key` 调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     scan_at(layout, &cwd, true)
@@ -252,7 +257,7 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
 }
 
 // 某个命名域的根恰好就是 cwd 时，同一份文件会被扫两次（`work@f` 与 `domain@f`）。
-// 两个身份都保留——都能精确调用；但合并只做一次，并统一保留 `work` 身份。
+// 两个身份都保留——都能通过 `work@file.key` 调用；但合并只做一次，并统一保留 `work` 身份。
 fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
     if all {
         layout.domains().iter().collect()
@@ -293,14 +298,14 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// 收集合并配置中所有可执行别名路径。
+/// 收集合并配置中所有可执行别名路径（空格分隔，供补全与建议使用）。
 pub fn collect_merged_paths(merged: &MergedConfig, prefix: &str) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     for (key, node) in merged {
         let cur = if prefix.is_empty() {
             key.clone()
         } else {
-            format!("{}.{}", prefix, key)
+            format!("{} {}", prefix, key)
         };
         if node.alias.is_some() {
             result.push(cur.clone());
@@ -312,18 +317,100 @@ pub fn collect_merged_paths(merged: &MergedConfig, prefix: &str) -> Vec<String> 
     result
 }
 
-/// 沿点号路径遍历合并树，最后一级节点有 alias 则返回。
-pub fn resolve_merged_alias<'a>(merged: &'a MergedConfig, name: &str) -> Option<&'a ResolvedAlias> {
-    let parts: Vec<&str> = name.split('.').collect();
+/// 按点号 key 精确取合并树叶子；必须消费所有段，落到分组或提前命中叶子都返回 `None`。
+pub fn resolve_merged_key<'a>(merged: &'a MergedConfig, key: &str) -> Option<&'a ResolvedAlias> {
+    let parts: Vec<&str> = key.split('.').collect();
     let mut current: &MergedConfig = merged;
-    for (i, part) in parts.iter().enumerate() {
+    for (index, part) in parts.iter().enumerate() {
         let node = current.get(*part)?;
-        if i == parts.len() - 1 {
+        if index == parts.len() - 1 {
             return node.alias.as_ref();
         }
         current = &node.children;
     }
     None
+}
+
+/// 沿空格段贪心下钻合并树的落点：命中的别名、消费的寻址段与剩余参数。
+pub struct MergedPathHit<'a> {
+    pub resolved: &'a ResolvedAlias,
+    /// 从输入开头消费掉的寻址段（不含剩余参数）。
+    pub consumed: Vec<String>,
+    /// 未参与寻址、需透传给命令的参数段。
+    pub remaining: Vec<String>,
+}
+
+/// 沿空格段贪心下钻合并树，最长前缀匹配、遇叶子即停。
+///
+/// 每个段：当前节点是叶子就停（该段起全是参数）；否则按段名下钻；
+/// 找不到段或参数耗尽仍停在分组上则返回 `None`。
+pub fn resolve_merged_path<'a>(
+    merged: &'a MergedConfig,
+    tokens: &[String],
+) -> Option<MergedPathHit<'a>> {
+    let mut cursor: &'a MergedConfig = merged;
+    let mut consumed: Vec<String> = Vec::new();
+    let mut current_node: Option<&'a MergedNode> = None;
+
+    for (i, token) in tokens.iter().enumerate() {
+        if let Some(resolved) = current_node.and_then(|node| node.alias.as_ref()) {
+            return Some(MergedPathHit {
+                resolved,
+                consumed,
+                remaining: tokens[i..].to_vec(),
+            });
+        }
+
+        let node = cursor.get(token)?;
+        consumed.push(token.clone());
+        current_node = Some(node);
+        cursor = &node.children;
+    }
+
+    match current_node {
+        Some(node) => node.alias.as_ref().map(|resolved| MergedPathHit {
+            resolved,
+            consumed,
+            remaining: Vec::new(),
+        }),
+        None => None,
+    }
+}
+
+/// 沿空格段下钻合并树，最终停在「纯分组」（无别名、有子节点）时返回该分组。
+pub struct MergedGroupHit<'a> {
+    pub node: &'a MergedNode,
+    /// 从输入开头消费掉的寻址段（不含剩余参数）。
+    pub consumed: Vec<String>,
+}
+
+/// 与 [`resolve_merged_path`] 同一套下钻规则，但只在落点为纯分组时返回结果；
+/// 叶子或找不到段都返回 `None`，由调用方按叶子执行或报未命中处理。
+pub fn resolve_merged_group<'a>(
+    merged: &'a MergedConfig,
+    tokens: &[String],
+) -> Option<MergedGroupHit<'a>> {
+    let mut cursor: &'a MergedConfig = merged;
+    let mut current_node: Option<&'a MergedNode> = None;
+    let mut consumed: Vec<String> = Vec::new();
+
+    for token in tokens {
+        // 与 resolve_merged_path 一致：遇叶子即停，叶子不是分组。
+        if current_node.and_then(|node| node.alias.as_ref()).is_some() {
+            return None;
+        }
+        let node = cursor.get(token)?;
+        consumed.push(token.clone());
+        current_node = Some(node);
+        cursor = &node.children;
+    }
+
+    match current_node {
+        Some(node) if node.alias.is_none() && !node.children.is_empty() => {
+            Some(MergedGroupHit { node, consumed })
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -350,6 +437,14 @@ mod tests {
             source_path: None,
             paths: Vec::new(),
         }
+    }
+
+    fn tokens(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn resolved<'a>(merged: &'a MergedConfig, path: &[&str]) -> Option<&'a ResolvedAlias> {
+        resolve_merged_path(merged, &tokens(path)).map(|hit| hit.resolved)
     }
 
     #[test]
@@ -384,7 +479,7 @@ mod tests {
 
         let mut result = collect_merged_paths(&merged, "");
         result.sort();
-        assert_eq!(result, vec!["ns.sub"]);
+        assert_eq!(result, vec!["ns sub"]);
     }
 
     #[test]
@@ -403,7 +498,7 @@ mod tests {
 
         let mut result = collect_merged_paths(&merged, "");
         result.sort();
-        assert_eq!(result, vec!["ns", "ns.sub"]);
+        assert_eq!(result, vec!["ns", "ns sub"]);
     }
 
     #[test]
@@ -416,7 +511,7 @@ mod tests {
         merged.insert("leaf".into(), node);
 
         let result = collect_merged_paths(&merged, "root");
-        assert_eq!(result, vec!["root.leaf"]);
+        assert_eq!(result, vec!["root leaf"]);
     }
 
     #[test]
@@ -432,56 +527,93 @@ mod tests {
         merged.insert("group".into(), parent);
 
         let result = collect_merged_paths(&merged, "");
-        // "group" 本身没有 alias，不出现；"group.leaf" 有
-        assert_eq!(result, vec!["group.leaf"]);
+        // "group" 本身没有 alias，不出现；"group leaf" 有
+        assert_eq!(result, vec!["group leaf"]);
     }
 
     #[test]
-    fn resolve_found() {
+    fn resolve_path_single_leaf() {
         let mut merged: MergedConfig = HashMap::new();
-        let node = MergedNode {
-            alias: Some(make_alias("echo hello")),
-            ..Default::default()
-        };
-        merged.insert("greet".into(), node);
+        merged.insert(
+            "greet".into(),
+            MergedNode {
+                alias: Some(make_alias("echo hello")),
+                ..Default::default()
+            },
+        );
 
-        let result = resolve_merged_alias(&merged, "greet");
-        assert!(result.is_some());
-        assert_eq!(result.unwrap().definition.command, "echo hello");
+        let hit = resolve_merged_path(&merged, &tokens(&["greet"])).unwrap();
+        assert_eq!(hit.resolved.definition.command, "echo hello");
+        assert_eq!(hit.consumed, tokens(&["greet"]));
+        assert!(hit.remaining.is_empty());
     }
 
     #[test]
-    fn resolve_not_found() {
-        let merged: MergedConfig = HashMap::new();
-        assert!(resolve_merged_alias(&merged, "nope").is_none());
-    }
-
-    #[test]
-    fn resolve_nested_path() {
+    fn resolve_path_nested_descends() {
         let mut merged: MergedConfig = HashMap::new();
         let child = MergedNode {
             alias: Some(make_alias("nested_cmd")),
             ..Default::default()
         };
         let mut parent = MergedNode::default();
-        parent.children.insert("sub".into(), child);
-        merged.insert("ns".into(), parent);
+        parent.children.insert("build".into(), child);
+        merged.insert("dev".into(), parent);
 
-        let result = resolve_merged_alias(&merged, "ns.sub");
-        assert!(result.is_some());
+        let hit = resolve_merged_path(&merged, &tokens(&["dev", "build"])).unwrap();
+        assert_eq!(hit.resolved.definition.command, "nested_cmd");
+        assert_eq!(hit.consumed, tokens(&["dev", "build"]));
+        assert!(hit.remaining.is_empty());
     }
 
     #[test]
-    fn resolve_partial_path_no_alias() {
+    fn resolve_path_stops_at_leaf_with_remaining() {
         let mut merged: MergedConfig = HashMap::new();
-        let child = MergedNode::default();
-        // child 没有 alias
+        let child = MergedNode {
+            alias: Some(make_alias("build_cmd")),
+            ..Default::default()
+        };
         let mut parent = MergedNode::default();
-        parent.children.insert("sub".into(), child);
-        merged.insert("ns".into(), parent);
+        parent.children.insert("build".into(), child);
+        merged.insert("dev".into(), parent);
 
-        // "ns.sub" 对应的节点没有 alias → None
-        assert!(resolve_merged_alias(&merged, "ns.sub").is_none());
+        let hit = resolve_merged_path(&merged, &tokens(&["dev", "build", "foo", "bar"])).unwrap();
+        assert_eq!(hit.resolved.definition.command, "build_cmd");
+        assert_eq!(hit.consumed, tokens(&["dev", "build"]));
+        assert_eq!(hit.remaining, tokens(&["foo", "bar"]));
+    }
+
+    #[test]
+    fn resolve_path_group_not_executable() {
+        let mut merged: MergedConfig = HashMap::new();
+        let child = MergedNode {
+            alias: Some(make_alias("leaf_cmd")),
+            ..Default::default()
+        };
+        let mut parent = MergedNode::default();
+        parent.children.insert("leaf".into(), child);
+        merged.insert("group".into(), parent);
+
+        assert!(resolve_merged_path(&merged, &tokens(&["group"])).is_none());
+    }
+
+    #[test]
+    fn resolve_path_not_found() {
+        let merged: MergedConfig = HashMap::new();
+        assert!(resolve_merged_path(&merged, &tokens(&["nope"])).is_none());
+    }
+
+    #[test]
+    fn resolve_path_empty_tokens() {
+        let mut merged: MergedConfig = HashMap::new();
+        merged.insert(
+            "greet".into(),
+            MergedNode {
+                alias: Some(make_alias("echo hello")),
+                ..Default::default()
+            },
+        );
+
+        assert!(resolve_merged_path(&merged, &[]).is_none());
     }
 
     #[test]
@@ -503,7 +635,7 @@ mod tests {
             inherited_paths: vec!["./scripts".into(), "~/tools/bin".into()],
         }];
         let merged = build_merged_aliases(&files);
-        let resolved = resolve_merged_alias(&merged, "build").unwrap();
+        let resolved = resolved(&merged, &["build"]).unwrap();
         assert_eq!(resolved.paths, vec!["./scripts", "~/tools/bin"]);
     }
 
@@ -526,7 +658,7 @@ mod tests {
             inherited_paths: Vec::new(),
         }];
         let merged = build_merged_aliases(&files);
-        let resolved = resolve_merged_alias(&merged, "build").unwrap();
+        let resolved = resolved(&merged, &["build"]).unwrap();
         assert!(resolved.paths.is_empty());
     }
 
@@ -544,12 +676,9 @@ mod tests {
         .unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert_eq!(resolved(&merged, &["top"]).unwrap().paths, vec!["./file"]);
         assert_eq!(
-            resolve_merged_alias(&merged, "top").unwrap().paths,
-            vec!["./file"]
-        );
-        assert_eq!(
-            resolve_merged_alias(&merged, "g.a").unwrap().paths,
+            resolved(&merged, &["g", "a"]).unwrap().paths,
             vec!["./group"]
         );
     }
@@ -572,11 +701,11 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
-            resolve_merged_alias(&merged, "g.own").unwrap().paths,
+            resolved(&merged, &["g", "own"]).unwrap().paths,
             vec!["./own"]
         );
         assert_eq!(
-            resolve_merged_alias(&merged, "g.inherit").unwrap().paths,
+            resolved(&merged, &["g", "inherit"]).unwrap().paths,
             vec!["./group"]
         );
     }
@@ -598,7 +727,7 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
-            resolve_merged_alias(&merged, "g.system")
+            resolved(&merged, &["g", "system"])
                 .unwrap()
                 .paths
                 .is_empty()
@@ -619,7 +748,7 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
-            resolve_merged_alias(&merged, "g.a").unwrap().paths,
+            resolved(&merged, &["g", "a"]).unwrap().paths,
             vec!["./file"]
         );
     }
@@ -640,7 +769,7 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
-            resolve_merged_alias(&merged, "g.a").unwrap().paths,
+            resolved(&merged, &["g", "a"]).unwrap().paths,
             vec!["./group"]
         );
     }
@@ -661,14 +790,33 @@ mod tests {
         .unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        // 叶子互斥：$cmd 与子节点并存 → $cmd 被忽略，g 降级为纯分组。
+        assert!(resolved(&merged, &["g"]).is_none());
+        assert_eq!(resolved(&merged, &["g", "c"]).unwrap().paths, vec!["./g"]);
+    }
+
+    #[test]
+    fn group_description_is_retained_on_the_group_node() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            cwd.join("p.byk.json"),
+            r#"{
+                "win": {
+                    "$description": "创建软链接，需要管理员权限",
+                    "创建目录": "cmd /c mkdir"
+                }
+            }"#,
+        )
+        .unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        let node = merged.get("win").unwrap();
         assert_eq!(
-            resolve_merged_alias(&merged, "g").unwrap().paths,
-            vec!["./g"]
+            node.description.as_deref(),
+            Some("创建软链接，需要管理员权限")
         );
-        assert_eq!(
-            resolve_merged_alias(&merged, "g.c").unwrap().paths,
-            vec!["./g"]
-        );
+        // 描述只落在分组节点上，不继承给叶子别名
+        assert!(resolved(&merged, &["win", "创建目录"]).is_some());
     }
 
     #[test]
@@ -682,7 +830,7 @@ mod tests {
         fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolve_merged_alias(&merged, "dev").unwrap();
+        let resolved = resolved(&merged, &["dev"]).unwrap();
         assert_eq!(resolved.source, "work@p", "本地文件应覆盖默认域同名别名");
     }
 
@@ -701,7 +849,7 @@ mod tests {
         .unwrap();
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolve_merged_alias(&merged, "dev").unwrap();
+        let resolved = resolved(&merged, &["dev"]).unwrap();
 
         assert_eq!(resolved.source, "alias@g", "负数应排在默认值 0 之前");
         let local = files.iter().find(|f| f.key == "work@p").unwrap();
@@ -723,7 +871,7 @@ mod tests {
         .unwrap();
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolve_merged_alias(&merged, "dev").unwrap();
+        let resolved = resolved(&merged, &["dev"]).unwrap();
 
         // work 身份取 -1，alias 缺键回默认 0，于是默认域那份赢裸调用
         assert_eq!(resolved.source, "alias@g");
@@ -748,7 +896,7 @@ mod tests {
         .unwrap();
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolve_merged_alias(&merged, "dev").unwrap();
+        let resolved = resolved(&merged, &["dev"]).unwrap();
         assert_eq!(resolved.source, "alias@g", "private 文件不应参与合并");
         assert!(files.iter().any(|f| f.key == "work@p"));
     }
@@ -770,9 +918,9 @@ mod tests {
         .unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        assert!(resolve_merged_alias(&merged, "open").is_some());
-        assert!(resolve_merged_alias(&merged, "group.hidden").is_none());
-        assert!(resolve_merged_alias(&merged, "group.shown.deep").is_some());
+        assert!(resolved(&merged, &["open"]).is_some());
+        assert!(resolved(&merged, &["group", "hidden"]).is_none());
+        assert!(resolved(&merged, &["group", "shown", "deep"]).is_some());
     }
 
     #[test]
@@ -785,9 +933,9 @@ mod tests {
         .unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        assert!(resolve_merged_alias(&merged, "hidden").is_none());
+        assert!(resolved(&merged, &["hidden"]).is_none());
         assert!(!merged.contains_key("hidden"), "私有节点不应残留在合并树里");
-        assert!(resolve_merged_alias(&merged, "open").is_some());
+        assert!(resolved(&merged, &["open"]).is_some());
     }
 
     #[test]
@@ -813,13 +961,13 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：work@f 与 alias@f 都能精确调用同一个文件
+        // 两个身份都保留：work@f 与 alias@f 都能通过 `work@file.key` 调用同一个文件
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "work@f"));
         assert!(files.iter().any(|f| f.key == "alias@f"));
 
         // 合并只发生一次，统一保留 work 身份
-        let resolved = resolve_merged_alias(&merged, "hi").unwrap();
+        let resolved = resolved(&merged, &["hi"]).unwrap();
         assert_eq!(resolved.source, "work@f");
     }
 }

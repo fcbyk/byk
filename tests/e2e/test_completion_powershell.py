@@ -69,6 +69,13 @@ def test_stops_after_the_first_word(runner):
     assert "hello" not in complete(runner, "byk hello ")
 
 
+def test_completes_group_children_after_space(runner):
+    """合并空间空格寻址：组名后补子层 key"""
+    runner.prepare_alias_json("demo", {"web": {"deploy": "echo d", "dev": "echo x"}})
+
+    assert complete(runner, "byk web ") == ["deploy", "dev"]
+
+
 def test_completes_alias_options(runner):
     assert complete(runner, "byk --c") == ["--check"]
     assert complete(runner, "byk --p") == ["--paths"]

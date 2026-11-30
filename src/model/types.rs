@@ -99,7 +99,6 @@ where
     }))
 }
 
-/// 别名定义（解析后的可执行形式）。
 #[derive(Debug, Clone)]
 pub struct AliasDefinition {
     pub command: String,
@@ -142,18 +141,16 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 pub struct AliasFile {
     /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
-    /// 该文件属于哪个域
     pub scope: Scope,
     pub priority: i32,
     /// 过滤后的原始 JSON（已去除 $priority/$cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
-    /// 文件路径
     pub path: PathBuf,
     /// 文件级 $cwd，所有子别名自动继承（除非自行指定）
     pub inherited_cwd: Option<String>,
     /// 文件级 $mode，所有子别名自动继承（除非自行指定）
     pub inherited_mode: Option<Mode>,
-    /// 文件级 $private：为真时不进入合并空间，只能精确调用
+    /// 文件级 $private：为真时不进入合并空间，只能通过 `work@file.key` 调用
     pub inherited_private: bool,
     /// 文件级 $paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
@@ -162,7 +159,6 @@ pub struct AliasFile {
 /// 合并后叶子节点，包含来源信息。
 #[derive(Debug, Clone)]
 pub struct ResolvedAlias {
-    /// 解析后的可执行定义。
     pub definition: AliasDefinition,
     /// 来源文件 key，如 "work@release"
     pub source: String,
@@ -172,12 +168,13 @@ pub struct ResolvedAlias {
     pub paths: Vec<String>,
 }
 
-/// 合并配置树节点。每个节点可以同时拥有别名和子节点。
+/// 合并配置树节点：叶子（`alias`）与分组（`children`）互斥。
 #[derive(Debug, Clone, Default)]
 pub struct MergedNode {
     pub alias: Option<ResolvedAlias>,
     pub children: HashMap<String, MergedNode>,
+    /// 分组级 `$description`：只描述本组，不继承给子别名。
+    pub description: Option<String>,
 }
 
-/// 合并后的别名配置树（顶层为 key → MergedNode 映射）。
 pub type MergedConfig = HashMap<String, MergedNode>;

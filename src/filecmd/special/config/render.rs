@@ -217,7 +217,7 @@ fn note_for(name: &str, merge: bool, priority: i32) -> String {
     if name == DEFAULT_DOMAIN {
         parts.push("default domain (root changeable)".to_string());
     } else if !merge {
-        parts.push("exact calls only".to_string());
+        parts.push("file-scoped calls only".to_string());
     }
     if priority != 0 {
         parts.push(format!("priority {priority}"));

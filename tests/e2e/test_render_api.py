@@ -33,15 +33,17 @@ def test_help_shows_cwd_suffix(runner):
     assert "(~/work)" in r.stdout
 
 
-def test_help_lists_nested_groups(runner):
-    """嵌套分组以点号形式出现在帮助里"""
+def test_help_lists_nested_groups(runner, tmp_path):
+    """嵌套分组在帮助里收拢为「Alias group #N」摘要，N 只统计直接子别名"""
     runner.prepare_alias_json(
         "r", {"dev": {"build": "echo b", "sub": {"deep": "echo d"}}}
     )
-    r = runner.run("-h")
+    # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
+    r = runner.run("-h", cwd=str(tmp_path))
     assert r.returncode == 0
-    assert "dev.build" in r.stdout
-    assert "dev.sub.deep" in r.stdout
+    lines = r.stdout.splitlines()
+    idx = lines.index("Aliases:")
+    assert lines[idx + 1] == "  dev  Alias group #1"
 
 
 SEPARATOR = "-" * 27
@@ -584,12 +586,35 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
     ]
 
 
-def test_api_complete_with_descriptions_keeps_dynamic_candidates_plain(runner):
+def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):
+    """合并空间顶层叶子别名补全附带命令描述"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("__api__", "complete", "--with-descriptions", "")
+    r = runner.run("__api__", "complete", "--with-descriptions", "", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert "alpha" in r.stdout.splitlines()
+    assert "alpha\techo a" in r.stdout.splitlines()
 
+
+def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
+    """合并空间顶层分组补全显示 Alias group #N（N 只统计直接子别名）"""
+    runner.prepare_alias_json(
+        "r",
+        {"dev": {"build": "echo b", "test": "echo t"}},
+    )
+    r = runner.run("__api__", "complete", "--with-descriptions", "", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "dev\tAlias group #2" in r.stdout.splitlines()
+
+
+def test_api_complete_file_key_path(runner):
+    """`file@.` 补该文件内的 key 路径"""
+    runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
+    r = runner.run("__api__", "complete", "alias@ops.")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        "alias@ops.build",
+        "alias@ops.dev",
+        "alias@ops.dev.start",
+    ]
 
 def test_api_completion_script_zsh_uses_descriptions(runner):
     r = runner.run("__api__", "completion", "zsh")
@@ -599,7 +624,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 
 
 def test_api_complete_at_prefix(runner):
-    """alias@ 前缀只返回精确语法候选"""
+    """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
     r = runner.run("__api__", "complete", "alias@")
     assert r.returncode == 0, r.stderr

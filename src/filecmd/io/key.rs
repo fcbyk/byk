@@ -1,6 +1,5 @@
 //! 别名 key 的公共校验：点号分段、保留前缀与 `$` 元数据。
 
-/// 校验文件命令使用的别名 key，失败时返回带提示的消息。
 pub(crate) fn validate(key: &str) -> Result<(), String> {
     if key.is_empty() {
         return Err("Alias key must not be empty".to_string());
@@ -17,6 +16,9 @@ pub(crate) fn validate(key: &str) -> Result<(), String> {
         }
         if segment.contains('@') {
             return Err(format!("Invalid alias key: {:?} contains `@`", key));
+        }
+        if segment.contains(' ') {
+            return Err(format!("Invalid alias key: {:?} contains a space", key));
         }
         if segment.starts_with('$') {
             return Err(format!(
@@ -61,6 +63,11 @@ mod tests {
     #[test]
     fn rejects_at_sign() {
         assert!(validate("a@b").unwrap_err().contains("contains `@`"));
+    }
+
+    #[test]
+    fn rejects_space() {
+        assert!(validate("a b").unwrap_err().contains("contains a space"));
     }
 
     #[test]

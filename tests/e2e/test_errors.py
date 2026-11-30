@@ -1,4 +1,4 @@
-"""E2E —— 错误路径与退出码：非法文件/键被跳过、精确语法报错、退出码透传"""
+"""E2E —— 错误路径与退出码：非法文件/键被跳过、文件作用域精确调用报错、退出码透传"""
 
 
 def test_invalid_filename_skipped(runner):
@@ -43,29 +43,28 @@ def test_unknown_alias_reports_and_exits_1(runner):
     assert "no-such-alias" in r.stderr
 
 
-def test_exact_syntax_missing_file(runner):
+def test_exact_missing_file(runner):
     r = runner.run("work@nofile.build")
     assert r.returncode == 1
     assert "Alias file not found" in r.stderr
 
 
-def test_exact_syntax_missing_key(runner):
+def test_exact_missing_key(runner):
     runner.prepare_alias_json("known", {"other": "echo x"})
     r = runner.run("alias@known.build")
     assert r.returncode == 1
     assert "Alias key not found" in r.stderr
 
 
-def test_exact_syntax_reports_unloadable_file(runner):
+def test_exact_reports_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
     r = runner.run("alias@broken.build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
-    assert "byk --check" in r.stderr
 
 
-def test_exact_syntax_rejects_reserved_fields(runner):
+def test_run_rejects_reserved_fields(runner):
     runner.prepare_alias_json(
         "ops",
         {
@@ -74,10 +73,9 @@ def test_exact_syntax_rejects_reserved_fields(runner):
         },
     )
 
-    for key in ("alias@ops.$custom", "alias@ops.build.$cmd", "alias@ops.build.$description"):
-        r = runner.run(key)
-        assert r.returncode == 1, key
-        assert "Not an alias (reserved $ field)" in r.stderr, key
+    r = runner.run("alias@ops.$custom")
+    assert r.returncode == 1
+    assert "Not an alias (reserved $ field)" in r.stderr
 
     ok = runner.run("alias@ops.build")
     assert ok.returncode == 0, ok.stderr

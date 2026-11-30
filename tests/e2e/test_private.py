@@ -1,4 +1,4 @@
-"""E2E —— $private：只保留精确调用，不进入合并空间"""
+"""E2E —— $private：只保留文件作用域精确调用，不进入合并空间"""
 
 import json
 
@@ -46,8 +46,8 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
         },
     )
 
-    assert runner.run("group.hidden").returncode == 1
-    shown = runner.run("group.shown.deep")
+    assert runner.run("group", "hidden").returncode == 1
+    shown = runner.run("group", "shown", "deep")
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
@@ -88,7 +88,7 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["shown"]
     assert runner.run("secret", cwd=str(tmp_path)).returncode == 1
-    assert runner.run("group.hidden", cwd=str(tmp_path)).returncode == 1
+    assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 
 
 def test_negative_priority_no_longer_hides_a_file(runner, tmp_path):

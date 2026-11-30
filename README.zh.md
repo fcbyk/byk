@@ -51,7 +51,7 @@ byk alias@ops json                          # 看一眼现在写了什么
 
 调用形式只有五种：
 
-- `byk <别名> [参数...]` —— 在当前目录与 `alias` 目录的别名里查找并执行
+- `byk <路径...> [参数...]` —— 在合并后的别名空间里按空格逐词下钻并执行
 - `byk work@文件.key` / `alias@文件.key` —— 精确路由到某一个文件
 - `byk work@文件 命令` —— 文件命令，`init`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`deps`、`destroy`、`clear`；`byk work@文件 -h` 一次列全
 - `byk special@文件 命令` —— 特殊文件，各自带专属命令的非别名文件：`special@config`（设置）、`special@tap`（tap 仓库）、`special@shell`（你的 shell 启动文件）；`byk special@config -h` 一次列全

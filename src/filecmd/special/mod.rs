@@ -176,8 +176,7 @@ fn resolve_name(stem: &str) -> Result<&'static str, String> {
             available()
         ));
     }
-    // 点号在这里是明确的误用信号：`special@config.set` 是想写 `special@config set ...`，
-    // 不能掉进别名查找，否则用户等到的是 "alias not found"。
+    // 点号不是特殊文件名的一部分：带点的名字直接报用法，而不是掉进别名查找。
     if stem.contains('.') {
         return Err(format!(
             "Invalid special file: {:?}\nHint: special files take arguments after a space, e.g. `byk special@config banner never`",

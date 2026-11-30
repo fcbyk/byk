@@ -2,6 +2,8 @@
 
 ### Breaking Changes
 
+- **alias addressing**: nested aliases in the merged space are now space-separated command words (`byk dev.build` → `byk dev build`); file-scoped aliases keep the dotted `work@file.key`. Groups list their sub-aliases, and completion follows the same split — spaces in the merged space, dots after `work@file.`
+- **keys**: keys containing a space, `@`, or `.` are ignored; an object with both `$cmd` and child keys becomes a group (the `$cmd` is ignored), and `--check` names the full key
 - **domain**: `global@` → `alias@` (abbreviation `g@` → `a@`); the directory it points at is unchanged (`~/.byk/alias/`)
 - **`$deps.base`**: removed — a relative `src` resolves against the file's own directory; `clone` and `merge` freeze every relative `src` into an absolute URL or path, and a remote source refuses absolute local paths. Files still carrying `base` fail as an unknown field; re-clone them or rewrite `src` to absolute addresses
 - **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`

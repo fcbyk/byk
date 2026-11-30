@@ -1,14 +1,16 @@
-//! 统一别名查找：精确语法优先，否则查合并命名空间。
+//! 统一别名查找：点号精确语法优先，否则沿合并命名空间按空格段下钻。
 
 use super::exact::{ExactLookup, parse_exact_syntax, resolve_exact_alias};
-use super::merge::{collect_merged_paths, load_merged, resolve_merged_alias};
+use super::merge::{collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path};
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
 
-/// 命中的别名及其展示用来源串。
+/// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
     pub resolved: ResolvedAlias,
     pub display_source: String,
+    /// `work@file.key` 之后的参数，或合并空间叶子之后的剩余参数。
+    pub remaining: Vec<String>,
 }
 
 /// 查找失败的原因。
@@ -31,16 +33,24 @@ pub enum LookupFailure {
         file_key: String,
         alias_key: String,
     },
-    /// 普通查找失败；`suggestions` 供终端提示使用，程序接口可忽略。
+    /// 命中的是文件作用域分组：不执行，交给终端列子别名。
+    Group {
+        path: String,
+        children: MergedConfig,
+    },
+    /// 合并空间查找失败；`suggestions` 供终端提示使用。
     AliasNotFound {
         key: String,
         suggestions: Vec<String>,
     },
 }
 
-/// 按 `key` 查找别名：精确语法只解析目标文件，其余走合并命名空间。
-pub fn lookup(layout: &PathLayout, key: &str) -> Result<LookupMatch, LookupFailure> {
-    if let Some((file_key, alias_key)) = parse_exact_syntax(layout, key) {
+/// 查找别名：首个 token 命中 `work@file.key` 时只解析目标文件，
+/// 否则沿合并命名空间空格下钻（最长前缀匹配、遇叶子即停）。
+pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, LookupFailure> {
+    let first = tokens.first().map(String::as_str).unwrap_or("");
+
+    if let Some((file_key, alias_key)) = parse_exact_syntax(layout, first) {
         return match resolve_exact_alias(layout, &file_key, &alias_key) {
             ExactLookup::Found {
                 resolved,
@@ -48,7 +58,9 @@ pub fn lookup(layout: &PathLayout, key: &str) -> Result<LookupMatch, LookupFailu
             } => Ok(LookupMatch {
                 resolved,
                 display_source,
+                remaining: tokens[1..].to_vec(),
             }),
+            ExactLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
             ExactLookup::FileNotFound => Err(LookupFailure::FileNotFound { file_key }),
             ExactLookup::FileUnavailable { reason } => {
                 Err(LookupFailure::FileUnavailable { file_key, reason })
@@ -65,24 +77,51 @@ pub fn lookup(layout: &PathLayout, key: &str) -> Result<LookupMatch, LookupFailu
     }
 
     let merged = load_merged(layout);
-    match resolve_merged_alias(&merged, key) {
-        Some(resolved) => Ok(LookupMatch {
-            resolved: resolved.clone(),
-            display_source: format!("{}.{}", resolved.source, key),
-        }),
+    match resolve_merged_path(&merged, tokens) {
+        Some(hit) => {
+            let display_source = if hit.consumed.is_empty() {
+                hit.resolved.source.clone()
+            } else {
+                format!("{} {}", hit.resolved.source, hit.consumed.join(" "))
+            };
+            Ok(LookupMatch {
+                resolved: hit.resolved.clone(),
+                display_source,
+                remaining: hit.remaining,
+            })
+        }
         None => Err(LookupFailure::AliasNotFound {
-            key: key.to_string(),
-            suggestions: suggestions(&merged, key),
+            key: tokens.join(" "),
+            suggestions: suggestions(&merged, tokens),
         }),
     }
 }
 
-/// 与输入同层级或互为父级的别名，最多 5 条。
-fn suggestions(merged: &MergedConfig, key: &str) -> Vec<String> {
-    let descendants = format!("{}.", key);
+/// 直接执行分组时用于渲染子别名的素材。
+pub struct GroupView {
+    /// 消费掉的寻址路径（空格或点号连接），用于 `Usage` 头。
+    pub path: String,
+    /// 分组下的直接子节点表。
+    pub children: MergedConfig,
+}
+
+/// 若 tokens 在合并空间命中纯分组，返回其子别名视图；否则返回 `None`。
+pub fn lookup_group(layout: &PathLayout, tokens: &[String]) -> Option<GroupView> {
+    let merged = load_merged(layout);
+    let hit = resolve_merged_group(&merged, tokens)?;
+    Some(GroupView {
+        path: hit.consumed.join(" "),
+        children: hit.node.children.clone(),
+    })
+}
+
+/// 与输入同层级或互为父级的别名，最多 5 条（按空格路径展示）。
+fn suggestions(merged: &MergedConfig, tokens: &[String]) -> Vec<String> {
+    let key = tokens.join(" ");
+    let descendants = format!("{} ", key);
     collect_merged_paths(merged, "")
         .into_iter()
-        .filter(|item| item.starts_with(&descendants) || key.starts_with(&format!("{}.", item)))
+        .filter(|item| item.starts_with(&descendants) || key.starts_with(&format!("{} ", item)))
         .take(5)
         .collect()
 }
@@ -92,16 +131,6 @@ mod tests {
     use super::*;
     use crate::model::{AliasValue, MergedNode};
     use crate::resolve::to_alias_definition;
-    use std::collections::HashMap;
-    use std::fs;
-
-    fn temp_layout() -> (tempfile::TempDir, PathLayout) {
-        let tmp = tempfile::tempdir().unwrap();
-        let alias_dir = tmp.path().join("alias");
-        fs::create_dir_all(&alias_dir).unwrap();
-        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir);
-        (tmp, layout)
-    }
 
     fn leaf() -> MergedNode {
         MergedNode {
@@ -111,61 +140,22 @@ mod tests {
                 source_path: None,
                 paths: Vec::new(),
             }),
-            children: HashMap::new(),
+            ..Default::default()
         }
     }
 
     fn branch(children: &[(&str, MergedNode)]) -> MergedNode {
         MergedNode {
-            alias: None,
             children: children
                 .iter()
                 .map(|(key, node)| (key.to_string(), node.clone()))
                 .collect(),
+            ..Default::default()
         }
     }
 
-    #[test]
-    fn exact_hit_keeps_exact_display_source() {
-        let (_tmp, layout) = temp_layout();
-        fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            r#"{"build": "make build"}"#,
-        )
-        .unwrap();
-
-        let hit = lookup(&layout, "alias@ops.build").unwrap();
-        assert_eq!(hit.resolved.source, "alias@ops");
-        assert_eq!(hit.display_source, "alias@ops.build");
-    }
-
-    #[test]
-    fn exact_failures_keep_their_identity() {
-        let (_tmp, layout) = temp_layout();
-        assert!(matches!(
-            lookup(&layout, "alias@nope.build"),
-            Err(LookupFailure::FileNotFound { .. })
-        ));
-
-        fs::write(layout.alias_dir().join("broken.byk.json"), "{not json").unwrap();
-        assert!(matches!(
-            lookup(&layout, "alias@broken.build"),
-            Err(LookupFailure::FileUnavailable { .. })
-        ));
-
-        fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            r#"{"build":{"$cmd":"echo hi"}}"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            lookup(&layout, "alias@ops.build.$cmd"),
-            Err(LookupFailure::ReservedField { .. })
-        ));
-        assert!(matches!(
-            lookup(&layout, "alias@ops.deploy"),
-            Err(LookupFailure::KeyNotFound { .. })
-        ));
+    fn tokens(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
@@ -177,13 +167,13 @@ mod tests {
         .into_iter()
         .collect();
 
-        let children = suggestions(&merged, "deploy");
-        assert!(children.contains(&"deploy.dev".to_string()));
-        assert!(children.contains(&"deploy.prod".to_string()));
+        let children = suggestions(&merged, &tokens(&["deploy"]));
+        assert!(children.contains(&"deploy dev".to_string()));
+        assert!(children.contains(&"deploy prod".to_string()));
 
         assert_eq!(
-            suggestions(&merged, "deploy.prod.extra"),
-            vec!["deploy.prod".to_string()]
+            suggestions(&merged, &tokens(&["deploy", "prod", "extra"])),
+            vec!["deploy prod".to_string()]
         );
     }
 }

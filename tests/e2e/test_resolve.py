@@ -1,45 +1,65 @@
-"""E2E —— `byk __api__ resolve` 返回别名解析后的完整信息，且不执行命令"""
+"""E2E —— `byk __api__ resolve`：一个 key，合并空间与文件作用域共用"""
 
 import json
 
 
-def test_resolve_simple_alias(runner):
-    """合并命名空间：返回最终命令与元信息"""
+def test_resolve_merged_key(runner):
     runner.prepare_alias_json("r", {"build": "echo built"})
     r = runner.run("__api__", "resolve", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
+    assert payload["key"] == "build"
+    assert payload["source"] == "alias@r"
     assert payload["command"] == "echo built"
     assert payload["mode"] == "normal"
     assert payload["interactive"] is False
-    assert payload["key"] == "build"
-    assert "source" in payload
-    assert "cwd" in payload
-    assert "paths" in payload
+
+
+def test_resolve_merged_nested_key(runner):
+    runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
+    r = runner.run("__api__", "resolve", "dev.build")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["command"] == "echo nested"
+
+
+def test_resolve_exact_key(runner):
+    runner.prepare_alias_json("r", {"build": "echo built"})
+    r = runner.run("__api__", "resolve", "alias@r.build")
+    assert r.returncode == 0, r.stderr
+    payload = json.loads(r.stdout)
+    assert payload["key"] == "alias@r.build"
+    assert payload["source"] == "alias@r"
+    assert payload["command"] == "echo built"
+
+
+def test_resolve_exact_local_key(runner, tmp_path):
+    work = tmp_path / "proj"
+    work.mkdir()
+    (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
+    r = runner.run("__api__", "resolve", "work@p.hello", cwd=str(work))
+    assert r.returncode == 0, r.stderr
+    payload = json.loads(r.stdout)
+    assert payload["command"] == "echo local"
+    assert payload["source"] == "work@p"
 
 
 def test_resolve_does_not_execute(runner):
-    """resolve 只解析不执行：命令不产生副作用"""
     marker = runner.home / "marker.txt"
     runner.prepare_alias_json("r", {"run": f"echo ran > {marker}"})
-    r = runner.run("__api__", "resolve", "run")
+    r = runner.run("__api__", "resolve", "alias@r.run")
     assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert "ran" in payload["command"]
+    assert "ran" in json.loads(r.stdout)["command"]
     assert not marker.exists(), "resolve 不应执行命令"
 
 
 def test_resolve_placeholder_with_args(runner):
-    """占位符按传入 args 解析"""
     runner.prepare_alias_json("r", {"greet": "echo {name}"})
-    r = runner.run("__api__", "resolve", "greet", "name", "Alice")
+    r = runner.run("__api__", "resolve", "alias@r.greet", "name", "Alice")
     assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert payload["command"] == "echo Alice"
+    assert json.loads(r.stdout)["command"] == "echo Alice"
 
 
 def test_resolve_interactive_returns_template(runner):
-    """交互别名返回未解析模板并标记 interactive"""
     runner.prepare_alias_json(
         "r",
         {"deploy": {"$cmd": "echo {env}", "$mode": "interactive", "$description": "部署"}},
@@ -53,78 +73,89 @@ def test_resolve_interactive_returns_template(runner):
     assert payload["description"] == "部署"
 
 
-def test_resolve_reports_mode_normal_by_default(runner):
-    """未写 $mode 时报告 normal"""
-    runner.prepare_alias_json("r", {"build": "echo built"})
-    r = runner.run("__api__", "resolve", "build")
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["mode"] == "normal"
-
-
 def test_resolve_reports_mode_inherited(runner):
-    """文件级 $mode 继承到别名，并按解析结果返回"""
     runner.prepare_alias_json("r", {"$mode": "silent", "build": "echo built"})
     r = runner.run("__api__", "resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["mode"] == "silent"
 
 
-def test_resolve_reports_mode_and_derived_interactive(runner):
-    """mode 是权威字段，interactive 是给旧插件的派生布尔"""
-    runner.prepare_alias_json(
-        "r", {"deploy": {"$cmd": "echo {env}", "$mode": "interactive"}}
+def test_resolve_private_alias(runner):
+    runner.prepare_alias_json("r", {"$private": True, "secret": "echo private"})
+    r = runner.run("__api__", "resolve", "alias@r.secret")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["command"] == "echo private"
+
+
+def test_resolve_exact_file_wins_over_merged_shadow(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"build": "echo alias"})
+    (tmp_path / "ops.byk.json").write_text(
+        json.dumps({"build": "echo local"}), encoding="utf-8"
     )
-    r = runner.run("__api__", "resolve", "deploy")
-    assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert payload["mode"] == "interactive"
-    assert payload["interactive"] is True
+
+    exact = runner.run("__api__", "resolve", "work@ops.build", cwd=str(tmp_path))
+    assert exact.returncode == 0, exact.stderr
+    assert json.loads(exact.stdout)["command"] == "echo local"
+
+    merged = runner.run("__api__", "resolve", "build", cwd=str(tmp_path))
+    assert merged.returncode == 0, merged.stderr
+    assert json.loads(merged.stdout)["command"] == "echo local"
 
 
-def test_resolve_exact_alias_syntax(runner):
-    """alias@file.key 精确语法（`alias` 目录）"""
-    runner.prepare_alias_json("r", {"hello": "echo hi"})
-    r = runner.run("__api__", "resolve", "alias@r.hello")
-    assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert payload["command"] == "echo hi"
+def test_resolve_anonymous_and_abbreviated_keys(runner, tmp_path):
+    work = tmp_path / "proj"
+    work.mkdir()
+    (work / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
+    anon = runner.run("__api__", "resolve", "work@.build", cwd=str(work))
+    assert anon.returncode == 0, anon.stderr
+    assert json.loads(anon.stdout)["command"] == "echo anon"
+
+    runner.prepare_alias_json("r", {"build": "echo alias"})
+    short = runner.run("__api__", "resolve", "a@r.build")
+    assert short.returncode == 0, short.stderr
+    payload = json.loads(short.stdout)
+    assert payload["key"] == "a@r.build"
     assert payload["source"] == "alias@r"
 
 
-def test_resolve_exact_local_syntax(runner):
-    """work@file.key 精确语法（当前目录文件）"""
-    work = runner.home / "proj"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
-    r = runner.run("__api__", "resolve", "work@p.hello", cwd=str(work))
-    assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert payload["command"] == "echo local"
-    assert payload["source"] == "work@p"
+def test_resolve_exact_group_is_not_executable(runner):
+    runner.prepare_alias_json("r", {"dev": {"build": "echo b"}})
+    r = runner.run("__api__", "resolve", "alias@r.dev")
+    assert r.returncode == 1
+    assert "alias not found" in r.stderr
+
+
+def test_resolve_missing_file(runner):
+    r = runner.run("__api__", "resolve", "alias@missing.build")
+    assert r.returncode == 1
+    assert "alias file not found" in r.stderr
+
+
+def test_resolve_unloadable_file(runner):
+    runner.prepare_alias_file("broken", "{not json")
+    r = runner.run("__api__", "resolve", "alias@broken.build")
+    assert r.returncode == 1
+    assert "alias file cannot be loaded" in r.stderr
+    assert "invalid JSON" in r.stderr
+
+
+def test_resolve_reserved_field(runner):
+    runner.prepare_alias_json("r", {"build": "echo b"})
+    r = runner.run("__api__", "resolve", "alias@r.$custom")
+    assert r.returncode == 1
+    assert "reserved $ field" in r.stderr
 
 
 def test_resolve_unknown_alias_fails(runner):
     r = runner.run("__api__", "resolve", "nope")
     assert r.returncode == 1
-    assert "not found" in r.stderr
+    assert "alias not found: nope" in r.stderr
 
 
-def test_resolve_reports_unloadable_file(runner):
-    runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("__api__", "resolve", "alias@broken.build")
+def test_resolve_rejects_file_command(runner):
+    r = runner.run("__api__", "resolve", "alias@r", "init")
     assert r.returncode == 1
-    assert "cannot be loaded" in r.stderr
-    assert "invalid JSON" in r.stderr
-
-
-def test_resolve_rejects_reserved_fields(runner):
-    runner.prepare_alias_json(
-        "ops",
-        {"$custom": "echo custom", "build": {"$cmd": "echo hi"}},
-    )
-    r = runner.run("__api__", "resolve", "alias@ops.build.$cmd")
-    assert r.returncode == 1
-    assert "reserved $ field" in r.stderr
+    assert "file command" in r.stderr
 
 
 def test_resolve_requires_key(runner):

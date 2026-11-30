@@ -31,7 +31,7 @@ pub(super) fn windows_cmd(final_command: &str) -> Command {
 
 /// 执行最终命令（平台适配：Windows 用 cmd /C，Unix 用 sh -c）。
 ///
-/// `alias_stack` 是当前的调用链（逗号分隔的 `file.key`），必须随环境下发：
+/// `alias_stack` 是当前的调用链（逗号分隔的别名身份），必须随环境下发：
 /// 子进程里的 byk 靠它认出「我正在被自己调用」。走环境变量而不是命令行参数，
 /// 是因为 `$cmd` 是任意 shell 字符串，命令行参数根本传不进去。
 pub(super) fn run_command(
@@ -104,10 +104,7 @@ mod tests {
     #[cfg(windows)]
     use super::*;
 
-    /// 回归测试：命令内部的引号必须原样抵达 cmd。
-    ///
-    /// 旧实现用 `.arg("/C").arg(cmd)`，Rust 会把内部引号转义成 `\"`，
-    /// cmd 收到字面反斜杠，`echo "A B"` 会变成 `echo \"A B\"`。
+    /// 命令内部的引号必须原样抵达 cmd，不能被转义成字面反斜杠。
     #[cfg(windows)]
     #[test]
     fn windows_cmd_preserves_inner_quotes() {

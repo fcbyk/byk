@@ -9,44 +9,6 @@ pub fn get_display_width(text: &str) -> usize {
     UnicodeWidthStr::width(text)
 }
 
-/// 将文本按指定显示宽度补齐空格。
-///
-/// 如果 text 显示宽度已经 >= target_width，返回原文本。
-pub fn pad_to_width(text: &str, target_width: usize) -> String {
-    let current = get_display_width(text);
-    if current >= target_width {
-        text.to_string()
-    } else {
-        format!("{}{}", text, " ".repeat(target_width - current))
-    }
-}
-
-/// 将键值对列表按 CJK 显示宽度对齐，返回 (键, 格式化行)。
-///
-/// 行格式: "{prefix}{key}{padding}  {value}"
-///
-/// prefix 通常为空字符串或两个空格缩进。
-pub fn align_kv_pairs(entries: &[(String, String)], prefix: &str) -> Vec<(String, String)> {
-    if entries.is_empty() {
-        return Vec::new();
-    }
-
-    let max_key_width = entries
-        .iter()
-        .map(|(k, _)| get_display_width(k))
-        .max()
-        .unwrap_or(0);
-
-    entries
-        .iter()
-        .map(|(k, v)| {
-            let padded_key = pad_to_width(k, max_key_width);
-            let line = format!("{}{}  {}", prefix, padded_key, v);
-            (k.clone(), line)
-        })
-        .collect()
-}
-
 /// 获取终端宽度，无法获取时返回 80。
 pub fn get_terminal_width() -> u16 {
     use terminal_size::{Width, terminal_size};
@@ -138,87 +100,6 @@ mod tests {
     fn display_width_emoji() {
         // emoji 宽度通常为 2
         assert_eq!(get_display_width("🚀"), 2);
-    }
-
-    #[test]
-    fn pad_shorter_text() {
-        // "hi" 宽度 2，目标 6，补 4 空格
-        assert_eq!(pad_to_width("hi", 6), "hi    ");
-    }
-
-    #[test]
-    fn pad_exact_width() {
-        assert_eq!(pad_to_width("hello", 5), "hello");
-    }
-
-    #[test]
-    fn pad_longer_text_no_truncation() {
-        // text 宽度已超过目标，返回原文本
-        assert_eq!(pad_to_width("hello world", 5), "hello world");
-    }
-
-    #[test]
-    fn pad_empty_text() {
-        assert_eq!(pad_to_width("", 4), "    ");
-    }
-
-    #[test]
-    fn pad_target_zero() {
-        assert_eq!(pad_to_width("abc", 0), "abc");
-    }
-
-    #[test]
-    fn pad_cjk_text() {
-        // "你好" 宽度 4，目标 6，补 2 空格
-        assert_eq!(pad_to_width("你好", 6), "你好  ");
-    }
-
-    #[test]
-    fn align_empty_entries() {
-        let result = align_kv_pairs(&[], "");
-        assert!(result.is_empty());
-    }
-
-    #[test]
-    fn align_single_entry_no_prefix() {
-        let entries = vec![("key".to_string(), "value".to_string())];
-        let result = align_kv_pairs(&entries, "");
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0, "key");
-        assert_eq!(result[0].1, "key  value");
-    }
-
-    #[test]
-    fn align_multiple_entries_aligned() {
-        let entries = vec![
-            ("a".to_string(), "first".to_string()),
-            ("longkey".to_string(), "second".to_string()),
-        ];
-        let result = align_kv_pairs(&entries, "");
-        assert_eq!(result.len(), 2);
-        // "a" 补到宽度 7（"longkey" 的宽度）
-        assert_eq!(result[0].1, "a        first");
-        assert_eq!(result[1].1, "longkey  second");
-    }
-
-    #[test]
-    fn align_with_prefix() {
-        let entries = vec![("k".to_string(), "v".to_string())];
-        let result = align_kv_pairs(&entries, "  ");
-        assert_eq!(result[0].1, "  k  v");
-    }
-
-    #[test]
-    fn align_cjk_keys_aligned_correctly() {
-        // "设置" 宽度 4，"用户名" 宽度 6
-        let entries = vec![
-            ("设置".to_string(), "config".to_string()),
-            ("用户名".to_string(), "user".to_string()),
-        ];
-        let result = align_kv_pairs(&entries, "");
-        // max_key_width = 6 ("用户名")，"设置" 需要补 2 空格
-        assert_eq!(result[0].1, "设置    config");
-        assert_eq!(result[1].1, "用户名  user");
     }
 
     #[test]

@@ -76,17 +76,24 @@ pub(super) fn validate_aliases(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    // prefix 是完整的点号 key；顶层从文件 key 开始。
     for (key, value) in object {
         if key.starts_with('$') {
             continue;
         }
+        let path = format!("{}.{}", prefix, key);
+        if let Some(reason) = invalid_key_reason(key) {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Error,
+                owner,
+                doc,
+                format!("alias \"{}\": {}; ignored", path, reason),
+            );
+            continue;
+        }
         let serde_json::Value::Object(inner) = value else {
             continue;
-        };
-        let path = if prefix.is_empty() {
-            key.clone()
-        } else {
-            format!("{}.{}", prefix, key)
         };
         let is_alias = inner.contains_key("$cmd");
 
@@ -123,6 +130,19 @@ pub(super) fn validate_aliases(
                     doc,
                     format!(
                         "alias \"{}\": $description must be a string; alias ignored",
+                        path
+                    ),
+                );
+            }
+            // 叶子互斥：既有 $cmd 又有普通子键 → $cmd 被忽略、节点降级为分组。
+            if inner.keys().any(|key| !key.starts_with('$')) {
+                push_doc_diagnostic(
+                    diagnostics,
+                    Level::Error,
+                    owner,
+                    doc,
+                    format!(
+                        "alias \"{}\": has both $cmd and child keys; $cmd ignored, treated as a group",
                         path
                     ),
                 );
@@ -174,6 +194,19 @@ pub(super) fn validate_aliases(
         }
 
         validate_aliases(inner, &path, doc, owner, diagnostics);
+    }
+}
+
+/// 扫描期不允许的 key：空格、`@`、`.`。过滤阶段会整条丢弃，所以先在这里报出来。
+fn invalid_key_reason(key: &str) -> Option<&'static str> {
+    if key.contains(' ') {
+        Some("key contains a space")
+    } else if key.contains('@') {
+        Some("key contains `@`")
+    } else if key.contains('.') {
+        Some("key contains `.`")
+    } else {
+        None
     }
 }
 

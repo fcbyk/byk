@@ -196,7 +196,7 @@ def test_local_overrides_alias(runner):
 
 
 def test_priority_object_lets_alias_win_bare_call(runner):
-    """work 身份设为 -1 后，裸调用让给 `alias` 域那份；精确调用仍命中本地"""
+    """work 身份设为 -1 后，裸调用让给 `alias` 域那份；文件作用域精确调用仍命中本地"""
     runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj-priority"
     work.mkdir(parents=True, exist_ok=True)
@@ -215,7 +215,7 @@ def test_priority_object_lets_alias_win_bare_call(runner):
 
 
 def test_private_file_needs_scope(runner):
-    """$private: true 的文件不参与合并，只能 work@file.key 精确调用"""
+    """$private: true 的文件不参与合并，只能通过 work@file.key 调用"""
     work = runner.home / "proj3"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
@@ -245,3 +245,51 @@ def test_retired_builtin_names_are_not_checked(runner):
     h = runner.run("h")
     assert h.returncode == 0, h.stderr
     assert str(runner.byk_dir) in h.stdout
+
+
+def test_group_invocation_lists_sub_aliases(runner, tmp_path):
+    """直接执行分组列出子别名：叶子显示命令/描述，嵌套分组显示 Alias group #N"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "ops": {
+                "cov": "echo cov",
+                "e2e": {"$cmd": "echo e2e", "$description": "Run end-to-end tests"},
+                "sub": {"deep": "echo deep"},
+            }
+        },
+    )
+    # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
+    r = runner.run("ops", cwd=str(tmp_path))
+    assert r.returncode == 0
+    assert r.stdout.splitlines() == [
+        "",
+        "Usage: byk ops [SUB_ALIAS] [ARGS]...",
+        "",
+        "Sub Aliases:",
+        "  cov  echo cov",
+        "  e2e  Run end-to-end tests",
+        "  sub  Alias group #1",
+        "",
+    ]
+
+    # 叶子照常执行，嵌套分组继续下钻
+    leaf = runner.run("ops", "cov", cwd=str(tmp_path))
+    assert leaf.returncode == 0
+    assert leaf.stdout.splitlines() == ["cov"]
+
+    nested = runner.run("ops", "sub", cwd=str(tmp_path))
+    assert nested.returncode == 0
+    assert nested.stdout.splitlines() == [
+        "",
+        "Usage: byk ops sub [SUB_ALIAS] [ARGS]...",
+        "",
+        "Sub Aliases:",
+        "  deep  echo deep",
+        "",
+    ]
+
+    for flag in ("-h", "--help"):
+        help_view = runner.run("ops", flag, cwd=str(tmp_path))
+        assert help_view.returncode == 0, help_view.stderr
+        assert help_view.stdout == runner.run("ops", cwd=str(tmp_path)).stdout

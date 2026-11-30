@@ -41,12 +41,14 @@ run split_set_keys 'byk work@demo set ' byk work @ demo set ''
 run split_special 'byk special@config ' byk special @ config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
+run split_group_children 'byk web ' byk web ''
 
 # Linux / macOS：@ 不切词
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
 run intact_key 'byk work@' byk 'work@'
 run intact_verbs 'byk work@demo ' byk 'work@demo' ''
 run intact_set_keys 'byk work@demo set ' byk 'work@demo' set ''
+run intact_group_children 'byk web ' byk 'web' ''
 """
 
 VERBS = "init destroy clear set remove json path rename clone merge link deps"
@@ -96,6 +98,8 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     assert cases["split_flags"] == "--version --help --paths --check"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""
+    # 合并空间空格寻址：组名后补子层 key
+    assert cases["split_group_children"] == "deploy"
 
 
 def test_intact_shapes_still_work(runner, tmp_path):
@@ -104,3 +108,4 @@ def test_intact_shapes_still_work(runner, tmp_path):
     assert cases["intact_key"] == "work@demo"
     assert cases["intact_verbs"] == VERBS
     assert cases["intact_set_keys"] == "build web web.deploy"
+    assert cases["intact_group_children"] == "deploy"

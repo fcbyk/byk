@@ -4,16 +4,13 @@ mod at_prefix;
 mod filecmd_args;
 mod special_args;
 
-use at_prefix::{complete_at_prefix, complete_nested_alias};
-
-#[cfg(test)]
-use at_prefix::collect_object_keys;
+use at_prefix::complete_at_prefix;
 
 use std::collections::HashMap;
 
 use crate::filecmd::spec as file_spec;
 use crate::filecmd::special as special_files;
-use crate::model::PathLayout;
+use crate::model::{MergedNode, PathLayout};
 use crate::resolve;
 use crate::utils::path::display_path;
 
@@ -38,7 +35,8 @@ pub fn generate(shell: &str) {
 /// 输出补全候选，一行一个。
 ///
 /// `with_descriptions` 为 true 时，内置选项、文件命令动词和文件 key 在候选后
-/// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径。
+/// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
+/// 分组摘要（与帮助里的别名列表一致）。
 pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
     let prefer_file_option = args.len() >= 2
         && args
@@ -46,14 +44,16 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
             .is_some_and(|token| file_spec::is_file_head(layout, token))
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
-    let candidates = candidates(args, layout);
+    let resolved = resolve_completion(args, layout);
     let descriptions = if with_descriptions {
-        dynamic_descriptions(args, &candidates, layout)
+        let mut descriptions = dynamic_descriptions(args, &resolved.candidates, layout);
+        descriptions.extend(resolved.descriptions);
+        descriptions
     } else {
         HashMap::new()
     };
 
-    for candidate in &candidates {
+    for candidate in &resolved.candidates {
         println!(
             "{}",
             format_candidate(
@@ -64,6 +64,12 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
             )
         );
     }
+}
+
+/// 补全结果：候选列表 + 别名候选的摘要描述。
+struct ResolvedCompletion {
+    candidates: Vec<String>,
+    descriptions: HashMap<String, String>,
 }
 
 /// 动态描述：文件 key 给别名文件路径，特殊文件的候选给各自的说明。
@@ -93,8 +99,8 @@ fn dynamic_descriptions(
 
 /// 文件 key → 展示用别名文件路径。
 ///
-/// 文件 key 不含点号；带点号的是精确别名路径。候选可能用了缩写前缀（`wor@`），
-/// 这里还原成完整 key 再查文件路径，描述挂回候选本身。
+/// 文件 key 不含点号（`validate_filename` 拒绝带点号的 stem）。候选可能用了缩写
+/// 前缀（`wor@`），这里还原成完整 key 再查文件路径，描述挂回候选本身。
 fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<String, String> {
     let scoped: Vec<(crate::model::Scope, &str, &String)> = candidates
         .iter()
@@ -165,70 +171,147 @@ fn format_candidate(
     }
 }
 
+/// 解析补全：产出候选与别名摘要描述，合并树只加载一次。
+///
 /// 第一个词是别名时只在第一词位置补；文件命令按 `work@file <verb>` 的位置补。
-fn candidates(args: &[String], layout: &PathLayout) -> Vec<String> {
+fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, prev)) = args.split_last() else {
         // 无参数：焦点在第一个词
-        return get_completions("", layout);
+        return top_level_completion("", layout);
     };
 
     if prev.is_empty() {
-        return get_completions(partial, layout);
+        return top_level_completion(partial, layout);
     }
 
     // `special@file` 的语法由各文件自己定，先交给特殊文件的补全；它只认注册表里的名字
-    special_complete::complete(prev, partial, layout)
-        .or_else(|| file_complete::complete(prev, partial, layout))
-        .unwrap_or_default()
+    if let Some(candidates) = special_complete::complete(prev, partial, layout) {
+        return ResolvedCompletion {
+            candidates,
+            descriptions: HashMap::new(),
+        };
+    }
+    if let Some(result) = file_complete::complete_full(prev, partial, layout) {
+        return ResolvedCompletion {
+            candidates: result.candidates,
+            descriptions: result.descriptions,
+        };
+    }
+    if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
+        return ResolvedCompletion {
+            candidates,
+            descriptions,
+        };
+    }
+    ResolvedCompletion {
+        candidates: Vec::new(),
+        descriptions: HashMap::new(),
+    }
+}
+
+/// 合并空间空格寻址的补全：`prev` 能沿合并树空格段下钻到某个节点时，
+/// 补全该节点子层的 key（空格分隔），并附带节点摘要。
+fn merged_path_completion(
+    prev: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Option<(Vec<String>, HashMap<String, String>)> {
+    let merged = resolve::load_merged(layout);
+    let mut current: &HashMap<String, MergedNode> = &merged;
+    for part in prev {
+        let node = current.get(part)?;
+        current = &node.children;
+    }
+
+    Some(collect_node_completion(current, partial))
 }
 
 const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
 
-fn get_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
+/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 作用域前缀。
+fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
-        return GLOBAL_FLAGS
-            .iter()
-            .filter(|f| f.starts_with(partial))
-            .map(|f| f.to_string())
-            .collect();
+        return ResolvedCompletion {
+            candidates: GLOBAL_FLAGS
+                .iter()
+                .filter(|f| f.starts_with(partial))
+                .map(|f| f.to_string())
+                .collect(),
+            descriptions: HashMap::new(),
+        };
     }
 
     if partial.is_empty() {
-        return get_top_level_completions("", layout);
+        return merged_top_level_completion("", layout);
     }
 
     if layout.domains().parse(partial).is_some() {
-        return complete_at_prefix(partial, layout);
+        return ResolvedCompletion {
+            candidates: complete_at_prefix(partial, layout),
+            descriptions: HashMap::new(),
+        };
     }
 
-    if let Some(dot_idx) = partial.rfind('.') {
-        let prefix = &partial[..=dot_idx]; // 含末尾点号
-        let key_partial = &partial[dot_idx + 1..];
-        return complete_nested_alias(prefix, key_partial, layout);
-    }
-
-    get_top_level_completions(partial, layout)
+    merged_top_level_completion(partial, layout)
 }
 
-/// 补全顶级命令：只列合并树里的顶层 key。
+/// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 文件命名空间属于精确执行语法，只在词命中作用域前缀（`work@` / `alias@` / `special@`）
+/// 文件命名空间属于文件命令语法，只在词命中作用域前缀（`work@` / `alias@` / `special@`）
 /// 时由 `complete_at_prefix` 提供，避免和可执行别名混在同一张菜单里。
-fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let mut candidates: Vec<String> = Vec::new();
-
+fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
+    let mut result = ResolvedCompletion {
+        candidates: Vec::new(),
+        descriptions: HashMap::new(),
+    };
+    collect_node_completion_into(&merged, partial, &mut result);
+    result
+}
 
-    for key in merged.keys() {
-        candidates.push(key.clone());
+fn collect_node_completion(
+    nodes: &HashMap<String, MergedNode>,
+    partial: &str,
+) -> (Vec<String>, HashMap<String, String>) {
+    let mut result = ResolvedCompletion {
+        candidates: Vec::new(),
+        descriptions: HashMap::new(),
+    };
+    collect_node_completion_into(nodes, partial, &mut result);
+    (result.candidates, result.descriptions)
+}
+
+fn collect_node_completion_into(
+    nodes: &HashMap<String, MergedNode>,
+    partial: &str,
+    result: &mut ResolvedCompletion,
+) {
+    for (key, node) in nodes {
+        if !key.starts_with(partial) {
+            continue;
+        }
+        result.candidates.push(key.clone());
+        if let Some(summary) = resolve::node_summary(node) {
+            result.descriptions.insert(key.clone(), summary);
+        }
     }
+    result.candidates.sort();
+    result.candidates.dedup();
+}
 
-    candidates.sort();
-    candidates.dedup();
-    candidates
-        .into_iter()
-        .filter(|c| c.starts_with(partial))
-        .collect()
+#[cfg(test)]
+fn candidates(args: &[String], layout: &PathLayout) -> Vec<String> {
+    resolve_completion(args, layout).candidates
+}
+
+#[cfg(test)]
+fn get_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
+    top_level_completion(partial, layout).candidates
+}
+
+#[cfg(test)]
+fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> {
+    merged_top_level_completion(partial, layout).candidates
 }
 
 fn print_zsh() {
@@ -401,94 +484,6 @@ mod tests {
     }
 
     #[test]
-    fn collect_empty_object() {
-        let obj = serde_json::Map::new();
-        assert!(collect_object_keys(&obj, "").is_empty());
-    }
-
-    #[test]
-    fn collect_flat_object() {
-        let data = json!({"foo": "bar", "baz": 42});
-        let obj = data.as_object().unwrap();
-        let mut result = collect_object_keys(obj, "");
-        result.sort();
-        assert_eq!(result, vec!["baz", "foo"]);
-    }
-
-    #[test]
-    fn collect_skips_dollar_keys() {
-        let data = json!({"$cmd": "echo", "$priority": 1, "normal": "yes"});
-        let obj = data.as_object().unwrap();
-        let result = collect_object_keys(obj, "");
-        // $ 前缀的 key 被跳过
-        assert_eq!(result, vec!["normal"]);
-    }
-
-    #[test]
-    fn collect_nested_object() {
-        let data = json!({
-            "deploy": {
-                "prod": "deploy-prod.sh",
-                "dev": "deploy-dev.sh"
-            }
-        });
-        let obj = data.as_object().unwrap();
-        let mut result = collect_object_keys(obj, "");
-        result.sort();
-        // "deploy" 是中间节点（Object），它也作为一个路径出现
-        // "deploy.prod" 和 "deploy.dev" 是叶子节点
-        assert_eq!(result.len(), 3);
-        assert!(result.contains(&"deploy".to_string()));
-        assert!(result.contains(&"deploy.prod".to_string()));
-        assert!(result.contains(&"deploy.dev".to_string()));
-    }
-
-    #[test]
-    fn collect_deeply_nested() {
-        let data = json!({
-            "a": {
-                "b": {
-                    "c": "leaf"
-                }
-            }
-        });
-        let obj = data.as_object().unwrap();
-        let mut result = collect_object_keys(obj, "");
-        result.sort();
-        assert_eq!(result, vec!["a", "a.b", "a.b.c"]);
-    }
-
-    #[test]
-    fn collect_with_prefix() {
-        let data = json!({"inner": "value"});
-        let obj = data.as_object().unwrap();
-        let result = collect_object_keys(obj, "root");
-        assert_eq!(result, vec!["root.inner"]);
-    }
-
-    #[test]
-    fn collect_mixed_types() {
-        let data = json!({
-            "string_val": "hello",
-            "num_val": 123,
-            "bool_val": true,
-            "null_val": null,
-            "obj_val": {"nested": "yes"}
-        });
-        let obj = data.as_object().unwrap();
-        let mut result = collect_object_keys(obj, "");
-        result.sort();
-        // obj_val 是 Object，产生 obj_val + obj_val.nested，共 6 条
-        assert_eq!(result.len(), 6);
-        assert!(result.contains(&"string_val".to_string()));
-        assert!(result.contains(&"num_val".to_string()));
-        assert!(result.contains(&"bool_val".to_string()));
-        assert!(result.contains(&"null_val".to_string()));
-        assert!(result.contains(&"obj_val".to_string()));
-        assert!(result.contains(&"obj_val.nested".to_string()));
-    }
-
-    #[test]
     fn top_level_excludes_file_namespaces() {
         let env = TestEnv::new();
         env.add_alias_file(
@@ -496,7 +491,7 @@ mod tests {
             &json!({"deploy": "echo deploy", "build": "echo build"}),
         );
         let completions = get_top_level_completions("", &env.layout);
-        // 文件 key 属于精确执行语法，只在 @ 前缀下出现
+        // 文件 key 属于文件命令语法，只在 @ 前缀下出现
         assert!(!completions.iter().any(|c| c.starts_with('@')));
         // merge 树中的顶 key 仍然列出
         assert!(completions.contains(&"deploy".to_string()));
@@ -510,6 +505,51 @@ mod tests {
         let completions = get_top_level_completions("te", &env.layout);
         assert!(completions.contains(&"test".to_string()));
         assert!(!completions.contains(&"task".to_string()));
+    }
+
+    #[test]
+    fn top_level_completion_describes_leaves_and_groups() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({
+                "build": "echo build",
+                "deploy": {"$description": "发布", "prod": "echo prod", "dev": "echo dev"}
+            }),
+        );
+
+        let resolved = resolve_completion(&words(&[""]), &env.layout);
+
+        assert!(resolved.candidates.contains(&"build".to_string()));
+        assert_eq!(
+            resolved.descriptions.get("build").map(String::as_str),
+            Some("echo build")
+        );
+        assert!(resolved.candidates.contains(&"deploy".to_string()));
+        assert_eq!(
+            resolved.descriptions.get("deploy").map(String::as_str),
+            Some("发布 #2")
+        );
+    }
+
+    #[test]
+    fn merged_path_completion_describes_children() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({"deploy": {"prod": "echo prod", "dev": "echo dev"}}),
+        );
+
+        let resolved = resolve_completion(&words(&["deploy", ""]), &env.layout);
+
+        assert_eq!(
+            resolved.candidates,
+            vec!["dev".to_string(), "prod".to_string()]
+        );
+        assert_eq!(
+            resolved.descriptions.get("dev").map(String::as_str),
+            Some("echo dev")
+        );
     }
 
     #[test]
@@ -534,15 +574,16 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_completes_file_inner_keys() {
+    fn at_prefix_dot_suffix_completes_file_keys() {
         let env = TestEnv::new();
         env.add_alias_file(
             "release",
             &json!({"deploy": "echo deploy", "build": "echo build"}),
         );
-        let mut completions = complete_at_prefix("alias@release.d", &env.layout);
-        completions.sort();
-        assert_eq!(completions, vec!["alias@release.deploy".to_string()]);
+        assert_eq!(
+            complete_at_prefix("alias@release.d", &env.layout),
+            vec!["alias@release.deploy".to_string()]
+        );
     }
 
     #[test]
@@ -577,22 +618,24 @@ mod tests {
 
     #[test]
     fn at_prefix_double_dot_is_not_a_file_command() {
-        // 文件命令改成空格分隔后，`..` 不再保留含义，只是普通点号路径。
+        // `..` 只是普通文件名片段，不是文件命令分隔符。
         let env = TestEnv::new();
         assert!(complete_at_prefix("alias@anything..", &env.layout).is_empty());
         assert!(complete_at_prefix("work@..i", &env.layout).is_empty());
     }
 
     #[test]
-    fn at_prefix_single_dot_does_not_offer_file_commands() {
+    fn at_prefix_single_dot_completes_file_keys() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let completions = complete_at_prefix("alias@release.", &env.layout);
-        assert_eq!(completions, vec!["alias@release.deploy".to_string()]);
+        assert_eq!(
+            complete_at_prefix("alias@release.", &env.layout),
+            vec!["alias@release.deploy".to_string()]
+        );
     }
 
     #[test]
-    fn nested_alias_completes_children() {
+    fn merged_path_completes_children() {
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
@@ -603,16 +646,15 @@ mod tests {
                 }
             }),
         );
-        let mut completions = complete_nested_alias("deploy.", "", &env.layout);
-        completions.sort();
-        assert!(completions.contains(&"deploy.prod".to_string()));
-        assert!(completions.contains(&"deploy.dev".to_string()));
-        // "deploy" 本身也是中间节点
-        assert_eq!(completions.len(), 2);
+        // 空格寻址：`byk deploy <TAB>` 补子层 key，`deploy` 本身是中间节点
+        assert_eq!(
+            candidates(&words(&["deploy", ""]), &env.layout),
+            vec!["dev".to_string(), "prod".to_string()]
+        );
     }
 
     #[test]
-    fn nested_alias_filters_by_key_partial() {
+    fn merged_path_filters_by_partial() {
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
@@ -624,31 +666,26 @@ mod tests {
                 }
             }),
         );
-        let mut completions = complete_nested_alias("deploy.", "pr", &env.layout);
-        completions.sort();
         assert_eq!(
-            completions,
-            vec!["deploy.preview".to_string(), "deploy.prod".to_string()]
+            candidates(&words(&["deploy", "pr"]), &env.layout),
+            vec!["preview".to_string(), "prod".to_string()]
         );
     }
 
     #[test]
-    fn nested_alias_invalid_path_returns_empty() {
+    fn merged_path_invalid_segment_returns_empty() {
         let env = TestEnv::new();
-        let completions = complete_nested_alias("nonexistent.", "x", &env.layout);
-        assert!(completions.is_empty());
+        assert!(candidates(&words(&["nonexistent", ""]), &env.layout).is_empty());
     }
 
     #[test]
     fn nested_alias_bare_dot_returns_empty() {
-        // 回归：`byk .<TAB>` 曾把顶层 key 全加上点号前缀吐出 `.git` / `.dev`，
-        // 而 `byk .git` 不是可执行别名 —— 前导点号没有路径前缀，不该有候选。
+        // 前导点号没有路径前缀，不产生候选。
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
             &json!({"git": {"tag": "git tag"}, "dev": "cargo run"}),
         );
-        assert!(complete_nested_alias(".", "", &env.layout).is_empty());
         assert!(get_completions(".", &env.layout).is_empty());
         assert!(get_completions(".g", &env.layout).is_empty());
         assert!(candidates(&words(&["."]), &env.layout).is_empty());
@@ -679,25 +716,31 @@ mod tests {
     fn candidates_group_name_itself_is_still_offered() {
         let env = TestEnv::new();
         env.add_alias_file("default", &json!({"rust": {"build": "cargo build"}}));
-        // 还没敲空格：第一个词位置照常补组名，敲完点号再补子项
+        // 还没敲空格：第一个词位置照常补组名，敲完空格再补子项
         assert_eq!(candidates(&words(&["rus"]), &env.layout), vec!["rust"]);
     }
 
     #[test]
-    fn candidates_after_group_word_returns_empty() {
-        // 回归：`byk rust <TAB>` 曾吐出 build/test，而 `byk rust build` 不成立
-        // ——嵌套别名只认 `rust.build` 这一个 token。
+    fn candidates_after_group_word_completes_children() {
+        // 空格寻址：`byk rust <TAB>` 补子层 key，`byk rust b` 过滤前缀
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
             &json!({"rust": {"build": "cargo build", "test": "cargo test"}}),
         );
-        assert!(candidates(&words(&["rust", ""]), &env.layout).is_empty());
-        assert!(candidates(&words(&["rust", "b"]), &env.layout).is_empty());
+        assert_eq!(
+            candidates(&words(&["rust", ""]), &env.layout),
+            vec!["build".to_string(), "test".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["rust", "b"]), &env.layout),
+            vec!["build".to_string()]
+        );
     }
 
     #[test]
     fn candidates_after_dotted_word_returns_empty() {
+        // 点号不是嵌套分隔符，`rust.build` 不是可执行路径。
         let env = TestEnv::new();
         env.add_alias_file("default", &json!({"rust": {"build": "cargo build"}}));
         assert!(candidates(&words(&["rust.build", ""]), &env.layout).is_empty());
@@ -763,7 +806,8 @@ mod tests {
     }
 
     #[test]
-    fn get_completions_nested_dot_delegates() {
+    fn get_completions_dotted_word_falls_back_to_top_level() {
+        // 点号不是嵌套分隔符：`deploy.pr` 落到顶层前缀过滤，无候选。
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
@@ -775,7 +819,7 @@ mod tests {
             }),
         );
         let completions = get_completions("deploy.pr", &env.layout);
-        assert_eq!(completions, vec!["deploy.prod".to_string()]);
+        assert!(completions.is_empty());
     }
 
     #[test]
@@ -802,7 +846,7 @@ mod tests {
                 "deps".to_string()
             ]
         );
-        // 精确别名不受影响
+        // 点号形式不产生文件内 key 候选。
         assert!(candidates(&words(&["alias@ops.init", ""]), &env.layout).is_empty());
     }
 

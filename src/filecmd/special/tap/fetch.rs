@@ -1,9 +1,7 @@
 //! 取一份仓库：`git clone --depth 1`；把它拉到上游当前位置：`fetch` + `reset --hard`。
 //!
-//! 这里曾经有一条 curl + tar 的兜底，后来砍掉了：两条路的产物不一样（有没有 `.git`），
-//! 语义要解释两遍，故障面也多一倍（HTTP 状态、tar 是否存在、归档顶层目录名不可预测）。
-//! Homebrew 的 tap 同样要求系统里有 git；byk 的其它下载（`clone` 远程、`$deps`）
-//! 仍然只用 curl——`special@tap` 需要 git 并不是给整个 CLI 加依赖。
+//! 只用 git：产物统一带 `.git`，更新与回滚都只有一条路径；同 Homebrew 的 tap 一样。
+//! 其它下载（`clone` 远程、`$deps`）仍走 curl，git 依赖不外溢。
 //!
 //! 落盘后一定要确认仓库根有 `byk.tap.json`：本地索引一旦存在就是权威，
 //! 装一个坏索引会让该仓库所有 key 的 `--tap` 直接失败，byk 不能自己制造这种状态。

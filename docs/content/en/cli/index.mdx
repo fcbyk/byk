@@ -47,15 +47,15 @@ When you need to target "which alias in which file" precisely, use `work@file.ke
 byk work@hello.hello
 ```
 
-If a subtree should only ever be invoked explicitly and never appear under `byk <key>`, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
+Nested aliases are addressed with spaces in the merged space — `byk dev build` — and with dots when the file is explicit — `byk work@ops.dev.build`. If a subtree should only ever be invoked explicitly and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
 
 ## How a Command Runs
 
-1. `byk` parses the arguments, recognizing options and the hidden `__api__` interface
-2. The first remaining word is the alias name; everything after it is passed as arguments
-3. A `special@` prefix routes to the matching special file command, without touching alias lookup
-4. A `work@file.key` exact match reads that file directly
-5. Otherwise the alias is looked up in the merged alias space (the alias domain `~/.byk/alias/` + current directory)
+1. `byk` reads global options and the hidden `__api__` interface from the first token only
+2. A `special@` prefix routes to the matching special file command, without touching alias lookup
+3. A dotless `work@file` / `alias@file` followed by a verb is a file command
+4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
+5. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 6. Variables (`${byk_dir}` / `${file_dir}` / `${deps_dir}` and `$var`) are substituted, then argument placeholders are resolved
 7. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 

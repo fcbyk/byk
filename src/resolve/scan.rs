@@ -122,8 +122,8 @@ pub(crate) fn scan_alias_files(
 
 /// 直接加载单个文件（按文件名 stem），不扫描目录。
 ///
-/// 精确执行只需要目标文件，跳过其余文件的读取、解析与合并。解析仍走
-/// [`parse_alias_file`]，链接文件、`$var` / `${file_dir}`、继承的
+/// 单文件精确加载只需要目标文件，跳过其余文件的读取、解析与合并。
+/// 解析仍走 [`parse_alias_file`]，链接文件、`$var` / `${file_dir}`、继承的
 /// `$cwd` / `$mode` / `$paths` 都与扫描路径一致。
 pub(crate) fn load_alias_file(
     layout: &PathLayout,
@@ -477,12 +477,13 @@ fn parse_alias_file(
         validate_deps_declaration(value, doc, owner, diagnostics);
     }
 
-    validate_aliases(obj, "", doc, owner, diagnostics);
+    let file_key = build_file_key(stem, scope);
+    validate_aliases(obj, &file_key, doc, owner, diagnostics);
 
     let filtered = filter_invalid_keys(obj);
 
     Some(AliasFile {
-        key: build_file_key(stem, scope),
+        key: file_key,
         scope: scope.clone(),
         priority,
         aliases: filtered,

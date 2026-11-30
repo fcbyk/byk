@@ -187,8 +187,8 @@ impl Forge {
 
 /// 把 `<user>/<repo>[@<ref>][#<path>]` 展开为对应平台的 raw URL。
 ///
-/// `#` 之后整段是路径，ref 因此可以含 `/`；没有 `#` 就退回旧的
-/// `<user>/<repo>[@<ref>][/<path>]` 切法。只产出规范上游地址：走不走镜像由
+/// `#` 之后整段是路径，ref 因此可以含 `/`；没有 `#` 时仍按 `@` / `/` 切分。
+/// 只产出规范上游地址：走不走镜像由
 /// [`crate::net::Channel`] 在请求那一刻决定，这里不知道通道的存在。
 pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     let (head, explicit_path) = match spec.split_once('#') {
@@ -980,7 +980,7 @@ mod tests {
     fn parses_only_the_two_platform_prefixes() {
         assert_eq!(Forge::parse("github"), Some(Forge::Github));
         assert_eq!(Forge::parse("gitee"), Some(Forge::Gitee));
-        // 传输通道已经搬进配置，不再是来源前缀
+        // 传输通道由配置决定，来源里只有平台前缀
         for gone in ["jsdelivr", "ghproxy", "raw"] {
             assert_eq!(Forge::parse(gone), None, "{gone}");
         }

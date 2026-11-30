@@ -1,8 +1,6 @@
 //! 作用域前缀（`work@` / `alias@` / `special@`）的补全与 key 收集。
 
-use std::collections::HashMap;
-
-use crate::model::{MergedNode, PathLayout, Scope, build_file_key};
+use crate::model::{PathLayout, Scope, build_file_key};
 use crate::resolve;
 
 /// 补全 `work@` / `alias@` / `special@`：先补文件 key，输入点号后补该文件内的别名路径。
@@ -14,7 +12,7 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
     };
     let typed = &partial[..partial.len() - rest.len()];
 
-    // `special@` 是特殊文件命名空间：候选来自注册表，不来自磁盘，也没有点号子路径
+    // `special@` 的候选来自注册表，不来自磁盘，也没有点号子路径
     if scope == Scope::Special {
         return crate::filecmd::special::names()
             .filter(|name| name.starts_with(rest))
@@ -22,7 +20,7 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
             .collect();
     }
 
-    // 点号之后只需要目标文件：直接解析它，不扫描其余文件
+    // 点号之后只解析目标文件，不扫描其余文件
     if let Some(dot_idx) = rest.find('.') {
         let stem = &rest[..dot_idx];
         let key_partial = &rest[dot_idx + 1..];
@@ -33,12 +31,11 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
         };
         return collect_object_keys(&file.aliases, "")
             .into_iter()
-            .filter(|k| k.starts_with(key_partial))
-            .map(|k| format!("{}{}.{}", typed, stem, k))
+            .filter(|key| key.starts_with(key_partial))
+            .map(|key| format!("{}{}.{}", typed, stem, key))
             .collect();
     }
 
-    // 补全文件 key：只列该域下的文件
     let Some(dir) = layout.root_of(&scope) else {
         return Vec::new();
     };
@@ -54,39 +51,6 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
     candidates.sort();
     candidates.dedup();
     candidates
-}
-
-/// 补全嵌套别名（含点号的路径，如 "部署.打"）。
-pub(crate) fn complete_nested_alias(
-    prefix: &str,
-    key_partial: &str,
-    layout: &crate::model::PathLayout,
-) -> Vec<String> {
-    let merged = resolve::load_merged(layout);
-
-    // 去掉末尾点号，按点拆成路径段
-    let path_str = prefix.trim_end_matches('.');
-    // 剥完点号什么都不剩，说明这是点号开头的 token（如 `.git`）。
-    // 前导点号没有路径前缀，这种写法不是可执行别名，所以不产出候选；
-    // 否则会把整棵合并树的顶层 key 都加上点号前缀吐出去。
-    if path_str.is_empty() {
-        return Vec::new();
-    }
-    let parts: Vec<&str> = path_str.split('.').collect();
-
-    let mut current: &HashMap<String, MergedNode> = &merged;
-    for part in &parts {
-        match current.get(*part) {
-            Some(node) => current = &node.children,
-            None => return Vec::new(),
-        }
-    }
-
-    current
-        .keys()
-        .filter(|k| k.starts_with(key_partial))
-        .map(|k| format!("{}{}", prefix, k))
-        .collect()
 }
 
 /// 递归收集可补全的 key 路径；`$` 前缀的系统字段跳过。
@@ -109,9 +73,7 @@ pub(crate) fn collect_object_keys(
                 result.push(full.clone());
                 result.extend(collect_object_keys(inner, &full));
             }
-            _ => {
-                result.push(full);
-            }
+            _ => result.push(full),
         }
     }
     result

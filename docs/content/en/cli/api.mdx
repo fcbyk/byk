@@ -35,7 +35,7 @@ byk __api__
 
 ```json title="byk __api__"
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "requests": [
     {
       "name": "completion",
@@ -89,29 +89,30 @@ This request exists for the install script; day to day you only need one line (s
 
 ## complete `[--with-descriptions] <words...>`
 
-Hand it the words already typed on the command line and it returns candidates, one per line. With a `work@` / `alias@` prefix it returns file keys only; with a group prefix it returns that group's children. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+Hand it the words already typed on the command line and it returns candidates, one per line. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`. A merged-space group prefix completes its children as separate space-separated words; a file prefix followed by a dot completes the file's dotted key path. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
 ```bash
-$ byk __api__ complete grp.
-grp.inner
+$ byk __api__ complete grp ''
+inner
+
+$ byk __api__ complete work@ops.dev.
+work@ops.dev.build
+work@ops.dev.test
 ```
 
-**Only aliases stop at the first word.** An alias is a single dotted token (`grp.inner`), so once a word is closed by a space everything after it is passed to the target command as-is and byk cannot know what belongs there — `complete grp ''` (Tab after `byk grp `) returns nothing instead of listing `inner` as a subcommand. When the cursor sits after a space the shell passes one empty word, and that empty word is exactly what separates "still typing the first word" from "first word already finished". `--after-space` appends that empty word for you: `complete grp --after-space` is `complete grp ''`, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
+The empty word at the end marks a cursor that sits after a space: `complete grp ''` (Tab after `byk grp `) returns `grp`'s children, because the merged space is walked by words. `--after-space` appends that empty word for you: `complete grp --after-space` is `complete grp ''`, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
 
-File commands are the exception: their arguments are interpreted by byk itself, so `remove` completes existing keys in the file, `clone` / `link` / `init --link` complete source files, and a command completes its own options including `--help` / `-h`. The list lives in [File Commands - Completion](/cli/file-commands#completion).
+File commands have their own grammar: their arguments are interpreted by byk itself, so `remove` completes existing keys in the file, `clone` / `link` / `init --link` complete source files, and a command completes its own options including `--help` / `-h`. The list lives in [File Commands - Completion](/cli/file-commands#completion).
 
 Each call is a read-only scan, and scan-time warnings about alias files (an invalid variable name, say) still go to stderr — stdout holds candidates only, which is why the completion script can wrap it in `$(...)`.
 
 ## resolve `<key> [args...]`
 
-Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. The key accepts either form — a name from the merged space (`dep`), or the exact syntax (`work@run.build`, `alias@ops.deploy`). File commands are not aliases: `work@file command` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
-
-:::warning Not `file.key`
-`run.build` is a **dotted path**, looked up as a group name inside the merged space, and will usually miss. File keys take a prefix: `work@run.build`.
-:::
+Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. A key with a file scope (`work@run.build`, `alias@ops.deploy`) is resolved against that file; any other dotted key (`dep`, `dev.build`) is resolved against the merged space. File commands are not aliases: a bare `work@file` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
 
 ```bash
 byk __api__ resolve work@run.build --env staging
+byk __api__ resolve dev.build --env staging
 ```
 
 | Field | Meaning |
@@ -131,9 +132,9 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **`command` is a template when `mode` is `interactive`.** The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation.
 - **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` are resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk __api__ resolve int"
+```json title="byk __api__ resolve work@i.int"
 {
-  "key": "int",
+  "key": "work@i.int",
   "source": "work@i",
   "sourcePath": "/Users/you/proj/i.byk.json",
   "command": "deploy --env {env}",
@@ -214,7 +215,7 @@ It accepts the same key forms as file commands: `work@name` (working directory),
 - **No existence check**: it answers "where would this land under byk's rules", the same path `work@run path` prints, plus `scope` (the domain name) and `dir`.
 - **Address only, not content**: to learn which file an alias came from and what it finally runs, use `resolve`.
 - **Links are not followed**: the result is the location of the link file itself, not its target.
-- **Alias keys are rejected**: the dot in `work@run.build` makes it an invalid filename, exiting 1.
+- **Alias keys are rejected**: `file` takes a file key, not an alias key; the dot in `work@run.build` makes it an invalid filename, exiting 1.
 
 ### `--list`
 

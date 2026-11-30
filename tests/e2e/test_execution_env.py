@@ -26,7 +26,7 @@ def test_cwd_group_level_inherited(runner):
         "env",
         {"$cwd": str(outer), "g": {"$cwd": str(inner), "w": "pwd"}},
     )
-    r = runner.run("g.w")
+    r = runner.run("g", "w")
     assert r.returncode == 0, r.stderr
     assert str(inner.resolve()) in r.stdout
 
@@ -53,7 +53,7 @@ def test_cwd_alias_overrides_group(runner):
             }
         },
     )
-    r = runner.run("g.w")
+    r = runner.run("g", "w")
     assert r.returncode == 0, r.stderr
     assert str(own_dir.resolve()) in r.stdout
     assert str(group_dir.resolve()) not in r.stdout
@@ -109,7 +109,7 @@ def test_paths_group_level_inherited(runner):
     assert top.returncode == 0, top.stderr
     assert str(file_bin) in top.stdout
 
-    group = runner.run("g.show")
+    group = runner.run("g", "show")
     assert group.returncode == 0, group.stderr
     assert str(group_bin) in group.stdout
     assert str(file_bin) not in group.stdout
@@ -130,12 +130,12 @@ def test_paths_alias_level_overrides_group(runner):
         },
     )
 
-    own = runner.run("g.own")
+    own = runner.run("g", "own")
     assert own.returncode == 0, own.stderr
     assert str(own_bin) in own.stdout
     assert str(group_bin) not in own.stdout
 
-    inherited = runner.run("g.inherit")
+    inherited = runner.run("g", "inherit")
     assert inherited.returncode == 0, inherited.stderr
     assert str(group_bin) in inherited.stdout
 
@@ -216,13 +216,13 @@ def test_paths_invalid_group_value_warns_in_check(runner):
     """分组级 $paths 类型写错时告警，并按没写继续继承"""
     runner.prepare_alias_json("env", {"g": {"$paths": "nope", "hi": "echo hi"}})
 
-    r = runner.run("g.hi")
+    r = runner.run("g", "hi")
     assert r.returncode == 0, r.stderr
     assert "hi" in r.stdout
 
     check = runner.run("--check")
     assert check.returncode == 1
-    assert 'group "g": $paths must be an array of strings' in check.stdout
+    assert 'group "alias@env.g": $paths must be an array of strings' in check.stdout
 
 
 def test_paths_non_string_entry_warns_in_check(runner):
@@ -233,7 +233,7 @@ def test_paths_non_string_entry_warns_in_check(runner):
 
     check = runner.run("--check")
     assert check.returncode == 1
-    assert 'group "g": $paths contains 1 non-string entry' in check.stdout
+    assert 'group "alias@env.g": $paths contains 1 non-string entry' in check.stdout
 
 
 def test_python_builtin_variable_matches_platform(runner):
@@ -260,7 +260,7 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
-    assert "> alias@env.hi" in r.stderr
+    assert "> alias@env hi" in r.stderr
     assert "> echo hello" in r.stderr
 
 
@@ -283,13 +283,13 @@ def test_mode_silent_file_level_inherited(runner):
 def test_mode_silent_group_level_inherited(runner):
     """分组级 $mode=silent 被组内别名继承"""
     runner.prepare_alias_json("env", {"g": {"$mode": "silent", "hi": "echo hello"}})
-    r = runner.run("g.hi")
+    r = runner.run("g", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 
 
 def test_mode_silent_applies_to_exact_syntax(runner):
-    """alias@file.key 精确调用同样受 $mode 影响"""
+    """alias@file.key 调用同样受 $mode 影响"""
     runner.prepare_alias_json("env", {"$mode": "silent", "hi": "echo hello"})
     r = runner.run("alias@env.hi")
     assert r.returncode == 0, r.stderr
@@ -354,7 +354,7 @@ def test_interactive_inherited_from_group_level(runner):
     runner.prepare_alias_json(
         "env", {"danger": {"$mode": "interactive", "drop": "echo should-not-run"}}
     )
-    r = runner.run("danger.drop")
+    r = runner.run("danger", "drop")
     assert r.returncode == 0, r.stderr
     assert "Cancelled" in r.stdout
 

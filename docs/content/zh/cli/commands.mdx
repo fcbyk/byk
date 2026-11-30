@@ -1,6 +1,6 @@
 ---
 title: 选项与命令
-description: byk 的全部命令行表面：四个选项、两种执行形式、文件命令、一个隐藏的程序接口与保留字
+description: byk 的全部命令行表面：四个选项、合并空间与文件作用域执行、文件命令、一个隐藏的程序接口与保留字
 ---
 
 # 选项与命令
@@ -20,7 +20,7 @@ Usage: byk [OPTIONS] [ALIAS] [ARGS]...
 | `--paths` | 打印 CLI 目录与别名文件 |
 | `--check` | 检查别名文件，按文件汇总扫描发现的问题 |
 
-`byk` 不带参数与 `byk -h` 输出完全一致。第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+全局选项与 `__api__` 只在第一个 token 识别；之后的所有词都是别名路径或参数。`byk` 不带参数与 `byk -h` 输出完全一致。第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
 
 ```bash title="-v"
 $ byk -v
@@ -49,7 +49,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 `--paths` 还会列出每个文件域与当前工作目录顶层的别名文件，每个来源一组。`alias@` / `work@` 前缀区分域与当前目录。只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `--check` 查。空分组连同分隔线一起不打印。
 
-帮助页里的别名列表只包含**合并空间**中的别名：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `work@file.key` 调用。设了 `$cwd` 的别名后面会附上生效目录，形如 `deploy  deploy.sh (/Users/me/proj)`。
+帮助页里的别名列表只包含**合并空间**中的别名：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `work@file.key` 调用。分组只占一行（`Alias group #N`，或它的 `$description`），叶子显示命令或描述；设了 `$cwd` 的别名后面会附上生效目录。
 
 ### 诊断 `--check`
 
@@ -71,7 +71,7 @@ Scanned 2 alias files; 1 has problems (1 error).
   error: cannot load link target /Users/me/.byk/alias/missing.byk.json
 ```
 
-没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0；有问题返回 1。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、链接文件、非法文件名、断链符号链接、`$mode`、`$var`、`$deps` 声明（含落点冲突与包条目）等。它只查配置本身——依赖装没装是运行时状态，用 `deps status` 看。`--check` 不带别名参数，多写会报 `check takes no arguments`。
+没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0；有问题返回 1。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`$mode`、`$var`、`$deps` 声明（含落点冲突与包条目）等。它只查配置本身——依赖装没装是运行时状态，用 `deps status` 看。`--check` 不带别名参数，多写会报 `check takes no arguments`。
 
 ### 网络代理
 
@@ -95,14 +95,14 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 | 形式 | 说明 |
 |------|-------------|
-| `byk <key> [args...]` | 在合并后的别名空间里查找并执行 |
+| `byk <path...> [args...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
 | `byk work@file.key [args...]` | 精确执行**当前目录**某个文件里的别名 |
 | `byk alias@file.key [args...]` | 精确执行**`alias` 目录** `~/.byk/alias/` 里某个文件的别名 |
 
 合并空间由 `alias` 目录 `~/.byk/alias/`（优先级 0）与当前目录（优先级 1）组成，同名时项目里的覆盖 `alias` 域的。
 
 ```bash
-byk dev               # 合并空间查找（项目里的优先）
+byk dev build         # 合并空间路径（项目里的优先）
 byk work@run.build    # ./run.byk.json 的 build
 byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
 ```
@@ -114,9 +114,9 @@ byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
 - key 不存在 → `Alias key not found in file work@run: build`
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run.build.$cmd`
 
-以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。
+以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。落到分组的 key 会列出子别名——`byk dev` 与 `byk dev -h` 等价；在分组调用后继续带其他参数会报错。
 
-每个别名文件还带一组保留的**文件命令**：用 `work@文件 命令` / `alias@文件 命令` 创建、编辑、克隆、安装依赖和查看文件本身。完整列表见 [文件命令](/cli/file-commands)。
+每个别名文件还带一组保留的**文件命令**：用 `work@文件 命令` / `alias@文件 命令` 创建、编辑、克隆、安装依赖和查看文件本身。文件命令不执行别名——执行别名用 `work@文件.key`。完整列表见 [文件命令](/cli/file-commands)。
 
 三个域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 是唯一没有目录的域，里面是各自带专属命令的特殊文件。只有域可以缩写成唯一前缀——`work@` 可写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`，`special@` 写 `s@`；文件名与别名 key 永远不缩写。只写 `work@` 指向当前目录的匿名 `.byk.json`。`special@` 装的是另一类文件：**不是别名的其他文件**——目前是 `special@config`（`~/.byk/config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）、`special@tap`（`~/.byk/tap/` 下的 tap 仓库，用 `list` / `add` / `update` / `remove` 管理）与 `special@shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。见 [特殊文件](/cli/special-files)。
 
@@ -147,12 +147,11 @@ byk __api__ paths root # 免解析地拿一个目录
 
 ## 匹配顺序
 
-输入 `byk <word> ...` 时按以下顺序判断，第一个命中即返回：
+输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
-1. `__api__` 隐藏接口
-2. `-h` / `-v` / `--paths` / `--check` 等选项
-3. `work@file.key` / `alias@file.key` 精确执行
-4. 合并空间里的别名
-
-文件命令在步骤 3 之前就地处理：不带点号的 `work@文件` 后面跟动词时不会走到别名查找。同时给出多个选项时，`-h` 优先，其次是 `--check`、`--paths`、`-v`。
+1. `__api__` 隐藏接口或全局选项——只看第一个 token
+2. `special@` 特殊文件命令
+3. 文件命令：不带点的 `work@文件` / `alias@文件` 后面跟动词
+4. 带点的 `work@文件.key` / `alias@文件.key` 精确别名
+5. 合并空间里的别名，按空格逐词下钻
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。
