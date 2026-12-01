@@ -87,16 +87,16 @@ fn parse_priority_object(
     domains: &Domains,
 ) -> (i32, Vec<String>) {
     let mut warnings = Vec::new();
-    // 两档：`work` 是当前目录身份，`other` 是其余所有文件域。`other` 描述的是关系
+    // 两档：`work` 是当前目录身份，`rest` 是其余所有文件域。`rest` 描述的是关系
     // 而不是成员资格——配置不需要知道有哪些域，加域不用改 `$priority`。
     // 缺键时落回「这个域自己的默认优先级」，所以每个域的兜底可以不一样。
     let mut work = domains.priority(&Scope::Work);
-    let mut other = domains.priority(scope);
+    let mut rest = domains.priority(scope);
 
     for (key, raw) in object {
         let slot = match key.as_str() {
             "work" => &mut work,
-            "other" => &mut other,
+            "rest" => &mut rest,
             _ => {
                 warnings.push(format!(
                     "$priority has unknown field {:?}; expected {}",
@@ -121,7 +121,7 @@ fn parse_priority_object(
 
     let value = match scope {
         Scope::Work => work,
-        Scope::Named(_) => other,
+        Scope::Named(_) => rest,
         // 特殊文件不是别名文件，不会走到优先级解析
         Scope::Special => domains.priority(scope),
     };
@@ -130,7 +130,7 @@ fn parse_priority_object(
 
 /// `$priority` 对象认识的键：`work` 与其余文件域那一档。
 fn priority_keys() -> [&'static str; 2] {
-    ["work", "other"]
+    ["work", "rest"]
 }
 
 fn quoted_keys(keys: &[&str]) -> String {
@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn priority_object_uses_the_current_identity() {
-        let raw = json!({"work": -1, "other": 5});
+        let raw = json!({"work": -1, "rest": 5});
 
         assert_eq!(parse(&raw, &work()).0, -1);
         assert_eq!(parse(&raw, &alias()).0, 5);
@@ -444,10 +444,10 @@ mod tests {
     }
 
     #[test]
-    fn priority_other_key_covers_every_named_domain() {
-        let raw = json!({"work": -1, "other": 5});
+    fn priority_rest_key_covers_every_named_domain() {
+        let raw = json!({"work": -1, "rest": 5});
 
-        // `other` 不是某个域的名字，是其余所有文件域共用的那一档
+        // `rest` 不是某个域的名字，是其余所有文件域共用的那一档
         let (priority, warnings) = parse(&raw, &Scope::Named("proj".into()));
 
         assert_eq!(priority, 5);
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn priority_object_validates_both_identities() {
-        let raw = json!({"work": "low", "other": 2147483648i64});
+        let raw = json!({"work": "low", "rest": 2147483648i64});
 
         let (priority, warnings) = parse(&raw, &work());
 
@@ -479,7 +479,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .any(|warning| warning.contains("$priority.other is out of range")),
+                .any(|warning| warning.contains("$priority.rest is out of range")),
             "{warnings:?}"
         );
     }

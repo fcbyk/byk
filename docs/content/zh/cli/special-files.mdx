@@ -112,7 +112,7 @@ byk special@config unset domains.proj                       # 注销；磁盘上
 
 中间那段是域名，后面是它的三个字段：`domains.<名字>.path` / `.merge` / `.priority`。名字以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 与 `special` 保留。不带 `--new` 时域名必须已经登记——打错字当场报错，而不是悄悄建一个空域。
 
-**合并**：新登记的域**不参与**裸调用，只能用 `<域>@<文件>` 精确调用；`set domains.<名字>.merge true` 才让 `byk <key>` 也能命中。所有文件域共用 `$priority` 的 `other` 一档，同名时按文件 key 的字母序决出——`alias@dev` 排在 `proj@dev` 之前，所以默认域天然优先。
+**合并**：新登记的域**不参与**裸调用，只能用 `<域>@<文件>` 精确调用；`set domains.<名字>.merge true` 才让 `byk <key>` 也能命中。所有文件域共用 `$priority` 的 `rest` 一档，同名时按文件 key 的字母序决出——`alias@dev` 排在 `proj@dev` 之前，所以默认域天然优先。
 
 **优先级**：`domains.<名字>.priority` 是这个域里每个文件的 `$priority` 初值；文件自己写了 `$priority` 就以文件为准。默认域是 `work` 1、其余 0，所以不配优先级时同名冲突仍由当前目录赢。
 

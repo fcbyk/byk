@@ -161,7 +161,7 @@ right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
 are reachable through `<domain>@<file>` only. `set domains.<name>.merge true`
-lets `byk <key>` find them too. Every file domain shares the `other` slot of
+lets `byk <key>` find them too. Every file domain shares the `rest` slot of
 `$priority`, so same-name ties fall back to the file key's alphabetical order —
 `alias@dev` sorts before `proj@dev`, which makes the default domain win.
 

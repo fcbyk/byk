@@ -32,8 +32,8 @@ type Deps = {
 // 一个 *.byk.json 文件：别名对象，或单链接数组
 type AliasFileJSON =
   | {
-      $priority?: number | { work?: number; other?: number };
-                               // 排序优先级，默认当前目录（work）= 1、其余文件域（other）= 0；负数会真正排在 0 之前
+      $priority?: number | { work?: number; rest?: number };
+                               // 排序优先级，默认当前目录（work）= 1、其余文件域（rest）= 0；负数会真正排在 0 之前
       $cwd?: string;           // 文件级 / 分组级工作目录，子别名自动继承
       $mode?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
       $private?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
@@ -639,7 +639,7 @@ byk alias@ops.build # 精确调用走链接的 key
 }
 ```
 
-对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`other` 是其余所有文件域。缺键取该身份的默认值（work 恒 `1`，`other` 取这个文件域自己配的默认优先级，缺省 `0`）。只认 `work` / `other` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
+对象写法按文件进入合并空间时的身份取值——`work` 是当前目录，`rest` 是其余所有文件域。缺键取该身份的默认值（work 恒 `1`，`rest` 取这个文件域自己配的默认优先级，缺省 `0`）。只认 `work` / `rest` 两个键；未知键、非数字、超出 32 位整数范围都会告警并回落默认值。小数向下取整。
 
 `$priority` 只负责同名冲突时的排序；是否进入合并空间由 `$private` 决定。精确调用 `work@文件.key` / `alias@文件.key` 不经过合并空间，因此不受优先级影响。
 

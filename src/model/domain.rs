@@ -238,7 +238,7 @@ impl Domains {
 
     /// 域的默认优先级：`work` 恒为 1，命名域取自己那条（缺省 0）。
     ///
-    /// 只作兜底：文件写了 `$priority` 就以文件为准。`$priority` 对象里的 `other`
+    /// 只作兜底：文件写了 `$priority` 就以文件为准。`$priority` 对象里的 `rest`
     /// 一档对所有命名域同值，与这里无关。
     pub(crate) fn priority(&self, scope: &Scope) -> i32 {
         match scope {
