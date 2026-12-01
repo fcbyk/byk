@@ -663,7 +663,7 @@ def test_clone_bare_repo_hits_root_for_each_forge(runner, tmp_path):
 
 def set_net(runner, value):
     """把 `net.github` 写进隔离的配置里"""
-    path = runner.byk_dir / "config.json"
+    path = runner.byk_dir / "byk.config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"net": {"github": value}}), encoding="utf-8")
 

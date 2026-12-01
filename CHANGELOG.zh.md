@@ -10,7 +10,8 @@
 - **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
 - **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
 - **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
-- **`special@config`**: 设置改为点号地址，`config.json` 也变成嵌套结构——`banner` → `ui.banner`、`net-github` → `net.github`；旧的平层键不再读取，改写或重新 `set` 一次即可
+- **`special@config`**: 设置改为点号地址，文件也变成嵌套结构——`banner` → `ui.banner`、`net-github` → `net.github`；旧的平层键不再读取，改写或重新 `set` 一次即可
+- **`special@config` 文件**: 设置文件改为 `~/.byk/byk.config.json`（`~/.byk/config.json` → `~/.byk/byk.config.json`），旧名字不再读取，改名一次即可
 - **`$deps` 落点**: 依赖目录改为 `<文件所在目录>/.byk_deps/<文件名>/`（匿名文件是 `.byk_deps/@/`），不再区分全局与本地——旧 `~/.byk/deps/global@x`、`<目录>/.byk/deps/work@x` → 新 `<文件目录>/.byk_deps/x`；`link` 目标也限制为 `*.byk.json`。重装一次依赖即可
 
 ### 新功能
@@ -23,6 +24,7 @@
 - **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
 - **帮助**: `byk --help` 在别名列表上方列出第一 token 能寻址的域（`work@`、`alias@`、登记的域、`special@`），Usage 行改为 `[DOMAIN@NAME | ALIAS]`
 - **补全**: 第一个词会把 `work@`、`alias@`、登记的每个域与 `special@` 和别名一起列出；再按一次 TAB 才列该域下的文件
+- **VS Code**: `byk.config.json` 按 schema 校验，并为 `ui.banner`、`net.github`、`merge.deep` 与域条目提供补全
 
 ### 问题修复
 

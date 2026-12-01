@@ -17,6 +17,10 @@ None of them is an alias file or an operating-system "system file": `config` is
 byk's own configuration inside the CLI home (`~/.byk/`), `tap` is the tap
 repositories under `~/.byk/tap/`, and `shell` is the user's shell startup file.
 
+Special files are named `byk.*.json` — `byk.config.json` for settings and
+`byk.tap.json` for the tap repository manifest — while alias files are
+`*.byk.json`; the two never match each other.
+
 ```bash
 byk special@file command [args...]
 ```
@@ -25,7 +29,7 @@ Three special files exist today:
 
 | Form | Target |
 |------|--------|
-| `special@config` | `~/.byk/config.json` |
+| `special@config` | `~/.byk/byk.config.json` |
 | `special@tap` | `~/.byk/tap/`, with `index.json` as its ledger |
 | `special@shell` | Your shell's startup file, e.g. `~/.zshrc` |
 
@@ -300,7 +304,7 @@ The ledger is `~/.byk/tap/index.json`, and only `special@tap` reads or writes it
   never reads this file. You lose a list, not the feature.
 - Entries that cannot be read are still listed (`origin` / `ref` show `?`),
   otherwise you could neither see nor remove them.
-- Writes are atomic, sharing the same path as `config.json`.
+- Writes are atomic, sharing the same path as `byk.config.json`.
 
 ### Rules of behaviour
 
@@ -476,7 +480,7 @@ To use completion, run byk inside one of those four.
 ### Write rules
 
 This is the only `special@` member that edits **someone else's** file, so its rules
-differ from `config.json`:
+differ from `byk.config.json`:
 
 - only the marked block (`# The following lines have been added by byk to enable
   byk cli completions.` through `# End of byk cli completions`) is inserted or

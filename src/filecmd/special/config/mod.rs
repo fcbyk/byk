@@ -1,4 +1,4 @@
-//! `special@config`：byk 的设置文件，落在 `~/.byk/config.json`。
+//! `special@config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（`ui.banner`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。

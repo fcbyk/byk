@@ -10,7 +10,8 @@
 - **`$deps.base`**: removed — a relative `src` resolves against the file's own directory; `clone` and `merge` freeze every relative `src` into an absolute URL or path, and a remote source refuses absolute local paths. Files still carrying `base` fail as an unknown field; re-clone them or rewrite `src` to absolute addresses
 - **`$priority`**: negative values are no longer treated as `0` — a negative priority now sorts below the global default, and `set --priority -1` stores `-1`
 - **`$deps` / `node_modules/.bin`**: nothing is prepended to `PATH` automatically — `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → write them into `$paths` explicitly, and `$paths: []` now means no extra directories
-- **`special@config`**: settings moved to dotted paths and `config.json` is now nested — `banner` → `ui.banner`, `net-github` → `net.github`; the old flat keys are no longer read, so rewrite them or run `set` once more
+- **`special@config`**: settings moved to dotted paths and the file is now nested — `banner` → `ui.banner`, `net-github` → `net.github`; the old flat keys are no longer read, so rewrite them or run `set` once more
+- **`special@config` file**: the settings file is now `~/.byk/byk.config.json` (`~/.byk/config.json` → `~/.byk/byk.config.json`); the old name is no longer read, so rename it once
 - **`$deps` location**: the dependency directory is now `<file-dir>/.byk_deps/<file-name>/` (anonymous files use `.byk_deps/@/`), with no global/local split — `~/.byk/deps/global@x` and `<dir>/.byk/deps/work@x` → `<file-dir>/.byk_deps/x`. `link` targets are also limited to `*.byk.json`. Reinstall once
 
 ### Features
@@ -23,6 +24,7 @@
 - **`${python}`**: a built-in variable for the cross-platform Python command — `python3` on Unix, `python` on Windows, matching the interpreter `$deps.pip` uses; a `$var` entry can override it
 - **help**: `byk --help` lists the domains a first token can address (`work@`, `alias@`, every registered domain, `special@`) above the aliases, and the usage line now reads `[DOMAIN@NAME | ALIAS]`
 - **completion**: the first word offers `work@`, `alias@`, every registered domain and `special@` next to aliases; a second TAB lists the files under that domain
+- **VS Code**: `byk.config.json` is validated against a settings schema, with completion for `ui.banner`, `net.github`, `merge.deep` and domain entries
 
 ### Bug Fixes
 

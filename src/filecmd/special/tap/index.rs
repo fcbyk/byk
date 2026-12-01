@@ -3,7 +3,7 @@
 //! 文件形态：`{ "<user>/<repo>": { "origin": "github", "ref": "HEAD" } }`。
 //!
 //! 只放推导不出来的东西——目录位置由键决定，不记绝对路径，换机器回家目录
-//! 也不会让账本变成谎话。写入走 [`super::store`]，与 `config.json` 同一套原子写。
+//! 也不会让账本变成谎话。写入走 [`super::store`]，与 `byk.config.json` 同一套原子写。
 
 use serde_json::{Map, Value};
 

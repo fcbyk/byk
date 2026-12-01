@@ -1,7 +1,7 @@
 //! CLI 持久化目录布局。
 //!
 //! byk 自己只碰家目录（`~/.byk`）；默认域的根在 `~/.byk/alias`，其余域由
-//! `config.json` 的 `domains` 登记，名字与根都放在 [`Domains`] 里。
+//! `byk.config.json` 的 `domains` 登记，名字与根都放在 [`Domains`] 里。
 
 use std::path::{Path, PathBuf};
 
@@ -9,11 +9,14 @@ use super::config::Config;
 use super::domain::{DOMAINS_KEY, Domains, parse_domains};
 use super::{DEFAULT_DOMAIN, Scope};
 
+/// CLI Home 里的设置文件；`byk.*.json` 是特殊文件的命名族。
+const CONFIG_FILE: &str = "byk.config.json";
+
 pub struct PathLayout {
     pub root_dir: PathBuf,
     config: Config,
     domains: Domains,
-    /// `config.json` 里被跳过的域条目；由 `--check` 负责显示。
+    /// `byk.config.json` 里被跳过的域条目；由 `--check` 负责显示。
     domain_warnings: Vec<String>,
 }
 
@@ -35,10 +38,10 @@ impl PathLayout {
 
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
-    /// 顺手读 `<root>/config.json`：缺文件是常态，读不懂交给读设置的那条路径报
+    /// 顺手读 `<root>/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
     /// （`special@config` 与 `-h` 都会），这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
-        let config = Config::load(&root_dir.join("config.json"));
+        let config = Config::load(&root_dir.join(CONFIG_FILE));
         let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
         let domain_warnings = load_domains(&mut domains, &config);
         Self {
@@ -54,7 +57,7 @@ impl PathLayout {
         &self.config
     }
 
-    /// `config.json` 里被跳过的域条目。
+    /// `byk.config.json` 里被跳过的域条目。
     pub(crate) fn domain_warnings(&self) -> &[String] {
         &self.domain_warnings
     }
@@ -90,12 +93,12 @@ impl PathLayout {
         }
     }
 
-    /// `special@config` 的目标文件：CLI Home 根部的 `config.json`。
+    /// `special@config` 的目标文件：CLI Home 根部的 `byk.config.json`。
     ///
     /// 由 `root_dir` 推导而不是单独存一个字段，省得两处各写一遍、
     /// 将来改了目录却只改到一半。
     pub fn config_path(&self) -> PathBuf {
-        self.root_dir.join("config.json")
+        self.root_dir.join(CONFIG_FILE)
     }
 
     /// `special@tap` 管理的仓库目录：CLI Home 下的 `tap/`。
@@ -115,7 +118,7 @@ impl PathLayout {
     }
 }
 
-/// 把 `config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
+/// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
 fn load_domains(domains: &mut Domains, config: &Config) -> Vec<String> {
     let (specs, warnings) = parse_domains(config.raw().get(DOMAINS_KEY));
     for spec in specs {
@@ -157,7 +160,7 @@ mod tests {
 
         assert_eq!(
             layout.config_path(),
-            home.join(".fcbyk_test_paths3").join("config.json")
+            home.join(".fcbyk_test_paths3").join("byk.config.json")
         );
     }
 

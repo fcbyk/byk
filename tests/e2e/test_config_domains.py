@@ -21,7 +21,7 @@ def register(runner, name, path, *flags):
 
 def write_config(runner, value):
     runner.byk_dir.mkdir(parents=True, exist_ok=True)
-    (runner.byk_dir / "config.json").write_text(json.dumps(value), encoding="utf-8")
+    (runner.byk_dir / "byk.config.json").write_text(json.dumps(value), encoding="utf-8")
 
 
 def test_a_registered_domain_is_addressable(runner, tmp_path):
@@ -258,7 +258,7 @@ def test_old_flat_keys_are_gone(runner, tmp_path):
 
 def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
     runner.byk_dir.mkdir(parents=True, exist_ok=True)
-    (runner.byk_dir / "config.json").write_text("{not json", encoding="utf-8")
+    (runner.byk_dir / "byk.config.json").write_text("{not json", encoding="utf-8")
 
     listed = runner.run("special@config", "list")
     assert listed.returncode == 0
@@ -268,7 +268,7 @@ def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
     assert refused.returncode == 1
     assert "cannot be read as a JSON object" in refused.stderr
     # 原文件一个字节都不该被动
-    assert (runner.byk_dir / "config.json").read_text() == "{not json"
+    assert (runner.byk_dir / "byk.config.json").read_text() == "{not json"
 
 
 def test_unknown_settings_suggest_the_nearest_path(runner, tmp_path):

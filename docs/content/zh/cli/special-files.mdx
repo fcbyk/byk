@@ -9,6 +9,8 @@ description: 用 special@ 寻址各自带专属命令的非别名文件——con
 
 `work@` 与 `alias@` 找的是别名文件，`special@` 与它们相反：指向**不是别名文件**的那些，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
 
+特殊文件统一命名成 `byk.*.json`——设置是 `byk.config.json`，tap 仓库里的清单是 `byk.tap.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。
+
 ```bash
 byk special@文件 命令 [参数...]
 ```
@@ -17,7 +19,7 @@ byk special@文件 命令 [参数...]
 
 | 写法 | 目标 |
 |------|------|
-| `special@config` | `~/.byk/config.json` |
+| `special@config` | `~/.byk/byk.config.json` |
 | `special@tap` | `~/.byk/tap/`，账本是其中的 `index.json` |
 | `special@shell` | 当前 shell 的启动文件，如 `~/.zshrc` |
 
@@ -203,7 +205,7 @@ byk special@tap update aaa/bb # 只更新一份
 - `url` 只在给了第二个参数时出现：默认源的地址能推导出来，存了是重复。
 - **账本丢了不影响 `clone --tap`**：它扫的是目录，不读这个文件。少一份清单，功能照旧。
 - 读不懂的条目照样会列出来（`origin` / `ref` 显示 `?`），否则用户既看不见也删不掉它。
-- 写入是原子的，与 `config.json` 同一套。
+- 写入是原子的，与 `byk.config.json` 同一套。
 
 ### 行为约定
 
@@ -316,7 +318,7 @@ Only zsh, bash, fish and PowerShell have a startup file byk can edit
 
 ### 写入纪律
 
-这是 `special@` 里唯一改**别人**文件的对象，所以规矩和 `config.json` 不一样：
+这是 `special@` 里唯一改**别人**文件的对象，所以规矩和 `byk.config.json` 不一样：
 
 - 只增删标记块（`# The following lines have been added by byk to enable byk cli completions.` 到 `# End of byk cli completions`），文件其余字节原样保留，包括手写的顺序与 CRLF 行尾；标记写成完整句子而不是 `# >>> ... >>>`，因为这份文件是给人读的；
 - 符号链接写到目标，链接仍在；

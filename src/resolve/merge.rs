@@ -986,7 +986,7 @@ mod tests {
     fn merge_deep_setting_keeps_nested_groups_from_every_file() {
         let (tmp, layout, cwd) = project();
         fs::write(
-            tmp.path().join("config.json"),
+            tmp.path().join("byk.config.json"),
             r#"{"merge": {"deep": true}}"#,
         )
         .unwrap();

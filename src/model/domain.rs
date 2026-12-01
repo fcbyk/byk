@@ -14,7 +14,7 @@ use super::scope::Scope;
 /// 默认域的名字：CLI 别名目录。改这个名字只影响用户可见写法——代码里没有第二处硬编码。
 pub(crate) const DEFAULT_DOMAIN: &str = "alias";
 
-/// `config.json` 里登记额外域的键。
+/// `byk.config.json` 里登记额外域的键。
 pub(crate) const DOMAINS_KEY: &str = "domains";
 
 /// 一行的域说明：帮助的 `Domains:` 段与首词补全共用，避免两处文案漂移。
@@ -52,7 +52,7 @@ pub(crate) struct DomainSpec {
     pub(crate) priority: i32,
 }
 
-/// 读 `config.json` 的 `domains`：`{"proj": "/path"}` 或
+/// 读 `byk.config.json` 的 `domains`：`{"proj": "/path"}` 或
 /// `{"proj": {"path": ..., "merge": true, "priority": 5}}`。
 ///
 /// 字符串是「只给根」的简写：不参与合并、优先级 0。对象里 `path` 必填，
