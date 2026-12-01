@@ -257,10 +257,7 @@ mod imp {
         let mut builtin = VarTable::new();
         builtin.insert("byk_dir".to_string(), slash(byk_root));
         if let Origin::File(path) = origin {
-            builtin.insert(
-                FILE_DIR_VAR.to_string(),
-                dir_of(path).replace('\\', "/"),
-            );
+            builtin.insert(FILE_DIR_VAR.to_string(), dir_of(path).replace('\\', "/"));
         }
         resolve_table_for(root, &builtin).0
     }

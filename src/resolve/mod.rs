@@ -34,7 +34,8 @@ pub use merge::{
 pub(crate) use scan::{follow_link, list_alias_files, load_document};
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
 pub use vars::{
-    DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, FILE_DIR_VAR, VarTable, build_builtin_table,
-    describe_issue, expand_document, expand_document_without_builtins, preprocess_vars,
+    DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, FILE_DIR_VAR, PYTHON_VAR, VarTable,
+    build_builtin_table, describe_issue, expand_document, expand_document_without_builtins,
+    preprocess_vars,
 };
 pub(crate) use vars::{expand, expand_with, resolve_table_for};

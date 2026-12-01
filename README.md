@@ -53,7 +53,7 @@ Five invocation forms:
 
 - `byk <path...> [args...]` — walk the merged alias space by space-separated words
 - `byk work@file.key` / `alias@file.key` — route straight to one exact file
-- `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
+- `byk work@file command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
 - `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@tap` (tap repositories), `special@shell` (your shell's startup file); `byk special@config -h` lists them
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 

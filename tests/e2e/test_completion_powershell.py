@@ -101,6 +101,7 @@ def test_completes_file_commands_after_the_key(runner):
         "destroy",
         "clear",
         "set",
+        "add",
         "remove",
         "json",
         "path",

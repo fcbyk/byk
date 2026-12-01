@@ -15,8 +15,16 @@ pub(crate) const SUBCOMMANDS: [(&str, &str); 3] = [
     ("status", "Show what is declared, installed, or stale"),
 ];
 
+/// `add` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
+pub(crate) const ADD_SUBCOMMANDS: [(&str, &str); 1] =
+    [("script", "Add a local Python script as an alias")];
+
 pub(crate) fn subcommand_names() -> impl Iterator<Item = &'static str> {
     SUBCOMMANDS.iter().map(|(name, _)| *name)
+}
+
+pub(crate) fn add_subcommand_names() -> impl Iterator<Item = &'static str> {
+    ADD_SUBCOMMANDS.iter().map(|(name, _)| *name)
 }
 
 pub(crate) fn describe_subcommand(name: &str) -> Option<&'static str> {
@@ -96,6 +104,7 @@ pub(crate) enum Verb {
     Destroy,
     Clear,
     Set,
+    Add,
     Remove,
     Json,
     Path,
@@ -140,6 +149,12 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         verb: Verb::Set,
         description: "Create or update an alias",
         usage: "[key]",
+    },
+    VerbInfo {
+        name: "add",
+        verb: Verb::Add,
+        description: "Add a local resource as an alias",
+        usage: "[COMMAND]",
     },
     VerbInfo {
         name: "remove",
@@ -302,6 +317,18 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         flag: "--paths",
         syntax: "--paths <dir>",
         description: "Prepend directories to PATH (omit key)",
+    },
+    OptionInfo {
+        verb: Verb::Add,
+        flag: "--as",
+        syntax: "--as <key>",
+        description: "Set the alias key; defaults to the file name",
+    },
+    OptionInfo {
+        verb: Verb::Add,
+        flag: "--description",
+        syntax: "--description <text>",
+        description: "Set the description",
     },
     OptionInfo {
         verb: Verb::Clone,

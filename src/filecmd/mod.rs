@@ -13,7 +13,7 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
 use verbs::{
-    clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
+    add, clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
 };
 
 /// 命中文件命令时返回退出码；未命中返回 `None`，交由别名查找。
@@ -84,6 +84,8 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             Some(key) => eprintln!("Set {} in {}", key, path.display()),
             None => eprintln!("Set file metadata in {}", path.display()),
         }),
+        Verb::Add => add::run(scope, &command.stem, args, layout)
+            .map(|(path, key)| eprintln!("Added {} to {}", key, path.display())),
         Verb::Remove => remove::run(scope, &command.stem, args, layout)
             .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
         Verb::Json => {

@@ -46,6 +46,7 @@ byk alias@ops -h                           # list all file commands
 | `destroy` | Delete the alias file |
 | `clear` | Reset the file to `{}` |
 | `set` | Create or edit an alias, or file-level metadata |
+| `add` | Register a local Python script as an alias |
 | `remove` | Delete an alias or a whole group |
 | `json` | Print the file contents |
 | `path` | Print the absolute file path |
@@ -139,6 +140,34 @@ byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 - Adding metadata to a string alias converts it to the `{ "$cmd": ... }` object form; removing the extra metadata folds it back to a string.
 - `--private` is inheritable; `--no-private` writes `false` on a child to re-expose it inside a private group. See [Visibility](/cli/alias/config#visibility).
 - A key cannot start with `$`; use the options above for metadata instead of writing it into the key.
+
+### `add`
+
+```bash
+byk alias@ops add script ./hello.py                          # key becomes hello
+byk alias@ops add script ./tool.py --as run --description "Run it"
+```
+
+v1 only has the `script` subcommand: it registers a local Python script as an alias without copying the file or declaring dependencies. It writes one command:
+
+```json
+{
+  "run": {
+    "$cmd": "${python} '/abs/path/tool.py' ${...args}",
+    "$mode": "silent",
+    "$description": "Run it"
+  }
+}
+```
+
+- The source must be an existing `.py` file; relative paths resolve from the current directory, `~` expands, and the path is frozen to absolute before writing.
+- `--as` defaults to the file stem; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, or path separators.
+- `--description` matches `set`; omit it to write no `$description`.
+- The alias defaults to `$mode: "silent"`: even on a terminal it does not echo `> work@...` / `> python ...`, leaving only the script's own output; use `set run --mode normal` to restore the echo.
+- The command uses `${python}`, expanded per platform at run time; `${...args}` forwards `byk run a b` to the script.
+- A path containing `{` or `}` is rejected because it would be parsed as placeholder syntax.
+- An existing key, a missing target file, or a link file is an error.
+- The script is not copied: moving, renaming, or deleting it breaks the alias, and the path does not travel with the project or to another machine. `remove` deletes only the alias; dependencies are not installed.
 
 ### `remove`
 

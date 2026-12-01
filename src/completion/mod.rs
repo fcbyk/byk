@@ -920,6 +920,7 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
+                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),

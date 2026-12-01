@@ -46,6 +46,7 @@ byk alias@ops -h                           # 列出全部文件命令
 | `destroy` | 删除别名文件 |
 | `clear` | 重置为空对象 `{}` |
 | `set` | 创建或修改别名、文件级元数据 |
+| `add` | 把本地 Python 脚本登记为别名 |
 | `remove` | 删除别名或整个分组 |
 | `json` | 输出文件内容 |
 | `path` | 输出文件绝对路径 |
@@ -139,6 +140,34 @@ byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 - 给字符串别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回字符串。
 - `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/cli/alias/config#可见性)。
 - key 不能以 `$` 开头；元数据字段请用上面的选项，不要直接写进 key。
+
+### `add`
+
+```bash
+byk alias@ops add script ./hello.py                          # key 取 hello
+byk alias@ops add script ./tool.py --as run --description "Run it"
+```
+
+v1 只有 `script` 子命令：把本地 Python 脚本登记成别名，不复制文件、不声明依赖，只写入一条命令：
+
+```json
+{
+  "run": {
+    "$cmd": "${python} '/abs/path/tool.py' ${...args}",
+    "$mode": "silent",
+    "$description": "Run it"
+  }
+}
+```
+
+- 源文件必须已存在且以 `.py` 结尾；相对路径按当前目录解析，`~` 会展开，写盘前冻结成绝对路径。
+- `--as` 缺省取文件名去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符。
+- `--description` 与 `set` 一致；不写就不生成 `$description`。
+- 默认写入 `$mode: "silent"`：终端上也不回显 `> work@...` / `> python ...`，只留脚本自己的输出；要恢复回显用 `set run --mode normal`。
+- 命令使用 `${python}`，运行时按平台展开；`${...args}` 让 `byk run a b` 把 `a b` 传给脚本。
+- 路径里含 `{` 或 `}` 会被当成占位符语法，直接拒绝。
+- key 已存在、目标文件不存在、链接文件都会报错。
+- 脚本不会被复制：移动、改名或删除后别名失效，路径也不随项目或机器迁移。`remove` 只删别名，原脚本不受影响；不安装依赖，导入失败由 Python 自己报。
 
 ### `remove`
 

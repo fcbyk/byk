@@ -11,6 +11,7 @@ use crate::resolve::validate_filename;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
+use crate::filecmd::spec::add_subcommand_names;
 use crate::filecmd::spec::subcommand_names;
 use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 
@@ -67,8 +68,15 @@ pub(crate) fn complete_full(
     let candidates = match verb {
         Verb::Help => Vec::new(),
         Verb::Deps => {
-            if arg_index == 0 {
+            if arg_index == 0 && !partial.starts_with('-') {
                 subcommand_candidates(partial)
+            } else {
+                options(verb, partial).unwrap_or_default()
+            }
+        }
+        Verb::Add => {
+            if arg_index == 0 && !partial.starts_with('-') {
+                add_subcommand_candidates(partial)
             } else {
                 options(verb, partial).unwrap_or_default()
             }
@@ -122,6 +130,13 @@ fn help_flags(partial: &str) -> Vec<String> {
 
 fn subcommand_candidates(partial: &str) -> Vec<String> {
     subcommand_names()
+        .filter(|name| name.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+fn add_subcommand_candidates(partial: &str) -> Vec<String> {
+    add_subcommand_names()
         .filter(|name| name.starts_with(partial))
         .map(str::to_string)
         .collect()
@@ -315,6 +330,7 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
+                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
@@ -410,6 +426,15 @@ mod tests {
         );
         assert_eq!(opts("link", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
+        assert_eq!(
+            opts("add", "--"),
+            Some(vec![
+                "--help".to_string(),
+                "--as".to_string(),
+                "--description".to_string()
+            ])
+        );
+        assert_eq!(opts("add", "--a"), Some(vec!["--as".to_string()]));
         assert_eq!(
             opts("clone", "-"),
             Some(vec![
@@ -517,6 +542,35 @@ mod tests {
         assert_eq!(
             complete(&words(&["alias@ops", "link"]), "git", &layout),
             Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn complete_add_subcommands_and_options() {
+        let (_temp, layout) = fixture();
+        assert_eq!(
+            complete(&words(&["alias@ops", "add"]), "", &layout),
+            Some(vec!["script".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["alias@ops", "add"]), "s", &layout),
+            Some(vec!["script".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["alias@ops", "add", "script"]), "", &layout),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            complete(
+                &words(&["alias@ops", "add", "script", "x.py"]),
+                "--",
+                &layout
+            ),
+            Some(vec![
+                "--help".to_string(),
+                "--as".to_string(),
+                "--description".to_string()
+            ])
         );
     }
 

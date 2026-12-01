@@ -9,7 +9,9 @@ use serde_json::Value;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::{OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message};
+use crate::filecmd::spec::{
+    ADD_SUBCOMMANDS, OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message,
+};
 use crate::model::{PathLayout, Scope};
 use crate::utils::display::get_display_width;
 
@@ -127,13 +129,16 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
     let mut entries = help_options();
     entries.extend(options);
 
-    let subcommands: Vec<(String, &'static str)> = if info.verb == Verb::Deps {
-        SUBCOMMANDS
+    let subcommands: Vec<(String, &'static str)> = match info.verb {
+        Verb::Deps => SUBCOMMANDS
             .iter()
             .map(|(name, description)| ((*name).to_string(), *description))
-            .collect()
-    } else {
-        Vec::new()
+            .collect(),
+        Verb::Add => ADD_SUBCOMMANDS
+            .iter()
+            .map(|(name, description)| ((*name).to_string(), *description))
+            .collect(),
+        _ => Vec::new(),
     };
 
     let mut output = String::from("\n");
@@ -270,6 +275,7 @@ mod tests {
         assert!(text.contains("  destroy  Delete this alias file\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
+        assert!(text.contains("  add      Add a local resource as an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));
         assert!(text.contains("  json     Show this alias file's JSON\n"));
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
@@ -480,6 +486,26 @@ mod tests {
     }
 
     #[test]
+    fn command_help_for_add_lists_options_and_subcommands() {
+        let text = strip_ansi(
+            &run(
+                &Scope::Named("alias".into()),
+                "ops",
+                &args(&["add"]),
+                &layout(),
+            )
+            .unwrap(),
+        );
+
+        assert!(text.contains("Usage: byk alias@ops add [OPTIONS] [COMMAND]"));
+        assert!(text.contains("  --as <key>"));
+        assert!(text.contains("Set the alias key; defaults to the file name"));
+        assert!(text.contains("  --description <text>"));
+        assert!(text.contains("\nCommands:\n"));
+        assert!(text.contains("  script  Add a local Python script as an alias"));
+    }
+
+    #[test]
     fn local_and_anonymous_prefix() {
         let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
@@ -519,7 +545,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown file command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
+            "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
         ));
         assert!(!err.contains(", help"));
     }
