@@ -10,4 +10,4 @@ mod plan;
 pub(crate) use layout::{GITIGNORE, NODE_MODULES, VENV_DIR, deps_dir, node_modules_bin, venv_bin};
 pub(crate) use parse::parse_deps;
 pub(crate) use path::{freeze_src, pending_var};
-pub(crate) use plan::plan_entries;
+pub(crate) use plan::{check_conflicts, plan_entries};

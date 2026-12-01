@@ -364,8 +364,8 @@ byk alias@tool clone <source> -d # 或者在克隆时顺手装好
 | 字符串简写 | 等于 `{ "src": "..." }`，文件名从地址末段推导 |
 | `src` | 绝对 http(s) URL、绝对本地路径（`/opt/tool`、`C:/tool`），或相对文件所在目录的路径（`./x`、`../x`、`bin/tool`）。变量先展开再校验，所以可以写 `${url}` 这类以变量开头的地址。URL 交给系统 `curl`，本地路径直接复制，`curl` 缺失时报错并提示安装 |
 | `to` | 相对专属目录的子目录（默认根），只认 `/` 分隔，拒绝 `..`、绝对路径与反斜杠 |
-| `name` | 保存的文件名，覆盖 URL 推导值；与 `extract` 互斥 |
-| `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2` 自动检测），交给系统 `tar`；`to` 即解压目标目录，日志用 `(extract)` 标注。省略 `to` 表示解到专属目录根，此时**必须是唯一条目**（重装整目录替换）。归档条目路径越界直接拒绝安装。与 `exec` 互斥 |
+| `name` | 保存的文件名，覆盖地址推导值；`extract` 条目必须写，用它命名解压出的目录 |
+| `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2` 自动检测），交给系统 `tar`；内容落进 `<to>/<name>`，单层顶层目录会被当作根，日志用 `(extract)` 标注。`name` 必填。归档条目路径越界直接拒绝安装，落点也不得与其它条目相等或互相嵌套。与 `exec` 互斥 |
 | `exec` | 给下载的文件补可执行位（Windows 无此概念，忽略） |
 | `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`，它不会自动进 `PATH`。需要 Python 3 |
 | `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`，它不会自动进 `PATH`。需要 Node.js / npm |

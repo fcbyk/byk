@@ -8,6 +8,7 @@
 - **key**: 含空格、`@` 或 `.` 的 key 会被忽略；同时带 `$cmd` 与子键的 object 会降级为分组（忽略 `$cmd`），`--check` 报出完整 key
 - **域**: `global@` → `alias@`（缩写 `g@` → `a@`），指向的目录不变，仍是 `~/.byk/alias/`
 - **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
+- **`$deps.files`**: 每条落点统一为 `<to>/<name>`；`extract` 必须写 `name` 来命名目录（`{"extract": true, "to": "opt"}` → `{"extract": true, "to": "opt", "name": "cli"}`），解到根的唯一条目限制取消，落点相等或互相嵌套直接报错。清单升到版本 2（不再记 `to` / `name`，旧清单按不可用重建），解压目录被清空后也不再自动补装——要重建用 `--force`
 - **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
 - **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
 - **`special@config`**: 设置改为点号地址，文件也变成嵌套结构——`banner` → `ui.banner`、`net-github` → `net.github`；旧的平层键不再读取，改写或重新 `set` 一次即可

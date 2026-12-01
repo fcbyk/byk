@@ -468,7 +468,7 @@ tool: 2 declared, 2 present — up to date
 - `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`；缺少 npm 时报错并提示安装。
 - 包每次安装都会执行，且不记进 `.byk-deps.json`——是否最新由 pip / npm 判断。`--force` 只影响文件条目；从声明里删掉某个包不会卸载它，想清空整个目录用 `deps uninstall`。`files` 可以省略，所以声明里可以只有包。
 - 落点都圈在目标文件自己的依赖目录内（文件所在目录的 `.byk_deps/<文件名>/`）。字段说明见 [依赖](/cli/alias/config#依赖)。
-- 带 `extract` 的条目落点是目录，用 `(extract)` 标注；重装时整目录替换，旧归档里没有的文件不会留下。省略 `to` 表示解到专属目录根，这种条目必须单独存在（它会换掉整个目录）：
+- 带 `extract` 的条目解压到自己的 `<to>/<name>` 目录，用 `(extract)` 标注；重装时整目录替换，旧归档里没有的文件不会留下。归档若只有一层顶层目录，会被当作根。目录被清空也算装好，要重建用 `--force`：
 
 ```
 Downloading 2 files into ~/.byk/alias/.byk_deps/tool:

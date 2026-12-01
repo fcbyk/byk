@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import shutil
 import tarfile
 import time
 
@@ -111,7 +112,7 @@ def test_fresh_install_downloads_and_records_manifest(runner, tmp_path):
         assert os.access(deps_dir(runner) / "bin" / "tool", os.X_OK)
 
     manifest = manifest_of(runner)
-    assert manifest["version"] == 1
+    assert manifest["version"] == 2
     assert [entry["dest"] for entry in manifest["entries"]] == ["bin/tool", "cfg.json"]
     assert manifest["entries"][0]["exec"] is True
 
@@ -284,7 +285,7 @@ def test_manifest_with_escaping_dest_is_rejected(runner):
     (deps_dir(runner) / ".byk-deps.json").write_text(
         json.dumps(
             {
-                "version": 1,
+                "version": 2,
                 "entries": [
                     {"src": "https://example.com/evil", "dest": "../../victim"}
                 ],
@@ -351,103 +352,126 @@ def test_extract_replaces_the_whole_directory(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/v1.tar.gz": v1, "/v2.tar.gz": v2})
     prepare_tool(
         runner,
-        [{"src": "https://example.com/v1.tar.gz", "to": "dist", "extract": True}],
+        [
+            {
+                "src": "https://example.com/v1.tar.gz",
+                "to": "dist",
+                "name": "pkg",
+                "extract": True,
+            }
+        ],
     )
     install(runner, env)
-    assert (deps_dir(runner) / "dist" / "ghost").is_file()
+    assert (deps_dir(runner) / "dist" / "pkg" / "ghost").is_file()
 
     prepare_tool(
         runner,
-        [{"src": "https://example.com/v2.tar.gz", "to": "dist", "extract": True}],
+        [
+            {
+                "src": "https://example.com/v2.tar.gz",
+                "to": "dist",
+                "name": "pkg",
+                "extract": True,
+            }
+        ],
     )
     result = install(runner, env)
 
     assert result.returncode == 0
     assert (
-        "update  tool/dist <- https://example.com/v2.tar.gz (extract)"
+        "update  tool/dist/pkg <- https://example.com/v2.tar.gz (extract)"
         in result.stderr
     )
     # 整目录替换：旧归档里的 ghost 不能留
-    assert (deps_dir(runner) / "dist" / "tool").is_file()
-    assert not (deps_dir(runner) / "dist" / "ghost").exists()
+    assert (deps_dir(runner) / "dist" / "pkg" / "tool").is_file()
+    assert not (deps_dir(runner) / "dist" / "pkg" / "ghost").exists()
 
 
-def test_root_extract_actually_downloads(runner, tmp_path):
-    """解压到专属目录根（没有 to）是最常见的发布包形态，必须真的下载。"""
-    archive = make_tar(tmp_path, "v1.tar.gz", ["lansend"])
-    env, log = write_fake_curl(tmp_path, {"/v1.tar.gz": archive})
-    prepare_tool(
-        runner, [{"src": "https://example.com/v1.tar.gz", "extract": True}]
-    )
-
-    status = runner.run("alias@tool", "deps")
-    assert "0 present" in status.stdout
-    assert "missing  tool" in status.stdout
-
-    result = install(runner, env)
-
-    assert result.returncode == 0
-    assert result.stderr.splitlines() == [
-        f"Downloading 1 file into {deps_dir(runner)}:",
-        "  add     tool <- https://example.com/v1.tar.gz (extract)",
-        f"Downloaded 1 file into {deps_dir(runner)}",
-    ]
-    assert (deps_dir(runner) / "lansend").is_file()
-    assert len(calls(log)) == 1
-
-    again = install(runner, env)
-    assert "up to date" in again.stderr
-
-    ok = runner.run("alias@tool", "deps")
-    assert "1 present" in ok.stdout
-    assert "ok       tool" in ok.stdout
-
-
-def test_root_extract_recorded_over_an_empty_directory_is_repaired(runner, tmp_path):
-    """清单说装过、目录却空到只剩清单：补一次，而不是继续报 ok。"""
-    archive = make_tar(tmp_path, "v1.tar.gz", ["lansend"])
-    env, _ = write_fake_curl(tmp_path, {"/v1.tar.gz": archive})
-    prepare_tool(
-        runner, [{"src": "https://example.com/v1.tar.gz", "extract": True}]
-    )
-    root = deps_dir(runner)
-    root.mkdir(parents=True)
-    (root / ".byk-deps.json").write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "entries": [
-                    {
-                        "src": "https://example.com/v1.tar.gz",
-                        "extract": True,
-                        "dest": "",
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    result = install(runner, env)
-
-    assert result.returncode == 0
-    assert "repair  tool <- https://example.com/v1.tar.gz (extract)" in result.stderr
-    assert (root / "lansend").is_file()
-
-
-def test_root_extract_rejects_other_entries(runner):
+def test_extract_strips_a_single_top_level_directory(runner, tmp_path):
+    archive = tmp_path / "release.tar.gz"
+    root = tmp_path / "rel-src" / "pkg"
+    (root / "bin").mkdir(parents=True)
+    (root / "bin" / "tool").write_text("t", encoding="utf-8")
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(root, arcname="pkg")
+    env, _ = write_fake_curl(tmp_path, {"/release.tar.gz": archive.read_bytes()})
     prepare_tool(
         runner,
         [
-            {"src": "https://example.com/tool.tar.gz", "extract": True},
-            "https://example.com/cfg.json",
+            {
+                "src": "https://example.com/release.tar.gz",
+                "name": "tool",
+                "extract": True,
+            }
+        ],
+    )
+
+    install(runner, env)
+
+    # 单层顶层目录当作根：内容直接落进 tool/，不再多套一层 pkg/
+    assert (deps_dir(runner) / "tool" / "bin" / "tool").is_file()
+    assert not (deps_dir(runner) / "tool" / "pkg").exists()
+
+
+def test_emptied_extract_directory_is_not_repaired(runner, tmp_path):
+    """解压目录被清空后不再自动补装：目录还在就算到位，要重建只能 --force。"""
+    archive = make_tar(tmp_path, "v1.tar.gz", ["lansend"])
+    env, log = write_fake_curl(tmp_path, {"/v1.tar.gz": archive})
+    prepare_tool(
+        runner,
+        [{"src": "https://example.com/v1.tar.gz", "name": "pkg", "extract": True}],
+    )
+    install(runner, env)
+    target = deps_dir(runner) / "pkg"
+    (target / "lansend").unlink()
+    before = len(calls(log))
+
+    again = install(runner, env)
+
+    assert "up to date" in again.stderr
+    assert len(calls(log)) == before
+    assert target.is_dir()
+
+    forced = install(runner, env, "--force")
+    assert forced.returncode == 0
+    assert (target / "lansend").is_file()
+
+
+def test_vanished_extract_directory_is_repaired(runner, tmp_path):
+    archive = make_tar(tmp_path, "v1.tar.gz", ["lansend"])
+    env, _ = write_fake_curl(tmp_path, {"/v1.tar.gz": archive})
+    prepare_tool(
+        runner,
+        [{"src": "https://example.com/v1.tar.gz", "name": "pkg", "extract": True}],
+    )
+    install(runner, env)
+    shutil.rmtree(deps_dir(runner) / "pkg")
+
+    result = install(runner, env)
+
+    assert result.returncode == 0
+    assert "repair  tool/pkg <- https://example.com/v1.tar.gz (extract)" in result.stderr
+    assert (deps_dir(runner) / "pkg" / "lansend").is_file()
+
+
+def test_nested_extract_target_is_rejected(runner):
+    prepare_tool(
+        runner,
+        [
+            {
+                "src": "https://example.com/pkg.tar.gz",
+                "to": "dist",
+                "name": "pkg",
+                "extract": True,
+            },
+            {"src": "https://example.com/cfg.json", "to": "dist/pkg", "name": "README"},
         ],
     )
 
     result = runner.run("alias@tool", "deps", "i")
 
     assert result.returncode == 1
-    assert "must be the only entry" in result.stderr
+    assert "overlaps" in result.stderr
 
 
 def test_extract_install_is_idempotent(runner, tmp_path):
@@ -455,7 +479,14 @@ def test_extract_install_is_idempotent(runner, tmp_path):
     env, log = write_fake_curl(tmp_path, {"/v1.tar.gz": archive})
     prepare_tool(
         runner,
-        [{"src": "https://example.com/v1.tar.gz", "to": "dist", "extract": True}],
+        [
+            {
+                "src": "https://example.com/v1.tar.gz",
+                "to": "dist",
+                "name": "pkg",
+                "extract": True,
+            }
+        ],
     )
     install(runner, env)
     before = len(calls(log))
@@ -701,12 +732,11 @@ def seed_status_fixture(runner):
     (root / ".byk-deps.json").write_text(
         json.dumps(
             {
-                "version": 1,
+                "version": 2,
                 "entries": [
-                    {"src": "https://example.com/bin/a", "to": "bin", "dest": "bin/a"},
+                    {"src": "https://example.com/bin/a", "dest": "bin/a"},
                     {
                         "src": "https://example.com/v1/c.json",
-                        "to": "cfg",
                         "dest": "cfg/c.json",
                     },
                     {"src": "https://example.com/old.bin", "dest": "old.bin"},
@@ -744,9 +774,9 @@ def test_status_explains_stale_only(runner):
     (root / ".byk-deps.json").write_text(
         json.dumps(
             {
-                "version": 1,
+                "version": 2,
                 "entries": [
-                    {"src": "https://example.com/bin/a", "to": "bin", "dest": "bin/a"},
+                    {"src": "https://example.com/bin/a", "dest": "bin/a"},
                     {"src": "https://example.com/old.bin", "dest": "old.bin"},
                 ],
             }

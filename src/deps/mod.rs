@@ -8,7 +8,7 @@ pub(crate) mod types;
 
 pub(crate) use apply::system_python;
 pub(crate) use spec::{
-    GITIGNORE, deps_dir, freeze_src, node_modules_bin, parse_deps, pending_var, plan_entries,
-    venv_bin,
+    GITIGNORE, check_conflicts, deps_dir, freeze_src, node_modules_bin, parse_deps, pending_var,
+    plan_entries, venv_bin,
 };
 pub(crate) use types::{Declaration, Origin};

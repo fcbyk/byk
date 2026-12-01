@@ -27,37 +27,25 @@ pub(crate) fn plan_entries(
         let origin = resolve_src(entry, decl.doc_dir.as_deref())?;
         let name = match &entry.name {
             Some(name) => name.clone(),
+            None if entry.extract => {
+                return Err(format!(
+                    "files[{}]: \"extract\" requires \"name\" to name the directory",
+                    entry.index
+                ));
+            }
             None => derive_name(entry.index, &origin)?,
         };
 
-        let dest = if entry.extract {
-            deps_dir.join(entry.to.join("/"))
-        } else {
-            deps_dir.join(entry.to.join("/")).join(&name)
+        // 落点统一是 `<to>/<name>`：解压条目也用 `name` 命名目录，和普通文件同一套规则。
+        let dest = deps_dir.join(entry.to.join("/")).join(&name);
+        let label = {
+            let to = entry.to.join("/");
+            if to.is_empty() {
+                format!("{key}/{name}")
+            } else {
+                format!("{key}/{to}/{name}")
+            }
         };
-
-        // 标签跟着**落点**走：解压条目的落点是目录，压缩包文件名不该出现在
-        // 标签里——否则日志和 `deps status` 会暗示一个根本不存在的路径。
-        let base = if entry.to.is_empty() {
-            key.to_string()
-        } else {
-            format!("{key}/{}", entry.to.join("/"))
-        };
-        let label = if entry.extract {
-            base
-        } else {
-            format!("{base}/{name}")
-        };
-
-        let clash = assets
-            .iter()
-            .find(|asset: &&PlannedAsset| asset.dest == dest && !(asset.archive && entry.extract));
-        if let Some(clash) = clash {
-            return Err(format!(
-                "files[{}]: target \"{label}\" is already used by files[{}]",
-                entry.index, clash.index
-            ));
-        }
 
         assets.push(PlannedAsset {
             index: entry.index,
@@ -69,20 +57,36 @@ pub(crate) fn plan_entries(
         });
     }
 
-    // 解压到根（没有 `to`）的落点就是专属目录本身，重装时整目录替换；
-    // 和其它条目并存会把它们一起换掉，所以只允许它单独存在。
-    if assets.len() > 1 {
-        for asset in &assets {
-            if asset.archive && asset.dest == deps_dir {
+    let refs: Vec<&PlannedAsset> = assets.iter().collect();
+    check_conflicts(&refs)?;
+
+    Ok(assets)
+}
+
+/// 落点两两不得相等或互为祖先目录：解压条目会整片替换一个目录，嵌套的落点会
+/// 被它顺手吞掉或覆盖，装完也说不清谁归谁。
+pub(crate) fn check_conflicts(assets: &[&PlannedAsset]) -> Result<(), String> {
+    for (position, first) in assets.iter().enumerate() {
+        for second in &assets[position + 1..] {
+            if first.dest == second.dest {
                 return Err(format!(
-                    "files[{}]: extracting into the dependency root must be the only entry; set \"to\" to give it a directory",
-                    asset.index
+                    "files[{}]: target \"{}\" is already used by files[{}]",
+                    second.index, second.label, first.index
+                ));
+            }
+            if is_nested(&first.dest, &second.dest) {
+                return Err(format!(
+                    "files[{}]: target \"{}\" overlaps with files[{}] target \"{}\"",
+                    second.index, second.label, first.index, first.label
                 ));
             }
         }
     }
+    Ok(())
+}
 
-    Ok(assets)
+fn is_nested(a: &Path, b: &Path) -> bool {
+    a != b && (b.starts_with(a) || a.starts_with(b))
 }
 
 /// 条目的绝对来源：绝对地址原样使用，相对 `src` 拼上文档目录。
@@ -240,40 +244,48 @@ mod tests {
     }
 
     #[test]
-    fn plan_extract_dest_is_the_directory() {
+    fn plan_extract_dest_is_the_named_directory() {
         let dir = tmp_dir();
-        let decl = parse(json!([{"src": "https://e.com/b.tar.gz", "to": "dist", "extract": true}]))
-            .unwrap();
+        let decl = parse(json!([{
+            "src": "https://e.com/b.tar.gz", "to": "opt", "name": "pkg", "extract": true
+        }]))
+        .unwrap();
         let assets = plan_entries(&decl, &dir, "t").unwrap();
-        assert_eq!(assets[0].dest, dir.join("dist"));
+        assert_eq!(assets[0].dest, dir.join("opt").join("pkg"));
         assert!(assets[0].archive);
-        // 标签指向目录，而不是那个只用来中转的压缩包名
-        assert_eq!(assets[0].label, "t/dist");
+        assert_eq!(assets[0].label, "t/opt/pkg");
     }
 
     #[test]
-    fn plan_extract_into_root_is_labelled_by_key() {
-        let decl = parse(json!([{"src": "https://e.com/b.tar.gz", "extract": true}])).unwrap();
-        let assets = plan_entries(&decl, &tmp_dir(), "t").unwrap();
-        assert_eq!(assets[0].label, "t");
+    fn plan_extract_without_to_lands_at_the_root_named_by_name() {
+        let dir = tmp_dir();
+        let decl =
+            parse(json!([{"src": "https://e.com/b.tar.gz", "name": "pkg", "extract": true}]))
+                .unwrap();
+        let assets = plan_entries(&decl, &dir, "t").unwrap();
+        assert_eq!(assets[0].dest, dir.join("pkg"));
+        assert_eq!(assets[0].label, "t/pkg");
     }
 
     #[test]
-    fn root_extract_must_be_the_only_entry() {
+    fn plan_rejects_nested_targets() {
         let dir = tmp_dir();
         let decl = parse(json!([
-            {"src": "https://e.com/b.tar.gz", "extract": true},
-            {"src": "https://e.com/cfg.json"}
+            {"src": "https://e.com/b.tar.gz", "to": "dist", "name": "pkg", "extract": true},
+            {"src": "https://e.com/README", "to": "dist/pkg", "name": "README"}
         ]))
         .unwrap();
 
         let err = plan_entries(&decl, &dir, "t").unwrap_err();
+        assert!(err.contains("overlaps"), "{err}");
 
-        assert!(err.contains("must be the only entry"), "{err}");
-
-        // 单独一条就合法：lansend 那种发布包形态
-        let single = parse(json!([{"src": "https://e.com/b.tar.gz", "extract": true}])).unwrap();
-        plan_entries(&single, &dir, "t").unwrap();
+        // 同一目录本身也可能合法地并存：外层是解压目录，内层不再是它的子项
+        let ok = parse(json!([
+            {"src": "https://e.com/b.tar.gz", "to": "dist", "name": "pkg", "extract": true},
+            {"src": "https://e.com/README", "to": "docs", "name": "README"}
+        ]))
+        .unwrap();
+        plan_entries(&ok, &dir, "t").unwrap();
     }
 
     #[test]
@@ -282,15 +294,5 @@ mod tests {
             parse(json!(["https://e.com/a", {"src": "https://e.com/b", "name": "a"}])).unwrap();
         let err = plan_entries(&decl, &tmp_dir(), "t").unwrap_err();
         assert!(err.contains("already used by files[0]"), "{err}");
-    }
-
-    #[test]
-    fn plan_allows_file_into_extracted_directory() {
-        let decl = parse(json!([
-            {"src": "https://e.com/b.tar.gz", "to": "dist", "extract": true},
-            {"src": "https://e.com/README", "to": "dist", "name": "README"}
-        ]))
-        .unwrap();
-        plan_entries(&decl, &tmp_dir(), "t").unwrap();
     }
 }

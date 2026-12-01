@@ -61,6 +61,10 @@ pub(crate) fn install_file(
 /// 解压一条资产。整目录替换：先解到同级的临时目录，再两跳 rename 换上去。
 ///
 /// 不能"解包覆盖"：新版本归档里删掉的文件，增量解包是删不掉的，会留下幽灵文件。
+///
+/// 归档常带一层 `<name>/` 顶层目录；若只有它一个顶层真实目录，就把它当作根。
+/// 无论哪种形态，都重新造一个干净的 staging 目录把内容搬进去再换上去——目录的
+/// mtime 因此是"现在"，本地来源的 mtime 新旧判断才不会被归档里的旧时间戳带偏。
 pub(crate) fn install_archive(
     asset: &PlannedAsset,
     replace: bool,
@@ -84,18 +88,65 @@ pub(crate) fn install_archive(
         return Err(message);
     }
 
-    let staging = sibling(&asset.dest, "new");
-    let _ = fs::remove_dir_all(&staging);
-    let result = extract_archive(index, &asset.label, &scratch, &staging);
+    let raw = sibling(&asset.dest, "raw");
+    let _ = fs::remove_dir_all(&raw);
+    let extracted = extract_archive(index, &scratch, &raw);
     let _ = fs::remove_file(&scratch);
-    if let Err(message) = result {
-        let _ = fs::remove_dir_all(&staging);
+    if let Err(message) = extracted {
+        let _ = fs::remove_dir_all(&raw);
         return Err(message);
     }
+
+    let source = single_top_dir(&raw).unwrap_or_else(|| raw.clone());
+    let staging = sibling(&asset.dest, "new");
+    let _ = fs::remove_dir_all(&staging);
+
+    if let Err(e) = move_children(&source, &staging) {
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_dir_all(&raw);
+        return Err(format!(
+            "files[{index}]: cannot write {}: {e}",
+            asset.dest.display()
+        ));
+    }
+    let _ = fs::remove_dir_all(&raw);
 
     let outcome = swap_dir(&staging, &asset.dest);
     let _ = fs::remove_dir_all(&staging);
     outcome.map_err(|e| format!("files[{index}]: cannot write {}: {e}", asset.dest.display()))
+}
+
+/// 归档里若只有一个顶层真实目录，返回它；否则 `None`（符号链接不跟）。
+fn single_top_dir(raw: &Path) -> Option<PathBuf> {
+    let mut entries = fs::read_dir(raw).ok()?.flatten();
+    let first = entries.next()?;
+    if entries.next().is_some() {
+        return None;
+    }
+    first.file_type().ok()?.is_dir().then(|| first.path())
+}
+
+/// 把 `source` 的每个子项搬进新建的 `staging`。搬空后 `source` 自然变空。
+fn move_children(source: &Path, staging: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(staging)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        fs::rename(entry.path(), staging.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+/// 删掉一个路径，文件或目录都行；不存在也算成功。
+fn remove_any(path: &Path) {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {
+            let _ = fs::remove_dir_all(path);
+        }
+        Ok(_) => {
+            let _ = fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
 }
 
 /// 两跳换目录：旧的先让位到 trash，新的再上位，成功后清掉 trash。
@@ -107,12 +158,12 @@ fn swap_dir(staging: &Path, dest: &Path) -> std::io::Result<()> {
     }
 
     let trash = sibling(dest, "old");
-    let _ = fs::remove_dir_all(&trash);
+    remove_any(&trash);
     fs::rename(dest, &trash)?;
 
     match fs::rename(staging, dest) {
         Ok(()) => {
-            let _ = fs::remove_dir_all(&trash);
+            remove_any(&trash);
             Ok(())
         }
         Err(e) => {
@@ -165,37 +216,23 @@ fn sibling(path: &Path, tag: &str) -> PathBuf {
     path.with_file_name(format!(".byk-{tag}-{}-{name}", std::process::id()))
 }
 
-/// 覆盖式落位：POSIX 的 rename 可以直接盖掉目标；Windows 上得先删。
+/// 覆盖式落位：目标可能是文件也可能是目录（条目改了形态），两种都得先清掉再
+/// rename——rename 不能把目录盖到文件上，反之亦然。
 fn commit(scratch: &Path, dest: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    if dest.symlink_metadata().is_ok() {
-        let meta = dest.symlink_metadata()?;
-        if meta.is_dir() {
-            fs::remove_dir_all(dest)?;
-        } else {
-            fs::remove_file(dest)?;
-        }
+    match dest.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(dest)?,
+        Ok(_) => fs::remove_file(dest)?,
+        Err(_) => {}
     }
-
     fs::rename(scratch, dest)
 }
 
-fn extract_archive(index: usize, label: &str, archive: &Path, dest: &Path) -> Result<(), String> {
+fn extract_archive(index: usize, archive: &Path, dest: &Path) -> Result<(), String> {
     let entries = list_archive(index, archive)?;
 
-    // 越界与覆盖预检：宁可让用户手动清理，也不解到一半报错。
+    // 越界预检：宁可让用户在解压前就看到问题，也不解到一半报错。
     for entry in &entries {
-        let Some(relative) = archive_entry_path(index, entry)? else {
-            continue;
-        };
-        let target = dest.join(relative.join("/"));
-        if target.symlink_metadata().is_ok() {
-            return Err(format!(
-                "files[{index}]: target \"{label}/{}\" already exists at {}",
-                relative.join("/"),
-                target.display()
-            ));
-        }
+        archive_entry_path(index, entry)?;
     }
 
     fs::create_dir_all(dest)
@@ -506,8 +543,8 @@ fn sync_files(
                 if asset.origin.is_local() {
                     local_now += 1;
                 }
-                // 根上解压的落点就是专属目录，它一直都在，只能走替换路径
-                let replace = !matches!(change, Change::Add) || asset.dest.as_path() == deps_dir;
+                // 只有全新安装才允许目标已存在时报错；其余一律覆盖
+                let replace = !matches!(change, Change::Add);
                 if asset.archive {
                     install_archive(asset, replace, channel)
                 } else {
@@ -531,14 +568,6 @@ fn sync_files(
     }
 
     for entry in &inspection.diff.removed {
-        if entry.dest.is_empty() {
-            eprintln!(
-                "Warning: cannot remove the dependency root declared by {}; clear it with `deps uninstall`",
-                entry.src
-            );
-            continue;
-        }
-
         let path = deps_dir.join(&entry.dest);
         eprintln!("  remove  {}", label_of(key, &entry.dest));
         match remove_installed(&path) {
@@ -634,11 +663,7 @@ fn describe(asset: &PlannedAsset) -> String {
 }
 
 fn label_of(key: &str, dest: &str) -> String {
-    if dest.is_empty() {
-        key.to_string()
-    } else {
-        format!("{key}/{dest}")
-    }
+    format!("{key}/{dest}")
 }
 
 fn ordered(map: &BTreeMap<String, sync::ManifestEntry>) -> Vec<sync::ManifestEntry> {

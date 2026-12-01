@@ -72,7 +72,7 @@
           }
         },
         "$deps": {
-          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\"}]}",
+          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\", \"name\": \"cli\"}]}",
           "type": "object",
           "properties": {
             "files": {
@@ -216,7 +216,7 @@
     },
     "DepFileEntry": {
       "title": "依赖文件条目",
-      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL、绝对本地路径，或相对文件所在目录的路径。",
+      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内，落点是 `<to>/<name>`；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL、绝对本地路径，或相对文件所在目录的路径。",
       "type": "object",
       "properties": {
         "src": {
@@ -229,11 +229,11 @@
           "type": "string"
         },
         "name": {
-          "description": "保存的文件名，默认从 URL 末段推导。与 extract 互斥。",
+          "description": "保存的文件名，默认从 URL 末段推导。extract 条目必须写，用它命名解压出的目录。示例：\"bin\"、\"tool\"",
           "type": "string"
         },
         "extract": {
-          "description": "为 true 时按 tar 系压缩包解压（tar.gz / tar.xz / tar.bz2，自动检测压缩），条目路径越界会拒绝安装。省略 to 表示解到专属目录根，此时必须是不带其它条目的唯一项。与 name、exec 互斥。",
+          "description": "为 true 时按 tar 系压缩包解压（tar.gz / tar.xz / tar.bz2，自动检测压缩），条目路径越界会拒绝安装。必须同时写 name：解压结果落进 `<to>/<name>` 目录，单层顶层目录会被当作根。落点与其它条目不得相等或互相嵌套。与 exec 互斥。",
           "type": "boolean"
         },
         "exec": {

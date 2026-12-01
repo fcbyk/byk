@@ -18,8 +18,8 @@ use crate::deps::types::{DepEntry, Origin, PlannedAsset};
 /// 清单文件名；点号开头，和 `node_modules/.package-lock.json` 一个路数。
 pub(crate) const MANIFEST_NAME: &str = ".byk-deps.json";
 
-/// 清单格式版本；读到更大的版本按「不可用」处理。
-const MANIFEST_VERSION: u32 = 1;
+/// 清单格式版本；只有当前版本可用，旧版一律按「不可用」重新记账。
+const MANIFEST_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Manifest {
@@ -30,15 +30,10 @@ pub(crate) struct Manifest {
     pub(crate) entries: Vec<ManifestEntry>,
 }
 
-/// 一条已安装记录：声明条目的快照加相对落点。
+/// 一条已安装记录：来源、形态与相对落点。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ManifestEntry {
     pub(crate) src: String,
-    /// 相对专属目录的子目录，`/` 分隔，空串表示根。
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub(crate) to: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) name: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) extract: bool,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -54,10 +49,7 @@ fn is_false(value: &bool) -> bool {
 impl ManifestEntry {
     /// 来源与形态是否一致（`exec` 单独比，它不用重下）。
     fn same_source(&self, other: &Self) -> bool {
-        self.src == other.src
-            && self.to == other.to
-            && self.name == other.name
-            && self.extract == other.extract
+        self.src == other.src && self.extract == other.extract
     }
 }
 
@@ -69,8 +61,6 @@ impl ManifestEntry {
 pub(crate) fn entry_for(entry: &DepEntry, asset: &PlannedAsset, dest: String) -> ManifestEntry {
     ManifestEntry {
         src: asset.origin.as_str(),
-        to: entry.to.join("/"),
-        name: entry.name.clone(),
         extract: entry.extract,
         exec: entry.exec,
         dest,
@@ -100,9 +90,9 @@ pub(crate) fn load(deps_dir: &Path) -> State {
         Err(e) => return State::Unusable(format!("invalid JSON: {e}")),
     };
 
-    if manifest.version > MANIFEST_VERSION {
+    if manifest.version != MANIFEST_VERSION {
         return State::Unusable(format!(
-            "format version {} is newer than {}",
+            "format version {} is not supported (expected {})",
             manifest.version, MANIFEST_VERSION
         ));
     }
@@ -216,7 +206,7 @@ pub(crate) fn inspect(
 
     let existing = existing_paths(deps_dir);
     let stale = stale_sources(&desired, assets, deps_dir);
-    let diff = classify(&desired, &installed, &existing, force, &stale)?;
+    let diff = classify(&desired, &installed, &existing, deps_dir, force, &stale)?;
 
     Ok(Inspection {
         desired,
@@ -268,7 +258,7 @@ fn source_is_newer(asset: &PlannedAsset, installed: &Path) -> bool {
     }
 }
 
-/// 按 dest 归类，再用磁盘实际内容校正。
+/// 按 dest 归类，再用磁盘实际形态校正。
 ///
 /// 清单里的 `dest` 是用户可编辑的，删除前必须过 [`validate_dest`]；校验失败
 /// 是整次拒绝，而不是跳过这一条——清单坏了说明状态不可信。
@@ -278,6 +268,7 @@ pub(crate) fn classify(
     desired: &[ManifestEntry],
     installed: &[ManifestEntry],
     existing: &[String],
+    deps_dir: &Path,
     force: bool,
     stale: &[String],
 ) -> Result<Diff, String> {
@@ -297,29 +288,18 @@ pub(crate) fn classify(
     for (index, want) in desired.iter().enumerate() {
         desired_dests.push(want.dest.as_str());
         let recorded = known.get(want.dest.as_str());
-
-        // 根上解压的落点就是专属目录本身，它永远"存在"，所以不能拿 dest 判定：
-        //
-        // - 清单记过 + 目录里有东西 → 算装好
-        // - 清单记过 + 目录空到只剩清单 → 上次解压没成，补一次
-        // - 没记过 + 目录里有东西 → 接管，不覆盖别人的文件
-        // - 没记过 + 目录空 → 全新安装
-        let (present, adoptable) = if want.dest.is_empty() {
-            let has_content = !existing.is_empty();
-            (
-                recorded.is_some() && has_content,
-                recorded.is_none() && has_content,
-            )
-        } else {
-            (on_disk(&want.dest, existing), false)
-        };
+        // 落点是 `<to>/<name>`，不再是专属目录本身，所以能不能算装好只看实际形态：
+        // 解压条目要有这个目录，普通条目要有这个文件。
+        let (exists, present) = dest_state(&deps_dir.join(&want.dest), want.extract);
 
         let change = match recorded {
-            _ if force && (present || adoptable) => Change::Update,
+            _ if force && exists => Change::Update,
             _ if force => Change::Add,
-            None if present || adoptable => Change::Adopt,
+            None if present => Change::Adopt,
+            None if exists => Change::Update,
             None => Change::Add,
-            Some(_) if !present => Change::Repair,
+            Some(_) if !exists => Change::Repair,
+            Some(_) if !present => Change::Update,
             Some(have) if !have.same_source(want) => Change::Update,
             Some(_) if stale.contains(&want.dest) => Change::Update,
             Some(have) if have.exec != want.exec => Change::Rechmod,
@@ -331,10 +311,23 @@ pub(crate) fn classify(
     let removed: Vec<ManifestEntry> = installed
         .iter()
         .filter(|have| {
-            !desired_dests.contains(&have.dest.as_str()) && on_disk(&have.dest, existing)
+            !desired_dests.contains(&have.dest.as_str())
+                && deps_dir.join(&have.dest).symlink_metadata().is_ok()
         })
         .cloned()
         .collect();
+
+    // 先装后删；要删的目录若与要装的落点互为祖先，删完会把刚装的连根拔掉。
+    for gone in &removed {
+        for want in desired {
+            if is_nested(&gone.dest, &want.dest) {
+                return Err(format!(
+                    "{MANIFEST_NAME}: cannot remove \"{}\" while \"{}\" is nested inside it\nHint: run `deps uninstall`",
+                    gone.dest, want.dest
+                ));
+            }
+        }
+    }
 
     // 未知文件：两边都没有的路径。删它没有授权，只提示。
     let unknown = existing
@@ -354,29 +347,45 @@ pub(crate) fn classify(
     })
 }
 
-/// 落点在磁盘上有没有对应的东西：文件看相等，目录看有没有内容。
-fn on_disk(dest: &str, existing: &[String]) -> bool {
-    if dest.is_empty() {
-        return !existing.is_empty();
+/// 落点在磁盘上的两种状态：`exists` 是有东西，`present` 还要求形态对——
+/// 解压条目看目录，其余看非目录。形态不对的算「在，但要换」。
+fn dest_state(path: &Path, extract: bool) -> (bool, bool) {
+    match path.symlink_metadata() {
+        Ok(meta) => {
+            let present = if extract {
+                meta.is_dir()
+            } else {
+                !meta.is_dir()
+            };
+            (true, present)
+        }
+        Err(_) => (false, false),
     }
-    existing.iter().any(|path| covers(dest, path))
+}
+
+/// 两个相对落点是否互为祖先目录（相等不算，相等另有冲突文案）。
+fn is_nested(a: &str, b: &str) -> bool {
+    is_strict_child(a, b) || is_strict_child(b, a)
+}
+
+fn is_strict_child(parent: &str, child: &str) -> bool {
+    child
+        .strip_prefix(parent)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// 某个落点是否覆盖这条路径：文件是相等，目录是前缀。
 fn covers(dest: &str, path: &str) -> bool {
-    if dest.is_empty() {
-        return true;
-    }
     path == dest
         || path
             .strip_prefix(dest)
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// 清单里的相对落点必须是干净的相对路径。
+/// 清单里的相对落点必须是干净的相对路径；落点永远是 `<to>/<name>`，空串不合法。
 pub(crate) fn validate_dest(dest: &str) -> Result<(), String> {
     if dest.is_empty() {
-        return Ok(());
+        return Err("an empty \"dest\"".to_string());
     }
     if dest.contains('\\') {
         return Err("a backslash in \"dest\"".to_string());
@@ -456,12 +465,27 @@ mod tests {
     fn entry(src: &str, dest: &str) -> ManifestEntry {
         ManifestEntry {
             src: src.to_string(),
-            to: String::new(),
-            name: None,
             extract: false,
             exec: false,
             dest: dest.to_string(),
         }
+    }
+
+    /// 建一个专属目录并预先放好条目：以 `/` 结尾的当目录建，其余当文件写。
+    /// 返回目录与它的文件清单（喂给 `classify` 的 `existing`）。
+    fn workspace(paths: &[&str]) -> (tempfile::TempDir, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        for rel in paths {
+            let target = dir.path().join(rel);
+            if rel.ends_with('/') {
+                fs::create_dir_all(&target).unwrap();
+            } else {
+                fs::create_dir_all(target.parent().unwrap()).unwrap();
+                fs::write(&target, "x").unwrap();
+            }
+        }
+        let existing = existing_paths(dir.path());
+        (dir, existing)
     }
 
     fn kept(diff: &Diff) -> Vec<Change> {
@@ -543,8 +567,9 @@ mod tests {
 
     #[test]
     fn missing_file_is_added() {
+        let (dir, existing) = workspace(&[]);
         let want = vec![entry("https://e.com/a", "a")];
-        let diff = classify(&want, &[], &[], false, &[]).unwrap();
+        let diff = classify(&want, &[], &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Add]);
         assert!(diff.unknown.is_empty());
@@ -552,18 +577,18 @@ mod tests {
 
     #[test]
     fn unrecorded_but_present_file_is_adopted() {
+        let (dir, existing) = workspace(&["a"]);
         let want = vec![entry("https://e.com/a", "a")];
-        let existing = vec!["a".to_string()];
-        let diff = classify(&want, &[], &existing, false, &[]).unwrap();
+        let diff = classify(&want, &[], &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Adopt]);
     }
 
     #[test]
     fn same_declaration_keeps() {
+        let (dir, existing) = workspace(&["a"]);
         let want = vec![entry("https://e.com/a", "a")];
-        let existing = vec!["a".to_string()];
-        let diff = classify(&want, &want.clone(), &existing, false, &[]).unwrap();
+        let diff = classify(&want, &want.clone(), &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Keep]);
         assert!(diff.is_noop());
@@ -571,41 +596,42 @@ mod tests {
 
     #[test]
     fn changed_src_is_updated() {
+        let (dir, existing) = workspace(&["a"]);
         let want = vec![entry("https://e.com/v2", "a")];
         let have = vec![entry("https://e.com/v1", "a")];
-        let existing = vec!["a".to_string()];
-        let diff = classify(&want, &have, &existing, false, &[]).unwrap();
+        let diff = classify(&want, &have, &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Update]);
     }
 
     #[test]
     fn missing_from_disk_is_repaired() {
+        let (dir, existing) = workspace(&[]);
         let want = vec![entry("https://e.com/a", "a")];
-        let diff = classify(&want, &want.clone(), &[], false, &[]).unwrap();
+        let diff = classify(&want, &want.clone(), &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Repair]);
     }
 
     #[test]
     fn exec_only_difference_rechmods() {
+        let (dir, existing) = workspace(&["a"]);
         let want = vec![ManifestEntry {
             exec: true,
             ..entry("https://e.com/a", "a")
         }];
         let have = vec![entry("https://e.com/a", "a")];
-        let existing = vec!["a".to_string()];
-        let diff = classify(&want, &have, &existing, false, &[]).unwrap();
+        let diff = classify(&want, &have, &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Rechmod]);
     }
 
     #[test]
     fn undeclared_but_present_is_removed() {
+        let (dir, existing) = workspace(&["new", "old"]);
         let want = vec![entry("https://e.com/new", "new")];
         let have = vec![entry("https://e.com/old", "old")];
-        let existing = vec!["new".to_string(), "old".to_string()];
-        let diff = classify(&want, &have, &existing, false, &[]).unwrap();
+        let diff = classify(&want, &have, &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Adopt]);
         assert_eq!(diff.removed.len(), 1);
@@ -614,78 +640,87 @@ mod tests {
 
     #[test]
     fn undeclared_and_absent_is_silently_forgotten() {
+        let (dir, existing) = workspace(&["new"]);
         let want = vec![entry("https://e.com/new", "new")];
         let have = vec![entry("https://e.com/old", "old")];
-        let existing = vec!["new".to_string()];
-        let diff = classify(&want, &have, &existing, false, &[]).unwrap();
+        let diff = classify(&want, &have, &existing, dir.path(), false, &[]).unwrap();
 
         assert!(diff.removed.is_empty());
     }
 
     #[test]
-    fn directory_dest_owns_its_contents() {
+    fn extracted_directory_owns_its_contents() {
+        let (dir, existing) = workspace(&["dist/tool"]);
         let mut want = entry("https://e.com/b.tar.gz", "dist");
         want.extract = true;
-        let existing = vec!["dist/tool".to_string()];
 
-        let diff = classify(&[want], &[], &existing, false, &[]).unwrap();
+        let diff = classify(&[want], &[], &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Adopt]);
         assert!(diff.unknown.is_empty());
     }
 
     #[test]
-    fn root_extract_is_added_into_an_empty_directory() {
-        let mut want = entry("https://e.com/tool.tar.gz", "");
+    fn extracted_directory_is_added_when_absent() {
+        let (dir, existing) = workspace(&[]);
+        let mut want = entry("https://e.com/b.tar.gz", "dist");
         want.extract = true;
 
-        // 只剩清单的目录 = 什么都没装
-        let diff = classify(&[want.clone()], &[], &[], false, &[]).unwrap();
+        let diff = classify(&[want.clone()], &[], &existing, dir.path(), false, &[]).unwrap();
         assert_eq!(kept(&diff), vec![Change::Add]);
 
-        let diff = classify(&[want], &[], &[], true, &[]).unwrap();
+        let diff = classify(&[want], &[], &existing, dir.path(), true, &[]).unwrap();
         assert_eq!(kept(&diff), vec![Change::Add]);
     }
 
+    /// 解压目录被清空后不再自动补装：目录还在就算到位，要重建只能 `--force`。
     #[test]
-    fn root_extract_that_landed_keeps() {
-        let mut want = entry("https://e.com/tool.tar.gz", "");
-        want.extract = true;
-        let existing = vec!["lansend".to_string()];
+    fn emptied_extracted_directory_keeps() {
+        let (dir, existing) = workspace(&["dist/"]);
+        let want = vec![ManifestEntry {
+            extract: true,
+            ..entry("https://e.com/b.tar.gz", "dist")
+        }];
 
-        let diff = classify(&[want.clone()], &[want], &existing, false, &[]).unwrap();
+        let diff = classify(&want, &want.clone(), &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Keep]);
     }
 
+    /// 解压目录被整个删掉才算丢，补装一次。
     #[test]
-    fn root_extract_recorded_over_an_empty_directory_is_repaired() {
-        let mut want = entry("https://e.com/tool.tar.gz", "");
-        want.extract = true;
+    fn vanished_extracted_directory_is_repaired() {
+        let (dir, existing) = workspace(&[]);
+        let want = vec![ManifestEntry {
+            extract: true,
+            ..entry("https://e.com/b.tar.gz", "dist")
+        }];
 
-        // 清单说装过，但目录里空到只剩清单：上次解压没成，补一次
-        let diff = classify(&[want.clone()], &[want], &[], false, &[]).unwrap();
+        let diff = classify(&want, &want.clone(), &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Repair]);
     }
 
     #[test]
-    fn root_extract_over_unrecorded_content_is_adopted() {
-        let mut want = entry("https://e.com/tool.tar.gz", "");
-        want.extract = true;
-        let existing = vec!["lansend".to_string()];
+    fn removing_an_ancestor_of_a_declared_asset_fails() {
+        let (dir, existing) = workspace(&["dist/old"]);
+        let have = vec![ManifestEntry {
+            extract: true,
+            ..entry("https://e.com/b.tar.gz", "dist")
+        }];
+        let want = vec![entry("https://e.com/new", "dist/new")];
 
-        let diff = classify(&[want], &[], &existing, false, &[]).unwrap();
+        let err = classify(&want, &have, &existing, dir.path(), false, &[]).unwrap_err();
 
-        assert_eq!(kept(&diff), vec![Change::Adopt]);
-        assert!(diff.unknown.is_empty(), "根上的文件都归这条解压条目");
+        assert!(err.contains("deps uninstall"), "{err}");
+        assert!(err.contains("\"dist\""), "{err}");
     }
 
     #[test]
     fn stray_files_are_reported_not_removed() {
+        let (dir, existing) = workspace(&["a", "scratch.txt"]);
         let want = vec![entry("https://e.com/a", "a")];
-        let existing = vec!["a".to_string(), "scratch.txt".to_string()];
-        let diff = classify(&want, &[], &existing, false, &[]).unwrap();
+        let diff = classify(&want, &[], &existing, dir.path(), false, &[]).unwrap();
 
         assert_eq!(diff.unknown, vec!["scratch.txt".to_string()]);
         assert!(diff.removed.is_empty());
@@ -693,24 +728,25 @@ mod tests {
 
     #[test]
     fn force_reinstalls_everything() {
+        let (dir, existing) = workspace(&["a"]);
         let want = vec![entry("https://e.com/a", "a")];
-        let existing = vec!["a".to_string()];
-        let diff = classify(&want, &want.clone(), &existing, true, &[]).unwrap();
+        let diff = classify(&want, &want.clone(), &existing, dir.path(), true, &[]).unwrap();
 
         assert_eq!(kept(&diff), vec![Change::Update]);
     }
 
     #[test]
     fn escaping_dest_fails_the_whole_run() {
+        let (dir, existing) = workspace(&[]);
         let want = vec![entry("https://e.com/a", "../x")];
-        let err = classify(&want, &[], &[], false, &[]).unwrap_err();
+        let err = classify(&want, &[], &existing, dir.path(), false, &[]).unwrap_err();
 
         assert!(err.contains("a \"..\" segment"), "{err}");
     }
 
     #[test]
     fn dest_validation_shapes() {
-        assert!(validate_dest("").is_ok());
+        assert!(validate_dest("").is_err());
         assert!(validate_dest("bin/tool").is_ok());
         assert!(validate_dest("../x").is_err());
         assert!(validate_dest("/abs").is_err());
@@ -737,18 +773,20 @@ mod tests {
     }
 
     #[test]
-    fn new_manifest_version_is_unusable() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(
-            dir.path().join(MANIFEST_NAME),
-            r#"{"version": 99, "entries": []}"#,
-        )
-        .unwrap();
+    fn any_other_manifest_version_is_unusable() {
+        for version in [1, 99] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(
+                dir.path().join(MANIFEST_NAME),
+                format!(r#"{{"version": {version}, "entries": []}}"#),
+            )
+            .unwrap();
 
-        let State::Unusable(why) = load(dir.path()) else {
-            panic!("expected unusable");
-        };
-        assert!(why.contains("newer"), "{why}");
+            let State::Unusable(why) = load(dir.path()) else {
+                panic!("expected unusable for version {version}");
+            };
+            assert!(why.contains(&version.to_string()), "{why}");
+        }
     }
 
     #[test]
@@ -780,7 +818,7 @@ mod tests {
     }
 
     #[test]
-    fn entry_for_keeps_to_as_slash_path() {
+    fn entry_for_records_the_landing_point() {
         let dep = DepEntry {
             index: 0,
             src: "bin/tool".to_string(),
@@ -799,8 +837,9 @@ mod tests {
         };
         let record = entry_for(&dep, &asset, "bin/sub/tool".to_string());
 
-        assert_eq!(record.to, "bin/sub");
+        assert_eq!(record.dest, "bin/sub/tool");
         assert!(record.exec);
+        assert!(!record.extract);
         // 清单记的是解析后的地址，相对写法留在声明里
         assert_eq!(record.src, "https://e.com/a/bin/tool");
     }

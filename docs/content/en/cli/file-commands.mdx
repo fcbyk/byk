@@ -468,7 +468,7 @@ tool: 2 declared, 2 present — up to date
 - `$deps.npm` installs npm packages into the dedicated directory: a minimal `package.json` (`byk-deps`, `private`) is written when absent, then `npm install` runs. Reference `node_modules/.bin` with `${deps_npm_bin}`; a missing npm fails with an install hint.
 - Packages install on every run and are not tracked by `.byk-deps.json` — pip / npm decide what is current. `--force` only affects file entries, and removing a spec from the declaration does not uninstall it; `deps uninstall` clears the whole directory. `files` is optional, so a declaration may contain only packages.
 - Everything lands inside the target file's own dependency directory (`.byk_deps/<file-name>/` beside the file). See [Dependencies](/cli/alias/config#dependencies) for the field reference.
-- An `extract` entry lands on a directory and is marked `(extract)`; reinstalling replaces the whole directory, so files dropped from a newer archive never linger. Without `to` it unpacks into the dependency root, which only works as the sole entry (it replaces that whole directory):
+- An `extract` entry unpacks into its own `<to>/<name>` directory and is marked `(extract)`; reinstalling replaces the whole directory, so files dropped from a newer archive never linger. A single top-level directory in the archive is stripped. An emptied directory still counts as installed — use `--force` to rebuild it:
 
 ```
 Downloading 2 files into ~/.byk/alias/.byk_deps/tool:

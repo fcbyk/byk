@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::deps::apply::{npm_package_name, pip_package_name};
 use crate::deps::types::PlannedAsset;
-use crate::deps::{Declaration, Origin, parse_deps, plan_entries};
+use crate::deps::{Declaration, Origin, check_conflicts, parse_deps, plan_entries};
 use crate::filecmd::io::edit;
 use crate::filecmd::verbs::clone;
 use crate::filecmd::verbs::source_load::{self, SourceArg};
@@ -387,7 +387,7 @@ fn plan_deps(
             }
         }
     }
-    check_root_extract(&target_plan, &source_plan, &accepted, ctx)?;
+    check_merged_conflicts(&target_plan, &source_plan, &accepted)?;
 
     let mut files = Vec::new();
     for index in accepted {
@@ -458,12 +458,11 @@ impl Reuse {
     }
 }
 
-/// 解压到依赖根的条目只能单独存在；跨文件合并后仍要满足。
-fn check_root_extract(
+/// 合并后所有落点仍不得相等或互相嵌套；解压条目会整片替换，嵌套会互相吞掉。
+fn check_merged_conflicts(
     target: &[PlannedAsset],
     source: &[PlannedAsset],
     accepted: &[usize],
-    ctx: &Ctx,
 ) -> Result<(), String> {
     let mut all: Vec<&PlannedAsset> = target.iter().collect();
     for index in accepted {
@@ -471,19 +470,7 @@ fn check_root_extract(
             all.push(asset);
         }
     }
-    if all.len() <= 1 {
-        return Ok(());
-    }
-    if let Some(asset) = all
-        .iter()
-        .find(|asset| asset.archive && asset.dest == ctx.deps_dir)
-    {
-        return Err(format!(
-            "files[{}]: extracting into the dependency root must be the only entry; set \"to\" to give it a directory",
-            asset.index
-        ));
-    }
-    Ok(())
+    check_conflicts(&all)
 }
 
 fn apply_deps(target: &mut Map<String, Value>, additions: &DepsAdditions) {

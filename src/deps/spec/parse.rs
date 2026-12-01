@@ -159,9 +159,10 @@ where
     let extract = parse_flag(index, "extract", &read)?;
     let exec = parse_flag(index, "exec", &read)?;
 
-    if extract && name.is_some() {
+    // 解压条目落点是 `<to>/<name>`：`name` 就是目录名，不能从归档文件名推导
+    if extract && name.is_none() {
         return Err(format!(
-            "files[{index}]: \"name\" is not allowed together with \"extract\"; name the directory in \"to\""
+            "files[{index}]: \"extract\" requires \"name\" to name the directory"
         ));
     }
     if extract && exec {
@@ -501,16 +502,21 @@ mod tests {
     }
 
     #[test]
-    fn extract_is_mutually_exclusive() {
-        let err =
-            parse(json!([{"src": "https://e.com/a", "extract": true, "name": "x"}])).unwrap_err();
-        assert!(
-            err.contains("not allowed together with \"extract\""),
-            "{err}"
+    fn extract_requires_a_name_and_rejects_exec() {
+        let err = parse(json!([{"src": "https://e.com/a", "extract": true}])).unwrap_err();
+        assert!(err.contains("requires \"name\""), "{err}");
+
+        let entry = entry(
+            json!([{"src": "https://e.com/b.tar.gz", "to": "dist", "name": "pkg", "extract": true}]),
+            0,
         );
+        assert!(entry.extract);
+        assert_eq!(entry.name.as_deref(), Some("pkg"));
+        assert_eq!(entry.to, vec!["dist"]);
 
         let err =
-            parse(json!([{"src": "https://e.com/a", "extract": true, "exec": true}])).unwrap_err();
+            parse(json!([{"src": "https://e.com/a", "extract": true, "exec": true, "name": "x"}]))
+                .unwrap_err();
         assert!(err.contains("cannot both be true"), "{err}");
     }
 }

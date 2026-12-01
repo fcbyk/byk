@@ -85,11 +85,7 @@ pub(crate) fn inspect(
 }
 
 fn label_of(key: &str, dest: &str) -> String {
-    if dest.is_empty() {
-        key.to_string()
-    } else {
-        format!("{key}/{dest}")
-    }
+    format!("{key}/{dest}")
 }
 
 /// URL/VCS 直接引用（`git+` / `hg+` / `svn+` / `bzr+` 或直链 URL）里没有包名，
