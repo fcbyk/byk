@@ -99,12 +99,12 @@ byk copy -s foo.txt -d bar.txt
 ## Optional Pass-Through Examples
 
 ```bash
-# "build": "vite build {{--mode}}"
-byk build --mode production
-# runs: vite build --mode production
+# "build": "go build {{-tags}}"
+byk build -tags production
+# runs: go build -tags production
 
 byk build
-# runs: vite build
+# runs: go build
 ```
 
 ## Conditional Rendering Examples
@@ -113,24 +113,24 @@ byk build
 <Tab label="Simplest form">
 
 ```bash
-# "dev": "vite {--open?--open}"
-byk dev --open
-# runs: vite --open
+# "build": "go build {--race?--race}"
+byk build --race
+# runs: go build --race
 
-byk dev
-# runs: vite
+byk build
+# runs: go build
 ```
 
 </Tab>
 <Tab label="Ternary form">
 
 ```bash
-# "test": "jest {--coverage?--coverage:--no-coverage}"
-byk test --coverage
-# runs: jest --coverage
+# "test": "go test ./... {--race?--race:-short}"
+byk test --race
+# runs: go test ./... --race
 
 byk test
-# runs: jest --no-coverage
+# runs: go test ./... -short
 ```
 
 </Tab>

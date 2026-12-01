@@ -20,18 +20,18 @@ Write a `run.byk.json` in your project by hand:
 ```json
 // run.byk.json
 {
-  "dev": "pnpm dev",
-  "build": "pnpm build",
+  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
+  "test": "go test ./... -race",
   "deploy": {
-    "$cmd": "deploy --env {env}",
+    "$cmd": "./scripts/deploy.sh --env {env}",
     "$mode": "interactive"
   }
 }
 ```
 
 ```bash
-byk dev    # pnpm dev
-byk build  # pnpm build
+byk build  # go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
+byk test   # go test ./... -race
 byk deploy # asks for {env}, confirms, then runs
 ```
 
@@ -41,7 +41,7 @@ To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor
 
 ```bash
 byk alias@ops init                          # create ~/.byk/alias/ops.byk.json
-byk alias@ops set clean --cmd "cargo clean" # add one entry
+byk alias@ops set clean --cmd "go clean -cache" # add one entry
 byk alias@ops json                          # look at what is there now
 ```
 

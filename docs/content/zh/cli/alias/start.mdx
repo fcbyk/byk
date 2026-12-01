@@ -14,10 +14,10 @@ import { Steps } from '@rspress/core/theme';
 
 ```json
 {
-  "dev": "pnpm dev",
-  "build": "pnpm build",
+  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
+  "test": "go test ./... -race",
   "deploy": {
-    "$cmd": "deploy --env {env}",
+    "$cmd": "./scripts/deploy.sh --env {env}",
     "$mode": "interactive"
   }
 }
@@ -26,8 +26,8 @@ import { Steps } from '@rspress/core/theme';
 ### 直接执行
 
 ```bash
-byk dev
 byk build
+byk test
 byk deploy            # 交互：先问 env，确认后再执行
 ```
 
@@ -40,7 +40,7 @@ byk deploy            # 交互：先问 env，确认后再执行
 ```json title="run.byk.json"
 {
   "$private": true,
-  "dev": "pnpm dev"
+  "dev": "go run ./cmd/api"
 }
 ```
 

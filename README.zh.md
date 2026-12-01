@@ -20,18 +20,18 @@ byk 扫描**当前目录**和 `alias` 目录 `~/.byk/alias/` 下的所有 `*.byk
 ```json
 // run.byk.json
 {
-  "dev": "pnpm dev",
-  "build": "pnpm build",
+  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
+  "test": "go test ./... -race",
   "deploy": {
-    "$cmd": "deploy --env {env}",
+    "$cmd": "./scripts/deploy.sh --env {env}",
     "$mode": "interactive"
   }
 }
 ```
 
 ```bash
-byk dev    # pnpm dev
-byk build  # pnpm build
+byk build  # go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
+byk test   # go test ./... -race
 byk deploy # 先问 {env}，确认后执行
 ```
 
@@ -41,7 +41,7 @@ byk deploy # 先问 {env}，确认后执行
 
 ```bash
 byk alias@ops init                          # 建 ~/.byk/alias/ops.byk.json
-byk alias@ops set clean --cmd "cargo clean" # 加一条
+byk alias@ops set clean --cmd "go clean -cache" # 加一条
 byk alias@ops json                          # 看一眼现在写了什么
 ```
 

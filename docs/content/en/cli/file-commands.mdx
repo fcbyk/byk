@@ -16,7 +16,7 @@ Commands are separated from the file token by a space. A bare `work@file` / `ali
 
 ```bash
 byk alias@ops init                         # create ~/.byk/alias/ops.byk.json
-byk alias@ops set build --cmd "pnpm build" # add the build alias
+byk alias@ops set build --cmd "go build -o bin/api ./cmd/api" # add the build alias
 byk alias@ops json                         # inspect the file
 byk alias@ops -h                           # list all file commands
 ```
@@ -105,7 +105,7 @@ byk alias@ops set [options...]       # edit file-level metadata
 The first argument that does not start with `-` is the alias key; dots express group paths, and missing intermediate groups are created automatically.
 
 ```bash
-byk alias@ops set build --cmd "pnpm build"
+byk alias@ops set build --cmd "go build -o bin/api ./cmd/api"
 byk alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
 byk alias@ops set build --unset mode
 ```
@@ -341,8 +341,8 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 {
   "$desc": "small tooling tap",
   "build": {
-    "build": "cargo build",
-    "release": "cargo build --release"
+    "build": "go build -o bin/api ./cmd/api",
+    "release": "go build -trimpath -o bin/release ./cmd/api"
   },
   "fmt": "aliases/fmt.byk.json"
 }

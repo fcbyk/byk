@@ -229,11 +229,11 @@ export function BykHome() {
                   {'\n\n'}
                   <span className="t-p">$ </span>
                   <span className="t-c">byk alias@ops set clean</span> <span className="t-a">--cmd</span>{' '}
-                  <span className="t-v">{'"cargo clean"'}</span>
+                  <span className="t-v">{'"go clean -cache"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
                   <span className="t-c">byk alias@ops set serve</span> <span className="t-a">--cmd</span>{' '}
-                  <span className="t-v">{'"cargo run --release"'}</span>
+                  <span className="t-v">{'"go run ./cmd/api"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
                   <span className="t-c">byk alias@ops set deploy</span> <span className="t-a">--cmd</span>{' '}
@@ -258,12 +258,12 @@ export function BykHome() {
               </div>
               <pre className="b-term__body b-term__body--sm">
                 <code>{'{'}<br />
-{`  `}<span className="t-k">{`"clean"`}</span>{`: `}<span className="t-v">{`"cargo clean"`}</span>{`,`}<br />
+{`  `}<span className="t-k">{`"clean"`}</span>{`: `}<span className="t-v">{`"go clean -cache"`}</span>{`,`}<br />
 {`  `}<span className="t-k">{`"deploy"`}</span>{`: {`}<br />
 {`    `}<span className="t-k">{`"$cmd"`}</span>{`: `}<span className="t-v">{`"deploy --env {env}"`}</span>{`,`}<br />
 {`    `}<span className="t-k">{`"$mode"`}</span>{`: `}<span className="t-v">{`"interactive"`}</span><br />
 {`  }`}<br />
-{`  `}<span className="t-k">{`"serve"`}</span>{`: `}<span className="t-v">{`"cargo run --release"`}</span><br />
+{`  `}<span className="t-k">{`"serve"`}</span>{`: `}<span className="t-v">{`"go run ./cmd/api"`}</span><br />
 {`}`}
                 </code>
               </pre>

@@ -82,8 +82,8 @@ type AliasFileJSON =
 ```json
 {
   "install": {
-    "$cmd": "npm i",
-    "$cwd": "/project/web"
+    "$cmd": "go mod download",
+    "$cwd": "/project/api"
   }
 }
 ```
@@ -95,33 +95,33 @@ type AliasFileJSON =
 {
   "services": {
     "$cwd": "/project",
-    "install": "npm i",
-    "web": {
-      "$cwd": "/project/web",
-      "dev": "pnpm dev",
-      "build": "pnpm build"
+    "deps": "go mod download",
+    "api": {
+      "$cwd": "/project/api",
+      "build": "go build -o bin/api ./cmd/api",
+      "test": "go test ./... -race"
     }
   }
 }
 ```
 
-`install` 继承 `services` 的 `/project`，`web.dev` 与 `web.build` 使用 `web` 分组覆盖的 `/project/web`。
+`deps` 继承 `services` 的 `/project`，`api.build` 与 `api.test` 使用 `api` 分组覆盖的 `/project/api`。
 
 </Tab>
 <Tab label="文件级继承">
 
 ```json
 {
-  "$cwd": "/project/web",
-  "install": "npm i",
+  "$cwd": "/project",
+  "install": "go mod download",
   "start": {
-    "$cmd": "pnpm dev",
-    "$cwd": "/project/web/frontend"
+    "$cmd": "go run ./cmd/api",
+    "$cwd": "/project/api"
   }
 }
 ```
 
-`install` 继承文件级的 `/project/web`，`start` 使用自己的 `/project/web/frontend`。
+`install` 继承文件级的 `/project`，`start` 使用自己的 `/project/api`。
 
 </Tab>
 </Tabs>
@@ -158,13 +158,13 @@ type AliasFileJSON =
 byk build
 # > work@ build /project
 #
-# > pnpm build
+# > go build -o bin/api ./cmd/api
 #
-# ...（pnpm 的输出）
+# ...（go build 的输出）
 
 # "$mode": "silent" 时
 byk build
-# ...（只剩 pnpm 的输出）
+# ...（只剩 go build 的输出）
 ```
 
 `interactive` 适合有副作用的命令：
@@ -216,7 +216,7 @@ byk deploy
 ```json
 {
   "$mode": "silent",
-  "build": "pnpm build",
+  "build": "go build -o bin/api ./cmd/api",
   "deploy": {
     "$cmd": "deploy --env {env}",
     "$mode": "interactive"
@@ -478,11 +478,11 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 ```json
 {
-  "dev": "vite",
+  "dev": "go run ./cmd/api",
 
   "install": {
-    "$cmd": "npm i",
-    "$cwd": "/Users/me/project/web"
+    "$cmd": "go mod download",
+    "$cwd": "/Users/me/project/api"
   },
 
   "deploy": {
@@ -493,7 +493,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 ```
 
 ```bash
-byk install          # 在 /Users/me/project/web 下运行 npm i
+byk install          # 在 /Users/me/project/api 下运行 go mod download
 ```
 
 </Tab>
@@ -502,21 +502,21 @@ byk install          # 在 /Users/me/project/web 下运行 npm i
 ```json
 {
   "开发": {
-    "测试": "pytest -q",
+    "测试": "go test ./... -race",
     "构建": {
-      "前端": "pnpm run build:web",
-      "后端": "python -m build"
+      "cli": "go build -o bin/cli ./cmd/cli",
+      "api": "go build -o bin/api ./cmd/api"
     }
   },
-  "清理": "find . -type d -name __pycache__ -exec rm -rf {} +"
+  "清理": "go clean -cache -testcache"
 }
 ```
 
 ```bash
-byk 开发 测试       # pytest -q
-byk 开发 构建 前端  # pnpm run build:web
-byk 开发 构建 后端  # python -m build
-byk 清理            # find ...
+byk 开发 测试       # go test ./... -race
+byk 开发 构建 cli   # go build -o bin/cli ./cmd/cli
+byk 开发 构建 api   # go build -o bin/api ./cmd/api
+byk 清理            # go clean -cache -testcache
 ```
 
 </Tab>
@@ -628,7 +628,7 @@ byk alias@ops.build # 精确调用走链接的 key
 ```json title="任意 .byk.json"
 {
   "$priority": 20,
-  "build": "vite build"
+  "build": "go build -o bin/api ./cmd/api"
 }
 ```
 
@@ -637,7 +637,7 @@ byk alias@ops.build # 精确调用走链接的 key
 ```json title="项目里的 run.byk.json"
 {
   "$priority": { "work": -1 },
-  "build": "cargo build --release"
+  "build": "go build -trimpath -o bin/api ./cmd/api"
 }
 ```
 

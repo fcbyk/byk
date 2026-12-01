@@ -99,12 +99,12 @@ byk copy -s foo.txt -d bar.txt
 ## 可选透传示例
 
 ```bash 
-# "build": "vite build {{--mode}}"
-byk build --mode production
-# 执行：vite build --mode production
+# "build": "go build {{-tags}}"
+byk build -tags production
+# 执行：go build -tags production
 
 byk build
-# 执行：vite build
+# 执行：go build
 ```
 
 ## 条件渲染示例
@@ -113,24 +113,24 @@ byk build
 <Tab label="最简形式">
 
 ```bash 
-# "dev": "vite {--open?--open}"
-byk dev --open
-# 执行：vite --open
+# "build": "go build {--race?--race}"
+byk build --race
+# 执行：go build --race
 
-byk dev
-# 执行：vite
+byk build
+# 执行：go build
 ```
 
 </Tab>
 <Tab label="三元形式">
 
 ```bash 
-# "test": "jest {--coverage?--coverage:--no-coverage}"
-byk test --coverage
-# 执行：jest --coverage
+# "test": "go test ./... {--race?--race:-short}"
+byk test --race
+# 执行：go test ./... --race
 
 byk test
-# 执行：jest --no-coverage
+# 执行：go test ./... -short
 ```
 
 </Tab>

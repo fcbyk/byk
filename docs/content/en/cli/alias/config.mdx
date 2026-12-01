@@ -59,8 +59,8 @@ Only these eight `$`-prefixed keys are interpreted at file level; any other `$xx
 ```json title="chinese-keys.byk.json"
 {
   "开发": {
-    "测试": "pytest -q",
-    "构建": "pnpm run build"
+    "测试": "go test ./... -race",
+    "构建": "go build -o bin/api ./cmd/api"
   }
 }
 ```
@@ -95,8 +95,8 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 ```json
 {
   "install": {
-    "$cmd": "npm i",
-    "$cwd": "/project/web"
+    "$cmd": "go mod download",
+    "$cwd": "/project/api"
   }
 }
 ```
@@ -108,33 +108,33 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 {
   "services": {
     "$cwd": "/project",
-    "install": "npm i",
-    "web": {
-      "$cwd": "/project/web",
-      "dev": "pnpm dev",
-      "build": "pnpm build"
+    "deps": "go mod download",
+    "api": {
+      "$cwd": "/project/api",
+      "build": "go build -o bin/api ./cmd/api",
+      "test": "go test ./... -race"
     }
   }
 }
 ```
 
-`install` inherits `/project` from `services`, while `web.dev` and `web.build` use the `/project/web` override from the `web` group.
+`deps` inherits `/project` from `services`, while `api.build` and `api.test` use the `/project/api` override from the `api` group.
 
 </Tab>
 <Tab label="File level">
 
 ```json
 {
-  "$cwd": "/project/web",
-  "install": "npm i",
+  "$cwd": "/project",
+  "install": "go mod download",
   "start": {
-    "$cmd": "pnpm dev",
-    "$cwd": "/project/web/frontend"
+    "$cmd": "go run ./cmd/api",
+    "$cwd": "/project/api"
   }
 }
 ```
 
-`install` inherits the file-level `/project/web`, while `start` uses its own `/project/web/frontend`.
+`install` inherits the file-level `/project`, while `start` uses its own `/project/api`.
 
 </Tab>
 </Tabs>
@@ -170,13 +170,13 @@ Before running, byk prints two lines to **stderr**: the matched key or merged co
 byk build
 # > work@ build /project
 #
-# > pnpm build
+# > go build -o bin/api ./cmd/api
 #
-# ...(output of pnpm)
+# ...(output of go build)
 
 # with "$mode": "silent"
 byk build
-# ...(output of pnpm only)
+# ...(output of go build only)
 ```
 
 `interactive` fits commands with side effects:
@@ -228,7 +228,7 @@ byk deploy
 ```json
 {
   "$mode": "silent",
-  "build": "pnpm build",
+  "build": "go build -o bin/api ./cmd/api",
   "deploy": {
     "$cmd": "deploy --env {env}",
     "$mode": "interactive"
@@ -483,11 +483,11 @@ Do not use the shell's `$PWD` to find the invocation directory: byk starts the s
 
 ```json
 {
-  "dev": "vite",
+  "dev": "go run ./cmd/api",
 
   "install": {
-    "$cmd": "npm i",
-    "$cwd": "/Users/me/project/web"
+    "$cmd": "go mod download",
+    "$cwd": "/Users/me/project/api"
   },
 
   "deploy": {
@@ -498,7 +498,7 @@ Do not use the shell's `$PWD` to find the invocation directory: byk starts the s
 ```
 
 ```bash
-byk install          # runs npm i in /Users/me/project/web
+byk install          # runs go mod download in /Users/me/project/api
 ```
 
 </Tab>
@@ -507,21 +507,21 @@ byk install          # runs npm i in /Users/me/project/web
 ```json
 {
   "dev": {
-    "test": "pytest -q",
+    "test": "go test ./... -race",
     "build": {
-      "web": "pnpm run build:web",
-      "api": "python -m build"
+      "cli": "go build -o bin/cli ./cmd/cli",
+      "api": "go build -o bin/api ./cmd/api"
     }
   },
-  "clean": "find . -type d -name __pycache__ -exec rm -rf {} +"
+  "clean": "go clean -cache -testcache"
 }
 ```
 
 ```bash
-byk dev test       # pytest -q
-byk dev build web  # pnpm run build:web
-byk dev build api  # python -m build
-byk clean          # find ...
+byk dev test      # go test ./... -race
+byk dev build cli # go build -o bin/cli ./cmd/cli
+byk dev build api # go build -o bin/api ./cmd/api
+byk clean         # go clean -cache -testcache
 ```
 
 </Tab>
@@ -633,7 +633,7 @@ Only write a number when you need to outrank other files in the same directory:
 ```json title="any .byk.json"
 {
   "$priority": 20,
-  "build": "vite build"
+  "build": "go build -o bin/api ./cmd/api"
 }
 ```
 
@@ -642,7 +642,7 @@ A number applies to every identity. Negative values are allowed and sort below t
 ```json title="run.byk.json in a project"
 {
   "$priority": { "work": -1 },
-  "build": "cargo build --release"
+  "build": "go build -trimpath -o bin/api ./cmd/api"
 }
 ```
 

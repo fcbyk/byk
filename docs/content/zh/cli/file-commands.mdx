@@ -16,7 +16,7 @@ byk alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 
 ```bash
 byk alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
-byk alias@ops set build --cmd "pnpm build" # 写入 build 别名
+byk alias@ops set build --cmd "go build -o bin/api ./cmd/api" # 写入 build 别名
 byk alias@ops json                         # 查看文件内容
 byk alias@ops -h                           # 列出全部文件命令
 ```
@@ -105,7 +105,7 @@ byk alias@ops set [选项...]       # 编辑文件级元数据
 第一个不以 `-` 开头的参数是别名 key；带点号表示分组路径，不存在的中间分组会自动创建。
 
 ```bash
-byk alias@ops set build --cmd "pnpm build"
+byk alias@ops set build --cmd "go build -o bin/api ./cmd/api"
 byk alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
 byk alias@ops set build --unset mode
 ```
@@ -341,8 +341,8 @@ byk alias@ops clone -t user/repo@v1/build -d
 {
   "$desc": "小工具 tap",
   "build": {
-    "build": "cargo build",
-    "release": "cargo build --release"
+    "build": "go build -o bin/api ./cmd/api",
+    "release": "go build -trimpath -o bin/release ./cmd/api"
   },
   "fmt": "aliases/fmt.byk.json"
 }

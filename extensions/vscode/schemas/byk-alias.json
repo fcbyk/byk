@@ -131,7 +131,7 @@
         "oneOf": [
           {
             "type": "string",
-            "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"vite\""
+            "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"go run ./cmd/api\""
           },
           {
             "$ref": "#/$defs/AliasObject"
@@ -159,7 +159,7 @@
       "type": "object",
       "properties": {
         "$cmd": {
-          "description": "执行命令（可选）。示例：\"npm i\"",
+          "description": "执行命令（可选）。示例：\"go build -o bin/api ./cmd/api\"",
           "type": "string"
         },
         "$private": {

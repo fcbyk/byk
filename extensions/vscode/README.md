@@ -19,8 +19,8 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 
 ```jsonc
 {
-  "dev": "vite",
-  "build": "vite build"
+  "dev": "go run ./cmd/api",
+  "build": "go build -o bin/api ./cmd/api"
 }
 ```
 
@@ -130,8 +130,8 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 ```jsonc
 {
-  "dev": "vite",
-  "build": "vite build"
+  "dev": "go run ./cmd/api",
+  "build": "go build -o bin/api ./cmd/api"
 }
 ```
 

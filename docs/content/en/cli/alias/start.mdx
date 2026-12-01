@@ -14,10 +14,10 @@ Create `run.byk.json` in your project root:
 
 ```json
 {
-  "dev": "pnpm dev",
-  "build": "pnpm build",
+  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
+  "test": "go test ./... -race",
   "deploy": {
-    "$cmd": "deploy --env {env}",
+    "$cmd": "./scripts/deploy.sh --env {env}",
     "$mode": "interactive"
   }
 }
@@ -26,8 +26,8 @@ Create `run.byk.json` in your project root:
 ### Run It Directly
 
 ```bash
-byk dev
 byk build
+byk test
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
@@ -40,7 +40,7 @@ Some files belong to a single script and shouldn't show up under a merged-space 
 ```json title="run.byk.json"
 {
   "$private": true,
-  "dev": "pnpm dev"
+  "dev": "go run ./cmd/api"
 }
 ```
 
