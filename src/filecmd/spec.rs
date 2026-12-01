@@ -272,8 +272,8 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--description",
-        syntax: "--description <text>",
+        flag: "--desc",
+        syntax: "--desc <text>",
         description: "Set the description",
     },
     OptionInfo {
@@ -326,8 +326,8 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Add,
-        flag: "--description",
-        syntax: "--description <text>",
+        flag: "--desc",
+        syntax: "--desc <text>",
         description: "Set the description",
     },
     OptionInfo {

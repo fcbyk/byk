@@ -51,7 +51,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 `--paths` also lists the top-level alias files in every file domain and in the current working directory, one group per source. The `alias@` / `work@` key prefix tells the domain from the current directory. File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `--check` to find content problems. Empty groups are omitted, including their separator.
 
-The alias list in the help page covers the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$description`), while a leaf shows its command or description; an alias with a `$cwd` gets its effective directory appended.
+The alias list in the help page covers the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), while a leaf shows its command or description; an alias with a `$cwd` gets its effective directory appended.
 
 ### Diagnostics `--check`
 

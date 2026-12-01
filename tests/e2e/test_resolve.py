@@ -62,7 +62,7 @@ def test_resolve_placeholder_with_args(runner):
 def test_resolve_interactive_returns_template(runner):
     runner.prepare_alias_json(
         "r",
-        {"deploy": {"$cmd": "echo {env}", "$mode": "interactive", "$description": "部署"}},
+        {"deploy": {"$cmd": "echo {env}", "$mode": "interactive", "$desc": "部署"}},
     )
     r = runner.run("__api__", "resolve", "deploy")
     assert r.returncode == 0, r.stderr

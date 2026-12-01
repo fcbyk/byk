@@ -24,7 +24,7 @@ pub(crate) fn apply_inherited(
             // 别名自己的 $cwd 优先，缺省才落回继承值
             cwd: cwd.or_else(|| inherited_cwd.map(String::from)),
             mode: mode.or(inherited_mode),
-            description, // $description / $recursive 不继承，直接透传
+            description, // $desc / $recursive 不继承，直接透传
             recursive,
         },
         AliasValue::Str(cmd) => {

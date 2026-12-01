@@ -13,6 +13,7 @@
 - **`special@config`**: settings moved to dotted paths and the file is now nested — `banner` → `ui.banner`, `net-github` → `net.github`; the old flat keys are no longer read, so rewrite them or run `set` once more
 - **`special@config` file**: the settings file is now `~/.byk/byk.config.json` (`~/.byk/config.json` → `~/.byk/byk.config.json`); the old name is no longer read, so rename it once
 - **`$deps` location**: the dependency directory is now `<file-dir>/.byk_deps/<file-name>/` (anonymous files use `.byk_deps/@/`), with no global/local split — `~/.byk/deps/global@x` and `<dir>/.byk/deps/work@x` → `<file-dir>/.byk_deps/x`. `link` targets are also limited to `*.byk.json`. Reinstall once
+- **alias metadata**: `$description` → `$desc`; the `set` / `add` option `--description` → `--desc`, and `--unset description` → `--unset desc`
 
 ### Features
 

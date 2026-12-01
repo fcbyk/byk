@@ -105,8 +105,8 @@ fn deep_merge_dict(
             }
         } else if let serde_json::Value::Object(inner) = val {
             let entry = target.entry(key.clone()).or_default();
-            // 分组级 $description 只描述本组，不继承给子别名；有则写入，无则保留已有值。
-            if let Some(desc) = inner.get("$description").and_then(|v| v.as_str()) {
+            // 分组级 $desc 只描述本组，不继承给子别名；有则写入，无则保留已有值。
+            if let Some(desc) = inner.get("$desc").and_then(|v| v.as_str()) {
                 entry.description = Some(desc.to_string());
             }
             deep_merge_dict(
@@ -814,7 +814,7 @@ mod tests {
             cwd.join("p.byk.json"),
             r#"{
                 "win": {
-                    "$description": "创建软链接，需要管理员权限",
+                    "$desc": "创建软链接，需要管理员权限",
                     "创建目录": "cmd /c mkdir"
                 }
             }"#,

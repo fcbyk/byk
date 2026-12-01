@@ -51,14 +51,14 @@ def test_add_script_supports_as_and_description(runner, tmp_path):
         str(script),
         "--as",
         "run",
-        "--description",
+        "--desc",
         "Run it",
     )
 
     assert result.returncode == 0, result.stderr
     data = read(alias_path(runner))
     assert data["keep"] == "echo keep"
-    assert data["run"]["$description"] == "Run it"
+    assert data["run"]["$desc"] == "Run it"
     assert data["run"]["$mode"] == "silent"
     assert data["run"]["$cmd"].startswith("${python} ")
     assert data["run"]["$cmd"].endswith(" ${...args}")
@@ -121,5 +121,5 @@ def test_add_help_lists_script_and_options(runner):
     assert result.returncode == 0
     assert "Usage: byk alias@ops add [OPTIONS] [COMMAND]" in result.stdout
     assert "--as <key>" in result.stdout
-    assert "--description <text>" in result.stdout
+    assert "--desc <text>" in result.stdout
     assert "script" in result.stdout

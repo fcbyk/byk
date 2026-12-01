@@ -15,7 +15,7 @@ type AliasObject = {
   $cmd?: string;
   $cwd?: string;
   $mode?: 'normal' | 'interactive' | 'silent';
-  $description?: string;
+  $desc?: string;
   $recursive?: boolean;
   $private?: boolean;
   $clone?: boolean;
@@ -76,7 +76,7 @@ byk 开发 测试
 | `$cmd` | string | The command to execute |
 | `$cwd` | string | Working directory (inheritable) |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
-| `$description` | string | Help-page description text (not inheritable) |
+| `$desc` | string | Help-page description text (not inheritable) |
 | `$recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
 | `$private` | boolean | Keep this subtree out of the merged space, reachable only through exact calls (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `$clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
@@ -280,14 +280,14 @@ Opting in only disables the "same alias re-entered" check; the depth limit still
 
 ### Description Text
 
-`$description` replaces the command text shown by default in the help page. It applies to the current alias only and is not inherited.
+`$desc` replaces the command text shown by default in the help page. It applies to the current alias only and is not inherited.
 
 ```json
 {
   "release": {
     "$mode": "interactive",
     "$cmd": "cz bump {version}",
-    "$description": "Bump the version interactively"
+    "$desc": "Bump the version interactively"
   }
 }
 ```
@@ -607,7 +607,7 @@ A missing target, broken JSON or an empty array only skips that one file — oth
 
 All merged files share a single key space, and higher-priority files override lower-priority ones.
 
-By default the unit of override is the **top-level key**: when a higher-priority file defines a top-level key, its whole subtree takes over, so children from different files never end up under the same parent. Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate, so a top-level key carrying only `$cwd` / `$description` never shadows a lower-priority key; if a private top-level key re-exposes descendants, whatever survives pruning still takes over. Set `merge.deep` to `true` with `special@config set merge.deep true` to merge layer by layer across files instead.
+By default the unit of override is the **top-level key**: when a higher-priority file defines a top-level key, its whole subtree takes over, so children from different files never end up under the same parent. Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate, so a top-level key carrying only `$cwd` / `$desc` never shadows a lower-priority key; if a private top-level key re-exposes descendants, whatever survives pruning still takes over. Set `merge.deep` to `true` with `special@config set merge.deep true` to merge layer by layer across files instead.
 
 #### Defaults
 

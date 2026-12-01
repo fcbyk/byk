@@ -1,13 +1,13 @@
-"""E2E —— 帮助渲染（$description / 嵌套分组 / cwd 后缀）与 __api__ 契约"""
+"""E2E —— 帮助渲染（$desc / 嵌套分组 / cwd 后缀）与 __api__ 契约"""
 
 import json
 import os
 
 
 def test_help_shows_description(runner):
-    """$description 替代命令原文出现在帮助里"""
+    """$desc 替代命令原文出现在帮助里"""
     runner.prepare_alias_json(
-        "r", {"deploy": {"$cmd": "echo d", "$description": "部署到生产环境"}}
+        "r", {"deploy": {"$cmd": "echo d", "$desc": "部署到生产环境"}}
     )
     r = runner.run("-h")
     assert r.returncode == 0
@@ -16,7 +16,7 @@ def test_help_shows_description(runner):
 
 
 def test_help_falls_back_to_command(runner):
-    """未设置 $description 时显示命令本身"""
+    """未设置 $desc 时显示命令本身"""
     runner.prepare_alias_json("r", {"build": "make build"})
     r = runner.run("-h")
     assert r.returncode == 0

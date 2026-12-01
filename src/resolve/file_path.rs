@@ -212,7 +212,7 @@ fn build_group_children(
                         group_paths.clone(),
                     ),
                     description: inner
-                        .get("$description")
+                        .get("$desc")
                         .and_then(|v| v.as_str())
                         .map(str::to_string),
                 },

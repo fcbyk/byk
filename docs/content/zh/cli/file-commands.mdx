@@ -117,10 +117,10 @@ byk alias@ops set build --unset mode
 | `--cmd <command>` | 设置命令；新建别名时必填 |
 | `--cwd <path>` | 工作目录 |
 | `--mode <mode>` | `normal` / `interactive` / `silent` |
-| `--description <text>` | 帮助页描述 |
+| `--desc <text>` | 帮助页描述 |
 | `--recursive` / `--no-recursive` | 放行 / 取消调用链上的重复进入 |
 | `--private` / `--no-private` | 移出 / 重新放回合并空间 |
-| `--unset <fields>` | 删除元数据，可组合 `cwd,mode,description,recursive` |
+| `--unset <fields>` | 删除元数据，可组合 `cwd,mode,desc,recursive` |
 
 文件根选项（不写 key）：
 
@@ -145,7 +145,7 @@ byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 
 ```bash
 byk alias@ops add script ./hello.py                          # key 取 hello
-byk alias@ops add script ./tool.py --as run --description "Run it"
+byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
 v1 只有 `script` 子命令：把本地 Python 脚本登记成别名，不复制文件、不声明依赖，只写入一条命令：
@@ -155,14 +155,14 @@ v1 只有 `script` 子命令：把本地 Python 脚本登记成别名，不复�
   "run": {
     "$cmd": "${python} '/abs/path/tool.py' ${...args}",
     "$mode": "silent",
-    "$description": "Run it"
+    "$desc": "Run it"
   }
 }
 ```
 
 - 源文件必须已存在且以 `.py` 结尾；相对路径按当前目录解析，`~` 会展开，写盘前冻结成绝对路径。
 - `--as` 缺省取文件名去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符。
-- `--description` 与 `set` 一致；不写就不生成 `$description`。
+- `--desc` 与 `set` 一致；不写就不生成 `$desc`。
 - 默认写入 `$mode: "silent"`：终端上也不回显 `> work@...` / `> python ...`，只留脚本自己的输出；要恢复回显用 `set run --mode normal`。
 - 命令使用 `${python}`，运行时按平台展开；`${...args}` 让 `byk run a b` 把 `a b` 传给脚本。
 - 路径里含 `{` 或 `}` 会被当成占位符语法，直接拒绝。
@@ -339,7 +339,7 @@ byk alias@ops clone -t user/repo@v1/build -d
 
 ```json
 {
-  "$description": "小工具 tap",
+  "$desc": "小工具 tap",
   "build": {
     "build": "cargo build",
     "release": "cargo build --release"

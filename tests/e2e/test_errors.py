@@ -69,7 +69,7 @@ def test_run_rejects_reserved_fields(runner):
         "ops",
         {
             "$custom": "echo custom",
-            "build": {"$cmd": "echo hi", "$description": "desc"},
+            "build": {"$cmd": "echo hi", "$desc": "desc"},
         },
     )
 

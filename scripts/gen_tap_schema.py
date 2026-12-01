@@ -27,7 +27,7 @@ def build(alias: dict) -> dict:
         "description": "Schema for byk.tap.json tap indexes",
         "type": "object",
         "properties": {
-            "$description": {
+            "$desc": {
                 "description": "tap 仓库说明；$ 开头的键是元数据，不参与 key 查找。",
                 "type": "string",
             }

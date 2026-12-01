@@ -410,7 +410,7 @@ mod tests {
                 "--cmd".to_string(),
                 "--cwd".to_string(),
                 "--mode".to_string(),
-                "--description".to_string(),
+                "--desc".to_string(),
                 "--recursive".to_string(),
                 "--no-recursive".to_string(),
                 "--private".to_string(),
@@ -431,7 +431,7 @@ mod tests {
             Some(vec![
                 "--help".to_string(),
                 "--as".to_string(),
-                "--description".to_string()
+                "--desc".to_string()
             ])
         );
         assert_eq!(opts("add", "--a"), Some(vec!["--as".to_string()]));
@@ -569,7 +569,7 @@ mod tests {
             Some(vec![
                 "--help".to_string(),
                 "--as".to_string(),
-                "--description".to_string()
+                "--desc".to_string()
             ])
         );
     }
@@ -644,7 +644,7 @@ mod tests {
                 "--cmd".to_string(),
                 "--cwd".to_string(),
                 "--mode".to_string(),
-                "--description".to_string(),
+                "--desc".to_string(),
                 "--recursive".to_string(),
                 "--no-recursive".to_string(),
                 "--private".to_string(),

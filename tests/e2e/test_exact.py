@@ -22,7 +22,7 @@ def test_exact_group_lists_sub_aliases(runner):
         "ops",
         {
             "dev": {
-                "build": {"$cmd": "echo build", "$description": "Build"},
+                "build": {"$cmd": "echo build", "$desc": "Build"},
                 "test": {"unit": "echo unit"},
             }
         },

@@ -598,7 +598,7 @@ mod tests {
             "tools",
             &json!({
                 "build": "echo build",
-                "deploy": {"$description": "发布", "prod": "echo prod", "dev": "echo dev"}
+                "deploy": {"$desc": "发布", "prod": "echo prod", "dev": "echo dev"}
             }),
         );
 
@@ -983,7 +983,7 @@ mod tests {
                 "--cmd".to_string(),
                 "--cwd".to_string(),
                 "--mode".to_string(),
-                "--description".to_string(),
+                "--desc".to_string(),
                 "--recursive".to_string(),
                 "--no-recursive".to_string(),
                 "--private".to_string(),
@@ -1161,7 +1161,7 @@ mod tests {
                 "--cmd".to_string(),
                 "--cwd".to_string(),
                 "--mode".to_string(),
-                "--description".to_string(),
+                "--desc".to_string(),
                 "--recursive".to_string(),
                 "--no-recursive".to_string(),
                 "--private".to_string(),

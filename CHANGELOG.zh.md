@@ -13,6 +13,7 @@
 - **`special@config`**: 设置改为点号地址，文件也变成嵌套结构——`banner` → `ui.banner`、`net-github` → `net.github`；旧的平层键不再读取，改写或重新 `set` 一次即可
 - **`special@config` 文件**: 设置文件改为 `~/.byk/byk.config.json`（`~/.byk/config.json` → `~/.byk/byk.config.json`），旧名字不再读取，改名一次即可
 - **`$deps` 落点**: 依赖目录改为 `<文件所在目录>/.byk_deps/<文件名>/`（匿名文件是 `.byk_deps/@/`），不再区分全局与本地——旧 `~/.byk/deps/global@x`、`<目录>/.byk/deps/work@x` → 新 `<文件目录>/.byk_deps/x`；`link` 目标也限制为 `*.byk.json`。重装一次依赖即可
+- **别名元数据**: `$description` → `$desc`；`set` / `add` 的 `--description` → `--desc`，`--unset description` → `--unset desc`
 
 ### 新功能
 

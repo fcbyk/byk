@@ -48,11 +48,11 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
             "--cwd" => {
                 set_text(&mut parsed.cwd, "cwd", next_value(&mut rest, "--cwd")?)?;
             }
-            "--description" => {
+            "--desc" => {
                 set_text(
                     &mut parsed.description,
-                    "description",
-                    next_value(&mut rest, "--description")?,
+                    "desc",
+                    next_value(&mut rest, "--desc")?,
                 )?;
             }
             "--mode" => {
@@ -187,12 +187,12 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
             "paths" => UnsetField::Paths,
             "cwd" => UnsetField::Cwd,
             "mode" => UnsetField::Mode,
-            "description" => UnsetField::Description,
+            "desc" => UnsetField::Description,
             "recursive" => UnsetField::Recursive,
             "" => return Err("Option --unset requires a field".to_string()),
             other => {
                 return Err(format!(
-                    "Invalid unset field: {:?}\nAvailable: priority, paths, cwd, mode, description, recursive",
+                    "Invalid unset field: {:?}\nAvailable: priority, paths, cwd, mode, desc, recursive",
                     other
                 ));
             }
@@ -225,7 +225,7 @@ fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
         return Err("File root has no command; pass an alias key with --cmd".to_string());
     }
     if parsed.description.is_some() {
-        return Err("--description requires an alias key".to_string());
+        return Err("--desc requires an alias key".to_string());
     }
     if parsed.recursive.is_some() {
         return Err("--recursive requires an alias key".to_string());
@@ -462,7 +462,7 @@ mod imp {
         has_command: bool,
     ) -> Result<(), String> {
         if !has_command && (args.description.is_some() || args.recursive.is_some()) {
-            return Err("$description and $recursive require a command; pass --cmd".to_string());
+            return Err("$desc and $recursive require a command; pass --cmd".to_string());
         }
 
         if let Some(cwd) = &args.cwd {
@@ -475,10 +475,7 @@ mod imp {
             );
         }
         if let Some(description) = &args.description {
-            node.insert(
-                "$description".to_string(),
-                Value::String(description.clone()),
-            );
+            node.insert("$desc".to_string(), Value::String(description.clone()));
         }
         if let Some(recursive) = args.recursive {
             if recursive {
@@ -495,7 +492,7 @@ mod imp {
                 UnsetField::Priority | UnsetField::Paths => continue,
                 UnsetField::Cwd => "$cwd",
                 UnsetField::Mode => "$mode",
-                UnsetField::Description => "$description",
+                UnsetField::Description => "$desc",
                 UnsetField::Recursive => "$recursive",
             };
             node.remove(key);
@@ -626,13 +623,13 @@ mod tests {
         let err = parse_args(&args(&["--cmd", "echo hi"])).unwrap_err();
         assert!(err.contains("File root has no command"));
 
-        let err = parse_args(&args(&["--description", "x"])).unwrap_err();
-        assert_eq!(err, "--description requires an alias key");
+        let err = parse_args(&args(&["--desc", "x"])).unwrap_err();
+        assert_eq!(err, "--desc requires an alias key");
 
         let err = parse_args(&args(&["--recursive"])).unwrap_err();
         assert_eq!(err, "--recursive requires an alias key");
 
-        let err = parse_args(&args(&["--unset", "description"])).unwrap_err();
+        let err = parse_args(&args(&["--unset", "desc"])).unwrap_err();
         assert_eq!(err, "File root supports only --unset priority, cwd, mode");
     }
 
@@ -695,7 +692,7 @@ mod tests {
                 "./web",
                 "--mode",
                 "silent",
-                "--description",
+                "--desc",
                 "Build it",
                 "--recursive",
             ],
@@ -704,7 +701,7 @@ mod tests {
         assert_eq!(value["build"]["$cmd"], json!("echo hi"));
         assert_eq!(value["build"]["$cwd"], json!("./web"));
         assert_eq!(value["build"]["$mode"], json!("silent"));
-        assert_eq!(value["build"]["$description"], json!("Build it"));
+        assert_eq!(value["build"]["$desc"], json!("Build it"));
         assert_eq!(value["build"]["$recursive"], json!(true));
     }
 
@@ -723,15 +720,12 @@ mod tests {
     fn keeps_metadata_when_updating_command() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(
-            &layout,
-            r#"{"build":{"$cmd":"echo old","$description":"keep"}}"#,
-        );
+        prepare(&layout, r#"{"build":{"$cmd":"echo old","$desc":"keep"}}"#);
 
         let value = run_ok(&layout, &["build", "--cmd", "echo new"]);
 
         assert_eq!(value["build"]["$cmd"], json!("echo new"));
-        assert_eq!(value["build"]["$description"], json!("keep"));
+        assert_eq!(value["build"]["$desc"], json!("keep"));
     }
 
     #[test]
@@ -768,7 +762,7 @@ mod tests {
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["web", "--description", "x"]),
+            &args(&["web", "--desc", "x"]),
             &layout,
         )
         .unwrap_err();

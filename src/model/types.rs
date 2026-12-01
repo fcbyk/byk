@@ -59,7 +59,7 @@ impl<'de> Deserialize<'de> for Mode {
 #[serde(untagged)]
 pub enum AliasValue {
     Str(String),
-    /// 对象格式：{ "$cmd": "...", "$cwd": "...", "$mode": "silent", "$description": "...", "$recursive": true }
+    /// 对象格式：{ "$cmd": "...", "$cwd": "...", "$mode": "silent", "$desc": "...", "$recursive": true }
     Meta {
         #[serde(rename = "$cmd")]
         cmd: String,
@@ -69,7 +69,7 @@ pub enum AliasValue {
         #[serde(rename = "$mode")]
         #[serde(default)]
         mode: Option<Mode>,
-        #[serde(rename = "$description")]
+        #[serde(rename = "$desc")]
         #[serde(default)]
         description: Option<String>,
         /// 允许该别名在调用链上重复进入，用于刻意自调用（如 `FOO=1 byk build`）
@@ -173,7 +173,7 @@ pub struct ResolvedAlias {
 pub struct MergedNode {
     pub alias: Option<ResolvedAlias>,
     pub children: HashMap<String, MergedNode>,
-    /// 分组级 `$description`：只描述本组，不继承给子别名。
+    /// 分组级 `$desc`：只描述本组，不继承给子别名。
     pub description: Option<String>,
 }
 

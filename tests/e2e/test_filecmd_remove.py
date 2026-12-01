@@ -68,7 +68,7 @@ def test_remove_alias_object_with_metadata(runner):
     path = runner.prepare_alias_json(
         "ops",
         {
-            "build": {"$cmd": "echo hi", "$description": "keep"},
+            "build": {"$cmd": "echo hi", "$desc": "keep"},
             "test": "echo test",
         },
     )

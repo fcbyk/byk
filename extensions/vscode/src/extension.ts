@@ -68,10 +68,10 @@ function flattenAliases(
         exactCommand: `${fileKey}.${fullPath}`,
       });
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
-      // Object‑mode alias: { $cmd, $cwd?, $mode?, $description? }
+      // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
       const v = value as Record<string, unknown>;
       const cmd = typeof v.$cmd === 'string' ? v.$cmd : '';
-      const desc = typeof v.$description === 'string' ? v.$description : '';
+      const desc = typeof v.$desc === 'string' ? v.$desc : '';
       const parts = desc ? [desc] : [cmd];
       if (v.$cwd) parts.push(`cwd:${v.$cwd}`);
       const mode = readMode(v.$mode);

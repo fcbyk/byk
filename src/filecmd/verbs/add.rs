@@ -49,11 +49,7 @@ fn parse_script(args: &[String]) -> Result<AddArgs, String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--as" => set_text(&mut key, "--as", next_value(&mut rest, "--as")?)?,
-            "--description" => set_text(
-                &mut description,
-                "--description",
-                next_value(&mut rest, "--description")?,
-            )?,
+            "--desc" => set_text(&mut description, "--desc", next_value(&mut rest, "--desc")?)?,
             other if other.starts_with('-') && other != "-" => {
                 return Err(format!("Unknown option: {other}"));
             }
@@ -211,10 +207,7 @@ mod imp {
             Value::String(Mode::Silent.as_str().to_string()),
         );
         if let Some(description) = description {
-            node.insert(
-                "$description".to_string(),
-                Value::String(description.to_string()),
-            );
+            node.insert("$desc".to_string(), Value::String(description.to_string()));
         }
         Value::Object(node)
     }
@@ -265,12 +258,7 @@ mod tests {
     #[test]
     fn parses_options_in_any_position() {
         let parsed = parse_args(&args(&[
-            "script",
-            "--as",
-            "hello",
-            "./x.py",
-            "--description",
-            "desc",
+            "script", "--as", "hello", "./x.py", "--desc", "desc",
         ]))
         .unwrap();
         assert_eq!(parsed.script, "./x.py");
@@ -415,7 +403,7 @@ mod tests {
                 source.to_str().unwrap(),
                 "--as",
                 "run",
-                "--description",
+                "--desc",
                 "Run it",
             ]),
             &layout,
@@ -424,7 +412,7 @@ mod tests {
 
         let value = read(&path);
         assert_eq!(value["keep"], json!("echo keep"));
-        assert_eq!(value["run"]["$description"], json!("Run it"));
+        assert_eq!(value["run"]["$desc"], json!("Run it"));
         assert_eq!(value["run"]["$mode"], json!("silent"));
         assert!(
             value["run"]["$cmd"]

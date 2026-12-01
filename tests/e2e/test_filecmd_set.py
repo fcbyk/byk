@@ -37,7 +37,7 @@ def test_set_creates_meta_alias(runner):
         "./web",
         "--mode",
         "silent",
-        "--description",
+        "--desc",
         "Build the web app",
         "--recursive",
     )
@@ -48,7 +48,7 @@ def test_set_creates_meta_alias(runner):
             "$cmd": "npm run build",
             "$cwd": "./web",
             "$mode": "silent",
-            "$description": "Build the web app",
+            "$desc": "Build the web app",
             "$recursive": True,
         }
     }
@@ -65,13 +65,13 @@ def test_set_updates_string_alias(runner):
 
 def test_set_preserves_metadata_when_updating_command(runner):
     path = runner.prepare_alias_json(
-        "ops", {"build": {"$cmd": "echo old", "$description": "keep"}}
+        "ops", {"build": {"$cmd": "echo old", "$desc": "keep"}}
     )
 
     result = runner.run("alias@ops", "set", "build", "--cmd", "echo new")
 
     assert result.returncode == 0
-    assert read(path) == {"build": {"$cmd": "echo new", "$description": "keep"}}
+    assert read(path) == {"build": {"$cmd": "echo new", "$desc": "keep"}}
 
 
 def test_set_converts_string_alias_to_meta(runner):
@@ -305,9 +305,9 @@ def test_set_root_rejects_alias_flags(runner):
 
     cases = [
         (("--cmd", "echo x"), "File root has no command"),
-        (("--description", "x"), "--description requires an alias key"),
+        (("--desc", "x"), "--desc requires an alias key"),
         (("--recursive",), "--recursive requires an alias key"),
-        (("--unset", "description"), "File root supports only"),
+        (("--unset", "desc"), "File root supports only"),
     ]
     for extra, expected in cases:
         result = runner.run("alias@ops", "set", *extra)
@@ -421,7 +421,7 @@ def test_set_options_are_completed_with_descriptions(runner):
         "--cmd\tSet the alias command",
         "--cwd\tSet the working directory",
         "--mode\tSet the execution mode",
-        "--description\tSet the description",
+        "--desc\tSet the description",
         "--recursive\tAllow re-entry on the call chain",
         "--no-recursive\tRemove the recursive flag",
         "--private\tKeep this file or alias out of merged lookup",
@@ -441,7 +441,7 @@ def test_set_options_are_completed_after_key(runner):
         "--cmd",
         "--cwd",
         "--mode",
-        "--description",
+        "--desc",
         "--recursive",
         "--no-recursive",
         "--private",

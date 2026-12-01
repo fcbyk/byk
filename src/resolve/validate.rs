@@ -120,7 +120,7 @@ pub(super) fn validate_aliases(
                     format!("alias \"{}\": $cwd must be a string; alias ignored", path),
                 );
             }
-            if let Some(description) = inner.get("$description")
+            if let Some(description) = inner.get("$desc")
                 && !description.is_string()
             {
                 push_doc_diagnostic(
@@ -128,10 +128,7 @@ pub(super) fn validate_aliases(
                     Level::Error,
                     owner,
                     doc,
-                    format!(
-                        "alias \"{}\": $description must be a string; alias ignored",
-                        path
-                    ),
+                    format!("alias \"{}\": $desc must be a string; alias ignored", path),
                 );
             }
             // 叶子互斥：既有 $cmd 又有普通子键 → $cmd 被忽略、节点降级为分组。

@@ -176,7 +176,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(
                 &layout,
-                r#"{"build":{"$cmd":"echo hi","$description":"keep"},"test":"echo test"}"#,
+                r#"{"build":{"$cmd":"echo hi","$desc":"keep"},"test":"echo test"}"#,
             );
 
             let value = run_ok(&layout, &["build"]);

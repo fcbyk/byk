@@ -131,7 +131,7 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
         {
             "cmd": {"$cmd": 42},
             "cwd": {"$cmd": "echo c", "$cwd": 42},
-            "desc": {"$cmd": "echo d", "$description": 42},
+            "desc": {"$cmd": "echo d", "$desc": 42},
             "group": {"$cwd": 42, "ok": "echo ok"},
         },
     )
@@ -141,7 +141,7 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
     assert result.returncode == 1
     assert 'alias "alias@bad.cmd": $cmd must be a string' in result.stdout
     assert 'alias "alias@bad.cwd": $cwd must be a string' in result.stdout
-    assert 'alias "alias@bad.desc": $description must be a string' in result.stdout
+    assert 'alias "alias@bad.desc": $desc must be a string' in result.stdout
     assert 'group "alias@bad.group": $cwd must be a string' in result.stdout
 
 

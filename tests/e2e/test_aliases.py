@@ -254,7 +254,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
         {
             "ops": {
                 "cov": "echo cov",
-                "e2e": {"$cmd": "echo e2e", "$description": "Run end-to-end tests"},
+                "e2e": {"$cmd": "echo e2e", "$desc": "Run end-to-end tests"},
                 "sub": {"deep": "echo deep"},
             }
         },

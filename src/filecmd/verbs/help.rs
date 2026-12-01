@@ -500,7 +500,7 @@ mod tests {
         assert!(text.contains("Usage: byk alias@ops add [OPTIONS] [COMMAND]"));
         assert!(text.contains("  --as <key>"));
         assert!(text.contains("Set the alias key; defaults to the file name"));
-        assert!(text.contains("  --description <text>"));
+        assert!(text.contains("  --desc <text>"));
         assert!(text.contains("\nCommands:\n"));
         assert!(text.contains("  script  Add a local Python script as an alias"));
     }
