@@ -215,7 +215,7 @@ fn resolve_placeholder(
 
 /// 解析占位符，返回最终命令与「占位符 → 值」映射（交互模式回显用）。
 ///
-/// 命令里没有占位符时自动追加所有参数，等价于隐式 `${args}`。
+/// 命令里没有占位符时不接收参数；透传必须显式写 `${args}` 或 `${...args}`。
 ///
 /// 返回的命令可以直接交给 `sh -c`：参数值在插入时已按 shell 规则包裹，
 /// 边界（空格、空串、`;`、通配符、反斜杠）不会丢。
@@ -226,12 +226,9 @@ pub fn parse_alias_arguments_with_mapping(
 ) -> (String, HashMap<String, String>) {
     let placeholders = collect_placeholders(command);
 
-    // 无占位符 → 自动追加所有参数
+    // 无占位符 → 不接受参数；多写的直接丢弃
     if placeholders.is_empty() {
-        if args.is_empty() {
-            return (command.to_string(), HashMap::new());
-        }
-        return (format!("{} {}", command, join(args)), HashMap::new());
+        return (command.to_string(), HashMap::new());
     }
 
     let mut consumed: HashSet<usize> = pre_consumed.iter().cloned().collect();
@@ -417,10 +414,10 @@ mod tests {
     }
 
     #[test]
-    fn parse_no_placeholders_appends_args() {
-        let (cmd, map) =
-            parse_alias_arguments_with_mapping("echo", &["hello".into(), "world".into()], &[]);
-        assert_eq!(cmd, "echo hello world");
+    fn parse_no_placeholders_drops_args() {
+        let args: Vec<String> = vec!["hello".into(), String::new(), "a; rm -rf /".into()];
+        let (cmd, map) = parse_alias_arguments_with_mapping("echo", &args, &[]);
+        assert_eq!(cmd, "echo");
         assert!(map.is_empty());
     }
 
@@ -520,27 +517,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_no_placeholders_quotes_args() {
-        // 空格、空串、`;`、通配符都必须落在引号里
-        let (cmd, _) = parse_alias_arguments_with_mapping(
-            "probe",
-            &["my file.json".into(), String::new(), "a; rm -rf /".into()],
-            &[],
-        );
-        // 引号形态随平台变化（POSIX 单引号 / cmd 双引号），期望值必须跟着走，
-        // 否则这条测试只能在 Linux 上过。
-        assert_eq!(
-            cmd,
-            format!(
-                "probe {} {} {}",
-                quote("my file.json"),
-                quote(""),
-                quote("a; rm -rf /")
-            )
-        );
-    }
-
-    #[test]
     fn parse_dollar_args_quotes_each_element() {
         let (cmd, _) =
             parse_alias_arguments_with_mapping("probe ${args}", &["a b".into(), "c".into()], &[]);
@@ -590,7 +566,7 @@ mod tests {
             "it's".into(),
             r"C:\tmp\x".into(),
         ];
-        let (cmd, _) = parse_alias_arguments_with_mapping("printf '<%s>\\n'", &args, &[]);
+        let (cmd, _) = parse_alias_arguments_with_mapping("printf '<%s>\\n' ${args}", &args, &[]);
 
         let out = std::process::Command::new("sh")
             .arg("-c")

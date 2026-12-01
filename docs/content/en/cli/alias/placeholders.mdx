@@ -44,7 +44,7 @@ The three namespaces are fully isolated:
 ## Missing Values / No Placeholders
 
 :::tip No placeholders
-When an alias contains no placeholders, all raw arguments are appended automatically — equivalent to an implicit `${args}` at the end. Bare `{}` in commands like find (e.g. `find . -exec ... {} +`) stays compatible: it is never parsed or substituted.
+An alias with no placeholders accepts no arguments — extra words are dropped. To pass arguments through, write `${args}` or `${...args}` explicitly (they are equivalent when nothing else consumes positions). Spaces serve both sub-alias addressing and argument passing, so trailing words are never treated as arguments automatically. Bare `{}` in commands like find (e.g. `find . -exec ... {} +`) is not a placeholder and is never parsed or substituted.
 :::
 
 :::note Missing values

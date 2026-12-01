@@ -3,6 +3,7 @@
 ### Breaking Changes
 
 - **alias addressing**: nested aliases in the merged space are now space-separated command words (`byk dev.build` → `byk dev build`); file-scoped aliases keep the dotted `work@file.key`. Groups list their sub-aliases, and completion follows the same split — spaces in the merged space, dots after `work@file.`
+- **alias arguments**: an alias with no placeholders no longer appends its arguments — trailing words are dropped; write `${args}` or `${...args}` in the template to pass them through
 - **merged space**: when files share a top-level key, the last-loaded file now replaces the whole subtree — children from different files are no longer stitched under one parent; private nodes and empty nodes with no runnable alias are pruned first, so only what survives takes over. Set `special@config set merge.deep true` (default `false`) to merge layer by layer again
 - **keys**: keys containing a space, `@`, or `.` are ignored; an object with both `$cmd` and child keys becomes a group (the `$cmd` is ignored), and `--check` names the full key
 - **domain**: `global@` → `alias@` (abbreviation `g@` → `a@`); the directory it points at is unchanged (`~/.byk/alias/`)

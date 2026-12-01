@@ -85,12 +85,12 @@ def test_args_placeholder_takes_everything(runner):
     assert "[x y]" in r.stdout
 
 
-def test_no_placeholder_appends_all_args(runner):
-    """无占位符时等价于末尾隐式追加 ${args}"""
+def test_no_placeholder_drops_all_args(runner):
+    """无占位符时不接收参数，多写的直接丢弃"""
     runner.prepare_alias_json("ph", {"n": "echo [plain]"})
     r = runner.run("n", "q", "r")
     assert r.returncode == 0, r.stderr
-    assert "[plain] q r" in r.stdout
+    assert r.stdout.strip() == "[plain]"
 
 
 def test_bare_braces_untouched(runner):

@@ -11,7 +11,7 @@ def test_exact_leaf_executes(runner):
 
 
 def test_exact_nested_leaf_and_args(runner):
-    runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
+    runner.prepare_alias_json("ops", {"dev": {"build": "echo build ${...args}"}})
     r = runner.run("alias@ops.dev.build", "hello", "--flag")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "build hello --flag"
@@ -52,7 +52,7 @@ def test_exact_group_help_flags(runner):
 
 
 def test_exact_leaf_keeps_help_flag_as_argument(runner):
-    runner.prepare_alias_json("ops", {"hello": "echo hello"})
+    runner.prepare_alias_json("ops", {"hello": "echo hello ${...args}"})
     r = runner.run("alias@ops.hello", "-h")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello -h"

@@ -152,33 +152,18 @@ pub(super) fn execute_interactive_impl(
     custom_paths: &[String],
     alias_stack: &str,
 ) -> ! {
-    // 零占位符：模板行自动追加 ${args}，始终显示 args: 信息
+    // 零占位符：模板不接受参数，多写的直接丢弃
     let no_placeholders = placeholders.is_empty();
-    let has_args_placeholder = placeholders.iter().any(|ph| ph == "${args}");
-    let show_args_info = no_placeholders || has_args_placeholder;
+    let show_args_info = placeholders.iter().any(|ph| ph == "${args}");
 
     let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
         eprintln!("Error: interactive mode requires a terminal");
         exit(1);
     });
 
-    let (display_cmd, display_placeholders) = if no_placeholders {
-        let d = format!("{} ${{args}}", command);
-        (d, vec!["${args}".to_string()])
-    } else {
-        (command.to_string(), placeholders.to_vec())
-    };
-
-    display_interactive_template(&display_cmd, &display_placeholders);
+    display_interactive_template(command, placeholders);
 
     if no_placeholders {
-        let args_str = if cli_args.is_empty() {
-            "none".to_string()
-        } else {
-            cli_args.join(" ")
-        };
-        println!("  \x1b[33margs\x1b[0m: {}", args_str);
-
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
         println!("~ \x1b[1;32m{}\x1b[0m", final_command);
 

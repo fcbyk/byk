@@ -336,7 +336,8 @@ def test_interactive_shows_preview_then_cancels_without_tty(runner):
     )
     r = runner.run("i")
     assert r.returncode == 0, r.stderr
-    assert "${args}" in r.stdout
+    assert "echo should-not-run" in r.stdout
+    assert "${args}" not in r.stdout
     assert "Cancelled" in r.stdout
     assert r.stderr == ""
 
