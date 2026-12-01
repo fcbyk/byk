@@ -252,13 +252,15 @@ mod imp {
     }
 
     fn source_vars(root: &Value, origin: &Origin, byk_root: &Path) -> VarTable {
+        // `src` 只认 `/`，内置目录变量按同一口径展开，别把 Windows 的反斜杠带进来
+        let slash = |path: &Path| path.to_string_lossy().replace('\\', "/");
         let mut builtin = VarTable::new();
-        builtin.insert(
-            "byk_dir".to_string(),
-            byk_root.to_string_lossy().into_owned(),
-        );
+        builtin.insert("byk_dir".to_string(), slash(byk_root));
         if let Origin::File(path) = origin {
-            builtin.insert(FILE_DIR_VAR.to_string(), dir_of(path));
+            builtin.insert(
+                FILE_DIR_VAR.to_string(),
+                dir_of(path).replace('\\', "/"),
+            );
         }
         resolve_table_for(root, &builtin).0
     }

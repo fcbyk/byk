@@ -583,15 +583,18 @@ mod tests {
 
     #[test]
     fn skips_relative_paths_but_keeps_missing_dirs() {
+        let temp = tempfile::tempdir().unwrap();
+        let missing = temp.path().join("missing");
         let raw = serde_json::json!({
             "rel": "work/proj",
-            "gone": "/nonexistent/byk-domain-test"
+            "gone": missing.clone()
         });
 
         let (specs, warnings) = parse_domains(Some(&raw));
 
         assert_eq!(specs.len(), 1);
         assert_eq!(specs[0].name, "gone");
+        assert_eq!(specs[0].root, missing);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings.iter().any(|w| w.contains("absolute")));
         assert!(warnings.iter().any(|w| w.contains("missing directory")));

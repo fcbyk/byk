@@ -65,9 +65,14 @@ mod tests {
 
     #[test]
     fn deps_var_is_the_identity_dir() {
+        let want = Path::new("/home/u/.byk/alias")
+            .join(".byk_deps")
+            .join("ops");
+        let want = want.to_string_lossy();
+
         assert_eq!(
             deps_var(Path::new("/home/u/.byk/alias/ops.byk.json")).as_deref(),
-            Some("/home/u/.byk/alias/.byk_deps/ops")
+            Some(want.as_ref())
         );
     }
 }
