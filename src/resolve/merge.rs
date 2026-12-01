@@ -125,21 +125,32 @@ fn deep_merge_dict(
 }
 
 /// 按优先级把文件合并进公共命名空间；`$private` 子树在合并阶段跳过。
-pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
+///
+/// 默认浅合并：每个文件先剪掉 private 与没有可执行别名的空节点，
+/// 剩下的顶层 key 由最后加载的文件整棵接管。`deep` 为真时改为逐层合并。
+pub(crate) fn build_merged_aliases(files: &[AliasFile], deep: bool) -> MergedConfig {
     let mut merged: MergedConfig = HashMap::new();
     for f in files {
-        deep_merge_dict(
-            &mut merged,
-            &f.aliases,
-            &MergeContext {
-                file_key: &f.key,
-                source_path: Some(f.path.as_path()),
-                inherited_cwd: f.inherited_cwd.as_deref(),
-                inherited_mode: f.inherited_mode,
-                inherited_private: f.inherited_private,
-                inherited_paths: &f.inherited_paths,
-            },
-        );
+        let ctx = MergeContext {
+            file_key: &f.key,
+            source_path: Some(f.path.as_path()),
+            inherited_cwd: f.inherited_cwd.as_deref(),
+            inherited_mode: f.inherited_mode,
+            inherited_private: f.inherited_private,
+            inherited_paths: &f.inherited_paths,
+        };
+
+        if deep {
+            deep_merge_dict(&mut merged, &f.aliases, &ctx);
+            continue;
+        }
+
+        // 先剪枝再合并：剪没了的顶层 key 不碰低优先级文件，
+        // 剪剩下的（含 private 子树里重新暴露的部分）整棵接管。
+        let mut tree: MergedConfig = HashMap::new();
+        deep_merge_dict(&mut tree, &f.aliases, &ctx);
+        prune_empty(&mut tree);
+        merged.extend(tree);
     }
     prune_empty(&mut merged);
     merged
@@ -267,12 +278,13 @@ fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain>
 }
 
 fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfig {
+    let deep = layout.config().deep_merge();
     let overlaps = layout
         .domains()
         .merge_domains()
         .any(|domain| same_dir(cwd, &domain.root));
     if !overlaps {
-        return build_merged_aliases(files);
+        return build_merged_aliases(files, deep);
     }
 
     let work_paths: HashSet<PathBuf> = files
@@ -287,7 +299,7 @@ fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfi
         })
         .cloned()
         .collect();
-    build_merged_aliases(&kept)
+    build_merged_aliases(&kept, deep)
 }
 
 /// 两个路径是否指向同一目录（规范化后比较，符号链接也视作相同）。
@@ -634,7 +646,7 @@ mod tests {
             inherited_private: false,
             inherited_paths: vec!["./scripts".into(), "~/tools/bin".into()],
         }];
-        let merged = build_merged_aliases(&files);
+        let merged = build_merged_aliases(&files, false);
         let resolved = resolved(&merged, &["build"]).unwrap();
         assert_eq!(resolved.paths, vec!["./scripts", "~/tools/bin"]);
     }
@@ -657,7 +669,7 @@ mod tests {
             inherited_private: false,
             inherited_paths: Vec::new(),
         }];
-        let merged = build_merged_aliases(&files);
+        let merged = build_merged_aliases(&files, false);
         let resolved = resolved(&merged, &["build"]).unwrap();
         assert!(resolved.paths.is_empty());
     }
@@ -950,6 +962,105 @@ mod tests {
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         assert!(merged.is_empty(), "整份 private 文件的合并树应为空");
         assert!(files.iter().any(|f| f.key == "work@p"));
+    }
+
+    #[test]
+    fn top_level_key_replaces_the_whole_subtree_by_default() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(resolved(&merged, &["dev", "test"]).is_some());
+        assert!(
+            resolved(&merged, &["dev", "build"]).is_none(),
+            "顶层 key 应整棵替换，而不是拼子节点"
+        );
+    }
+
+    #[test]
+    fn merge_deep_setting_keeps_nested_groups_from_every_file() {
+        let (tmp, layout, cwd) = project();
+        fs::write(
+            tmp.path().join("config.json"),
+            r#"{"merge": {"deep": true}}"#,
+        )
+        .unwrap();
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), layout.alias_dir());
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(resolved(&merged, &["dev", "build"]).is_some());
+        assert!(resolved(&merged, &["dev", "test"]).is_some());
+    }
+
+    #[test]
+    fn a_metadata_only_top_level_key_does_not_shadow() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(
+            resolved(&merged, &["dev", "build"]).is_some(),
+            "剪枝后没有可执行别名的顶层 key 不参与覆盖"
+        );
+    }
+
+    #[test]
+    fn a_private_top_level_key_does_not_shadow() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            cwd.join("p.byk.json"),
+            r#"{"dev": {"$private": true, "test": "echo test"}}"#,
+        )
+        .unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(
+            resolved(&merged, &["dev", "build"]).is_some(),
+            "整段 private 剪掉后不应遮蔽低优先级文件"
+        );
+    }
+
+    #[test]
+    fn a_reexposed_subtree_still_replaces_the_top_level_key() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            cwd.join("p.byk.json"),
+            r#"{"dev": {"$private": true, "shown": {"$private": false, "test": "echo test"}}}"#,
+        )
+        .unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(resolved(&merged, &["dev", "shown", "test"]).is_some());
+        assert!(
+            resolved(&merged, &["dev", "build"]).is_none(),
+            "剪剩的重新暴露部分照常整棵接管"
+        );
     }
 
     #[test]

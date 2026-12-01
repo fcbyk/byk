@@ -84,6 +84,7 @@ Hint: did you mean ui.banner?
 |---------|--------|---------|---------|
 | `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above `-h` |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
+| `merge.deep` | `true` / `false` | `false` | Merge groups layer by layer across files |
 
 `auto` hides it when stdout is not a terminal, so `byk -h | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
@@ -103,10 +104,19 @@ go direct — a mirror never sees them; and `special@tap add` shells out to
 `git clone`, where a mirror cannot help, so only a proxy (`BYK_PROXY`) reaches
 that path.
 
+`merge.deep` decides how several alias files combine in the merged space. The
+default `false` lets the highest-priority file take over a whole top-level key,
+so children from different files never end up under the same parent. Files are
+pruned before merging — private nodes and empty nodes with no runnable alias do
+not participate and never shadow a lower-priority key. Set it to `true` to merge
+layer by layer — a lower-priority file's group still joins the higher-priority
+file's children.
+
 ### The file
 
 ```json
 {
+  "merge": { "deep": true },
   "net": { "github": "ghproxy" },
   "ui": { "banner": "auto" },
   "domains": {

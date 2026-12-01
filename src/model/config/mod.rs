@@ -112,6 +112,11 @@ impl Config {
         }
     }
 
+    /// 跨文件合并是否继续下钻分组；默认只让顶层 key 覆盖整棵子树。
+    pub(crate) fn deep_merge(&self) -> bool {
+        self.text("merge.deep").as_deref() == Some("true")
+    }
+
     /// 一个地址的当前值；组不是值，会报错并列出子项。
     pub(crate) fn shown(&self, target: &Target, domains: &Domains) -> Result<Shown, String> {
         match target {

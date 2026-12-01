@@ -216,6 +216,7 @@ mod tests {
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
+                "merge.".to_string(),
                 "domains.".to_string()
             ])
         );
@@ -315,6 +316,7 @@ mod tests {
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
+                "merge.".to_string(),
                 "domains.".to_string()
             ])
         );

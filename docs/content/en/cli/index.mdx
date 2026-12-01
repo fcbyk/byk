@@ -39,7 +39,7 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, with higher priority than the alias directory — `cd` into a project and its aliases just work, no declaration required.
+`*.byk.json` files in the current directory are merged in by default, with higher priority than the alias directory — `cd` into a project and its aliases just work, no declaration required. Overrides happen per top-level key: a later file replaces the whole subtree, so children from different files are never stitched together; use `special@config set merge.deep true` to merge layer by layer.
 
 When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the only domain without a directory, holding special files that each have their own dedicated commands. Only a domain can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
 

@@ -64,6 +64,7 @@ Hint: did you mean ui.banner?
 |------|------|------|------|
 | `ui.banner` | `auto` / `always` / `never` | `auto` | `-h` 顶部的装饰框 |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
+| `merge.deep` | `true` / `false` | `false` | 跨文件合并时是否逐层合并分组 |
 
 `auto` 在 stdout 不是终端时不显示——`byk -h | head`、脚本与编辑器插件拿到的帮助天然干净。`always` 与 `never` 是字面意思。
 
@@ -73,10 +74,13 @@ Hint: did you mean ui.banner?
 
 两条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们；`special@tap add` 走的是 `git clone`，镜像帮不上忙，那条路只有代理管得着（见 `BYK_PROXY`）。
 
+`merge.deep` 管合并空间里多个别名文件怎么拼。默认 `false`：同一个顶层 key 由优先级最高的文件整棵接管，不同文件的子节点不会拼进同一个父节点。合并前先剪枝——private 节点与没有任何可执行别名的空节点不参与，不会遮蔽低优先级同名 key。改成 `true` 回到逐层合并——低优先级文件的分组仍会和高优先级文件的子节点并在一起。
+
 ### 文件
 
 ```json
 {
+  "merge": { "deep": true },
   "net": { "github": "ghproxy" },
   "ui": { "banner": "auto" },
   "domains": {

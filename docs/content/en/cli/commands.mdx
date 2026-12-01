@@ -101,7 +101,7 @@ The proxy and `net.github` are independent layers: the proxy decides which netwo
 | `byk work@file.key [args...]` | Run an alias from a specific file in the **current directory** |
 | `byk alias@file.key [args...]` | Run an alias from a specific file in the **alias directory** `~/.byk/alias/` |
 
-The merged space consists of the alias directory `~/.byk/alias/` (priority 0) and the current directory (priority 1); on name collisions, the project's alias wins.
+The merged space consists of the alias directory `~/.byk/alias/` (priority 0) and the current directory (priority 1); on name collisions, the project's alias wins. The override replaces a whole top-level key; use `special@config set merge.deep true` to merge layer by layer across files.
 
 ```bash
 byk dev build         # merged-space path (project takes priority)

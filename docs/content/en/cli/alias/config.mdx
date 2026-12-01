@@ -605,6 +605,8 @@ A missing target, broken JSON or an empty array only skips that one file — oth
 
 All merged files share a single key space, and higher-priority files override lower-priority ones.
 
+By default the unit of override is the **top-level key**: when a higher-priority file defines a top-level key, its whole subtree takes over, so children from different files never end up under the same parent. Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate, so a top-level key carrying only `$cwd` / `$description` never shadows a lower-priority key; if a private top-level key re-exposes descendants, whatever survives pruning still takes over. Set `merge.deep` to `true` with `special@config set merge.deep true` to merge layer by layer across files instead.
+
 #### Defaults
 
 | File location | Default priority |

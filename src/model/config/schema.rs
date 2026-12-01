@@ -100,6 +100,20 @@ pub(crate) const ROOT: Node = Node::Group {
             },
         ),
         (
+            "merge",
+            Node::Group {
+                description: "How alias files combine",
+                children: &[(
+                    "deep",
+                    Node::Leaf(Leaf {
+                        kind: Kind::Bool,
+                        default: "false",
+                        description: "Merge nested groups from every file; by default the top-level key wins",
+                    }),
+                )],
+            },
+        ),
+        (
             "domains",
             Node::Map {
                 description: "Extra file domains",
@@ -702,21 +716,28 @@ mod tests {
         assert!(error.contains("did you mean ui.banner?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: ui, net, domains"), "{error}");
+        assert!(
+            error.contains("Available: ui, net, merge, domains"),
+            "{error}"
+        );
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["ui.banner", "net.github"]);
+        assert_eq!(paths, vec!["ui.banner", "net.github", "merge.deep"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["ui.", "net.", "domains."]);
+        assert_eq!(
+            candidates("", &domains()),
+            vec!["ui.", "net.", "merge.", "domains."]
+        );
         assert_eq!(candidates("ui.", &domains()), vec!["ui.banner"]);
         assert_eq!(candidates("ui.b", &domains()), vec!["ui.banner"]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
+        assert_eq!(candidates("merge.", &domains()), vec!["merge.deep"]);
         assert!(candidates("ui.banner.", &domains()).is_empty());
     }
 
@@ -749,6 +770,7 @@ mod tests {
             vec!["auto", "always", "never"]
         );
         assert_eq!(value_candidates("domains.proj.merge", "t"), vec!["true"]);
+        assert_eq!(value_candidates("merge.deep", "t"), vec!["true"]);
         assert!(value_candidates("domains.proj.priority", "").is_empty());
         assert!(value_candidates("domains.proj.path", "").is_empty());
     }
