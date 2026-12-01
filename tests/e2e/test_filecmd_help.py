@@ -59,21 +59,19 @@ def test_help_for_command_shows_usage_and_options(runner):
     )
     assert "Options:" in lines
     assert any(line.startswith("  --help, -h") and "Show this help" in line for line in lines)
-    assert "  --cmd <command>       Set the alias command" in lines
-    assert "  --cwd <path>          Set the working directory" in lines
-    assert "  --mode <mode>         Set the execution mode" in lines
-    assert "  --desc <text>  Set the description" in lines
-    assert "  --recursive           Allow re-entry on the call chain" in lines
-    assert "  --no-recursive        Remove the recursive flag" in lines
+    assert "  --cmd <command>   Set the alias command" in lines
+    assert "  --cwd <path>      Set the working directory" in lines
+    assert "  --mode <mode>     Set the execution mode" in lines
+    assert "  --desc <text>     Set the description" in lines
+    assert "  --recursive       Allow re-entry on the call chain" in lines
+    assert "  --no-recursive    Remove the recursive flag" in lines
     assert (
-        "  --private             Keep this file or alias out of merged lookup" in lines
+        "  --private         Keep this file or alias out of merged lookup" in lines
     )
-    assert "  --no-private          Expose it to merged lookup again" in lines
-    assert "  --unset <fields>      Remove metadata fields" in lines
-    assert "  --priority <n>        Set the file priority (omit key)" in lines
-    assert (
-        "  --paths <dir>         Prepend directories to PATH (omit key)" in lines
-    )
+    assert "  --no-private      Expose it to merged lookup again" in lines
+    assert "  --unset <fields>  Remove metadata fields" in lines
+    assert "  --priority <n>    Set the file priority (omit key)" in lines
+    assert "  --paths <dir>     Prepend directories to PATH (omit key)" in lines
     assert not any("alias@ops init" in line for line in lines)
 
 
