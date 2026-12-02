@@ -4,13 +4,15 @@
 //! `add/<key>/`，同时登记一条 `$deps.files`（`owner` 指向新别名），后续
 //! `deps install` 与 `remove` 都按这份声明和清单工作。
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use crate::deps::apply::pip_package_name;
 use crate::deps::spec::{is_windows_reserved, last_segment, normalize_url};
 use crate::deps::types::path_to_slash;
-use crate::filecmd::source::{Forge, forge_script_url};
+use crate::filecmd::source::{Forge, fetch_script, forge_script_url};
 use crate::filecmd::spec::add_subcommand_names;
 use crate::model::{PathLayout, Scope};
 use crate::net::mirror::{carries_credentials, display_url};
@@ -250,6 +252,316 @@ fn source_value(source: &ScriptSource) -> String {
     }
 }
 
+fn load_script(source: &ScriptSource, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    match source {
+        ScriptSource::Local(path) => {
+            std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))
+        }
+        ScriptSource::Remote(url) => fetch_script(url, layout),
+    }
+}
+
+/// 脚本头部的 `# /// byk-alias` 块。
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ScriptMeta {
+    name: Option<String>,
+    desc: Option<String>,
+    pip: Vec<String>,
+}
+
+/// 只认 `name` / `desc` / `pip` 三个字段，双引号字符串与字符串数组。
+fn parse_script_meta(source: &str) -> Result<Option<ScriptMeta>, String> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut block: Option<Vec<(usize, String)>> = None;
+    let mut parsed = None;
+
+    for (index, raw) in source.lines().enumerate() {
+        let line_no = index + 1;
+        let line = raw.trim_end_matches('\r');
+        let Some(comment) = line.trim_start().strip_prefix('#') else {
+            if block.is_some() {
+                return Err(format!(
+                    "line {line_no}: lines inside a byk-alias block must start with '#'"
+                ));
+            }
+            continue;
+        };
+        let content = comment.strip_prefix(' ').unwrap_or(comment);
+        let marker = content.trim();
+
+        if marker == "/// byk-alias" {
+            if block.is_some() {
+                return Err(format!("line {line_no}: nested byk-alias block"));
+            }
+            if parsed.is_some() {
+                return Err(format!("line {line_no}: multiple byk-alias blocks"));
+            }
+            block = Some(Vec::new());
+            continue;
+        }
+        if marker == "///" {
+            if let Some(lines) = block.take() {
+                parsed = Some(parse_meta_lines(&lines)?);
+            }
+            continue;
+        }
+        if let Some(lines) = block.as_mut() {
+            lines.push((line_no, content.to_string()));
+        }
+    }
+
+    if block.is_some() {
+        return Err("Unclosed byk-alias block: add a \"# ///\" line".to_string());
+    }
+    Ok(parsed)
+}
+
+fn parse_meta_lines(lines: &[(usize, String)]) -> Result<ScriptMeta, String> {
+    let mut meta = ScriptMeta::default();
+    let mut seen = HashSet::new();
+
+    for (line_no, content) in lines {
+        let content = content.trim();
+        if content.is_empty() {
+            continue;
+        }
+        let (key, value) = content
+            .split_once('=')
+            .ok_or_else(|| format!("line {line_no}: expected `key = value` inside byk-alias"))?;
+        let key = key.trim();
+        let value = value.trim();
+        if !seen.insert(key.to_string()) {
+            return Err(format!("line {line_no}: duplicate byk-alias field {key:?}"));
+        }
+        match key {
+            "name" => meta.name = Some(parse_quoted(value, *line_no)?),
+            "desc" => meta.desc = Some(parse_quoted(value, *line_no)?),
+            "pip" => meta.pip = parse_pip_array(value, *line_no)?,
+            other => {
+                return Err(format!(
+                    "line {line_no}: unknown byk-alias field {other:?}; expected \"name\", \"desc\" or \"pip\""
+                ));
+            }
+        }
+    }
+    Ok(meta)
+}
+
+fn parse_quoted(value: &str, line_no: usize) -> Result<String, String> {
+    let inner = value
+        .strip_prefix('"')
+        .ok_or_else(|| format!("line {line_no}: expected a double-quoted string"))?;
+    let mut out = String::new();
+    let mut chars = inner.chars();
+
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                if chars.next().is_some() {
+                    return Err(format!(
+                        "line {line_no}: unexpected characters after string"
+                    ));
+                }
+                return Ok(out);
+            }
+            '\\' => {
+                let escaped = chars
+                    .next()
+                    .ok_or_else(|| format!("line {line_no}: unfinished escape"))?;
+                match escaped {
+                    '"' => out.push('"'),
+                    '\\' => out.push('\\'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    'u' => {
+                        let mut hex = String::new();
+                        for _ in 0..4 {
+                            hex.push(
+                                chars.next().ok_or_else(|| {
+                                    format!("line {line_no}: incomplete \\u escape")
+                                })?,
+                            );
+                        }
+                        let code = u32::from_str_radix(&hex, 16)
+                            .map_err(|_| format!("line {line_no}: invalid \\u escape"))?;
+                        let value = char::from_u32(code)
+                            .ok_or_else(|| format!("line {line_no}: invalid \\u escape"))?;
+                        out.push(value);
+                    }
+                    other => {
+                        return Err(format!("line {line_no}: unsupported escape \\{other}"));
+                    }
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    Err(format!("line {line_no}: unterminated string"))
+}
+
+fn parse_pip_array(value: &str, line_no: usize) -> Result<Vec<String>, String> {
+    let inner = value
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .ok_or_else(|| format!("line {line_no}: expected an array of strings"))?;
+
+    let mut segments = Vec::new();
+    let mut buf = String::new();
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for ch in inner.chars() {
+        if in_string {
+            buf.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+        } else if ch == '"' {
+            in_string = true;
+            buf.push(ch);
+        } else if ch == ',' {
+            segments.push(buf.trim().to_string());
+            buf.clear();
+        } else {
+            buf.push(ch);
+        }
+    }
+
+    if in_string {
+        return Err(format!("line {line_no}: unterminated string in pip array"));
+    }
+    if !buf.trim().is_empty() {
+        segments.push(buf.trim().to_string());
+    }
+
+    let mut pip = Vec::with_capacity(segments.len());
+    for segment in segments {
+        let spec = parse_quoted(&segment, line_no)?;
+        if spec.trim().is_empty() {
+            return Err(format!("line {line_no}: pip entries must not be empty"));
+        }
+        pip.push(spec);
+    }
+    Ok(pip)
+}
+
+fn is_direct_reference(spec: &str) -> bool {
+    let spec = spec.trim();
+    spec.starts_with('-')
+        || spec.contains("://")
+        || spec.starts_with("git+")
+        || spec.starts_with("file:")
+        || spec.starts_with('.')
+        || spec.starts_with('/')
+        || spec.starts_with('~')
+        || spec.contains(" @ ")
+        || spec.contains(":\\")
+}
+
+fn pip_conflict_key(spec: &str) -> Option<String> {
+    if is_direct_reference(spec) {
+        return None;
+    }
+    let name = pip_package_name(spec);
+    (!name.is_empty()).then_some(name)
+}
+
+/// 合并注释里的 `pip`：返回写进 `$deps.pip` 的完整列表，以及本次要安装的列表。
+///
+/// 同名但 requirement 字符串不同视为冲突；直接引用（URL / 路径）只按整串去重。
+fn merge_pip(
+    existing: &[String],
+    incoming: &[String],
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut to_install: Vec<String> = Vec::new();
+    for spec in incoming {
+        let spec = spec.trim();
+        if spec.is_empty() {
+            return Err("\"pip\" entries must not be empty".to_string());
+        }
+        if !to_install.iter().any(|have| have == spec) {
+            to_install.push(spec.to_string());
+        }
+    }
+
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for spec in &to_install {
+        let Some(name) = pip_conflict_key(spec) else {
+            continue;
+        };
+        if let Some(previous) = seen.insert(name.clone(), spec.clone())
+            && previous != *spec
+        {
+            return Err(format!(
+                "pip conflict in the script: \"{previous}\" and \"{spec}\" name the same package"
+            ));
+        }
+        for old in existing {
+            let old = old.trim();
+            if old == spec {
+                continue;
+            }
+            if pip_conflict_key(old).as_deref() == Some(name.as_str()) {
+                return Err(format!(
+                    "pip conflict: $deps.pip already has \"{old}\", but the script declares \"{spec}\"\nHint: keep one requirement for that package"
+                ));
+            }
+        }
+    }
+
+    let mut merged = existing.to_vec();
+    for spec in &to_install {
+        if !merged.iter().any(|have| have == spec) {
+            merged.push(spec.clone());
+        }
+    }
+    Ok((merged, to_install))
+}
+
+fn existing_pip(object: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let Some(deps) = object.get("$deps") else {
+        return Ok(Vec::new());
+    };
+    let deps = deps
+        .as_object()
+        .ok_or_else(|| "\"$deps\" must be an object".to_string())?;
+    let Some(pip) = deps.get("pip") else {
+        return Ok(Vec::new());
+    };
+    let pip = pip
+        .as_array()
+        .ok_or_else(|| "\"$deps.pip\" must be an array of strings".to_string())?;
+
+    let mut out = Vec::with_capacity(pip.len());
+    for (index, item) in pip.iter().enumerate() {
+        let spec = item
+            .as_str()
+            .ok_or_else(|| format!("\"$deps.pip[{index}]\" must be a string"))?;
+        if spec.trim().is_empty() {
+            return Err(format!("\"$deps.pip[{index}]\" must not be empty"));
+        }
+        out.push(spec.to_string());
+    }
+    Ok(out)
+}
+
+fn set_pip(object: &mut Map<String, Value>, pip: &[String]) -> Result<(), String> {
+    let deps = object
+        .get_mut("$deps")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "\"$deps\" must be an object".to_string())?;
+    deps.insert(
+        "pip".to_string(),
+        Value::Array(pip.iter().cloned().map(Value::String).collect()),
+    );
+    Ok(())
+}
+
 /// `add` 写进 `$deps.files` 的条目；`src` 一律用 `/` 分隔，`owner` 指向新别名。
 fn dep_entry(src: &str, key: &str, name: &str) -> Value {
     json!({
@@ -353,13 +665,13 @@ mod imp {
     use crate::deps::apply as deps_apply;
     use crate::deps::parse_deps;
     use crate::filecmd::io::edit;
-    use crate::filecmd::special::config::channel;
     use crate::model::{Mode, PathLayout, Scope, build_file_key};
-    use crate::resolve::deps_identity;
+    use crate::resolve::{DEPS_PIP_BIN_VAR, deps_identity};
 
     use super::{
-        AddArgs, command_for, dep_entry, derive_key, insert_dep, resolve_script, script_name,
-        source_value, validate_key,
+        AddArgs, command_for, dep_entry, derive_key, existing_pip, insert_dep, load_script,
+        merge_pip, parse_script_meta, resolve_script, script_name, set_pip, source_value,
+        validate_key,
     };
 
     pub(crate) fn apply(
@@ -370,13 +682,41 @@ mod imp {
     ) -> Result<(PathBuf, String), String> {
         let source = resolve_script(&parsed.script)?;
         let name = script_name(&source)?;
+        let content = load_script(&source, layout)?;
+        let text = std::str::from_utf8(&content).map_err(|_| {
+            format!(
+                "Script is not valid UTF-8; cannot read its byk-alias block: {}",
+                source_value(&source)
+            )
+        })?;
+        let meta = parse_script_meta(text)?;
+
         let key = match &parsed.key {
             Some(key) => {
                 validate_key(key)?;
                 key.clone()
             }
-            None => derive_key(&name)?,
+            None => {
+                match meta
+                    .as_ref()
+                    .and_then(|meta| meta.name.as_deref())
+                    .filter(|name| !name.trim().is_empty())
+                {
+                    Some(name) => {
+                        validate_key(name)?;
+                        name.to_string()
+                    }
+                    None => derive_key(&name)?,
+                }
+            }
         };
+        let description = parsed.description.or_else(|| {
+            meta.as_ref()
+                .and_then(|meta| meta.desc.clone())
+                .filter(|desc| !desc.is_empty())
+        });
+        let incoming_pip = meta.map(|meta| meta.pip).unwrap_or_default();
+
         let entry = dep_entry(&source_value(&source), &key, &name);
         let dep = parse_deps(&json!({ "files": [entry.clone()] }))
             .map_err(|err| format!("Cannot add the script: {err}"))?
@@ -403,8 +743,8 @@ mod imp {
             ));
         }
 
-        {
-            let Value::Object(object) = &mut root else {
+        let (merged_pip, to_install, has_pip) = {
+            let Value::Object(object) = &root else {
                 return Err(format!("Not an alias file: {}", path.display()));
             };
             if object.contains_key(&key) {
@@ -412,18 +752,44 @@ mod imp {
                     "Alias already exists: {key}\nHint: remove it first, or pass a different --as"
                 ));
             }
+            let existing = existing_pip(object)?;
+            let has_pip = !existing.is_empty() || !incoming_pip.is_empty();
+            if incoming_pip.is_empty() {
+                (Vec::new(), Vec::new(), has_pip)
+            } else {
+                let (merged, install) = merge_pip(&existing, &incoming_pip)?;
+                (merged, install, has_pip)
+            }
+        };
+
+        {
+            let Value::Object(object) = &mut root else {
+                return Err(format!("Not an alias file: {}", path.display()));
+            };
             insert_dep(object, entry, &dest)?;
+            if !incoming_pip.is_empty() {
+                set_pip(object, &merged_pip)?;
+            }
             let command = command_for(&key, &name);
-            object.insert(key.clone(), node(&command, parsed.description.as_deref()));
+            object.insert(key.clone(), node(&command, description.as_deref(), has_pip));
         }
 
         edit::store_object(&path, &root)?;
 
         if let Err(err) =
-            deps_apply::install_asset(&identity.dir, &identity.key, &dep, channel(layout))
+            deps_apply::install_asset_bytes(&identity.dir, &identity.key, &dep, &content)
         {
             return Err(format!(
-                "{err}\nThe alias was added, but its script was not installed.\nHint: run `byk {} deps install`",
+                "{err}\nThe alias was added, but its script or dependency state was not fully installed.\nHint: run `byk {} deps install`",
+                build_file_key(stem, scope)
+            ));
+        }
+
+        if !to_install.is_empty()
+            && let Err(err) = deps_apply::install_pip(&identity.dir, &to_install)
+        {
+            return Err(format!(
+                "{err}\nThe alias and $deps.pip were saved, but the Python packages were not installed.\nHint: run `byk {} deps install`",
                 build_file_key(stem, scope)
             ));
         }
@@ -431,13 +797,19 @@ mod imp {
         Ok((path, key))
     }
 
-    fn node(command: &str, description: Option<&str>) -> Value {
+    fn node(command: &str, description: Option<&str>, with_venv: bool) -> Value {
         let mut node = Map::new();
         node.insert("$cmd".to_string(), Value::String(command.to_string()));
         node.insert(
             "$mode".to_string(),
             Value::String(Mode::Silent.as_str().to_string()),
         );
+        if with_venv {
+            node.insert(
+                "$paths".to_string(),
+                json!([format!("${{{DEPS_PIP_BIN_VAR}}}")]),
+            );
+        }
         if let Some(description) = description {
             node.insert("$desc".to_string(), Value::String(description.to_string()));
         }
@@ -470,8 +842,12 @@ mod tests {
     }
 
     fn script(temp: &tempfile::TempDir, name: &str) -> PathBuf {
+        script_with(temp, name, "print('hi')\n")
+    }
+
+    fn script_with(temp: &tempfile::TempDir, name: &str, body: &str) -> PathBuf {
         let path = temp.path().join(name);
-        fs::write(&path, "print('hi')\n").unwrap();
+        fs::write(&path, body).unwrap();
         path
     }
 
@@ -558,6 +934,185 @@ mod tests {
             command.contains("${deps_dir}/add/hello/hello.py"),
             "{command}"
         );
+    }
+
+    #[test]
+    fn parses_byk_alias_metadata() {
+        let source = r#"# /// byk-alias
+# name = "hello"
+# desc = "A simple \"hello\" program"
+# pip = ["requests<3", "rich",]
+# ///
+print('hi')
+"#;
+        let meta = parse_script_meta(source).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("hello"));
+        assert_eq!(meta.desc.as_deref(), Some("A simple \"hello\" program"));
+        assert_eq!(meta.pip, ["requests<3", "rich"]);
+
+        let escaped = r#"# /// byk-alias
+# name = "a\tb\u4e2d"
+# ///
+"#;
+        let meta = parse_script_meta(escaped).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("a\tb中"));
+
+        let bom = "\u{feff}# /// byk-alias\n# name = \"x\"\n# ///\n";
+        let meta = parse_script_meta(bom).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("x"));
+
+        assert_eq!(parse_script_meta("print('hi')\n").unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_bad_byk_alias_blocks() {
+        for source in [
+            "# /// byk-alias\n# name = \"x\"\n",
+            "# /// byk-alias\n# pipp = []\n# ///\n",
+            "# /// byk-alias\n# name = \"x\"\n# name = \"y\"\n# ///\n",
+            "# /// byk-alias\n# name = x\n# ///\n",
+            "# /// byk-alias\n# pip = \"x\"\n# ///\n",
+            "# /// byk-alias\n# pip = [\"a\",, \"b\"]\n# ///\n",
+            "# /// byk-alias\n# ///\n# /// byk-alias\n# ///\n",
+            "# /// byk-alias\nnot a comment\n# ///\n",
+        ] {
+            assert!(parse_script_meta(source).is_err(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn merges_pip_and_reports_conflicts() {
+        let (merged, install) = merge_pip(
+            &["requests<3".to_string()],
+            &[
+                "requests<3".to_string(),
+                "rich".to_string(),
+                "rich".to_string(),
+                "requests<3".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(merged, ["requests<3".to_string(), "rich".to_string()]);
+        assert_eq!(install, ["requests<3".to_string(), "rich".to_string()]);
+
+        assert!(
+            merge_pip(&["requests<3".to_string()], &["requests>=3".to_string()])
+                .unwrap_err()
+                .contains("pip conflict")
+        );
+        assert!(merge_pip(&[], &["requests<3".to_string(), "Requests>=3".to_string()]).is_err());
+
+        let (merged, _) = merge_pip(
+            &["https://e.com/a.whl".to_string()],
+            &["https://e.com/a.whl".to_string()],
+        )
+        .unwrap();
+        assert_eq!(merged, ["https://e.com/a.whl".to_string()]);
+    }
+
+    #[test]
+    fn uses_metadata_name_and_description() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, "{}");
+        let body =
+            "# /// byk-alias\n# name = \"hello\"\n# desc = \"from meta\"\n# ///\nprint('hi')\n";
+        let source = script_with(&temp, "tool.py", body);
+
+        let (path, key) = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap();
+
+        assert_eq!(key, "hello");
+        let value = read(&path);
+        assert_eq!(value["hello"]["$desc"], json!("from meta"));
+        assert_eq!(value["$deps"]["files"][0]["owner"], json!("hello"));
+        assert_eq!(
+            fs::read_to_string(deps_dir(&layout, "ops").join("add/hello/tool.py")).unwrap(),
+            body
+        );
+    }
+
+    #[test]
+    fn cli_options_override_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, "{}");
+        let body = "# /// byk-alias\n# name = \"meta\"\n# desc = \"meta desc\"\n# ///\n";
+        let source = script_with(&temp, "tool.py", body);
+
+        let (path, key) = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&[
+                "script",
+                "--as",
+                "cli",
+                "--desc",
+                "cli desc",
+                source.to_str().unwrap(),
+            ]),
+            &layout,
+        )
+        .unwrap();
+
+        assert_eq!(key, "cli");
+        let value = read(&path);
+        assert_eq!(value["cli"]["$desc"], json!("cli desc"));
+        assert!(deps_dir(&layout, "ops").join("add/cli/tool.py").is_file());
+    }
+
+    #[test]
+    fn rejects_invalid_metadata_name_without_cli_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, "{}");
+        let body = "# /// byk-alias\n# name = \"bad name\"\n# ///\n";
+        let source = script_with(&temp, "tool.py", body);
+
+        let err = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap_err();
+        assert!(err.contains("Invalid alias key"), "{err}");
+
+        let (_, key) = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", "--as", "ok", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap();
+        assert_eq!(key, "ok");
+    }
+
+    #[test]
+    fn pip_conflicts_fail_before_writing() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        let original = r#"{"$deps":{"pip":["requests<3"]}}"#;
+        let path = prepare(&layout, original);
+        let body = "# /// byk-alias\n# pip = [\"requests>=3\"]\n# ///\n";
+        let source = script_with(&temp, "tool.py", body);
+
+        let err = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("pip conflict"), "{err}");
+        assert_eq!(fs::read_to_string(path).unwrap(), original);
+        assert!(!deps_dir(&layout, "ops").join("add/tool/tool.py").exists());
     }
 
     #[test]
@@ -674,6 +1229,7 @@ mod tests {
         let value = read(&path);
         let node = &value["hello"];
         assert_eq!(node["$mode"], json!("silent"));
+        assert!(node.get("$paths").is_none(), "{node}");
         let command = node["$cmd"].as_str().unwrap();
         assert!(command.starts_with("${python} "), "{command}");
         assert!(command.ends_with(" ${...args}"), "{command}");
@@ -698,6 +1254,27 @@ mod tests {
             manifest["entries"][0]["src"],
             json!(slash(&canonical(&source)))
         );
+    }
+
+    #[test]
+    fn pip_aliases_add_the_venv_to_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, r#"{"$deps":{"pip":["requests"]}}"#);
+        let source = script(&temp, "tool.py");
+
+        let (path, key) = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap();
+
+        assert_eq!(key, "tool");
+        let value = read(&path);
+        assert_eq!(value["tool"]["$paths"], json!(["${deps_pip_bin}"]));
+        assert_eq!(value["$deps"]["pip"], json!(["requests"]));
     }
 
     #[test]

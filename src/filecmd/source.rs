@@ -556,6 +556,7 @@ pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
 enum FetchKind {
     Source,
     TapIndex,
+    Script,
 }
 
 /// 下载 `byk.tap.json`；404 时提示在仓库根目录补索引，而不是检查路径。
@@ -564,6 +565,15 @@ enum FetchKind {
 pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
     let channel = crate::filecmd::special::config::channel(layout);
     fetch(url, FetchKind::TapIndex, channel)
+}
+
+/// 下载远程脚本内容：`add script` 要先读 `byk-alias` 注释再决定落点。
+///
+/// 和 clone 共用 curl、通道与镜像提示，但内容只留在内存里；检查不通过时
+/// 随函数返回一并丢弃。
+pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    let channel = crate::filecmd::special::config::channel(layout);
+    fetch(url, FetchKind::Script, channel)
 }
 
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。
@@ -621,6 +631,7 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
             let mut message = match kind {
                 FetchKind::Source => format!("Remote source not found: {shown}"),
                 FetchKind::TapIndex => format!("Tap index not found: {shown}"),
+                FetchKind::Script => format!("Remote script not found: {shown}"),
             };
             if !reason.is_empty() {
                 message.push_str(&format!("\nServer said: {}", reason));
@@ -631,6 +642,9 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
                 }
                 FetchKind::TapIndex => {
                     "\nHint: add byk.tap.json at the repository root"
+                }
+                FetchKind::Script => {
+                    "\nHint: check the repository, ref, and path; the source must name a file"
                 }
             });
             return Err(message);

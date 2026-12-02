@@ -148,7 +148,7 @@ byk alias@ops add script ./hello.py                          # key becomes hello
 byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
-v1 only has the `script` subcommand: it copies a local Python script, or downloads an `http(s)` one, into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
+v1 only has the `script` subcommand: it copies a Python script from a local path, an `http(s)` URL, or a `github:` / `gitee:` prefix into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
 
 ```json
 {
@@ -167,11 +167,23 @@ v1 only has the `script` subcommand: it copies a local Python script, or downloa
 
 - The source is an existing local `.py` file, an `http://` / `https://` URL, or a `github:` / `gitee:` prefix; a URL's last path segment must end with `.py`, and dot segments are normalized before writing `src`. URLs carrying userinfo or a query string are rejected so credentials never enter the document.
 - Prefixes look like clone's: `github:user/repo@v1/tool.py`, `github:user/repo@feature/x#bin/tool.py`. The path is kept literal — no `.byk.json` suffix, so it must name a file and must not end with `/`; ghproxy is chosen by `net.github` at install time, and `src` stores only the canonical upstream URL.
+- A script can start with a `# /// byk-alias` block containing only `name`, `desc`, and `pip`; strings are double-quoted and `pip` is an array of strings:
+
+  ```python
+  # /// byk-alias
+  # name = "hello"
+  # desc = "A simple hello world program"
+  # pip = ["requests<3", "rich"]
+  # ///
+  ```
+
+  `--as` / `--desc` win over the block; when neither exists the key comes from the file name and no `$desc` is written. `pip` is deduplicated into `$deps.pip`, and `add` installs only the packages listed there; the same package with a different requirement fails before anything is written. An install failure does not roll back — the declaration is already saved, so rerun `deps install`.
+- When the file or script declares `$deps.pip`, the node gets `$paths: ["${deps_pip_bin}"]`: `${python}` resolves to the venv interpreter first, and the venv's `bin` / `Scripts` also enters the child process PATH.
 - Local relative paths resolve from the current directory, `~` expands, and `src` is frozen to an absolute path with `/` separators.
-- `--as` defaults to the file stem (local) or the URL's last segment (remote) without `.py`; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
+- `--as` falls back to the block's `name`, then to the file stem (local) or the URL's last segment (remote) without `.py`; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
 - The script lands at `<deps_dir>/add/<key>/<file name>`; a `.byk_deps/.gitignore` is written so the copy never enters the repository.
 - The command uses `${deps_dir}`, so the alias keeps working when the file moves; `${python}` expands per platform, and `${...args}` forwards `byk run a b` to the script.
-- `--desc` matches `set`; omit it to write no `$desc`.
+- `--desc` wins over the block's `desc`; when neither exists no `$desc` is written.
 - The alias defaults to `$mode: "silent"`: even on a terminal it does not echo `> work@...` / `> python ...`, leaving only the script's own output; use `set run --mode normal` to restore the echo.
 - The `$deps.files` entry records the original local path or URL with `owner` pointing at the new alias. `remove` deletes the alias together with the entry and the copied script; the alias still runs after the original is deleted, but `deps install` then fails to read the missing local `src` (a remote URL is downloaded again).
 - A path or URL containing `{` or `}` is rejected because it would be parsed as placeholder syntax.

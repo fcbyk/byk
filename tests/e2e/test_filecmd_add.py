@@ -74,6 +74,32 @@ def test_add_script_creates_a_python_alias_and_forwards_args(runner, tmp_path):
     assert called.stdout.strip() == "a b"
 
 
+def test_add_script_reads_byk_alias_metadata(runner, tmp_path):
+    runner.prepare_alias_json("ops", {})
+    script = tmp_path / "tool.py"
+    script.write_text(
+        "# /// byk-alias\n"
+        '# name = "hello"\n'
+        '# desc = "From metadata"\n'
+        "# pip = []\n"
+        "# ///\n"
+        "import sys\nprint(' '.join(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+
+    result = runner.run("alias@ops", "add", "script", str(script))
+
+    assert result.returncode == 0, result.stderr
+    data = read(alias_path(runner))
+    assert data["hello"]["$desc"] == "From metadata"
+    assert data["$deps"]["files"][0]["owner"] == "hello"
+    assert (deps_dir(runner) / "add" / "hello" / "tool.py").is_file()
+
+    called = runner.run("hello", "x")
+    assert called.returncode == 0, called.stderr
+    assert called.stdout.strip() == "x"
+
+
 def test_add_script_supports_as_and_description(runner, tmp_path):
     runner.prepare_alias_json("ops", {"keep": "echo keep"})
     script = write_script(tmp_path, "tool.py")

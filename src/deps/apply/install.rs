@@ -60,13 +60,13 @@ pub(crate) fn install_file(
 
 /// 把一条资产装进专属目录并记进清单：`add` 用，不触碰声明里的其他条目。
 ///
-/// 与 `deps install` 共用同一套复制与记账逻辑，装完的目录状态对 `deps i` 是
-/// 已就位，下一次增量安装会直接 `keep`。
-pub(crate) fn install_asset(
+/// 内容已经在内存里（本地读取或远程下载），这里只负责落盘与记账；与
+/// `deps install` 共用清单格式，下一次增量安装会直接 `keep`。
+pub(crate) fn install_asset_bytes(
     deps_dir: &Path,
     key: &str,
     entry: &DepEntry,
-    channel: Channel,
+    bytes: &[u8],
 ) -> Result<(), String> {
     ensure_gitignore(deps_dir)?;
     let decl = Declaration {
@@ -79,7 +79,45 @@ pub(crate) fn install_asset(
     let asset = assets
         .first()
         .ok_or_else(|| "internal error: no asset planned".to_string())?;
-    install_file(asset, false, channel)?;
+
+    if asset.dest.symlink_metadata().is_ok() {
+        return Err(exists_message(asset.index, &asset.label, &asset.dest));
+    }
+    let parent = asset.dest.parent().ok_or_else(|| {
+        format!(
+            "files[{}]: \"{}\" has no parent",
+            asset.index,
+            asset.dest.display()
+        )
+    })?;
+    fs::create_dir_all(parent).map_err(|e| {
+        format!(
+            "files[{}]: cannot create {}: {e}",
+            asset.index,
+            parent.display()
+        )
+    })?;
+
+    let scratch = scratch_path(&asset.dest);
+    if let Err(e) = fs::write(&scratch, bytes) {
+        let _ = fs::remove_file(&scratch);
+        return Err(format!(
+            "files[{}]: cannot write {}: {e}",
+            asset.index,
+            asset.dest.display()
+        ));
+    }
+    if let Err(e) = commit(&scratch, &asset.dest) {
+        let _ = fs::remove_file(&scratch);
+        return Err(format!(
+            "files[{}]: cannot write {}: {e}",
+            asset.index,
+            asset.dest.display()
+        ));
+    }
+    if asset.exec {
+        grant_exec(asset.index, &asset.dest)?;
+    }
     record_asset(deps_dir, entry, asset)
 }
 

@@ -148,7 +148,7 @@ byk alias@ops add script ./hello.py                          # key 取 hello
 byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
-v1 只有 `script` 子命令：把本地或 `http(s)` 远程 Python 脚本复制/下载进依赖目录，并登记一条 `$deps.files`，别名从依赖目录执行：
+v1 只有 `script` 子命令：把本地路径、`http(s)` URL 或 `github:` / `gitee:` 前缀指向的 Python 脚本复制/下载进依赖目录，并登记一条 `$deps.files`，别名从依赖目录执行：
 
 ```json
 {
@@ -167,11 +167,23 @@ v1 只有 `script` 子命令：把本地或 `http(s)` 远程 Python 脚本复制
 
 - 源可以是已存在的本地 `.py` 文件、`http://` / `https://` URL，或 `github:` / `gitee:` 前缀；URL 的最后一个路径段必须是 `.py`，点段会先归约再写入 `src`。含 userinfo 或 query 的 URL 会被拒绝，避免把凭证写进文档。
 - 前缀与 clone 同形：`github:user/repo@v1/tool.py`、`github:user/repo@feature/x#bin/tool.py`。路径原样保留，不补 `.byk.json`，因此必须写到文件且不能以 `/` 结尾；ghproxy 由 `net.github` 在安装时选择，`src` 只存规范上游 URL。
+- 脚本开头可以放一个 `# /// byk-alias` 块，只认 `name`、`desc`、`pip`，字符串用双引号，`pip` 是字符串数组：
+
+  ```python
+  # /// byk-alias
+  # name = "hello"
+  # desc = "A simple hello world program"
+  # pip = ["requests<3", "rich"]
+  # ///
+  ```
+
+  `--as` / `--desc` 优先于注释；注释也没有时才从文件名推 key、且不写 `$desc`。`pip` 会去重合并进 `$deps.pip`，add 只安装注释里列出的包；同名包出现不同 requirement 会在写入前报错。安装失败不回滚，声明已经保存，重跑 `deps install` 即可。
+- 文件或脚本声明了 `$deps.pip` 时，节点会带 `$paths: ["${deps_pip_bin}"]`：`${python}` 优先解析到 venv 解释器，venv 的 `bin` / `Scripts` 也会进入子进程 PATH。
 - 本地相对路径按当前目录解析，`~` 会展开，写进 `src` 前冻结成绝对路径（统一 `/` 分隔）。
-- `--as` 缺省取文件名（本地）或 URL 末段（远程）去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符，也不能是 `CON` / `NUL` / `COM1` 这类 Windows 保留设备名。
+- `--as` 缺省依次取注释 `name`、文件名（本地）或 URL 末段（远程）去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符，也不能是 `CON` / `NUL` / `COM1` 这类 Windows 保留设备名。
 - 脚本落在 `<deps_dir>/add/<key>/<文件名>`，同时写一个 `.byk_deps/.gitignore`，复制产物不会进仓库。
 - 命令用 `${deps_dir}` 引用依赖目录，因此文件搬家后仍可用；`${python}` 按平台展开，`${...args}` 让 `byk run a b` 把 `a b` 传给脚本。
-- `--desc` 与 `set` 一致；不写就不生成 `$desc`。
+- `--desc` 优先于注释 `desc`；两者都没有就不生成 `$desc`。
 - 默认写入 `$mode: "silent"`：终端上也不回显 `> work@...` / `> python ...`，只留脚本自己的输出；要恢复回显用 `set run --mode normal`。
 - `$deps.files` 条目记录原始本地路径或 URL，`owner` 指向新别名。`remove` 删别名时会连带删条目与复制出来的脚本；原脚本被删掉后别名仍能运行，但 `deps install` 会因找不到 `src` 而报错（远程 URL 则重新下载）。
 - 路径或 URL 里含 `{` 或 `}` 会被当成占位符语法，直接拒绝。
