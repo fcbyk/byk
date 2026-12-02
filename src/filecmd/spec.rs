@@ -18,7 +18,7 @@ pub(crate) const SUBCOMMANDS: [(&str, &str); 3] = [
 /// `add` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
 pub(crate) const ADD_SUBCOMMANDS: [(&str, &str); 1] = [(
     "script",
-    "Add a Python script from a path, URL, or forge prefix",
+    "Add a Python or Node.js script from a path, URL, or forge prefix",
 )];
 
 pub(crate) fn subcommand_names() -> impl Iterator<Item = &'static str> {

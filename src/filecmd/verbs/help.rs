@@ -502,7 +502,9 @@ mod tests {
         assert!(text.contains("Set the alias key; defaults to the file name"));
         assert!(text.contains("  --desc <text>"));
         assert!(text.contains("\nCommands:\n"));
-        assert!(text.contains("  script  Add a Python script from a path, URL, or forge prefix"));
+        assert!(text.contains(
+            "  script  Add a Python or Node.js script from a path, URL, or forge prefix"
+        ));
     }
 
     #[test]

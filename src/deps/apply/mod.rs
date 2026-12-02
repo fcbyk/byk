@@ -10,8 +10,8 @@ pub(crate) mod sync;
 
 pub(crate) use install::{apply_removals, install_asset_bytes, install_declaration, plan_removals};
 pub(crate) use packages::{
-    install_pip, installed_pip_packages, npm_package_installed, npm_package_name, pip_package_name,
-    system_python,
+    install_npm, install_pip, installed_pip_packages, npm_package_installed, npm_package_name,
+    pip_package_name, system_python,
 };
 pub(crate) use remove::{remove_all, remove_dir, rename_dir};
 pub(crate) use status::inspect;

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::deps::apply::pip_package_name;
+use crate::deps::apply::{npm_package_name, pip_package_name};
 use crate::deps::spec::{is_windows_reserved, last_segment, normalize_url};
 use crate::deps::types::path_to_slash;
 use crate::filecmd::source::{Forge, fetch_script, forge_script_url};
@@ -70,7 +70,8 @@ fn parse_script(args: &[String]) -> Result<AddArgs, String> {
         }
     }
 
-    let script = script.ok_or_else(|| "add script requires a .py file or URL".to_string())?;
+    let script = script
+        .ok_or_else(|| "add script requires a .py, .js, .mjs or .cjs file or URL".to_string())?;
     Ok(AddArgs {
         script,
         key,
@@ -102,7 +103,40 @@ enum ScriptSource {
     Remote(String),
 }
 
-/// 本地来源只接受 `.py` 文件并提供规范绝对路径；远程来源只接受 http(s) URL。
+/// 脚本类型决定执行命令与注释语法。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScriptKind {
+    Python,
+    Node,
+}
+
+impl ScriptKind {
+    fn from_extension(ext: &str) -> Option<Self> {
+        if ext.eq_ignore_ascii_case("py") {
+            Some(Self::Python)
+        } else if ["js", "mjs", "cjs"]
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
+        {
+            Some(Self::Node)
+        } else {
+            None
+        }
+    }
+
+    fn from_path(path: &Path) -> Option<Self> {
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .and_then(Self::from_extension)
+    }
+
+    fn from_name(name: &str) -> Option<Self> {
+        Self::from_path(Path::new(name))
+    }
+}
+
+/// 本地来源只接受 `.py` / `.js` / `.mjs` / `.cjs` 文件并提供规范绝对路径；
+/// 远程来源只接受 http(s) URL。
 ///
 /// 含 `{` / `}` 的来源会被执行期的占位符扫描当成模板，必须在落盘前拒绝。
 fn resolve_script(raw: &str) -> Result<ScriptSource, String> {
@@ -141,9 +175,9 @@ fn resolve_script(raw: &str) -> Result<ScriptSource, String> {
     if !path.is_file() {
         return Err(format!("Script not found: {}", path.display()));
     }
-    if !has_py_extension(&path) {
+    if ScriptKind::from_path(&path).is_none() {
         return Err(format!(
-            "Not a Python script (expected a .py file): {}",
+            "Not a Python or Node.js script (expected a .py, .js, .mjs or .cjs file): {}",
             path.display()
         ));
     }
@@ -180,27 +214,17 @@ fn resolve_remote(raw: &str) -> Result<ScriptSource, String> {
         .filter(|name| !name.is_empty())
         .ok_or_else(|| {
             format!(
-                "Cannot derive a script name from {}\nHint: use a URL whose last path segment ends with .py",
+                "Cannot derive a script name from {}\nHint: use a URL whose last path segment ends with .py, .js, .mjs or .cjs",
                 display_url(&url)
             )
         })?;
-    if !has_py_name(name) {
+    if ScriptKind::from_name(name).is_none() {
         return Err(format!(
-            "Not a Python script (expected a .py URL): {}",
+            "Not a Python or Node.js script (expected a .py, .js, .mjs or .cjs URL): {}",
             display_url(&url)
         ));
     }
     Ok(ScriptSource::Remote(url))
-}
-
-fn has_py_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
-}
-
-fn has_py_name(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".py")
 }
 
 fn derive_key(name: &str) -> Result<String, String> {
@@ -261,16 +285,19 @@ fn load_script(source: &ScriptSource, layout: &PathLayout) -> Result<Vec<u8>, St
     }
 }
 
-/// 脚本头部的 `# /// byk-alias` 块。
+/// 脚本头部的 `byk-alias` 块。
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ScriptMeta {
     name: Option<String>,
     desc: Option<String>,
     pip: Vec<String>,
+    npm: Vec<String>,
 }
 
-/// 只认 `name` / `desc` / `pip` 三个字段，双引号字符串与字符串数组。
-fn parse_script_meta(source: &str) -> Result<Option<ScriptMeta>, String> {
+/// 只认 `name` / `desc` / `pip` / `npm` 四个字段，双引号字符串与字符串数组。
+///
+/// Python 用 `#` 行注释；Node 用块注释，也接受 `//`、JSDoc 的 `*` 前缀与行首 `#`。
+fn parse_script_meta(source: &str, kind: ScriptKind) -> Result<Option<ScriptMeta>, String> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let mut block: Option<Vec<(usize, String)>> = None;
     let mut parsed = None;
@@ -278,15 +305,30 @@ fn parse_script_meta(source: &str) -> Result<Option<ScriptMeta>, String> {
     for (index, raw) in source.lines().enumerate() {
         let line_no = index + 1;
         let line = raw.trim_end_matches('\r');
-        let Some(comment) = line.trim_start().strip_prefix('#') else {
-            if block.is_some() {
-                return Err(format!(
-                    "line {line_no}: lines inside a byk-alias block must start with '#'"
-                ));
+        let content = match kind {
+            ScriptKind::Python => {
+                let Some(comment) = line.trim_start().strip_prefix('#') else {
+                    if block.is_some() {
+                        return Err(format!(
+                            "line {line_no}: lines inside a byk-alias block must start with '#'"
+                        ));
+                    }
+                    continue;
+                };
+                comment.strip_prefix(' ').unwrap_or(comment).to_string()
             }
-            continue;
+            ScriptKind::Node => {
+                let trimmed = line.trim();
+                let comment_like = trimmed.starts_with("//")
+                    || trimmed.starts_with("/*")
+                    || trimmed.starts_with('*')
+                    || trimmed.starts_with('#');
+                if block.is_none() && !comment_like {
+                    continue;
+                }
+                strip_js_comment(line)
+            }
         };
-        let content = comment.strip_prefix(' ').unwrap_or(comment);
         let marker = content.trim();
 
         if marker == "/// byk-alias" {
@@ -306,14 +348,35 @@ fn parse_script_meta(source: &str) -> Result<Option<ScriptMeta>, String> {
             continue;
         }
         if let Some(lines) = block.as_mut() {
-            lines.push((line_no, content.to_string()));
+            lines.push((line_no, content));
         }
     }
 
     if block.is_some() {
-        return Err("Unclosed byk-alias block: add a \"# ///\" line".to_string());
+        return Err("Unclosed byk-alias block: add a \"///\" line".to_string());
     }
     Ok(parsed)
+}
+
+/// 去掉 JavaScript 注释的装饰：`//`、`/*`、`*/`、行首 `*` 与 `#`。
+///
+/// `///` 开头的行保持原样，它本身就是 byk-alias 的标记。
+fn strip_js_comment(line: &str) -> String {
+    let mut text = line.trim();
+    if !text.starts_with("///")
+        && let Some(rest) = text.strip_prefix("//")
+    {
+        text = rest.trim_start();
+    }
+    if let Some(rest) = text.strip_prefix("/*") {
+        text = rest.trim_start();
+    }
+    if let Some(rest) = text.strip_suffix("*/") {
+        text = rest.trim_end();
+    }
+    text.trim_start_matches(|c: char| c == '*' || c == '#')
+        .trim_start()
+        .to_string()
 }
 
 fn parse_meta_lines(lines: &[(usize, String)]) -> Result<ScriptMeta, String> {
@@ -336,10 +399,11 @@ fn parse_meta_lines(lines: &[(usize, String)]) -> Result<ScriptMeta, String> {
         match key {
             "name" => meta.name = Some(parse_quoted(value, *line_no)?),
             "desc" => meta.desc = Some(parse_quoted(value, *line_no)?),
-            "pip" => meta.pip = parse_pip_array(value, *line_no)?,
+            "pip" => meta.pip = parse_string_array(value, *line_no, "pip")?,
+            "npm" => meta.npm = parse_string_array(value, *line_no, "npm")?,
             other => {
                 return Err(format!(
-                    "line {line_no}: unknown byk-alias field {other:?}; expected \"name\", \"desc\" or \"pip\""
+                    "line {line_no}: unknown byk-alias field {other:?}; expected \"name\", \"desc\", \"pip\" or \"npm\""
                 ));
             }
         }
@@ -400,7 +464,7 @@ fn parse_quoted(value: &str, line_no: usize) -> Result<String, String> {
     Err(format!("line {line_no}: unterminated string"))
 }
 
-fn parse_pip_array(value: &str, line_no: usize) -> Result<Vec<String>, String> {
+fn parse_string_array(value: &str, line_no: usize, field: &str) -> Result<Vec<String>, String> {
     let inner = value
         .strip_prefix('[')
         .and_then(|value| value.strip_suffix(']'))
@@ -433,21 +497,23 @@ fn parse_pip_array(value: &str, line_no: usize) -> Result<Vec<String>, String> {
     }
 
     if in_string {
-        return Err(format!("line {line_no}: unterminated string in pip array"));
+        return Err(format!(
+            "line {line_no}: unterminated string in {field} array"
+        ));
     }
     if !buf.trim().is_empty() {
         segments.push(buf.trim().to_string());
     }
 
-    let mut pip = Vec::with_capacity(segments.len());
+    let mut items = Vec::with_capacity(segments.len());
     for segment in segments {
         let spec = parse_quoted(&segment, line_no)?;
         if spec.trim().is_empty() {
-            return Err(format!("line {line_no}: pip entries must not be empty"));
+            return Err(format!("line {line_no}: {field} entries must not be empty"));
         }
-        pip.push(spec);
+        items.push(spec);
     }
-    Ok(pip)
+    Ok(items)
 }
 
 fn is_direct_reference(spec: &str) -> bool {
@@ -562,6 +628,119 @@ fn set_pip(object: &mut Map<String, Value>, pip: &[String]) -> Result<(), String
     Ok(())
 }
 
+/// npm 的直接引用（URL / 路径）没有稳定的包名，只按整串去重。
+fn npm_direct_reference(spec: &str) -> bool {
+    let spec = spec.trim();
+    spec.starts_with('-')
+        || spec.contains("://")
+        || spec.starts_with("git+")
+        || spec.starts_with("file:")
+        || spec.starts_with('.')
+        || spec.starts_with('/')
+        || spec.starts_with('~')
+        || spec.contains(" @ ")
+        || spec.contains(":\\")
+}
+
+fn npm_conflict_key(spec: &str) -> Option<String> {
+    if npm_direct_reference(spec) {
+        return None;
+    }
+    let name = npm_package_name(spec);
+    (!name.is_empty()).then_some(name)
+}
+
+/// 合并注释里的 `npm`：返回写进 `$deps.npm` 的完整列表，以及本次要安装的列表。
+///
+/// 同名但 spec 不同视为冲突；直接引用（URL / 路径）只按整串去重。
+fn merge_npm(
+    existing: &[String],
+    incoming: &[String],
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let mut to_install: Vec<String> = Vec::new();
+    for spec in incoming {
+        let spec = spec.trim();
+        if spec.is_empty() {
+            return Err("\"npm\" entries must not be empty".to_string());
+        }
+        if !to_install.iter().any(|have| have == spec) {
+            to_install.push(spec.to_string());
+        }
+    }
+
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for spec in &to_install {
+        let Some(name) = npm_conflict_key(spec) else {
+            continue;
+        };
+        if let Some(previous) = seen.insert(name.clone(), spec.clone())
+            && previous != *spec
+        {
+            return Err(format!(
+                "npm conflict in the script: \"{previous}\" and \"{spec}\" name the same package"
+            ));
+        }
+        for old in existing {
+            let old = old.trim();
+            if old == spec {
+                continue;
+            }
+            if npm_conflict_key(old).as_deref() == Some(name.as_str()) {
+                return Err(format!(
+                    "npm conflict: $deps.npm already has \"{old}\", but the script declares \"{spec}\"\nHint: keep one spec for that package"
+                ));
+            }
+        }
+    }
+
+    let mut merged = existing.to_vec();
+    for spec in &to_install {
+        if !merged.iter().any(|have| have == spec) {
+            merged.push(spec.clone());
+        }
+    }
+    Ok((merged, to_install))
+}
+
+fn existing_npm(object: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let Some(deps) = object.get("$deps") else {
+        return Ok(Vec::new());
+    };
+    let deps = deps
+        .as_object()
+        .ok_or_else(|| "\"$deps\" must be an object".to_string())?;
+    let Some(npm) = deps.get("npm") else {
+        return Ok(Vec::new());
+    };
+    let npm = npm
+        .as_array()
+        .ok_or_else(|| "\"$deps.npm\" must be an array of strings".to_string())?;
+
+    let mut out = Vec::with_capacity(npm.len());
+    for (index, item) in npm.iter().enumerate() {
+        let spec = item
+            .as_str()
+            .ok_or_else(|| format!("\"$deps.npm[{index}]\" must be a string"))?;
+        if spec.trim().is_empty() {
+            return Err(format!("\"$deps.npm[{index}]\" must not be empty"));
+        }
+        out.push(spec.to_string());
+    }
+    Ok(out)
+}
+
+fn set_npm(object: &mut Map<String, Value>, npm: &[String]) -> Result<(), String> {
+    let deps = object
+        .get_mut("$deps")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| "\"$deps\" must be an object".to_string())?;
+    deps.insert(
+        "npm".to_string(),
+        Value::Array(npm.iter().cloned().map(Value::String).collect()),
+    );
+    Ok(())
+}
+
 /// `add` 写进 `$deps.files` 的条目；`src` 一律用 `/` 分隔，`owner` 指向新别名。
 fn dep_entry(src: &str, key: &str, name: &str) -> Value {
     json!({
@@ -649,10 +828,14 @@ fn nested(a: &[String], b: &[String]) -> bool {
     a == b || a.starts_with(b) || b.starts_with(a)
 }
 
-fn command_for(key: &str, name: &str) -> String {
+fn command_for(kind: ScriptKind, key: &str, name: &str) -> String {
     let path = format!("${{{DEPS_DIR_VAR}}}/add/{key}/{name}");
+    let runner = match kind {
+        ScriptKind::Python => format!("${{{PYTHON_VAR}}}"),
+        ScriptKind::Node => "node".to_string(),
+    };
     format!(
-        "${{{PYTHON_VAR}}} {} ${{...args}}",
+        "{runner} {} ${{...args}}",
         crate::execution::quote::quote(&path)
     )
 }
@@ -669,9 +852,9 @@ mod imp {
     use crate::resolve::{DEPS_PIP_BIN_VAR, deps_identity};
 
     use super::{
-        AddArgs, command_for, dep_entry, derive_key, existing_pip, insert_dep, load_script,
-        merge_pip, parse_script_meta, resolve_script, script_name, set_pip, source_value,
-        validate_key,
+        AddArgs, ScriptKind, command_for, dep_entry, derive_key, existing_npm, existing_pip,
+        insert_dep, load_script, merge_npm, merge_pip, parse_script_meta, resolve_script,
+        script_name, set_npm, set_pip, source_value, validate_key,
     };
 
     pub(crate) fn apply(
@@ -682,6 +865,8 @@ mod imp {
     ) -> Result<(PathBuf, String), String> {
         let source = resolve_script(&parsed.script)?;
         let name = script_name(&source)?;
+        let kind = ScriptKind::from_name(&name)
+            .ok_or_else(|| format!("Unsupported script type: {name}"))?;
         let content = load_script(&source, layout)?;
         let text = std::str::from_utf8(&content).map_err(|_| {
             format!(
@@ -689,7 +874,7 @@ mod imp {
                 source_value(&source)
             )
         })?;
-        let meta = parse_script_meta(text)?;
+        let meta = parse_script_meta(text, kind)?;
 
         let key = match &parsed.key {
             Some(key) => {
@@ -715,7 +900,8 @@ mod imp {
                 .and_then(|meta| meta.desc.clone())
                 .filter(|desc| !desc.is_empty())
         });
-        let incoming_pip = meta.map(|meta| meta.pip).unwrap_or_default();
+        let (incoming_pip, incoming_npm) =
+            meta.map(|meta| (meta.pip, meta.npm)).unwrap_or_default();
 
         let entry = dep_entry(&source_value(&source), &key, &name);
         let dep = parse_deps(&json!({ "files": [entry.clone()] }))
@@ -743,7 +929,7 @@ mod imp {
             ));
         }
 
-        let (merged_pip, to_install, has_pip) = {
+        let (merged_pip, to_install_pip, has_pip, merged_npm, to_install_npm) = {
             let Value::Object(object) = &root else {
                 return Err(format!("Not an alias file: {}", path.display()));
             };
@@ -754,12 +940,26 @@ mod imp {
             }
             let existing = existing_pip(object)?;
             let has_pip = !existing.is_empty() || !incoming_pip.is_empty();
-            if incoming_pip.is_empty() {
-                (Vec::new(), Vec::new(), has_pip)
+            let (merged_pip, to_install_pip) = if incoming_pip.is_empty() {
+                (Vec::new(), Vec::new())
             } else {
                 let (merged, install) = merge_pip(&existing, &incoming_pip)?;
-                (merged, install, has_pip)
-            }
+                (merged, install)
+            };
+            let existing_npm = existing_npm(object)?;
+            let (merged_npm, to_install_npm) = if incoming_npm.is_empty() {
+                (Vec::new(), Vec::new())
+            } else {
+                let (merged, install) = merge_npm(&existing_npm, &incoming_npm)?;
+                (merged, install)
+            };
+            (
+                merged_pip,
+                to_install_pip,
+                has_pip,
+                merged_npm,
+                to_install_npm,
+            )
         };
 
         {
@@ -770,7 +970,10 @@ mod imp {
             if !incoming_pip.is_empty() {
                 set_pip(object, &merged_pip)?;
             }
-            let command = command_for(&key, &name);
+            if !incoming_npm.is_empty() {
+                set_npm(object, &merged_npm)?;
+            }
+            let command = command_for(kind, &key, &name);
             object.insert(key.clone(), node(&command, description.as_deref(), has_pip));
         }
 
@@ -785,11 +988,20 @@ mod imp {
             ));
         }
 
-        if !to_install.is_empty()
-            && let Err(err) = deps_apply::install_pip(&identity.dir, &to_install)
+        if !to_install_pip.is_empty()
+            && let Err(err) = deps_apply::install_pip(&identity.dir, &to_install_pip)
         {
             return Err(format!(
                 "{err}\nThe alias and $deps.pip were saved, but the Python packages were not installed.\nHint: run `byk {} deps install`",
+                build_file_key(stem, scope)
+            ));
+        }
+
+        if !to_install_npm.is_empty()
+            && let Err(err) = deps_apply::install_npm(&identity.dir, &to_install_npm)
+        {
+            return Err(format!(
+                "{err}\nThe alias and $deps.npm were saved, but the npm packages were not installed.\nHint: run `byk {} deps install`",
                 build_file_key(stem, scope)
             ));
         }
@@ -896,7 +1108,7 @@ mod tests {
         );
         assert_eq!(
             parse_args(&args(&["script"])).unwrap_err(),
-            "add script requires a .py file or URL"
+            "add script requires a .py, .js, .mjs or .cjs file or URL"
         );
         assert_eq!(
             parse_args(&args(&["script", "a.py", "b.py"])).unwrap_err(),
@@ -927,11 +1139,22 @@ mod tests {
 
     #[test]
     fn command_uses_python_and_the_deps_dir() {
-        let command = command_for("hello", "hello.py");
+        let command = command_for(ScriptKind::Python, "hello", "hello.py");
         assert!(command.starts_with("${python} "), "{command}");
         assert!(command.ends_with(" ${...args}"), "{command}");
         assert!(
             command.contains("${deps_dir}/add/hello/hello.py"),
+            "{command}"
+        );
+    }
+
+    #[test]
+    fn command_uses_node_for_javascript() {
+        let command = command_for(ScriptKind::Node, "hello", "hello.mjs");
+        assert!(command.starts_with("node "), "{command}");
+        assert!(command.ends_with(" ${...args}"), "{command}");
+        assert!(
+            command.contains("${deps_dir}/add/hello/hello.mjs"),
             "{command}"
         );
     }
@@ -945,7 +1168,9 @@ mod tests {
 # ///
 print('hi')
 "#;
-        let meta = parse_script_meta(source).unwrap().unwrap();
+        let meta = parse_script_meta(source, ScriptKind::Python)
+            .unwrap()
+            .unwrap();
         assert_eq!(meta.name.as_deref(), Some("hello"));
         assert_eq!(meta.desc.as_deref(), Some("A simple \"hello\" program"));
         assert_eq!(meta.pip, ["requests<3", "rich"]);
@@ -954,14 +1179,49 @@ print('hi')
 # name = "a\tb\u4e2d"
 # ///
 "#;
-        let meta = parse_script_meta(escaped).unwrap().unwrap();
+        let meta = parse_script_meta(escaped, ScriptKind::Python)
+            .unwrap()
+            .unwrap();
         assert_eq!(meta.name.as_deref(), Some("a\tb中"));
 
         let bom = "\u{feff}# /// byk-alias\n# name = \"x\"\n# ///\n";
-        let meta = parse_script_meta(bom).unwrap().unwrap();
+        let meta = parse_script_meta(bom, ScriptKind::Python).unwrap().unwrap();
         assert_eq!(meta.name.as_deref(), Some("x"));
 
-        assert_eq!(parse_script_meta("print('hi')\n").unwrap(), None);
+        assert_eq!(
+            parse_script_meta("print('hi')\n", ScriptKind::Python).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_javascript_byk_alias_blocks() {
+        let block = "/* /// byk-alias\nname = \"hello\"\ndesc = \"node tool\"\nnpm = [\"chalk@^5\", \"@scope/pkg\",]\n/// */\nconsole.log('hi')\n";
+        let meta = parse_script_meta(block, ScriptKind::Node).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("hello"));
+        assert_eq!(meta.desc.as_deref(), Some("node tool"));
+        assert_eq!(meta.npm, ["chalk@^5", "@scope/pkg"]);
+
+        let jsdoc =
+            "/**\n * /// byk-alias\n * name = \"doc\"\n * npm = [\"commander\"]\n * ///\n */\n";
+        let meta = parse_script_meta(jsdoc, ScriptKind::Node).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("doc"));
+        assert_eq!(meta.npm, ["commander"]);
+
+        let line = "// /// byk-alias\n// name = \"line\"\n// ///\n";
+        let meta = parse_script_meta(line, ScriptKind::Node).unwrap().unwrap();
+        assert_eq!(meta.name.as_deref(), Some("line"));
+
+        let hashed = "/*\n# /// byk-alias\n# name = \"hashed\"\n# ///\n*/\n";
+        let meta = parse_script_meta(hashed, ScriptKind::Node)
+            .unwrap()
+            .unwrap();
+        assert_eq!(meta.name.as_deref(), Some("hashed"));
+
+        assert_eq!(
+            parse_script_meta("console.log('hi')\n", ScriptKind::Node).unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -976,7 +1236,21 @@ print('hi')
             "# /// byk-alias\n# ///\n# /// byk-alias\n# ///\n",
             "# /// byk-alias\nnot a comment\n# ///\n",
         ] {
-            assert!(parse_script_meta(source).is_err(), "{source:?}");
+            assert!(
+                parse_script_meta(source, ScriptKind::Python).is_err(),
+                "{source:?}"
+            );
+        }
+
+        for source in [
+            "/* /// byk-alias\nname = \"x\"\n*/\n",
+            "/* /// byk-alias\nbogus = []\n/// */\n",
+            "/* /// byk-alias\nnpm = \"chalk\"\n/// */\n",
+        ] {
+            assert!(
+                parse_script_meta(source, ScriptKind::Node).is_err(),
+                "{source:?}"
+            );
         }
     }
 
@@ -1008,6 +1282,38 @@ print('hi')
         )
         .unwrap();
         assert_eq!(merged, ["https://e.com/a.whl".to_string()]);
+    }
+
+    #[test]
+    fn merges_npm_and_reports_conflicts() {
+        let (merged, install) = merge_npm(
+            &["chalk@^4".to_string()],
+            &[
+                "chalk@^4".to_string(),
+                "commander".to_string(),
+                "commander".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(merged, ["chalk@^4".to_string(), "commander".to_string()]);
+        assert_eq!(install, ["chalk@^4".to_string(), "commander".to_string()]);
+
+        assert!(
+            merge_npm(&["chalk@^4".to_string()], &["chalk@^5".to_string()])
+                .unwrap_err()
+                .contains("npm conflict")
+        );
+        assert!(
+            merge_npm(
+                &[],
+                &["@scope/pkg@1".to_string(), "@scope/pkg@2".to_string()]
+            )
+            .is_err()
+        );
+
+        let spec = "git+https://e.com/a.git".to_string();
+        let (merged, _) = merge_npm(&[spec.clone()], &[spec.clone()]).unwrap();
+        assert_eq!(merged, [spec]);
     }
 
     #[test]
@@ -1190,13 +1496,22 @@ print('hi')
         assert!(
             resolve_script(note.to_str().unwrap())
                 .unwrap_err()
-                .contains("expected a .py file")
+                .contains("expected a .py, .js, .mjs or .cjs file")
         );
         assert!(
             resolve_script(temp.path().join("missing.py").to_str().unwrap())
                 .unwrap_err()
                 .contains("Script not found")
         );
+
+        for name in ["x.py", "x.js", "x.mjs", "x.cjs"] {
+            let path = temp.path().join(name);
+            fs::write(&path, "").unwrap();
+            assert!(resolve_script(path.to_str().unwrap()).is_ok(), "{name}");
+        }
+        let ts = temp.path().join("x.ts");
+        fs::write(&ts, "").unwrap();
+        assert!(resolve_script(ts.to_str().unwrap()).is_err());
     }
 
     #[test]
@@ -1275,6 +1590,60 @@ print('hi')
         let value = read(&path);
         assert_eq!(value["tool"]["$paths"], json!(["${deps_pip_bin}"]));
         assert_eq!(value["$deps"]["pip"], json!(["requests"]));
+    }
+
+    #[test]
+    fn adds_a_node_script_with_the_node_command() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        let path = prepare(&layout, "{}");
+        let source = script_with(&temp, "hello.mjs", "console.log('hi')\n");
+
+        let (_, key) = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap();
+
+        assert_eq!(key, "hello");
+        let value = read(&path);
+        let command = value["hello"]["$cmd"].as_str().unwrap();
+        assert!(command.starts_with("node "), "{command}");
+        assert!(
+            command.contains("${deps_dir}/add/hello/hello.mjs"),
+            "{command}"
+        );
+        assert!(value["hello"].get("$paths").is_none());
+        assert_eq!(value["$deps"]["files"][0]["name"], json!("hello.mjs"));
+        assert!(
+            deps_dir(&layout, "ops")
+                .join("add/hello/hello.mjs")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn npm_conflicts_fail_before_writing() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        let original = r#"{"$deps":{"npm":["chalk@^4"]}}"#;
+        let path = prepare(&layout, original);
+        let body = "/* /// byk-alias\nnpm = [\"chalk@^5\"]\n/// */\n";
+        let source = script_with(&temp, "tool.js", body);
+
+        let err = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("npm conflict"), "{err}");
+        assert_eq!(fs::read_to_string(path).unwrap(), original);
+        assert!(!deps_dir(&layout, "ops").join("add/tool/tool.js").exists());
     }
 
     #[test]
