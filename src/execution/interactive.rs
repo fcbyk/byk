@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::exit;
 
 use super::placeholder::{collect_placeholders, parse_alias_arguments_with_mapping, split_ternary};
-use super::quote::quote;
 use super::runner::run_command;
+use crate::utils::quote::quote;
 
 /// 判断占位符是否为具名占位符 `{xxx}`（单层花括号，不含 ?）。
 pub(super) fn is_named_placeholder(ph: &str) -> bool {

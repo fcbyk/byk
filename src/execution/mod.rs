@@ -13,7 +13,6 @@ mod environment;
 mod interactive;
 mod placeholder;
 mod prepare;
-pub(crate) mod quote;
 mod runner;
 
 pub(crate) use prepare::{ResolvedCommand, prepare};

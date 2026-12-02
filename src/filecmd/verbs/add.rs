@@ -55,8 +55,8 @@ fn parse_args(args: &[String]) -> Result<AddArgs, String> {
         }
     }
 
-    let script = script
-        .ok_or_else(|| "add requires a .py, .js, .mjs or .cjs file or URL".to_string())?;
+    let script =
+        script.ok_or_else(|| "add requires a .py, .js, .mjs or .cjs file or URL".to_string())?;
     Ok(AddArgs {
         script,
         key,
@@ -359,9 +359,7 @@ fn strip_js_comment(line: &str) -> String {
     if let Some(rest) = text.strip_suffix("*/") {
         text = rest.trim_end();
     }
-    text.trim_start_matches(|c: char| c == '*' || c == '#')
-        .trim_start()
-        .to_string()
+    text.trim_start_matches(['*', '#']).trim_start().to_string()
 }
 
 fn parse_meta_lines(lines: &[(usize, String)]) -> Result<ScriptMeta, String> {
@@ -821,7 +819,7 @@ fn command_for(kind: ScriptKind, key: &str, name: &str) -> String {
     };
     format!(
         "{runner} {} ${{...args}}",
-        crate::execution::quote::quote(&path)
+        crate::utils::quote::quote(&path)
     )
 }
 
@@ -1070,10 +1068,7 @@ mod tests {
 
     #[test]
     fn parses_options_in_any_position() {
-        let parsed = parse_args(&args(&[
-            "--as", "hello", "./x.py", "--desc", "desc",
-        ]))
-        .unwrap();
+        let parsed = parse_args(&args(&["--as", "hello", "./x.py", "--desc", "desc"])).unwrap();
         assert_eq!(parsed.script, "./x.py");
         assert_eq!(parsed.key.as_deref(), Some("hello"));
         assert_eq!(parsed.description.as_deref(), Some("desc"));
@@ -1287,7 +1282,8 @@ print('hi')
         );
 
         let spec = "git+https://e.com/a.git".to_string();
-        let (merged, _) = merge_npm(&[spec.clone()], &[spec.clone()]).unwrap();
+        let (merged, _) =
+            merge_npm(std::slice::from_ref(&spec), std::slice::from_ref(&spec)).unwrap();
         assert_eq!(merged, [spec]);
     }
 
@@ -1630,13 +1626,7 @@ print('hi')
         run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&[
-                source.to_str().unwrap(),
-                "--as",
-                "run",
-                "--desc",
-                "Run it",
-            ]),
+            &args(&[source.to_str().unwrap(), "--as", "run", "--desc", "Run it"]),
             &layout,
         )
         .unwrap();

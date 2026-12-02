@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::quote::{join, normalize_spaces, quote};
+use crate::utils::quote::{join, normalize_spaces, quote};
 
 /// 收集模板中所有唯一占位符，保持首次出现顺序。
 ///

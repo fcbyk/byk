@@ -196,7 +196,7 @@ def test_add_script_rejects_bad_sources_and_existing_keys(runner, tmp_path):
     note.write_text("hi", encoding="utf-8")
     non_python = runner.run("alias@ops", "add", str(note), "--as", "note")
     assert non_python.returncode == 1
-    assert "expected a .py file" in non_python.stderr
+    assert "expected a .py, .js, .mjs or .cjs file" in non_python.stderr
 
     braced = write_script(tmp_path, directory=tmp_path / "{box}")
     braces = runner.run("alias@ops", "add", str(braced), "--as", "box")

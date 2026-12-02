@@ -9,9 +9,7 @@ use serde_json::Value;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::{
-    OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message,
-};
+use crate::filecmd::spec::{OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message};
 use crate::model::{PathLayout, Scope};
 use crate::utils::display::get_display_width;
 
