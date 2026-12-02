@@ -80,7 +80,7 @@ pub(crate) const ROOT: Node = Node::Group {
                     Node::Leaf(Leaf {
                         kind: Kind::Enum(&["auto", "always", "never"]),
                         default: "auto",
-                        description: "Show the banner in help output",
+                        description: "Show the banner in the dashboard",
                     }),
                 )],
             },
@@ -780,7 +780,7 @@ mod tests {
         assert_eq!(describe("ui."), Some("How byk's output looks"));
         assert_eq!(
             describe("ui.banner"),
-            Some("Show the banner in help output")
+            Some("Show the banner in the dashboard")
         );
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(

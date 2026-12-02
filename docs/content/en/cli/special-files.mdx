@@ -66,7 +66,7 @@ prints usage help instead.
 ```bash
 byk special@config                         # every setting
 byk special@config get ui.banner           # auto
-byk special@config set ui.banner never     # drop the box above `-h`
+byk special@config set ui.banner never     # drop the box above the dashboard
 byk special@config unset ui.banner         # back to the default
 byk special@config set net.github ghproxy  # read GitHub files through gh-proxy
 byk special@config list --json             # effective values, for scripts
@@ -86,11 +86,11 @@ Hint: did you mean ui.banner?
 
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above `-h` |
+| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 | `merge.deep` | `true` / `false` | `false` | Merge groups layer by layer across files |
 
-`auto` hides it when stdout is not a terminal, so `byk -h | head`, scripts, and
+`auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
 
 When scanning alias files turns up problems, the `N alias files have problems`

@@ -63,7 +63,7 @@ type AliasFileJSON =
 | `$cmd` | string | 执行命令 |
 | `$cwd` | string | 工作目录（可继承） |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
-| `$desc` | string | 帮助页描述文本（不可继承） |
+| `$desc` | string | 仪表盘描述文本（不可继承） |
 | `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `$private` | boolean | 不进入合并空间，只能精确调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
@@ -275,7 +275,7 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 
 ### 描述文本
 
-`$desc` 替代帮助页里默认显示的命令文本，仅对当前别名生效、不继承。
+`$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。
 
 ```json
 {
@@ -287,16 +287,16 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 }
 ```
 
-```text title="byk -h 片段"
+```text title="byk 片段"
 Aliases:
-  发布.更新版本号    交互式更新版本号
+  更新版本号  交互式更新版本号
 ```
 
 未设置时显示命令本身：
 
 ```text
 Aliases:
-  发布.更新版本号    cz bump {version}
+  更新版本号  cz bump {version}
 ```
 
 只有在没有描述时，解析后的 `$cwd` 才会以括号追加在命令后面；有描述时只保留这一行摘要，不再显示工作目录。

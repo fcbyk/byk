@@ -6,7 +6,7 @@ def test_invalid_filename_skipped(runner):
     runner.prepare_alias_file("aaa.bbb", '{"ghost": "echo ghost"}')
     r = runner.run("ghost")
     assert r.returncode == 1
-    assert "ghost" not in runner.run("-h").stdout
+    assert "ghost" not in runner.run().stdout
 
 
 def test_key_with_dot_ignored(runner):

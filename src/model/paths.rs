@@ -39,7 +39,7 @@ impl PathLayout {
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
     /// 顺手读 `<root>/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`special@config` 与 `-h` 都会），这里只拿它派生域名。
+    /// （`special@config` 与仪表盘都会），这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CONFIG_FILE));
         let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
@@ -52,7 +52,7 @@ impl PathLayout {
         }
     }
 
-    /// 设置文档；`-h` 的装饰框与下载通道都从这里取值，不必各自再读一遍文件。
+    /// 设置文档；仪表盘的装饰框与下载通道都从这里取值，不必各自再读一遍文件。
     pub(crate) fn config(&self) -> &Config {
         &self.config
     }

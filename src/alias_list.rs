@@ -1,6 +1,7 @@
 //! 把合并后的别名配置渲染成对齐的终端展示行（CJK 宽度对齐 + 终端宽度感知换行）。
 //!
-//! 分组只占一行（描述或 `Alias group` + `#N`），叶子显示命令；同层名字按显示宽度对齐。
+//! 仪表盘与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` + `#N`），
+//! 叶子显示命令；同层名字按显示宽度对齐。只出行，标题与空态由调用方负责。
 
 use colored::Colorize;
 use std::collections::HashMap;
@@ -9,22 +10,12 @@ use crate::model::MergedConfig;
 use crate::resolve::{alias_display_text, count_direct_aliases};
 use crate::utils::display;
 
-pub fn render(merged: &MergedConfig) {
-    let lines = render_lines(merged);
-    if lines.is_empty() {
-        return;
-    }
-
-    println!();
-    println!("{}", "Aliases:".green().bold());
-    for line in &lines {
-        println!("{}", line);
-    }
-}
+/// 条目缩进：两个消费方都是 2，所以不开放参数。
+const INDENT: usize = 2;
 
 pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
     let mut entries = Vec::new();
-    collect_entries(merged, 2, &mut entries);
+    collect_entries(merged, INDENT, &mut entries);
     render_entries(&entries)
 }
 

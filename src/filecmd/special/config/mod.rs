@@ -43,9 +43,9 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     },
 ];
 
-/// 帮助页顶部的装饰框现在要不要画。
+/// 仪表盘顶部的装饰框现在要不要画。
 ///
-/// `auto` 的判据是 stdout 是否终端：`byk -h | head`、脚本里取帮助、编辑器插件调用，
+/// `auto` 的判据是 stdout 是否终端：`byk | head`、管道里取状态、编辑器插件调用，
 /// 都不该被一个框打扰。
 pub(crate) fn banner_enabled(layout: &PathLayout) -> bool {
     let config = layout.config();

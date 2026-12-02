@@ -3,7 +3,7 @@
 import json
 
 
-def test_help_banner_stays_clean_without_problems(runner, tmp_path):
+def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
     # stdout 是管道，默认 auto 会把装饰框藏起来；这里要看框本身
     runner.set_config({"ui": {"banner": "always"}})
@@ -13,14 +13,14 @@ def test_help_banner_stays_clean_without_problems(runner, tmp_path):
     assert result.returncode == 0
     assert result.stderr == ""
     lines = result.stdout.splitlines()
+    assert lines[0] == ""
     assert lines[1] == "-----------------------------"
     assert lines[2].startswith("BYK v")
     assert lines[3] == "Docs https://cli.fcbyk.com"
-    assert "  --check" in result.stdout
-    assert "Check alias files for problems" in result.stdout
+    assert lines[5] == "Domains: [ work, alias, special ]"
 
 
-def test_help_banner_counts_problem_files(runner, tmp_path):
+def test_dashboard_banner_counts_problem_files(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
     runner.prepare_alias_file("gone", '["missing.byk.json"]')
 
@@ -28,6 +28,7 @@ def test_help_banner_counts_problem_files(runner, tmp_path):
 
     assert result.returncode == 0
     lines = result.stdout.splitlines()
+    assert lines[0] == ""
     assert lines[1] == "-----------------------------"
     assert lines[2] == "1 alias file has problems"
     assert lines[3] == "Run byk --check for details"

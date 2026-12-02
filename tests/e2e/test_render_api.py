@@ -1,45 +1,45 @@
-"""E2E —— 帮助渲染（$desc / 嵌套分组 / cwd 后缀）与 __api__ 契约"""
+"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与 __api__ 契约"""
 
 import json
 import os
 
 
-def test_help_shows_description(runner):
-    """$desc 替代命令原文出现在帮助里"""
+def test_dashboard_shows_description(runner):
+    """$desc 替代命令原文出现在仪表盘里"""
     runner.prepare_alias_json(
         "r", {"deploy": {"$cmd": "echo d", "$desc": "部署到生产环境"}}
     )
-    r = runner.run("-h")
+    r = runner.run()
     assert r.returncode == 0
     assert "部署到生产环境" in r.stdout
     assert "echo d" not in r.stdout
 
 
-def test_help_falls_back_to_command(runner):
+def test_dashboard_falls_back_to_command(runner):
     """未设置 $desc 时显示命令本身"""
     runner.prepare_alias_json("r", {"build": "make build"})
-    r = runner.run("-h")
+    r = runner.run()
     assert r.returncode == 0
     assert "make build" in r.stdout
 
 
-def test_help_shows_cwd_suffix(runner):
-    """带 $cwd 的别名在帮助里附加目录提示"""
+def test_dashboard_shows_cwd_suffix(runner):
+    """带 $cwd 的别名在仪表盘里附加目录提示"""
     work = runner.home / "work"
     work.mkdir(parents=True, exist_ok=True)
     runner.prepare_alias_json("r", {"w": {"$cmd": "pwd", "$cwd": str(work)}})
-    r = runner.run("-h")
+    r = runner.run()
     assert r.returncode == 0
     assert "(~/work)" in r.stdout
 
 
-def test_help_lists_nested_groups(runner, tmp_path):
-    """嵌套分组在帮助里收拢为「Alias group #N」摘要，N 只统计直接子别名"""
+def test_dashboard_lists_nested_groups(runner, tmp_path):
+    """嵌套分组收拢为「Alias group #N」摘要，N 只统计直接子别名"""
     runner.prepare_alias_json(
         "r", {"dev": {"build": "echo b", "sub": {"deep": "echo d"}}}
     )
     # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
-    r = runner.run("-h", cwd=str(tmp_path))
+    r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = lines.index("Aliases:")
@@ -770,7 +770,9 @@ def test_api_complete_system_settings(runner):
         "__api__", "complete", "--with-descriptions", "special@config", "set", "ui."
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["ui.banner\tShow the banner in help output"]
+    assert r.stdout.splitlines() == [
+        "ui.banner\tShow the banner in the dashboard"
+    ]
 
     r = runner.run("__api__", "complete", "special@config", "set", "ui.banner", "")
     assert r.returncode == 0, r.stderr

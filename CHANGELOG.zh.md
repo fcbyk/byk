@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **`byk` / `--help`**: 不带参数改为打印仪表盘——banner、域、别名与扫描出的问题；`-h` 只打一段固定的用法文本，看用法从 `byk` → `byk --help`，别名列表移到仪表盘
 - **别名寻址**: 合并空间的嵌套别名改为空格分词（`byk dev.build` → `byk dev build`）；文件作用域仍是点号 `work@文件.key`。分组列出子别名，补全也按同一规则分区——合并空间补空格子项，`work@文件.` 后补点号 key
 - **别名参数**: 不含占位符的别名不再追加参数——多写的参数直接丢弃；要透传就在模板里写 `${args}` 或 `${...args}`
 - **合并空间**: 多个文件有同名顶层 key 时，改为后加载的文件整棵覆盖——不同文件的子节点不再拼进同一个父节点；合并前先剪掉 private 与没有可执行别名的空节点，剪剩的才覆盖。要恢复逐层合并，设 `special@config set merge.deep true`（默认 `false`）
@@ -26,7 +27,7 @@
 - **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
 - **`special@config`**: `list --json` 输出填好默认值的有效设置；`edit` 用 `$VISUAL` / `$EDITOR` 打开设置文件，保存后报出读不懂的值
 - **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
-- **帮助**: `byk --help` 在别名列表上方列出第一 token 能寻址的域（`work@`、`alias@`、登记的域、`special@`），Usage 行改为 `[DOMAIN@NAME | ALIAS]`
+- **帮助**: `--help` 列出第一 token 能寻址的四类域（`work@`、`alias@`、`special@`，以及概括注册域的 `domain@`），Usage 行是 `[DOMAIN@NAME | ALIAS]`
 - **补全**: 第一个词会把 `work@`、`alias@`、登记的每个域与 `special@` 和别名一起列出；再按一次 TAB 才列该域下的文件
 
 ### 问题修复

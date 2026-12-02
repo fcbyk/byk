@@ -62,22 +62,6 @@ impl Cli {
     }
 }
 
-/// 供帮助页输出：硬编码全局选项，顺序与字段定义一致。
-pub fn extract_options() -> Vec<(String, String)> {
-    vec![
-        ("--version, -v".to_string(), "Print version".to_string()),
-        ("--help, -h".to_string(), "Print help".to_string()),
-        (
-            "--paths".to_string(),
-            "Print CLI paths and file locations".to_string(),
-        ),
-        (
-            "--check".to_string(),
-            "Check alias files for problems".to_string(),
-        ),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,24 +129,5 @@ mod tests {
         let cli = parse(&["-vh"]);
         assert_eq!(cli.trailing, ["-vh"]);
         assert!(!cli.help && !cli.version);
-    }
-
-    #[test]
-    fn extract_options_matches_fields() {
-        assert_eq!(
-            extract_options(),
-            vec![
-                ("--version, -v".to_string(), "Print version".to_string()),
-                ("--help, -h".to_string(), "Print help".to_string()),
-                (
-                    "--paths".to_string(),
-                    "Print CLI paths and file locations".to_string(),
-                ),
-                (
-                    "--check".to_string(),
-                    "Check alias files for problems".to_string(),
-                ),
-            ]
-        );
     }
 }

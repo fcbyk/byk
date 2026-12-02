@@ -1,50 +1,80 @@
-//! 帮助信息渲染（Usage / Options / Domains / Aliases）。
+//! `-h` / `--help` 的固定文本，以及 `byk <group>` 的子别名清单。
 //!
-//! `run` 为 -h/--help 回调及无参数时的默认输出。
-
-mod alias_list;
-mod banner;
+//! 固定文本不读配置、不扫别名，也不按终端宽度变形：它是一份常量，改一个字都得改
+//! 下面的 golden 测试。动态内容都在仪表盘（[`crate::dashboard`]）那一侧。
 
 use colored::Colorize;
 
-use crate::model::{Domains, MergedConfig, PathLayout, domain_description};
-use crate::resolve;
+use crate::alias_list;
+use crate::model::{DEFAULT_DOMAIN, MergedConfig, domain_description};
 
-/// 渲染完整帮助信息（Banner + Usage + Options + Domains + Aliases）。
+const TITLE: &str = "A CLI whose commands are aliases";
+
+const USAGE: &str = "byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...";
+
+/// 别名区只有一句提示：清单在仪表盘，帮助里不再重复。
+const ALIASES_HINT: &str = "Run byk to see them on the dashboard";
+
+fn option_rows() -> Vec<(String, String)> {
+    [
+        ("--version, -v", "Print version"),
+        ("--help, -h", "Print help"),
+        ("--paths", "Print CLI paths and file locations"),
+        ("--check", "Check alias files for problems"),
+    ]
+    .into_iter()
+    .map(|(label, desc)| (label.to_string(), desc.to_string()))
+    .collect()
+}
+
+/// `Domains:` 段的四行：`work`、默认域、`special`，以及注册域的形状。
 ///
-/// `byk`、`byk -h`、`byk --help` 三条入口输出完全一致，banner 在最上方。
-/// `show_banner` 来自 `special@config banner`：它只管那个装饰框，扫描出问题时
-/// 仍然照常提示——那是诊断，不是装饰。
-pub fn run(layout: &PathLayout, options: &[(String, String)], show_banner: bool) -> i32 {
-    let loaded = resolve::load_merged_aliases_report(layout);
-    let problems = loaded.report.problem_file_count();
+/// 描述取自 [`domain_description`]，与首词补全同源，避免两处文案漂移。
+fn domain_rows() -> Vec<(String, String)> {
+    [
+        ("work", domain_description("work", false)),
+        (DEFAULT_DOMAIN, domain_description(DEFAULT_DOMAIN, true)),
+        ("special", domain_description("special", false)),
+        ("domain", "A domain you registered (see special@config)"),
+    ]
+    .into_iter()
+    .map(|(name, desc)| (format!("{name}@<name>"), desc.to_string()))
+    .collect()
+}
 
-    // 顶部空行归这里管：有没有 banner，`Usage` 上方的留白都一样。
-    println!();
-    if show_banner || problems > 0 {
-        banner::render(problems);
-        println!();
+fn lines() -> Vec<String> {
+    let mut lines = vec![
+        String::new(),
+        TITLE.to_string(),
+        String::new(),
+        format!("{} {}", "Usage:".green().bold(), USAGE),
+        String::new(),
+    ];
+
+    lines.push("Options:".green().bold().to_string());
+    lines.extend(format_options_lines(&option_rows()));
+    lines.push(String::new());
+
+    lines.push("Domains:".green().bold().to_string());
+    lines.extend(format_options_lines(&domain_rows()));
+    lines.push(String::new());
+
+    lines.push("Aliases:".green().bold().to_string());
+    lines.push(format!("  {ALIASES_HINT}"));
+    lines.push(String::new());
+
+    lines
+}
+
+pub fn run() -> i32 {
+    for line in lines() {
+        println!("{line}");
     }
-
-    render_usage();
-    println!();
-    render_options(options);
-    render_domains(layout);
-    alias_list::render(&loaded.merged);
-
-    println!();
     0
 }
 
-fn render_usage() {
-    println!(
-        "{} byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...",
-        "Usage:".green().bold()
-    );
-}
-
 /// 直接执行分组时的子别名清单：标题换成 `Usage:` + 分组路径，子项标题换成
-/// `Sub Aliases:`，条目本身与 `-h` 的 `Aliases:` 区共用同一套渲染逻辑。
+/// `Sub Aliases:`，条目本身与仪表盘共用同一套渲染。
 pub fn render_group(path: &str, children: &MergedConfig) {
     let lines = alias_list::render_lines(children);
 
@@ -62,49 +92,6 @@ pub fn render_group(path: &str, children: &MergedConfig) {
         }
     }
     println!();
-}
-
-fn render_options(options: &[(String, String)]) {
-    let lines = format_options_lines(options);
-    if lines.is_empty() {
-        return;
-    }
-
-    println!("{}", "Options:".green().bold());
-    for line in &lines {
-        println!("{}", line);
-    }
-}
-
-/// 第一 token 的域清单：内置的 `work` / `special` 拼在注册表两侧，
-/// 命名域（含默认域）取自 `layout.domains()`，新增域无需再改这里。
-fn render_domains(layout: &PathLayout) {
-    let rows = domain_rows(layout.domains());
-
-    println!();
-    println!("{}", "Domains:".green().bold());
-    for line in format_options_lines(&rows) {
-        println!("{}", line);
-    }
-}
-
-fn domain_rows(domains: &Domains) -> Vec<(String, String)> {
-    let default = domains.default_name();
-    let mut rows = vec![(
-        "work@<name>".to_string(),
-        domain_description("work", false).to_string(),
-    )];
-    for domain in domains.iter() {
-        rows.push((
-            format!("{}@<name>", domain.name),
-            domain_description(&domain.name, domain.name == default).to_string(),
-        ));
-    }
-    rows.push((
-        "special@<name>".to_string(),
-        domain_description("special", false).to_string(),
-    ));
-    rows
 }
 
 fn format_options_lines(options: &[(String, String)]) -> Vec<String> {
@@ -154,6 +141,45 @@ mod tests {
             }
         }
         result
+    }
+
+    /// 帮助页逐字比对：这份文本是接口，改动必须先改这里。
+    #[test]
+    fn help_text_is_fixed() {
+        let plain: Vec<String> = lines().iter().map(|line| strip_ansi(line)).collect();
+        assert_eq!(
+            plain,
+            vec![
+                "",
+                "A CLI whose commands are aliases",
+                "",
+                "Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...",
+                "",
+                "Options:",
+                "  --version, -v  Print version",
+                "  --help, -h     Print help",
+                "  --paths        Print CLI paths and file locations",
+                "  --check        Check alias files for problems",
+                "",
+                "Domains:",
+                "  work@<name>     Alias files in the current directory",
+                "  alias@<name>    Alias files under the CLI home",
+                "  special@<name>  Special files: config, tap, shell",
+                "  domain@<name>   A domain you registered (see special@config)",
+                "",
+                "Aliases:",
+                "  Run byk to see them on the dashboard",
+                "",
+            ]
+        );
+    }
+
+    /// 帮助不出现内部程序接口。
+    #[test]
+    fn help_hides_api_command() {
+        let text = lines().join("\n");
+        assert!(!text.contains("__api__"));
+        assert!(!text.contains("Commands:"));
     }
 
     #[test]
@@ -214,34 +240,17 @@ mod tests {
         assert_eq!(plain, "  --cdn  Use CDN");
     }
 
-    fn default_domains() -> Domains {
-        Domains::with_default("alias", std::path::PathBuf::from("/home/u/.byk/alias"))
-    }
-
     #[test]
-    fn domain_rows_wrap_builtins_around_the_registry() {
-        let rows = domain_rows(&default_domains());
-        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
-        assert_eq!(labels, ["work@<name>", "alias@<name>", "special@<name>"]);
-        assert_eq!(rows[1].1, "Alias files under the CLI home");
-    }
-
-    #[test]
-    fn domain_rows_include_configured_domains() {
-        let mut domains = default_domains();
-        domains.insert("proj", std::path::PathBuf::from("/work/proj"), true, 0);
-
-        let rows = domain_rows(&domains);
-        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
+    fn domain_rows_use_address_form() {
+        let labels: Vec<String> = domain_rows().into_iter().map(|(label, _)| label).collect();
         assert_eq!(
             labels,
             [
                 "work@<name>",
                 "alias@<name>",
-                "proj@<name>",
-                "special@<name>"
+                "special@<name>",
+                "domain@<name>"
             ]
         );
-        assert_eq!(rows[2].1, "Configured file domain");
     }
 }

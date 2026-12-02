@@ -7,6 +7,9 @@ Rules:
 - resolve may use model, utils, deps, resolve.
 - alias and filecmd must not depend on each other.
 - options / completion / api / app follow the layering enforced below.
+- dashboard is the no-argument output: it may read settings and scan aliases, so it
+  sits above resolve like options, and reaches filecmd only for settings. Its banner
+  is a submodule of it, not a top-level module.
 - the old ops container must not return.
 """
 
@@ -19,9 +22,21 @@ SRC = ROOT / "src"
 
 ALLOWED = {
     "main": {"app", "cli", "model"},
-    "app": {"alias", "api", "app", "cli", "filecmd", "model", "options", "utils"},
+    "app": {
+        "alias",
+        "api",
+        "app",
+        "cli",
+        "dashboard",
+        "filecmd",
+        "model",
+        "options",
+        "utils",
+    },
     "cli": set(),
-    "options": {"cli", "model", "options", "resolve", "utils"},
+    "options": {"alias_list", "cli", "model", "options", "resolve", "utils"},
+    "dashboard": {"alias_list", "filecmd", "model", "resolve", "utils"},
+    "alias_list": {"model", "resolve", "utils"},
     "api": {"api", "completion", "deps", "execution", "filecmd", "model", "resolve", "utils"},
     "completion": {"completion", "filecmd", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "model", "resolve", "utils"},

@@ -1,4 +1,26 @@
-"""E2E 冒烟测试 —— --help / --version"""
+"""E2E 冒烟测试 —— --help / --version / 裸调用的仪表盘"""
+
+HELP = """
+A CLI whose commands are aliases
+
+Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
+
+Options:
+  --version, -v  Print version
+  --help, -h     Print help
+  --paths        Print CLI paths and file locations
+  --check        Check alias files for problems
+
+Domains:
+  work@<name>     Alias files in the current directory
+  alias@<name>    Alias files under the CLI home
+  special@<name>  Special files: config, tap, shell
+  domain@<name>   A domain you registered (see special@config)
+
+Aliases:
+  Run byk to see them on the dashboard
+
+"""
 
 
 def test_version(runner):
@@ -16,40 +38,42 @@ def test_version_short(runner):
     assert "byk" in r.stdout
 
 
-def test_help(runner):
-    """--help 打印用法说明并正常退出"""
-    # stdout 是管道，默认 auto 会把 banner 藏起来；这里要看 banner
+def test_help_is_fixed(runner):
+    """--help 是固定文本：受配置与别名影响不了"""
     runner.set_config({"ui": {"banner": "always"}})
+    runner.prepare_alias_json("r", {"hello": "echo hello"})
     r = runner.run("--help")
     assert r.returncode == 0
-    assert r.stdout
-    assert "BYK v" in r.stdout
-    assert "Usage:" in r.stdout
-    assert "Options:" in r.stdout
-    assert "--paths" in r.stdout
-    assert "__api__" not in r.stdout
+    assert r.stderr == ""
+    assert r.stdout == HELP
 
 
-def test_help_lists_aliases_only(runner):
-    """内置命令已清空：帮助只列别名，不再出现 add / remove / show"""
-    runner.prepare_alias_file("demo", '{"hello": "echo hello"}')
-    r = runner.run("--help")
+def test_help_short_matches_long(runner):
+    """-h 与 --help 一字不差"""
+    assert runner.run("-h").stdout == runner.run("--help").stdout
+
+
+def test_dashboard_lists_aliases_only(runner, tmp_path):
+    """仪表盘只列别名，不出现内置文件命令"""
+    runner.prepare_alias_json("demo", {"hello": "echo hello"})
+    r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Aliases:" in r.stdout
     assert "hello" in r.stdout
+    assert "Usage:" not in r.stdout
     for gone in ("add", "remove", "show"):
         assert f"\n  {gone}" not in r.stdout
 
 
-def test_help_short(runner):
-    """-h 与 --help 等价"""
-    r = runner.run("-h")
+def test_dashboard_lists_domains(runner, tmp_path):
+    """域清单只写名字，顺序与帮助一致"""
+    r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
-    assert r.stdout
+    assert "Domains: [ work, alias, special ]" in r.stdout
 
 
-def test_no_args(runner):
-    """无参数时默认显示帮助"""
-    r = runner.run()
+def test_dashboard_without_aliases(runner, tmp_path):
+    """一条别名都没有时收成一行"""
+    r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
-    assert r.stdout
+    assert "Aliases: none" in r.stdout

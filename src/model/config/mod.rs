@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::domain::{DEFAULT_DOMAIN, DOMAINS_KEY, Domains};
 use schema::Target;
 
-/// 帮助页顶部装饰框的开关。
+/// 仪表盘顶部装饰框的开关。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Banner {
     Auto,

@@ -1,24 +1,25 @@
-//! 组合根：全局选项、__api__ 与别名调用的路由。
+//! 组合根：全局选项、__api__、仪表盘与别名调用的路由。
 
 use crate::alias::{self, RunOutcome};
 use crate::api;
 use crate::cli::{Cli, Commands};
+use crate::dashboard;
 use crate::filecmd;
 use crate::model::PathLayout;
 use crate::options;
 
-pub fn run(cli: &Cli, option_specs: &[(String, String)], layout: &PathLayout) -> i32 {
+pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
     if let Some(Commands::Api { request }) = &cli.command {
         api::dispatch(request, layout);
         return 0;
     }
 
-    dispatch(cli, option_specs, layout)
+    dispatch(cli, layout)
 }
 
-fn dispatch(cli: &Cli, option_specs: &[(String, String)], layout: &PathLayout) -> i32 {
+fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
     if cli.help {
-        return options::help::run(layout, option_specs, banner_enabled(layout));
+        return options::help::run();
     }
     if cli.check {
         if !cli.trailing.is_empty() {
@@ -33,8 +34,9 @@ fn dispatch(cli: &Cli, option_specs: &[(String, String)], layout: &PathLayout) -
     if cli.version {
         return options::version::run();
     }
+    // 裸调用是仪表盘：看有什么，不是看怎么用。
     if cli.trailing.is_empty() {
-        return options::help::run(layout, option_specs, banner_enabled(layout));
+        return dashboard::run(layout);
     }
 
     let command_name = &cli.trailing[0];
@@ -54,11 +56,4 @@ fn dispatch(cli: &Cli, option_specs: &[(String, String)], layout: &PathLayout) -
         }
         Err(code) => code,
     }
-}
-
-/// 帮助页顶部的装饰框要不要画，由 `special@config banner` 决定。
-///
-/// 只在帮助路径上读配置：跑别名的时候不该为一个装饰框去碰磁盘。
-fn banner_enabled(layout: &PathLayout) -> bool {
-    filecmd::special::config::banner_enabled(layout)
 }

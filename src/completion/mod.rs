@@ -1248,7 +1248,7 @@ mod tests {
         );
         assert_eq!(
             map.get("ui.banner").map(String::as_str),
-            Some("Show the banner in help output")
+            Some("Show the banner in the dashboard")
         );
         assert_eq!(
             map.get("net.github").map(String::as_str),

@@ -76,7 +76,7 @@ byk 开发 测试
 | `$cmd` | string | The command to execute |
 | `$cwd` | string | Working directory (inheritable) |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
-| `$desc` | string | Help-page description text (not inheritable) |
+| `$desc` | string | Dashboard description text (not inheritable) |
 | `$recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
 | `$private` | boolean | Keep this subtree out of the merged space, reachable only through exact calls (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `$clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
@@ -280,7 +280,7 @@ Opting in only disables the "same alias re-entered" check; the depth limit still
 
 ### Description Text
 
-`$desc` replaces the command text shown by default in the help page. It applies to the current alias only and is not inherited.
+`$desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited.
 
 ```json
 {
@@ -292,16 +292,16 @@ Opting in only disables the "same alias re-entered" check; the depth limit still
 }
 ```
 
-```text title="byk -h excerpt"
+```text title="byk excerpt"
 Aliases:
-  release    Bump the version interactively
+  release  Bump the version interactively
 ```
 
 When unset, the command itself is shown:
 
 ```text
 Aliases:
-  release    cz bump {version}
+  release  cz bump {version}
 ```
 
 A resolved `$cwd` is appended in parentheses only when no description is set — with a description, the line stays a single summary and the working directory is left out.

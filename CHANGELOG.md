@@ -2,6 +2,7 @@
 
 ### Breaking Changes
 
+- **`byk` / `--help`**: no arguments now prints the dashboard — banner, domains, aliases and any scan problems — while `-h` prints one fixed usage block; `byk` → `byk --help` for the reference, and the alias list moved to the dashboard
 - **alias addressing**: nested aliases in the merged space are now space-separated command words (`byk dev.build` → `byk dev build`); file-scoped aliases keep the dotted `work@file.key`. Groups list their sub-aliases, and completion follows the same split — spaces in the merged space, dots after `work@file.`
 - **alias arguments**: an alias with no placeholders no longer appends its arguments — trailing words are dropped; write `${args}` or `${...args}` in the template to pass them through
 - **merged space**: when files share a top-level key, the last-loaded file now replaces the whole subtree — children from different files are no longer stitched under one parent; private nodes and empty nodes with no runnable alias are pruned first, so only what survives takes over. Set `special@config set merge.deep true` (default `false`) to merge layer by layer again
@@ -26,7 +27,7 @@
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
 - **`special@config`**: `list --json` prints effective values with defaults filled in; `edit` opens the settings file in `$VISUAL` / `$EDITOR` and reports values it cannot read
 - **`${python}`**: a built-in variable for the cross-platform Python command — `python3` on Unix, `python` on Windows, matching the interpreter `$deps.pip` uses; a `$var` entry can override it
-- **help**: `byk --help` lists the domains a first token can address (`work@`, `alias@`, every registered domain, `special@`) above the aliases, and the usage line now reads `[DOMAIN@NAME | ALIAS]`
+- **help**: `--help` lists the four shapes a first token can address (`work@`, `alias@`, `special@`, and `domain@` for registered ones), and the usage line reads `[DOMAIN@NAME | ALIAS]`
 - **completion**: the first word offers `work@`, `alias@`, every registered domain and `special@` next to aliases; a second TAB lists the files under that domain
 
 ### Bug Fixes
