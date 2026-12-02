@@ -185,12 +185,19 @@ impl Forge {
     }
 }
 
-/// 把 `<user>/<repo>[@<ref>][#<path>]` 展开为对应平台的 raw URL。
+/// `user/repo[@ref][#path]` 拆出的公共部分；路径的补全规则交给调用方。
+struct ForgeParts<'a> {
+    user: &'a str,
+    repo: &'a str,
+    reference: &'a str,
+    path: &'a str,
+}
+
+/// 解析前缀糖的公共形状，不碰路径后缀。
 ///
-/// `#` 之后整段是路径，ref 因此可以含 `/`；没有 `#` 时仍按 `@` / `/` 切分。
-/// 只产出规范上游地址：走不走镜像由
-/// [`crate::net::Channel`] 在请求那一刻决定，这里不知道通道的存在。
-pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
+/// 有 `#` 时 ref 可以含 `/`；没有 `#` 时第三段起才是路径。两条规则与
+/// [`forge_url`] / [`forge_script_url`] 共用，避免一个支持、一个不支持。
+fn parse_forge<'a>(forge: Forge, spec: &'a str) -> Result<ForgeParts<'a>, String> {
     let (head, explicit_path) = match spec.split_once('#') {
         Some((head, path)) => (head, Some(path)),
         None => (spec, None),
@@ -228,23 +235,80 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     if repo.contains('/') {
         return Err(shape_error(forge));
     }
-    let path = explicit_path.unwrap_or(old_path);
 
-    let (dirs, file) = split_forge_path(forge, path)?;
+    Ok(ForgeParts {
+        user,
+        repo,
+        reference,
+        path: explicit_path.unwrap_or(old_path),
+    })
+}
 
+/// 把 `<user>/<repo>[@<ref>][#<path>]` 展开为对应平台的 raw URL。
+///
+/// `#` 之后整段是路径，ref 因此可以含 `/`；没有 `#` 时仍按 `@` / `/` 切分。
+/// 只产出规范上游地址：走不走镜像由
+/// [`crate::net::Channel`] 在请求那一刻决定，这里不知道通道的存在。
+pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
+    let parts = parse_forge(forge, spec)?;
+    let (dirs, file) = split_forge_path(forge, parts.path)?;
+    Ok(forge_file_url(forge, &parts, &dirs, &file))
+}
+
+/// `add script` 用的前缀糖：路径原样保留，不补 `.byk.json`，也不接受仓库根。
+///
+/// 展开后仍是规范上游地址；`net.github` 选不选 ghproxy 由请求通道决定。
+pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
+    let parts = parse_forge(forge, spec)?;
+    let (dirs, file) = split_script_path(forge, parts.path)?;
+    Ok(forge_file_url(forge, &parts, &dirs, file))
+}
+
+fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -> String {
     let mut segments = Vec::with_capacity(dirs.len() + 4);
-    segments.push(encode_segment(user));
-    segments.push(encode_segment(repo));
-    segments.push(encode_ref(reference));
+    segments.push(encode_segment(parts.user));
+    segments.push(encode_segment(parts.repo));
+    segments.push(encode_ref(parts.reference));
     segments.extend(dirs.iter().map(|segment| encode_segment(segment)));
-    segments.push(encode_segment(&file));
+    segments.push(encode_segment(file));
 
-    Ok(forge.raw_url(
+    forge.raw_url(
         &segments[0],
         &segments[1],
         &segments[2],
         &segments[3..].join("/"),
-    ))
+    )
+}
+
+/// `add script` 的路径规则：必须写到文件，段里不能有 `.` / `..` / 空段。
+fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
+    if path.is_empty() {
+        return Err(format!(
+            "{} script source must name a file after the repository\nHint: write <user>/<repo>[@<ref>]/<path>, e.g. {}:user/repo/tool.py",
+            forge.name(),
+            forge.name().to_ascii_lowercase()
+        ));
+    }
+    if path.ends_with('/') {
+        return Err(format!(
+            "{} script source must name a file, not a directory: {:?}",
+            forge.name(),
+            path
+        ));
+    }
+
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let file = parts.pop().unwrap_or_default();
+    for segment in parts.iter().copied().chain(std::iter::once(file)) {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(format!(
+                "Invalid {} script path segment: {:?}",
+                forge.name(),
+                segment
+            ));
+        }
+    }
+    Ok((parts, file))
 }
 
 fn shape_error(forge: Forge) -> String {
@@ -1025,6 +1089,46 @@ mod tests {
             build("gitee:aaa/bb@v1/x"),
             "https://gitee.com/aaa/bb/raw/v1/x.byk.json"
         );
+    }
+
+    #[test]
+    fn forge_script_url_keeps_the_path_literal() {
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb@v1/dir/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/v1/dir/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb@feature/x#dir/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/feature/x/dir/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Gitee, "aaa/bb@v1/tool.sh").unwrap(),
+            "https://gitee.com/aaa/bb/raw/v1/tool.sh"
+        );
+        // 路径原样编码，不补任何后缀
+        assert_eq!(
+            forge_script_url(Forge::Github, "aa a/bb@v 1/dir name/xy.sh").unwrap(),
+            "https://raw.githubusercontent.com/aa%20a/bb/v%201/dir%20name/xy.sh"
+        );
+    }
+
+    #[test]
+    fn forge_script_url_requires_a_file_path() {
+        for spec in [
+            "aaa/bb",
+            "aaa/bb/",
+            "aaa/bb/dir/",
+            "aaa/bb/../x.py",
+            "aaa/bb/dir//x.py",
+        ] {
+            assert!(forge_script_url(Forge::Github, spec).is_err(), "{spec}");
+        }
+        let err = forge_script_url(Forge::Github, "github.com/aaa/bb").unwrap_err();
+        assert!(err.contains("must not include a host"), "{err}");
     }
 
     #[test]

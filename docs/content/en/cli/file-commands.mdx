@@ -46,7 +46,7 @@ byk alias@ops -h                           # list all file commands
 | `destroy` | Delete the alias file |
 | `clear` | Reset the file to `{}` |
 | `set` | Create or edit an alias, or file-level metadata |
-| `add` | Register a local Python script as an alias |
+| `add` | Register a local or remote script as an alias |
 | `remove` | Delete an alias or a whole group |
 | `json` | Print the file contents |
 | `path` | Print the absolute file path |
@@ -148,7 +148,7 @@ byk alias@ops add script ./hello.py                          # key becomes hello
 byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
-v1 only has the `script` subcommand: it copies a local Python script into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
+v1 only has the `script` subcommand: it copies a local Python script, or downloads an `http(s)` one, into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
 
 ```json
 {
@@ -165,15 +165,17 @@ v1 only has the `script` subcommand: it copies a local Python script into the fi
 }
 ```
 
-- The source must be an existing `.py` file; relative paths resolve from the current directory, `~` expands, and `src` is frozen to an absolute path with `/` separators.
-- `--as` defaults to the file stem; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
+- The source is an existing local `.py` file, an `http://` / `https://` URL, or a `github:` / `gitee:` prefix; a URL's last path segment must end with `.py`, and dot segments are normalized before writing `src`. URLs carrying userinfo or a query string are rejected so credentials never enter the document.
+- Prefixes look like clone's: `github:user/repo@v1/tool.py`, `github:user/repo@feature/x#bin/tool.py`. The path is kept literal — no `.byk.json` suffix, so it must name a file and must not end with `/`; ghproxy is chosen by `net.github` at install time, and `src` stores only the canonical upstream URL.
+- Local relative paths resolve from the current directory, `~` expands, and `src` is frozen to an absolute path with `/` separators.
+- `--as` defaults to the file stem (local) or the URL's last segment (remote) without `.py`; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
 - The script lands at `<deps_dir>/add/<key>/<file name>`; a `.byk_deps/.gitignore` is written so the copy never enters the repository.
 - The command uses `${deps_dir}`, so the alias keeps working when the file moves; `${python}` expands per platform, and `${...args}` forwards `byk run a b` to the script.
 - `--desc` matches `set`; omit it to write no `$desc`.
 - The alias defaults to `$mode: "silent"`: even on a terminal it does not echo `> work@...` / `> python ...`, leaving only the script's own output; use `set run --mode normal` to restore the echo.
-- The `$deps.files` entry records the original absolute path with `owner` pointing at the new alias. `remove` deletes the alias together with the entry and the copied script; the alias still runs after the original is deleted, but `deps install` then fails to read the missing `src`.
-- A path containing `{` or `}` is rejected because it would be parsed as placeholder syntax.
-- An existing key, a missing target file, a link file, an existing file at the dependency destination, or a malformed `$deps` is an error.
+- The `$deps.files` entry records the original local path or URL with `owner` pointing at the new alias. `remove` deletes the alias together with the entry and the copied script; the alias still runs after the original is deleted, but `deps install` then fails to read the missing local `src` (a remote URL is downloaded again).
+- A path or URL containing `{` or `}` is rejected because it would be parsed as placeholder syntax.
+- An existing key, a missing local file, a link file, an unsupported scheme, a non-`.py` URL, an existing file at the dependency destination, or a malformed `$deps` is an error.
 
 ### `remove`
 

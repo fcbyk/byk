@@ -81,7 +81,7 @@ pub(super) fn is_drive_path(raw: &str) -> bool {
 }
 
 /// 归约 URL 路径里的 `.` / `..` 段（RFC 3986 5.2.4），只动路径。
-pub(super) fn normalize_url(url: &str) -> String {
+pub(crate) fn normalize_url(url: &str) -> String {
     let Some((head, path, tail)) = split_url(url) else {
         return url.to_string();
     };
@@ -89,7 +89,7 @@ pub(super) fn normalize_url(url: &str) -> String {
 }
 
 /// URL 路径的末段，用于推导文件名。
-pub(super) fn last_segment(url: &str) -> Option<&str> {
+pub(crate) fn last_segment(url: &str) -> Option<&str> {
     let (_, path, _) = split_url(url)?;
     path.rsplit('/').next()
 }

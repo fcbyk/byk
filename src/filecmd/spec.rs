@@ -16,8 +16,10 @@ pub(crate) const SUBCOMMANDS: [(&str, &str); 3] = [
 ];
 
 /// `add` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
-pub(crate) const ADD_SUBCOMMANDS: [(&str, &str); 1] =
-    [("script", "Add a local Python script as an alias")];
+pub(crate) const ADD_SUBCOMMANDS: [(&str, &str); 1] = [(
+    "script",
+    "Add a Python script from a path, URL, or forge prefix",
+)];
 
 pub(crate) fn subcommand_names() -> impl Iterator<Item = &'static str> {
     SUBCOMMANDS.iter().map(|(name, _)| *name)
@@ -153,7 +155,7 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "add",
         verb: Verb::Add,
-        description: "Add a local resource as an alias",
+        description: "Add a local or remote resource as an alias",
         usage: "[COMMAND]",
     },
     VerbInfo {

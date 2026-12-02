@@ -275,7 +275,7 @@ mod tests {
         assert!(text.contains("  destroy  Delete this alias file\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
-        assert!(text.contains("  add      Add a local resource as an alias\n"));
+        assert!(text.contains("  add      Add a local or remote resource as an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));
         assert!(text.contains("  json     Show this alias file's JSON\n"));
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
@@ -502,7 +502,7 @@ mod tests {
         assert!(text.contains("Set the alias key; defaults to the file name"));
         assert!(text.contains("  --desc <text>"));
         assert!(text.contains("\nCommands:\n"));
-        assert!(text.contains("  script  Add a local Python script as an alias"));
+        assert!(text.contains("  script  Add a Python script from a path, URL, or forge prefix"));
     }
 
     #[test]

@@ -1,5 +1,20 @@
 import json
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve(directory):
+    handler = partial(QuietHandler, directory=str(directory))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
 
 
 def read(path):
@@ -120,6 +135,28 @@ def test_add_script_stays_compatible_with_deps_install_and_remove(runner, tmp_pa
     data = read(alias_path(runner))
     assert "hello" not in data
     assert "$deps" not in data
+
+
+def test_add_script_supports_http_sources(runner, tmp_path):
+    runner.prepare_alias_json("ops", {})
+    server, base = serve(tmp_path)
+    try:
+        write_script(tmp_path, "remote.py")
+        result = runner.run("alias@ops", "add", "script", f"{base}/remote.py")
+        assert result.returncode == 0, result.stderr
+
+        entry = read(alias_path(runner))["$deps"]["files"][0]
+        assert entry["src"] == f"{base}/remote.py"
+        assert entry["to"] == "add/remote"
+        assert entry["owner"] == "remote"
+        assert (deps_dir(runner) / "add" / "remote" / "remote.py").is_file()
+
+        called = runner.run("remote", "a", "b")
+        assert called.returncode == 0, called.stderr
+        assert called.stdout.strip() == "a b"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_add_script_rejects_bad_sources_and_existing_keys(runner, tmp_path):

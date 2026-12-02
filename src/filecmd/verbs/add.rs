@@ -1,16 +1,19 @@
-//! `add`：把本地资源登记为当前文件的一个别名。
+//! `add`：把本地或远程资源登记为当前文件的一个别名。
 //!
-//! v1 只有 `add script`：脚本会复制进依赖目录的 `add/<key>/`，同时登记一条
-//! `$deps.files`（`owner` 指向新别名），后续 `deps install` 与 `remove` 都按
-//! 这份声明和清单工作。
+//! v1 只有 `add script`：脚本会复制（本地）或下载（http/https）到依赖目录的
+//! `add/<key>/`，同时登记一条 `$deps.files`（`owner` 指向新别名），后续
+//! `deps install` 与 `remove` 都按这份声明和清单工作。
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::deps::spec::is_windows_reserved;
+use crate::deps::spec::{is_windows_reserved, last_segment, normalize_url};
+use crate::deps::types::path_to_slash;
+use crate::filecmd::source::{Forge, forge_script_url};
 use crate::filecmd::spec::add_subcommand_names;
 use crate::model::{PathLayout, Scope};
+use crate::net::mirror::{carries_credentials, display_url};
 use crate::resolve::{DEPS_DIR_VAR, PYTHON_VAR, validate_filename};
 use crate::utils::path::{canonical, expand_home};
 
@@ -59,13 +62,13 @@ fn parse_script(args: &[String]) -> Result<AddArgs, String> {
             }
             other => {
                 if script.replace(other.to_string()).is_some() {
-                    return Err("add script takes exactly one file".to_string());
+                    return Err("add script takes exactly one source".to_string());
                 }
             }
         }
     }
 
-    let script = script.ok_or_else(|| "add script requires a .py file".to_string())?;
+    let script = script.ok_or_else(|| "add script requires a .py file or URL".to_string())?;
     Ok(AddArgs {
         script,
         key,
@@ -90,10 +93,40 @@ fn set_text(slot: &mut Option<String>, flag: &str, value: &str) -> Result<(), St
     Ok(())
 }
 
-/// 源路径只接受 `.py` 文件，并冻结成规范绝对路径。
+/// 脚本来源：本地文件，或 http(s) 远程地址。
+#[derive(Debug)]
+enum ScriptSource {
+    Local(PathBuf),
+    Remote(String),
+}
+
+/// 本地来源只接受 `.py` 文件并提供规范绝对路径；远程来源只接受 http(s) URL。
 ///
-/// 含 `{` / `}` 的路径会被执行期的占位符扫描当成模板，必须在落盘前拒绝。
-fn resolve_script(raw: &str) -> Result<PathBuf, String> {
+/// 含 `{` / `}` 的来源会被执行期的占位符扫描当成模板，必须在落盘前拒绝。
+fn resolve_script(raw: &str) -> Result<ScriptSource, String> {
+    if let Some((scheme, _)) = raw.split_once("://") {
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return Err(format!(
+                "Unsupported script source scheme: {scheme}\nHint: only http and https URLs are supported"
+            ));
+        }
+        return resolve_remote(raw);
+    }
+    if let Some((head, rest)) = raw.split_once(':')
+        && let Some(forge) = Forge::parse(head)
+        && !rest.starts_with("//")
+    {
+        return resolve_remote(&forge_script_url(forge, rest)?);
+    }
+    if let Some((scheme, rest)) = raw.split_once(':')
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+        && !rest.starts_with("//")
+    {
+        return Err(format!(
+            "Remote script URL must contain \"//\" after the scheme: {raw}\nHint: write https://host/path.py"
+        ));
+    }
+
     let raw = expand_home(raw);
     let path = if raw.is_absolute() {
         raw
@@ -122,7 +155,40 @@ fn resolve_script(raw: &str) -> Result<PathBuf, String> {
             "Script path contains a brace, which byk treats as placeholder syntax: {text}\nHint: move the script to a path without braces"
         ));
     }
-    Ok(path)
+    Ok(ScriptSource::Local(path))
+}
+
+/// 远程来源不落盘 URL 里的凭证：`src` 会进文档，query 与 userinfo 都可能泄密。
+fn resolve_remote(raw: &str) -> Result<ScriptSource, String> {
+    if raw.contains('{') || raw.contains('}') {
+        return Err(format!(
+            "Script URL contains a brace, which byk treats as placeholder syntax: {}\nHint: use a URL without braces",
+            display_url(raw)
+        ));
+    }
+    if carries_credentials(raw) {
+        return Err(format!(
+            "Remote script URL must not carry credentials or a query string: {}\nHint: download the script and add the local file instead",
+            display_url(raw)
+        ));
+    }
+
+    let url = normalize_url(raw);
+    let name = last_segment(&url)
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "Cannot derive a script name from {}\nHint: use a URL whose last path segment ends with .py",
+                display_url(&url)
+            )
+        })?;
+    if !has_py_name(name) {
+        return Err(format!(
+            "Not a Python script (expected a .py URL): {}",
+            display_url(&url)
+        ));
+    }
+    Ok(ScriptSource::Remote(url))
 }
 
 fn has_py_extension(path: &Path) -> bool {
@@ -131,15 +197,18 @@ fn has_py_extension(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
 }
 
-fn derive_key(script: &Path) -> Result<String, String> {
-    let stem = script
+fn has_py_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".py")
+}
+
+fn derive_key(name: &str) -> Result<String, String> {
+    let stem = Path::new(name)
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
     if stem.is_empty() || stem.starts_with('-') || !validate_filename(stem) {
         return Err(format!(
-            "Cannot derive an alias key from {}\nHint: pass --as <key>; keys allow letters, digits, '-' and '_'",
-            script.display()
+            "Cannot derive an alias key from {name}\nHint: pass --as <key>; keys allow letters, digits, '-' and '_'"
         ));
     }
     Ok(stem.to_string())
@@ -160,12 +229,25 @@ fn validate_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn script_name(script: &Path) -> Result<String, String> {
-    script
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_string)
-        .ok_or_else(|| format!("Script file name is not valid UTF-8: {}", script.display()))
+fn script_name(source: &ScriptSource) -> Result<String, String> {
+    match source {
+        ScriptSource::Local(path) => path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+            .ok_or_else(|| format!("Script file name is not valid UTF-8: {}", path.display())),
+        ScriptSource::Remote(url) => last_segment(url)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| format!("Cannot derive a script name from {url}")),
+    }
+}
+
+fn source_value(source: &ScriptSource) -> String {
+    match source {
+        ScriptSource::Local(path) => path_to_slash(path),
+        ScriptSource::Remote(url) => url.clone(),
+    }
 }
 
 /// `add` 写进 `$deps.files` 的条目；`src` 一律用 `/` 分隔，`owner` 指向新别名。
@@ -223,11 +305,11 @@ fn ensure_no_conflict(files: &[Value], dest: &[String]) -> Result<(), String> {
 
 fn entry_dest(item: &Value) -> Option<Vec<String>> {
     match item {
-        Value::String(src) => Some(vec![last_segment(src)?.to_string()]),
+        Value::String(src) => Some(vec![final_segment(src)?.to_string()]),
         Value::Object(fields) => {
             let name = match fields.get("name").and_then(Value::as_str) {
                 Some(name) => name.to_string(),
-                None => last_segment(fields.get("src")?.as_str()?)?.to_string(),
+                None => final_segment(fields.get("src")?.as_str()?)?.to_string(),
             };
             let mut dest: Vec<String> = fields
                 .get("to")
@@ -247,7 +329,7 @@ fn entry_dest(item: &Value) -> Option<Vec<String>> {
     }
 }
 
-fn last_segment(src: &str) -> Option<&str> {
+fn final_segment(src: &str) -> Option<&str> {
     src.rsplit('/').next().filter(|segment| !segment.is_empty())
 }
 
@@ -270,7 +352,6 @@ mod imp {
 
     use crate::deps::apply as deps_apply;
     use crate::deps::parse_deps;
-    use crate::deps::types::path_to_slash;
     use crate::filecmd::io::edit;
     use crate::filecmd::special::config::channel;
     use crate::model::{Mode, PathLayout, Scope, build_file_key};
@@ -278,7 +359,7 @@ mod imp {
 
     use super::{
         AddArgs, command_for, dep_entry, derive_key, insert_dep, resolve_script, script_name,
-        validate_key,
+        source_value, validate_key,
     };
 
     pub(crate) fn apply(
@@ -287,16 +368,16 @@ mod imp {
         parsed: AddArgs,
         layout: &PathLayout,
     ) -> Result<(PathBuf, String), String> {
-        let script = resolve_script(&parsed.script)?;
+        let source = resolve_script(&parsed.script)?;
+        let name = script_name(&source)?;
         let key = match &parsed.key {
             Some(key) => {
                 validate_key(key)?;
                 key.clone()
             }
-            None => derive_key(&script)?,
+            None => derive_key(&name)?,
         };
-        let name = script_name(&script)?;
-        let entry = dep_entry(&path_to_slash(&script), &key, &name);
+        let entry = dep_entry(&source_value(&source), &key, &name);
         let dep = parse_deps(&json!({ "files": [entry.clone()] }))
             .map_err(|err| format!("Cannot add the script: {err}"))?
             .files
@@ -439,11 +520,11 @@ mod tests {
         );
         assert_eq!(
             parse_args(&args(&["script"])).unwrap_err(),
-            "add script requires a .py file"
+            "add script requires a .py file or URL"
         );
         assert_eq!(
             parse_args(&args(&["script", "a.py", "b.py"])).unwrap_err(),
-            "add script takes exactly one file"
+            "add script takes exactly one source"
         );
         assert!(
             parse_args(&args(&["script", "x.py", "--bad"]))
@@ -481,10 +562,59 @@ mod tests {
 
     #[test]
     fn derives_the_key_from_the_file_stem() {
-        assert_eq!(derive_key(Path::new("/tmp/hello.py")).unwrap(), "hello");
-        assert_eq!(derive_key(Path::new("/tmp/中文.py")).unwrap(), "中文");
-        assert!(derive_key(Path::new("/tmp/a.b.py")).is_err());
-        assert!(derive_key(Path::new("/tmp/.py")).is_err());
+        assert_eq!(derive_key("hello.py").unwrap(), "hello");
+        assert_eq!(derive_key("中文.py").unwrap(), "中文");
+        assert!(derive_key("a.b.py").is_err());
+        assert!(derive_key(".py").is_err());
+    }
+
+    #[test]
+    fn resolves_remote_scripts() {
+        for source in [
+            "https://e.com/bin/tool.py",
+            "http://127.0.0.1:8080/a/../tool.py",
+        ] {
+            let resolved = resolve_script(source).unwrap();
+            assert!(matches!(resolved, ScriptSource::Remote(_)), "{source}");
+            assert_eq!(script_name(&resolved).unwrap(), "tool.py");
+        }
+        assert_eq!(
+            source_value(&resolve_script("https://e.com/a/../tool.py").unwrap()),
+            "https://e.com/tool.py"
+        );
+        assert_eq!(
+            source_value(&resolve_script("github:user/repo/tool.py").unwrap()),
+            "https://raw.githubusercontent.com/user/repo/HEAD/tool.py"
+        );
+        assert_eq!(
+            source_value(&resolve_script("gitee:user/repo@v1/tool.py").unwrap()),
+            "https://gitee.com/user/repo/raw/v1/tool.py"
+        );
+        assert_eq!(
+            source_value(&resolve_script("github:user/repo@feature/x#bin/tool.py").unwrap()),
+            "https://raw.githubusercontent.com/user/repo/feature/x/bin/tool.py"
+        );
+    }
+
+    #[test]
+    fn rejects_bad_remote_sources() {
+        for source in [
+            "ftp://e.com/tool.py",
+            "https:/e.com/tool.py",
+            "https://e.com/tool.txt",
+            "https://e.com/",
+            "https://user:pass@e.com/tool.py",
+            "https://e.com/tool.py?token=x",
+            "https://e.com/{tool}.py",
+            "github:user/repo",
+            "github:user/repo/",
+            "github:user/repo/tool.txt",
+            "gitee:user/repo",
+            "github:",
+            "gitee:",
+        ] {
+            assert!(resolve_script(source).is_err(), "{source}");
+        }
     }
 
     #[test]
