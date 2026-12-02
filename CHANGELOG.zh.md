@@ -21,14 +21,13 @@
 - **`$deps.files`**: 条目可写 `owner` 指向顶层别名 key——`remove` 删掉该 key 时连带删条目与本地文件（不重新下载），`clone` 剪掉该 key 时一并剪掉，`merge` 把 key 与条目当成一个整体搬运
 - **文件域**: `special@config set --new domains.<名字>.path <路径>` 把任意目录登记成文件域，之后用 `<域名>@<文件名>` 调用；新域默认不参与裸调用，`domains.<名字>.merge true` 才加入，`domains.<名字>.priority` 配域内默认优先级。`--paths`、`__api__ paths` 与 `--check` 都按域遍历
 - **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级 `$cwd` / `$mode` / `$paths` / `$private` 跟着每个节点下沉，`$deps` 条目按包名与落点去重追加
-- **`add script`**: 把本地 `.py` / `.js` / `.mjs` / `.cjs` 脚本、`http(s)` URL 或 `github:` / `gitee:` 前缀展开的脚本复制/下载到文件的依赖目录 `add/<key>/` 下，并登记一条 `owner` 指向新别名的 `$deps.files`；读取脚本的 `# /// byk-alias`（Python）或 `/* /// byk-alias ... */`（JavaScript）块补充 `name` / `desc` / `pip` / `npm`（CLI 选项优先），只把块里的包合并进 `$deps.pip` / `$deps.npm` 并安装，存在 pip 依赖时给别名节点写 `${deps_pip_bin}` 到 `$paths`；Python 别名用 `${python}`、Node 别名用 `node` 执行，并经 `${...args}` 透传参数
+- **`add`**: 新增文件命令，把本地脚本或远程 URL 一键登记成别名，按后缀识别 Python / Node 并读取脚本内联元数据自动安装依赖
 - **`$priority`**: 对象写法 `{ "work": -1, "rest": 0 }` 按文件进入合并空间的身份分别取值——`rest` 覆盖所有文件域，缺键取该身份的默认值（命名域可以是域自己配的优先级）
 - **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
 - **`special@config`**: `list --json` 输出填好默认值的有效设置；`edit` 用 `$VISUAL` / `$EDITOR` 打开设置文件，保存后报出读不懂的值
 - **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
 - **帮助**: `byk --help` 在别名列表上方列出第一 token 能寻址的域（`work@`、`alias@`、登记的域、`special@`），Usage 行改为 `[DOMAIN@NAME | ALIAS]`
 - **补全**: 第一个词会把 `work@`、`alias@`、登记的每个域与 `special@` 和别名一起列出；再按一次 TAB 才列该域下的文件
-- **VS Code**: `byk.config.json` 按 schema 校验，并为 `ui.banner`、`net.github`、`merge.deep` 与域条目提供补全
 
 ### 问题修复
 

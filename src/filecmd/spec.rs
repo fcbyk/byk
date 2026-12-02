@@ -15,18 +15,8 @@ pub(crate) const SUBCOMMANDS: [(&str, &str); 3] = [
     ("status", "Show what is declared, installed, or stale"),
 ];
 
-/// `add` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
-pub(crate) const ADD_SUBCOMMANDS: [(&str, &str); 1] = [(
-    "script",
-    "Add a Python or Node.js script from a path, URL, or forge prefix",
-)];
-
 pub(crate) fn subcommand_names() -> impl Iterator<Item = &'static str> {
     SUBCOMMANDS.iter().map(|(name, _)| *name)
-}
-
-pub(crate) fn add_subcommand_names() -> impl Iterator<Item = &'static str> {
-    ADD_SUBCOMMANDS.iter().map(|(name, _)| *name)
 }
 
 pub(crate) fn describe_subcommand(name: &str) -> Option<&'static str> {
@@ -155,8 +145,8 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "add",
         verb: Verb::Add,
-        description: "Add a local or remote resource as an alias",
-        usage: "[COMMAND]",
+        description: "Add a Python or Node.js script as an alias",
+        usage: "<source>",
     },
     VerbInfo {
         name: "remove",

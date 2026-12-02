@@ -11,7 +11,6 @@ use crate::resolve::validate_filename;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::add_subcommand_names;
 use crate::filecmd::spec::subcommand_names;
 use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 
@@ -75,8 +74,10 @@ pub(crate) fn complete_full(
             }
         }
         Verb::Add => {
-            if arg_index == 0 && !partial.starts_with('-') {
-                add_subcommand_candidates(partial)
+            if let Some(prefixes) = source_prefix(verb, args, partial, layout) {
+                prefixes
+            } else if let Some(sources) = source_args(verb, args, partial, layout) {
+                sources
             } else {
                 options(verb, partial).unwrap_or_default()
             }
@@ -135,13 +136,6 @@ fn subcommand_candidates(partial: &str) -> Vec<String> {
         .collect()
 }
 
-fn add_subcommand_candidates(partial: &str) -> Vec<String> {
-    add_subcommand_names()
-        .filter(|name| name.starts_with(partial))
-        .map(str::to_string)
-        .collect()
-}
-
 /// 补全文件命令后面的选项；非选项位置没有候选。
 fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     if !partial.starts_with('-') {
@@ -162,7 +156,7 @@ fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     Some(candidates)
 }
 
-/// 补全 clone/merge/link 的来源参数，以及 `init --link` 的值。
+/// 补全 add/clone/merge/link 的来源参数，以及 `init --link` 的值。
 ///
 /// 作用域形态给别名文件候选；其他形态返回空，让 shell 回退到路径补全。
 fn source_args(
@@ -172,7 +166,7 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Clone | Verb::Merge | Verb::Link => {
+        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link => {
             if !args.is_empty() {
                 // 源已给：clone 还能补 `-d`/`--deps`，交给 options；
                 // link 无选项，落下去也只会得到空列表。
@@ -196,7 +190,7 @@ fn source_args(
     Some(source_candidates(partial, layout))
 }
 
-/// 补全 `clone` / `merge` 的来源前缀：`git` → `github:` / `gitee:`。
+/// 补全 `add` / `clone` / `merge` 的来源前缀：`git` → `github:` / `gitee:`。
 ///
 /// 只在还没给出来源时生效。`-` 开头是选项，作用域形态与 `.` / `/` / `~` 开头交给
 /// 别名与路径补全，空词则让 shell 回退到文件路径。
@@ -206,7 +200,7 @@ fn source_prefix(
     partial: &str,
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
-    if !matches!(verb, Verb::Clone | Verb::Merge)
+    if !matches!(verb, Verb::Add | Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
         || layout.domains().parse(partial).is_some()
@@ -546,26 +540,21 @@ mod tests {
     }
 
     #[test]
-    fn complete_add_subcommands_and_options() {
+    fn complete_add_source_and_options() {
         let (_temp, layout) = fixture();
+        // 没有来源时，空词回退给 shell 的路径补全
         assert_eq!(
             complete(&words(&["alias@ops", "add"]), "", &layout),
-            Some(vec!["script".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops", "add"]), "s", &layout),
-            Some(vec!["script".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops", "add", "script"]), "", &layout),
             Some(Vec::new())
         );
+        // 前缀糖：`git` → `github:` / `gitee:`
         assert_eq!(
-            complete(
-                &words(&["alias@ops", "add", "script", "x.py"]),
-                "--",
-                &layout
-            ),
+            complete(&words(&["alias@ops", "add"]), "git", &layout),
+            Some(vec!["github:".to_string(), "gitee:".to_string()])
+        );
+        // 来源已给，补选项
+        assert_eq!(
+            complete(&words(&["alias@ops", "add", "x.py"]), "--", &layout),
             Some(vec![
                 "--help".to_string(),
                 "--as".to_string(),

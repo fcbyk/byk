@@ -144,11 +144,11 @@ byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 ### `add`
 
 ```bash
-byk alias@ops add script ./hello.py                          # key 取 hello
-byk alias@ops add script ./tool.py --as run --desc "Run it"
+byk alias@ops add ./hello.py                                 # key 取 hello
+byk alias@ops add ./tool.py --as run --desc "Run it"
 ```
 
-v1 只有 `script` 子命令：把本地路径、`http(s)` URL 或 `github:` / `gitee:` 前缀指向的 Python / Node.js 脚本复制/下载进依赖目录，并登记一条 `$deps.files`，别名从依赖目录执行：
+`add` 把本地路径、`http(s)` URL 或 `github:` / `gitee:` 前缀指向的 Python / Node.js 脚本复制/下载进依赖目录，并登记一条 `$deps.files`，别名从依赖目录执行：
 
 ```json
 {

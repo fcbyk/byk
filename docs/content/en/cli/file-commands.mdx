@@ -144,11 +144,11 @@ byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
 ### `add`
 
 ```bash
-byk alias@ops add script ./hello.py                          # key becomes hello
-byk alias@ops add script ./tool.py --as run --desc "Run it"
+byk alias@ops add ./hello.py                                 # key becomes hello
+byk alias@ops add ./tool.py --as run --desc "Run it"
 ```
 
-v1 only has the `script` subcommand: it copies a Python or Node.js script from a local path, an `http(s)` URL, or a `github:` / `gitee:` prefix into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
+`add` copies a Python or Node.js script from a local path, an `http(s)` URL, or a `github:` / `gitee:` prefix into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
 
 ```json
 {

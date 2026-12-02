@@ -21,14 +21,13 @@
 - **`$deps.files`**: an entry may set `owner` to a top-level alias key — `remove` deletes the owned entries and their local files without re-downloading, `clone` drops them together with a `$clone: false` key, and `merge` moves the key and its entries as one unit
 - **file domains**: `special@config set --new domains.<name>.path <path>` registers any directory as a file domain, addressed as `<domain>@<file>`; a new domain stays out of bare lookups until `domains.<name>.merge true`, and `domains.<name>.priority` sets its default priority. `--paths`, `__api__ paths` and `--check` all walk every domain
 - **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
-- **`add script`**: copies a local `.py` / `.js` / `.mjs` / `.cjs` script, downloads an `http(s)` URL, or expands a `github:` / `gitee:` prefix into the file's dependency directory under `add/<key>/`, then registers a `$deps.files` entry owned by the new alias; reads the script's `# /// byk-alias` (Python) or `/* /// byk-alias ... */` (JavaScript) block for `name` / `desc` / `pip` / `npm` (CLI options win), installs only the declared packages into `$deps.pip` / `$deps.npm`, and puts `${deps_pip_bin}` on the alias's `$paths` when pip deps exist; Python aliases run `${python}` and Node aliases run `node`, both forwarding `${...args}`
+- **`add`**: a new file command that registers a local script or remote URL as an alias, detects Python / Node by extension, and reads the script's inline metadata to install its dependencies
 - **`$priority`**: the object form `{ "work": -1, "rest": 0 }` picks a value by the identity the file enters the merged space with; `rest` covers every file domain, and a missing key uses that identity's default
 - **`--tap`**: `byk.tap.json` values may be inline alias-file objects alongside string pointers; they clone with the same `$clone` filtering and `src` freezing (anchored on the index), and the VS Code extension now validates `byk.tap.json` and completes paths inside inline entries
 - **`special@config`**: `list --json` prints effective values with defaults filled in; `edit` opens the settings file in `$VISUAL` / `$EDITOR` and reports values it cannot read
 - **`${python}`**: a built-in variable for the cross-platform Python command — `python3` on Unix, `python` on Windows, matching the interpreter `$deps.pip` uses; a `$var` entry can override it
 - **help**: `byk --help` lists the domains a first token can address (`work@`, `alias@`, every registered domain, `special@`) above the aliases, and the usage line now reads `[DOMAIN@NAME | ALIAS]`
 - **completion**: the first word offers `work@`, `alias@`, every registered domain and `special@` next to aliases; a second TAB lists the files under that domain
-- **VS Code**: `byk.config.json` is validated against a settings schema, with completion for `ui.banner`, `net.github`, `merge.deep` and domain entries
 
 ### Bug Fixes
 

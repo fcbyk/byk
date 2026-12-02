@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
 use crate::filecmd::spec::{
-    ADD_SUBCOMMANDS, OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message,
+    OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message,
 };
 use crate::model::{PathLayout, Scope};
 use crate::utils::display::get_display_width;
@@ -131,10 +131,6 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
 
     let subcommands: Vec<(String, &'static str)> = match info.verb {
         Verb::Deps => SUBCOMMANDS
-            .iter()
-            .map(|(name, description)| ((*name).to_string(), *description))
-            .collect(),
-        Verb::Add => ADD_SUBCOMMANDS
             .iter()
             .map(|(name, description)| ((*name).to_string(), *description))
             .collect(),
@@ -275,7 +271,7 @@ mod tests {
         assert!(text.contains("  destroy  Delete this alias file\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
-        assert!(text.contains("  add      Add a local or remote resource as an alias\n"));
+        assert!(text.contains("  add      Add a Python or Node.js script as an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));
         assert!(text.contains("  json     Show this alias file's JSON\n"));
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
@@ -486,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn command_help_for_add_lists_options_and_subcommands() {
+    fn command_help_for_add_lists_options() {
         let text = strip_ansi(
             &run(
                 &Scope::Named("alias".into()),
@@ -497,14 +493,10 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk alias@ops add [OPTIONS] [COMMAND]"));
+        assert!(text.contains("Usage: byk alias@ops add [OPTIONS] <source>"));
         assert!(text.contains("  --as <key>"));
         assert!(text.contains("Set the alias key; defaults to the file name"));
         assert!(text.contains("  --desc <text>"));
-        assert!(text.contains("\nCommands:\n"));
-        assert!(text.contains(
-            "  script  Add a Python or Node.js script from a path, URL, or forge prefix"
-        ));
     }
 
     #[test]

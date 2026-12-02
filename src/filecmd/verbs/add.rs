@@ -1,8 +1,8 @@
-//! `add`：把本地或远程资源登记为当前文件的一个别名。
+//! `add`：把本地或远程脚本登记为当前文件的一个别名。
 //!
-//! v1 只有 `add script`：脚本会复制（本地）或下载（http/https）到依赖目录的
-//! `add/<key>/`，同时登记一条 `$deps.files`（`owner` 指向新别名），后续
-//! `deps install` 与 `remove` 都按这份声明和清单工作。
+//! 脚本会复制（本地）或下载（http/https）到依赖目录的 `add/<key>/`，同时登记
+//! 一条 `$deps.files`（`owner` 指向新别名），后续 `deps install` 与 `remove`
+//! 都按这份声明和清单工作。脚本类型由扩展名（.py / .js / .mjs / .cjs）识别。
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,7 +13,6 @@ use crate::deps::apply::{npm_package_name, pip_package_name};
 use crate::deps::spec::{is_windows_reserved, last_segment, normalize_url};
 use crate::deps::types::path_to_slash;
 use crate::filecmd::source::{Forge, fetch_script, forge_script_url};
-use crate::filecmd::spec::add_subcommand_names;
 use crate::model::{PathLayout, Scope};
 use crate::net::mirror::{carries_credentials, display_url};
 use crate::resolve::{DEPS_DIR_VAR, PYTHON_VAR, validate_filename};
@@ -36,20 +35,6 @@ struct AddArgs {
 }
 
 fn parse_args(args: &[String]) -> Result<AddArgs, String> {
-    match args.first().map(String::as_str) {
-        None => Err(format!(
-            "add requires a subcommand\nAvailable: {}",
-            add_subcommand_names().collect::<Vec<_>>().join(", ")
-        )),
-        Some("script") => parse_script(&args[1..]),
-        Some(other) => Err(format!(
-            "Unknown add command: {other:?}\nAvailable: {}",
-            add_subcommand_names().collect::<Vec<_>>().join(", ")
-        )),
-    }
-}
-
-fn parse_script(args: &[String]) -> Result<AddArgs, String> {
     let mut script = None;
     let mut key = None;
     let mut description = None;
@@ -64,14 +49,14 @@ fn parse_script(args: &[String]) -> Result<AddArgs, String> {
             }
             other => {
                 if script.replace(other.to_string()).is_some() {
-                    return Err("add script takes exactly one source".to_string());
+                    return Err("add takes exactly one source".to_string());
                 }
             }
         }
     }
 
     let script = script
-        .ok_or_else(|| "add script requires a .py, .js, .mjs or .cjs file or URL".to_string())?;
+        .ok_or_else(|| "add requires a .py, .js, .mjs or .cjs file or URL".to_string())?;
     Ok(AddArgs {
         script,
         key,
@@ -1077,7 +1062,7 @@ mod tests {
 
     #[test]
     fn parses_script_with_defaults() {
-        let parsed = parse_args(&args(&["script", "./x.py"])).unwrap();
+        let parsed = parse_args(&args(&["./x.py"])).unwrap();
         assert_eq!(parsed.script, "./x.py");
         assert_eq!(parsed.key, None);
         assert_eq!(parsed.description, None);
@@ -1086,7 +1071,7 @@ mod tests {
     #[test]
     fn parses_options_in_any_position() {
         let parsed = parse_args(&args(&[
-            "script", "--as", "hello", "./x.py", "--desc", "desc",
+            "--as", "hello", "./x.py", "--desc", "desc",
         ]))
         .unwrap();
         assert_eq!(parsed.script, "./x.py");
@@ -1095,27 +1080,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_unknown_and_extra_arguments() {
-        assert!(
-            parse_args(&[])
-                .unwrap_err()
-                .contains("requires a subcommand")
-        );
-        assert!(
-            parse_args(&args(&["bogus", "x.py"]))
-                .unwrap_err()
-                .contains("Unknown add command")
+    fn rejects_missing_and_extra_arguments() {
+        assert_eq!(
+            parse_args(&[]).unwrap_err(),
+            "add requires a .py, .js, .mjs or .cjs file or URL"
         );
         assert_eq!(
-            parse_args(&args(&["script"])).unwrap_err(),
-            "add script requires a .py, .js, .mjs or .cjs file or URL"
-        );
-        assert_eq!(
-            parse_args(&args(&["script", "a.py", "b.py"])).unwrap_err(),
-            "add script takes exactly one source"
+            parse_args(&args(&["a.py", "b.py"])).unwrap_err(),
+            "add takes exactly one source"
         );
         assert!(
-            parse_args(&args(&["script", "x.py", "--bad"]))
+            parse_args(&args(&["x.py", "--bad"]))
                 .unwrap_err()
                 .contains("Unknown option")
         );
@@ -1124,15 +1099,15 @@ mod tests {
     #[test]
     fn rejects_duplicate_and_empty_options() {
         assert_eq!(
-            parse_args(&args(&["script", "x.py", "--as", "a", "--as", "b"])).unwrap_err(),
+            parse_args(&args(&["x.py", "--as", "a", "--as", "b"])).unwrap_err(),
             "Duplicate option: --as"
         );
         assert_eq!(
-            parse_args(&args(&["script", "x.py", "--as"])).unwrap_err(),
+            parse_args(&args(&["x.py", "--as"])).unwrap_err(),
             "Option --as requires a value"
         );
         assert_eq!(
-            parse_args(&args(&["script", "x.py", "--as", ""])).unwrap_err(),
+            parse_args(&args(&["x.py", "--as", ""])).unwrap_err(),
             "Option --as requires a non-empty value"
         );
     }
@@ -1328,7 +1303,7 @@ print('hi')
         let (path, key) = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -1355,7 +1330,6 @@ print('hi')
             &Scope::Named("alias".into()),
             "ops",
             &args(&[
-                "script",
                 "--as",
                 "cli",
                 "--desc",
@@ -1383,7 +1357,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();
@@ -1392,7 +1366,7 @@ print('hi')
         let (_, key) = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", "--as", "ok", source.to_str().unwrap()]),
+            &args(&["--as", "ok", source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -1411,7 +1385,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &args(&["--as", "tool", source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();
@@ -1536,7 +1510,7 @@ print('hi')
         run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -1581,7 +1555,7 @@ print('hi')
         let (path, key) = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &args(&["--as", "tool", source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -1602,7 +1576,7 @@ print('hi')
         let (_, key) = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -1636,7 +1610,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", "--as", "tool", source.to_str().unwrap()]),
+            &args(&["--as", "tool", source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();
@@ -1657,7 +1631,6 @@ print('hi')
             &Scope::Named("alias".into()),
             "ops",
             &args(&[
-                "script",
                 source.to_str().unwrap(),
                 "--as",
                 "run",
@@ -1693,7 +1666,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();
@@ -1710,7 +1683,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();
@@ -1729,7 +1702,7 @@ print('hi')
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
-            &args(&["script", source.to_str().unwrap()]),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap_err();

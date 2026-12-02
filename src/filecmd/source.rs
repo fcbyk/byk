@@ -255,7 +255,7 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     Ok(forge_file_url(forge, &parts, &dirs, &file))
 }
 
-/// `add script` 用的前缀糖：路径原样保留，不补 `.byk.json`，也不接受仓库根。
+/// `add` 用的前缀糖：路径原样保留，不补 `.byk.json`，也不接受仓库根。
 ///
 /// 展开后仍是规范上游地址；`net.github` 选不选 ghproxy 由请求通道决定。
 pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
@@ -280,7 +280,7 @@ fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -
     )
 }
 
-/// `add script` 的路径规则：必须写到文件，段里不能有 `.` / `..` / 空段。
+/// `add` 的路径规则：必须写到文件，段里不能有 `.` / `..` / 空段。
 fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
     if path.is_empty() {
         return Err(format!(
@@ -567,7 +567,7 @@ pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>,
     fetch(url, FetchKind::TapIndex, channel)
 }
 
-/// 下载远程脚本内容：`add script` 要先读 `byk-alias` 注释再决定落点。
+/// 下载远程脚本内容：`add` 要先读 `byk-alias` 注释再决定落点。
 ///
 /// 和 clone 共用 curl、通道与镜像提示，但内容只留在内存里；检查不通过时
 /// 随函数返回一并丢弃。
