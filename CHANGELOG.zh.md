@@ -1,38 +1,36 @@
-## 未发布
+## v0.10.0 (2026-12-03)
 
 ### 破坏性变更
 
 - **`byk` / `--help`**: 不带参数改为打印仪表盘——banner、域、别名与扫描出的问题；`-h` 只打一段固定的用法文本，看用法从 `byk` → `byk --help`，别名列表移到仪表盘
-- **别名寻址**: 合并空间的嵌套别名改为空格分词（`byk dev.build` → `byk dev build`）；文件作用域仍是点号 `work@文件.key`。分组列出子别名，补全也按同一规则分区——合并空间补空格子项，`work@文件.` 后补点号 key
-- **别名参数**: 不含占位符的别名不再追加参数——多写的参数直接丢弃；要透传就在模板里写 `${args}` 或 `${...args}`
-- **合并空间**: 多个文件有同名顶层 key 时，改为后加载的文件整棵覆盖——不同文件的子节点不再拼进同一个父节点；合并前先剪掉 private 与没有可执行别名的空节点，剪剩的才覆盖。要恢复逐层合并，设 `special@config set merge.deep true`（默认 `false`）
-- **key**: 含空格、`@` 或 `.` 的 key 会被忽略；同时带 `$cmd` 与子键的 object 会降级为分组（忽略 `$cmd`），`--check` 报出完整 key
+- **别名寻址**: 合并空间里的嵌套别名改为空格分词（`byk dev.build` → `byk dev build`）；文件作用域仍是 `work@文件.key`，补全按同一规则分区
+- **别名参数**: 不含占位符的别名不再追加参数——多写的词直接丢弃；要透传就在模板里写 `${args}` 或 `${...args}`
+- **合并空间**: 多个文件同名顶层 key 时，后加载的文件整棵覆盖，不同文件的子节点不再拼进同一个父节点；要恢复逐层合并，设 `special@config set merge.deep true`（默认 `false`）
+- **key**: 含空格、`@` 或 `.` 的 key 会被忽略，同时带 `$cmd` 与子键的 object 降级为分组，`--check` 报出完整 key
 - **域**: `global@` → `alias@`（缩写 `g@` → `a@`），指向的目录不变，仍是 `~/.byk/alias/`
-- **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析；`clone` 与 `merge` 会把每条相对 `src` 冻结成绝对 URL 或绝对路径，远程来源拒绝绝对本地路径。仍带 `base` 的文件会按未知字段报错；重新 clone 或把 `src` 改写成绝对地址
-- **`$deps.files`**: 每条落点统一为 `<to>/<name>`；`extract` 必须写 `name` 来命名目录（`{"extract": true, "to": "opt"}` → `{"extract": true, "to": "opt", "name": "cli"}`），解到根的唯一条目限制取消，落点相等或互相嵌套直接报错。清单升到版本 2（不再记 `to` / `name`，旧清单按不可用重建），解压目录被清空后也不再自动补装——要重建用 `--force`
-- **`$priority`**: 负数不再按 0 处理——负优先级会排在全局默认值之前，`set --priority -1` 也会落盘为 `-1`
-- **`$deps` / `node_modules/.bin`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 显式写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
-- **`special@config`**: 设置改为点号地址，文件也变成嵌套结构——`banner` → `ui.banner`、`net-github` → `net.github`；旧的平层键不再读取，改写或重新 `set` 一次即可
-- **`special@config` 文件**: 设置文件改为 `~/.byk/byk.config.json`（`~/.byk/config.json` → `~/.byk/byk.config.json`），旧名字不再读取，改名一次即可
-- **`$deps` 落点**: 依赖目录改为 `<文件所在目录>/.byk_deps/<文件名>/`（匿名文件是 `.byk_deps/@/`），不再区分全局与本地——旧 `~/.byk/deps/global@x`、`<目录>/.byk/deps/work@x` → 新 `<文件目录>/.byk_deps/x`；`link` 目标也限制为 `*.byk.json`。重装一次依赖即可
+- **`$deps.base`**: 移除——相对 `src` 按文件所在目录解析，`clone` / `merge` 把它冻结成绝对 URL 或路径；仍带 `base` 的文件按未知字段报错，重新 clone 或把 `src` 改写成绝对地址
+- **`$deps.files`**: 每条落点统一为 `<to>/<name>`——`extract` 必须写 `name` 命名目录（`{"extract": true, "to": "opt"}` → `{"extract": true, "to": "opt", "name": "cli"}`），落点重叠直接报错，清单升到版本 2；解压目录被清空后不再自动补装，要重建用 `--force`
+- **`$priority`**: 负数不再按 0 处理——负值现在排在默认值之下，`set --priority -1` 也落盘为 `-1`
+- **`$paths`**: 不再自动前置任何目录——`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` → 自己写进 `$paths`，且 `$paths: []` 现在表示不加任何目录
+- **`special@config`**: 设置改为点号地址，文件也变成 `~/.byk/byk.config.json`——`config.json` → `byk.config.json`，`banner` → `ui.banner`，`net-github` → `net.github`；旧文件名与平层键不再读取，改名一次后改写或重新 `set`
+- **`$deps` 落点**: 依赖目录改为 `<文件所在目录>/.byk_deps/<文件名>/`（匿名文件是 `.byk_deps/@/`），不再区分全局与本地——`~/.byk/deps/global@x`、`<目录>/.byk/deps/work@x` → `<文件目录>/.byk_deps/x`，`link` 目标也限制为 `*.byk.json`；重装一次依赖
 - **别名元数据**: `$description` → `$desc`；`set` / `add` 的 `--description` → `--desc`，`--unset description` → `--unset desc`
 
 ### 新功能
 
-- **`$deps.files`**: 条目可写 `owner` 指向顶层别名 key——`remove` 删掉该 key 时连带删条目与本地文件（不重新下载），`clone` 剪掉该 key 时一并剪掉，`merge` 把 key 与条目当成一个整体搬运
-- **文件域**: `special@config set --new domains.<名字>.path <路径>` 把任意目录登记成文件域，之后用 `<域名>@<文件名>` 调用；新域默认不参与裸调用，`domains.<名字>.merge true` 才加入，`domains.<名字>.priority` 配域内默认优先级。`--paths`、`__api__ paths` 与 `--check` 都按域遍历
-- **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级 `$cwd` / `$mode` / `$paths` / `$private` 跟着每个节点下沉，`$deps` 条目按包名与落点去重追加
+- **`$deps.files`**: 条目可写 `owner` 指向顶层别名 key——`remove` 删掉该 key 时连带删条目与本地文件（不重新下载），`clone` 剪掉 key 时一并剪掉，`merge` 把 key 与条目当一个整体搬运
+- **文件域**: `special@config set --new domains.<名字>.path <路径>` 把已有目录登记成文件域，之后用 `<域名>@<文件名>` 调用；`domains.<名字>.merge` 与 `.priority` 决定它是否参与裸调用、以及域内默认优先级
+- **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级字段跟着每个节点下沉，`$deps` 条目去重后追加
 - **`add`**: 新增文件命令，把本地脚本或远程 URL 一键登记成别名，按后缀识别 Python / Node 并读取脚本内联元数据自动安装依赖
-- **`$priority`**: 对象写法 `{ "work": -1, "rest": 0 }` 按文件进入合并空间的身份分别取值——`rest` 覆盖所有文件域，缺键取该身份的默认值（命名域可以是域自己配的优先级）
-- **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象；clone 时同样做 `$clone` 过滤与 `src` 冻结（基准是索引本身），VS Code 扩展也会校验 `byk.tap.json` 并为内联条目补全路径
-- **`special@config`**: `list --json` 输出填好默认值的有效设置；`edit` 用 `$VISUAL` / `$EDITOR` 打开设置文件，保存后报出读不懂的值
-- **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器，可用 `$var` 覆盖
-- **帮助**: `--help` 列出第一 token 能寻址的四类域（`work@`、`alias@`、`special@`，以及概括注册域的 `domain@`），Usage 行是 `[DOMAIN@NAME | ALIAS]`
-- **补全**: 第一个词会把 `work@`、`alias@`、登记的每个域与 `special@` 和别名一起列出；再按一次 TAB 才列该域下的文件
+- **`$priority`**: 对象写法 `{ "work": -1, "rest": 0 }` 按文件进入合并空间的身份分别取值——`rest` 覆盖所有文件域，缺键取该身份的默认值
+- **`--tap`**: `byk.tap.json` 的 value 可以和字符串指针并存地写成内联别名文件对象，clone 时同样做 `$clone` 过滤与 `src` 冻结；VS Code 扩展也校验该文件并为内联条目补全路径
+- **`special@config`**: `list --json` 输出填好默认值的有效设置，`edit` 用 `$VISUAL` / `$EDITOR` 打开设置文件
+- **`${python}`**: 新增内置变量，跨平台取 Python 命令名——Unix 是 `python3`、Windows 是 `python`，与 `$deps.pip` 选同一个解释器
+- **帮助 / 补全**: `--help` 列出第一 token 能寻址的四类域（`work@`、`alias@`、`special@`、`domain@`），Usage 行是 `[DOMAIN@NAME | ALIAS]`；补全把这些域和别名一起列出，再按一次 TAB 才列该域下的文件
 
 ### 问题修复
 
-- **`special@`**: 动词后的 `-h` 显示该动词自己的帮助——用法、选项，`tap add` 还有来源形态——不再被当成参数；补全也会在动词后给出帮助开关
+- **`special@`**: 动词后的 `-h` 显示该动词自己的帮助——用法、选项，`tap add` 还有来源形态——不再被当成参数，补全也会在动词后给出帮助开关
 
 ## v0.9.0 (2026-11-26)
 
@@ -61,7 +59,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **`$deps`**: 别名文件可以声明依赖——文件、pip 包与 npm 包——装到该文件自己的专属目录；`@文件..deps install|status|uninstall` 负责管理，`..clone -d` 在克隆后顺手装好
 - **`$clone`**: 新增可继承字段，让文件、分组或别名不进入 `..clone` 的副本；本机执行与合并空间不受影响，剔除后为空的 clone 会被拒绝
 - **`__api__ expand`**: 新增 `--no-builtins`，只展开文件自己的 `$var`，不注入 `byk_dir` / `work_dir` / `file_dir` / `deps_dir`
@@ -72,7 +69,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **variables**: 新增 `${work_dir}`，展开为调用目录，不受继承的 `$cwd` 影响；内置变量展开后是绝对路径，可直接写进 `$cwd`
 - **`__api__ paths`**: JSON 新增 `workdir` 与 `aliasFiles`（先全局后本地，各自按 key 排序；同一目录兼作两种作用域时去重）；标量查询新增 `workdir`，与 `root` / `alias` 并列
 - **`__api__ file`**: 只读请求，把文件 key（`@name` / `@@name` / `@` / `@@`）解析为 `{key, scope, path, dir}`，不检查存在性、不读内容、不跟随链接；`--list` 以同形数组返回全部别名文件
@@ -95,7 +91,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **`$private`**: 新增可继承字段，让文件、分组或别名不进入合并空间，精确调用照常可用；取代 `$priority: -1`
 - **文件命令**: 别名文件现在自带保留命令，写作 `@文件..命令` / `@@文件..命令`——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`link`、`help`，用来创建、编辑、克隆、链接与查看文件本身
 - **completion**: 文件作用域 key（`@file` / `@@file`）只在敲下 `@` / `@@` 后出现；空 Tab 现在只列合并别名
@@ -129,7 +124,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **`$mode`**: `silent` 抑制 byk 的提示行；`interactive` 保留确认环节；可在文件间继承
 - **variables**: `$var` 声明可以覆盖内置名称；`\${...}` 原样传给 shell
 - **link**: `*.byk.json` 根部为单元素数组时，现在指向另一个别名文件（一层），让配置包能和脚本放在一起
@@ -154,7 +148,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **`__api__`**: 新增隐藏内置命令 `byk __api__`，用于生成 shell 补全脚本与查询候选
 - **`--paths`**: 新增 `--paths` 选项，输出 CLI 主目录与别名目录路径
 - **`$var`**: 别名文件现在支持 `$var` 声明，值可按平台（linux/macos/windows）区分
@@ -163,7 +156,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **completion**: 改进上下文相关的 Tab 补全
 - **plugins**: 只下载到工作目录的插件不再被持久化
 - **install**: 新增流式下载与进度条
@@ -183,7 +175,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **plugins**: `pip` 与 `pip-keep` 接受单个字符串，不再只认数组
 - **plugins**: `$var` 支持按平台取值
 - **plugins**: 插件协议新增 `alias` 字段
@@ -214,7 +205,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **plugins**: 为安装与卸载新增 verbose 过程日志
 - **plugins**: 新增 bin 与 bin-tar，支持按平台下载二进制
 - **cli**: `-v` 输出新增编译期平台检测
@@ -243,7 +233,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - **remove**: 记录已安装的包，新增 `byk remove <key>` 卸载 (#7)
 - **alias**: 新增 `$description` 字段，用于别名帮助展示
 - **alias**: 别名文件新增 `$paths` 字段，用于前置 `PATH`
@@ -263,7 +252,6 @@
 
 ### 新功能
 
-- **`@@@config net-github`**: `direct`（默认）或 `ghproxy`，一处决定 byk 读 GitHub 文件时走哪条通道——`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 指向 GitHub 的资产都受它约束；`gitee:` 与其它 host 不受影响。带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到；这类来源也不能声明 `$deps`
 - 新增 init/remove 子命令与零配置启动 (#4)
 - 移除 `--info` 的版本检查 (#1)
 
