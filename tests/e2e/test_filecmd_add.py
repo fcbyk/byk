@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 
 def read(path):
@@ -20,6 +21,10 @@ def alias_path(runner, stem="ops"):
     return runner.byk_dir / "alias" / f"{stem}.byk.json"
 
 
+def deps_dir(runner, stem="ops"):
+    return runner.byk_dir / "alias" / ".byk_deps" / stem
+
+
 def test_add_script_creates_a_python_alias_and_forwards_args(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
     script = write_script(tmp_path, directory=tmp_path / "my scripts")
@@ -28,12 +33,26 @@ def test_add_script_creates_a_python_alias_and_forwards_args(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "Added hello to" in result.stderr
-    node = read(alias_path(runner))["hello"]
+    data = read(alias_path(runner))
+    node = data["hello"]
     assert node["$mode"] == "silent"
     command = node["$cmd"]
     assert command.startswith("${python} "), command
     assert command.endswith(" ${...args}"), command
-    assert str(script.resolve()) in command, command
+    assert "${deps_dir}/add/hello/hello.py" in command, command
+    assert str(script.resolve()) not in command, command
+
+    entry = data["$deps"]["files"][0]
+    assert Path(entry["src"]).resolve() == script.resolve()
+    assert "\\" not in entry["src"]
+    assert entry["to"] == "add/hello"
+    assert entry["name"] == "hello.py"
+    assert entry["owner"] == "hello"
+
+    copied = deps_dir(runner) / "add" / "hello" / "hello.py"
+    assert copied.is_file()
+    manifest = read(deps_dir(runner) / ".byk-deps.json")
+    assert manifest["entries"][0]["dest"] == "add/hello/hello.py"
 
     called = runner.run("hello", "a", "b")
     assert called.returncode == 0, called.stderr
@@ -62,6 +81,9 @@ def test_add_script_supports_as_and_description(runner, tmp_path):
     assert data["run"]["$mode"] == "silent"
     assert data["run"]["$cmd"].startswith("${python} ")
     assert data["run"]["$cmd"].endswith(" ${...args}")
+    assert data["$deps"]["files"][0]["owner"] == "run"
+    assert data["$deps"]["files"][0]["to"] == "add/run"
+    assert (deps_dir(runner) / "add" / "run" / "tool.py").is_file()
 
 
 def test_add_script_is_silent_on_a_terminal(runner, tmp_path):
@@ -75,6 +97,29 @@ def test_add_script_is_silent_on_a_terminal(runner, tmp_path):
     assert result.stdout.strip() == "a b"
     assert "> python" not in result.stderr
     assert "> hello" not in result.stderr
+
+
+def test_add_script_stays_compatible_with_deps_install_and_remove(runner, tmp_path):
+    runner.prepare_alias_json("ops", {})
+    script = write_script(tmp_path)
+    added = runner.run("alias@ops", "add", "script", str(script))
+    assert added.returncode == 0, added.stderr
+
+    status = runner.run("alias@ops", "deps", "status")
+    assert status.returncode == 0, status.stderr
+    assert "ok" in status.stdout
+    assert "ops/add/hello/hello.py" in status.stdout
+
+    synced = runner.run("alias@ops", "deps", "install")
+    assert synced.returncode == 0, synced.stderr
+    assert "up to date" in synced.stderr
+
+    removed = runner.run("alias@ops", "remove", "hello")
+    assert removed.returncode == 0, removed.stderr
+    assert not (deps_dir(runner) / "add" / "hello" / "hello.py").exists()
+    data = read(alias_path(runner))
+    assert "hello" not in data
+    assert "$deps" not in data
 
 
 def test_add_script_rejects_bad_sources_and_existing_keys(runner, tmp_path):

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::deps::spec::plan_entries;
-use crate::deps::types::{Declaration, Origin, PlannedAsset};
+use crate::deps::types::{Declaration, DepEntry, Origin, PlannedAsset, path_to_slash};
 use crate::net::{Channel, Route};
 
 use super::count_files;
@@ -56,6 +56,55 @@ pub(crate) fn install_file(
         grant_exec(index, &asset.dest)?;
     }
     Ok(())
+}
+
+/// 把一条资产装进专属目录并记进清单：`add` 用，不触碰声明里的其他条目。
+///
+/// 与 `deps install` 共用同一套复制与记账逻辑，装完的目录状态对 `deps i` 是
+/// 已就位，下一次增量安装会直接 `keep`。
+pub(crate) fn install_asset(
+    deps_dir: &Path,
+    key: &str,
+    entry: &DepEntry,
+    channel: Channel,
+) -> Result<(), String> {
+    ensure_gitignore(deps_dir)?;
+    let decl = Declaration {
+        doc_dir: None,
+        files: vec![entry.clone()],
+        pip: Vec::new(),
+        npm: Vec::new(),
+    };
+    let assets = plan_entries(&decl, deps_dir, key)?;
+    let asset = assets
+        .first()
+        .ok_or_else(|| "internal error: no asset planned".to_string())?;
+    install_file(asset, false, channel)?;
+    record_asset(deps_dir, entry, asset)
+}
+
+/// 清单只补这一条：同落点的旧记录被替换，其他记录原样保留。
+fn record_asset(deps_dir: &Path, entry: &DepEntry, asset: &PlannedAsset) -> Result<(), String> {
+    let dest = asset.dest.strip_prefix(deps_dir).map_err(|_| {
+        format!(
+            "internal error: {} is outside {}",
+            asset.dest.display(),
+            deps_dir.display()
+        )
+    })?;
+    let desired = sync::entry_for(entry, asset, path_to_slash(dest));
+
+    let mut entries = match sync::load(deps_dir) {
+        sync::State::Present(manifest) => manifest.entries,
+        sync::State::Missing => Vec::new(),
+        sync::State::Unusable(why) => {
+            eprintln!("Warning: ignoring {}: {why}", sync::MANIFEST_NAME);
+            Vec::new()
+        }
+    };
+    entries.retain(|have| have.dest != desired.dest);
+    entries.push(desired);
+    sync::save(deps_dir, &entries, byk_version())
 }
 
 /// 解压一条资产。整目录替换：先解到同级的临时目录，再两跳 rename 换上去。

@@ -264,6 +264,18 @@ fn parse_relative_dir(index: usize, raw: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// 主名是否是 Windows 保留设备名（`CON`、`NUL`、`COM1`……）。
+///
+/// 文件名与 `add` 拿别名 key 当目录名时共用这一条规则。
+pub(crate) fn is_windows_reserved(raw: &str) -> bool {
+    let stem = raw
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    WINDOWS_RESERVED.contains(&stem.as_str())
+}
+
 /// 落盘文件名：单个路径段，允许扩展名（`.`），拒绝分隔符、控制字符、
 /// 结尾空格或点，以及 Windows 保留设备名。
 pub(super) fn validate_asset_name(
@@ -294,12 +306,12 @@ pub(super) fn validate_asset_name(
         return Err(reject("must not end with a space or a dot".to_string()));
     }
 
-    let stem = raw
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_uppercase();
-    if WINDOWS_RESERVED.contains(&stem.as_str()) {
+    if is_windows_reserved(raw) {
+        let stem = raw
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase();
         return Err(reject(format!(
             "\"{stem}\" is a reserved device name on Windows"
         )));

@@ -148,26 +148,32 @@ byk alias@ops add script ./hello.py                          # key becomes hello
 byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
-v1 only has the `script` subcommand: it registers a local Python script as an alias without copying the file or declaring dependencies. It writes one command:
+v1 only has the `script` subcommand: it copies a local Python script into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
 
 ```json
 {
+  "$deps": {
+    "files": [
+      { "src": "/abs/path/tool.py", "to": "add/run", "name": "tool.py", "owner": "run" }
+    ]
+  },
   "run": {
-    "$cmd": "${python} '/abs/path/tool.py' ${...args}",
+    "$cmd": "${python} '${deps_dir}/add/run/tool.py' ${...args}",
     "$mode": "silent",
     "$desc": "Run it"
   }
 }
 ```
 
-- The source must be an existing `.py` file; relative paths resolve from the current directory, `~` expands, and the path is frozen to absolute before writing.
-- `--as` defaults to the file stem; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, or path separators.
+- The source must be an existing `.py` file; relative paths resolve from the current directory, `~` expands, and `src` is frozen to an absolute path with `/` separators.
+- `--as` defaults to the file stem; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
+- The script lands at `<deps_dir>/add/<key>/<file name>`; a `.byk_deps/.gitignore` is written so the copy never enters the repository.
+- The command uses `${deps_dir}`, so the alias keeps working when the file moves; `${python}` expands per platform, and `${...args}` forwards `byk run a b` to the script.
 - `--desc` matches `set`; omit it to write no `$desc`.
 - The alias defaults to `$mode: "silent"`: even on a terminal it does not echo `> work@...` / `> python ...`, leaving only the script's own output; use `set run --mode normal` to restore the echo.
-- The command uses `${python}`, expanded per platform at run time; `${...args}` forwards `byk run a b` to the script.
+- The `$deps.files` entry records the original absolute path with `owner` pointing at the new alias. `remove` deletes the alias together with the entry and the copied script; the alias still runs after the original is deleted, but `deps install` then fails to read the missing `src`.
 - A path containing `{` or `}` is rejected because it would be parsed as placeholder syntax.
-- An existing key, a missing target file, or a link file is an error.
-- The script is not copied: moving, renaming, or deleting it breaks the alias, and the path does not travel with the project or to another machine. `remove` deletes only the alias; dependencies are not installed.
+- An existing key, a missing target file, a link file, an existing file at the dependency destination, or a malformed `$deps` is an error.
 
 ### `remove`
 

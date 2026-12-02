@@ -148,26 +148,32 @@ byk alias@ops add script ./hello.py                          # key 取 hello
 byk alias@ops add script ./tool.py --as run --desc "Run it"
 ```
 
-v1 只有 `script` 子命令：把本地 Python 脚本登记成别名，不复制文件、不声明依赖，只写入一条命令：
+v1 只有 `script` 子命令：把本地 Python 脚本复制进依赖目录，并登记一条 `$deps.files`，别名从依赖目录执行：
 
 ```json
 {
+  "$deps": {
+    "files": [
+      { "src": "/abs/path/tool.py", "to": "add/run", "name": "tool.py", "owner": "run" }
+    ]
+  },
   "run": {
-    "$cmd": "${python} '/abs/path/tool.py' ${...args}",
+    "$cmd": "${python} '${deps_dir}/add/run/tool.py' ${...args}",
     "$mode": "silent",
     "$desc": "Run it"
   }
 }
 ```
 
-- 源文件必须已存在且以 `.py` 结尾；相对路径按当前目录解析，`~` 会展开，写盘前冻结成绝对路径。
-- `--as` 缺省取文件名去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符。
+- 源文件必须已存在且以 `.py` 结尾；相对路径按当前目录解析，`~` 会展开，写进 `src` 前冻结成绝对路径（统一 `/` 分隔）。
+- `--as` 缺省取文件名去掉 `.py`；只允许字母、数字、`-`、`_` 与中文，不能包含 `.`、`@`、空格或路径分隔符，也不能是 `CON` / `NUL` / `COM1` 这类 Windows 保留设备名。
+- 脚本落在 `<deps_dir>/add/<key>/<文件名>`，同时写一个 `.byk_deps/.gitignore`，复制产物不会进仓库。
+- 命令用 `${deps_dir}` 引用依赖目录，因此文件搬家后仍可用；`${python}` 按平台展开，`${...args}` 让 `byk run a b` 把 `a b` 传给脚本。
 - `--desc` 与 `set` 一致；不写就不生成 `$desc`。
 - 默认写入 `$mode: "silent"`：终端上也不回显 `> work@...` / `> python ...`，只留脚本自己的输出；要恢复回显用 `set run --mode normal`。
-- 命令使用 `${python}`，运行时按平台展开；`${...args}` 让 `byk run a b` 把 `a b` 传给脚本。
+- `$deps.files` 条目记录原始绝对路径，`owner` 指向新别名。`remove` 删别名时会连带删条目与复制出来的脚本；原脚本被删掉后别名仍能运行，但 `deps install` 会因找不到 `src` 而报错。
 - 路径里含 `{` 或 `}` 会被当成占位符语法，直接拒绝。
-- key 已存在、目标文件不存在、链接文件都会报错。
-- 脚本不会被复制：移动、改名或删除后别名失效，路径也不随项目或机器迁移。`remove` 只删别名，原脚本不受影响；不安装依赖，导入失败由 Python 自己报。
+- key 已存在、目标文件不存在、链接文件、依赖目录里同路径文件已存在、`$deps` 结构非法都会报错。
 
 ### `remove`
 

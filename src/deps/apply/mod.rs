@@ -8,7 +8,7 @@ mod remove;
 mod status;
 pub(crate) mod sync;
 
-pub(crate) use install::{apply_removals, install_declaration, plan_removals};
+pub(crate) use install::{apply_removals, install_asset, install_declaration, plan_removals};
 pub(crate) use packages::{
     installed_pip_packages, npm_package_installed, npm_package_name, pip_package_name,
     system_python,

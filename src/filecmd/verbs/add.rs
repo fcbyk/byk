@@ -1,13 +1,17 @@
 //! `add`：把本地资源登记为当前文件的一个别名。
 //!
-//! v1 只有 `add script`：不复制、不声明依赖，直接把绝对路径写进一个 Python 命令。
-//! 源文件因此必须留在原处，移动或删除后别名会失效。
+//! v1 只有 `add script`：脚本会复制进依赖目录的 `add/<key>/`，同时登记一条
+//! `$deps.files`（`owner` 指向新别名），后续 `deps install` 与 `remove` 都按
+//! 这份声明和清单工作。
 
 use std::path::{Path, PathBuf};
 
+use serde_json::{Map, Value, json};
+
+use crate::deps::spec::is_windows_reserved;
 use crate::filecmd::spec::add_subcommand_names;
 use crate::model::{PathLayout, Scope};
-use crate::resolve::{PYTHON_VAR, validate_filename};
+use crate::resolve::{DEPS_DIR_VAR, PYTHON_VAR, validate_filename};
 use crate::utils::path::{canonical, expand_home};
 
 pub(crate) fn run(
@@ -86,10 +90,10 @@ fn set_text(slot: &mut Option<String>, flag: &str, value: &str) -> Result<(), St
     Ok(())
 }
 
-/// 源路径只接受 `.py` 文件，并冻结成绝对路径。
+/// 源路径只接受 `.py` 文件，并冻结成规范绝对路径。
 ///
 /// 含 `{` / `}` 的路径会被执行期的占位符扫描当成模板，必须在落盘前拒绝。
-fn resolve_script(raw: &str) -> Result<String, String> {
+fn resolve_script(raw: &str) -> Result<PathBuf, String> {
     let raw = expand_home(raw);
     let path = if raw.is_absolute() {
         raw
@@ -112,14 +116,13 @@ fn resolve_script(raw: &str) -> Result<String, String> {
     let path = canonical(&path);
     let text = path
         .to_str()
-        .ok_or_else(|| format!("Script path is not valid UTF-8: {}", path.display()))?
-        .to_string();
+        .ok_or_else(|| format!("Script path is not valid UTF-8: {}", path.display()))?;
     if text.contains('{') || text.contains('}') {
         return Err(format!(
             "Script path contains a brace, which byk treats as placeholder syntax: {text}\nHint: move the script to a path without braces"
         ));
     }
-    Ok(text)
+    Ok(path)
 }
 
 fn has_py_extension(path: &Path) -> bool {
@@ -128,14 +131,15 @@ fn has_py_extension(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
 }
 
-fn derive_key(script: &str) -> Result<String, String> {
-    let stem = Path::new(script)
+fn derive_key(script: &Path) -> Result<String, String> {
+    let stem = script
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
     if stem.is_empty() || stem.starts_with('-') || !validate_filename(stem) {
         return Err(format!(
-            "Cannot derive an alias key from {script:?}\nHint: pass --as <key>; keys allow letters, digits, '-' and '_'"
+            "Cannot derive an alias key from {}\nHint: pass --as <key>; keys allow letters, digits, '-' and '_'",
+            script.display()
         ));
     }
     Ok(stem.to_string())
@@ -147,25 +151,135 @@ fn validate_key(key: &str) -> Result<(), String> {
             "Invalid alias key: {key:?}\nHint: keys allow letters, digits, '-' and '_'"
         ));
     }
+    // key 会成为依赖目录的目录名，Windows 保留设备名建不出目录
+    if is_windows_reserved(key) {
+        return Err(format!(
+            "Invalid alias key: {key:?}\nHint: keys cannot be Windows reserved device names (CON, NUL, COM1, ...)"
+        ));
+    }
     Ok(())
 }
 
-fn command_for(script: &str) -> String {
+fn script_name(script: &Path) -> Result<String, String> {
+    script
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| format!("Script file name is not valid UTF-8: {}", script.display()))
+}
+
+/// `add` 写进 `$deps.files` 的条目；`src` 一律用 `/` 分隔，`owner` 指向新别名。
+fn dep_entry(src: &str, key: &str, name: &str) -> Value {
+    json!({
+        "src": src,
+        "to": format!("add/{key}"),
+        "name": name,
+        "owner": key,
+    })
+}
+
+/// 把条目追加到 `$deps.files`；`$deps` 缺失时新建，结构不对则拒绝。
+fn insert_dep(
+    object: &mut Map<String, Value>,
+    entry: Value,
+    dest: &[String],
+) -> Result<(), String> {
+    let deps = object
+        .entry("$deps".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(deps) = deps.as_object_mut() else {
+        return Err("\"$deps\" must be an object".to_string());
+    };
+    let files = deps
+        .entry("files".to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(files) = files.as_array_mut() else {
+        return Err("\"$deps.files\" must be an array".to_string());
+    };
+
+    ensure_no_conflict(files, dest)?;
+    files.push(entry);
+    Ok(())
+}
+
+/// 新落点与已有条目的落点不得相等或互为祖先。
+///
+/// 只是写盘前的粗筛：字符串条目按 `src` 末段推导，带变量的值按原文比较；
+/// 展开后才成立的冲突仍由 `deps status` / `--check` 发现。
+fn ensure_no_conflict(files: &[Value], dest: &[String]) -> Result<(), String> {
+    for (index, item) in files.iter().enumerate() {
+        let Some(other) = entry_dest(item) else {
+            continue;
+        };
+        if nested(dest, &other) {
+            return Err(format!(
+                "Conflicting $deps entry: files[{index}] already targets \"{}\"",
+                other.join("/")
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn entry_dest(item: &Value) -> Option<Vec<String>> {
+    match item {
+        Value::String(src) => Some(vec![last_segment(src)?.to_string()]),
+        Value::Object(fields) => {
+            let name = match fields.get("name").and_then(Value::as_str) {
+                Some(name) => name.to_string(),
+                None => last_segment(fields.get("src")?.as_str()?)?.to_string(),
+            };
+            let mut dest: Vec<String> = fields
+                .get("to")
+                .and_then(Value::as_str)
+                .map(|to| {
+                    to.trim_end_matches('/')
+                        .split('/')
+                        .filter(|segment| !segment.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            dest.push(name);
+            Some(dest)
+        }
+        _ => None,
+    }
+}
+
+fn last_segment(src: &str) -> Option<&str> {
+    src.rsplit('/').next().filter(|segment| !segment.is_empty())
+}
+
+fn nested(a: &[String], b: &[String]) -> bool {
+    a == b || a.starts_with(b) || b.starts_with(a)
+}
+
+fn command_for(key: &str, name: &str) -> String {
+    let path = format!("${{{DEPS_DIR_VAR}}}/add/{key}/{name}");
     format!(
         "${{{PYTHON_VAR}}} {} ${{...args}}",
-        crate::execution::quote::quote(script)
+        crate::execution::quote::quote(&path)
     )
 }
 
 mod imp {
     use std::path::PathBuf;
 
-    use serde_json::{Map, Value};
+    use serde_json::{Map, Value, json};
 
+    use crate::deps::apply as deps_apply;
+    use crate::deps::parse_deps;
+    use crate::deps::types::path_to_slash;
     use crate::filecmd::io::edit;
-    use crate::model::{Mode, PathLayout, Scope};
+    use crate::filecmd::special::config::channel;
+    use crate::model::{Mode, PathLayout, Scope, build_file_key};
+    use crate::resolve::deps_identity;
 
-    use super::{AddArgs, command_for, derive_key, resolve_script, validate_key};
+    use super::{
+        AddArgs, command_for, dep_entry, derive_key, insert_dep, resolve_script, script_name,
+        validate_key,
+    };
 
     pub(crate) fn apply(
         scope: &Scope,
@@ -181,22 +295,59 @@ mod imp {
             }
             None => derive_key(&script)?,
         };
-        let command = command_for(&script);
+        let name = script_name(&script)?;
+        let entry = dep_entry(&path_to_slash(&script), &key, &name);
+        let dep = parse_deps(&json!({ "files": [entry.clone()] }))
+            .map_err(|err| format!("Cannot add the script: {err}"))?
+            .files
+            .into_iter()
+            .next()
+            .ok_or_else(|| "internal error: no entry planned".to_string())?;
+
         let hint = Some(format!(
             "Hint: create it with {}{} init",
             scope.token(),
             stem
         ));
+        let (path, mut root) = edit::load_object(scope, stem, layout, hint, "add")?;
+        let identity =
+            deps_identity(&path).ok_or_else(|| format!("Not an alias file: {}", path.display()))?;
 
-        edit::object(scope, stem, layout, hint, "add", |object| {
+        let dest = vec!["add".to_string(), key.clone(), name.clone()];
+        let target = identity.dir.join("add").join(&key).join(&name);
+        if target.symlink_metadata().is_ok() {
+            return Err(format!(
+                "Target already exists: {}\nHint: remove it first, or pass a different --as",
+                target.display()
+            ));
+        }
+
+        {
+            let Value::Object(object) = &mut root else {
+                return Err(format!("Not an alias file: {}", path.display()));
+            };
             if object.contains_key(&key) {
                 return Err(format!(
                     "Alias already exists: {key}\nHint: remove it first, or pass a different --as"
                 ));
             }
+            insert_dep(object, entry, &dest)?;
+            let command = command_for(&key, &name);
             object.insert(key.clone(), node(&command, parsed.description.as_deref()));
-            Ok(key.clone())
-        })
+        }
+
+        edit::store_object(&path, &root)?;
+
+        if let Err(err) =
+            deps_apply::install_asset(&identity.dir, &identity.key, &dep, channel(layout))
+        {
+            return Err(format!(
+                "{err}\nThe alias was added, but its script was not installed.\nHint: run `byk {} deps install`",
+                build_file_key(stem, scope)
+            ));
+        }
+
+        Ok((path, key))
     }
 
     fn node(command: &str, description: Option<&str>) -> Value {
@@ -245,6 +396,14 @@ mod tests {
 
     fn read(path: &PathBuf) -> Value {
         serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn slash(path: &Path) -> String {
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    fn deps_dir(layout: &PathLayout, stem: &str) -> PathBuf {
+        layout.alias_dir().join(".byk_deps").join(stem)
     }
 
     #[test]
@@ -310,26 +469,29 @@ mod tests {
     }
 
     #[test]
-    fn command_uses_python_and_forwards_args() {
-        let command = command_for("/tmp/x.py");
+    fn command_uses_python_and_the_deps_dir() {
+        let command = command_for("hello", "hello.py");
         assert!(command.starts_with("${python} "), "{command}");
         assert!(command.ends_with(" ${...args}"), "{command}");
-        assert!(command.contains("/tmp/x.py"), "{command}");
+        assert!(
+            command.contains("${deps_dir}/add/hello/hello.py"),
+            "{command}"
+        );
     }
 
     #[test]
     fn derives_the_key_from_the_file_stem() {
-        assert_eq!(derive_key("/tmp/hello.py").unwrap(), "hello");
-        assert_eq!(derive_key("/tmp/中文.py").unwrap(), "中文");
-        assert!(derive_key("/tmp/a.b.py").is_err());
-        assert!(derive_key("/tmp/.py").is_err());
+        assert_eq!(derive_key(Path::new("/tmp/hello.py")).unwrap(), "hello");
+        assert_eq!(derive_key(Path::new("/tmp/中文.py")).unwrap(), "中文");
+        assert!(derive_key(Path::new("/tmp/a.b.py")).is_err());
+        assert!(derive_key(Path::new("/tmp/.py")).is_err());
     }
 
     #[test]
     fn validates_keys_as_single_path_segments() {
         assert!(validate_key("hello").is_ok());
         assert!(validate_key("中文").is_ok());
-        for bad in ["", "-x", "a.b", "a@b", "a b", "a/b", "$x"] {
+        for bad in ["", "-x", "a.b", "a@b", "a b", "a/b", "$x", "con", "NUL"] {
             assert!(validate_key(bad).is_err(), "{bad}");
         }
     }
@@ -385,7 +547,27 @@ mod tests {
         let command = node["$cmd"].as_str().unwrap();
         assert!(command.starts_with("${python} "), "{command}");
         assert!(command.ends_with(" ${...args}"), "{command}");
-        assert!(command.contains(&source.file_name().unwrap().to_string_lossy()[..]));
+        assert!(
+            command.contains("${deps_dir}/add/hello/hello.py"),
+            "{command}"
+        );
+        assert!(!command.contains(&slash(&source)), "{command}");
+
+        let files = &value["$deps"]["files"];
+        assert_eq!(files[0]["src"], json!(slash(&canonical(&source))));
+        assert_eq!(files[0]["to"], json!("add/hello"));
+        assert_eq!(files[0]["name"], json!("hello.py"));
+        assert_eq!(files[0]["owner"], json!("hello"));
+
+        let dir = deps_dir(&layout, "ops");
+        let copied = dir.join("add/hello/hello.py");
+        assert!(copied.is_file(), "{}", copied.display());
+        let manifest = read(&dir.join(".byk-deps.json"));
+        assert_eq!(manifest["entries"][0]["dest"], json!("add/hello/hello.py"));
+        assert_eq!(
+            manifest["entries"][0]["src"],
+            json!(slash(&canonical(&source)))
+        );
     }
 
     #[test]
@@ -420,6 +602,9 @@ mod tests {
                 .unwrap()
                 .starts_with("${python} ")
         );
+        assert_eq!(value["$deps"]["files"][0]["owner"], json!("run"));
+        assert_eq!(value["$deps"]["files"][0]["to"], json!("add/run"));
+        assert!(deps_dir(&layout, "ops").join("add/run/tool.py").is_file());
     }
 
     #[test]
