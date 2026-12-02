@@ -53,20 +53,33 @@ jobs:
           echo "version ${ver} ok"
 
   build:
-    name: ${{ matrix.artifact }}
+    name: ${{ matrix.label }}
     needs: verify
     strategy:
-      # 五个平台都跑完再收工，一次就能看到所有失败原因。
+      # 四个 job 都跑完再收工，一次就能看到所有失败原因。
       fail-fast: false
+      # targets 与 artifacts 按位置一一对应。macOS 的两个 target 挤在一个 job 里
+      # 顺序编：GitHub 的 mac 镜像只有 arm64，Intel 版本来就是交叉编译
+      # （rustc 自动传 `-arch x86_64`，不用配 linker），拆成两个 job 只是让
+      # arm64 池子多排一台，排队时间白翻一倍。
       matrix:
         include:
-          - { target: x86_64-unknown-linux-gnu,  os: ubuntu-22.04,     artifact: linux-x86_64 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, artifact: linux-arm64 }
-          - { target: aarch64-apple-darwin,      os: macos-latest,     artifact: darwin-arm64 }
-          # Intel 版由 arm 设备交叉编译。rustc 会自动给 apple target 传
-          # `-arch x86_64`，不需要额外配置 linker。
-          - { target: x86_64-apple-darwin,       os: macos-latest,     artifact: darwin-x86_64 }
-          - { target: x86_64-pc-windows-msvc,    os: windows-2022,     artifact: windows-x64 }
+          - os: ubuntu-22.04
+            label: linux-x86_64
+            targets: [x86_64-unknown-linux-gnu]
+            artifacts: [linux-x86_64]
+          - os: ubuntu-22.04-arm
+            label: linux-arm64
+            targets: [aarch64-unknown-linux-gnu]
+            artifacts: [linux-arm64]
+          - os: macos-latest
+            label: darwin
+            targets: [aarch64-apple-darwin, x86_64-apple-darwin]
+            artifacts: [darwin-arm64, darwin-x86_64]
+          - os: windows-2022
+            label: windows-x64
+            targets: [x86_64-pc-windows-msvc]
+            artifacts: [windows-x64]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -74,16 +87,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-          targets: ${{ matrix.target }}
+          targets: ${{ join(matrix.targets, ',') }}
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.label }}
 
       # 交叉编译到 aarch64 时 cargo 默认仍用宿主机的 cc，装了 gcc 也没用，
       # 必须显式指定 linker，否则链接阶段直接失败。
       - name: Install ARM64 Linux linker
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        if: contains(matrix.targets, 'aarch64-unknown-linux-gnu')
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu
@@ -91,21 +104,28 @@ jobs:
 
       - name: Build binary
         if: github.event_name == 'push'
-        run: cargo build --release --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          for t in ${{ join(matrix.targets, ' ') }}; do
+            cargo build --release --target "$t"
+          done
 
       # 手动模式下由 maturin 驱动 cargo，避免同一个 target 编译两遍。
       # 它产出的二进制和 cargo build 落在同一目录，下面打包照旧。
       # 两种模式都要 wheel：手动模式供本地验证，tag 模式供 publish-pypi.yml 发 PyPI。
       # tag 模式下 cargo build 已经编过，maturin 会复用产物，不会重编一遍。
       - name: Build wheel
+        shell: bash
         run: |
           pip install maturin
-          maturin build --release --target ${{ matrix.target }} --out dist
+          for t in ${{ join(matrix.targets, ' ') }}; do
+            maturin build --release --target "$t" --out dist
+          done
 
       # sdist 与平台无关，只产一次。给没有预编译 wheel 的平台留一条
       # 源码安装路径（代价是安装端需要 Rust 和 crates.io 访问）。
       - name: Build sdist
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: contains(matrix.targets, 'x86_64-unknown-linux-gnu')
         run: maturin sdist --out sdist
 
       - name: Package (Unix)
@@ -113,22 +133,28 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          tar czf "dist/byk-${{ matrix.artifact }}.tar.gz" \
-            -C "target/${{ matrix.target }}/release" byk
+          targets=(${{ join(matrix.targets, ' ') }})
+          artifacts=(${{ join(matrix.artifacts, ' ') }})
+          for i in "${!targets[@]}"; do
+            tar czf "dist/byk-${artifacts[$i]}.tar.gz" \
+              -C "target/${targets[$i]}/release" byk
+          done
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path "target/${{ matrix.target }}/release/byk.exe" -DestinationPath "dist/byk-${{ matrix.artifact }}.zip"
+          $target = '${{ join(matrix.targets, ' ') }}'
+          $artifact = '${{ join(matrix.artifacts, ' ') }}'
+          Compress-Archive -Path "target/$target/release/byk.exe" -DestinationPath "dist/byk-$artifact.zip"
 
       # 二进制和 wheel 分成两个 artifact：手动模式想单独下载某个 .whl 时，
-      # 不必先解开一个混装的包。
+      # 不必先解开一个混装的包。macOS 那台一次产出两个平台，合在一个 artifact 里。
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: byk-${{ matrix.artifact }}
+          name: byk-${{ matrix.label }}
           path: |
             dist/*.tar.gz
             dist/*.zip
@@ -140,13 +166,13 @@ jobs:
       - name: Upload wheel
         uses: actions/upload-artifact@v4
         with:
-          name: wheel-${{ matrix.artifact }}
+          name: wheel-${{ matrix.label }}
           path: dist/*.whl
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload sdist
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: contains(matrix.targets, 'x86_64-unknown-linux-gnu')
         uses: actions/upload-artifact@v4
         with:
           name: sdist
