@@ -369,12 +369,68 @@ fn plan_deps(
         .cloned()
         .unwrap_or_default();
 
-    let mut known: Vec<Reuse> = target_plan.iter().map(Reuse::of).collect();
+    let source_keys: HashSet<&str> = source
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !key.starts_with('$'))
+        .collect();
+    for entry in &source_decl.files {
+        if let Some(owner) = &entry.owner
+            && !source_keys.contains(owner.as_str())
+        {
+            return Err(format!(
+                "$deps.files[{}] in {} has owner \"{owner}\", which is not a top-level key there\nHint: fix the owner or the alias key",
+                entry.index, ctx.source_label
+            ));
+        }
+    }
+
+    let mut known: Vec<Reuse> = target_plan
+        .iter()
+        .map(|asset| {
+            let owner = target_decl
+                .files
+                .get(asset.index)
+                .and_then(|entry| entry.owner.clone());
+            Reuse::of(asset, owner)
+        })
+        .collect();
     let mut accepted = Vec::new();
     let mut skipped = 0;
     for asset in &source_plan {
+        let entry = source_decl.files.get(asset.index).ok_or_else(|| {
+            format!(
+                "$deps in {}: files[{}] is missing",
+                ctx.source_label, asset.index
+            )
+        })?;
+
+        // 已被目标占用的 key：整个单元（key + 它名下的资产）一起跳过。
+        if let Some(owner) = &entry.owner
+            && target.contains_key(owner)
+        {
+            skipped += 1;
+            continue;
+        }
+
         match known.iter().find(|item| item.dest == asset.dest) {
-            Some(item) if item.same(asset) => skipped += 1,
+            Some(item) if item.same(asset) => match (&item.owner, &entry.owner) {
+                (None, _) => skipped += 1,
+                (Some(existing), Some(owner)) if existing == owner => skipped += 1,
+                (Some(existing), Some(owner)) => {
+                    return Err(format!(
+                        "$deps.files[{}] in {} duplicates \"{}\" owned by \"{existing}\", but its owner is \"{owner}\"\nHint: drop one of the owners",
+                        asset.index, ctx.source_label, asset.label
+                    ));
+                }
+                (Some(existing), None) => {
+                    eprintln!(
+                        "Warning: $deps.files[{}] in {} duplicates \"{}\" owned by \"{existing}\"; the existing entry keeps its owner",
+                        asset.index, ctx.source_label, asset.label
+                    );
+                    skipped += 1;
+                }
+            },
             Some(_) => {
                 return Err(format!(
                     "$deps.files[{}] in {} lands on \"{}\", which the target already uses for a different asset\nHint: give it a different \"to\" or \"name\"",
@@ -382,7 +438,7 @@ fn plan_deps(
                 ));
             }
             None => {
-                known.push(Reuse::of(asset));
+                known.push(Reuse::of(asset, entry.owner.clone()));
                 accepted.push(asset.index);
             }
         }
@@ -439,15 +495,17 @@ struct Reuse {
     origin: String,
     archive: bool,
     exec: bool,
+    owner: Option<String>,
 }
 
 impl Reuse {
-    fn of(asset: &PlannedAsset) -> Self {
+    fn of(asset: &PlannedAsset, owner: Option<String>) -> Self {
         Self {
             dest: asset.dest.clone(),
             origin: asset.origin.as_str(),
             archive: asset.archive,
             exec: asset.exec,
+            owner,
         }
     }
 
@@ -793,6 +851,90 @@ mod tests {
         assert_eq!(target["$deps"]["files"].as_array().unwrap().len(), 1);
         assert_eq!(outcome.added_deps, 0);
         assert_eq!(outcome.skipped_deps, 1);
+    }
+
+    #[test]
+    fn owned_entries_follow_their_top_level_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, outcome) = merge(
+            json!({"keep": "echo keep"}),
+            json!({
+                "deploy": "echo deploy",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["deploy"], "echo deploy");
+        assert_eq!(target["$deps"]["files"][0]["owner"], "deploy");
+        assert_eq!(outcome.added_deps, 1);
+    }
+
+    #[test]
+    fn a_skipped_key_takes_its_owned_entries_with_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, outcome) = merge(
+            json!({"deploy": "echo old"}),
+            json!({
+                "deploy": "echo new",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["deploy"], "echo old");
+        assert!(target.get("$deps").is_none());
+        assert_eq!(outcome.added_deps, 0);
+        assert_eq!(outcome.skipped_deps, 1);
+    }
+
+    #[test]
+    fn a_broken_owner_is_rejected() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let err = merge(
+            json!({}),
+            json!({"$deps": {"files": [
+                {"src": "https://e.com/tool", "name": "tool", "owner": "missing"}
+            ]}}),
+            &ctx,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("not a top-level key"), "{err}");
+    }
+
+    #[test]
+    fn an_owned_duplicate_cannot_change_owner() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let err = merge(
+            json!({"$deps": {"files": [
+                {"src": "https://e.com/tool", "name": "tool", "owner": "build"}
+            ]}}),
+            json!({
+                "deploy": "echo deploy",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("drop one of the owners"), "{err}");
     }
 
     #[test]

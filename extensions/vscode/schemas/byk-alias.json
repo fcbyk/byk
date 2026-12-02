@@ -239,6 +239,11 @@
         "exec": {
           "description": "为 true 时给下载的文件加可执行位。与 extract 互斥。",
           "type": "boolean"
+        },
+        "owner": {
+          "description": "这条资产归属的顶层别名 key。删除该别名或分组时，这条资产一起从声明与本地删除；clone 剪掉该 key 时一并剪掉；merge 把它和 key 当成一个整体搬运。只能写单段 key（不含 `.` / `@` / 空格，也不以 `$` 开头）。多个别名共用的资产不要写：没有 owner 的条目永远不会被自动删除。",
+          "type": "string",
+          "pattern": "^[^$@.\\s][^@.\\s]*$"
         }
       },
       "additionalProperties": false,

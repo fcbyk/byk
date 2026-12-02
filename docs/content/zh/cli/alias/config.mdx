@@ -24,7 +24,7 @@ type AliasObject = {
 
 // 文件级依赖声明：资产文件、pip 包、npm 包
 type Deps = {
-  files?: Array<string | { src: string; to?: string; name?: string; extract?: boolean; exec?: boolean }>;
+  files?: Array<string | { src: string; to?: string; name?: string; extract?: boolean; exec?: boolean; owner?: string }>;
   pip?: string[];
   npm?: string[];
 };
@@ -367,6 +367,7 @@ byk alias@tool clone <source> -d # 或者在克隆时顺手装好
 | `name` | 保存的文件名，覆盖地址推导值；`extract` 条目必须写，用它命名解压出的目录 |
 | `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2` 自动检测），交给系统 `tar`；内容落进 `<to>/<name>`，单层顶层目录会被当作根，日志用 `(extract)` 标注。`name` 必填。归档条目路径越界直接拒绝安装，落点也不得与其它条目相等或互相嵌套。与 `exec` 互斥 |
 | `exec` | 给下载的文件补可执行位（Windows 无此概念，忽略） |
+| `owner` | 这条资产归属的**顶层**别名 key（只写单段，不含 `.` / `@` / 空格，不以 `$` 开头）。`remove` 删掉该 key 时一并删掉条目与本地文件；`clone` 剪掉该 key 时一并剪掉；`merge` 把它和 key 当成一个整体搬运。多个别名共用的资产不要写；没写 `owner` 的条目永远不会被自动删除 |
 | `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`，它不会自动进 `PATH`。需要 Python 3 |
 | `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`，它不会自动进 `PATH`。需要 Node.js / npm |
 | 同步（`files`） | 声明是期望状态：缺的装、变的重下、移除的删；已安装清单在 `.byk-deps.json`，没变的不重下 |
@@ -399,7 +400,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 别名里用 `${deps_dir}` 引用专属目录。这个目录由 byk 托管：安装时按声明同步文件条目，别往里手放需要长期保存的东西。
 
-`--check` 只校验这份声明本身（能不能解析、落点是否冲突、包条目是否非空字符串）；相对 `src` 按文件所在目录解析。缺哪条、旧没旧要看 `deps status`。
+`--check` 只校验这份声明本身（能不能解析、落点是否冲突、包条目是否非空字符串）；相对 `src` 按文件所在目录解析，`owner` 指向不存在的顶层 key 时告警。缺哪条、旧没旧要看 `deps status`。
 
 `$var`、`$paths` 与 `$deps` 自身都会先经过变量替换，可以用 `${version}` 之类的自定义变量拼 URL。
 

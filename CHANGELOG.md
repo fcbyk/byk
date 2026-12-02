@@ -18,6 +18,7 @@
 
 ### Features
 
+- **`$deps.files`**: an entry may set `owner` to a top-level alias key — `remove` deletes the owned entries and their local files without re-downloading, `clone` drops them together with a `$clone: false` key, and `merge` moves the key and its entries as one unit
 - **file domains**: `special@config set --new domains.<name>.path <path>` registers any directory as a file domain, addressed as `<domain>@<file>`; a new domain stays out of bare lookups until `domains.<name>.merge true`, and `domains.<name>.priority` sets its default priority. `--paths`, `__api__ paths` and `--check` all walk every domain
 - **`merge`**: a file command that merges another alias file's top-level aliases into the current one — existing keys are kept, file-level `$cwd` / `$mode` / `$paths` / `$private` follow each copied node, and `$deps` entries are appended with duplicate assets and packages skipped
 - **`add script`**: registers a local `.py` file as a silent alias that runs `${python}`, forwarding arguments through `${...args}`; the file is not copied and no `$deps` are declared

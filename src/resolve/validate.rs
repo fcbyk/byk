@@ -3,6 +3,7 @@
 //! 校验只产出诊断，不改动别名数据；依赖装没装属于 `deps status`，
 //! 不属于配置检查。
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::deps;
@@ -32,6 +33,7 @@ pub(super) fn push_doc_diagnostic(
 /// 也不看装没装：依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
 pub(super) fn validate_deps_declaration(
     value: serde_json::Value,
+    top_level: &HashSet<String>,
     doc: &Path,
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
@@ -49,6 +51,23 @@ pub(super) fn validate_deps_declaration(
             return;
         }
     };
+    for entry in &declaration.files {
+        let Some(entry_owner) = &entry.owner else {
+            continue;
+        };
+        if !top_level.contains(entry_owner) {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Warning,
+                owner,
+                doc,
+                format!(
+                    "$deps.files[{}]: owner \"{}\" is not a top-level alias in this file",
+                    entry.index, entry_owner
+                ),
+            );
+        }
+    }
     // 相对 src 以文档自己的目录为基准，不算配置错误
     declaration.doc_dir = doc.parent().map(Path::to_path_buf);
 

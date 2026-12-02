@@ -66,6 +66,7 @@ mod imp {
     //! `$deps.files[].src` 在这里冻结成绝对地址——落盘之后，文件没有自己的位置
     //! 信息，这是相对来源唯一一次能被解释的时刻。
 
+    use std::collections::HashSet;
     use std::path::Path;
 
     use serde_json::{Map, Value};
@@ -176,9 +177,11 @@ mod imp {
         })?;
         guard_credentials(origin, &root)?;
 
+        let before = top_level_keys(&root);
         let strip = strip_clone_disabled(&mut root)?;
+        let pruned = prune_owned_deps(&mut root, &before)?;
         let frozen = freeze_sources(&mut root, origin, byk_root)?;
-        let changed = strip.changed || frozen > 0;
+        let changed = strip.changed || frozen > 0 || pruned > 0;
 
         let body = if changed {
             encode(&root)?
@@ -191,6 +194,65 @@ mod imp {
             frozen,
             skipped: strip.skipped,
         })
+    }
+
+    /// 本文件的顶层别名 key；`$` 开头的元数据不算。
+    fn top_level_keys(root: &Value) -> HashSet<String> {
+        root.as_object()
+            .map(|object| {
+                object
+                    .keys()
+                    .filter(|key| !key.starts_with('$'))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// 剪掉被 clone 剔除的顶层 key 后，连带删掉 `owner == key` 的依赖条目。
+    ///
+    /// 只处理本次真的被剪掉的 key：本来就不存在的 owner 保持原样，交给 `--check` 报警。
+    fn prune_owned_deps(root: &mut Value, before: &HashSet<String>) -> Result<usize, String> {
+        let after = top_level_keys(root);
+        let removed: HashSet<&str> = before
+            .iter()
+            .filter(|key| !after.contains(*key))
+            .map(String::as_str)
+            .collect();
+        if removed.is_empty() {
+            return Ok(0);
+        }
+
+        let Some(deps) = root.get_mut("$deps").and_then(Value::as_object_mut) else {
+            return Ok(0);
+        };
+        let Some(files) = deps.get_mut("files").and_then(Value::as_array_mut) else {
+            return Ok(0);
+        };
+
+        let mut pruned = 0;
+        files.retain(|item| {
+            let keep = item
+                .get("owner")
+                .and_then(Value::as_str)
+                .is_none_or(|owner| !removed.contains(owner));
+            if !keep {
+                pruned += 1;
+            }
+            keep
+        });
+        if pruned == 0 {
+            return Ok(0);
+        }
+
+        if files.is_empty() {
+            deps.remove("files");
+        }
+        let deps_empty = deps.is_empty();
+        if deps_empty && let Some(root) = root.as_object_mut() {
+            root.remove("$deps");
+        }
+        Ok(pruned)
     }
 
     /// 把 `$deps.files[].src` 展开变量后冻结；相对地址的基准是来源本身。
@@ -847,6 +909,46 @@ mod tests {
 
         assert_eq!(doc, json!({"group": {"shared": {"run": "echo run"}}}));
         assert_eq!(prepared.skipped, 2);
+    }
+
+    #[test]
+    fn prepare_drops_owned_deps_with_the_stripped_key() {
+        let prepared = strip(
+            r#"{
+                "keep": "echo keep",
+                "mine": {"$clone": false, "$cmd": "echo mine"},
+                "$deps": {"files": [
+                    {"src": "https://e.com/a", "name": "a", "owner": "mine"},
+                    {"src": "https://e.com/b", "name": "b", "owner": "keep"},
+                    {"src": "https://e.com/c", "name": "c"}
+                ]}
+            }"#,
+        );
+        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+
+        assert_eq!(
+            doc["$deps"]["files"],
+            json!([
+                {"src": "https://e.com/b", "name": "b", "owner": "keep"},
+                {"src": "https://e.com/c", "name": "c"}
+            ])
+        );
+    }
+
+    #[test]
+    fn prepare_drops_deps_that_become_empty() {
+        let prepared = strip(
+            r#"{
+                "keep": "echo keep",
+                "mine": {"$clone": false, "$cmd": "echo mine"},
+                "$deps": {"files": [
+                    {"src": "https://e.com/a", "name": "a", "owner": "mine"}
+                ]}
+            }"#,
+        );
+        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+
+        assert!(doc.get("$deps").is_none(), "{doc}");
     }
 
     #[test]

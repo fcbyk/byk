@@ -18,6 +18,7 @@
 
 ### 新功能
 
+- **`$deps.files`**: 条目可写 `owner` 指向顶层别名 key——`remove` 删掉该 key 时连带删条目与本地文件（不重新下载），`clone` 剪掉该 key 时一并剪掉，`merge` 把 key 与条目当成一个整体搬运
 - **文件域**: `special@config set --new domains.<名字>.path <路径>` 把任意目录登记成文件域，之后用 `<域名>@<文件名>` 调用；新域默认不参与裸调用，`domains.<名字>.merge true` 才加入，`domains.<名字>.priority` 配域内默认优先级。`--paths`、`__api__ paths` 与 `--check` 都按域遍历
 - **`merge`**: 新增文件命令，把另一个别名文件的顶层别名并入当前文件——同名 key 保留不动，文件级 `$cwd` / `$mode` / `$paths` / `$private` 跟着每个节点下沉，`$deps` 条目按包名与落点去重追加
 - **`add script`**: 把本地 `.py` 文件登记成静默执行、用 `${python}` 的别名，参数经 `${...args}` 透传；不复制文件，也不声明 `$deps`

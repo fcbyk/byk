@@ -24,7 +24,7 @@ type AliasObject = {
 
 // File-level dependency declaration: assets, pip packages, npm packages
 type Deps = {
-  files?: Array<string | { src: string; to?: string; name?: string; extract?: boolean; exec?: boolean }>;
+  files?: Array<string | { src: string; to?: string; name?: string; extract?: boolean; exec?: boolean; owner?: string }>;
   pip?: string[];
   npm?: string[];
 };
@@ -372,6 +372,7 @@ byk alias@tool clone <source> -d # or install them right after cloning
 | `name` | The saved file name, overriding the value derived from the address; required for `extract`, where it names the extracted directory |
 | `extract` | Extract as a tar-family archive (`tar.gz` / `tar.xz` / `tar.bz2`, compression auto-detected), delegated to the system `tar`; the contents land in `<to>/<name>`, a single top-level directory is stripped, and the log marks the line with `(extract)`. `name` is required. Archive entries escaping the target directory abort the install, and no target may equal or nest inside another entry's. Mutually exclusive with `exec` |
 | `exec` | Marks the downloaded file executable (no-op on Windows) |
+| `owner` | The **top-level** alias key this asset belongs to (a single segment: no `.`, `@`, spaces, or leading `$`). Removing that key with `remove` deletes this entry and its local file; `clone` drops it together with the key; `merge` moves the key and its entries as one unit. Omit it for assets shared by several aliases — an entry without `owner` is never deleted automatically |
 | `pip` | Python package specs (PEP 508, e.g. `requests`, `click>=8.0`); installed into `.venv` inside the dedicated directory, created with `python3` (`python` on Windows) when missing. Reference the venv's `bin` / `Scripts` with `${deps_pip_bin}`; it is not added to `PATH` automatically. Requires Python 3 |
 | `npm` | npm package specs (`chalk`, `commander@^12`, `@scope/pkg`); installed into the dedicated directory's `node_modules` with a minimal `package.json` (`byk-deps`, `private`). Reference `node_modules/.bin` with `${deps_npm_bin}`; it is not added to `PATH` automatically. Requires Node.js / npm |
 | Sync (`files`) | The declaration is the desired state: missing assets are added, changed ones replaced, removed ones deleted; the manifest in `.byk-deps.json` means unchanged assets are never re-downloaded |
@@ -404,7 +405,7 @@ On Windows there is one more rule: a `/sub`-style path has no drive letter, so W
 
 Reference the dedicated directory with `${deps_dir}`. byk owns that directory: installing syncs file entries to the declaration, so do not keep anything there that must survive an install.
 
-`--check` only validates the declaration itself (does it parse, do two entries collide, are package entries non-empty strings); a relative `src` resolves against the file's own directory. What is missing or outdated is `deps status`'s job.
+`--check` only validates the declaration itself (does it parse, do two entries collide, are package entries non-empty strings); a relative `src` resolves against the file's own directory, and an `owner` naming a key that does not exist warns. What is missing or outdated is `deps status`'s job.
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 

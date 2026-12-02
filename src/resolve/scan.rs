@@ -474,7 +474,18 @@ fn parse_alias_file(
 
     // $deps 是声明而非别名：移除后校验并报告，不进合并空间
     if let Some(value) = obj.remove("$deps") {
-        validate_deps_declaration(value, doc, owner, diagnostics);
+        let top_level: std::collections::HashSet<String> = obj
+            .iter()
+            .filter(|(key, value)| {
+                !key.starts_with('$')
+                    && matches!(
+                        value,
+                        serde_json::Value::String(_) | serde_json::Value::Object(_)
+                    )
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        validate_deps_declaration(value, &top_level, doc, owner, diagnostics);
     }
 
     let file_key = build_file_key(stem, scope);

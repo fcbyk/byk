@@ -611,6 +611,73 @@ fn sync_files(
     Ok(())
 }
 
+/// `remove` 删掉顶层别名后的清理第一步：读清单、算差集，不改任何东西。
+///
+/// 清单缺失或读不懂时返回 `None` 并告警：没有记账就分不清哪些是 byk 装的。
+pub(crate) fn plan_removals(
+    deps_dir: &Path,
+    key: &str,
+    decl: &Declaration,
+) -> Result<Option<sync::Inspection>, String> {
+    match sync::load(deps_dir) {
+        sync::State::Present(_) => {}
+        sync::State::Missing => {
+            eprintln!(
+                "Warning: {} is missing in {}; skipped the local cleanup",
+                sync::MANIFEST_NAME,
+                deps_dir.display()
+            );
+            return Ok(None);
+        }
+        sync::State::Unusable(why) => {
+            eprintln!(
+                "Warning: ignoring {}: {why}; skipped the local cleanup",
+                sync::MANIFEST_NAME
+            );
+            return Ok(None);
+        }
+    }
+
+    let assets = plan_entries(decl, deps_dir, key)?;
+    let inspection = sync::inspect(&decl.files, &assets, deps_dir, false)?;
+    Ok(Some(inspection))
+}
+
+/// `remove` 的清理第二步：只执行删除，并更新清单；不下载、不碰 pip / npm。
+pub(crate) fn apply_removals(
+    deps_dir: &Path,
+    key: &str,
+    inspection: &sync::Inspection,
+) -> Result<(), String> {
+    let mut next: BTreeMap<String, sync::ManifestEntry> = inspection
+        .installed
+        .iter()
+        .map(|entry| (entry.dest.clone(), entry.clone()))
+        .collect();
+
+    let mut removed = 0usize;
+    for entry in &inspection.diff.removed {
+        let path = deps_dir.join(&entry.dest);
+        eprintln!("  remove  {}", label_of(key, &entry.dest));
+        remove_installed(&path)?;
+        prune_empty_parents(deps_dir, &path);
+        next.remove(&entry.dest);
+        removed += 1;
+    }
+
+    next.retain(|dest, _| inspection.desired.iter().any(|want| &want.dest == dest));
+    sync::save(deps_dir, &ordered(&next), byk_version())?;
+
+    if removed > 0 {
+        eprintln!(
+            "Removed {} from {}",
+            count_files(removed),
+            deps_dir.display()
+        );
+    }
+    Ok(())
+}
+
 fn print_header(
     assets: &[PlannedAsset],
     inspection: &sync::Inspection,
