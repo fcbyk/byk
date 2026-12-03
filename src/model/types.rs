@@ -142,8 +142,7 @@ pub struct AliasFile {
     /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
     pub scope: Scope,
-    pub priority: i32,
-    /// 过滤后的原始 JSON（已去除 $priority/$cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
+    /// 过滤后的原始 JSON（已去除 $cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,
     /// 文件级 $cwd，所有子别名自动继承（除非自行指定）
@@ -173,8 +172,12 @@ pub struct ResolvedAlias {
 pub struct MergedNode {
     pub alias: Option<ResolvedAlias>,
     pub children: HashMap<String, MergedNode>,
-    /// 分组级 `$desc`：只描述本组，不继承给子别名。
+    /// 分组级 `$desc`：只描述本组，不继承给子别名；被多个文件贡献时丢弃。
     pub description: Option<String>,
+    /// 贡献过这个节点的文件 key。多个来源时说明分组发生了合并。
+    pub sources: Vec<String>,
+    /// 该路径冲突：叶子被重复定义，或叶子与分组并存。
+    pub conflicted: bool,
 }
 
 pub type MergedConfig = HashMap<String, MergedNode>;

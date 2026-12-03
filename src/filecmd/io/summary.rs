@@ -88,7 +88,7 @@ mod tests {
                 "count": 42,
                 "flag": true,
                 "a.b": "ignored",
-                "$priority": 1
+                "$cwd": "."
             }"#,
         );
 

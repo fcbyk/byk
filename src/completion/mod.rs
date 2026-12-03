@@ -989,7 +989,6 @@ mod tests {
                 "--private".to_string(),
                 "--no-private".to_string(),
                 "--unset".to_string(),
-                "--priority".to_string(),
                 "--paths".to_string()
             ]
         );
@@ -1167,7 +1166,6 @@ mod tests {
                 "--private".to_string(),
                 "--no-private".to_string(),
                 "--unset".to_string(),
-                "--priority".to_string(),
                 "--paths".to_string()
             ]
         );

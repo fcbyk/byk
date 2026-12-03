@@ -76,7 +76,7 @@ pub(crate) fn table(config: &Config, layout: &PathLayout) -> String {
             (
                 domain.name.clone(),
                 format!("{}  {} {}", domain.root.display(), files, files_noun(files)),
-                note_for(&domain.name, domain.merge, domain.priority),
+                note_for(&domain.name, domain.merge),
             )
         })
         .collect();
@@ -128,7 +128,6 @@ pub(crate) fn json(config: &Config, layout: &PathLayout) -> Result<String, Strin
             serde_json::json!({
                 "path": domain.root.to_string_lossy(),
                 "merge": domain.merge,
-                "priority": domain.priority,
             }),
         );
     }
@@ -212,15 +211,12 @@ fn files_noun(files: usize) -> &'static str {
     if files == 1 { "file" } else { "files" }
 }
 
-fn note_for(name: &str, merge: bool, priority: i32) -> String {
+fn note_for(name: &str, merge: bool) -> String {
     let mut parts = Vec::new();
     if name == DEFAULT_DOMAIN {
         parts.push("default domain (root changeable)".to_string());
     } else if !merge {
         parts.push("file-scoped calls only".to_string());
-    }
-    if priority != 0 {
-        parts.push(format!("priority {priority}"));
     }
     parts.join(", ")
 }

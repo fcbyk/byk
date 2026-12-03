@@ -123,7 +123,7 @@ fn load_domains(domains: &mut Domains, config: &Config) -> Vec<String> {
     let (specs, warnings) = parse_domains(config.raw().get(DOMAINS_KEY));
     for spec in specs {
         // 同名（`alias`）覆盖 `with_default` 建的那条：这正是「把默认域指到别处」
-        domains.insert(&spec.name, spec.root, spec.merge, spec.priority);
+        domains.insert(&spec.name, spec.root, spec.merge);
     }
     warnings
 }

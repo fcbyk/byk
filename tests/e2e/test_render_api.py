@@ -762,7 +762,6 @@ def test_api_complete_system_settings(runner):
     assert r.stdout.splitlines() == [
         "ui.\tHow byk's output looks",
         "net.\tHow byk reaches the network",
-        "merge.\tHow alias files combine",
         "domains.\tExtra file domains",
     ]
 

@@ -1,3 +1,10 @@
+## Unreleased
+
+### Breaking Changes
+
+- **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
+- **merged space**: files no longer override each other — groups are unioned, and a leaf defined by two files is a conflict shown as `multiple sources #clash`; `byk <key>` refuses it and lists the files, while `work@file.key` still picks one; merged groups show a `#merge-N` count; `merge.deep` and the `merge` settings group are removed
+
 ## v0.10.0 (2026-12-03)
 
 ### Breaking Changes

@@ -9,11 +9,6 @@ pub(crate) fn build_file_key(stem: &str, scope: &Scope) -> String {
     format!("{}{}", scope.token(), stem)
 }
 
-/// key 是否指向匿名文件。stem 不含 `@`，所以以 `@` 结尾即空 stem。
-pub(crate) fn is_anonymous_key(key: &str) -> bool {
-    key.ends_with('@')
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -28,13 +23,5 @@ mod tests {
         assert_eq!(build_file_key("", &alias()), "alias@");
         assert_eq!(build_file_key("release", &Scope::Work), "work@release");
         assert_eq!(build_file_key("release", &alias()), "alias@release");
-    }
-
-    #[test]
-    fn detects_anonymous_keys() {
-        assert!(is_anonymous_key("work@"));
-        assert!(is_anonymous_key("alias@"));
-        assert!(!is_anonymous_key("work@ops"));
-        assert!(!is_anonymous_key("alias@ops"));
     }
 }

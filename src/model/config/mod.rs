@@ -112,11 +112,6 @@ impl Config {
         }
     }
 
-    /// 跨文件合并是否继续下钻分组；默认只让顶层 key 覆盖整棵子树。
-    pub(crate) fn deep_merge(&self) -> bool {
-        self.text("merge.deep").as_deref() == Some("true")
-    }
-
     /// 一个地址的当前值；组不是值，会报错并列出子项。
     pub(crate) fn shown(&self, target: &Target, domains: &Domains) -> Result<Shown, String> {
         match target {
@@ -199,7 +194,7 @@ impl Config {
                 }
                 if field.name == "merge" && name == DEFAULT_DOMAIN && value == Value::Bool(false) {
                     return Err(format!(
-                        "The default domain {name:?} always joins bare lookups\nHint: only `path` and `priority` apply to it"
+                        "The default domain {name:?} always joins bare lookups\nHint: only `path` applies to it"
                     ));
                 }
                 self.insert(segments, value.clone())?;
@@ -258,7 +253,7 @@ impl Config {
                 }
                 if field.name == "merge" && name == DEFAULT_DOMAIN {
                     return Err(format!(
-                        "The default domain {name:?} always joins bare lookups\nHint: only `path` and `priority` apply to it"
+                        "The default domain {name:?} always joins bare lookups\nHint: only `path` applies to it"
                     ));
                 }
                 self.remove(segments);
@@ -385,10 +380,7 @@ impl Config {
                 if domain.merge { "true" } else { "false" }.to_string(),
                 Value::Bool(domain.merge),
             ),
-            _ => (
-                domain.priority.to_string(),
-                Value::Number(domain.priority.into()),
-            ),
+            _ => unreachable!("domain fields are path and merge"),
         };
 
         Ok(Shown {
@@ -456,7 +448,7 @@ impl Config {
             .or_insert_with(|| Value::String(domain.root.to_string_lossy().into_owned()));
     }
 
-    /// 写完之后收敛成规范形式：alias 永远带 `merge: true`，其余不写 `merge: false` / `priority: 0`。
+    /// 写完之后收敛成规范形式：alias 永远带 `merge: true`，其余不写 `merge: false`。
     fn tidy(&mut self, name: &str) {
         let Some(entry) = self
             .object
@@ -472,10 +464,6 @@ impl Config {
             entry.insert("merge".to_string(), Value::Bool(true));
         } else if matches!(entry.get("merge"), Some(Value::Bool(false))) {
             entry.remove("merge");
-        }
-        if matches!(entry.get("priority"), Some(Value::Number(number)) if number.as_i64() == Some(0))
-        {
-            entry.remove("priority");
         }
     }
 
@@ -508,10 +496,6 @@ fn entry_json(domain: &super::Domain) -> Value {
         Value::String(domain.root.to_string_lossy().into_owned()),
     );
     object.insert("merge".to_string(), Value::Bool(domain.merge));
-    object.insert(
-        "priority".to_string(),
-        Value::Number(domain.priority.into()),
-    );
     Value::Object(object)
 }
 
@@ -711,11 +695,10 @@ mod tests {
     fn the_default_domain_writes_merge_true_and_can_be_reset() {
         let (_temp, root) = fixture();
 
-        set(&root, "domains.alias.priority", "5").unwrap();
+        set(&root, "domains.alias.merge", "true").unwrap();
         let entry = read(&root)["domains"]["alias"].clone();
         assert_eq!(entry["merge"], json!(true));
         assert_eq!(entry["path"], json!(root.join("alias").to_string_lossy()));
-        assert_eq!(entry["priority"], json!(5));
 
         // 回默认：删掉整条，注册表重建后回到内置根
         unset(&root, "domains.alias").unwrap();
@@ -723,21 +706,18 @@ mod tests {
         let layout = layout(&root);
         let alias = layout.domains().get("alias").unwrap();
         assert_eq!(alias.root, root.join("alias"));
-        assert_eq!(alias.priority, 0);
         assert!(alias.merge);
     }
 
     #[test]
-    fn unsetting_a_priority_or_merge_drops_the_field() {
+    fn unsetting_merge_drops_the_field() {
         let (_temp, root) = fixture();
         let proj = root.join("proj");
         fs::create_dir_all(&proj).unwrap();
         set(&root, "domains.proj.path", proj.to_str().unwrap()).unwrap();
         set(&root, "domains.proj.merge", "true").unwrap();
-        set(&root, "domains.proj.priority", "3").unwrap();
 
         unset(&root, "domains.proj.merge").unwrap();
-        unset(&root, "domains.proj.priority").unwrap();
 
         assert_eq!(
             read(&root)["domains"]["proj"],
@@ -793,7 +773,7 @@ mod tests {
         .unwrap();
 
         set(&root, "ui.banner", "never").unwrap();
-        set(&root, "domains.proj.priority", "2").unwrap();
+        set(&root, "domains.proj.merge", "true").unwrap();
 
         let after = read(&root);
         assert_eq!(after["future"]["key"], json!(1));

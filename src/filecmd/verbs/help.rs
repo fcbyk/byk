@@ -328,7 +328,6 @@ mod tests {
         assert!(text.contains("Show this help"));
         assert!(text.contains("  --cmd <command>"));
         assert!(text.contains("Set the alias command"));
-        assert!(text.contains("  --priority <n>"));
         assert!(text.contains("  --paths <dir>"));
         assert!(text.contains("  --unset <fields>"));
         assert!(text.ends_with("\n\n"));

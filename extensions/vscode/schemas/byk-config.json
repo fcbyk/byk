@@ -38,26 +38,14 @@
       },
       "additionalProperties": true
     },
-    "merge": {
-      "description": "How alias files combine.",
-      "type": "object",
-      "properties": {
-        "deep": {
-          "description": "为 true 时跨文件逐层合并分组；默认 false，同名顶层 key 由优先级最高的文件整棵接管。",
-          "type": "boolean",
-          "default": false
-        }
-      },
-      "additionalProperties": true
-    },
     "domains": {
-      "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 与 special 保留），值是根目录或带 path / merge / priority 的对象。",
+      "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 与 special 保留），值是根目录或带 path / merge 的对象。",
       "type": "object",
       "additionalProperties": {
         "oneOf": [
           {
             "type": "string",
-            "description": "只给根目录的简写：path 取这个值，merge 为 false、priority 为 0。"
+            "description": "只给根目录的简写：path 取这个值，merge 为 false。"
           },
           {
             "$ref": "#/$defs/Domain"
@@ -79,12 +67,6 @@
         "merge": {
           "description": "为 true 时该域的文件参与裸调用（byk <key>）；默认只支持 <域>@<文件> 精确调用。默认域的 merge 恒为 true。",
           "type": "boolean"
-        },
-        "priority": {
-          "description": "域内每个文件的 $priority 初值；文件自己写了 $priority 就以文件为准。",
-          "type": "integer",
-          "minimum": -2147483648,
-          "maximum": 2147483647
         }
       },
       "required": [

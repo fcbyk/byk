@@ -92,7 +92,7 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 
 
-def test_negative_priority_no_longer_hides_a_file(runner, tmp_path):
+def test_a_leftover_priority_is_ignored(runner, tmp_path):
     (tmp_path / "p.byk.json").write_text(
         '{"$priority": -1, "hi": "echo hi"}',
         encoding="utf-8",

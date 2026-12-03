@@ -70,7 +70,6 @@ def test_help_for_command_shows_usage_and_options(runner):
     )
     assert "  --no-private      Expose it to merged lookup again" in lines
     assert "  --unset <fields>  Remove metadata fields" in lines
-    assert "  --priority <n>    Set the file priority (omit key)" in lines
     assert "  --paths <dir>     Prepend directories to PATH (omit key)" in lines
     assert not any("alias@ops init" in line for line in lines)
 

@@ -215,6 +215,7 @@ fn build_group_children(
                         .get("$desc")
                         .and_then(|v| v.as_str())
                         .map(str::to_string),
+                    ..Default::default()
                 },
             );
         }

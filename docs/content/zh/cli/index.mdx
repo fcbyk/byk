@@ -39,7 +39,7 @@ curl -fsSL https://cli.fcbyk.com/install.sh | bash
 byk hello
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并，而且优先级高于 `alias` 目录——`cd` 进项目就能直接调用，不用写任何声明。合并以顶层 key 为单位：同名时后加载的文件整棵替换，不会把两个文件的子节点拼在一起；需要逐层合并时用 `special@config set merge.deep true`。
+当前目录里的 `*.byk.json` 默认参与合并，和 `alias` 目录地位平等——`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `work@文件.key` 指定文件。
 
 需要精确指定「哪个文件里的哪个别名」时，用 `work@文件.key`（当前目录）或 `alias@文件.key`（`alias` 目录）；`special@` 是唯一没有目录的域，里面是各自带专属命令的特殊文件。只有域能缩写成唯一前缀（`w@` / `a@` / `s@`），只写 `work@` 则指向当前目录的匿名 `.byk.json`：
 
@@ -66,5 +66,5 @@ byk work@hello.hello
 - [特殊文件](/cli/special-files) — `special@config` 里的设置、`special@tap` 管的 tap 仓库，与 `special@shell` 维护的 shell 补全
 - [程序接口](/cli/api) — 隐藏的 `byk __api__`：写脚本、写插件时读这页
 - [快速开始](/cli/alias/start) — 三分钟写出第一个别名文件
-- [别名配置](/cli/alias/config) — 字段、继承、优先级、精确执行
+- [别名配置](/cli/alias/config) — 字段、继承、冲突、精确执行
 - [参数处理](/cli/alias/placeholders) — 占位符与参数消耗规则

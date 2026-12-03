@@ -31,7 +31,7 @@ byk test
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default at priority 1 (the alias directory is 0). So short names work the moment you enter the directory, and project aliases override alias-domain ones with the same name — that is "near-first".
+`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory. So short names work the moment you enter the directory; if a name exists in both, it is a conflict and `byk <key>` asks you to pick a file.
 
 ### Keep It Out of the Directory
 
@@ -56,11 +56,11 @@ byk alias@run clone work@run     # copy ./run.byk.json into ~/.byk/alias/
 byk dev
 ```
 
-A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` default to priority `0` and are available in any directory; when you enter a project with a same-named alias, the project's copy overrides it.
+A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
 
 ### Going Further
 
-- [Alias Configuration](./config.mdx) — fields, inheritance, priority, exact execution
+- [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, exact execution
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`
 - [File Commands](/cli/file-commands) — the built-in commands that edit an alias file itself

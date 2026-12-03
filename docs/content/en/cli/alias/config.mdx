@@ -1,6 +1,6 @@
 ---
 title: Alias Configuration
-description: Field definitions, inheritance rules, file organization, priority, visibility, and exact-execution syntax for aliases
+description: Field definitions, inheritance rules, file organization, conflicts, visibility, and exact-execution syntax for aliases
 ---
 
 import { Tab, Tabs } from '@rspress/core/theme';
@@ -32,8 +32,6 @@ type Deps = {
 // A single *.byk.json file: an alias object, or a one-entry link array
 type AliasFileJSON =
   | {
-      $priority?: number | { work?: number; rest?: number };
-                               // ordering priority; work defaults to 1, other file domains to 0; negatives sort below 0
       $cwd?: string;           // file- or group-level working directory, inherited by child aliases
       $mode?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
       $private?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
@@ -46,7 +44,7 @@ type AliasFileJSON =
   | [string];  // single link: an array holding exactly one path
 ```
 
-Only these eight `$`-prefixed keys are interpreted at file level; any other `$xxx` is never treated as an alias and never joins the merged space — it is kept for other tools to store configuration. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
+Only these seven `$`-prefixed keys are interpreted at file level; any other `$xxx` is never treated as an alias and never joins the merged space — it is kept for other tools to store configuration. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
 
 ## Alias Objects
 
@@ -280,7 +278,7 @@ Opting in only disables the "same alias re-entered" check; the depth limit still
 
 ### Description Text
 
-`$desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited.
+`$desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
 
 ```json
 {
@@ -575,7 +573,7 @@ When the root is an **array holding one path**, the file is a link file: a point
 ["~/proj/web/run.byk.json"]
 ```
 
-The link file gives up its own identity: the `work@` / `alias@` prefix, its key and its default priority stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
+The link file gives up its own identity: the `work@` / `alias@` prefix and its key stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
 
 ```json title="~/proj/web/run.byk.json"
 {
@@ -596,7 +594,7 @@ byk alias@ops.build # exact call goes through the link's key
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be an array; that is an error and the file is skipped |
-| Identity | Key, `work@` / `alias@` prefix and default priority come from the link (the dependency directory is the exception — see below); everything else from the target |
+| Identity | Key and `work@` / `alias@` prefix come from the link (the dependency directory is the exception — see below); everything else from the target |
 | `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving exact calls only |
 | Dependencies | `$deps` declared in the target works as usual, and so does the install location: `<target-dir>/.byk_deps/<target-name>`; a link file has no dedicated directory |
 
@@ -604,55 +602,21 @@ byk alias@ops.build # exact call goes through the link's key
 A missing target, broken JSON or an empty array only skips that one file — other aliases keep working.
 :::
 
-### Priority
+### Conflicts
 
-All merged files share a single key space, and higher-priority files override lower-priority ones.
+All merged files share a single key space and have equal standing — no file overrides another.
 
-By default the unit of override is the **top-level key**: when a higher-priority file defines a top-level key, its whole subtree takes over, so children from different files never end up under the same parent. Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate, so a top-level key carrying only `$cwd` / `$desc` never shadows a lower-priority key; if a private top-level key re-exposes descendants, whatever survives pruning still takes over. Set `merge.deep` to `true` with `special@config set merge.deep true` to merge layer by layer across files instead.
+- **Groups are unioned.** Children of the same group from different files all appear.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `work@file.key` / `alias@file.key`.
+- **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
+- A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
-#### Defaults
+A group's `$desc` survives only while the group comes from a single file. As soon as a second file contributes to it, the description is dropped and the group shows as `Alias group`. A group assembled from several files writes its count as `#merge-N`, e.g. `Alias group #merge-5`; it uses the same muted color as a normal count, so only conflicts stand out in yellow.
 
-| File location | Default priority |
-|---------------|------------------|
-| Current directory `[name].byk.json` | 1 |
-| Current directory `.byk.json` | 1 (loads last among its peers) |
-| Global `[name].byk.json` | 0 |
-| Global `.byk.json` | 0 (loads last among its peers) |
-
-Hence "near-first": project files automatically override same-named aliases in the alias domain, so `byk <key>` works the moment you enter a directory — no declaration needed.
-
-Files at the same priority load in alphabetical order by filename, and the anonymous `.byk.json` sorts **last** among its peers; later files override earlier ones. So if both `a.byk.json` and `.byk.json` in one directory define `build`, the `.byk.json` copy is the one that runs.
+Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
 When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the alias role** — they are never merged twice.
-:::
-
-#### Custom Ordering
-
-Only write a number when you need to outrank other files in the same directory:
-
-```json title="any .byk.json"
-{
-  "$priority": 20,
-  "build": "go build -o bin/api ./cmd/api"
-}
-```
-
-A number applies to every identity. Negative values are allowed and sort below the default `0` — useful for a file that is cloned or linked into a project but should not beat its installed copy:
-
-```json title="run.byk.json in a project"
-{
-  "$priority": { "work": -1 },
-  "build": "go build -trimpath -o bin/api ./cmd/api"
-}
-```
-
-The object form picks a value by the identity the file enters the merged space with — `work` for the current directory, `rest` for every other file domain. A missing key uses that identity's default (work `1`; `rest` uses the file domain's own default priority, `0` unless set). Only `work` and `rest` are accepted; unknown keys, non-numbers and values outside a 32-bit integer are reported and fall back to the default. Fractional values are floored.
-
-`$priority` only orders same-name collisions; whether a subtree enters the merged space is controlled by `$private`. Exact calls (`work@file.key` / `alias@file.key`) bypass the merged space, so priority does not affect them.
-
-:::note
-`$priority` is a reserved field and is never treated as an alias key. When omitted, the current directory uses 1 and other file domains use 0.
 :::
 
 ### Visibility

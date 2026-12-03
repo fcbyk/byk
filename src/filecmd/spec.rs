@@ -300,12 +300,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--priority",
-        syntax: "--priority <n>",
-        description: "Set the file priority (omit key)",
-    },
-    OptionInfo {
-        verb: Verb::Set,
         flag: "--paths",
         syntax: "--paths <dir>",
         description: "Prepend directories to PATH (omit key)",
@@ -505,7 +499,7 @@ mod tests {
         for name in ["abc", "abcde"] {
             layout
                 .domains_mut()
-                .insert(name, PathBuf::from(format!("/tmp/{name}")), true, 0);
+                .insert(name, PathBuf::from(format!("/tmp/{name}")), true);
         }
         layout
     }

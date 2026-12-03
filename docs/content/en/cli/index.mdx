@@ -39,7 +39,7 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, with higher priority than the alias directory — `cd` into a project and its aliases just work, no declaration required. Overrides happen per top-level key: a later file replaces the whole subtree, so children from different files are never stitched together; use `special@config set merge.deep true` to merge layer by layer.
+`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `work@file.key`.
 
 When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the only domain without a directory, holding special files that each have their own dedicated commands. Only a domain can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
 
@@ -66,5 +66,5 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 - [Special Files](/cli/special-files) — the settings behind `special@config`, the tap repositories behind `special@tap`, and the shell completion `special@shell` maintains
 - [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
-- [Alias Configuration](/cli/alias/config) — fields, inheritance, priority, exact execution
+- [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, exact execution
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

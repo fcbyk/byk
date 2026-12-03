@@ -46,7 +46,7 @@ interface AliasHit {
 
 /**
  * Flatten all runnable aliases in a single .byk.json file.
- * Skips all $‑prefixed system reserved fields ($priority, $cwd, etc.).
+ * Skips all $‑prefixed system reserved fields ($cwd, $mode, etc.).
  * @param fileKey  The CLI-assigned file key, e.g. "work@run" or "work@"
  */
 function flattenAliases(

@@ -1,9 +1,11 @@
-//! 按优先级把多个 AliasFile 合并成一棵 MergedConfig 树，并支持路径收集与查找。
+//! 把多个 AliasFile 并集合并成一棵 MergedConfig 树，并支持路径收集与查找。
+//!
+//! 文件之间没有优先级：叶子被重复定义时记为冲突，分组子节点取并集。
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::scan::{scan_alias_files, sort_alias_files};
+use super::scan::scan_alias_files;
 use crate::model::PathLayout;
 use crate::model::{AliasFile, MergedConfig, MergedNode, Mode, ResolvedAlias, Scope};
 use crate::resolve::{
@@ -124,11 +126,11 @@ fn deep_merge_dict(
     }
 }
 
-/// 按优先级把文件合并进公共命名空间；`$private` 子树在合并阶段跳过。
+/// 把文件并集合并进公共命名空间；`$private` 子树在合并阶段跳过。
 ///
-/// 默认浅合并：每个文件先剪掉 private 与没有可执行别名的空节点，
-/// 剩下的顶层 key 由最后加载的文件整棵接管。`deep` 为真时改为逐层合并。
-pub(crate) fn build_merged_aliases(files: &[AliasFile], deep: bool) -> MergedConfig {
+/// 每个文件先剪掉 private 与没有可执行别名的空节点，再逐层并入公共树：
+/// 分组子节点取并集，同一叶子被两个文件定义时标记冲突。
+pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
     let mut merged: MergedConfig = HashMap::new();
     for f in files {
         let ctx = MergeContext {
@@ -140,20 +142,51 @@ pub(crate) fn build_merged_aliases(files: &[AliasFile], deep: bool) -> MergedCon
             inherited_paths: &f.inherited_paths,
         };
 
-        if deep {
-            deep_merge_dict(&mut merged, &f.aliases, &ctx);
-            continue;
-        }
-
-        // 先剪枝再合并：剪没了的顶层 key 不碰低优先级文件，
-        // 剪剩下的（含 private 子树里重新暴露的部分）整棵接管。
         let mut tree: MergedConfig = HashMap::new();
         deep_merge_dict(&mut tree, &f.aliases, &ctx);
         prune_empty(&mut tree);
-        merged.extend(tree);
+        merge_tree(&mut merged, &tree, &f.key);
     }
     prune_empty(&mut merged);
     merged
+}
+
+/// 把一个文件的剪枝结果并进公共树；分组取并集，叶子重复即冲突。
+fn merge_tree(target: &mut MergedConfig, incoming: &MergedConfig, file_key: &str) {
+    for (key, node) in incoming {
+        merge_node(target.entry(key.clone()).or_default(), node, file_key);
+    }
+}
+
+fn merge_node(target: &mut MergedNode, incoming: &MergedNode, file_key: &str) {
+    let had_alias = target.alias.is_some();
+    let had_children = !target.children.is_empty();
+
+    if !target.sources.iter().any(|source| source == file_key) {
+        target.sources.push(file_key.to_string());
+    }
+    // 只要被第二个文件贡献过，分组描述就不再代表唯一来源。
+    if target.sources.len() > 1 {
+        target.description = None;
+    } else if target.description.is_none() {
+        target.description = incoming.description.clone();
+    }
+
+    if incoming.alias.is_some() {
+        if had_alias || had_children {
+            target.conflicted = true;
+        }
+        if target.alias.is_none() {
+            target.alias = incoming.alias.clone();
+        }
+    }
+
+    if !incoming.children.is_empty() {
+        if had_alias {
+            target.conflicted = true;
+        }
+        merge_tree(&mut target.children, &incoming.children, file_key);
+    }
 }
 
 /// 私有子树可能整段被跳过，只留下空节点；剪掉它们，
@@ -214,10 +247,10 @@ pub(crate) fn load_merged_aliases_at(
 fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir / deps_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scans = vec![scan_alias_files(layout, cwd, &Scope::Work, &vars)];
+    let mut scans = vec![scan_alias_files(cwd, &Scope::Work, &vars)];
     for domain in scanned_domains(layout, all) {
         let scope = Scope::Named(domain.name.clone());
-        scans.push(scan_alias_files(layout, &domain.root, &scope, &vars));
+        scans.push(scan_alias_files(&domain.root, &scope, &vars));
     }
 
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
@@ -248,7 +281,8 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
             .then(a.level.cmp(&b.level))
             .then(a.message.cmp(&b.message))
     });
-    sort_alias_files(&mut files);
+    // 合并结果与顺序无关，但列文件/补全的展示要保持固定顺序。
+    files.sort_by(|a, b| a.key.cmp(&b.key));
 
     ScannedAliases {
         files,
@@ -278,13 +312,12 @@ fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain>
 }
 
 fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfig {
-    let deep = layout.config().deep_merge();
     let overlaps = layout
         .domains()
         .merge_domains()
         .any(|domain| same_dir(cwd, &domain.root));
     if !overlaps {
-        return build_merged_aliases(files, deep);
+        return build_merged_aliases(files);
     }
 
     let work_paths: HashSet<PathBuf> = files
@@ -299,7 +332,7 @@ fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfi
         })
         .cloned()
         .collect();
-    build_merged_aliases(&kept, deep)
+    build_merged_aliases(&kept)
 }
 
 /// 两个路径是否指向同一目录（规范化后比较，符号链接也视作相同）。
@@ -335,6 +368,10 @@ pub fn resolve_merged_key<'a>(merged: &'a MergedConfig, key: &str) -> Option<&'a
     let mut current: &MergedConfig = merged;
     for (index, part) in parts.iter().enumerate() {
         let node = current.get(*part)?;
+        // 冲突路径与裸调用一致：不可解析，避免 API 静默挑一份。
+        if node.conflicted {
+            return None;
+        }
         if index == parts.len() - 1 {
             return node.alias.as_ref();
         }
@@ -352,41 +389,56 @@ pub struct MergedPathHit<'a> {
     pub remaining: Vec<String>,
 }
 
+/// 合并空间下钻的结果。
+pub enum MergedResolution<'a> {
+    Hit(MergedPathHit<'a>),
+    /// 消费到的节点冲突；后续 token 不再解析。
+    Conflict {
+        path: String,
+        sources: Vec<String>,
+    },
+    NotFound,
+}
+
 /// 沿空格段贪心下钻合并树，最长前缀匹配、遇叶子即停。
 ///
-/// 每个段：当前节点是叶子就停（该段起全是参数）；否则按段名下钻；
-/// 找不到段或参数耗尽仍停在分组上则返回 `None`。
+/// 每消费一段就先检查该节点是否冲突；冲突立即返回，不再看后面的 token。
+/// 落在普通叶子上即停（该段起全是参数）；找不到段或参数耗尽仍停在分组上返回 `NotFound`。
 pub fn resolve_merged_path<'a>(
     merged: &'a MergedConfig,
     tokens: &[String],
-) -> Option<MergedPathHit<'a>> {
+) -> MergedResolution<'a> {
     let mut cursor: &'a MergedConfig = merged;
     let mut consumed: Vec<String> = Vec::new();
-    let mut current_node: Option<&'a MergedNode> = None;
 
     for (i, token) in tokens.iter().enumerate() {
-        if let Some(resolved) = current_node.and_then(|node| node.alias.as_ref()) {
-            return Some(MergedPathHit {
+        let Some(node) = cursor.get(token) else {
+            return MergedResolution::NotFound;
+        };
+        consumed.push(token.clone());
+
+        if node.conflicted {
+            let mut sources = node.sources.clone();
+            sources.sort();
+            sources.dedup();
+            return MergedResolution::Conflict {
+                path: consumed.join("."),
+                sources,
+            };
+        }
+
+        if let Some(resolved) = node.alias.as_ref() {
+            return MergedResolution::Hit(MergedPathHit {
                 resolved,
                 consumed,
-                remaining: tokens[i..].to_vec(),
+                remaining: tokens[i + 1..].to_vec(),
             });
         }
 
-        let node = cursor.get(token)?;
-        consumed.push(token.clone());
-        current_node = Some(node);
         cursor = &node.children;
     }
 
-    match current_node {
-        Some(node) => node.alias.as_ref().map(|resolved| MergedPathHit {
-            resolved,
-            consumed,
-            remaining: Vec::new(),
-        }),
-        None => None,
-    }
+    MergedResolution::NotFound
 }
 
 /// 沿空格段下钻合并树，最终停在「纯分组」（无别名、有子节点）时返回该分组。
@@ -456,7 +508,17 @@ mod tests {
     }
 
     fn resolved<'a>(merged: &'a MergedConfig, path: &[&str]) -> Option<&'a ResolvedAlias> {
-        resolve_merged_path(merged, &tokens(path)).map(|hit| hit.resolved)
+        match resolve_merged_path(merged, &tokens(path)) {
+            MergedResolution::Hit(hit) => Some(hit.resolved),
+            _ => None,
+        }
+    }
+
+    fn conflict_of(merged: &MergedConfig, path: &[&str]) -> Option<(String, Vec<String>)> {
+        match resolve_merged_path(merged, &tokens(path)) {
+            MergedResolution::Conflict { path, sources } => Some((path, sources)),
+            _ => None,
+        }
     }
 
     #[test]
@@ -554,7 +616,9 @@ mod tests {
             },
         );
 
-        let hit = resolve_merged_path(&merged, &tokens(&["greet"])).unwrap();
+        let MergedResolution::Hit(hit) = resolve_merged_path(&merged, &tokens(&["greet"])) else {
+            panic!("expected a hit");
+        };
         assert_eq!(hit.resolved.definition.command, "echo hello");
         assert_eq!(hit.consumed, tokens(&["greet"]));
         assert!(hit.remaining.is_empty());
@@ -571,7 +635,10 @@ mod tests {
         parent.children.insert("build".into(), child);
         merged.insert("dev".into(), parent);
 
-        let hit = resolve_merged_path(&merged, &tokens(&["dev", "build"])).unwrap();
+        let MergedResolution::Hit(hit) = resolve_merged_path(&merged, &tokens(&["dev", "build"]))
+        else {
+            panic!("expected a hit");
+        };
         assert_eq!(hit.resolved.definition.command, "nested_cmd");
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert!(hit.remaining.is_empty());
@@ -588,7 +655,11 @@ mod tests {
         parent.children.insert("build".into(), child);
         merged.insert("dev".into(), parent);
 
-        let hit = resolve_merged_path(&merged, &tokens(&["dev", "build", "foo", "bar"])).unwrap();
+        let MergedResolution::Hit(hit) =
+            resolve_merged_path(&merged, &tokens(&["dev", "build", "foo", "bar"]))
+        else {
+            panic!("expected a hit");
+        };
         assert_eq!(hit.resolved.definition.command, "build_cmd");
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert_eq!(hit.remaining, tokens(&["foo", "bar"]));
@@ -605,13 +676,19 @@ mod tests {
         parent.children.insert("leaf".into(), child);
         merged.insert("group".into(), parent);
 
-        assert!(resolve_merged_path(&merged, &tokens(&["group"])).is_none());
+        assert!(matches!(
+            resolve_merged_path(&merged, &tokens(&["group"])),
+            MergedResolution::NotFound
+        ));
     }
 
     #[test]
     fn resolve_path_not_found() {
         let merged: MergedConfig = HashMap::new();
-        assert!(resolve_merged_path(&merged, &tokens(&["nope"])).is_none());
+        assert!(matches!(
+            resolve_merged_path(&merged, &tokens(&["nope"])),
+            MergedResolution::NotFound
+        ));
     }
 
     #[test]
@@ -625,7 +702,10 @@ mod tests {
             },
         );
 
-        assert!(resolve_merged_path(&merged, &[]).is_none());
+        assert!(matches!(
+            resolve_merged_path(&merged, &[]),
+            MergedResolution::NotFound
+        ));
     }
 
     #[test]
@@ -638,7 +718,6 @@ mod tests {
         let files = vec![AliasFile {
             key: "work@test".into(),
             scope: Scope::Work,
-            priority: 0,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -646,7 +725,7 @@ mod tests {
             inherited_private: false,
             inherited_paths: vec!["./scripts".into(), "~/tools/bin".into()],
         }];
-        let merged = build_merged_aliases(&files, false);
+        let merged = build_merged_aliases(&files);
         let resolved = resolved(&merged, &["build"]).unwrap();
         assert_eq!(resolved.paths, vec!["./scripts", "~/tools/bin"]);
     }
@@ -661,7 +740,6 @@ mod tests {
         let files = vec![AliasFile {
             key: "work@test".into(),
             scope: Scope::Work,
-            priority: 0,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -669,7 +747,7 @@ mod tests {
             inherited_private: false,
             inherited_paths: Vec::new(),
         }];
-        let merged = build_merged_aliases(&files, false);
+        let merged = build_merged_aliases(&files);
         let resolved = resolved(&merged, &["build"]).unwrap();
         assert!(resolved.paths.is_empty());
     }
@@ -832,7 +910,7 @@ mod tests {
     }
 
     #[test]
-    fn work_file_overrides_alias_by_default() {
+    fn the_same_leaf_from_two_files_is_a_conflict() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
@@ -842,55 +920,84 @@ mod tests {
         fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolved(&merged, &["dev"]).unwrap();
-        assert_eq!(resolved.source, "work@p", "本地文件应覆盖默认域同名别名");
+        let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
+        assert_eq!(path, "dev");
+        assert_eq!(sources, vec!["alias@g", "work@p"]);
     }
 
     #[test]
-    fn negative_priority_sorts_below_the_alias_default() {
+    fn a_conflict_stops_before_later_tokens() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo alias"}"#,
+            r#"{"aaa": {"bbb": "echo alias"}}"#,
         )
         .unwrap();
         fs::write(
             cwd.join("p.byk.json"),
-            r#"{"$priority": -1, "dev": "echo local"}"#,
+            r#"{"aaa": {"bbb": "echo local", "ccc": "echo ccc"}}"#,
         )
         .unwrap();
 
-        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolved(&merged, &["dev"]).unwrap();
-
-        assert_eq!(resolved.source, "alias@g", "负数应排在默认值 0 之前");
-        let local = files.iter().find(|f| f.key == "work@p").unwrap();
-        assert_eq!(local.priority, -1);
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        let (path, sources) =
+            conflict_of(&merged, &["aaa", "bbb", "ccc", "ddd"]).expect("bbb 应冲突");
+        assert_eq!(path, "aaa.bbb");
+        assert_eq!(sources, vec!["alias@g", "work@p"]);
     }
 
     #[test]
-    fn priority_object_uses_the_identity_it_enters_with() {
+    fn a_leaf_and_a_group_at_the_same_path_conflict() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": "echo alias"}"#,
+            r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        let node = merged.get("dev").unwrap();
+        assert!(node.alias.is_some() && !node.children.is_empty());
+        assert!(node.conflicted);
+        let (path, sources) = conflict_of(&merged, &["dev"]).expect("叶子与分组同名应冲突");
+        assert_eq!(path, "dev");
+        assert_eq!(sources, vec!["alias@g", "work@p"]);
+    }
+
+    #[test]
+    fn group_description_is_dropped_when_multiple_files_contribute() {
+        let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
-            r#"{"$priority": {"work": -1}, "dev": "echo local"}"#,
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
         )
         .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
 
-        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolved(&merged, &["dev"]).unwrap();
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        let node = merged.get("dev").unwrap();
+        assert_eq!(node.description, None);
+        assert!(!node.conflicted, "分组并集不是冲突");
+        assert!(resolved(&merged, &["dev", "build"]).is_some());
+        assert!(resolved(&merged, &["dev", "test"]).is_some());
+    }
 
-        // work 身份取 -1，alias 缺键回默认 0，于是默认域那份赢裸调用
-        assert_eq!(resolved.source, "alias@g");
-        let local = files.iter().find(|f| f.key == "work@p").unwrap();
-        let alias = files.iter().find(|f| f.key == "alias@g").unwrap();
-        assert_eq!(local.priority, -1);
-        assert_eq!(alias.priority, 0);
+    #[test]
+    fn a_metadata_only_group_does_not_count_as_a_merge() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("g.byk.json"),
+            r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
+        )
+        .unwrap();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert_eq!(
+            merged.get("dev").unwrap().description.as_deref(),
+            Some("别名组")
+        );
     }
 
     #[test]
@@ -965,7 +1072,7 @@ mod tests {
     }
 
     #[test]
-    fn top_level_key_replaces_the_whole_subtree_by_default() {
+    fn top_level_groups_merge_children_from_every_file() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
@@ -977,30 +1084,9 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["dev", "test"]).is_some());
         assert!(
-            resolved(&merged, &["dev", "build"]).is_none(),
-            "顶层 key 应整棵替换，而不是拼子节点"
+            resolved(&merged, &["dev", "build"]).is_some(),
+            "分组子节点应取并集，而不是整棵替换"
         );
-    }
-
-    #[test]
-    fn merge_deep_setting_keeps_nested_groups_from_every_file() {
-        let (tmp, layout, cwd) = project();
-        fs::write(
-            tmp.path().join("byk.config.json"),
-            r#"{"merge": {"deep": true}}"#,
-        )
-        .unwrap();
-        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), layout.alias_dir());
-        fs::write(
-            layout.alias_dir().join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
-
-        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        assert!(resolved(&merged, &["dev", "build"]).is_some());
-        assert!(resolved(&merged, &["dev", "test"]).is_some());
     }
 
     #[test]
@@ -1016,7 +1102,7 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
             resolved(&merged, &["dev", "build"]).is_some(),
-            "剪枝后没有可执行别名的顶层 key 不参与覆盖"
+            "剪枝后没有可执行别名的顶层 key 不参与合并"
         );
     }
 
@@ -1037,12 +1123,12 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
             resolved(&merged, &["dev", "build"]).is_some(),
-            "整段 private 剪掉后不应遮蔽低优先级文件"
+            "整段 private 剪掉后不参与合并"
         );
     }
 
     #[test]
-    fn a_reexposed_subtree_still_replaces_the_top_level_key() {
+    fn a_reexposed_subtree_merges_with_other_files() {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.json"),
@@ -1058,8 +1144,8 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["dev", "shown", "test"]).is_some());
         assert!(
-            resolved(&merged, &["dev", "build"]).is_none(),
-            "剪剩的重新暴露部分照常整棵接管"
+            resolved(&merged, &["dev", "build"]).is_some(),
+            "重新暴露的部分与其他文件的子节点取并集"
         );
     }
 

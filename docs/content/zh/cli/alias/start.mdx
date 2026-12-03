@@ -31,7 +31,7 @@ byk test
 byk deploy            # 交互：先问 env，确认后再执行
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并、优先级 1（`alias` 目录是 0）。所以进目录就能用短名字调用，同名时项目里的覆盖 `alias` 域的——这就是「就近优先」。
+当前目录里的 `*.byk.json` 默认参与合并，和 `alias` 目录地位平等。所以进目录就能用短名字调用；同名时两边冲突，`byk <key>` 会让你指定文件。
 
 ### 不想让它在目录里生效
 
@@ -56,11 +56,11 @@ byk alias@run clone work@run     # 把当前目录的 run.byk.json 复制到 ~/.
 byk dev
 ```
 
-也可以直接 `cp run.byk.json ~/.byk/alias/`。`~/.byk/alias/` 下的文件默认优先级 `0`，在任何目录都可用；进入含有同名别名的项目时，项目里的那份会覆盖它。
+也可以直接 `cp run.byk.json ~/.byk/alias/`。`~/.byk/alias/` 下的文件在任何目录都可用；进入含有同名别名的项目时，两边冲突，而不是静默覆盖。
 
 ### 进阶
 
-- [别名配置](./config.mdx) — 字段、继承、优先级、精确执行
+- [别名配置](./config.mdx) — 字段、继承、冲突、精确执行
 - [参数处理](./placeholders.mdx) — 占位符与参数消耗规则
 - [选项与命令](/cli/commands) — `-h` / `-v` / `--paths` / `--check`
 - [文件命令](/cli/file-commands) — 直接改别名文件本身的一组保留命令

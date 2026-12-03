@@ -178,40 +178,78 @@ def test_local_file_is_callable_without_scope(runner):
     assert "local-hi" in r.stdout
 
 
-def test_local_overrides_alias(runner):
-    """同名时项目文件（优先级 1）覆盖 `alias` 域（0）"""
+def test_same_name_in_two_files_is_a_conflict(runner):
+    """两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
     runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj2"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
 
     r = runner.run("hello", cwd=str(work))
-    assert r.returncode == 0, r.stderr
-    assert "local-hi" in r.stdout
+    assert r.returncode != 0
+    assert 'Alias "hello" exists in multiple files' in r.stderr
+    assert "alias@g.hello" in r.stderr
+    assert "work@p.hello" in r.stderr
 
-    # 离开该目录后回到`alias` 域那份
+    # 精确调用各取所需
+    local = runner.run("work@p.hello", cwd=str(work))
+    assert local.returncode == 0, local.stderr
+    assert "local-hi" in local.stdout
+
+    global_one = runner.run("alias@g.hello", cwd=str(work))
+    assert global_one.returncode == 0, global_one.stderr
+    assert "alias-hi" in global_one.stdout
+
+    # 离开该目录后只剩 `alias` 域那份
     r2 = runner.run("hello")
     assert r2.returncode == 0, r2.stderr
     assert "alias-hi" in r2.stdout
 
 
-def test_priority_object_lets_alias_win_bare_call(runner):
-    """work 身份设为 -1 后，裸调用让给 `alias` 域那份；文件作用域精确调用仍命中本地"""
-    runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
-    work = runner.home / "proj-priority"
+def test_groups_merge_children_across_files(runner):
+    """同名分组取并集；$desc 在合并后丢弃，显示 Alias group"""
+    runner.prepare_alias_file(
+        "g", '{"dev": {"$desc": "组描述", "build": "echo build"}}'
+    )
+    work = runner.home / "proj-groups"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
-        '{"$priority": {"work": -1}, "hello": "echo local-hi"}',
-        encoding="utf-8",
+        '{"dev": {"test": "echo test"}}', encoding="utf-8"
     )
 
-    r = runner.run("hello", cwd=str(work))
-    assert r.returncode == 0, r.stderr
-    assert "alias-hi" in r.stdout
+    build = runner.run("dev", "build", cwd=str(work))
+    assert build.returncode == 0, build.stderr
+    assert "build" in build.stdout
 
-    r2 = runner.run("work@p.hello", cwd=str(work))
-    assert r2.returncode == 0, r2.stderr
-    assert "local-hi" in r2.stdout
+    test = runner.run("dev", "test", cwd=str(work))
+    assert test.returncode == 0, test.stderr
+    assert "test" in test.stdout
+
+    dashboard = runner.run(cwd=str(work))
+    assert dashboard.returncode == 0, dashboard.stderr
+    assert "dev" in dashboard.stdout
+    assert "Alias group #merge-2" in dashboard.stdout
+    assert "组描述" not in dashboard.stdout
+
+
+def test_group_and_leaf_at_the_same_path_conflict(runner):
+    """同一路径既是分组又是叶子时整条路径不可用"""
+    runner.prepare_alias_file("g", '{"dev": {"build": "echo build"}}')
+    work = runner.home / "proj-mixed"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "p.byk.json").write_text('{"dev": "echo local"}', encoding="utf-8")
+
+    for args in (("dev",), ("dev", "build")):
+        result = runner.run(*args, cwd=str(work))
+        assert result.returncode != 0
+        assert 'Alias "dev" exists in multiple files' in result.stderr
+        assert "alias@g.dev" in result.stderr
+        assert "work@p.dev" in result.stderr
+
+    dashboard = runner.run(cwd=str(work))
+    assert dashboard.returncode == 0, dashboard.stderr
+    assert "multiple sources" in dashboard.stdout
+    assert "#clash" in dashboard.stdout
 
 
 def test_private_file_needs_scope(runner):

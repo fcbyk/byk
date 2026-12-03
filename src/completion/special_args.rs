@@ -216,7 +216,6 @@ mod tests {
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
-                "merge.".to_string(),
                 "domains.".to_string()
             ])
         );
@@ -245,8 +244,7 @@ mod tests {
             ),
             Some(vec![
                 "domains.alias.path".to_string(),
-                "domains.alias.merge".to_string(),
-                "domains.alias.priority".to_string()
+                "domains.alias.merge".to_string()
             ])
         );
     }
@@ -316,7 +314,6 @@ mod tests {
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
-                "merge.".to_string(),
                 "domains.".to_string()
             ])
         );

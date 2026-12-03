@@ -8,6 +8,9 @@ use crate::utils::path::display_path;
 
 /// 合并树节点的单行摘要：叶子给命令/描述，分组给描述或 `Alias group` + 直接子别名计数。
 pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
+    if node.conflicted {
+        return Some("multiple sources".to_string());
+    }
     if node.children.is_empty() {
         node.alias.as_ref().map(alias_display_text)
     } else {
@@ -15,7 +18,12 @@ pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
             .description
             .clone()
             .unwrap_or_else(|| "Alias group".to_string());
-        Some(format!("{} #{}", text, count_direct_aliases(node)))
+        let suffix = if node.sources.len() > 1 {
+            format!("#merge-{}", count_direct_aliases(node))
+        } else {
+            format!("#{}", count_direct_aliases(node))
+        };
+        Some(format!("{} {}", text, suffix))
     }
 }
 

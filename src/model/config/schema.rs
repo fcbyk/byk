@@ -44,7 +44,6 @@ pub(crate) enum Node {
 pub(crate) enum Kind {
     Enum(&'static [&'static str]),
     Bool,
-    Int,
     Path,
 }
 
@@ -59,11 +58,6 @@ pub(crate) const DOMAIN_FIELDS: &[Field] = &[
         name: "merge",
         kind: Kind::Bool,
         description: "Join bare lookups",
-    },
-    Field {
-        name: "priority",
-        kind: Kind::Int,
-        description: "Default priority for files without $priority",
     },
 ];
 
@@ -95,20 +89,6 @@ pub(crate) const ROOT: Node = Node::Group {
                         kind: Kind::Enum(&["direct", "ghproxy"]),
                         default: "direct",
                         description: "How byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
-                    }),
-                )],
-            },
-        ),
-        (
-            "merge",
-            Node::Group {
-                description: "How alias files combine",
-                children: &[(
-                    "deep",
-                    Node::Leaf(Leaf {
-                        kind: Kind::Bool,
-                        default: "false",
-                        description: "Merge nested groups from every file; by default the top-level key wins",
                     }),
                 )],
             },
@@ -535,7 +515,7 @@ impl Kind {
         match self {
             Self::Enum(values) => values,
             Self::Bool => &["true", "false"],
-            Self::Int | Self::Path => &[],
+            Self::Path => &[],
         }
     }
 
@@ -549,10 +529,6 @@ impl Kind {
                 "false" | "no" | "off" | "0" => Ok(Value::Bool(false)),
                 _ => Err("Expected: true, false".to_string()),
             },
-            Self::Int => raw
-                .parse::<i32>()
-                .map(Value::from)
-                .map_err(|_| "Expected: a 32-bit integer".to_string()),
             Self::Path => {
                 let path = expand_home(raw);
                 if raw.is_empty() || !path.is_absolute() {
@@ -576,15 +552,6 @@ impl Kind {
                 Value::Bool(value) => Ok(Value::Bool(*value)),
                 Value::String(text) => self.parse(text),
                 _ => Err("Expected: true, false".to_string()),
-            },
-            Self::Int => match stored {
-                Value::Number(_) => stored
-                    .as_i64()
-                    .and_then(|value| i32::try_from(value).ok())
-                    .map(Value::from)
-                    .ok_or_else(|| "Expected: a 32-bit integer".to_string()),
-                Value::String(text) => self.parse(text),
-                _ => Err("Expected: a 32-bit integer".to_string()),
             },
             Self::Path => match stored {
                 Value::String(text) if !text.is_empty() => Ok(Value::String(text.clone())),
@@ -620,7 +587,7 @@ mod tests {
 
     fn with_proj() -> Domains {
         let mut domains = domains();
-        domains.insert("proj", PathBuf::from("/work/proj"), false, 0);
+        domains.insert("proj", PathBuf::from("/work/proj"), false);
         domains
     }
 
@@ -645,9 +612,9 @@ mod tests {
         let entry = resolve("domains.proj", &with_proj(), Intent::Read).unwrap();
         assert_eq!(entry.path(), "domains.proj");
 
-        let field = resolve("domains.proj.priority", &with_proj(), Intent::Read).unwrap();
-        assert_eq!(field.path(), "domains.proj.priority");
-        assert_eq!(field.field().map(|field| field.name), Some("priority"));
+        let field = resolve("domains.proj.merge", &with_proj(), Intent::Read).unwrap();
+        assert_eq!(field.path(), "domains.proj.merge");
+        assert_eq!(field.field().map(|field| field.name), Some("merge"));
     }
 
     #[test]
@@ -716,28 +683,21 @@ mod tests {
         assert!(error.contains("did you mean ui.banner?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(
-            error.contains("Available: ui, net, merge, domains"),
-            "{error}"
-        );
+        assert!(error.contains("Available: ui, net, domains"), "{error}");
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["ui.banner", "net.github", "merge.deep"]);
+        assert_eq!(paths, vec!["ui.banner", "net.github"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(
-            candidates("", &domains()),
-            vec!["ui.", "net.", "merge.", "domains."]
-        );
+        assert_eq!(candidates("", &domains()), vec!["ui.", "net.", "domains."]);
         assert_eq!(candidates("ui.", &domains()), vec!["ui.banner"]);
         assert_eq!(candidates("ui.b", &domains()), vec!["ui.banner"]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
-        assert_eq!(candidates("merge.", &domains()), vec!["merge.deep"]);
         assert!(candidates("ui.banner.", &domains()).is_empty());
     }
 
@@ -751,11 +711,7 @@ mod tests {
         assert_eq!(candidates("domains.pr", &domains), vec!["domains.proj."]);
         assert_eq!(
             candidates("domains.proj.", &domains),
-            vec![
-                "domains.proj.path",
-                "domains.proj.merge",
-                "domains.proj.priority"
-            ]
+            vec!["domains.proj.path", "domains.proj.merge"]
         );
         assert_eq!(
             candidates("domains.proj.m", &domains),
@@ -770,8 +726,6 @@ mod tests {
             vec!["auto", "always", "never"]
         );
         assert_eq!(value_candidates("domains.proj.merge", "t"), vec!["true"]);
-        assert_eq!(value_candidates("merge.deep", "t"), vec!["true"]);
-        assert!(value_candidates("domains.proj.priority", "").is_empty());
         assert!(value_candidates("domains.proj.path", "").is_empty());
     }
 
@@ -816,18 +770,10 @@ mod tests {
     #[test]
     fn reads_are_lenient_about_json_types() {
         assert_eq!(
-            Kind::Int.read(&serde_json::json!(5)).unwrap(),
-            Value::from(5)
-        );
-        assert_eq!(
-            Kind::Int.read(&serde_json::json!("5")).unwrap(),
-            Value::from(5)
-        );
-        assert_eq!(
             Kind::Bool.read(&serde_json::json!("yes")).unwrap(),
             Value::Bool(true)
         );
-        assert!(Kind::Int.read(&serde_json::json!(true)).is_err());
+        assert!(Kind::Bool.read(&serde_json::json!(5)).is_err());
         assert!(Kind::Enum(&["a"]).read(&serde_json::json!("b")).is_err());
     }
 }

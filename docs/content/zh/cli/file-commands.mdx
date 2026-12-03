@@ -126,15 +126,14 @@ byk alias@ops set build --unset mode
 
 | 选项 | 说明 |
 |------|------|
-| `--priority <n>` | 排序优先级；负数会排在默认值之前 |
 | `--paths <dir>` | 前置到 PATH 的目录；可重复，**整体覆盖**旧的 `$paths` |
 | `--cwd <path>` | 文件级工作目录 |
 | `--mode <mode>` | 文件级执行方式 |
 | `--private` / `--no-private` | 整个文件移出 / 重新放回合并空间 |
-| `--unset <fields>` | 删除元数据，可组合 `priority,paths,cwd,mode` |
+| `--unset <fields>` | 删除元数据，可组合 `paths,cwd,mode` |
 
 ```bash
-byk alias@ops set --priority 10 --paths ./bin --paths ~/tools/bin --private
+byk alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
 - 给字符串别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回字符串。
@@ -389,7 +388,7 @@ byk alias@ops clone -t user/repo@v1/build -d
 - 字符串 value 是精确指针：不会补 `.byk.json`，也不会把目录当成目录里的 `.byk.json`。以 `work@` / `alias@` 开头的目标同样按字面文件名处理，绝不解释成别名引用。
   - 本地索引：相对值以索引文件所在目录为基准；绝对路径与 `~` 按本地文件处理；`http(s)` URL 仍走远程 clone。
   - 远程索引：相对值以仓库根为基准；只允许 `http(s)` URL 和仓库内相对路径，不能指向本地。
-- 对象 value 就是别名文件的**顶级对象**，直接内联。它内部的 `$` 键属于别名文件（`$priority`、`$deps` 等），不是 tap 元数据；tap 索引自己的 `$` 键仍然在外层。内联对象不接受 LinkFile 数组，链接文件请继续用指针。
+- 对象 value 就是别名文件的**顶级对象**，直接内联。它内部的 `$` 键属于别名文件（`$cwd`、`$deps` 等），不是 tap 元数据；tap 索引自己的 `$` 键仍然在外层。内联对象不接受 LinkFile 数组，链接文件请继续用指针。
 - 内联值按指针目标同样处理：`$clone` 过滤、`src` 冻结、`-d` 都原样生效。
 - 只路由一层。指针目标必须是别名文件，不能再是 tap 索引：最后一段是 `byk.tap.json` 的目标会被直接拒绝，解析出来的文件也不会被当成第二条路由。
 - 相对 `src` 锚在目标的位置上：指针目标用目标文件所在目录，内联对象用索引文件本身（仓库根）。展开后立即冻结成绝对 URL 或绝对路径，之后再移动文件也不会变。`$cwd` / `$paths` 不会在 clone 时冻结，仍按落盘文件（`~/.byk/alias/`）解析。
@@ -421,7 +420,7 @@ byk alias@ops merge --tap user/repo/build
 - 文件级 `$cwd` / `$mode` / `$paths` / `$private` 会下沉到每个搬过来的节点，否则节点会反过来继承目标文件的设置。目标声明了、来源没声明时，节点补上显式中性值（`${work_dir}`、`normal`、`[]`、`false`），保证行为不变；节点自己写过的值永远优先。
 - 相对 `$cwd` / `$paths`（包括被搬子树里的）会按本地来源目录绝对化；`~` 与 `${...}` 原样保留。远程来源没有本地目录，相对值仍按目标文件目录解析，并打印一行提示。
 - 来源的 `$var` 用它自己的 `file_dir` 展开；`${work_dir}` 与 `${deps_dir}` 保持符号，继续表示未来的调用目录与目标的依赖目录。`$var` 表本身不会搬进目标。
-- `$priority` 与 `$clone` 不合并。来源先经过同一套 clone 准备，所以复制时每条 `$deps.files[].src` 都已经是绝对地址。
+- `$clone` 不合并。来源先经过同一套 clone 准备，所以复制时每条 `$deps.files[].src` 都已经是绝对地址。
 - `$deps`：`pip` / `npm` 按包名去重追加，重名时保留目标已有的声明；`files` 与目标条目完全相同时静默去重（重复执行是 no-op），落点相同但来源不同则报错。
 - 什么都没加进来时输出 `Nothing to merge`，不重写文件。新增依赖后会提示运行 `deps install`；`merge` 不接受 `-d`。
 

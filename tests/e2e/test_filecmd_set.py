@@ -160,18 +160,18 @@ def test_set_private_removes_alias_from_merged_lookup(runner):
     assert "hi" in exact.stdout
 
 
-def test_set_root_private_and_negative_priority(runner):
+def test_set_root_private(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "--private", "--priority", "-1")
+    result = runner.run("alias@ops", "set", "--private")
 
     assert result.returncode == 0
-    assert read(path) == {"$priority": -1, "$private": True, "build": "echo hi"}
+    assert read(path) == {"$private": True, "build": "echo hi"}
 
     result = runner.run("alias@ops", "set", "--no-private")
 
     assert result.returncode == 0
-    assert read(path) == {"$priority": -1, "build": "echo hi"}
+    assert read(path) == {"build": "echo hi"}
 
 
 def test_set_accepts_command_starting_with_dash(runner):
@@ -274,14 +274,11 @@ def test_set_local_and_anonymous(runner, tmp_path):
 def test_set_root_metadata_without_key(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run(
-        "alias@ops", "set", "--priority", "10", "--cwd", "./src", "--mode", "silent"
-    )
+    result = runner.run("alias@ops", "set", "--cwd", "./src", "--mode", "silent")
 
     assert result.returncode == 0
     assert "Set file metadata in" in result.stderr
     assert read(path) == {
-        "$priority": 10,
         "$cwd": "./src",
         "$mode": "silent",
         "build": "echo hi",
@@ -291,10 +288,10 @@ def test_set_root_metadata_without_key(runner):
 def test_set_root_unset_metadata(runner):
     path = runner.prepare_alias_json(
         "ops",
-        {"$priority": -1, "$cwd": "./src", "$mode": "silent", "build": "echo hi"},
+        {"$cwd": "./src", "$mode": "silent", "build": "echo hi"},
     )
 
-    result = runner.run("alias@ops", "set", "--unset", "priority,cwd,mode")
+    result = runner.run("alias@ops", "set", "--unset", "cwd,mode")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -314,32 +311,6 @@ def test_set_root_rejects_alias_flags(runner):
         assert result.returncode == 1
         assert expected in result.stderr
 
-    assert read(path) == {"build": "echo hi"}
-
-
-def test_set_priority_requires_root_mode(runner):
-    path = runner.prepare_alias_json("ops", {"build": "echo hi"})
-
-    result = runner.run("alias@ops", "set", "build", "--priority", "1")
-
-    assert result.returncode == 1
-    assert "only applies to the file root" in result.stderr
-    assert read(path) == {"build": "echo hi"}
-
-
-def test_set_rejects_invalid_priority(runner):
-    path = runner.prepare_alias_json("ops", {"build": "echo hi"})
-
-    result = runner.run("alias@ops", "set", "--priority", "high")
-
-    assert result.returncode == 1
-    assert "Invalid priority" in result.stderr
-    assert read(path) == {"build": "echo hi"}
-
-    result = runner.run("alias@ops", "set", "--priority", "2147483648")
-
-    assert result.returncode == 1
-    assert "32-bit integer" in result.stderr
     assert read(path) == {"build": "echo hi"}
 
 
@@ -427,7 +398,6 @@ def test_set_options_are_completed_with_descriptions(runner):
         "--private\tKeep this file or alias out of merged lookup",
         "--no-private\tExpose it to merged lookup again",
         "--unset\tRemove metadata fields",
-        "--priority\tSet the file priority (omit key)",
         "--paths\tPrepend directories to PATH (omit key)",
     ]
 
@@ -447,7 +417,6 @@ def test_set_options_are_completed_after_key(runner):
         "--private",
         "--no-private",
         "--unset",
-        "--priority",
         "--paths",
     ]
 

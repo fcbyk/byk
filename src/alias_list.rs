@@ -19,18 +19,24 @@ pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
     render_entries(&entries)
 }
 
-/// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）或叶子（名字 + 展示文本）。
+/// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
+/// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
 enum Entry {
     Group {
         indent: usize,
         name: String,
         count: usize,
         description: Option<String>,
+        merged: bool,
     },
     Leaf {
         indent: usize,
         name: String,
         text: String,
+    },
+    Conflict {
+        indent: usize,
+        name: String,
     },
 }
 
@@ -41,7 +47,12 @@ fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
     keys.sort();
     for key in keys {
         let node = &merged[key];
-        if node.children.is_empty() {
+        if node.conflicted {
+            out.push(Entry::Conflict {
+                indent,
+                name: key.clone(),
+            });
+        } else if node.children.is_empty() {
             if let Some(alias) = &node.alias {
                 out.push(Entry::Leaf {
                     indent,
@@ -55,6 +66,7 @@ fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
                 name: key.clone(),
                 count: count_direct_aliases(node),
                 description: node.description.clone(),
+                merged: node.sources.len() > 1,
             });
         }
     }
@@ -69,6 +81,7 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
         let (indent, name) = match entry {
             Entry::Group { indent, name, .. } => (indent, name),
             Entry::Leaf { indent, name, .. } => (indent, name),
+            Entry::Conflict { indent, name } => (indent, name),
         };
         let width = display::get_display_width(name);
         name_width
@@ -87,17 +100,23 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
                 name,
                 count,
                 description,
+                merged,
             } => {
                 let text = description
                     .clone()
                     .unwrap_or_else(|| "Alias group".to_string());
-                let suffix = format!("#{}", count);
+                let suffix = if *merged {
+                    format!("#merge-{}", count)
+                } else {
+                    format!("#{}", count)
+                };
+                let tail = Tail::Count(&suffix);
                 push_name_line(
                     &mut lines,
                     *indent,
                     name,
                     &text,
-                    Some(&suffix),
+                    tail,
                     &name_width,
                     terminal_width,
                 );
@@ -108,7 +127,18 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
                     *indent,
                     name,
                     text,
-                    None,
+                    Tail::None,
+                    &name_width,
+                    terminal_width,
+                );
+            }
+            Entry::Conflict { indent, name } => {
+                push_name_line(
+                    &mut lines,
+                    *indent,
+                    name,
+                    "multiple sources",
+                    Tail::Clash("#clash"),
                     &name_width,
                     terminal_width,
                 );
@@ -120,13 +150,20 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
 
 /// 渲染一行「名字 + 文本」：名字统一着色为青色粗体（分组与叶子一致），
 /// 名字按同层最大显示宽度补齐，文本超宽按终端宽度换行。
-/// `suffix`（如 `#4`）作为浅色计数后缀，始终位于整行文本末尾。
+/// 行尾附加项：计数（含 `#merge-N`）用浅色，`#clash` 用黄色警告色。
+#[derive(Clone, Copy)]
+enum Tail<'a> {
+    None,
+    Count(&'a str),
+    Clash(&'a str),
+}
+
 fn push_name_line(
     lines: &mut Vec<String>,
     indent: usize,
     name: &str,
     text: &str,
-    suffix: Option<&str>,
+    tail: Tail<'_>,
     name_width: &HashMap<usize, usize>,
     terminal_width: usize,
 ) {
@@ -142,16 +179,17 @@ fn push_name_line(
         usize::MAX
     };
 
-    // 原始（无色）完整文本：基础文本 + 可选计数后缀。
-    let raw_full = match suffix {
-        Some(s) => format!("{} {}", text, s),
-        None => text.to_string(),
+    // 原始（无色）完整文本：基础文本 + 可选行尾后缀。
+    let raw_full = match tail {
+        Tail::None => text.to_string(),
+        Tail::Count(s) | Tail::Clash(s) => format!("{} {}", text, s),
     };
 
     if max_text == usize::MAX || display::get_display_width(&raw_full) <= max_text {
-        let body = match suffix {
-            Some(s) => format!("{} {}", text, s.dimmed()),
-            None => text.to_string(),
+        let body = match tail {
+            Tail::None => text.to_string(),
+            Tail::Count(s) => format!("{} {}", text, s.dimmed()),
+            Tail::Clash(s) => format!("{} {}", text, s.yellow()),
         };
         lines.push(format!(
             "{}{}{}{}{}",
@@ -180,14 +218,18 @@ fn push_name_line(
         first
     ));
     let mut rest: Vec<String> = iter.collect();
-    if let Some(s) = suffix {
-        // 计数后缀一定是最后一行末尾的字符。
-        if let Some(last) = rest.last_mut()
-            && last.ends_with(s)
-        {
-            let cut = last.len() - s.len();
-            *last = format!("{}{}", &last[..cut], s.dimmed());
-        }
+    if let Some(last) = rest.last_mut()
+        && let Tail::Count(s) | Tail::Clash(s) = tail
+        && last.ends_with(s)
+    {
+        last.truncate(last.len() - s.len());
+        last.truncate(last.trim_end().len());
+        let painted = match tail {
+            Tail::Clash(_) => s.yellow(),
+            _ => s.dimmed(),
+        };
+        last.push(' ');
+        last.push_str(&painted.to_string());
     }
     for text_line in rest {
         lines.push(format!(
@@ -287,6 +329,47 @@ mod tests {
     }
 
     #[test]
+    fn alias_format_conflicted_leaf_shows_multiple_sources() {
+        let mut merged: MergedConfig = HashMap::new();
+        let mut node = MergedNode {
+            alias: Some(make_resolved_alias("echo one")),
+            ..Default::default()
+        };
+        node.conflicted = true;
+        node.sources = vec!["work@a".into(), "alias@b".into()];
+        merged.insert("world".into(), node);
+
+        assert_eq!(
+            format_lines(&merged),
+            vec!["  world  multiple sources #clash"]
+        );
+    }
+
+    #[test]
+    fn alias_format_conflicted_group_does_not_show_a_count() {
+        let mut merged: MergedConfig = HashMap::new();
+        let mut node = MergedNode {
+            alias: Some(make_resolved_alias("echo one")),
+            ..Default::default()
+        };
+        node.conflicted = true;
+        node.sources = vec!["work@a".into(), "alias@b".into()];
+        node.children.insert(
+            "build".into(),
+            MergedNode {
+                alias: Some(make_resolved_alias("make")),
+                ..Default::default()
+            },
+        );
+        merged.insert("dev".into(), node);
+
+        assert_eq!(
+            format_lines(&merged),
+            vec!["  dev  multiple sources #clash"]
+        );
+    }
+
+    #[test]
     fn alias_format_lines_single_alias() {
         let mut merged: MergedConfig = HashMap::new();
         insert_alias(&mut merged, "greet", "echo hello");
@@ -333,6 +416,18 @@ mod tests {
                 "  deploy  Alias group #2".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn alias_format_group_marks_merged_content() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_nested_alias(&mut merged, "deploy", "dev", "deploy-dev.sh");
+        insert_nested_alias(&mut merged, "deploy", "prod", "deploy-prod.sh");
+        if let Some(node) = merged.get_mut("deploy") {
+            node.sources = vec!["work@p".into(), "alias@g".into()];
+        }
+        let result = format_lines(&merged);
+        assert_eq!(result, vec!["  deploy  Alias group #merge-2".to_string()]);
     }
 
     #[test]

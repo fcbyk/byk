@@ -1,7 +1,9 @@
 //! 统一别名查找：点号精确语法优先，否则沿合并命名空间按空格段下钻。
 
 use super::exact::{ExactLookup, parse_exact_syntax, resolve_exact_alias};
-use super::merge::{collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path};
+use super::merge::{
+    MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
+};
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
 
@@ -43,6 +45,11 @@ pub enum LookupFailure {
         key: String,
         suggestions: Vec<String>,
     },
+    /// 同一路径被多个文件定义；只列来源，交给调用方提示精确写法。
+    AliasAmbiguous {
+        path: String,
+        sources: Vec<String>,
+    },
 }
 
 /// 查找别名：首个 token 命中 `work@file.key` 时只解析目标文件，
@@ -78,7 +85,7 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
 
     let merged = load_merged(layout);
     match resolve_merged_path(&merged, tokens) {
-        Some(hit) => {
+        MergedResolution::Hit(hit) => {
             let display_source = if hit.consumed.is_empty() {
                 hit.resolved.source.clone()
             } else {
@@ -90,7 +97,10 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
                 remaining: hit.remaining,
             })
         }
-        None => Err(LookupFailure::AliasNotFound {
+        MergedResolution::Conflict { path, sources } => {
+            Err(LookupFailure::AliasAmbiguous { path, sources })
+        }
+        MergedResolution::NotFound => Err(LookupFailure::AliasNotFound {
             key: tokens.join(" "),
             suggestions: suggestions(&merged, tokens),
         }),

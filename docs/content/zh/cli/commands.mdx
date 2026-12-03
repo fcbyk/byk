@@ -127,10 +127,10 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `byk work@file.key [args...]` | 精确执行**当前目录**某个文件里的别名 |
 | `byk alias@file.key [args...]` | 精确执行**`alias` 目录** `~/.byk/alias/` 里某个文件的别名 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/`（优先级 0）与当前目录（优先级 1）组成，同名时项目里的覆盖 `alias` 域的。覆盖以顶层 key 为单位整棵进行；需要跨文件逐层合并时用 `special@config set merge.deep true`。
+合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `work@文件.key` 指定其中一份。
 
 ```bash
-byk dev build         # 合并空间路径（项目里的优先）
+byk dev build         # 合并空间路径
 byk work@run.build    # ./run.byk.json 的 build
 byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
 ```

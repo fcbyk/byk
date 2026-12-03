@@ -130,7 +130,7 @@ def test_link_empty_array_is_skipped(runner):
 def test_link_chain_is_rejected(runner):
     """目标文件也是链接 → 在 --check 中报错，但其他文件照常可用"""
     runner.prepare_alias_file("ok", '{"hi": "echo still-works"}')
-    bundle(runner, "proj/web/run.byk.json", {"hi": "echo from-bundle"})
+    bundle(runner, "proj/web/run.byk.json", {"chain": "echo from-bundle"})
     runner.prepare_alias_file("layer1", '["../../proj/web/run.byk.json"]')
     runner.prepare_alias_file("layer2", '["layer1.byk.json"]')
 
@@ -138,6 +138,10 @@ def test_link_chain_is_rejected(runner):
     assert r.returncode == 0, r.stderr
     assert "still-works" in r.stdout
     assert r.stderr == ""
+
+    linked = runner.run("chain")
+    assert linked.returncode == 0, linked.stderr
+    assert "from-bundle" in linked.stdout
 
     check = runner.run("--check")
     assert check.returncode == 1

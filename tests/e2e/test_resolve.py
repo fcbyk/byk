@@ -15,6 +15,20 @@ def test_resolve_merged_key(runner):
     assert payload["interactive"] is False
 
 
+def test_resolve_refuses_a_conflicted_key(runner, tmp_path):
+    runner.prepare_alias_file("g", '{"hello": "echo alias"}')
+    work = tmp_path / "proj"
+    work.mkdir()
+    (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
+
+    r = runner.run("__api__", "resolve", "hello", cwd=str(work))
+    assert r.returncode == 1
+    assert "alias not found" in r.stderr
+
+    exact = runner.run("__api__", "resolve", "work@p.hello", cwd=str(work))
+    assert exact.returncode == 0, exact.stderr
+
+
 def test_resolve_merged_nested_key(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
     r = runner.run("__api__", "resolve", "dev.build")
@@ -87,7 +101,7 @@ def test_resolve_private_alias(runner):
     assert json.loads(r.stdout)["command"] == "echo private"
 
 
-def test_resolve_exact_file_wins_over_merged_shadow(runner, tmp_path):
+def test_resolve_exact_file_bypasses_a_conflict(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo alias"})
     (tmp_path / "ops.byk.json").write_text(
         json.dumps({"build": "echo local"}), encoding="utf-8"
@@ -97,9 +111,10 @@ def test_resolve_exact_file_wins_over_merged_shadow(runner, tmp_path):
     assert exact.returncode == 0, exact.stderr
     assert json.loads(exact.stdout)["command"] == "echo local"
 
+    # 合并空间里同名叶子冲突，API 不静默挑一份
     merged = runner.run("__api__", "resolve", "build", cwd=str(tmp_path))
-    assert merged.returncode == 0, merged.stderr
-    assert json.loads(merged.stdout)["command"] == "echo local"
+    assert merged.returncode == 1
+    assert "alias not found" in merged.stderr
 
 
 def test_resolve_anonymous_and_abbreviated_keys(runner, tmp_path):

@@ -88,7 +88,6 @@ Hint: did you mean ui.banner?
 |---------|--------|---------|---------|
 | `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
-| `merge.deep` | `true` / `false` | `false` | Merge groups layer by layer across files |
 
 `auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
@@ -108,24 +107,15 @@ go direct — a mirror never sees them; and `special@tap add` shells out to
 `git clone`, where a mirror cannot help, so only a proxy (`BYK_PROXY`) reaches
 that path.
 
-`merge.deep` decides how several alias files combine in the merged space. The
-default `false` lets the highest-priority file take over a whole top-level key,
-so children from different files never end up under the same parent. Files are
-pruned before merging — private nodes and empty nodes with no runnable alias do
-not participate and never shadow a lower-priority key. Set it to `true` to merge
-layer by layer — a lower-priority file's group still joins the higher-priority
-file's children.
-
 ### The file
 
 ```json
 {
-  "merge": { "deep": true },
   "net": { "github": "ghproxy" },
   "ui": { "banner": "auto" },
   "domains": {
     "alias": { "path": "/Users/me/.byk/alias", "merge": true },
-    "proj": { "path": "/Users/me/work/proj", "merge": true, "priority": 5 }
+    "proj": { "path": "/Users/me/work/proj", "merge": true }
   }
 }
 ```
@@ -152,40 +142,35 @@ addressed as `<domain>@<file>`:
 byk special@config set --new domains.proj.path ~/work/proj  # the directory must exist
 byk proj@run.dev                                            # `dev` from run.byk.json in proj
 byk special@config set domains.proj.merge true              # also answer bare lookups
-byk special@config set domains.proj.priority 5              # default priority inside the domain
-byk special@config list                                     # root, file count, merge, priority
+byk special@config list                                     # root, file count, merge
 byk special@config unset domains.proj                       # unregister; files stay on disk
 ```
 
 The middle segment is the domain name; the last one is its field:
-`domains.<name>.path` / `.merge` / `.priority`. A name starts with a lowercase
+`domains.<name>.path` / `.merge`. A name starts with a lowercase
 letter, then lowercase letters, digits, `-` or `_`; `work` and `special` are
 reserved. Without `--new` the domain must already be registered — a typo fails
 right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
 are reachable through `<domain>@<file>` only. `set domains.<name>.merge true`
-lets `byk <key>` find them too. Every file domain shares the `rest` slot of
-`$priority`, so same-name ties fall back to the file key's alphabetical order —
-`alias@dev` sorts before `proj@dev`, which makes the default domain win.
-
-**Priority**: `domains.<name>.priority` is the starting value of `$priority` for
-every file in that domain; a file-level `$priority` still wins. The defaults are
-`work` 1 and everything else 0, so without a priority the current directory
-still wins a tie.
+lets `byk <key>` find them too. Once in the merged space, every file domain has
+the same standing as `work` and `alias`: groups are unioned, and a leaf defined
+by more than one file becomes a conflict that blocks bare calls until you pick a
+file with `<domain>@<file>.<key>`.
 
 **Roots**: `~` expands, and the directory must already exist — a typo fails
 right away instead of leaving a domain that silently holds nothing. `path` is
 required: `unset domains.<name>.path` is refused, and `unset domains.<name>`
 unregisters the domain.
 
-The default domain (`alias`) can be repointed and given a priority, but its
+The default domain (`alias`) can be repointed, but its
 `merge` is always true (writing `false` is an error); `unset domains.alias`
 drops the override and puts the root back at `~/.byk/alias`.
 
 Hand-written entries that do not fit (a bad name, a missing `path`, a relative
-path, a non-numeric `priority`, `domains` not being an object) are skipped with
-a warning, and `--check` counts them in its exit code. `--paths` and
+path, `domains` not being an object) are skipped with a warning, and `--check`
+counts them in its exit code. `--paths` and
 `__api__ paths` list files per domain, and `--check` scans domains that do not
 merge too.
 

@@ -95,6 +95,15 @@ fn report(failure: LookupFailure) -> i32 {
                 );
             }
         }
+        LookupFailure::AliasAmbiguous { path, sources } => {
+            eprintln!(
+                "Alias {:?} exists in multiple files. Use a qualified form:",
+                path
+            );
+            for source in sources {
+                eprintln!("  {}.{}", source, path);
+            }
+        }
         LookupFailure::Group { .. } => unreachable!("group is handled before report"),
     }
     1

@@ -1,7 +1,6 @@
 //! 原始 JSON → 结构化别名数据的转换：文件名校验、优先级解析、key 过滤、值类型转换。
 
 use crate::model::AliasValue;
-use crate::model::{Domains, Scope};
 
 /// 文件名 stem 是否合法：空串（匿名文件）或仅含字母、数字、`-`、`_`、中文。
 pub(crate) fn validate_filename(stem: &str) -> bool {
@@ -38,134 +37,6 @@ fn is_cjk_ideograph(c: char) -> bool {
     CJK_IDEOGRAPH_RANGES
         .iter()
         .any(|&(low, high)| (low..=high).contains(&code))
-}
-
-/// 文件进入合并空间时的默认优先级：`work` 高于命名域，进目录即可裸调用。
-fn default_priority(scope: &Scope, domains: &Domains) -> i32 {
-    domains.priority(scope)
-}
-
-/// 解析 `$priority`；返回当前域的值与需要报告的告警。
-///
-/// - 数字：所有域同值
-/// - 对象：按域名取，缺键取该域的默认值
-///
-/// 对象里的每个合法键都会校验，当前域用不到的键写错也能被 `--check` 发现。
-pub(crate) fn parse_priority(
-    raw: &serde_json::Value,
-    scope: &Scope,
-    domains: &Domains,
-) -> (i32, Vec<String>) {
-    match raw {
-        serde_json::Value::Number(number) => match priority_number(number) {
-            Some(value) => (value, Vec::new()),
-            None => (
-                default_priority(scope, domains),
-                vec![
-                    "$priority is out of range for a 32-bit integer; using the default".to_string(),
-                ],
-            ),
-        },
-        serde_json::Value::Object(object) => parse_priority_object(object, scope, domains),
-        _ => (
-            default_priority(scope, domains),
-            vec![format!(
-                "$priority must be a number or an object with {}; using the default",
-                priority_keys()
-                    .iter()
-                    .map(|key| format!("\"{}\"", key))
-                    .collect::<Vec<_>>()
-                    .join(" / ")
-            )],
-        ),
-    }
-}
-
-fn parse_priority_object(
-    object: &serde_json::Map<String, serde_json::Value>,
-    scope: &Scope,
-    domains: &Domains,
-) -> (i32, Vec<String>) {
-    let mut warnings = Vec::new();
-    // 两档：`work` 是当前目录身份，`rest` 是其余所有文件域。`rest` 描述的是关系
-    // 而不是成员资格——配置不需要知道有哪些域，加域不用改 `$priority`。
-    // 缺键时落回「这个域自己的默认优先级」，所以每个域的兜底可以不一样。
-    let mut work = domains.priority(&Scope::Work);
-    let mut rest = domains.priority(scope);
-
-    for (key, raw) in object {
-        let slot = match key.as_str() {
-            "work" => &mut work,
-            "rest" => &mut rest,
-            _ => {
-                warnings.push(format!(
-                    "$priority has unknown field {:?}; expected {}",
-                    key,
-                    quoted_keys(&priority_keys())
-                ));
-                continue;
-            }
-        };
-        match raw {
-            serde_json::Value::Number(number) => match priority_number(number) {
-                Some(value) => *slot = value,
-                None => warnings.push(format!(
-                    "$priority.{key} is out of range for a 32-bit integer; using the default"
-                )),
-            },
-            _ => warnings.push(format!(
-                "$priority.{key} must be a number; using the default"
-            )),
-        }
-    }
-
-    let value = match scope {
-        Scope::Work => work,
-        Scope::Named(_) => rest,
-        // 特殊文件不是别名文件，不会走到优先级解析
-        Scope::Special => domains.priority(scope),
-    };
-    (value, warnings)
-}
-
-/// `$priority` 对象认识的键：`work` 与其余文件域那一档。
-fn priority_keys() -> [&'static str; 2] {
-    ["work", "rest"]
-}
-
-fn quoted_keys(keys: &[&str]) -> String {
-    match keys {
-        [only] => format!("\"{}\"", only),
-        [first, second] => format!("\"{}\" or \"{}\"", first, second),
-        _ => {
-            let (last, rest) = keys.split_last().expect("at least one key");
-            let mut text = rest
-                .iter()
-                .map(|key| format!("\"{}\"", key))
-                .collect::<Vec<_>>()
-                .join(", ");
-            text.push_str(&format!(", or \"{}\"", last));
-            text
-        }
-    }
-}
-
-/// 一个 JSON 数字 → i32 优先级；小数先向下取整，超出 i32 返回 `None`。
-///
-/// 不用 `as i32`：整数分支会截断，浮点分支会饱和，两者都会静默改值。
-fn priority_number(number: &serde_json::Number) -> Option<i32> {
-    if let Some(value) = number.as_i64() {
-        return i32::try_from(value).ok();
-    }
-    if let Some(value) = number.as_u64() {
-        return i32::try_from(value).ok();
-    }
-
-    let floored = number.as_f64()?.floor();
-    if floored < i32::MIN as f64 || floored > i32::MAX as f64 {
-        return None;
-    }
-    Some(floored as i32)
 }
 
 /// 宽容布尔：布尔为准，`"true"` / `1` 之类也认，其余回落到调用方给的默认值。
@@ -308,27 +179,9 @@ pub(crate) fn to_alias_value(val: &serde_json::Value) -> Option<AliasValue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DEFAULT_DOMAIN;
     use crate::model::Mode;
     use crate::model::to_alias_definition;
     use serde_json::json;
-    use std::path::PathBuf;
-
-    fn domains() -> Domains {
-        Domains::with_default(DEFAULT_DOMAIN, PathBuf::from("/tmp/alias"))
-    }
-
-    fn work() -> Scope {
-        Scope::Work
-    }
-
-    fn alias() -> Scope {
-        Scope::Named(DEFAULT_DOMAIN.to_string())
-    }
-
-    fn parse(raw: &serde_json::Value, scope: &Scope) -> (i32, Vec<String>) {
-        parse_priority(raw, scope, &domains())
-    }
 
     #[test]
     fn validate_empty_stem() {
@@ -405,95 +258,6 @@ mod tests {
     }
 
     #[test]
-    fn priority_integer_keeps_negatives() {
-        assert_eq!(parse(&json!(42), &work()).0, 42);
-        assert_eq!(parse(&json!(-5), &work()).0, -5);
-        assert!(parse(&json!(42), &work()).1.is_empty());
-    }
-
-    #[test]
-    fn priority_float_floors() {
-        assert_eq!(parse(&json!(3.7), &work()).0, 3);
-        assert_eq!(parse(&json!(-2.5), &work()).0, -3);
-        assert_eq!(parse(&json!(-0.5), &work()).0, -1);
-    }
-
-    #[test]
-    fn priority_out_of_range_falls_back_with_a_warning() {
-        for value in [
-            json!(2147483648i64),
-            json!(-2147483649i64),
-            json!(4294967296i64),
-            json!(9223372036854775807i64),
-            json!(1e30),
-        ] {
-            let (priority, warnings) = parse(&value, &work());
-            assert_eq!(priority, 1, "{value}");
-            assert_eq!(warnings.len(), 1, "{value}");
-            assert!(warnings[0].contains("out of range"), "{warnings:?}");
-        }
-    }
-
-    #[test]
-    fn priority_object_uses_the_current_identity() {
-        let raw = json!({"work": -1, "rest": 5});
-
-        assert_eq!(parse(&raw, &work()).0, -1);
-        assert_eq!(parse(&raw, &alias()).0, 5);
-        assert!(parse(&raw, &work()).1.is_empty());
-    }
-
-    #[test]
-    fn priority_rest_key_covers_every_named_domain() {
-        let raw = json!({"work": -1, "rest": 5});
-
-        // `rest` 不是某个域的名字，是其余所有文件域共用的那一档
-        let (priority, warnings) = parse(&raw, &Scope::Named("proj".into()));
-
-        assert_eq!(priority, 5);
-        assert!(warnings.is_empty(), "{warnings:?}");
-    }
-
-    #[test]
-    fn priority_object_missing_key_uses_the_default() {
-        let raw = json!({"work": -1});
-
-        assert_eq!(parse(&raw, &work()).0, -1);
-        assert_eq!(parse(&raw, &alias()).0, 0);
-    }
-
-    #[test]
-    fn priority_object_validates_both_identities() {
-        let raw = json!({"work": "low", "rest": 2147483648i64});
-
-        let (priority, warnings) = parse(&raw, &work());
-
-        assert_eq!(priority, 1);
-        assert_eq!(warnings.len(), 2);
-        assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.contains("$priority.work must be a number")),
-            "{warnings:?}"
-        );
-        assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.contains("$priority.rest is out of range")),
-            "{warnings:?}"
-        );
-    }
-
-    #[test]
-    fn priority_object_warns_about_unknown_keys() {
-        let (priority, warnings) = parse(&json!({"w": -1}), &work());
-
-        assert_eq!(priority, 1);
-        assert_eq!(warnings.len(), 1);
-        assert!(warnings[0].contains("unknown field \"w\""), "{warnings:?}");
-    }
-
-    #[test]
     fn private_accepts_truthy_shapes() {
         assert!(parse_private(&json!(true)));
         assert!(parse_private(&json!(1)));
@@ -531,16 +295,6 @@ mod tests {
         assert!(is_valid_clone(&json!("false")));
         assert!(!is_valid_clone(&json!("ture")));
         assert!(!is_valid_clone(&json!(null)));
-    }
-
-    #[test]
-    fn priority_non_number_fallback() {
-        for value in [json!("high"), json!(true), json!(null), json!([])] {
-            let (priority, warnings) = parse(&value, &work());
-            assert_eq!(priority, 1, "{value}");
-            assert_eq!(warnings.len(), 1, "{value}");
-        }
-        assert_eq!(parse(&json!("high"), &alias()).0, 0);
     }
 
     #[test]

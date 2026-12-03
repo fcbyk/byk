@@ -19,7 +19,6 @@ pub(crate) fn run(
 fn parse_args(args: &[String]) -> Result<SetArgs, String> {
     let mut parsed = SetArgs {
         key: None,
-        priority: None,
         paths: Vec::new(),
         cmd: None,
         cwd: None,
@@ -61,13 +60,6 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
                     return Err("Duplicate option: --mode".to_string());
                 }
                 parsed.mode = Some(parse_mode(raw)?);
-            }
-            "--priority" => {
-                let raw = next_value(&mut rest, "--priority")?;
-                if parsed.priority.is_some() {
-                    return Err("Duplicate option: --priority".to_string());
-                }
-                parsed.priority = Some(parse_priority(raw)?);
             }
             "--paths" => {
                 let raw = next_value(&mut rest, "--paths")?;
@@ -119,8 +111,7 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
 
     validate_mode(&parsed)?;
     validate_conflicts(&parsed)?;
-    if parsed.priority.is_none()
-        && parsed.paths.is_empty()
+    if parsed.paths.is_empty()
         && parsed.cmd.is_none()
         && parsed.cwd.is_none()
         && parsed.mode.is_none()
@@ -164,26 +155,10 @@ fn parse_mode(raw: &str) -> Result<Mode, String> {
     }
 }
 
-fn parse_priority(raw: &str) -> Result<i32, String> {
-    let value: i64 = raw.parse().map_err(|_| {
-        format!(
-            "Invalid priority: {:?}\nHint: priority must be an integer",
-            raw
-        )
-    })?;
-    i32::try_from(value).map_err(|_| {
-        format!(
-            "Invalid priority: {:?}\nHint: priority must fit in a 32-bit integer",
-            raw
-        )
-    })
-}
-
 fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
     let mut fields = Vec::new();
     for part in raw.split(',') {
         let field = match part.trim() {
-            "priority" => UnsetField::Priority,
             "paths" => UnsetField::Paths,
             "cwd" => UnsetField::Cwd,
             "mode" => UnsetField::Mode,
@@ -192,7 +167,7 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
             "" => return Err("Option --unset requires a field".to_string()),
             other => {
                 return Err(format!(
-                    "Invalid unset field: {:?}\nAvailable: priority, paths, cwd, mode, desc, recursive",
+                    "Invalid unset field: {:?}\nAvailable: paths, cwd, mode, desc, recursive",
                     other
                 ));
             }
@@ -206,17 +181,11 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
 
 fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
     if parsed.key.is_some() {
-        if parsed.priority.is_some() {
-            return Err("--priority only applies to the file root; omit the key".to_string());
-        }
         if !parsed.paths.is_empty() {
             return Err("--paths only applies to the file root; omit the key".to_string());
         }
-        if parsed.unset.contains(&UnsetField::Priority) || parsed.unset.contains(&UnsetField::Paths)
-        {
-            return Err(
-                "--unset priority and paths only apply to the file root; omit the key".to_string(),
-            );
+        if parsed.unset.contains(&UnsetField::Paths) {
+            return Err("--unset paths only applies to the file root; omit the key".to_string());
         }
         return Ok(());
     }
@@ -233,7 +202,7 @@ fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
     if parsed.unset.contains(&UnsetField::Description)
         || parsed.unset.contains(&UnsetField::Recursive)
     {
-        return Err("File root supports only --unset priority, cwd, mode".to_string());
+        return Err("File root supports only --unset cwd, mode, paths".to_string());
     }
     Ok(())
 }
@@ -241,7 +210,6 @@ fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
 fn validate_conflicts(parsed: &SetArgs) -> Result<(), String> {
     for field in &parsed.unset {
         let conflict = match field {
-            UnsetField::Priority => parsed.priority.is_some(),
             UnsetField::Paths => !parsed.paths.is_empty(),
             UnsetField::Cwd => parsed.cwd.is_some(),
             UnsetField::Mode => parsed.mode.is_some(),
@@ -269,7 +237,6 @@ mod imp {
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum UnsetField {
-        Priority,
         Paths,
         Cwd,
         Mode,
@@ -280,7 +247,6 @@ mod imp {
     #[derive(Debug)]
     pub(crate) struct SetArgs {
         pub(crate) key: Option<String>,
-        pub(crate) priority: Option<i32>,
         pub(crate) paths: Vec<String>,
         pub(crate) cmd: Option<String>,
         pub(crate) cwd: Option<String>,
@@ -321,9 +287,6 @@ mod imp {
     }
 
     fn set_root(object: &mut Map<String, Value>, args: &SetArgs) {
-        if let Some(priority) = args.priority {
-            object.insert("$priority".to_string(), Value::Number(priority.into()));
-        }
         if !args.paths.is_empty() {
             let paths = args.paths.iter().cloned().map(Value::String).collect();
             object.insert("$paths".to_string(), Value::Array(paths));
@@ -346,7 +309,6 @@ mod imp {
         }
         for field in &args.unset {
             let key = match field {
-                UnsetField::Priority => "$priority",
                 UnsetField::Paths => "$paths",
                 UnsetField::Cwd => "$cwd",
                 UnsetField::Mode => "$mode",
@@ -489,7 +451,7 @@ mod imp {
         }
         for field in &args.unset {
             let key = match field {
-                UnsetField::Priority | UnsetField::Paths => continue,
+                UnsetField::Paths => continue,
                 UnsetField::Cwd => "$cwd",
                 UnsetField::Mode => "$mode",
                 UnsetField::Description => "$desc",
@@ -552,12 +514,8 @@ mod tests {
         let layout = test_layout(&temp);
         prepare(&layout, r#"{"build":"echo hi"}"#);
 
-        let value = run_ok(
-            &layout,
-            &["--priority", "10", "--cwd", "./src", "--mode", "silent"],
-        );
+        let value = run_ok(&layout, &["--cwd", "./src", "--mode", "silent"]);
 
-        assert_eq!(value["$priority"], json!(10));
         assert_eq!(value["$cwd"], json!("./src"));
         assert_eq!(value["$mode"], json!("silent"));
         assert_eq!(value["build"], json!("echo hi"));
@@ -569,10 +527,10 @@ mod tests {
         let layout = test_layout(&temp);
         prepare(
             &layout,
-            r#"{"$priority":-1,"$cwd":"./src","$mode":"silent","build":"echo hi"}"#,
+            r#"{"$cwd":"./src","$mode":"silent","build":"echo hi"}"#,
         );
 
-        let value = run_ok(&layout, &["--unset", "priority,cwd,mode"]);
+        let value = run_ok(&layout, &["--unset", "cwd,mode"]);
 
         assert_eq!(value, json!({"build": "echo hi"}));
     }
@@ -630,22 +588,7 @@ mod tests {
         assert_eq!(err, "--recursive requires an alias key");
 
         let err = parse_args(&args(&["--unset", "desc"])).unwrap_err();
-        assert_eq!(err, "File root supports only --unset priority, cwd, mode");
-    }
-
-    #[test]
-    fn priority_requires_root_mode() {
-        let err = parse_args(&args(&["build", "--priority", "1"])).unwrap_err();
-        assert!(err.contains("--priority only applies to the file root"));
-
-        let err = parse_args(&args(&["build", "--unset", "priority"])).unwrap_err();
-        assert!(err.contains("--unset priority and paths only apply to the file root"));
-    }
-
-    #[test]
-    fn rejects_invalid_priority() {
-        let err = parse_args(&args(&["--priority", "high"])).unwrap_err();
-        assert!(err.starts_with("Invalid priority:"));
+        assert_eq!(err, "File root supports only --unset cwd, mode, paths");
     }
 
     #[test]
@@ -824,23 +767,6 @@ mod tests {
         let value = run_ok(&layout, &["build", "--no-recursive"]);
 
         assert_eq!(value["build"], json!("echo hi"));
-    }
-
-    #[test]
-    fn negative_priority_is_stored_as_is() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = test_layout(&temp);
-        prepare(&layout, r#"{"build":"echo hi"}"#);
-
-        let value = run_ok(&layout, &["--priority", "-1"]);
-
-        assert_eq!(value["$priority"], json!(-1));
-    }
-
-    #[test]
-    fn priority_out_of_i32_range_is_rejected() {
-        let err = parse_args(&args(&["--priority", "2147483648"])).unwrap_err();
-        assert!(err.contains("32-bit integer"), "{err}");
     }
 
     #[test]
@@ -1027,7 +953,7 @@ mod tests {
         assert!(parse_args(&args(&["-build", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a..b", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a@b", "--cmd", "x"])).is_err());
-        assert!(parse_args(&args(&["$priority", "--cmd", "x"])).is_err());
+        assert!(parse_args(&args(&["$paths", "--cmd", "x"])).is_err());
     }
 
     #[test]

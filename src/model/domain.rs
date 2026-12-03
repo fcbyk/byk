@@ -48,17 +48,14 @@ pub(crate) struct DomainSpec {
     pub(crate) root: PathBuf,
     /// 是否参与裸调用的合并空间。缺省为假——加域是显式的，进合并空间也得显式。
     pub(crate) merge: bool,
-    /// 文件自己没写 `$priority` 时用的默认值。
-    pub(crate) priority: i32,
 }
 
 /// 读 `byk.config.json` 的 `domains`：`{"proj": "/path"}` 或
-/// `{"proj": {"path": ..., "merge": true, "priority": 5}}`。
+/// `{"proj": {"path": ..., "merge": true}}`。
 ///
-/// 字符串是「只给根」的简写：不参与合并、优先级 0。对象里 `path` 必填，
-/// `merge` 缺省为假、`priority` 缺省为 0。
+/// 字符串是「只给根」的简写：不参与合并。对象里 `path` 必填，`merge` 缺省为假。
 ///
-/// `alias` 也允许出现在这里——它覆盖默认域的根与优先级。默认域永远参与合并，
+/// `alias` 也允许出现在这里——它覆盖默认域的根。默认域永远参与合并，
 /// 写 `merge: false` 只会得到一条警告。
 ///
 /// 坏条目跳过并给出警告；目录不存在的仍然登记——否则 `proj@x` 会被报成「未知作用域」，
@@ -94,8 +91,8 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
             continue;
         }
 
-        let (path, merge, priority) = match raw {
-            serde_json::Value::String(path) => (path.as_str(), false, 0),
+        let (path, merge) = match raw {
+            serde_json::Value::String(path) => (path.as_str(), false),
             serde_json::Value::Object(fields) => {
                 let Some(serde_json::Value::String(path)) = fields.get("path") else {
                     warnings.push(format!(
@@ -121,24 +118,7 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
                         name
                     ));
                 }
-                let mut priority = 0;
-                match fields.get("priority") {
-                    None => {}
-                    Some(serde_json::Value::Number(number)) => {
-                        match number.as_i64().and_then(|value| i32::try_from(value).ok()) {
-                            Some(value) => priority = value,
-                            None => warnings.push(format!(
-                                "Warning: domain {:?} has a `priority` outside a 32-bit integer; using 0",
-                                name
-                            )),
-                        }
-                    }
-                    Some(_) => warnings.push(format!(
-                        "Warning: domain {:?} has a non-number `priority`; using 0",
-                        name
-                    )),
-                }
-                (path.as_str(), merge, priority)
+                (path.as_str(), merge)
             }
             _ => {
                 warnings.push(format!(
@@ -170,7 +150,6 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
             root,
             // 默认域要是退出了合并，裸调用就少一半来源
             merge: merge || name == DEFAULT_DOMAIN,
-            priority,
         });
     }
 
@@ -180,8 +159,6 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
 pub(crate) struct Domain {
     pub(crate) name: String,
     pub(crate) root: PathBuf,
-    /// 文件没写 `$priority` 时用的默认值。
-    pub(crate) priority: i32,
     /// 是否参与裸调用的合并空间。
     pub(crate) merge: bool,
 }
@@ -193,7 +170,7 @@ pub(crate) struct Domains {
 }
 
 impl Domains {
-    /// 只带默认域的注册表；默认域参与合并、优先级 0。
+    /// 只带默认域的注册表；默认域参与合并。
     pub(crate) fn with_default(name: &str, root: PathBuf) -> Self {
         let mut by_name = BTreeMap::new();
         by_name.insert(
@@ -201,7 +178,6 @@ impl Domains {
             Domain {
                 name: name.to_string(),
                 root,
-                priority: 0,
                 merge: true,
             },
         );
@@ -234,19 +210,6 @@ impl Domains {
     /// 参与裸调用合并的命名域。
     pub(crate) fn merge_domains(&self) -> impl Iterator<Item = &Domain> {
         self.by_name.values().filter(|domain| domain.merge)
-    }
-
-    /// 域的默认优先级：`work` 恒为 1，命名域取自己那条（缺省 0）。
-    ///
-    /// 只作兜底：文件写了 `$priority` 就以文件为准。`$priority` 对象里的 `rest`
-    /// 一档对所有命名域同值，与这里无关。
-    pub(crate) fn priority(&self, scope: &Scope) -> i32 {
-        match scope {
-            Scope::Work => 1,
-            Scope::Named(name) => self.get(name).map_or(0, |domain| domain.priority),
-            // 特殊文件不是别名文件，不会走到优先级判断
-            Scope::Special => 1,
-        }
     }
 
     /// 按第一个 `@` 切分：`w@ops` → `(Work, "ops")`。
@@ -341,7 +304,7 @@ impl Domains {
     }
 
     /// 插一条；同名（`alias`）覆盖已有的那条。
-    pub(crate) fn insert(&mut self, name: &str, root: PathBuf, merge: bool, priority: i32) {
+    pub(crate) fn insert(&mut self, name: &str, root: PathBuf, merge: bool) {
         // 同名内置域会让 `exact` 永远先命中内置的那个，注册的域不可达
         debug_assert!(
             name != "work" && name != "special",
@@ -352,7 +315,6 @@ impl Domains {
             Domain {
                 name: name.to_string(),
                 root,
-                priority,
                 merge,
             },
         );
@@ -389,7 +351,7 @@ mod tests {
     #[test]
     fn named_domains_share_the_prefix_rule() {
         let mut domains = domains();
-        domains.insert("proj", PathBuf::from("/work/proj"), false, 0);
+        domains.insert("proj", PathBuf::from("/work/proj"), false);
 
         assert_eq!(
             domains.parse("proj@build"),
@@ -404,8 +366,8 @@ mod tests {
     #[test]
     fn full_name_wins_over_a_longer_domain() {
         let mut domains = domains();
-        domains.insert("abc", PathBuf::from("/a/abc"), true, 0);
-        domains.insert("abcde", PathBuf::from("/a/abcde"), true, 0);
+        domains.insert("abc", PathBuf::from("/a/abc"), true);
+        domains.insert("abcde", PathBuf::from("/a/abcde"), true);
 
         // 全名不参与前缀竞争：`abc@` 命中 abc，`abcd@` 才落到 abcde
         assert_eq!(
@@ -425,8 +387,8 @@ mod tests {
     #[test]
     fn ambiguous_prefix_reports_the_candidates() {
         let mut domains = domains();
-        domains.insert("abc", PathBuf::from("/a/abc"), true, 0);
-        domains.insert("abcde", PathBuf::from("/a/abcde"), true, 0);
+        domains.insert("abc", PathBuf::from("/a/abc"), true);
+        domains.insert("abcde", PathBuf::from("/a/abcde"), true);
 
         assert_eq!(domains.parse("ab@x"), None);
         assert_eq!(
@@ -483,23 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn work_outranks_named_domains_by_default() {
-        let domains = domains();
-        assert_eq!(domains.priority(&Scope::Work), 1);
-        assert_eq!(domains.priority(&Scope::Named("alias".into())), 0);
-    }
-
-    #[test]
-    fn a_domain_can_carry_its_own_default_priority() {
-        let mut domains = domains();
-        domains.insert("proj", PathBuf::from("/work/proj"), true, 7);
-
-        assert_eq!(domains.priority(&Scope::Named("proj".into())), 7);
-        // 别的域不受影响
-        assert_eq!(domains.priority(&Scope::Named("alias".into())), 0);
-    }
-
-    #[test]
     fn roots_come_from_the_table() {
         let domains = domains();
         assert_eq!(domains.root("alias"), Some(Path::new("/home/u/.byk/alias")));
@@ -511,7 +456,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let raw = serde_json::json!({
             "proj": dir.path(),
-            "dot": {"path": dir.path(), "merge": true, "priority": 5}
+            "dot": {"path": dir.path(), "merge": true}
         });
 
         let (specs, warnings) = parse_domains(Some(&raw));
@@ -520,12 +465,10 @@ mod tests {
         assert_eq!(specs.len(), 2);
         let proj = specs.iter().find(|spec| spec.name == "proj").unwrap();
         assert_eq!(proj.root, dir.path());
-        // 字符串是「只给根」的简写：不合并、优先级 0
+        // 字符串是「只给根」的简写：不合并
         assert!(!proj.merge);
-        assert_eq!(proj.priority, 0);
         let dot = specs.iter().find(|spec| spec.name == "dot").unwrap();
         assert!(dot.merge);
-        assert_eq!(dot.priority, 5);
     }
 
     #[test]
@@ -537,7 +480,6 @@ mod tests {
 
         assert!(warnings.is_empty(), "{warnings:?}");
         assert!(!specs[0].merge);
-        assert_eq!(specs[0].priority, 0);
     }
 
     #[test]
@@ -554,21 +496,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_object_without_a_path_and_a_bad_priority() {
-        let dir = tempfile::tempdir().unwrap();
-        let raw = serde_json::json!({
-            "nopath": {"merge": true},
-            "badprio": {"path": dir.path(), "priority": "high"}
-        });
+    fn rejects_an_object_without_a_path() {
+        let raw = serde_json::json!({"nopath": {"merge": true}});
 
         let (specs, warnings) = parse_domains(Some(&raw));
 
-        assert_eq!(specs.len(), 1);
-        assert_eq!(specs[0].name, "badprio");
-        assert_eq!(specs[0].priority, 0);
-        assert_eq!(warnings.len(), 2, "{warnings:?}");
-        assert!(warnings.iter().any(|w| w.contains("needs a string `path`")));
-        assert!(warnings.iter().any(|w| w.contains("non-number `priority`")));
+        assert!(specs.is_empty());
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("needs a string `path`"));
     }
 
     #[test]
