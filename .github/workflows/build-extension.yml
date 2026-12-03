@@ -1,0 +1,80 @@
+# 手动构建 VS Code 扩展产物，只打包不发布；发布仍由人工上传 vsix。
+#
+# runner 必须是 POSIX：download-binary.mjs 依赖 unzip/chmod，而且只有
+# POSIX 文件模式才能让 VSIX 里的 macOS/Linux 二进制保留执行位。
+
+name: Build VS Code Extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '分支、tag 或 commit；留空则使用触发时选择的分支'
+        required: false
+        type: string
+
+concurrency:
+  group: build-extension-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package vsix
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          # verify-version 要读 HEAD~1 做版本单调检查，浅克隆会让它静默跳过。
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.16.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: extensions/vscode/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # assets/ 和 bin/ 都在 .gitignore 里，图标与五个平台的二进制
+      # 都要在打包前现取。
+      - name: Download assets
+        run: pnpm run download-assets
+
+      - name: Download binaries
+        run: pnpm run download-binary
+
+      # vscode:prepublish 会先跑 verify-version 再编译，不用重复调用。
+      - name: Package VSIX
+        run: pnpm run package
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      # 少一个平台就说明下载没取全，别让残缺的包进 artifact。
+      - name: Verify bundled binaries
+        run: |
+          unzip -l ./*.vsix
+          count=$(unzip -l ./*.vsix | grep -cE 'extension/bin/(darwin-arm64|darwin-x64|linux-arm64|linux-x64|win32-x64)/(byk|byk\.exe)$')
+          test "$count" -eq 5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: byk-${{ steps.version.outputs.version }}-vsix
+          path: extensions/vscode/*.vsix
+          if-no-files-found: error
+          retention-days: 7
