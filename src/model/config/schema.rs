@@ -69,14 +69,24 @@ pub(crate) const ROOT: Node = Node::Group {
             "ui",
             Node::Group {
                 description: "How byk's output looks",
-                children: &[(
-                    "banner",
-                    Node::Leaf(Leaf {
-                        kind: Kind::Enum(&["auto", "always", "never"]),
-                        default: "auto",
-                        description: "Show the banner in the dashboard",
-                    }),
-                )],
+                children: &[
+                    (
+                        "banner",
+                        Node::Leaf(Leaf {
+                            kind: Kind::Enum(&["auto", "always", "never"]),
+                            default: "auto",
+                            description: "Show the banner in the dashboard",
+                        }),
+                    ),
+                    (
+                        "domains",
+                        Node::Leaf(Leaf {
+                            kind: Kind::Bool,
+                            default: "true",
+                            description: "Show the domain list in the dashboard",
+                        }),
+                    ),
+                ],
             },
         ),
         (
@@ -689,14 +699,18 @@ mod tests {
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["ui.banner", "net.github"]);
+        assert_eq!(paths, vec!["ui.banner", "ui.domains", "net.github"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
         assert_eq!(candidates("", &domains()), vec!["ui.", "net.", "domains."]);
-        assert_eq!(candidates("ui.", &domains()), vec!["ui.banner"]);
+        assert_eq!(
+            candidates("ui.", &domains()),
+            vec!["ui.banner", "ui.domains"]
+        );
         assert_eq!(candidates("ui.b", &domains()), vec!["ui.banner"]);
+        assert_eq!(candidates("ui.d", &domains()), vec!["ui.domains"]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
         assert!(candidates("ui.banner.", &domains()).is_empty());
     }

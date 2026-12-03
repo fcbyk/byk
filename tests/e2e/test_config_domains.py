@@ -222,6 +222,7 @@ def test_list_json_fills_in_defaults(runner, tmp_path):
 
     data = json.loads(listed.stdout)
     assert data["ui"]["banner"] == "auto"
+    assert data["ui"]["domains"] is True
     assert data["net"]["github"] == "direct"
     assert data["domains"]["proj"]["path"] == str(directory)
     assert data["domains"]["proj"]["merge"] is False

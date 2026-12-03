@@ -770,7 +770,8 @@ def test_api_complete_system_settings(runner):
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "ui.banner\tShow the banner in the dashboard"
+        "ui.banner\tShow the banner in the dashboard",
+        "ui.domains\tShow the domain list in the dashboard",
     ]
 
     r = runner.run("__api__", "complete", "special@config", "set", "ui.banner", "")

@@ -87,10 +87,14 @@ Hint: did you mean ui.banner?
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
 | `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
+| `ui.domains` | `true` / `false` | `true` | The domain list in the dashboard |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
 `auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
+
+`ui.domains` only drops the `Domains:` block from the dashboard: the domains
+still work, and the `Domains:` section of `-h` is untouched.
 
 When scanning alias files turns up problems, the `N alias files have problems`
 line **ignores this setting**: it is a warning, not decoration.

@@ -21,6 +21,7 @@ pub fn run(layout: &PathLayout) -> i32 {
     let loaded = resolve::load_merged_aliases_report(layout);
     let problems = loaded.report.problem_file_count();
     let show_banner = banner_enabled(layout);
+    let show_domains = layout.config().domains_shown();
 
     println!();
 
@@ -30,10 +31,12 @@ pub fn run(layout: &PathLayout) -> i32 {
         println!();
     }
 
-    for line in domain_lines(layout) {
-        println!("{line}");
+    if show_domains {
+        for line in domain_lines(layout) {
+            println!("{line}");
+        }
+        println!();
     }
-    println!();
     for line in alias_lines(&loaded.merged) {
         println!("{line}");
     }

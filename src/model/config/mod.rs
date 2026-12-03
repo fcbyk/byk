@@ -112,6 +112,11 @@ impl Config {
         }
     }
 
+    /// 仪表盘的 `Domains:` 段要不要画；缺省与读不懂都按显示处理。
+    pub(crate) fn domains_shown(&self) -> bool {
+        self.text("ui.domains").as_deref() != Some("false")
+    }
+
     /// 一个地址的当前值；组不是值，会报错并列出子项。
     pub(crate) fn shown(&self, target: &Target, domains: &Domains) -> Result<Shown, String> {
         match target {

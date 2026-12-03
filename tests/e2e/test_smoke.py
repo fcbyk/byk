@@ -77,3 +77,18 @@ def test_dashboard_without_aliases(runner, tmp_path):
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Aliases: none" in r.stdout
+
+
+def test_dashboard_hides_the_domain_list(runner, tmp_path):
+    """ui.domains 关掉后整段消失，别名紧接 banner，不留空行"""
+    runner.set_config({"ui": {"domains": False}})
+    runner.prepare_alias_json("demo", {"hello": "echo hello"})
+
+    r = runner.run(cwd=str(tmp_path))
+
+    assert r.returncode == 0
+    assert "Domains:" not in r.stdout
+    lines = r.stdout.splitlines()
+    assert lines[0] == ""
+    assert lines[1] == "Aliases:"
+    assert "hello" in r.stdout

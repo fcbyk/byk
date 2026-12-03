@@ -229,7 +229,7 @@ mod tests {
         );
         assert_eq!(
             complete(&words(&["special@config", "set"]), "ui.", &layout),
-            Some(vec!["ui.banner".to_string()])
+            Some(vec!["ui.banner".to_string(), "ui.domains".to_string()])
         );
         // 已注册的域直接出现在中间那段
         assert_eq!(
