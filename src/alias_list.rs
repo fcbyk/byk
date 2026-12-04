@@ -19,6 +19,17 @@ pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
     render_entries(&entries)
 }
 
+/// 只渲染前 `limit` 条，返回渲染行与未显示的条目数。
+///
+/// 截断按条目算，不按渲染行算：一条长命令折行后仍是一条。
+pub(crate) fn render_lines_limited(merged: &MergedConfig, limit: usize) -> (Vec<String>, usize) {
+    let mut entries = Vec::new();
+    collect_entries(merged, INDENT, &mut entries);
+    let hidden = entries.len().saturating_sub(limit);
+    entries.truncate(limit);
+    (render_entries(&entries), hidden)
+}
+
 /// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
 /// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
 enum Entry {

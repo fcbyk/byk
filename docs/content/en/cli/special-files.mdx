@@ -48,7 +48,7 @@ prints usage help instead.
 ```bash
 byk - config                         # every setting
 byk - config get ui.banner           # auto
-byk - config set ui.banner never     # drop the box above the home page
+byk - config set ui.banner never     # drop the box above the dashboard
 byk - config unset ui.banner         # back to the default
 byk - config set net.github ghproxy  # read GitHub files through gh-proxy
 byk - config list --json             # effective values, for scripts
@@ -68,15 +68,15 @@ Hint: did you mean ui.banner?
 
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the home page |
-| `ui.domains` | `true` / `false` | `true` | The domain list on the home page |
+| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
+| `ui.domains` | `true` / `false` | `true` | The domain list on the dashboard |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
 `auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
 
-`ui.domains` only drops the `Domains:` block from the home page: the domains
-still work.
+`ui.domains` only drops the `Domains:` block from the dashboard: the domains
+still work, and the help page keeps its list.
 
 When scanning alias files turns up problems, the `N alias files have problems`
 line **ignores this setting**: it is a warning, not decoration.

@@ -84,7 +84,7 @@ fn report(failure: LookupFailure) -> i32 {
                 );
             }
             // 选项已经不特殊了，`-h` 这类词走到这里也一样：给一条看帮助的出口。
-            eprintln!("Run `byk` to see what you can run here.");
+            eprintln!("Run `byk - help` to see what you can run here.");
         }
         LookupFailure::AliasAmbiguous { path, sources } => {
             eprintln!(

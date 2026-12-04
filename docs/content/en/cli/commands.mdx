@@ -1,15 +1,15 @@
 ---
 title: Commands & Addressing
-description: byk's three spaces — built-in commands, one alias file, global aliases; how to read the home page and which words are reserved
+description: byk's three spaces — built-in commands, one alias file, global aliases; how to read the dashboard and the help page, and which words are reserved
 ---
 
 # Commands & Addressing
 
-byk has no options. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up; the first token decides which space the call lands in, and every later word belongs inside that space. Run `byk` with no arguments and you get the [home page](#home-page): usage, domains, and aliases.
+byk has no options. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up; the first token decides which space the call lands in, and every later word belongs inside that space. Run `byk` with no arguments and you get the [dashboard](#dashboard); `byk - help` is the [help page](#help-page) — the first answers "what can I run here", the second "how do I use this".
 
-## Home Page
+## Dashboard
 
-Running `byk` with no arguments prints the home page: a banner, the three addressing forms, the domain list, and the alias list. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
+Running `byk` with no arguments (or `byk - dashboard`) prints the dashboard: a banner, the domain list, the alias list, and one line pointing at the help page. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
 
 ```text title="byk"
 
@@ -17,11 +17,6 @@ Running `byk` with no arguments prints the home page: a banner, the three addres
 BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
-
-Usage:
-  byk <alias> [ARGS]...          Run an alias
-  byk <domain>@<file> <path...>  One alias file
-  byk - <command> [ARGS]...      Built-in commands
 
 Domains: [ work, alias ]
 
@@ -32,15 +27,64 @@ Aliases:
   win   创建软链接，需要管理员权限 #4
   发布  Alias group #5
 
+Run `byk - help` for usage and commands
+
 ```
 
-`Usage:` is three lines, one per space, matching the three forms under [Running Aliases](#running-aliases): an alias from the merged space, an alias in one file, and a built-in command. The full list of built-in commands is `byk -`; the home page only points there. When the terminal is too narrow, each description moves to its own indented line and byk does the wrapping itself, so the terminal never cuts a line mid-word.
+`Domains:` lists bare domain names: `@` is the separator between a domain and a file name, so it does not appear here. When the line does not fit, it folds into a bracketed block with the contents indented two spaces and the commas left at line ends. The block follows [`ui.domains`](/cli/special-files#config): turn it off and the dashboard opens with the alias list.
 
-`Domains:` lists bare domain names: `@` is the separator between a domain and a file name, so it does not appear here. When the line does not fit, it folds into a bracketed block with the contents indented two spaces and the commas left at line ends. The block follows [`ui.domains`](/cli/special-files#config): turn it off and the home page opens with the alias list.
-
-The alias list covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `byk work@file key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`.
+The alias list is never truncated and covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `byk work@file key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`.
 
 The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks whether stdout is a terminal, while `always` / `never` force it. It only controls decoration — when a scan finds problems, the same box shows the problem count and the `- check` hint instead, and `never` does not suppress it.
+
+## Help Page
+
+`byk -` and `byk - help` print the same page: usage, built-in commands, domains, and aliases.
+
+```text title="byk - help"
+
+-----------------------------
+BYK v0.10.0
+Docs https://cli.fcbyk.com
+-----------------------------
+
+Usage:
+  byk <alias>... [args]                  Run an alias from the merged space
+  byk <domain>@<file> <alias>... [args]  Run an alias from one file
+  byk - <command> [args]                 Run a built-in command
+
+Commands:
+  help       List the built-in commands
+  version    Print version
+  paths      Print CLI paths and file locations
+  check      Check alias files for problems
+  config     Read and change byk settings
+  tap        Manage tap repositories
+  shell      Manage the shell startup file
+  file       Work on an alias file
+  api        Read-only interface for programs
+  dashboard  Show what you can run here
+
+Domains:
+  work   Alias files in the current directory
+  alias  Alias files under the CLI home
+  proj   ~/proj
+
+Aliases:
+  dev     Alias group #10
+  sprout  A general-purpose AI agent
+
+```
+
+The help page is a reference, so three things are fixed: the banner always shows (it ignores `ui.banner` and whether stdout is a terminal); the `Domains:` section always shows (`ui.domains` only affects the dashboard); and no diagnostics appear — a broken file simply removes some aliases here, which is what the dashboard and `- check` are for.
+
+`Usage:` is three lines, one per space, matching the three forms under [Running Aliases](#running-aliases): an alias from the merged space, an alias in one file, and a built-in command. When the terminal is too narrow, each description moves to its own indented line and byk does the wrapping itself, so the terminal never cuts a line mid-word.
+
+`Commands:` comes from the same registry as `byk -`; names, order, and descriptions are never written twice.
+
+`Domains:` is two columns: `work` and the default domain get a description, other registered domains get their configured root (home shown as `~`).
+
+Aliases use the same rendering as the dashboard but stop at 10 entries; domains stop at 5 lines. Whatever is cut is replaced by one dim line: ``… N more; run `byk - dashboard` ``.
 
 ## Running Aliases
 
@@ -48,7 +92,7 @@ The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks wheth
 |------|-------------|
 | `byk <alias>... [args]` | The merged space: walk every participating file |
 | `byk <domain>@<file> <alias>... [args]` | The file space: walk inside **that one file** only |
-| `byk - <command> [args]` | The built-in space: `help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
+| `byk - <command> [args]` | The built-in space: `help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` / `dashboard` |
 
 The merged space consists of the alias directory `~/.byk/alias/` and the current directory, with every file on equal footing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <alias>` lists the files and refuses to run until you pick one with `byk work@file key`.
 
@@ -108,7 +152,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 ## Diagnostics `- check`
 
-Problems found while scanning alias files are no longer printed during normal execution. When there are any, the banner at the top of the home page becomes:
+Problems found while scanning alias files are no longer printed during normal execution. When there are any, the banner at the top of the dashboard becomes:
 
 ```text
 -----------------------------
@@ -148,7 +192,7 @@ The proxy and `net.github` are independent layers: the proxy decides which netwo
 
 ## The `- api` Program Interface
 
-`byk - api` is a read-only interface for programs and editor plugins: **it never executes an alias and never writes to disk**, so you can call it as often as you like. The home page does not list it; the `byk -` index does.
+`byk - api` is a read-only interface for programs and editor plugins: **it never executes an alias and never writes to disk**, so you can call it as often as you like. The dashboard does not list it; the help page's `Commands:` does.
 
 ```bash
 byk - api            # interface manifest (don't memorise request names)
@@ -167,7 +211,7 @@ Every word after `byk` is treated as an alias, with only these exceptions:
 | `work@` / `alias@` / a registered domain | The way into the file space; aliases cannot reuse the name |
 | A segment starting with `$` | Reserved fields and metadata, never executed |
 
-Everything else is free — `-h`, `--version`, `paths`, and `version` all work as alias names as long as your files define them. When they are not defined, byk reports an unknown alias and points at `byk` for the home page.
+Everything else is free — `-h`, `--version`, `paths`, and `version` all work as alias names as long as your files define them. When they are not defined, byk reports an unknown alias and points at `byk - help`.
 
 ## Match Order
 
@@ -177,4 +221,4 @@ When you run `byk <word...>`, the following order applies — the first match wi
 2. The first token is `<domain>@<file>` → the file space, walking inside that one file
 3. Anything else → aliases in the merged space, walked by space-separated words
 
-When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and `Run byk to see what you can run here.`, then exits with code 1.
+When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and `Run byk - help to see what you can run here.`, then exits with code 1.

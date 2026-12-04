@@ -1,15 +1,15 @@
 ---
 title: 命令与寻址
-description: byk 的三个空间：内置命令、单个别名文件、全局别名；首页怎么读，保留字有哪些
+description: byk 的三个空间：内置命令、单个别名文件、全局别名；仪表盘与帮助页怎么读，保留字有哪些
 ---
 
 # 命令与寻址
 
-byk 没有选项。除了[保留字](#保留字)里的几个词，任何词都会被当作别名去查找；第一个 token 决定这次调用落在哪个空间，后面的词只属于那个空间内部。不带参数运行 `byk` 是[首页](#首页)：用法、域与别名都在那一页。
+byk 没有选项。除了[保留字](#保留字)里的几个词，任何词都会被当作别名去查找；第一个 token 决定这次调用落在哪个空间，后面的词只属于那个空间内部。不带参数运行 `byk` 是[仪表盘](#仪表盘)，`byk - help` 是[帮助页](#帮助页)——前者回答「这里有什么」，后者回答「怎么用」。
 
-## 首页
+## 仪表盘
 
-不带参数运行 `byk` 打印首页：banner、三种寻址形式、域清单、别名清单。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
+不带参数运行 `byk`（或 `byk - dashboard`）打印仪表盘：banner、域清单、别名清单，末尾一行指向帮助页。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
 
 ```text title="byk"
 
@@ -17,11 +17,6 @@ byk 没有选项。除了[保留字](#保留字)里的几个词，任何词都�
 BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
-
-Usage:
-  byk <alias> [ARGS]...          Run an alias
-  byk <domain>@<file> <path...>  One alias file
-  byk - <command> [ARGS]...      Built-in commands
 
 Domains: [ work, alias ]
 
@@ -32,15 +27,64 @@ Aliases:
   win   创建软链接，需要管理员权限 #4
   发布  Alias group #5
 
+Run `byk - help` for usage and commands
+
 ```
 
-`Usage:` 只有三行，一行一个空间，对应下面[执行别名](#执行别名)的三张形式：合并空间的别名、单个文件里的别名、内置命令。内置命令的完整清单在 `byk -`，首页只指路。终端放不下时描述另起一行、缩进四格，折行由 byk 自己算，不交给终端在半个词上硬切。
+`Domains:` 只写域名：`@` 是域名与文件名的分隔符，单独列域时不出现。一行放不下就折成括号块，内容行缩进两个空格，逗号留在行尾。这一段由 [`ui.domains`](/cli/special-files#config) 决定，关掉后仪表盘直接从别名开始。
 
-`Domains:` 只写域名：`@` 是域名与文件名的分隔符，单独列域时不出现。一行放不下就折成括号块，内容行缩进两个空格，逗号留在行尾。这一段由 [`ui.domains`](/cli/special-files#config) 决定，关掉后首页直接从别名开始。
-
-别名只列顶层，且只包含**合并空间**里的条目：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `byk work@文件 key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时是 `Aliases: none`。
+别名清单不截断，且只含**合并空间**里的条目：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `byk work@文件 key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时是 `Aliases: none`。
 
 banner 由 [`ui.banner`](/cli/special-files#config) 决定：`auto` 看 stdout 是否终端，`always` / `never` 强制。它只关装饰——扫描出问题时，同样大小的框会换成问题数量与 `- check` 提示，`never` 也挡不住。
+
+## 帮助页
+
+`byk -` 与 `byk - help` 输出同一页：用法、内置命令、域与别名。
+
+```text title="byk - help"
+
+-----------------------------
+BYK v0.10.0
+Docs https://cli.fcbyk.com
+-----------------------------
+
+Usage:
+  byk <alias>... [args]                  Run an alias from the merged space
+  byk <domain>@<file> <alias>... [args]  Run an alias from one file
+  byk - <command> [args]                 Run a built-in command
+
+Commands:
+  help       List the built-in commands
+  version    Print version
+  paths      Print CLI paths and file locations
+  check      Check alias files for problems
+  config     Read and change byk settings
+  tap        Manage tap repositories
+  shell      Manage the shell startup file
+  file       Work on an alias file
+  api        Read-only interface for programs
+  dashboard  Show what you can run here
+
+Domains:
+  work   Alias files in the current directory
+  alias  Alias files under the CLI home
+  proj   ~/proj
+
+Aliases:
+  dev     Alias group #10
+  sprout  A general-purpose AI agent
+
+```
+
+帮助页是参照物，所以有三条固定事实：banner 恒显示（不看 `ui.banner`，也不看 stdout 是不是终端）；`Domains:` 段恒显示（`ui.domains` 只管仪表盘）；不显示诊断——文件有问题时这里只是少了几条别名，去看仪表盘或 `- check`。
+
+`Usage:` 只有三行，一行一个空间，对应下面[执行别名](#执行别名)的三张形式：合并空间的别名、单个文件里的别名、内置命令。终端放不下时描述另起一行、缩进四格，折行由 byk 自己算，不交给终端在半个词上硬切。
+
+`Commands:` 与 `byk -` 的命令注册表同源，名字、顺序与说明都不另写一份。
+
+`Domains:` 是两列：`work` 与默认域给说明，其余注册域给配置的根目录（家目录显示为 `~`）。
+
+别名与仪表盘同一套列法，但只列前 10 条；域只列前 5 行。多出来的部分换成一行变暗的提示：``… N more; run `byk - dashboard` ``。
 
 ## 执行别名
 
@@ -48,7 +92,7 @@ banner 由 [`ui.banner`](/cli/special-files#config) 决定：`auto` 看 stdout �
 |------|-------------|
 | `byk <别名>... [args]` | 合并空间：在所有参与合并的文件里按空格逐词下钻 |
 | `byk <域>@<文件> <别名>... [args]` | 文件空间：只在**这一个文件**里按空格逐词下钻 |
-| `byk - <命令> [args]` | 内置空间：`help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
+| `byk - <命令> [args]` | 内置空间：`help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` / `dashboard` |
 
 合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <别名>` 会列出这些文件并拒绝执行，直到你用 `byk work@文件 key` 指定其中一份。
 
@@ -108,7 +152,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 ## 诊断 `- check`
 
-扫描别名文件时发现的问题不再在普通执行时直接输出。只要有问题，首页顶部的 banner 会变成：
+扫描别名文件时发现的问题不再在普通执行时直接输出。只要有问题，仪表盘顶部的 banner 会变成：
 
 ```text
 -----------------------------
@@ -148,7 +192,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 ## 程序接口 `- api`
 
-`byk - api` 是给程序和编辑器插件用的只读接口：**从不执行别名，从不写磁盘**，可以任意频率调用。首页不列它，`byk -` 的索引里有。
+`byk - api` 是给程序和编辑器插件用的只读接口：**从不执行别名，从不写磁盘**，可以任意频率调用。仪表盘不列它，帮助页的 `Commands:` 里有。
 
 ```bash
 byk - api            # 接口清单（请求名别背，直接问）
@@ -167,7 +211,7 @@ byk - api paths root # 免解析地拿一个目录
 | `work@` / `alias@` / 已登记的域名 | 文件空间入口，别名不能同名 |
 | `$` 开头的段 | 保留字段与元数据，不参与执行 |
 
-除此之外都是自由的——`-h`、`--version`、`paths`、`version` 这些词都能当别名，只要你的文件里真的定义了它们。没有定义时按未找到处理，并提示用 `byk` 看首页。
+除此之外都是自由的——`-h`、`--version`、`paths`、`version` 这些词都能当别名，只要你的文件里真的定义了它们。没有定义时按未找到处理，并提示用 `byk - help` 看帮助。
 
 ## 匹配顺序
 
@@ -177,4 +221,4 @@ byk - api paths root # 免解析地拿一个目录
 2. 第一个 token 是 `<域>@<文件>` → 文件空间，只在这一个文件里下钻
 3. 其余 → 合并空间里的别名，按空格逐词下钻
 
-全部未命中时，输出 `Unrecognized command or alias: <word>`，附上候选建议与 `Run byk to see what you can run here.`，退出码 1。
+全部未命中时，输出 `Unrecognized command or alias: <word>`，附上候选建议与 `Run byk - help to see what you can run here.`，退出码 1。

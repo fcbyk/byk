@@ -18,8 +18,7 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[2].startswith("BYK v")
     assert lines[3] == "Docs https://cli.fcbyk.com"
     assert lines[4] == "-----------------------------"
-    assert lines[6] == "Usage:"
-    assert lines[11] == "Domains: [ work, alias ]"
+    assert lines[6] == "Domains: [ work, alias ]"
 
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):

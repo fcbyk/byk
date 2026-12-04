@@ -5,12 +5,13 @@
 - **addressing**: three spaces now, decided by the first token — `byk - <command>` for the built-ins, `byk <domain>@<file> <alias>...` for one alias file, everything else in the merged space; `byk __api__` → `byk - api`, `byk special@config` → `byk - config` (`tap` / `shell` likewise), `byk work@file init` → `byk - file work@file init`, and `byk work@file.key` → `byk work@file key`
 - **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
 - **merged space**: files no longer override each other — groups are unioned, and a leaf defined by two files is a conflict shown as `multiple sources #clash`; `byk <key>` refuses it and lists the files, while `byk work@file key` still picks one; merged groups show a `#merge-N` count; `merge.deep` and the `merge` settings group are removed
-- **`byk` / options**: no built-in options any more — bare `byk` is the help page, with the three addressing forms above the domain and alias lists; `-h` / `--help` → `byk`, `-v` / `--version` → `- version`, `--paths` → `- paths`, `--check` → `- check`; an undefined `-h` is now just an unknown alias
+- **`byk` / options**: no built-in options any more — bare `byk` is the dashboard, and `byk - help` (or a bare `byk -`) prints usage, the built-in commands, domains and aliases; `-h` / `--help` → `byk - help`, `-v` / `--version` → `- version`, `--paths` → `- paths`, `--check` → `- check`; an undefined `-h` is now just an unknown alias
 
 ### Features
 
-- **`-` space**: `byk -` lists the built-in commands — `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file` and `api` — and each name resolves from its shortest unique prefix (`byk - h`)
-- **`special@config`**: `ui.domains` (`true` / `false`, default `true`) hides the `Domains:` block on the home page
+- **`-` space**: `byk -` opens the help page; the built-in commands are `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api` and `dashboard`, and each name resolves from its shortest unique prefix (`byk - h`)
+- **`special@config`**: `ui.domains` (`true` / `false`, default `true`) hides the `Domains:` block on the dashboard
+- **help page**: `byk - help` prints usage, the ten built-in commands, domains and aliases; domains stop at 5 lines and aliases at 10, the rest pointing at `- dashboard`; the banner always shows and no diagnostics appear; the `Usage:` block stacks its descriptions instead of letting the terminal wrap them
 
 ### Bug Fixes
 

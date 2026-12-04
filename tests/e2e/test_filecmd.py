@@ -133,11 +133,11 @@ def test_resolve_never_creates_the_file_it_addresses(runner):
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_home_page_does_not_mention_file_commands(runner):
+def test_dashboard_does_not_mention_file_commands(runner):
     result = runner.run()
 
     assert result.returncode == 0
-    assert "Usage:" in result.stdout
+    assert "Usage:" not in result.stdout
     assert "Commands:" not in result.stdout
     for verb in ("init", "clone", "deps"):
         assert f"\n  {verb}" not in result.stdout

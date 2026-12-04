@@ -45,7 +45,7 @@ byk - 名字 命令 [参数...]
 ```bash
 byk - config                         # 看全部设置
 byk - config get ui.banner           # auto
-byk - config set ui.banner never     # 关掉首页顶部的装饰框
+byk - config set ui.banner never     # 关掉仪表盘顶部的装饰框
 byk - config unset ui.banner         # 回到默认
 byk - config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
 byk - config list --json             # 有效值，给脚本用
@@ -63,13 +63,13 @@ Hint: did you mean ui.banner?
 
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | 首页顶部的装饰框 |
-| `ui.domains` | `true` / `false` | `true` | 首页的域清单 |
+| `ui.banner` | `auto` / `always` / `never` | `auto` | 仪表盘顶部的装饰框 |
+| `ui.domains` | `true` / `false` | `true` | 仪表盘的域清单 |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
 
 `auto` 在 stdout 不是终端时不显示——`byk | head`、脚本与编辑器插件拿到的输出天然干净。`always` 与 `never` 是字面意思。
 
-`ui.domains` 只关首页那一段 `Domains:`，域本身照旧可用。
+`ui.domains` 只关仪表盘那一段 `Domains:`：域本身照旧可用，帮助页的域清单也不受影响。
 
 扫描别名文件时发现问题，那句 `N alias files have problems` **不受这个设置影响**：它是诊断，不是装饰。
 

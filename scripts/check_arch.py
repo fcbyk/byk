@@ -22,6 +22,8 @@ SRC = ROOT / "src"
 
 ALLOWED = {
     "main": {"app", "model"},
+    "banner": {"utils"},
+    "help": {"alias_list", "banner", "model", "resolve", "utils"},
     "app": {
         "alias",
         "api",
@@ -33,9 +35,9 @@ ALLOWED = {
         "options",
         "utils",
     },
-    "builtin": {"api", "builtin", "filecmd", "model", "options", "utils"},
+    "builtin": {"api", "builtin", "dashboard", "filecmd", "help", "model", "options", "utils"},
     "options": {"alias_list", "model", "options", "resolve", "utils"},
-    "dashboard": {"alias_list", "filecmd", "model", "resolve", "utils"},
+    "dashboard": {"alias_list", "banner", "filecmd", "model", "resolve", "utils"},
     "alias_list": {"model", "resolve", "utils"},
     "api": {"api", "completion", "deps", "execution", "filecmd", "model", "resolve", "utils"},
     "completion": {"completion", "filecmd", "model", "resolve", "utils"},

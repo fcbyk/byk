@@ -1,14 +1,11 @@
-"""E2E 冒烟测试 —— `- version` 与首页（用法 / 域 / 别名）"""
+"""E2E 冒烟测试 —— 仪表盘（`byk` / `- dashboard`）与 `- version`"""
 
-HOME_EMPTY = """
-Usage:
-  byk <alias>... [args]                  Run an alias from the merged space
-  byk <domain>@<file> <alias>... [args]  Run an alias from one file
-  byk - <command> [args]                 Run a built-in command
-
+DASHBOARD_EMPTY = """
 Domains: [ work, alias ]
 
 Aliases: none
+
+Run `byk - help` for usage and commands
 
 """
 
@@ -21,41 +18,34 @@ def test_version(runner):
     assert r.stderr == ""
 
 
-def test_home_is_the_help_page(runner):
-    """裸调用就是帮助页：用法、域、别名一次给全，且完全确定"""
+def test_dashboard_is_the_default(runner):
+    """裸调用是仪表盘：域、别名、一行指向帮助页的提示，不含用法"""
     r = runner.run()
     assert r.returncode == 0
     assert r.stderr == ""
-    assert r.stdout == HOME_EMPTY
+    assert r.stdout == DASHBOARD_EMPTY
 
 
-def test_home_lists_aliases(runner, tmp_path):
-    """首页列出别名，不混进文件命令与内置命令清单"""
+def test_dashboard_lists_aliases(runner, tmp_path):
+    """仪表盘列出别名，不混进文件命令与内置命令清单"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Aliases:" in r.stdout
     assert "hello" in r.stdout
-    for gone in ("add", "remove", "show", "Commands:"):
+    for gone in ("add", "remove", "show", "Commands:", "Usage:"):
         assert f"\n  {gone}" not in r.stdout
 
 
-def test_home_lists_domains(runner, tmp_path):
+def test_dashboard_lists_domains(runner, tmp_path):
     """域清单只写名字"""
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Domains: [ work, alias ]" in r.stdout
 
 
-def test_home_without_aliases(runner, tmp_path):
-    """一条别名都没有时收成一行"""
-    r = runner.run(cwd=str(tmp_path))
-    assert r.returncode == 0
-    assert "Aliases: none" in r.stdout
-
-
-def test_home_hides_the_domain_list(runner, tmp_path):
-    """ui.domains 关掉后整段消失，用法之后直接是别名"""
+def test_dashboard_hides_the_domain_list(runner, tmp_path):
+    """ui.domains 关掉后整段消失，别名紧接 banner，不留空行"""
     runner.set_config({"ui": {"domains": False}})
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
@@ -65,7 +55,7 @@ def test_home_hides_the_domain_list(runner, tmp_path):
     assert "Domains:" not in r.stdout
     lines = r.stdout.splitlines()
     assert lines[0] == ""
-    assert lines[1] == "Usage:"
+    assert lines[1] == "Aliases:"
     assert "hello" in r.stdout
 
 
@@ -75,4 +65,4 @@ def test_former_options_are_plain_tokens(runner):
         r = runner.run(flag)
         assert r.returncode == 1, flag
         assert f"Unrecognized command or alias: {flag}" in r.stderr
-        assert "Run `byk` to see what you can run here." in r.stderr
+        assert "Run `byk - help` to see what you can run here." in r.stderr

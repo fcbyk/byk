@@ -61,7 +61,7 @@ type AliasFileJSON =
 | `$cmd` | string | 执行命令 |
 | `$cwd` | string | 工作目录（可继承） |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
-| `$desc` | string | 首页描述文本（不可继承） |
+| `$desc` | string | 仪表盘与帮助页上的描述文本（不可继承） |
 | `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `$private` | boolean | 不进入合并空间，只能精确调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
@@ -273,7 +273,7 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 
 ### 描述文本
 
-`$desc` 替代首页里默认显示的命令文本，仅对当前别名生效、不继承。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
+`$desc` 替代仪表盘与帮助页里默认显示的命令文本，仅对当前别名生效、不继承。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
 
 ```json
 {

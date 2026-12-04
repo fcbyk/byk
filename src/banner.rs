@@ -1,7 +1,8 @@
-//! 仪表盘顶部的框。
+//! 页面顶部的框，仪表盘与帮助页共用。
 //!
 //! 正常：两条等宽虚线夹住版本号与文档地址。
 //! 扫描有问题：同样的框，中间换成问题数量与 `- check` 提示。
+//! 帮助页永远传 0——它不显示诊断，也不受 `ui.banner` 影响。
 
 use colored::Colorize;
 
@@ -19,8 +20,7 @@ fn separator(width: usize) -> String {
 
 /// 渲染 banner；`problem_files` 为存在诊断的别名文件数。
 ///
-/// 只画这块内容本身：前导空行与下方的分隔都由调用方负责，隐藏 banner 时
-/// `Usage` 上方才能留住同样的空行。
+/// 只画这块内容本身：前导空行与下方的空行都由调用方负责。
 pub fn render(problem_files: usize) {
     for line in lines(problem_files) {
         println!("{}", line);

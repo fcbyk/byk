@@ -1,15 +1,14 @@
-//! 首页：无参数时的用法、banner、域清单与别名清单。
+//! 仪表盘：`byk` 与 `byk - dashboard`，回答「这里能跑什么」。
 //!
-//! 这是唯一的帮助页——`-h` 不再是特殊 token，用法在这里读。
+//! 用法与内置命令在 [`crate::help`]；这里只有 banner、域清单与别名清单。
 //! 内容随环境与目录变化：读配置、扫别名，只打快照，不刷新、不发网络请求，
-//! 管道里跑同样安全。顶部的框在本模块的 [`banner`]，条目渲染与 `byk <group>`
+//! 管道里跑同样安全。顶部的框在 [`crate::banner`]，条目渲染与 `byk <group>`
 //! 共用 [`crate::alias_list`]。
-
-mod banner;
 
 use colored::Colorize;
 
 use crate::alias_list;
+use crate::banner;
 use crate::filecmd::special::config::banner_enabled;
 use crate::model::{MergedConfig, PathLayout};
 use crate::resolve;
@@ -33,11 +32,6 @@ pub fn run(layout: &PathLayout) -> i32 {
     }
 
     let width = display::get_terminal_width() as usize;
-    for line in usage_lines(width) {
-        println!("{line}");
-    }
-    println!();
-
     if show_domains {
         for line in domain_lines(layout, width) {
             println!("{line}");
@@ -48,34 +42,15 @@ pub fn run(layout: &PathLayout) -> i32 {
         println!("{line}");
     }
     println!();
+    println!("{}", HELP_HINT.dimmed());
+    println!();
 
     0
 }
 
-/// 三种寻址形式，一行一个空间：第一个 token 决定去哪，后面的词归那个空间。
-///
-/// 只有别名词带 `...`——它是这一页唯一需要说明「可以多个」的地方；
-/// `[args]` 是复数，括号本身已经说明可选。
-fn usage_lines(width: usize) -> Vec<String> {
-    let rows: Vec<(String, String)> = [
-        (
-            "byk <alias>... [args]",
-            "Run an alias from the merged space",
-        ),
-        (
-            "byk <domain>@<file> <alias>... [args]",
-            "Run an alias from one file",
-        ),
-        ("byk - <command> [args]", "Run a built-in command"),
-    ]
-    .into_iter()
-    .map(|(form, desc)| (form.to_string(), desc.to_string()))
-    .collect();
-
-    let mut lines = vec!["Usage:".green().bold().to_string()];
-    lines.extend(display::two_column_lines(&rows, width));
-    lines
-}
+/// 拆页之后，仪表盘是「这里有什么」，用法在帮助页——一行指路，否则新用户
+/// 只能靠报错或文档发现 `- help`。
+const HELP_HINT: &str = "Run `byk - help` for usage and commands";
 
 /// 域清单：`work` 与注册域，与补全的顺序一致，但只列名字。
 ///
@@ -222,42 +197,5 @@ mod tests {
             .map(|line| strip_ansi(line))
             .collect();
         assert_eq!(plain, vec!["Aliases: none"]);
-    }
-
-    #[test]
-    fn usage_stacks_when_the_terminal_is_narrow() {
-        let plain: Vec<String> = usage_lines(50)
-            .iter()
-            .map(|line| strip_ansi(line))
-            .collect();
-        assert_eq!(
-            plain,
-            vec![
-                "Usage:",
-                "  byk <alias>... [args]",
-                "    Run an alias from the merged space",
-                "  byk <domain>@<file> <alias>... [args]",
-                "    Run an alias from one file",
-                "  byk - <command> [args]",
-                "    Run a built-in command",
-            ]
-        );
-    }
-
-    #[test]
-    fn usage_lists_the_three_spaces() {
-        let plain: Vec<String> = usage_lines(80)
-            .iter()
-            .map(|line| strip_ansi(line))
-            .collect();
-        assert_eq!(
-            plain,
-            vec![
-                "Usage:",
-                "  byk <alias>... [args]                  Run an alias from the merged space",
-                "  byk <domain>@<file> <alias>... [args]  Run an alias from one file",
-                "  byk - <command> [args]                 Run a built-in command",
-            ]
-        );
     }
 }

@@ -6,13 +6,13 @@
 use colored::Colorize;
 
 use crate::api;
+use crate::dashboard;
 use crate::filecmd::spec::VERBS;
 use crate::filecmd::{self, special};
+use crate::help;
 use crate::model::{Command, PathLayout};
 use crate::options;
 use crate::utils::display;
-
-const USAGE: &str = "byk - <command> [ARGS]...";
 
 /// 名字解析结果：全名优先，其次最小唯一前缀。
 #[derive(Debug, PartialEq, Eq)]
@@ -50,13 +50,27 @@ pub(crate) fn resolve(raw: &str) -> Resolution {
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
+    // `byk -` 不带命令就是 `byk - help`：一个入口，一页输出。
     let Some(name) = args.first() else {
-        return index();
+        return help::run(layout);
     };
     let rest = &args[1..];
 
     match resolve(name) {
-        Resolution::Command(Command::Help) => index(),
+        Resolution::Command(Command::Help) => {
+            if !rest.is_empty() {
+                eprintln!("help takes no arguments");
+                return 1;
+            }
+            help::run(layout)
+        }
+        Resolution::Command(Command::Dashboard) => {
+            if !rest.is_empty() {
+                eprintln!("dashboard takes no arguments");
+                return 1;
+            }
+            dashboard::run(layout)
+        }
         Resolution::Command(Command::Version) => options::version::run(),
         Resolution::Command(Command::Paths) => options::paths::run(layout),
         Resolution::Command(Command::Check) => {
@@ -143,38 +157,6 @@ fn file_index() -> i32 {
         println!("{line}");
     }
     0
-}
-
-/// `byk -` 与 `byk - help` 的同一份输出：只列内置命令，不讲全局用法。
-fn index() -> i32 {
-    for line in index_lines() {
-        println!("{line}");
-    }
-    0
-}
-
-fn index_lines() -> Vec<String> {
-    let rows: Vec<(String, String)> = Command::ALL
-        .iter()
-        .map(|command| {
-            (
-                command.name().to_string(),
-                command.description().to_string(),
-            )
-        })
-        .collect();
-
-    let mut lines = vec![
-        String::new(),
-        "Built-in commands".green().bold().to_string(),
-        String::new(),
-        format!("{} {}", "Usage:".green().bold(), USAGE),
-        String::new(),
-        "Commands:".green().bold().to_string(),
-    ];
-    lines.extend(display::two_column_lines(&rows, terminal_width()));
-    lines.push(String::new());
-    lines
 }
 
 fn terminal_width() -> usize {

@@ -51,8 +51,8 @@ Already have one in a project? `byk alias@run clone work@run` copies it over.
 
 Three spaces:
 
-- `byk` — the home page: usage, domains, aliases, and any scan problems
-- `byk - <command> [args]` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`; `byk -` lists them
+- `byk` — the dashboard: domains, aliases, and any scan problems; `byk - help` prints usage and commands
+- `byk - <command> [args]` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`, `dashboard`; `byk -` opens the help page
 - `byk <domain>@<file> <alias>... [args]` — the file space: walk one alias file by space-separated words
 - `byk <alias>... [args]` — the merged space: walk every alias file at once
 - `byk - file <domain>@<file> command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk - file` lists them
