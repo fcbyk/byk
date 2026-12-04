@@ -1,15 +1,15 @@
 ---
 title: 程序接口
-description: 隐藏的 byk __api__：给 shell 脚本与编辑器插件的只读请求，以及每个请求的输出契约
+description: byk - api：给 shell 脚本与编辑器插件的只读请求，以及每个请求的输出契约
 ---
 
-# 程序接口 `__api__`
+# 程序接口 `- api`
 
-`byk __api__` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它不出现在 `-h` 里——它本来就不是给人看的。
+`byk - api` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它不出现在 `-h` 里——它本来就不是给人看的。
 
 三条约定，所有请求通用：
 
-- **stdout 只有数据**：告警、错误一律写 stderr，所以 `$(byk __api__ …)` 拿到的永远是干净的值
+- **stdout 只有数据**：告警、错误一律写 stderr，所以 `$(byk - api …)` 拿到的永远是干净的值
 - **失败退出码 1**：未知请求、缺参数、不支持的 shell、未知的路径名
 - **表外的参数位不存在**：多写一个参数是错误，不会被忽略
 
@@ -17,23 +17,23 @@ description: 隐藏的 byk __api__：给 shell 脚本与编辑器插件的只读
 
 | 请求 | 输出 |
 |------|------|
-| `__api__ completion <shell>` | 补全注册脚本（zsh / bash / fish / powershell） |
-| `__api__ complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、文件命令动词和文件 key（别名文件路径）附带 tab 分隔的描述 |
-| `__api__ resolve <key> [args...]` | 别名的解析结果，JSON |
-| `__api__ paths` | CLI 目录、工作目录与别名文件清单，JSON |
-| `__api__ paths <name>` | 单个目录的裸路径（`root` / `alias` / `workdir`） |
-| `__api__ file <file-key>` / `--list` | 单个文件地址或全部文件清单，JSON |
-| `__api__ expand [--no-builtins] <path>` | 展开 JSON 文件中的变量，输出 JSON |
-| `__api__ check` | 扫描诊断，JSON |
-| `__api__`（无参） | 接口清单，JSON |
+| `- api completion <shell>` | 补全注册脚本（zsh / bash / fish / powershell） |
+| `- api complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、文件命令动词和文件 key（别名文件路径）附带 tab 分隔的描述 |
+| `- api resolve <key> [args...]` | 别名的解析结果，JSON |
+| `- api paths` | CLI 目录、工作目录与别名文件清单，JSON |
+| `- api paths <name>` | 单个目录的裸路径（`root` / `alias` / `workdir`） |
+| `- api file <file-key>` / `--list` | 单个文件地址或全部文件清单，JSON |
+| `- api expand [--no-builtins] <path>` | 展开 JSON 文件中的变量，输出 JSON |
+| `- api check` | 扫描诊断，JSON |
+| `- api`（无参） | 接口清单，JSON |
 
 最后一条建议常备：**请求名别背，直接问**。清单顶层的 `version` 是 CLI 版本，与 `-v` 首行一致，集成方不必再解析版本文本。
 
 ```bash
-byk __api__
+byk - api
 ```
 
-```json title="byk __api__"
+```json title="byk - api"
 {
   "version": "0.9.0",
   "requests": [
@@ -92,10 +92,10 @@ Unsupported shell: nushell
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件前缀后跟点号时补该文件的点号 key 路径。带 `--with-descriptions` 时，内置选项、文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
-$ byk __api__ complete grp ''
+$ byk - api complete grp ''
 inner
 
-$ byk __api__ complete work@ops.dev.
+$ byk - api complete work@ops.dev.
 work@ops.dev.build
 work@ops.dev.test
 ```
@@ -111,8 +111,8 @@ work@ops.dev.test
 解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。带文件作用域的 key（`work@run.build`、`alias@ops.deploy`）按目标文件解析；其余点号 key（`dep`、`dev.build`）按合并空间解析。文件命令不是别名，裸 `work@文件` 会被拒绝并以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。
 
 ```bash
-byk __api__ resolve work@run.build --env staging
-byk __api__ resolve dev.build --env staging
+byk - api resolve work@run.build --env staging
+byk - api resolve dev.build --env staging
 ```
 
 | 字段 | 说明 |
@@ -132,7 +132,7 @@ byk __api__ resolve dev.build --env staging
 - **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
 - **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
-```json title="byk __api__ resolve work@i.int"
+```json title="byk - api resolve work@i.int"
 {
   "key": "work@i.int",
   "source": "work@i",
@@ -150,7 +150,7 @@ byk __api__ resolve dev.build --env staging
 
 不带名字返回目录与别名文件清单的 JSON，给需要一次拿全的程序：
 
-```json title="byk __api__ paths"
+```json title="byk - api paths"
 {
   "root": "/Users/you/.byk",
   "alias": "/Users/you/.byk/alias",
@@ -176,15 +176,15 @@ byk __api__ resolve dev.build --env staging
 shell 脚本用 `paths <name>`：它只打印那个值的裸字符串，不带引号、不带标签、结尾只有一个换行，正好是 `$()` 想要的形状。`<name>` 可取 `root`、 `alias`、`workdir`，与 JSON 字段一一对应。
 
 ```bash
-INSTALL_DIR="$(byk __api__ paths root)/bin"
-ALIAS_DIR="$(byk __api__ paths alias)"
-WORKDIR="$(byk __api__ paths workdir)"
+INSTALL_DIR="$(byk - api paths root)/bin"
+ALIAS_DIR="$(byk - api paths alias)"
+WORKDIR="$(byk - api paths workdir)"
 ```
 
 名字写错时列出可选值，退出码 1：
 
 ```text
-__api__ paths: unknown name "bin" (expected one of: root, alias, workdir)
+- api paths: unknown name "bin" (expected one of: root, alias, workdir)
 ```
 
 之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。人读的版本仍然是 `byk --paths`——带标签和空行，终端里一眼看清；它与无参 `paths` 共用同一份路径布局和同一份文件名枚举，区别只在展示形状。
@@ -198,10 +198,10 @@ __api__ paths: unknown name "bin" (expected one of: root, alias, workdir)
 把文件 key 解析成地址，不读文件，也不要求文件存在：
 
 ```bash
-byk __api__ file work@run
+byk - api file work@run
 ```
 
-```json title="byk __api__ file work@run"
+```json title="byk - api file work@run"
 {
   "key": "work@run",
   "scope": "work",
@@ -222,10 +222,10 @@ byk __api__ file work@run
 不带 key、只给 `--list` 时返回全部别名文件，排序与 `paths.aliasFiles` 相同：先 `alias` 后本地，各自按 key 排序。与 `aliasFiles` 不同，它保留两个域身份，因此同一目录同时是 `alias` 域与本地时会出现两条。每项与单查的返回体同形。
 
 ```bash
-byk __api__ file --list
+byk - api file --list
 ```
 
-```json title="byk __api__ file --list"
+```json title="byk - api file --list"
 {
   "files": [
     {
@@ -262,10 +262,10 @@ byk __api__ file --list
 ```
 
 ```bash
-byk __api__ expand ./config.json
+byk - api expand ./config.json
 ```
 
-```json title="byk __api__ expand ./config.json"
+```json title="byk - api expand ./config.json"
 {
   "deploy": "cd /Users/you/proj && /Users/you/.byk/tools/deploy.sh"
 }
@@ -279,7 +279,7 @@ byk __api__ expand ./config.json
 - **不做别名结构校验**：没有 `$var`、没有 `$cmd`、甚至根不是对象都可以，只要是合法 JSON 就处理；除非传了 `--no-builtins`，内置变量照样展开
 - 不跟随 link 数组、不做继承、不执行任何内容
 
-`--no-builtins` 只属于 `__api__` 请求（`json --expand` 没有）：内置变量不注入，除此以外 `$var` 的移除、名字检查与告警都和上面一致。`$var` 里显式声明同名变量时，它就是普通自定义变量。
+`--no-builtins` 只属于 `- api` 请求（`json --expand` 没有）：内置变量不注入，除此以外 `$var` 的移除、名字检查与告警都和上面一致。`$var` 里显式声明同名变量时，它就是普通自定义变量。
 
 `$var` 声明的问题（非法名字、自引用等）只写 stderr 告警，请求仍然成功，stdout 是一份完整 JSON；只有文件读不到、目标是目录、非法 UTF-8/JSON 才退出 1，stdout 为空。
 
@@ -288,10 +288,10 @@ byk __api__ expand ./config.json
 `byk --check` 的机器版本：扫描工作目录与 `alias` 目录——和正常执行读的是同两处——把发现的问题返回为 JSON。
 
 ```bash
-byk __api__ check
+byk - api check
 ```
 
-```json title="byk __api__ check"
+```json title="byk - api check"
 {
   "scanned": 2,
   "errors": 1,
@@ -319,7 +319,7 @@ byk __api__ check
 | `items[].path` | 问题所属文件的绝对路径 |
 | `items[].message` | 与人读报告里完全相同的文本 |
 
-**发现问题不改变退出码。** 只要请求跑完就算成功：stdout 一定是一份完整数据，调用方读 `items`；只有用法错误（多写参数）才退出 1。这样「有问题」和「请求失败」从一开始就是两件事，上面那条 `__api__` 退出码约定不适用于检查结果。
+**发现问题不改变退出码。** 只要请求跑完就算成功：stdout 一定是一份完整数据，调用方读 `items`；只有用法错误（多写参数）才退出 1。这样「有问题」和「请求失败」从一开始就是两件事，上面那条 `- api` 退出码约定不适用于检查结果。
 
 扫描和正常执行一样不递归：只覆盖进程工作目录与 `alias` 目录，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
 
@@ -335,7 +335,7 @@ byk special@shell add completion
 
 ```bash
 # The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi
+if command -v byk >/dev/null 2>&1; then source <(byk - api completion zsh); fi
 # End of byk cli completions
 ```
 
@@ -345,7 +345,7 @@ PowerShell 的块语法不同，`$PROFILE` 里长这样：
 
 ```powershell
 # The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk __api__ completion powershell | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk - api completion powershell | Out-String | Invoke-Expression }
 # End of byk cli completions
 ```
 
@@ -355,12 +355,12 @@ PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合�
 5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。
 :::
 
-块里的这一行把 Tab 事件转给 `byk __api__ complete`，由 byk 实时扫描别名后返回候选。手工写同样的行也完全等价；`byk special@shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。详见[特殊文件](/cli/special-files)。
+块里的这一行把 Tab 事件转给 `byk - api complete`，由 byk 实时扫描别名后返回候选。手工写同样的行也完全等价；`byk special@shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。详见[特殊文件](/cli/special-files)。
 
 ## 版本与兼容
 
 请求可能随版本增加——`resolve`、`paths`、`file`、`expand` 和 `check` 都是后来才有的。写集成时：
 
-- 请求名从 `byk __api__` 读，不要写死在代码里
+- 请求名从 `byk - api` 读，不要写死在代码里
 - 解析 JSON 时容忍未知字段，字段只会增加
 - 动手前用 `byk -v` 确认版本，旧版本上没有你要的请求会直接以退出码 1 失败

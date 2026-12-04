@@ -118,7 +118,7 @@ byk special@config unset domains.proj                       # 注销；磁盘上
 
 默认域（`alias`）可以改根，但 `merge` 恒为真（写 `false` 会报错）；`unset domains.alias` 删掉这条覆盖，根回到 `~/.byk/alias`。
 
-手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`--check` 会把它算进退出码。`--paths` 与 `__api__ paths` 会按域列出文件，`--check` 连不参与合并的域一起扫。
+手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`--check` 会把它算进退出码。`--paths` 与 `- api paths` 会按域列出文件，`--check` 连不参与合并的域一起扫。
 
 ## tap（`special@tap`）
 

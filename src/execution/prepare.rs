@@ -1,7 +1,7 @@
 //! 执行前准备：只解析，不执行。
 //!
 //! `execute_alias` 与 `api::resolve` 共用这里的规则，保证
-//! `byk __api__ resolve` 的结果与真正执行时的命令、cwd、PATH 完全一致。
+//! `byk - api resolve` 的结果与真正执行时的命令、cwd、PATH 完全一致。
 
 use std::path::PathBuf;
 
@@ -12,7 +12,7 @@ use super::environment::{
 };
 use super::placeholder::parse_alias_arguments_with_mapping;
 
-/// 别名的解析结果（只解析、不执行），供 `byk __api__ resolve` 使用。
+/// 别名的解析结果（只解析、不执行），供 `byk - api resolve` 使用。
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedCommand {
     /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板

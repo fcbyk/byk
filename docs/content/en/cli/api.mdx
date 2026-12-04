@@ -1,15 +1,15 @@
 ---
 title: Program Interface
-description: The hidden byk __api__ interface — read-only requests for shell scripts and editor plugins, plus the output contract of each
+description: The byk - api interface — read-only requests for shell scripts and editor plugins, plus the output contract of each
 ---
 
-# The `__api__` Program Interface
+# The `- api` Program Interface
 
-`byk __api__` is the machine-facing side of byk: **it never executes an alias and never writes to disk**, so you can call it as often as you like. It does not appear in `-h` — it was never meant for people.
+`byk - api` is the machine-facing side of byk: **it never executes an alias and never writes to disk**, so you can call it as often as you like. It does not appear in `-h` — it was never meant for people.
 
 Three rules apply to every request:
 
-- **stdout carries data only** — warnings and errors go to stderr, so `$(byk __api__ …)` always yields a clean value
+- **stdout carries data only** — warnings and errors go to stderr, so `$(byk - api …)` always yields a clean value
 - **failure exits 1** — unknown request, missing argument, unsupported shell, unknown path name
 - **no argument slots beyond the table** — one extra argument is an error, not something silently ignored
 
@@ -17,23 +17,23 @@ Three rules apply to every request:
 
 | Request | Output |
 |---------|--------|
-| `__api__ completion <shell>` | Shell registration script (zsh / bash / fish / powershell) |
-| `__api__ complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for built-in options, file-command verbs, and file keys (their alias file path) |
-| `__api__ resolve <key> [args...]` | Resolved alias, JSON |
-| `__api__ paths` | CLI directories, working directory, and alias file list, JSON |
-| `__api__ paths <name>` | A single bare path (`root` / `alias` / `workdir`) |
-| `__api__ file <file-key>` / `--list` | Address of a single alias file, or the full file list, JSON |
-| `__api__ expand [--no-builtins] <path>` | Expand variables in a JSON file, JSON output |
-| `__api__ check` | Scan diagnostics, JSON |
-| `__api__` (no args) | Interface manifest, JSON |
+| `- api completion <shell>` | Shell registration script (zsh / bash / fish / powershell) |
+| `- api complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for built-in options, file-command verbs, and file keys (their alias file path) |
+| `- api resolve <key> [args...]` | Resolved alias, JSON |
+| `- api paths` | CLI directories, working directory, and alias file list, JSON |
+| `- api paths <name>` | A single bare path (`root` / `alias` / `workdir`) |
+| `- api file <file-key>` / `--list` | Address of a single alias file, or the full file list, JSON |
+| `- api expand [--no-builtins] <path>` | Expand variables in a JSON file, JSON output |
+| `- api check` | Scan diagnostics, JSON |
+| `- api` (no args) | Interface manifest, JSON |
 
 Keep the last one close: **don't memorise request names, ask for them**. The top-level `version` is the CLI version, matching the first line of `-v`, so integrations need not parse version text.
 
 ```bash
-byk __api__
+byk - api
 ```
 
-```json title="byk __api__"
+```json title="byk - api"
 {
   "version": "0.9.0",
   "requests": [
@@ -92,10 +92,10 @@ This request exists for the install script; day to day you only need one line (s
 Hand it the words already typed on the command line and it returns candidates, one per line. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`. A merged-space group prefix completes its children as separate space-separated words; a file prefix followed by a dot completes the file's dotted key path. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
 ```bash
-$ byk __api__ complete grp ''
+$ byk - api complete grp ''
 inner
 
-$ byk __api__ complete work@ops.dev.
+$ byk - api complete work@ops.dev.
 work@ops.dev.build
 work@ops.dev.test
 ```
@@ -111,8 +111,8 @@ Each call is a read-only scan, and scan-time warnings about alias files (an inva
 Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. A key with a file scope (`work@run.build`, `alias@ops.deploy`) is resolved against that file; any other dotted key (`dep`, `dev.build`) is resolved against the merged space. File commands are not aliases: a bare `work@file` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
 
 ```bash
-byk __api__ resolve work@run.build --env staging
-byk __api__ resolve dev.build --env staging
+byk - api resolve work@run.build --env staging
+byk - api resolve dev.build --env staging
 ```
 
 | Field | Meaning |
@@ -132,7 +132,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **`command` is a template when `mode` is `interactive`.** The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation.
 - **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` are resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk __api__ resolve work@i.int"
+```json title="byk - api resolve work@i.int"
 {
   "key": "work@i.int",
   "source": "work@i",
@@ -150,7 +150,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 
 Called without a name it returns the directories plus the alias file list, for programs that want everything at once:
 
-```json title="byk __api__ paths"
+```json title="byk - api paths"
 {
   "root": "/Users/you/.byk",
   "alias": "/Users/you/.byk/alias",
@@ -176,15 +176,15 @@ The list is enumerated by filename only and content is never read: a file with b
 Shell scripts use `paths <name>`: it prints that value as a bare string — no quotes, no label, a single trailing newline — exactly the shape `$()` wants. `<name>` accepts `root`, `alias`, or `workdir`, matching the JSON fields one-to-one.
 
 ```bash
-INSTALL_DIR="$(byk __api__ paths root)/bin"
-ALIAS_DIR="$(byk __api__ paths alias)"
-WORKDIR="$(byk __api__ paths workdir)"
+INSTALL_DIR="$(byk - api paths root)/bin"
+ALIAS_DIR="$(byk - api paths alias)"
+WORKDIR="$(byk - api paths workdir)"
 ```
 
 A wrong name lists the valid ones and exits 1:
 
 ```text
-__api__ paths: unknown name "bin" (expected one of: root, alias, workdir)
+- api paths: unknown name "bin" (expected one of: root, alias, workdir)
 ```
 
 `paths <name>` deliberately does not wrap its answer in JSON: its caller is a shell script, and wrapping would force `jq` or `sed` to strip the quotes, while `"$(...)"` gets a clean value for free. Programs that want structure call `paths` with no argument. The human-readable version is still `byk --paths` — labelled and spaced for reading in a terminal; it shares the same path layout and the same filename enumeration with argument-less `paths`, and differs only in shape.
@@ -198,10 +198,10 @@ __api__ paths: unknown name "bin" (expected one of: root, alias, workdir)
 Resolves a file key to an address without reading the file or requiring it to exist:
 
 ```bash
-byk __api__ file work@run
+byk - api file work@run
 ```
 
-```json title="byk __api__ file work@run"
+```json title="byk - api file work@run"
 {
   "key": "work@run",
   "scope": "work",
@@ -222,10 +222,10 @@ It accepts the same key forms as file commands: `work@name` (working directory),
 With no key and `--list`, it returns every alias file, ordered like `paths.aliasFiles`: alias domain first, then local, each sorted by key. Unlike `aliasFiles`, it keeps both domain identities, so a directory that is the root of both domains yields two entries. Every entry has the same shape as the single-key response.
 
 ```bash
-byk __api__ file --list
+byk - api file --list
 ```
 
-```json title="byk __api__ file --list"
+```json title="byk - api file --list"
 {
   "files": [
     {
@@ -262,10 +262,10 @@ Expands the variables in a JSON file and prints the result. The argument is an o
 ```
 
 ```bash
-byk __api__ expand ./config.json
+byk - api expand ./config.json
 ```
 
-```json title="byk __api__ expand ./config.json"
+```json title="byk - api expand ./config.json"
 {
   "deploy": "cd /Users/you/proj && /Users/you/.byk/tools/deploy.sh"
 }
@@ -279,7 +279,7 @@ By default the rules match `json --expand`:
 - **No alias-structure validation**: missing `$var`, missing `$cmd`, or even a non-object root are all fine as long as the JSON parses; built-ins expand unless `--no-builtins` is given
 - Does not follow link arrays, apply inheritance, or execute anything
 
-`--no-builtins` is available only on the `__api__` request (not on `json --expand`): the four built-ins are left unset, while `$var` removal, name checks, and warnings behave exactly as above. A `$var` entry named after a built-in becomes an ordinary custom variable.
+`--no-builtins` is available only on the `- api` request (not on `json --expand`): the four built-ins are left unset, while `$var` removal, name checks, and warnings behave exactly as above. A `$var` entry named after a built-in becomes an ordinary custom variable.
 
 Problems with `$var` declarations (invalid names, self-references) only warn on stderr and the request still succeeds with a complete JSON document on stdout. Only an unreadable file, a directory, or invalid UTF-8/JSON exits 1 with an empty stdout.
 
@@ -288,10 +288,10 @@ Problems with `$var` declarations (invalid names, self-references) only warn on 
 The machine form of `byk --check`: scans the working directory and the alias directory — the same two places normal execution reads — and returns the problems found there.
 
 ```bash
-byk __api__ check
+byk - api check
 ```
 
-```json title="byk __api__ check"
+```json title="byk - api check"
 {
   "scanned": 2,
   "errors": 1,
@@ -319,7 +319,7 @@ byk __api__ check
 | `items[].path` | Absolute path of the file the problem belongs to |
 | `items[].message` | Same text the human-readable report prints |
 
-**Problems do not change the exit code.** The request succeeds as long as it ran, so stdout carries a complete payload and the caller reads `items` — only a usage error (an extra argument) exits 1. This keeps "there are problems" apart from "the request failed", which is also why the `__api__` exit-code rule above does not apply to findings.
+**Problems do not change the exit code.** The request succeeds as long as it ran, so stdout carries a complete payload and the caller reads `items` — only a usage error (an extra argument) exits 1. This keeps "there are problems" apart from "the request failed", which is also why the `- api` exit-code rule above does not apply to findings.
 
 The scan is not recursive, exactly like execution: it covers the process working directory plus the alias directory, so an editor plugin runs one request per directory it wants covered.
 
@@ -337,7 +337,7 @@ an unmarked bare line, which `remove` recognises too):
 
 ```bash
 # The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi
+if command -v byk >/dev/null 2>&1; then source <(byk - api completion zsh); fi
 # End of byk cli completions
 ```
 
@@ -349,7 +349,7 @@ PowerShell gets its own syntax; the block in `$PROFILE` looks like this:
 
 ```powershell
 # The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk __api__ completion powershell | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk - api completion powershell | Out-String | Invoke-Expression }
 # End of byk cli completions
 ```
 
@@ -364,12 +364,12 @@ works, while `byk -` or `byk -h` fall into its own parameter completion and
 produce nothing. Alias completion is unaffected.
 :::
 
-The line inside the block forwards Tab events to `byk __api__ complete`, which scans your aliases in real time and returns candidates. Writing the same line by hand works exactly the same. `byk special@shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Special Files](/cli/special-files).
+The line inside the block forwards Tab events to `byk - api complete`, which scans your aliases in real time and returns candidates. Writing the same line by hand works exactly the same. `byk special@shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Special Files](/cli/special-files).
 
 ## Versions and compatibility
 
 Requests get added over time — `resolve`, `paths`, `file`, `expand` and `check` all arrived after the first release. When integrating:
 
-- read request names from `byk __api__`, never hardcode the list
+- read request names from `byk - api`, never hardcode the list
 - tolerate unknown fields when parsing the JSON; fields only get added
 - check `byk -v` first — a request the installed version lacks fails with exit code 1

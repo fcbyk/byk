@@ -56,7 +56,7 @@ Six invocation forms:
 - `byk work@file.key` / `alias@file.key` — route straight to one exact file
 - `byk work@file command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
 - `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@tap` (tap repositories), `special@shell` (your shell's startup file); `byk special@config -h` lists them
-- `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
+- `byk - api` — read-only interface for shell completion and editor plugins
 
 Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints the reference, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
 

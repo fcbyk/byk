@@ -180,7 +180,7 @@ def test_remove_key_completion_lists_keys_and_groups(runner):
         "ops", {"build": "echo hi", "web": {"deploy": "echo d"}}
     )
 
-    result = runner.run("__api__", "complete", "alias@ops", "remove", "")
+    result = runner.run("-", "api", "complete", "alias@ops", "remove", "")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["build", "web", "web.deploy"]
@@ -191,7 +191,7 @@ def test_remove_key_completion_filters_nested_paths(runner):
         "ops", {"build": "echo hi", "web": {"deploy": "echo d"}}
     )
 
-    result = runner.run("__api__", "complete", "alias@ops", "remove", "web.")
+    result = runner.run("-", "api", "complete", "alias@ops", "remove", "web.")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["web.deploy"]
@@ -202,7 +202,7 @@ def test_remove_key_completion_excludes_metadata(runner):
         "ops", {"build": {"$cmd": "echo hi", "$cwd": "."}}
     )
 
-    result = runner.run("__api__", "complete", "alias@ops", "remove", "$")
+    result = runner.run("-", "api", "complete", "alias@ops", "remove", "$")
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -211,7 +211,7 @@ def test_remove_key_completion_excludes_metadata(runner):
 def test_remove_key_completion_stops_after_key(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("__api__", "complete", "alias@ops", "remove", "build", "")
+    result = runner.run("-", "api", "complete", "alias@ops", "remove", "build", "")
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -229,7 +229,7 @@ def test_help_for_remove_shows_usage(runner):
 
 
 def test_resolve_rejects_remove(runner):
-    result = runner.run("__api__", "resolve", "alias@ops", "remove")
+    result = runner.run("-", "api", "resolve", "alias@ops", "remove")
 
     assert result.returncode == 1
     assert "file command" in result.stderr

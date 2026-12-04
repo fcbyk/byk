@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn help_hides_api_command() {
         let text = lines().join("\n");
-        assert!(!text.contains("__api__"));
+        assert!(!text.contains("api"));
         assert!(!text.contains("Commands:"));
     }
 

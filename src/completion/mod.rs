@@ -352,7 +352,7 @@ fn print_zsh() {
         else
             items+=("$value")
         fi
-    done < <(byk __api__ complete --with-descriptions "${{words[@]:1}}" 2>/dev/null)
+    done < <(byk - api complete --with-descriptions "${{words[@]:1}}" 2>/dev/null)
 
     if (( ${{#items}} )); then
         _describe 'byk' items
@@ -400,7 +400,7 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk __api__ complete "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=($(compgen -W "$(byk - api complete "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `s@` + `s@config` 会变成 `ss@config`
     local prefix=""
@@ -425,7 +425,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk __api__ complete "$words" 2>/dev/null
+    byk - api complete "$words" 2>/dev/null
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -450,7 +450,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('__api__', 'complete', '--with-descriptions')
+            $arguments = @('-', 'api', 'complete', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }

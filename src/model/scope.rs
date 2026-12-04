@@ -30,7 +30,7 @@ impl Scope {
         format!("{}@", self.name())
     }
 
-    /// 面向 `__api__` JSON 的小写名。
+    /// 面向 `- api` JSON 的小写名。
     pub(crate) fn as_str(&self) -> &str {
         self.name()
     }

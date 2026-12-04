@@ -1,6 +1,6 @@
-//! `byk __api__`：面向程序的只读接口，不执行命令、不写磁盘，可任意频率调用。
+//! `byk - api`：面向程序的只读接口，不执行命令、不写磁盘，可任意频率调用。
 //!
-//! 形式为 `byk __api__ <request> [args...]`，结果走 stdout，错误走 stderr 并以非零码退出。
+//! 形式为 `byk - api <request> [args...]`，结果走 stdout，错误走 stderr 并以非零码退出。
 //! 不出现于 `byk -h`。
 
 use std::collections::HashSet;
@@ -23,7 +23,7 @@ use crate::resolve::{
 use crate::utils::json;
 use crate::utils::path::{canonical, dir_of};
 
-/// 全部请求；无参调用 `byk __api__` 时原样输出。
+/// 全部请求；无参调用 `byk - api` 时原样输出。
 const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
         name: "completion",
@@ -79,7 +79,7 @@ struct RequestList {
     requests: &'static [RequestInfo],
 }
 
-/// `__api__ resolve` 的返回体：别名解析后的完整信息，供编辑器/插件直接执行。
+/// `- api resolve` 的返回体：别名解析后的完整信息，供编辑器/插件直接执行。
 #[derive(Serialize)]
 struct ResolveResponse {
     key: String,
@@ -95,7 +95,7 @@ struct ResolveResponse {
     description: Option<String>,
 }
 
-/// `__api__ check` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
+/// `- api check` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
 ///
 /// 发现问题的请求本身依然成功（退出码 0）：调用方读 `items`，不必把
 /// “有问题”与“请求失败”两种非零混在一起。
@@ -114,7 +114,7 @@ struct CheckItem {
     message: String,
 }
 
-/// `__api__ paths` 的返回体：byk 实际使用的目录与本次扫描到的别名文件。
+/// `- api paths` 的返回体：byk 实际使用的目录与本次扫描到的别名文件。
 ///
 /// 与 `--paths` 共用同一份 `PathLayout` 和文件名枚举，区别只在形状：
 /// `--paths` 给人看（带标签和空行），这份 JSON 只给程序解析。
@@ -129,7 +129,7 @@ struct PathsResponse {
     alias_files: Vec<PathBuf>,
 }
 
-/// `__api__ file` 的返回体：单个别名文件的位置信息。
+/// `- api file` 的返回体：单个别名文件的位置信息。
 #[derive(Serialize)]
 struct AliasFileInfo {
     key: String,
@@ -138,7 +138,7 @@ struct AliasFileInfo {
     dir: PathBuf,
 }
 
-/// `__api__ file --list` 的返回体：全部别名文件的位置信息。
+/// `- api file --list` 的返回体：全部别名文件的位置信息。
 #[derive(Serialize)]
 struct FilesResponse {
     files: Vec<AliasFileInfo>,
@@ -483,8 +483,8 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
             }
         }
         Some(other) => {
-            eprintln!("__api__: unknown request {:?}", other);
-            eprintln!("  Run `byk __api__` to list available requests.");
+            eprintln!("byk - api: unknown request {:?}", other);
+            eprintln!("  Run `byk - api` to list available requests.");
             std::process::exit(1);
         }
         None => {
@@ -523,6 +523,6 @@ fn describe_resolve_failure(key: &str, file_key: &str, failure: resolve::ExactLo
 }
 
 fn fail(request: &str, message: &str) -> ! {
-    eprintln!("__api__ {}: {}", request, message);
+    eprintln!("- api {}: {}", request, message);
     std::process::exit(1);
 }

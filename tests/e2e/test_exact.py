@@ -83,6 +83,6 @@ def test_exact_does_not_fall_back_to_merged(runner):
 
 def test_exact_group_child_keys_are_completed(runner):
     runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
-    r = runner.run("__api__", "complete", "alias@ops.dev.")
+    r = runner.run("-", "api", "complete", "alias@ops.dev.")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["alias@ops.dev.build", "alias@ops.dev.test"]

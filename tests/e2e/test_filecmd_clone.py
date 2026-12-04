@@ -361,11 +361,11 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
     runner.prepare_alias_json("src", {"build": "echo hi"})
     (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
 
-    alias_only = runner.run("__api__", "complete", "alias@ops", "clone", "alias@")
+    alias_only = runner.run("-", "api", "complete", "alias@ops", "clone", "alias@")
     local_only = runner.run(
-        "__api__", "complete", "alias@ops", "clone", "work@", cwd=str(tmp_path)
+        "-", "api", "complete", "alias@ops", "clone", "work@", cwd=str(tmp_path)
     )
-    path_partial = runner.run("__api__", "complete", "alias@ops", "clone", "./")
+    path_partial = runner.run("-", "api", "complete", "alias@ops", "clone", "./")
 
     assert alias_only.returncode == 0
     assert alias_only.stdout.splitlines() == ["alias@src"]
@@ -378,8 +378,8 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
 def test_link_and_init_link_complete_sources(runner):
     runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    link = runner.run("__api__", "complete", "alias@ops", "link", "alias@")
-    init = runner.run("__api__", "complete", "alias@ops", "init", "--link", "alias@")
+    link = runner.run("-", "api", "complete", "alias@ops", "link", "alias@")
+    init = runner.run("-", "api", "complete", "alias@ops", "init", "--link", "alias@")
 
     assert link.returncode == 0
     assert link.stdout.splitlines() == ["alias@src"]
@@ -1483,12 +1483,12 @@ def test_clone_tap_freezes_sources_to_the_target_file(runner, tmp_path):
 
 
 def test_clone_source_prefixes_are_completed(runner):
-    prefixes = runner.run("__api__", "complete", "alias@ops", "clone", "git")
-    short = runner.run("__api__", "complete", "alias@ops", "clone", "-g")
-    long = runner.run("__api__", "complete", "alias@ops", "clone", "--")
-    tap = runner.run("__api__", "complete", "alias@ops", "clone", "-t")
+    prefixes = runner.run("-", "api", "complete", "alias@ops", "clone", "git")
+    short = runner.run("-", "api", "complete", "alias@ops", "clone", "-g")
+    long = runner.run("-", "api", "complete", "alias@ops", "clone", "--")
+    tap = runner.run("-", "api", "complete", "alias@ops", "clone", "-t")
     both = runner.run(
-        "__api__", "complete", "--with-descriptions", "alias@ops", "clone", "-"
+        "-", "api", "complete", "--with-descriptions", "alias@ops", "clone", "-"
     )
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
@@ -1644,7 +1644,7 @@ def test_clone_rejects_yes_without_install_deps(runner):
 
 
 def test_resolve_rejects_clone(runner):
-    result = runner.run("__api__", "resolve", "alias@ops", "clone")
+    result = runner.run("-", "api", "resolve", "alias@ops", "clone")
 
     assert result.returncode == 1
     assert "file command" in result.stderr

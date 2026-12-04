@@ -20,7 +20,7 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
-Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` prints a constant: it reads no settings, scans no aliases, and does not wrap to the terminal width, so its output never changes. `byk` with no arguments is the dashboard, which follows the directory and your settings. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+Global options and `- api` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` prints a constant: it reads no settings, scans no aliases, and does not wrap to the terminal width, so its output never changes. `byk` with no arguments is the dashboard, which follows the directory and your settings. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
 `Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), `special@<name>` (config, tap, shell), and `domain@<name>`, which stands for any domain you registered. The help page does not enumerate your registered domains — that is what the dashboard is for.
 
@@ -150,13 +150,13 @@ The three domains are named: `work@` is the current directory (it does not searc
 
 Completion follows the same split: a bare first word offers the domain tokens (`work@`, `alias@`, `special@`, and every registered domain) next to aliases; the `@` then switches to file names, and a dot switches to the keys inside one file.
 
-## The `__api__` Program Interface
+## The `- api` Program Interface
 
-`byk __api__` is a read-only interface for programs and editor plugins: **it never executes an alias and never writes to disk**, so you can call it as often as you like. It does not appear in `-h`.
+`byk - api` is a read-only interface for programs and editor plugins: **it never executes an alias and never writes to disk**, so you can call it as often as you like. It does not appear in `-h`.
 
 ```bash
-byk __api__            # interface manifest (don't memorise request names)
-byk __api__ paths root # one directory, unparsed
+byk - api            # interface manifest (don't memorise request names)
+byk - api paths root # one directory, unparsed
 ```
 
 The request list, the meaning of every field and worked examples live in [Program Interface](/cli/api) — that is the page to read when integrating.
@@ -171,7 +171,7 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `-v` / `--version` | Option |
 | `--paths` | Option |
 | `--check` | Option |
-| `__api__` | Hidden interface |
+| `- api` | Hidden interface |
 
 Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`.
 
@@ -179,7 +179,7 @@ Everything else is free — even words like `version` or `paths` work as aliases
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
-1. The `__api__` hidden interface or a global option — only in the first token
+1. The `- api` hidden interface or a global option — only in the first token
 2. A `special@` special file command
 3. A file command: dotless `work@file` / `alias@file` followed by a verb
 4. A dotted `work@file.key` / `alias@file.key` exact alias

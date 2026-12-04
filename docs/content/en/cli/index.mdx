@@ -51,7 +51,7 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 
 ## How a Command Runs
 
-1. `byk` reads global options and the hidden `__api__` interface from the first token only
+1. `byk` reads global options and the `- api` interface from the first token only
 2. A `special@` prefix routes to the matching special file command, without touching alias lookup
 3. A dotless `work@file` / `alias@file` followed by a verb is a file command
 4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
@@ -64,7 +64,7 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`, execution forms, and the reserved words
 - [File Commands](/cli/file-commands) — the built-in `init` / `set` / `clone` that edit an alias file itself
 - [Special Files](/cli/special-files) — the settings behind `special@config`, the tap repositories behind `special@tap`, and the shell completion `special@shell` maintains
-- [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
+- [Program Interface](/cli/api) — `byk - api`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, exact execution
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

@@ -51,7 +51,7 @@ byk work@hello.hello
 
 ## 一个命令是怎么执行的
 
-1. `byk` 只从第一个 token 识别全局选项与隐藏接口 `__api__`
+1. `byk` 只从第一个 token 识别全局选项与 `- api` 接口
 2. 以 `special@` 开头 → 交给对应的特殊文件命令，不参与别名查找
 3. 不带点的 `work@文件` / `alias@文件` 后面跟动词 → 文件命令
 4. 带点的 `work@文件.key` 是文件作用域精确别名，后面的 token 是它的参数
@@ -64,7 +64,7 @@ byk work@hello.hello
 - [选项与命令](/cli/commands) — `-h` / `-v` / `--paths` / `--check`、执行形式与保留字
 - [文件命令](/cli/file-commands) — 每个别名文件自带的 `init` / `set` / `clone`，改文件本身用它
 - [特殊文件](/cli/special-files) — `special@config` 里的设置、`special@tap` 管的 tap 仓库，与 `special@shell` 维护的 shell 补全
-- [程序接口](/cli/api) — 隐藏的 `byk __api__`：写脚本、写插件时读这页
+- [程序接口](/cli/api) — `byk - api`：写脚本、写插件时读这页
 - [快速开始](/cli/alias/start) — 三分钟写出第一个别名文件
 - [别名配置](/cli/alias/config) — 字段、继承、冲突、精确执行
 - [参数处理](/cli/alias/placeholders) — 占位符与参数消耗规则

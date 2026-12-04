@@ -1,27 +1,21 @@
 //! 组合根：首 token 的三分支路由，以及各空间内部的下钻。
 
 use crate::alias::{self, RunOutcome};
-use crate::api;
 use crate::builtin;
-use crate::cli::{Cli, Commands};
+use crate::cli::Cli;
 use crate::dashboard;
 use crate::filecmd;
 use crate::model::PathLayout;
 use crate::options;
 
 pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
-    if let Some(Commands::Api { request }) = &cli.command {
-        api::dispatch(request, layout);
-        return 0;
-    }
-
     dispatch(cli, layout)
 }
 
 fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
     // 首 token 精确等于 `-` 就是内置空间，后面的 token 归命令自己。
     if cli.trailing.first().map(String::as_str) == Some("-") {
-        return builtin::run(&cli.trailing[1..]);
+        return builtin::run(&cli.trailing[1..], layout);
     }
 
     if cli.help {

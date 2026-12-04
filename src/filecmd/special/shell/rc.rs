@@ -75,10 +75,10 @@ pub(crate) fn snippet(shell: &str) -> String {
     // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk __api__ completion {shell} | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk - api completion {shell} | Out-String | Invoke-Expression }}"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion {shell}); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk - api completion {shell}); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -277,12 +277,15 @@ fn is_blank(line: &str) -> bool {
 
 /// `install.sh` 写过的裸行；判定与 `uninstall.sh` 的正则同源。标记行要先排除，
 /// 否则未闭合的块会被当成裸行。
+///
+/// `__api__` 是改名前的程序接口，老的裸行还得认出来，否则 `add` 会在它下面再叠一行。
 fn is_legacy(line: &str) -> bool {
     let text = trim(line);
     if text.is_empty() || [BEGIN, END].contains(&text) {
         return false;
     }
-    text.contains("byk") && (text.contains("__api__ completion") || text.contains("byk completion"))
+    const MARKERS: [&str; 3] = ["- api completion", "__api__ completion", "byk completion"];
+    text.contains("byk") && MARKERS.iter().any(|marker| text.contains(marker))
 }
 
 fn temp_path(path: &Path) -> PathBuf {
@@ -296,6 +299,9 @@ mod tests {
     use super::*;
 
     const ZSH: &str =
+        "if command -v byk >/dev/null 2>&1; then source <(byk - api completion zsh); fi";
+    /// 改名前的裸行，`add` 仍要认出它，免得叠成两行。
+    const ZSH_PREVIOUS: &str =
         "if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi";
     const ZSH_LEGACY: &str =
         "if command -v byk >/dev/null 2>&1; then source <(byk completion zsh); fi";
@@ -354,7 +360,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk - api completion zsh); fi\n\
              # End of byk cli completions"
         );
     }
@@ -364,7 +370,7 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk __api__ completion pwsh | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk - api completion pwsh | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
@@ -379,9 +385,14 @@ mod tests {
         assert_eq!(state, State::Legacy { line: 2 });
         assert_eq!(state.label(), "installed (line 2, no markers)");
 
-        // 老版本 install.sh 写的是不带 __api__ 的形式
+        // 老版本 install.sh 写的是不带 `__api__` 的形式
         assert_eq!(
             inspect(&format!("{ZSH_LEGACY}\n")),
+            State::Legacy { line: 1 }
+        );
+        // 改名前的裸行也算装过
+        assert_eq!(
+            inspect(&format!("{ZSH_PREVIOUS}\n")),
             State::Legacy { line: 1 }
         );
     }

@@ -5,24 +5,40 @@
 
 use colored::Colorize;
 
+use crate::api;
+use crate::model::PathLayout;
 use crate::options;
 
 const USAGE: &str = "byk - <command> [ARGS]...";
 
 /// 内置一级命令；`ALL` 的顺序即 `byk -` 索引的输出顺序。
+///
+/// 人能直接用的排前面，程序接口排后面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Help,
     Version,
+    Paths,
+    Check,
+    Api,
 }
 
 impl Command {
-    pub(crate) const ALL: &'static [Command] = &[Command::Help, Command::Version];
+    pub(crate) const ALL: &'static [Command] = &[
+        Command::Help,
+        Command::Version,
+        Command::Paths,
+        Command::Check,
+        Command::Api,
+    ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Help => "help",
             Self::Version => "version",
+            Self::Paths => "paths",
+            Self::Check => "check",
+            Self::Api => "api",
         }
     }
 
@@ -30,6 +46,9 @@ impl Command {
         match self {
             Self::Help => "List the built-in commands",
             Self::Version => "Print version",
+            Self::Paths => "Print CLI paths and file locations",
+            Self::Check => "Check alias files for problems",
+            Self::Api => "Read-only interface for programs",
         }
     }
 
@@ -76,14 +95,27 @@ pub(crate) fn resolve(raw: &str) -> Resolution {
     }
 }
 
-pub(crate) fn run(args: &[String]) -> i32 {
+pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
     let Some(name) = args.first() else {
         return index();
     };
+    let rest = &args[1..];
 
     match resolve(name) {
         Resolution::Command(Command::Help) => index(),
         Resolution::Command(Command::Version) => options::version::run(),
+        Resolution::Command(Command::Paths) => options::paths::run(layout),
+        Resolution::Command(Command::Check) => {
+            if !rest.is_empty() {
+                eprintln!("check takes no arguments");
+                return 1;
+            }
+            options::check::run(layout)
+        }
+        Resolution::Command(Command::Api) => {
+            api::dispatch(rest, layout);
+            0
+        }
         Resolution::Ambiguous(matches) => {
             eprintln!(
                 "Ambiguous command: {}\nMatches: {}\nHint: write the full name",

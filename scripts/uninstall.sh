@@ -16,9 +16,9 @@ fi
 # Remove PATH and completion entries from shell configs
 # Completion block markers live in src/filecmd/special/shell/rc.rs: the two comment
 # lines carry "byk cli completions", the `if ... fi` line carries
-# "byk [__api__ ]completion". That pattern also covers the bare line older
+# "byk [__api__ |- api ]completion". That pattern also covers the bare line older
 # installers wrote.
-COMPLETION_RE='byk (cli completions|(__api__ )?completion)'
+COMPLETION_RE='byk (cli completions|(__api__ |- api )?completion)'
 
 for RC in "${HOME}/.zshrc" "${HOME}/.bashrc"; do
   if [[ -f "$RC" ]]; then

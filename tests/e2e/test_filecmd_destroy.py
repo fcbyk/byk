@@ -165,14 +165,14 @@ def test_destroy_rejects_extra_arguments(runner):
 
 
 def test_destroy_command_still_completes(runner):
-    result = runner.run("__api__", "complete", "alias@ops", "")
+    result = runner.run("-", "api", "complete", "alias@ops", "")
 
     assert result.returncode == 0
     assert "destroy" in result.stdout.splitlines()
 
 
 def test_destroy_yes_option_is_completed(runner):
-    result = runner.run("__api__", "complete", "alias@ops", "destroy", "--")
+    result = runner.run("-", "api", "complete", "alias@ops", "destroy", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["--help", "--yes"]
@@ -180,7 +180,7 @@ def test_destroy_yes_option_is_completed(runner):
 
 def test_destroy_yes_option_is_completed_with_description(runner):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "alias@ops", "destroy", "--"
+        "-", "api", "complete", "--with-descriptions", "alias@ops", "destroy", "--"
     )
 
     assert result.returncode == 0
@@ -193,7 +193,7 @@ def test_destroy_yes_option_is_completed_with_description(runner):
 def test_resolve_rejects_destroy_without_deleting(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run("__api__", "resolve", "alias@ops", "destroy")
+    result = runner.run("-", "api", "resolve", "alias@ops", "destroy")
 
     assert result.returncode == 1
     assert "file command" in result.stderr

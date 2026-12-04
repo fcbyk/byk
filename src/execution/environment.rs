@@ -66,7 +66,7 @@ pub(super) fn resolve_runtime_paths(paths: &[String], working_dir: &Path) -> Vec
 
 /// 计算需要前置到 PATH 的目录列表。
 ///
-/// 与 `build_alias_env` 共用同一套前缀规则，保证 `byk __api__ resolve` 返回的
+/// 与 `build_alias_env` 共用同一套前缀规则，保证 `byk - api resolve` 返回的
 /// `paths` 与实际执行时的 PATH 完全一致。相对条目以 `working_dir` 为基准解析，
 /// `~` 已展开，不存在的目录静默跳过。
 pub(super) fn build_path_prefixes(working_dir: &Path, custom_paths: &[String]) -> Vec<String> {

@@ -166,7 +166,7 @@ def test_clear_rejects_extra_arguments(runner):
 
 def test_clear_yes_option_is_completed_with_description(runner):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "alias@ops", "clear", "--"
+        "-", "api", "complete", "--with-descriptions", "alias@ops", "clear", "--"
     )
 
     assert result.returncode == 0
@@ -177,7 +177,7 @@ def test_clear_yes_option_is_completed_with_description(runner):
 
 
 def test_clear_is_completed_with_description(runner):
-    result = runner.run("__api__", "complete", "--with-descriptions", "alias@ops", "c")
+    result = runner.run("-", "api", "complete", "--with-descriptions", "alias@ops", "c")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -187,7 +187,7 @@ def test_clear_is_completed_with_description(runner):
 
 
 def test_resolve_rejects_clear(runner):
-    result = runner.run("__api__", "resolve", "alias@ops", "clear")
+    result = runner.run("-", "api", "resolve", "alias@ops", "clear")
 
     assert result.returncode == 1
     assert "file command" in result.stderr

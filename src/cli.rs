@@ -5,12 +5,7 @@ pub struct Cli {
     pub help: bool,
     pub paths: bool,
     pub check: bool,
-    pub command: Option<Commands>,
     pub trailing: Vec<String>,
-}
-
-pub enum Commands {
-    Api { request: Vec<String> },
 }
 
 impl Cli {
@@ -25,18 +20,12 @@ impl Cli {
             help: false,
             paths: false,
             check: false,
-            command: None,
             trailing: Vec::new(),
         };
 
-        // 全局选项与 `__api__` 只认第一个 token；其余位置（含 `--help`）
-        // 一律原样进 trailing，作为别名寻址或参数。
+        // 全局选项只认第一个 token；其余位置（含 `--help`）一律原样进 trailing，
+        // 作为别名寻址或参数。
         match args.first().map(String::as_str) {
-            Some("__api__") => {
-                cli.command = Some(Commands::Api {
-                    request: args[1..].to_vec(),
-                });
-            }
             Some("-v" | "--version") => {
                 cli.version = true;
                 cli.trailing = args[1..].to_vec();
@@ -77,7 +66,6 @@ mod tests {
             let cli = parse(&[arg]);
             assert!(cli.version);
             assert!(!cli.help && !cli.paths && !cli.check);
-            assert!(cli.command.is_none());
             assert!(cli.trailing.is_empty());
         }
     }
@@ -94,15 +82,6 @@ mod tests {
         let cli = parse(&["--paths", "--check"]);
         assert!(cli.paths && !cli.check);
         assert_eq!(cli.trailing, ["--check"]);
-    }
-
-    #[test]
-    fn api_captures_rest() {
-        let cli = parse(&["__api__", "completion", "zsh"]);
-        match cli.command {
-            Some(Commands::Api { request }) => assert_eq!(request, ["completion", "zsh"]),
-            None => panic!("expected __api__ command"),
-        }
     }
 
     #[test]

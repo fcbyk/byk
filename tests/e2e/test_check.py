@@ -1,4 +1,4 @@
-"""E2E —— 扫描诊断：banner 汇总、隐藏的 --check 明细与 __api__ check 契约"""
+"""E2E —— 扫描诊断：banner 汇总、隐藏的 --check 明细与 - api check 契约"""
 
 import json
 
@@ -224,7 +224,7 @@ def test_check_findings_stay_silent_on_execution(runner, tmp_path):
 
 def test_check_is_completed_with_description(runner, tmp_path):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "--ch", cwd=str(tmp_path)
+        "-", "api", "complete", "--with-descriptions", "--ch", cwd=str(tmp_path)
     )
 
     assert result.returncode == 0
@@ -237,7 +237,7 @@ def test_api_check_clean_report(runner, tmp_path):
     """无问题时返回空 items，退出码仍是 0"""
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
 
-    result = runner.run("__api__", "check", cwd=str(tmp_path))
+    result = runner.run("-", "api", "check", cwd=str(tmp_path))
 
     assert result.returncode == 0
     assert result.stderr == ""
@@ -256,7 +256,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
         "env", {"hi": {"$cmd": "echo hi", "$mode": "activ"}}
     )
 
-    result = runner.run("__api__", "check", cwd=str(tmp_path))
+    result = runner.run("-", "api", "check", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
@@ -272,7 +272,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
 
 
 def test_api_check_rejects_arguments(runner, tmp_path):
-    result = runner.run("__api__", "check", "extra", cwd=str(tmp_path))
+    result = runner.run("-", "api", "check", "extra", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "takes no arguments" in result.stderr

@@ -8,7 +8,7 @@ use crate::resolve::validate_filename;
 
 use crate::filecmd::spec::invalid_stem_message;
 
-/// `__api__ file` 的返回内容：key 对应的域与目标文件路径。
+/// `- api file` 的返回内容：key 对应的域与目标文件路径。
 pub(crate) struct FileAddress {
     pub scope: Scope,
     pub path: PathBuf,

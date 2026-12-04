@@ -14,7 +14,7 @@ import pytest
 SCRIPT = """set -u
 export HOME='__HOME__'
 cd '__CWD__'
-eval "$(byk __api__ completion bash)"
+eval "$(byk - api completion bash)"
 
 run() {
     id=$1
