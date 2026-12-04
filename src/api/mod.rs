@@ -14,7 +14,6 @@ use serde::Serialize;
 use crate::completion;
 use crate::execution;
 use crate::filecmd::io::path as file_path;
-use crate::filecmd::spec as file_spec;
 use crate::model::{Mode, PathLayout, Scope};
 use crate::resolve;
 use crate::resolve::{
@@ -244,29 +243,21 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
             };
             let command_args = &args[2..];
 
-            // 文件命令不是别名：只读接口绝不能执行或创建文件
-            if file_spec::claims(layout, key, command_args) {
-                fail("resolve", &format!("not an alias (file command): {}", key));
-            }
+            // 与命令行同一套寻址：`<key> [args...]` 整体当路径，落到叶子后的才算参数
+            let mut tokens = vec![key.clone()];
+            tokens.extend(command_args.iter().cloned());
 
-            let resolved =
-                if let Some((file_key, alias_key)) = resolve::parse_exact_syntax(layout, key) {
-                    match resolve::resolve_exact_alias(layout, &file_key, &alias_key) {
-                        resolve::ExactLookup::Found { resolved, .. } => resolved,
-                        failure => fail(
-                            "resolve",
-                            &describe_resolve_failure(key, &file_key, failure),
-                        ),
-                    }
-                } else {
-                    let merged = resolve::load_merged(layout);
-                    match resolve::resolve_merged_key(&merged, key) {
-                        Some(resolved) => resolved.clone(),
-                        None => fail("resolve", &format!("alias not found: {}", key)),
-                    }
-                };
+            let hit = match resolve::lookup(layout, &tokens) {
+                Ok(hit) => hit,
+                Err(resolve::LookupFailure::AliasNotFound { .. }) => {
+                    fail("resolve", &format!("alias not found: {}", key))
+                }
+                Err(failure) => fail("resolve", &describe_lookup_failure(&failure)),
+            };
+            let resolved = hit.resolved;
+            let command_args = hit.remaining;
 
-            let rc: execution::ResolvedCommand = execution::prepare(&resolved, command_args);
+            let rc: execution::ResolvedCommand = execution::prepare(&resolved, &command_args);
 
             let response = ResolveResponse {
                 key: key.clone(),
@@ -500,24 +491,29 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
     }
 }
 
-/// 把精确查找失败转成 `resolve` 的稳定错误文案。
-fn describe_resolve_failure(key: &str, file_key: &str, failure: resolve::ExactLookup) -> String {
+/// 把查找失败转成 `resolve` 的稳定错误文案。
+fn describe_lookup_failure(failure: &resolve::LookupFailure) -> String {
+    use resolve::LookupFailure;
     match failure {
-        resolve::ExactLookup::FileNotFound => format!("alias file not found: {}", file_key),
-        resolve::ExactLookup::FileUnavailable { reason } => {
+        LookupFailure::FileNotFound { file_key } => format!("alias file not found: {}", file_key),
+        LookupFailure::FileUnavailable { file_key, reason } => {
             format!("alias file cannot be loaded: {}: {}", file_key, reason)
         }
-        resolve::ExactLookup::ReservedField { key: alias_key } => {
-            format!(
-                "not an alias (reserved $ field): {}.{}",
-                file_key, alias_key
-            )
-        }
-        resolve::ExactLookup::KeyNotFound | resolve::ExactLookup::Group { .. } => {
-            format!("alias not found: {}", key)
-        }
-        resolve::ExactLookup::Found { .. } => {
-            unreachable!("found is handled before the failure message")
+        LookupFailure::ReservedField {
+            file_key,
+            alias_key,
+        } => format!(
+            "not an alias (reserved $ field): {} {}",
+            file_key, alias_key
+        ),
+        LookupFailure::AliasAmbiguous { path, sources } => format!(
+            "alias {:?} exists in multiple files: {}",
+            path,
+            sources.join(", ")
+        ),
+        LookupFailure::Message(message) => message.clone(),
+        LookupFailure::Group { .. } | LookupFailure::AliasNotFound { .. } => {
+            "alias not found".to_string()
         }
     }
 }

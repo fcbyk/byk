@@ -153,7 +153,7 @@ def test_set_private_removes_alias_from_merged_lookup(runner):
 
     assert result.returncode == 0
     assert runner.run("build").returncode == 1
-    exact = runner.run("alias@ops.build")
+    exact = runner.run("alias@ops", "build")
     assert exact.returncode == 0
     assert "hi" in exact.stdout
 
@@ -368,7 +368,7 @@ def test_set_rejects_empty_path(runner):
 
 
 def test_set_is_completed_with_description(runner):
-    result = runner.run("-", "api", "complete", "--with-descriptions", "alias@ops", "se")
+    result = runner.run("-", "api", "complete", "--with-descriptions", "-", "file", "alias@ops", "se")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -378,7 +378,7 @@ def test_set_is_completed_with_description(runner):
 
 def test_set_options_are_completed_with_descriptions(runner):
     result = runner.run(
-        "-", "api", "complete", "--with-descriptions", "alias@ops", "set", "--"
+        "-", "api", "complete", "--with-descriptions", "-", "file", "alias@ops", "set", "--"
     )
 
     assert result.returncode == 0
@@ -398,7 +398,7 @@ def test_set_options_are_completed_with_descriptions(runner):
 
 
 def test_set_options_are_completed_after_key(runner):
-    result = runner.run("-", "api", "complete", "alias@ops", "set", "build", "--")
+    result = runner.run("-", "api", "complete", "-", "file", "alias@ops", "set", "build", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -418,7 +418,7 @@ def test_set_options_are_completed_after_key(runner):
 
 def test_set_options_are_completed_after_key_with_descriptions(runner):
     result = runner.run(
-        "-", "api", "complete", "--with-descriptions", "alias@ops", "set", "build", "--c"
+        "-", "api", "complete", "--with-descriptions", "-", "file", "alias@ops", "set", "build", "--c"
     )
 
     assert result.returncode == 0
@@ -428,8 +428,3 @@ def test_set_options_are_completed_after_key_with_descriptions(runner):
     ]
 
 
-def test_resolve_rejects_set(runner):
-    result = runner.run("-", "api", "resolve", "alias@ops", "set")
-
-    assert result.returncode == 1
-    assert "file command" in result.stderr

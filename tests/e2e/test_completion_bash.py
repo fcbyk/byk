@@ -34,9 +34,9 @@ run() {
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
 run split_key 'byk work@' byk work @ ''
 run split_key_no_empty 'byk work@' byk work @
-run split_verbs 'byk work@demo ' byk work @ demo ''
-run split_verb_prefix 'byk work@demo se' byk work @ demo se
-run split_set_keys 'byk work@demo set ' byk work @ demo set ''
+run split_verbs 'byk - file work@demo ' byk - file work @ demo ''
+run split_verb_prefix 'byk - file work@demo se' byk - file work @ demo se
+run split_set_keys 'byk - file work@demo set ' byk - file work @ demo set ''
 run split_special 'byk - config ' byk - config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
@@ -46,8 +46,8 @@ run split_domain_token 'byk work' byk work
 # Linux / macOS：@ 不切词
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
 run intact_key 'byk work@' byk 'work@'
-run intact_verbs 'byk work@demo ' byk 'work@demo' ''
-run intact_set_keys 'byk work@demo set ' byk 'work@demo' set ''
+run intact_verbs 'byk - file work@demo ' byk '-' 'file' 'work@demo' ''
+run intact_set_keys 'byk - file work@demo set ' byk '-' 'file' 'work@demo' set ''
 run intact_group_children 'byk web ' byk 'web' ''
 run intact_domain_token 'byk work' byk 'work'
 """

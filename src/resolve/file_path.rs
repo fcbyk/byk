@@ -17,7 +17,7 @@ pub(crate) enum FilePathTarget {
         remaining: Vec<String>,
     },
     Group {
-        /// 命中的完整 key，点号分隔。
+        /// 命中的完整路径，空格分隔。
         path: String,
         /// 分组下的直接子节点表，供 help 渲染。
         children: MergedConfig,
@@ -107,7 +107,7 @@ pub(crate) fn resolve_file_path(
     })
 }
 
-/// 用文件名 key 与已消费段拼出完整点号 key。
+/// 用文件名 key 与已消费段拼出完整路径：文件空间是空格下钻，展示也用空格。
 fn key_joined(file: &AliasFile, consumed: &[String], next: Option<&str>) -> String {
     let mut segments = consumed.to_vec();
     if let Some(next) = next {
@@ -116,7 +116,7 @@ fn key_joined(file: &AliasFile, consumed: &[String], next: Option<&str>) -> Stri
     if segments.is_empty() {
         file.key.clone()
     } else {
-        format!("{}.{}", file.key, segments.join("."))
+        format!("{} {}", file.key, segments.join(" "))
     }
 }
 

@@ -440,16 +440,6 @@ pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) ->
     build(verb, rest.to_vec())
 }
 
-/// token 是否属于文件命令命名空间（含 `special@` 特殊文件与非法形式）。
-///
-/// 供只读接口判断：命中后不能继续当作别名解析或执行。
-pub(crate) fn claims(layout: &PathLayout, command_name: &str, args: &[String]) -> bool {
-    !matches!(
-        parse(layout, command_name, args),
-        ParseResult::NotFileCommand
-    )
-}
-
 pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()

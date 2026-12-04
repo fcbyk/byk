@@ -289,9 +289,9 @@ def test_mode_silent_group_level_inherited(runner):
 
 
 def test_mode_silent_applies_to_exact_syntax(runner):
-    """alias@file.key 调用同样受 $mode 影响"""
+    """`alias@file key` 调用同样受 $mode 影响"""
     runner.prepare_alias_json("env", {"$mode": "silent", "hi": "echo hello"})
-    r = runner.run("alias@env.hi")
+    r = runner.run("alias@env", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 

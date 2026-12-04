@@ -19,17 +19,15 @@ pub use crate::model::to_alias_definition;
 pub(crate) use declaration::load_declaration;
 pub(crate) use deps_dir::{DepsIdentity, deps_identity, deps_var};
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
-pub use exact::{ExactLookup, load_file_by_key, parse_exact_syntax, resolve_exact_alias};
+pub use exact::load_file_by_key;
+pub(crate) use file_path::{FilePathTarget, resolve_file_path};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_meta_object, is_meta_only, is_valid_clone,
     is_valid_private, parse_clone, parse_paths, parse_private, to_alias_value, validate_filename,
 };
 pub(crate) use inherit::apply_inherited;
 pub use lookup::{GroupView, LookupFailure, lookup, lookup_group};
-pub use merge::{
-    ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
-    resolve_merged_key,
-};
+pub use merge::{ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases};
 pub(crate) use scan::{follow_link, list_alias_files, load_document};
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
 pub use vars::{

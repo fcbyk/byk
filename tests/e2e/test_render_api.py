@@ -574,7 +574,7 @@ def test_api_complete_with_descriptions_flags(runner):
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("-", "api", "complete", "--with-descriptions", "alias@ops", "")
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "file", "alias@ops", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "init\tCreate this alias file",
@@ -613,15 +613,15 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 
 
 def test_api_complete_file_key_path(runner):
-    """`file@.` 补该文件内的 key 路径"""
+    """`<地址> <TAB>` 补该文件内的别名；`dev <TAB>` 继续往下补一层"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("-", "api", "complete", "alias@ops.")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "alias@ops.build",
-        "alias@ops.dev",
-        "alias@ops.dev.start",
-    ]
+    top = runner.run("-", "api", "complete", "alias@ops", "")
+    assert top.returncode == 0, top.stderr
+    assert top.stdout.splitlines() == ["build", "dev"]
+
+    nested = runner.run("-", "api", "complete", "alias@ops", "dev", "")
+    assert nested.returncode == 0, nested.stderr
+    assert nested.stdout.splitlines() == ["start"]
 
 def test_api_completion_script_zsh_uses_descriptions(runner):
     r = runner.run("-", "api", "completion", "zsh")
@@ -633,7 +633,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 def test_api_complete_at_prefix(runner):
     """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-", "api", "complete", "alias@")
+    r = runner.run("-", "api", "complete", "-", "file", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
     assert lines, "expected at least one alias@ candidate"
@@ -643,7 +643,7 @@ def test_api_complete_at_prefix(runner):
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-", "api", "complete", "--with-descriptions", "alias@")
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "file", "alias@")
     assert r.returncode == 0, r.stderr
     assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
@@ -654,7 +654,7 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "-", "api", "complete", "--with-descriptions", "work@p", cwd=str(tmp_path)
+        "-", "api", "complete", "--with-descriptions", "-", "file", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
     assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()

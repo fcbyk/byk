@@ -144,9 +144,9 @@ def test_unknown_command_lists_available_commands(runner):
 
 
 def test_help_flags_are_completed(runner):
-    verbs = runner.run("-", "api", "complete", "alias@ops", "")
-    short = runner.run("-", "api", "complete", "alias@ops", "-")
-    options = runner.run("-", "api", "complete", "alias@ops", "set", "--")
+    verbs = runner.run("-", "api", "complete", "-", "file", "alias@ops", "")
+    short = runner.run("-", "api", "complete", "-", "file", "alias@ops", "-")
+    options = runner.run("-", "api", "complete", "-", "file", "alias@ops", "set", "--")
 
     assert verbs.returncode == 0
     assert "help" not in verbs.stdout.splitlines()
@@ -157,8 +157,3 @@ def test_help_flags_are_completed(runner):
     assert "--help" in options.stdout.splitlines()
 
 
-def test_resolve_rejects_help_flag(runner):
-    result = runner.run("-", "api", "resolve", "alias@ops", "-h")
-
-    assert result.returncode == 1
-    assert "file command" in result.stderr

@@ -116,7 +116,7 @@ pub(crate) fn not_found_message(
 mod tests {
     use super::*;
     use crate::filecmd::spec::{
-        FileCommand, FileCommandError, ParseResult, Verb, claims, describe_verb, parse,
+        FileCommand, FileCommandError, ParseResult, Verb, describe_verb, parse,
     };
 
     fn layout() -> PathLayout {
@@ -264,15 +264,6 @@ mod tests {
             parse_ok("alias@config", &["init"]).scope,
             Scope::Named("alias".into())
         );
-    }
-
-    #[test]
-    fn claims_file_command_namespace() {
-        assert!(claims(&layout(), "alias@ops", &args(&["init"])));
-        assert!(claims(&layout(), "alias@ops", &args(&["explode"])));
-        assert!(claims(&layout(), "alias@ops", &[]));
-        assert!(!claims(&layout(), "alias@ops.init", &[]));
-        assert!(!claims(&layout(), "normal", &args(&["init"])));
     }
 
     #[test]

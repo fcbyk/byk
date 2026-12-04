@@ -29,37 +29,61 @@ impl FileCompletion {
     }
 }
 
-/// 补全 `work@file <verb> ...`。
-///
-/// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词
-/// 不是别名文件头，调用方继续按别名补全。
-#[cfg(test)]
-pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
-    complete_full(prev, partial, layout).map(|result| result.candidates)
+/// 地址之后那个位置放什么。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Second {
+    /// `- file <地址>`：第二个词是文件命令的动词
+    Verb,
+    /// `byk <地址>`：第二个词起都是文件内的别名路径
+    Key,
 }
 
-/// 与 [`complete`] 相同，但附带候选描述。
+/// 补全 `<地址> ...`。
+///
+/// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词
+/// 不是别名文件地址，调用方继续按别名补全。
+#[cfg(test)]
+pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
+    complete_full(prev, partial, layout, Second::Verb).map(|result| result.candidates)
+}
+
+/// 与 [`complete`] 相同，但附带候选描述，并声明第二个词该按什么解释。
 pub(crate) fn complete_full(
     prev: &[String],
     partial: &str,
     layout: &PathLayout,
+    second: Second,
 ) -> Option<FileCompletion> {
     let (scope, stem) = split_head(layout, prev.first()?)?;
     if !validate_filename(stem) {
         return Some(FileCompletion::new(Vec::new()));
     }
 
-    // 刚敲完文件 token：补动词；`-` 开头则补帮助开关
+    // 刚敲完地址：`- file` 之后补动词，文件空间里补这个文件的别名 key
     if prev.len() == 1 {
-        if partial.starts_with('-') {
+        if partial.starts_with('-') && second == Second::Verb {
             return Some(FileCompletion::new(help_flags(partial)));
         }
-        return Some(FileCompletion::new(verb_candidates(partial)));
+        let candidates = match second {
+            Second::Verb => verb_candidates(partial),
+            Second::Key => path_candidates(layout, &scope, stem, &[], partial),
+        };
+        return Some(FileCompletion::new(candidates));
     }
 
-    let verb = match Verb::parse(&prev[1]) {
-        Some(verb) => verb,
-        None => return Some(FileCompletion::new(Vec::new())),
+    // 文件空间里第二个词是路径段；`- file` 里不是动词就说明写错了，不给候选
+    let verb = match (second, Verb::parse(&prev[1])) {
+        (Second::Verb, Some(verb)) => verb,
+        (Second::Verb, None) => return Some(FileCompletion::new(Vec::new())),
+        (Second::Key, _) => {
+            return Some(FileCompletion::new(path_candidates(
+                layout,
+                &scope,
+                stem,
+                &prev[1..],
+                partial,
+            )));
+        }
     };
     let args = &prev[2..];
     let arg_index = args.len();
@@ -236,6 +260,32 @@ fn existing_keys(scope: &Scope, stem: &str, partial: &str, layout: &PathLayout) 
     keys.into_iter()
         .filter(|key| key.starts_with(partial))
         .collect()
+}
+
+/// 文件内路径的补全：`alias@ops dev <TAB>` 补 `dev` 这一层的子别名。
+fn path_candidates(
+    layout: &PathLayout,
+    scope: &Scope,
+    stem: &str,
+    path: &[String],
+    partial: &str,
+) -> Vec<String> {
+    let file_key = crate::model::build_file_key(stem, scope);
+    let Ok(file) = crate::resolve::load_file_by_key(layout, &file_key) else {
+        return Vec::new();
+    };
+    match crate::resolve::resolve_file_path(&file, path) {
+        Ok(crate::resolve::FilePathTarget::Group { children, .. }) => {
+            let mut candidates: Vec<String> = children
+                .keys()
+                .filter(|key| key.starts_with(partial))
+                .cloned()
+                .collect();
+            candidates.sort();
+            candidates
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {

@@ -814,9 +814,9 @@ def test_check_is_clean_after_install(runner, tmp_path):
 
 
 def test_deps_completion_accepts_short_prefixes(runner):
-    short = runner.run("-", "api", "complete", "alias@tool", "deps", "u")
-    status = runner.run("-", "api", "complete", "alias@tool", "deps", "s")
-    empty = runner.run("-", "api", "complete", "alias@tool", "deps", "")
+    short = runner.run("-", "api", "complete", "-", "file", "alias@tool", "deps", "u")
+    status = runner.run("-", "api", "complete", "-", "file", "alias@tool", "deps", "s")
+    empty = runner.run("-", "api", "complete", "-", "file", "alias@tool", "deps", "")
 
     assert short.stdout.splitlines() == ["uninstall"]
     assert status.stdout.splitlines() == ["status"]

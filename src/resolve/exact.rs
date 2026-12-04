@@ -1,62 +1,22 @@
-//! 文件作用域精确语法：解析、加载与精确 key 查找。
+//! 按文件 key 加载一个别名文件。
+//!
+//! 文件空间的寻址只需要「把 `work@ops` 变成一份解析好的文件」，具体下钻在
+//! [`crate::resolve::lookup`] 里按段走。
 
 use std::io;
 use std::path::PathBuf;
 
-use super::file_path::{FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
+use crate::model::{AliasFile, Scope};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
-/// 解析 `work@file.key` / `alias@file.key`，返回 `(file_key, alias_key)`。
-///
-/// `work@.build` 的 file_key 是 `work@`（匿名文件）；没有点号或 key 为空时返回 `None`。
-pub fn parse_exact_syntax(layout: &PathLayout, input: &str) -> Option<(String, String)> {
-    let (scope, rest) = layout.domains().parse(input)?;
-
-    let dot_idx = rest.find('.')?;
-    let file_name = &rest[..dot_idx];
-    let alias_key = &rest[dot_idx + 1..];
-    if alias_key.is_empty() {
-        return None;
-    }
-
-    Some((build_file_key(file_name, &scope), alias_key.to_string()))
-}
-
-/// 精确执行结果。
-pub enum ExactLookup {
-    Found {
-        resolved: ResolvedAlias,
-        display_source: String,
-    },
-    /// 命中的是分组：不执行，交给终端列子别名。
-    Group {
-        path: String,
-        children: MergedConfig,
-    },
-    FileNotFound,
-    /// 文件存在，但读取、解析或链接目标加载失败。
-    FileUnavailable {
-        reason: String,
-    },
-    KeyNotFound,
-    /// `$` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
-    ReservedField {
-        key: String,
-    },
-}
-
-/// 目标文件加载失败的原因。
+/// 加载失败的原因。
 pub enum LoadFailure {
     NotFound,
     Failed(String),
 }
 
-/// 按 `work@file` / `alias@file` 加载目标文件。
-///
-/// `work@` 指向当前目录，`alias@` 指向默认域目录。文件名不合法时视作不存在，避免路径穿越。
 pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
     let Some((scope, stem)) = split_file_key(layout, file_key) else {
         return Err(LoadFailure::NotFound);
@@ -120,36 +80,6 @@ pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile
     match load_alias_file(&dir, &scope, stem, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
         None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
-    }
-}
-
-/// 解析目标文件来响应 `work@file.key` / `alias@file.key`。
-pub fn resolve_exact_alias(layout: &PathLayout, file_key: &str, alias_key: &str) -> ExactLookup {
-    let file = match load_file_by_key(layout, file_key) {
-        Ok(file) => file,
-        Err(LoadFailure::NotFound) => return ExactLookup::FileNotFound,
-        Err(LoadFailure::Failed(reason)) => return ExactLookup::FileUnavailable { reason },
-    };
-
-    if alias_key.split('.').any(|part| part.starts_with('$')) {
-        return ExactLookup::ReservedField {
-            key: alias_key.to_string(),
-        };
-    }
-
-    let segments: Vec<String> = alias_key.split('.').map(str::to_string).collect();
-    match resolve_file_path(&file, &segments) {
-        // 精确 key 必须消费所有段并恰好落到叶子；提前停在叶子不算命中。
-        Ok(FilePathTarget::Leaf {
-            resolved,
-            display_source,
-            remaining,
-        }) if remaining.is_empty() => ExactLookup::Found {
-            resolved,
-            display_source,
-        },
-        Ok(FilePathTarget::Group { path, children }) => ExactLookup::Group { path, children },
-        _ => ExactLookup::KeyNotFound,
     }
 }
 

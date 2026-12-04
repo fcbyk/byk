@@ -76,7 +76,7 @@ def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
 def test_exact_alias_named_after_a_verb(runner):
     runner.prepare_alias_json("ops", {"init": "echo user-init"})
 
-    result = runner.run("alias@ops.init")
+    result = runner.run("alias@ops", "init")
 
     assert result.returncode == 0
     assert "user-init" in result.stdout
@@ -117,18 +117,19 @@ def test_help_flag_after_verb_shows_verb_help(runner):
 def test_complete_offers_verbs_after_file_token(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
-    verbs = runner.run("-", "api", "complete", "alias@ops", "")
+    verbs = runner.run("-", "api", "complete", "-", "file", "alias@ops", "")
 
     assert verbs.returncode == 0
     assert "init" in verbs.stdout.splitlines()
     assert "build" not in verbs.stdout.splitlines()
 
 
-def test_resolve_rejects_file_command_without_creating_file(runner):
+def test_resolve_never_creates_the_file_it_addresses(runner):
+    """只读接口：地址不存在就报错，绝不像 `init` 那样落一个文件下来"""
     result = runner.run("-", "api", "resolve", "alias@ops", "init")
 
     assert result.returncode == 1
-    assert "file command" in result.stderr
+    assert "not found" in result.stderr.lower()
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 

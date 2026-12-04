@@ -29,7 +29,8 @@ pub fn run(tokens: &[String], layout: &PathLayout) -> Result<RunOutcome, i32> {
             }
         }
         Err(LookupFailure::Group { path, children }) => {
-            if tokens.len() > 1 {
+            // 寻址段都落在分组上才算「只是点到了分组」；多出来的词是参数
+            if tokens.len() > path.split(' ').count() {
                 eprintln!("Alias group is not executable: {}", path);
                 return Err(1);
             }
@@ -72,12 +73,6 @@ fn report(failure: LookupFailure) -> i32 {
                 file_key, alias_key
             );
         }
-        LookupFailure::KeyNotFound {
-            file_key,
-            alias_key,
-        } => {
-            eprintln!("Alias key not found in file {}: {}", file_key, alias_key);
-        }
         LookupFailure::AliasNotFound { key, suggestions } => {
             let prefix = if key.starts_with('-') {
                 "Unrecognized command, alias, or option"
@@ -101,10 +96,11 @@ fn report(failure: LookupFailure) -> i32 {
                 path
             );
             for source in sources {
-                eprintln!("  {}.{}", source, path);
+                eprintln!("  {} {}", source, path);
             }
         }
         LookupFailure::Group { .. } => unreachable!("group is handled before report"),
+        LookupFailure::Message(message) => eprintln!("{}", message),
     }
     1
 }

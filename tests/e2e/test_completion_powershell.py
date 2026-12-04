@@ -93,10 +93,10 @@ def test_descriptions_land_in_tooltips(runner):
 
 
 def test_completes_file_commands_after_the_key(runner):
-    """`byk alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+    """`byk - file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk alias@ops ") == [
+    assert complete(runner, "byk - file alias@ops ") == [
         "init",
         "destroy",
         "clear",
@@ -111,8 +111,8 @@ def test_completes_file_commands_after_the_key(runner):
         "link",
         "deps",
     ]
-    assert complete(runner, "byk alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk alias@ops set ")
+    assert complete(runner, "byk - file alias@ops r") == ["remove", "rename"]
+    assert "build" in complete(runner, "byk - file alias@ops set ")
 
 
 def test_completes_system_file_commands_after_the_name(runner):

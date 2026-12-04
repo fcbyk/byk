@@ -43,7 +43,7 @@ def test_link_scoped_call_uses_link_key(runner):
     """身份留在链接文件上：alias@ops.key 可以调用"""
     bundle(runner, "proj/web/run.byk.json", {"hi": "echo scoped-ok"})
     runner.prepare_alias_file("ops", '["../../proj/web/run.byk.json"]')
-    r = runner.run("alias@ops.hi")
+    r = runner.run("alias@ops", "hi")
     assert r.returncode == 0, r.stderr
     assert "scoped-ok" in r.stdout
 
@@ -54,7 +54,7 @@ def test_link_local_file(runner):
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "lib.byk.json").write_text('{"hi": "echo local-bundle"}', encoding="utf-8")
     (proj / "p.byk.json").write_text('["lib.byk.json"]', encoding="utf-8")
-    r = runner.run("work@p.hi", cwd=str(proj))
+    r = runner.run("work@p", "hi", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert "local-bundle" in r.stdout
 
@@ -174,6 +174,6 @@ def test_link_target_private_honored(runner):
     merged = runner.run("priv")
     assert merged.returncode == 1
     assert "Unrecognized" in merged.stderr
-    exact = runner.run("alias@ops.priv")
+    exact = runner.run("alias@ops", "priv")
     assert exact.returncode == 0, exact.stderr
     assert "private-ok" in exact.stdout

@@ -30,7 +30,7 @@ def test_a_registered_domain_is_addressable(runner, tmp_path):
     added = register(runner, "proj", directory)
     assert added.returncode == 0, added.stderr
 
-    exact = runner.run("proj@run.dev", cwd=str(tmp_path))
+    exact = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert exact.returncode == 0, exact.stderr
     assert "from-domain" in exact.stdout
 
@@ -64,10 +64,10 @@ def test_same_name_in_two_domains_is_a_conflict(runner, tmp_path):
     bare = runner.run("dev", cwd=str(tmp_path))
     assert bare.returncode != 0
     assert 'Alias "dev" exists in multiple files' in bare.stderr
-    assert "proj@run.dev" in bare.stderr
-    assert "work@.dev" in bare.stderr
+    assert "proj@run dev" in bare.stderr
+    assert "work@ dev" in bare.stderr
 
-    exact = runner.run("proj@run.dev", cwd=str(tmp_path))
+    exact = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert exact.returncode == 0, exact.stderr
     assert "from-domain" in exact.stdout
 
@@ -80,7 +80,7 @@ def test_unsetting_a_domain_makes_its_key_unknown(runner, tmp_path):
     assert removed.returncode == 0, removed.stderr
     assert "Removed domains.proj" in removed.stderr
 
-    after = runner.run("proj@run.dev", cwd=str(tmp_path))
+    after = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert after.returncode != 0
     assert "proj" in after.stderr
 

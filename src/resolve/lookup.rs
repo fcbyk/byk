@@ -1,11 +1,12 @@
-//! 统一别名查找：点号精确语法优先，否则沿合并命名空间按空格段下钻。
+//! 统一别名查找：文件空间只在一个文件内下钻，合并空间沿全部来源下钻。
 
-use super::exact::{ExactLookup, parse_exact_syntax, resolve_exact_alias};
+use super::exact::{LoadFailure, load_file_by_key};
+use super::file_path::{FilePathTarget, resolve_file_path};
 use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
 use crate::model::PathLayout;
-use crate::model::{MergedConfig, ResolvedAlias};
+use crate::model::{MergedConfig, ResolvedAlias, build_file_key};
 
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
@@ -31,10 +32,6 @@ pub enum LookupFailure {
         file_key: String,
         alias_key: String,
     },
-    KeyNotFound {
-        file_key: String,
-        alias_key: String,
-    },
     /// 命中的是文件作用域分组：不执行，交给终端列子别名。
     Group {
         path: String,
@@ -50,37 +47,20 @@ pub enum LookupFailure {
         path: String,
         sources: Vec<String>,
     },
+    /// 文件内的查找失败：文案已经拼好，调用方原样打印。
+    Message(String),
 }
 
-/// 查找别名：首个 token 命中 `work@file.key` 时只解析目标文件，
-/// 否则沿合并命名空间空格下钻（最长前缀匹配、遇叶子即停）。
+/// 查找别名：首个 token 是文件地址（`work@file` / `alias@file` / `work@`）时
+/// 只在该文件内下钻，否则沿合并命名空间下钻。
+///
+/// 判定进文件空间后文件不存在就是错误，不回退到别名查找——否则用户永远不知道
+/// 自己的 `work@bbb` 为什么没生效。
 pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, LookupFailure> {
     let first = tokens.first().map(String::as_str).unwrap_or("");
 
-    if let Some((file_key, alias_key)) = parse_exact_syntax(layout, first) {
-        return match resolve_exact_alias(layout, &file_key, &alias_key) {
-            ExactLookup::Found {
-                resolved,
-                display_source,
-            } => Ok(LookupMatch {
-                resolved,
-                display_source,
-                remaining: tokens[1..].to_vec(),
-            }),
-            ExactLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
-            ExactLookup::FileNotFound => Err(LookupFailure::FileNotFound { file_key }),
-            ExactLookup::FileUnavailable { reason } => {
-                Err(LookupFailure::FileUnavailable { file_key, reason })
-            }
-            ExactLookup::ReservedField { key: alias_key } => Err(LookupFailure::ReservedField {
-                file_key,
-                alias_key,
-            }),
-            ExactLookup::KeyNotFound => Err(LookupFailure::KeyNotFound {
-                file_key,
-                alias_key,
-            }),
-        };
+    if let Some(file_key) = file_address(layout, first) {
+        return lookup_in_file(layout, &file_key, &tokens[1..]);
     }
 
     let merged = load_merged(layout);
@@ -104,6 +84,64 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
             key: tokens.join(" "),
             suggestions: suggestions(&merged, tokens),
         }),
+    }
+}
+
+/// token 是文件地址时返回它的文件 key。
+///
+/// 点号不再是文件名的一部分：`work@ops.build` 里 `ops.build` 不是一个文件，
+/// 它也就不是文件地址。
+fn file_address(layout: &PathLayout, token: &str) -> Option<String> {
+    let (scope, stem) = layout.domains().parse(token)?;
+    if stem.contains('.') {
+        return None;
+    }
+    Some(build_file_key(stem, &scope))
+}
+
+/// 文件空间的下钻：候选文件集只有一个，走的是合并空间同一套按段查找。
+fn lookup_in_file(
+    layout: &PathLayout,
+    file_key: &str,
+    tokens: &[String],
+) -> Result<LookupMatch, LookupFailure> {
+    let file = match load_file_by_key(layout, file_key) {
+        Ok(file) => file,
+        Err(LoadFailure::NotFound) => {
+            return Err(LookupFailure::FileNotFound {
+                file_key: file_key.to_string(),
+            });
+        }
+        Err(LoadFailure::Failed(reason)) => {
+            return Err(LookupFailure::FileUnavailable {
+                file_key: file_key.to_string(),
+                reason,
+            });
+        }
+    };
+
+    if let Some(part) = tokens.iter().find(|part| part.starts_with('$')) {
+        return Err(LookupFailure::ReservedField {
+            file_key: file_key.to_string(),
+            alias_key: part.clone(),
+        });
+    }
+
+    match resolve_file_path(&file, tokens) {
+        Ok(FilePathTarget::Leaf {
+            resolved,
+            display_source,
+            remaining,
+        }) => Ok(LookupMatch {
+            resolved,
+            display_source,
+            remaining,
+        }),
+        Ok(FilePathTarget::Group { path, children }) => {
+            Err(LookupFailure::Group { path, children })
+        }
+        // 文件内的失败文案已经写全了「哪个文件的哪一段」，原样透出
+        Err(message) => Err(LookupFailure::Message(message)),
     }
 }
 
