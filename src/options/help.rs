@@ -94,7 +94,7 @@ pub fn render_group(path: &str, children: &MergedConfig) {
     println!();
 }
 
-fn format_options_lines(options: &[(String, String)]) -> Vec<String> {
+pub(crate) fn format_options_lines(options: &[(String, String)]) -> Vec<String> {
     if options.is_empty() {
         return Vec::new();
     }

@@ -1,7 +1,8 @@
-//! 组合根：全局选项、__api__、仪表盘与别名调用的路由。
+//! 组合根：首 token 的三分支路由，以及各空间内部的下钻。
 
 use crate::alias::{self, RunOutcome};
 use crate::api;
+use crate::builtin;
 use crate::cli::{Cli, Commands};
 use crate::dashboard;
 use crate::filecmd;
@@ -18,6 +19,11 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
 }
 
 fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
+    // 首 token 精确等于 `-` 就是内置空间，后面的 token 归命令自己。
+    if cli.trailing.first().map(String::as_str) == Some("-") {
+        return builtin::run(&cli.trailing[1..]);
+    }
+
     if cli.help {
         return options::help::run();
     }
