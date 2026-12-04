@@ -58,22 +58,54 @@ pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     lines
 }
 
-/// 两列对齐：标签加粗着色，描述原样跟在两个空格之后。
+/// 两列的缩进与列间距。
+const COLUMN_INDENT: usize = 2;
+const COLUMN_GAP: usize = 2;
+/// 折行后描述多缩进两格：与标签左对齐后再让一格，视觉上从属于上一行。
+const STACKED_INDENT: usize = 4;
+
+/// 两列对齐：标签加粗着色，描述变暗跟在两个空格之后。
 ///
-/// 标签按字节长度对齐——这里列的都是 ASCII 命令名与用法串，CJK 不参与。
-pub fn two_column_lines(rows: &[(String, String)]) -> Vec<String> {
+/// 一行放不下时整块改为「标签一行、描述缩进四格另起一行」——把折行权抓在
+/// 自己手里，否则终端会在任意字符处硬切，读起来断成两截。描述仍超出时按
+/// [`wrap_text`] 继续折。
+pub fn two_column_lines(rows: &[(String, String)], width: usize) -> Vec<String> {
     use colored::Colorize;
 
-    let Some(width) = rows.iter().map(|(label, _)| label.len()).max() else {
+    let Some(label_width) = rows.iter().map(|(label, _)| get_display_width(label)).max() else {
         return Vec::new();
     };
 
-    rows.iter()
-        .map(|(label, desc)| {
-            let padded = format!("{label:width$}");
-            format!("  {}  {}", padded.cyan().bold(), desc)
-        })
-        .collect()
+    let inline = rows.iter().all(|(_, desc)| {
+        COLUMN_INDENT + label_width + COLUMN_GAP + get_display_width(desc) <= width
+    });
+
+    let mut lines = Vec::new();
+    for (label, desc) in rows {
+        if inline {
+            let pad = " ".repeat(label_width - get_display_width(label));
+            lines.push(format!(
+                "{}{}{}{}{}",
+                " ".repeat(COLUMN_INDENT),
+                label.cyan().bold(),
+                pad,
+                " ".repeat(COLUMN_GAP),
+                desc.dimmed()
+            ));
+            continue;
+        }
+
+        lines.push(format!(
+            "{}{}",
+            " ".repeat(COLUMN_INDENT),
+            label.cyan().bold()
+        ));
+        let budget = width.saturating_sub(STACKED_INDENT).max(1);
+        for part in wrap_text(desc, budget) {
+            lines.push(format!("{}{}", " ".repeat(STACKED_INDENT), part.dimmed()));
+        }
+    }
+    lines
 }
 
 /// 将控制字符转为转义表示，避免破坏终端渲染。
@@ -258,19 +290,56 @@ mod tests {
 
     #[test]
     fn two_column_empty() {
-        assert!(two_column_lines(&[]).is_empty());
+        assert!(two_column_lines(&[], 80).is_empty());
     }
 
     #[test]
     fn two_column_aligns_descriptions() {
-        let lines = two_column_lines(&[row("a", "First"), row("long-name", "Second")]);
+        let lines = two_column_lines(&[row("a", "First"), row("long-name", "Second")], 80);
         let plain: Vec<String> = lines.iter().map(|line| strip_ansi(line)).collect();
         assert_eq!(plain, vec!["  a          First", "  long-name  Second"]);
     }
 
     #[test]
     fn two_column_single_row_has_no_padding() {
-        let lines = two_column_lines(&[row("byk", "Run")]);
+        let lines = two_column_lines(&[row("byk", "Run")], 80);
         assert_eq!(strip_ansi(&lines[0]), "  byk  Run");
+    }
+
+    #[test]
+    fn two_column_stacks_when_the_row_does_not_fit() {
+        let rows = [
+            row(
+                "byk <alias>... [args]",
+                "Run an alias from the merged space",
+            ),
+            row("byk - <command> [args]", "Run a built-in command"),
+        ];
+        let plain: Vec<String> = two_column_lines(&rows, 50)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
+        assert_eq!(
+            plain,
+            vec![
+                "  byk <alias>... [args]",
+                "    Run an alias from the merged space",
+                "  byk - <command> [args]",
+                "    Run a built-in command",
+            ]
+        );
+    }
+
+    #[test]
+    fn two_column_wraps_a_description_that_still_overflows() {
+        let rows = [row("cmd", "Run an alias from the merged space")];
+        let plain: Vec<String> = two_column_lines(&rows, 30)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
+        assert_eq!(
+            plain,
+            vec!["  cmd", "    Run an alias from the", "    merged space",]
+        );
     }
 }

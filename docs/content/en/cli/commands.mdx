@@ -34,7 +34,7 @@ Aliases:
 
 ```
 
-`Usage:` is three lines, one per space, matching the three forms under [Running Aliases](#running-aliases): an alias from the merged space, an alias in one file, and a built-in command. The full list of built-in commands is `byk -`; the home page only points there.
+`Usage:` is three lines, one per space, matching the three forms under [Running Aliases](#running-aliases): an alias from the merged space, an alias in one file, and a built-in command. The full list of built-in commands is `byk -`; the home page only points there. When the terminal is too narrow, each description moves to its own indented line and byk does the wrapping itself, so the terminal never cuts a line mid-word.
 
 `Domains:` lists bare domain names: `@` is the separator between a domain and a file name, so it does not appear here. When the line does not fit, it folds into a bracketed block with the contents indented two spaces and the commas left at line ends. The block follows [`ui.domains`](/cli/special-files#config): turn it off and the home page opens with the alias list.
 

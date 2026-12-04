@@ -32,13 +32,14 @@ pub fn run(layout: &PathLayout) -> i32 {
         println!();
     }
 
-    for line in usage_lines() {
+    let width = display::get_terminal_width() as usize;
+    for line in usage_lines(width) {
         println!("{line}");
     }
     println!();
 
     if show_domains {
-        for line in domain_lines(layout) {
+        for line in domain_lines(layout, width) {
             println!("{line}");
         }
         println!();
@@ -55,7 +56,7 @@ pub fn run(layout: &PathLayout) -> i32 {
 ///
 /// 只有别名词带 `...`——它是这一页唯一需要说明「可以多个」的地方；
 /// `[args]` 是复数，括号本身已经说明可选。
-fn usage_lines() -> Vec<String> {
+fn usage_lines(width: usize) -> Vec<String> {
     let rows: Vec<(String, String)> = [
         (
             "byk <alias>... [args]",
@@ -72,18 +73,18 @@ fn usage_lines() -> Vec<String> {
     .collect();
 
     let mut lines = vec!["Usage:".green().bold().to_string()];
-    lines.extend(display::two_column_lines(&rows));
+    lines.extend(display::two_column_lines(&rows, width));
     lines
 }
 
 /// 域清单：`work` 与注册域，与补全的顺序一致，但只列名字。
 ///
 /// `@` 是域名与文件名的分隔符，单独列域时不该出现。
-fn domain_lines(layout: &PathLayout) -> Vec<String> {
+fn domain_lines(layout: &PathLayout, width: usize) -> Vec<String> {
     let mut names = vec!["work".to_string()];
     names.extend(layout.domains().iter().map(|domain| domain.name.clone()));
 
-    render_domains(&names, display::get_terminal_width() as usize)
+    render_domains(&names, width)
 }
 
 /// 放得下就一行，放不下折成括号块：内容行缩进，逗号留在行尾，`]` 独占一行。
@@ -224,8 +225,31 @@ mod tests {
     }
 
     #[test]
+    fn usage_stacks_when_the_terminal_is_narrow() {
+        let plain: Vec<String> = usage_lines(50)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
+        assert_eq!(
+            plain,
+            vec![
+                "Usage:",
+                "  byk <alias>... [args]",
+                "    Run an alias from the merged space",
+                "  byk <domain>@<file> <alias>... [args]",
+                "    Run an alias from one file",
+                "  byk - <command> [args]",
+                "    Run a built-in command",
+            ]
+        );
+    }
+
+    #[test]
     fn usage_lists_the_three_spaces() {
-        let plain: Vec<String> = usage_lines().iter().map(|line| strip_ansi(line)).collect();
+        let plain: Vec<String> = usage_lines(80)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
         assert_eq!(
             plain,
             vec![

@@ -136,7 +136,7 @@ fn file_index() -> i32 {
         String::new(),
         "Commands:".green().bold().to_string(),
     ];
-    lines.extend(display::two_column_lines(&rows));
+    lines.extend(display::two_column_lines(&rows, terminal_width()));
     lines.push(String::new());
 
     for line in lines {
@@ -172,9 +172,13 @@ fn index_lines() -> Vec<String> {
         String::new(),
         "Commands:".green().bold().to_string(),
     ];
-    lines.extend(display::two_column_lines(&rows));
+    lines.extend(display::two_column_lines(&rows, terminal_width()));
     lines.push(String::new());
     lines
+}
+
+fn terminal_width() -> usize {
+    display::get_terminal_width() as usize
 }
 
 fn available() -> String {
