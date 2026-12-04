@@ -12,12 +12,8 @@ use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 /// 解析 `work@file.key` / `alias@file.key`，返回 `(file_key, alias_key)`。
 ///
 /// `work@.build` 的 file_key 是 `work@`（匿名文件）；没有点号或 key 为空时返回 `None`。
-/// `special@` 没有别名键，不参与点号语法。
 pub fn parse_exact_syntax(layout: &PathLayout, input: &str) -> Option<(String, String)> {
     let (scope, rest) = layout.domains().parse(input)?;
-    if scope == Scope::Special {
-        return None;
-    }
 
     let dot_idx = rest.find('.')?;
     let file_name = &rest[..dot_idx];
@@ -175,9 +171,5 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
 }
 
 fn split_file_key<'a>(layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
-    let (scope, stem) = layout.domains().parse(file_key)?;
-    if scope == Scope::Special {
-        return None;
-    }
-    Some((scope, stem))
+    layout.domains().parse(file_key)
 }

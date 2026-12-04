@@ -966,7 +966,7 @@ mod imp {
             deps_apply::install_asset_bytes(&identity.dir, &identity.key, &dep, &content)
         {
             return Err(format!(
-                "{err}\nThe alias was added, but its script or dependency state was not fully installed.\nHint: run `byk {} deps install`",
+                "{err}\nThe alias was added, but its script or dependency state was not fully installed.\nHint: run `byk - file {} deps install`",
                 build_file_key(stem, scope)
             ));
         }
@@ -975,7 +975,7 @@ mod imp {
             && let Err(err) = deps_apply::install_pip(&identity.dir, &to_install_pip)
         {
             return Err(format!(
-                "{err}\nThe alias and $deps.pip were saved, but the Python packages were not installed.\nHint: run `byk {} deps install`",
+                "{err}\nThe alias and $deps.pip were saved, but the Python packages were not installed.\nHint: run `byk - file {} deps install`",
                 build_file_key(stem, scope)
             ));
         }
@@ -984,7 +984,7 @@ mod imp {
             && let Err(err) = deps_apply::install_npm(&identity.dir, &to_install_npm)
         {
             return Err(format!(
-                "{err}\nThe alias and $deps.npm were saved, but the npm packages were not installed.\nHint: run `byk {} deps install`",
+                "{err}\nThe alias and $deps.npm were saved, but the npm packages were not installed.\nHint: run `byk - file {} deps install`",
                 build_file_key(stem, scope)
             ));
         }

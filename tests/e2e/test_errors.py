@@ -21,7 +21,7 @@ def test_key_with_dot_ignored(runner):
 def test_key_with_at_sign_ignored(runner):
     """key 不能包含 @，违规则该条目被忽略"""
     runner.prepare_alias_json("e", {"x@y": "echo nope", "ok": "echo ok"})
-    assert runner.run("x@y").returncode == 1
+    assert runner.run("-", "file", "x@y").returncode == 1
 
     good = runner.run("ok")
     assert good.returncode == 0, good.stderr

@@ -15,6 +15,7 @@ pub(crate) enum Command {
     Config,
     Tap,
     Shell,
+    File,
     Api,
 }
 
@@ -27,6 +28,7 @@ impl Command {
         Command::Config,
         Command::Tap,
         Command::Shell,
+        Command::File,
         Command::Api,
     ];
 
@@ -39,6 +41,7 @@ impl Command {
             Self::Config => "config",
             Self::Tap => "tap",
             Self::Shell => "shell",
+            Self::File => "file",
             Self::Api => "api",
         }
     }
@@ -52,6 +55,7 @@ impl Command {
             Self::Config => "Read and change byk settings",
             Self::Tap => "Manage tap repositories",
             Self::Shell => "Manage the shell startup file",
+            Self::File => "Work on an alias file",
             Self::Api => "Read-only interface for programs",
         }
     }

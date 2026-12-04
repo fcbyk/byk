@@ -6,7 +6,8 @@
 use colored::Colorize;
 
 use crate::api;
-use crate::filecmd::special;
+use crate::filecmd::spec::VERBS;
+use crate::filecmd::{self, special};
 use crate::model::{Command, PathLayout};
 use crate::options;
 
@@ -78,6 +79,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
                 }
             }
         }
+        Resolution::Command(Command::File) => file_run(rest, layout),
         Resolution::Ambiguous(matches) => {
             eprintln!(
                 "Ambiguous command: {}\nMatches: {}\nHint: write the full name",
@@ -95,6 +97,51 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
             1
         }
     }
+}
+
+/// `byk - file <地址> <动词>`：地址之后的语法与 `byk work@file <动词>` 完全相同。
+///
+/// 没有地址时给一张动词总表——此时还不知道要动哪个文件，各文件的帮助页列不出来。
+fn file_run(args: &[String], layout: &PathLayout) -> i32 {
+    let Some(address) = args.first() else {
+        return file_index();
+    };
+    match filecmd::run(address, &args[1..], layout) {
+        Some(code) => code,
+        None => {
+            eprintln!(
+                "Not an alias file: {}\nHint: alias files are addressed as <domain>@<name>, e.g. work@ops",
+                address
+            );
+            1
+        }
+    }
+}
+
+fn file_index() -> i32 {
+    let rows: Vec<(String, String)> = VERBS
+        .iter()
+        .map(|info| (info.name.to_string(), info.description.to_string()))
+        .collect();
+
+    let mut lines = vec![
+        String::new(),
+        "File commands".green().bold().to_string(),
+        String::new(),
+        format!(
+            "{} byk - file <domain>@<name> [COMMAND] [ARGS]...",
+            "Usage:".green().bold()
+        ),
+        String::new(),
+        "Commands:".green().bold().to_string(),
+    ];
+    lines.extend(options::help::format_options_lines(&rows));
+    lines.push(String::new());
+
+    for line in lines {
+        println!("{line}");
+    }
+    0
 }
 
 /// `byk -` 与 `byk - help` 的同一份输出：只列内置命令，不讲全局用法。

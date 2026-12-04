@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::deps::Origin;
 use crate::filecmd::io::path::target_path;
 use crate::filecmd::spec::invalid_stem_message;
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -413,13 +413,6 @@ pub(crate) fn encode_segment(segment: &str) -> String {
 
 fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
     if let Some((scope, stem)) = layout.domains().parse(spec) {
-        if scope == Scope::Special {
-            return Err(format!(
-                "Special files are not alias-file sources: {}\nHint: clone and link take alias files, e.g. work@ops or {}@ops",
-                spec,
-                layout.domains().default_name()
-            ));
-        }
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }

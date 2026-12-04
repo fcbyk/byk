@@ -103,8 +103,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
         .iter()
         .filter_map(|candidate| {
             let (scope, rest) = layout.domains().parse(candidate)?;
-            (scope != crate::model::Scope::Special && !rest.contains('.'))
-                .then_some((scope, rest, candidate))
+            (!rest.contains('.')).then_some((scope, rest, candidate))
         })
         .collect();
 
@@ -147,8 +146,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--check" => Some("Check alias files for problems"),
         _ => file_spec::describe_option(candidate)
             .or_else(|| file_spec::describe_verb(candidate))
-            .or_else(|| file_spec::describe_subcommand(candidate))
-            .or_else(|| special_files::describe_file(candidate)),
+            .or_else(|| file_spec::describe_subcommand(candidate)),
     }
 }
 
@@ -184,6 +182,20 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     // `-` 之后是内置命令名，和 `byk -` 的索引同一份表
     if prev.len() == 1 && prev[0] == "-" {
         return builtin_completion(partial);
+    }
+
+    // `- file` 之后是文件命令：地址与动词的补全复用 filecmd 那一套
+    if prev.len() >= 2 && prev[0] == "-" && prev[1] == "file" {
+        if prev.len() == 2 {
+            return address_completion(partial, layout);
+        }
+        return match file_complete::complete_full(&prev[2..], partial, layout) {
+            Some(result) => ResolvedCompletion {
+                candidates: result.candidates,
+                descriptions: result.descriptions,
+            },
+            None => empty_completion(),
+        };
     }
 
     // 特殊文件的语法由各文件自己定，先交给它们的补全；它只认注册表里的名字
@@ -230,12 +242,34 @@ fn merged_path_completion(
 
 const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
 
-/// `byk - ` 之后补内置命令名；说明与 `byk -` 的索引同源。
-fn builtin_completion(partial: &str) -> ResolvedCompletion {
-    let mut result = ResolvedCompletion {
+fn empty_completion() -> ResolvedCompletion {
+    ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
-    };
+    }
+}
+
+/// `byk - file ` 之后补地址：域 token 与文件 key。这里的位置只放 `<域>@<文件>`，
+/// 混进裸别名等于教用户写错。
+fn address_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
+    if layout.domains().parse(partial).is_some() {
+        return ResolvedCompletion {
+            candidates: complete_at_prefix(partial, layout),
+            descriptions: HashMap::new(),
+        };
+    }
+
+    let mut result = empty_completion();
+    // 只补到 `@` 为止：`work` → `work@`，文件 key 留给第二次 TAB。
+    if !partial.contains('@') {
+        add_domain_tokens(partial, layout, &mut result);
+    }
+    result
+}
+
+/// `byk - ` 之后补内置命令名；说明与 `byk -` 的索引同源。
+fn builtin_completion(partial: &str) -> ResolvedCompletion {
+    let mut result = empty_completion();
     for command in Command::ALL {
         if !command.name().starts_with(partial) {
             continue;
@@ -279,10 +313,16 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
     if !partial.contains('@') {
         add_domain_tokens(partial, layout, &mut result);
     }
+    // `-` 是内置空间的入口，和别名、域 token 一起出现在首词位置
+    if "-".starts_with(partial) {
+        result.candidates.push("-".to_string());
+        result.candidates.sort();
+        result.candidates.dedup();
+    }
     result
 }
 
-/// 把域 token（`work@` / `<name>@` / `special@`）并入顶层候选；
+/// 把域 token（`work@` / `<name>@`）并入顶层候选；
 /// 说明与帮助的 `Domains:` 段共用 [`domain_description`]。
 fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCompletion) {
     let domains = layout.domains();
@@ -290,7 +330,6 @@ fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCo
 
     let mut tokens = vec!["work".to_string()];
     tokens.extend(domains.names().map(|name| name.to_string()));
-    tokens.push("special".to_string());
 
     for name in tokens {
         let token = format!("{}@", name);
@@ -566,7 +605,6 @@ mod tests {
 
         assert!(completions.contains(&"work@".to_string()));
         assert!(completions.contains(&"alias@".to_string()));
-        assert!(completions.contains(&"special@".to_string()));
         // 只补到 `@`：文件 key 仍留给第二次 TAB
         assert!(
             !completions
@@ -580,7 +618,6 @@ mod tests {
         let env = TestEnv::new();
 
         assert!(get_completions("wor", &env.layout).contains(&"work@".to_string()));
-        assert!(get_completions("spe", &env.layout).contains(&"special@".to_string()));
         assert!(
             !get_completions("wor", &env.layout)
                 .iter()
@@ -610,10 +647,6 @@ mod tests {
         assert_eq!(
             resolved.descriptions.get("alias@").map(String::as_str),
             Some("Alias files under the CLI home")
-        );
-        assert_eq!(
-            resolved.descriptions.get("special@").map(String::as_str),
-            Some("Special files: config, tap, shell")
         );
     }
 
@@ -701,29 +734,6 @@ mod tests {
         let env = TestEnv::new();
         let completions = complete_at_prefix("alias@nope.x", &env.layout);
         assert!(completions.is_empty());
-    }
-
-    #[test]
-    fn at_prefix_completes_system_files() {
-        let env = TestEnv::new();
-        let files = vec![
-            "special@config".to_string(),
-            "special@tap".to_string(),
-            "special@shell".to_string(),
-        ];
-        // 候选来自注册表而不是磁盘：没有 special@config 这个文件也能补出来
-        assert_eq!(complete_at_prefix("special@", &env.layout), files);
-        assert_eq!(
-            complete_at_prefix("special@c", &env.layout),
-            vec!["special@config".to_string()]
-        );
-        assert_eq!(
-            complete_at_prefix("special@t", &env.layout),
-            vec!["special@tap".to_string()]
-        );
-        assert!(complete_at_prefix("special@nope", &env.layout).is_empty());
-        // 三级前缀不能被 `alias@` 的文件 key 分支吞掉
-        assert_eq!(get_completions("special@", &env.layout), files);
     }
 
     #[test]
@@ -1208,24 +1218,10 @@ mod tests {
     }
 
     #[test]
-    fn system_file_tokens_carry_descriptions() {
-        assert_eq!(describe_in("special@config", false), Some("byk settings"));
-        assert_eq!(describe_in("special@tap", false), Some("tap repositories"));
-        assert_eq!(
-            describe_in("special@shell", false),
-            Some("shell startup file")
-        );
-        assert_eq!(
-            format_candidate("special@config", true, false, None),
-            "special@config\tbyk settings"
-        );
-    }
-
-    #[test]
     fn candidates_system_file_verbs() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["special@config", ""]), &env.layout),
+            candidates(&words(&["-", "config", ""]), &env.layout),
             vec![
                 "list".to_string(),
                 "get".to_string(),
@@ -1235,7 +1231,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["special@tap", "u"]), &env.layout),
+            candidates(&words(&["-", "tap", "u"]), &env.layout),
             vec!["update".to_string()]
         );
     }
@@ -1243,13 +1239,9 @@ mod tests {
     #[test]
     fn system_file_descriptions_follow_the_addressed_file() {
         let env = TestEnv::new();
-        let config = dynamic_descriptions(
-            &words(&["special@config", ""]),
-            &words(&["list"]),
-            &env.layout,
-        );
-        let tap =
-            dynamic_descriptions(&words(&["special@tap", ""]), &words(&["list"]), &env.layout);
+        let config =
+            dynamic_descriptions(&words(&["-", "config", ""]), &words(&["list"]), &env.layout);
+        let tap = dynamic_descriptions(&words(&["-", "tap", ""]), &words(&["list"]), &env.layout);
 
         // 同名动词在两个文件里含义不同，描述不能串
         assert_eq!(
@@ -1266,7 +1258,7 @@ mod tests {
     fn system_file_descriptions_cover_setting_paths() {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
-            &words(&["special@config", "set", ""]),
+            &words(&["-", "config", "set", ""]),
             &words(&["ui.banner", "net.github"]),
             &env.layout,
         );

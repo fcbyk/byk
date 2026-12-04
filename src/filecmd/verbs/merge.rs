@@ -29,7 +29,7 @@ pub(crate) fn run(
 ) -> Result<(), String> {
     let source = parse_args(args)?;
     let key = build_file_key(stem, scope);
-    let hint = Some(format!("Hint: run `byk {} init`", key));
+    let hint = Some(format!("Hint: run `byk - file {} init`", key));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
 
     let loaded = source_load::load(&source, layout)?;
@@ -612,7 +612,7 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
             plural(outcome.added_deps, "entry", "entries")
         );
         eprintln!(
-            "Hint: run `byk {} deps install` to install the merged dependencies",
+            "Hint: run `byk - file {} deps install` to install the merged dependencies",
             ctx.key
         );
     }

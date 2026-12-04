@@ -1,24 +1,24 @@
 def test_file_home_matches_main_help_layout(runner):
-    bare = runner.run("alias@ops")
-    long_flag = runner.run("alias@ops", "--help")
-    short_flag = runner.run("alias@ops", "-h")
+    bare = runner.run("-", "file", "alias@ops")
+    long_flag = runner.run("-", "file", "alias@ops", "--help")
+    short_flag = runner.run("-", "file", "alias@ops", "-h")
 
     assert bare.returncode == 0
     assert bare.stderr == ""
     assert bare.stdout == long_flag.stdout == short_flag.stdout
-    assert bare.stdout.startswith("\nCommands for this alias file. Run `byk alias@ops <command> -h` for details.\n\nFilePath: ")
+    assert bare.stdout.startswith("\nCommands for this alias file. Run `byk - file alias@ops <command> -h` for details.\n\nFilePath: ")
     assert bare.stdout.endswith("\n\n")
 
     lines = bare.stdout.splitlines()
     assert lines[0] == ""
     assert lines[1] == (
         "Commands for this alias file. "
-        "Run `byk alias@ops <command> -h` for details."
+        "Run `byk - file alias@ops <command> -h` for details."
     )
     assert lines[2] == ""
     assert lines[3].startswith("FilePath: ")
     assert lines[3].endswith("ops.byk.json (not created yet)")
-    assert lines[4] == "Usage: byk alias@ops [OPTIONS] [COMMAND] [ARGS]..."
+    assert lines[4] == "Usage: byk - file alias@ops [OPTIONS] [COMMAND] [ARGS]..."
     assert lines[5] == ""
     assert lines[6] == "Options:"
     assert lines[7] == "  --help, -h  Show this help"
@@ -39,8 +39,8 @@ def test_file_home_matches_main_help_layout(runner):
 
 
 def test_help_for_command_shows_usage_and_options(runner):
-    short_flag = runner.run("alias@ops", "set", "-h")
-    long_flag = runner.run("alias@ops", "set", "--help")
+    short_flag = runner.run("-", "file", "alias@ops", "set", "-h")
+    long_flag = runner.run("-", "file", "alias@ops", "set", "--help")
 
     assert short_flag.returncode == 0
     assert short_flag.stderr == ""
@@ -55,7 +55,7 @@ def test_help_for_command_shows_usage_and_options(runner):
     assert lines[3].startswith("FilePath: ")
     assert lines[3].endswith("ops.byk.json (not created yet)")
     assert (
-        "Usage: byk alias@ops set [OPTIONS] [key]" in short_flag.stdout
+        "Usage: byk - file alias@ops set [OPTIONS] [key]" in short_flag.stdout
     )
     assert "Options:" in lines
     assert any(line.startswith("  --help, -h") and "Show this help" in line for line in lines)
@@ -75,53 +75,53 @@ def test_help_for_command_shows_usage_and_options(runner):
 
 
 def test_help_flag_after_arguments_targets_the_verb(runner):
-    expected = runner.run("alias@ops", "set", "-h")
-    result = runner.run("alias@ops", "set", "build", "-h")
+    expected = runner.run("-", "file", "alias@ops", "set", "-h")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "-h")
 
     assert result.returncode == 0
     assert result.stdout == expected.stdout
 
 
 def test_help_for_command_without_options(runner):
-    result = runner.run("alias@ops", "path", "-h")
+    result = runner.run("-", "file", "alias@ops", "path", "-h")
 
     assert result.returncode == 0
     assert result.stdout.startswith(
         "\nPrint this alias file's absolute path\n\nFilePath: "
     )
-    assert "Usage: byk alias@ops path [OPTIONS]" in result.stdout
+    assert "Usage: byk - file alias@ops path [OPTIONS]" in result.stdout
     assert "  --help, -h  Show this help" in result.stdout
 
 
 def test_help_local_and_anonymous_prefixes(runner):
-    local = runner.run("work@ops", "-h")
-    anonymous = runner.run("alias@", "-h")
+    local = runner.run("-", "file", "work@ops", "-h")
+    anonymous = runner.run("-", "file", "alias@", "-h")
 
     assert local.returncode == 0
     assert local.stdout.startswith(
         "\nCommands for this alias file. "
-        "Run `byk work@ops <command> -h` for details.\n\nFilePath: "
+        "Run `byk - file work@ops <command> -h` for details.\n\nFilePath: "
     )
-    assert "Usage: byk work@ops [OPTIONS] [COMMAND] [ARGS]..." in local.stdout
+    assert "Usage: byk - file work@ops [OPTIONS] [COMMAND] [ARGS]..." in local.stdout
     assert any(line.startswith("  init ") for line in local.stdout.splitlines())
     assert anonymous.returncode == 0
     assert anonymous.stdout.startswith(
         "\nCommands for this alias file. "
-        "Run `byk alias@ <command> -h` for details.\n\nFilePath: "
+        "Run `byk - file alias@ <command> -h` for details.\n\nFilePath: "
     )
-    assert "Usage: byk alias@ [OPTIONS] [COMMAND] [ARGS]..." in anonymous.stdout
+    assert "Usage: byk - file alias@ [OPTIONS] [COMMAND] [ARGS]..." in anonymous.stdout
     assert any(line.startswith("  init ") for line in anonymous.stdout.splitlines())
 
-    local_set = runner.run("work@ops", "set", "-h")
-    anonymous_set = runner.run("alias@", "set", "-h")
+    local_set = runner.run("-", "file", "work@ops", "set", "-h")
+    anonymous_set = runner.run("-", "file", "alias@", "set", "-h")
     assert local_set.returncode == 0
-    assert "Usage: byk work@ops set [OPTIONS] [key]" in local_set.stdout
+    assert "Usage: byk - file work@ops set [OPTIONS] [key]" in local_set.stdout
     assert anonymous_set.returncode == 0
-    assert "Usage: byk alias@ set [OPTIONS] [key]" in anonymous_set.stdout
+    assert "Usage: byk - file alias@ set [OPTIONS] [key]" in anonymous_set.stdout
 
 
 def test_help_is_not_a_command(runner):
-    result = runner.run("alias@ops", "help")
+    result = runner.run("-", "file", "alias@ops", "help")
 
     assert result.returncode == 1
     assert 'Unknown file command: "help"' in result.stderr
@@ -133,7 +133,7 @@ def test_help_is_not_a_command(runner):
 
 
 def test_unknown_command_lists_available_commands(runner):
-    result = runner.run("alias@ops", "bogus")
+    result = runner.run("-", "file", "alias@ops", "bogus")
 
     assert result.returncode == 1
     assert 'Unknown file command: "bogus"' in result.stderr

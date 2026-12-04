@@ -242,10 +242,6 @@ fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
     let Some((scope, rest)) = layout.domains().parse(partial) else {
         return Vec::new();
     };
-    // 特殊文件不是 clone / link 的来源
-    if scope == Scope::Special {
-        return Vec::new();
-    }
     let typed = &partial[..partial.len() - rest.len()];
 
     let Some(dir) = layout.root_of(&scope) else {

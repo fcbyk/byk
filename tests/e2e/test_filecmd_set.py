@@ -8,7 +8,7 @@ def read(path):
 def test_set_creates_string_alias(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo hi")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo hi")
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -19,7 +19,7 @@ def test_set_creates_string_alias(runner):
 def test_set_creates_nested_alias(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "web.deploy", "--cmd", "echo hi")
+    result = runner.run("-", "file", "alias@ops", "set", "web.deploy", "--cmd", "echo hi")
 
     assert result.returncode == 0
     assert read(path) == {"web": {"deploy": "echo hi"}}
@@ -28,8 +28,7 @@ def test_set_creates_nested_alias(runner):
 def test_set_creates_meta_alias(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run(
-        "alias@ops", "set",
+    result = runner.run("-", "file", "alias@ops", "set",
         "build",
         "--cmd",
         "npm run build",
@@ -57,7 +56,7 @@ def test_set_creates_meta_alias(runner):
 def test_set_updates_string_alias(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo old"})
 
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo new")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo new")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo new"}
@@ -68,7 +67,7 @@ def test_set_preserves_metadata_when_updating_command(runner):
         "ops", {"build": {"$cmd": "echo old", "$desc": "keep"}}
     )
 
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo new")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo new")
 
     assert result.returncode == 0
     assert read(path) == {"build": {"$cmd": "echo new", "$desc": "keep"}}
@@ -77,7 +76,7 @@ def test_set_preserves_metadata_when_updating_command(runner):
 def test_set_converts_string_alias_to_meta(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "build", "--cwd", "./web")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cwd", "./web")
 
     assert result.returncode == 0
     assert read(path) == {"build": {"$cmd": "echo hi", "$cwd": "./web"}}
@@ -86,8 +85,7 @@ def test_set_converts_string_alias_to_meta(runner):
 def test_set_group_metadata(runner):
     path = runner.prepare_alias_json("ops", {"web": {"deploy": "echo hi"}})
 
-    result = runner.run(
-        "alias@ops", "set", "web", "--cwd", ".", "--mode", "interactive"
+    result = runner.run("-", "file", "alias@ops", "set", "web", "--cwd", ".", "--mode", "interactive"
     )
 
     assert result.returncode == 0
@@ -105,7 +103,7 @@ def test_set_unset_collapses_back_to_string(runner):
         "ops", {"build": {"$cmd": "echo hi", "$mode": "silent"}}
     )
 
-    result = runner.run("alias@ops", "set", "build", "--unset", "mode")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--unset", "mode")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -116,7 +114,7 @@ def test_set_no_recursive_removes_flag(runner):
         "ops", {"build": {"$cmd": "echo hi", "$recursive": True}}
     )
 
-    result = runner.run("alias@ops", "set", "build", "--no-recursive")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--no-recursive")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -125,7 +123,7 @@ def test_set_no_recursive_removes_flag(runner):
 def test_set_marks_alias_private(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "build", "--private")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--private")
 
     assert result.returncode == 0
     assert read(path) == {"build": {"$cmd": "echo hi", "$private": True}}
@@ -136,7 +134,7 @@ def test_set_no_private_reexposes_alias(runner):
         "ops", {"group": {"$private": True, "build": "echo hi"}}
     )
 
-    result = runner.run("alias@ops", "set", "group.build", "--no-private")
+    result = runner.run("-", "file", "alias@ops", "set", "group.build", "--no-private")
 
     assert result.returncode == 0
     assert read(path) == {
@@ -151,7 +149,7 @@ def test_set_private_removes_alias_from_merged_lookup(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     assert runner.run("build").returncode == 0
 
-    result = runner.run("alias@ops", "set", "build", "--private")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--private")
 
     assert result.returncode == 0
     assert runner.run("build").returncode == 1
@@ -163,12 +161,12 @@ def test_set_private_removes_alias_from_merged_lookup(runner):
 def test_set_root_private(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "--private")
+    result = runner.run("-", "file", "alias@ops", "set", "--private")
 
     assert result.returncode == 0
     assert read(path) == {"$private": True, "build": "echo hi"}
 
-    result = runner.run("alias@ops", "set", "--no-private")
+    result = runner.run("-", "file", "alias@ops", "set", "--no-private")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -177,7 +175,7 @@ def test_set_root_private(runner):
 def test_set_accepts_command_starting_with_dash(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "version", "--cmd", "--version")
+    result = runner.run("-", "file", "alias@ops", "set", "version", "--cmd", "--version")
 
     assert result.returncode == 0
     assert read(path) == {"version": "--version"}
@@ -187,7 +185,7 @@ def test_set_refuses_link_file(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
     link_file = runner.prepare_alias_file("ops", '["shared.byk.json"]')
 
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo new")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo new")
 
     assert result.returncode == 1
     assert "link file" in result.stderr
@@ -196,7 +194,7 @@ def test_set_refuses_link_file(runner):
 
 
 def test_set_missing_file_hints_init(runner):
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo hi")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo hi")
 
     assert result.returncode == 1
     assert "File not found" in result.stderr
@@ -206,7 +204,7 @@ def test_set_missing_file_hints_init(runner):
 def test_set_invalid_json(runner):
     path = runner.prepare_alias_file("ops", "{not json")
 
-    result = runner.run("alias@ops", "set", "build", "--cmd", "echo hi")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cmd", "echo hi")
 
     assert result.returncode == 1
     assert "Failed to parse" in result.stderr
@@ -216,7 +214,7 @@ def test_set_invalid_json(runner):
 def test_set_rejects_invalid_key(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "a..b", "--cmd", "echo hi")
+    result = runner.run("-", "file", "alias@ops", "set", "a..b", "--cmd", "echo hi")
 
     assert result.returncode == 1
     assert "empty segment" in result.stderr
@@ -226,7 +224,7 @@ def test_set_rejects_invalid_key(runner):
 def test_set_new_alias_requires_command(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "build", "--cwd", ".")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cwd", ".")
 
     assert result.returncode == 1
     assert "requires --cmd" in result.stderr
@@ -236,8 +234,7 @@ def test_set_new_alias_requires_command(runner):
 def test_set_rejects_set_and_unset_conflict(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run(
-        "alias@ops", "set", "build", "--cwd", ".", "--unset", "cwd"
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--cwd", ".", "--unset", "cwd"
     )
 
     assert result.returncode == 1
@@ -248,7 +245,7 @@ def test_set_rejects_set_and_unset_conflict(runner):
 def test_set_rejects_unknown_option(runner):
     path = runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "set", "build", "--bogus")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--bogus")
 
     assert result.returncode == 1
     assert "Unknown option: --bogus" in result.stderr
@@ -260,10 +257,9 @@ def test_set_local_and_anonymous(runner, tmp_path):
     local.write_text("{}\n", encoding="utf-8")
     anonymous = runner.prepare_alias_file("", "{}\n")
 
-    local_result = runner.run(
-        "work@ops", "set", "build", "--cmd", "echo local", cwd=str(tmp_path)
+    local_result = runner.run("-", "file", "work@ops", "set", "build", "--cmd", "echo local", cwd=str(tmp_path)
     )
-    anonymous_result = runner.run("alias@", "set", "build", "--cmd", "echo anon")
+    anonymous_result = runner.run("-", "file", "alias@", "set", "build", "--cmd", "echo anon")
 
     assert local_result.returncode == 0
     assert read(local) == {"build": "echo local"}
@@ -274,7 +270,7 @@ def test_set_local_and_anonymous(runner, tmp_path):
 def test_set_root_metadata_without_key(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "--cwd", "./src", "--mode", "silent")
+    result = runner.run("-", "file", "alias@ops", "set", "--cwd", "./src", "--mode", "silent")
 
     assert result.returncode == 0
     assert "Set file metadata in" in result.stderr
@@ -291,7 +287,7 @@ def test_set_root_unset_metadata(runner):
         {"$cwd": "./src", "$mode": "silent", "build": "echo hi"},
     )
 
-    result = runner.run("alias@ops", "set", "--unset", "cwd,mode")
+    result = runner.run("-", "file", "alias@ops", "set", "--unset", "cwd,mode")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -307,7 +303,7 @@ def test_set_root_rejects_alias_flags(runner):
         (("--unset", "desc"), "File root supports only"),
     ]
     for extra, expected in cases:
-        result = runner.run("alias@ops", "set", *extra)
+        result = runner.run("-", "file", "alias@ops", "set", *extra)
         assert result.returncode == 1
         assert expected in result.stderr
 
@@ -317,7 +313,7 @@ def test_set_root_rejects_alias_flags(runner):
 def test_set_root_requires_change(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set")
+    result = runner.run("-", "file", "alias@ops", "set")
 
     assert result.returncode == 1
     assert "requires an alias key or a metadata change" in result.stderr
@@ -329,8 +325,7 @@ def test_set_root_paths_replaces_existing_list(runner):
         "ops", {"$paths": ["./old"], "build": "echo hi"}
     )
 
-    result = runner.run(
-        "alias@ops", "set", "--paths", "./bin", "--paths", "~/tools/bin"
+    result = runner.run("-", "file", "alias@ops", "set", "--paths", "./bin", "--paths", "~/tools/bin"
     )
 
     assert result.returncode == 0
@@ -346,7 +341,7 @@ def test_set_root_unsets_paths(runner):
         "ops", {"$paths": ["./bin"], "build": "echo hi"}
     )
 
-    result = runner.run("alias@ops", "set", "--unset", "paths")
+    result = runner.run("-", "file", "alias@ops", "set", "--unset", "paths")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -355,7 +350,7 @@ def test_set_root_unsets_paths(runner):
 def test_set_paths_requires_root_mode(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "build", "--paths", "./bin")
+    result = runner.run("-", "file", "alias@ops", "set", "build", "--paths", "./bin")
 
     assert result.returncode == 1
     assert "only applies to the file root" in result.stderr
@@ -365,7 +360,7 @@ def test_set_paths_requires_root_mode(runner):
 def test_set_rejects_empty_path(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "set", "--paths", "")
+    result = runner.run("-", "file", "alias@ops", "set", "--paths", "")
 
     assert result.returncode == 1
     assert "requires a non-empty value" in result.stderr

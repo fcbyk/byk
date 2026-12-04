@@ -84,12 +84,11 @@ impl PathLayout {
         self.domains.default_scope()
     }
 
-    /// 某个域对应的根目录；`work` 取当前目录，`special` 没有目录。
+    /// 某个域对应的根目录；`work` 取当前目录。
     pub(crate) fn root_of(&self, scope: &Scope) -> Option<PathBuf> {
         match scope {
             Scope::Work => std::env::current_dir().ok(),
             Scope::Named(name) => self.domains.root(name).map(Path::to_path_buf),
-            Scope::Special => None,
         }
     }
 

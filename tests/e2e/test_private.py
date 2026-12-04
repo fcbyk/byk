@@ -86,8 +86,8 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     result = runner.run("-", "api", "complete", "", cwd=str(tmp_path))
 
     assert result.returncode == 0
-    # 首词同时给出域 token，但私有别名与分组仍不出现
-    assert result.stdout.splitlines() == ["alias@", "shown", "special@", "work@"]
+    # 首词同时给出 `-` 与域 token，但私有别名与分组仍不出现
+    assert result.stdout.splitlines() == ["-", "alias@", "shown", "work@"]
     assert runner.run("secret", cwd=str(tmp_path)).returncode == 1
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 

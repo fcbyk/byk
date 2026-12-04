@@ -1,6 +1,6 @@
 //! 文件域：名字到根目录的注册表。
 //!
-//! `work` 与 `special` 不是目录域，不进表——前者根随调用目录变，后者根本不对应文件目录。
+//! `work` 不是目录域，不进表——它的根随调用目录变。
 //! 其余（现在只有默认域）都是表里的一条，加域只需往表里插一条。
 //!
 //! 域名解析对所有域一视同仁：全名永远命中自己，否则按最小唯一前缀。加域时只禁止
@@ -19,11 +19,10 @@ pub(crate) const DOMAINS_KEY: &str = "domains";
 
 /// 一行的域说明：帮助的 `Domains:` 段与首词补全共用，避免两处文案漂移。
 ///
-/// `work` / `special` 是结构性内置域，`is_default` 只对命名域有意义。
+/// `work` 是结构性内置域，`is_default` 只对命名域有意义。
 pub(crate) fn domain_description(name: &str, is_default: bool) -> &'static str {
     match name {
         "work" => "Alias files in the current directory",
-        "special" => "Special files: config, tap, shell",
         _ if is_default => "Alias files under the CLI home",
         _ => "Configured file domain",
     }
@@ -83,7 +82,7 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
             ));
             continue;
         }
-        if name == "work" || name == "special" {
+        if name == "work" {
             warnings.push(format!(
                 "Warning: domain {:?} collides with a built-in domain; ignored",
                 name
@@ -163,7 +162,7 @@ pub(crate) struct Domain {
     pub(crate) merge: bool,
 }
 
-/// 命名域注册表；`work` / `special` 不在其中。
+/// 命名域注册表；`work` 不在其中。
 pub(crate) struct Domains {
     by_name: BTreeMap<String, Domain>,
     default: String,
@@ -237,11 +236,10 @@ impl Domains {
         hit.map(|scope| (scope, rest))
     }
 
-    /// 全名：`work` / `special` / 表里的域名。
+    /// 全名：`work` / 表里的域名。
     fn exact(&self, head: &str) -> Option<Scope> {
         match head {
             "work" => Some(Scope::Work),
-            "special" => Some(Scope::Special),
             name => self
                 .by_name
                 .contains_key(name)
@@ -249,15 +247,13 @@ impl Domains {
         }
     }
 
-    /// 参与前缀匹配的域名：内置两个加上表里的每个命名域。
+    /// 参与前缀匹配的域名：内置的 `work` 加上表里的每个命名域。
     fn candidates(&self) -> impl Iterator<Item = (&str, Scope)> + '_ {
-        std::iter::once(("work", Scope::Work))
-            .chain(std::iter::once(("special", Scope::Special)))
-            .chain(
-                self.by_name
-                    .values()
-                    .map(|domain| (domain.name.as_str(), Scope::Named(domain.name.clone()))),
-            )
+        std::iter::once(("work", Scope::Work)).chain(
+            self.by_name
+                .values()
+                .map(|domain| (domain.name.as_str(), Scope::Named(domain.name.clone()))),
+        )
     }
 
     /// `@` 左侧是多个域名的前缀时，返回 `(前缀, 候选域名)`。
@@ -290,11 +286,10 @@ impl Domains {
         (!head.is_empty() && head.bytes().all(|byte| byte.is_ascii_alphabetic())).then_some(head)
     }
 
-    /// 帮助与报错里的完整域名列表：`work@, alias@, special@`。
+    /// 帮助与报错里的完整域名列表：`work@, alias@`。
     pub(crate) fn tokens(&self) -> String {
         let mut items = vec![Scope::Work.token()];
         items.extend(self.names().map(|name| format!("{}@", name)));
-        items.push(Scope::Special.token());
         items.join(", ")
     }
 
@@ -307,7 +302,7 @@ impl Domains {
     pub(crate) fn insert(&mut self, name: &str, root: PathBuf, merge: bool) {
         // 同名内置域会让 `exact` 永远先命中内置的那个，注册的域不可达
         debug_assert!(
-            name != "work" && name != "special",
+            name != "work",
             "domain name collides with a built-in domain"
         );
         self.by_name.insert(
@@ -342,10 +337,8 @@ mod tests {
             domains().parse("a@ops"),
             Some((Scope::Named("alias".into()), "ops"))
         );
-        assert_eq!(
-            domains().parse("s@config"),
-            Some((Scope::Special, "config"))
-        );
+        // `special@` 不再是域：内置命令改走 `-` 空间
+        assert_eq!(domains().parse("s@config"), None);
     }
 
     #[test]
@@ -441,7 +434,7 @@ mod tests {
 
     #[test]
     fn lists_every_domain() {
-        assert_eq!(domains().tokens(), "work@, alias@, special@");
+        assert_eq!(domains().tokens(), "work@, alias@");
     }
 
     #[test]

@@ -35,7 +35,7 @@ def test_clone_copies_source_bytes(runner):
         "src", '{\n  "z": "echo z",\n\n  "a": "echo a"\n}'
     )
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -60,7 +60,7 @@ def test_clone_skips_aliases_marked_clone_false(runner):
         },
     )
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 0
     assert "Skipped 2 aliases marked $clone: false" in result.stderr
@@ -75,7 +75,7 @@ def test_clone_refuses_when_every_alias_is_marked(runner):
         "src", {"$clone": False, "deploy": "echo hi"}
     )
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "Nothing to clone" in result.stderr
@@ -92,7 +92,7 @@ def test_clone_file_level_false_allows_reexposed_children(runner):
         },
     )
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 0
     assert "Skipped 1 alias marked $clone: false" in result.stderr
@@ -108,8 +108,7 @@ def test_remote_clone_strips_aliases_marked_clone_false(runner, tmp_path):
     )
     env, _ = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/tool.byk.json", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/tool.byk.json", env=env
     )
 
     assert result.returncode == 0
@@ -121,7 +120,7 @@ def test_remote_clone_strips_aliases_marked_clone_false(runner, tmp_path):
 def test_clone_alias_name(runner):
     runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "clone", "alias@src")
+    result = runner.run("-", "file", "alias@ops", "clone", "alias@src")
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -133,7 +132,7 @@ def test_clone_local_name(runner, tmp_path):
     source = tmp_path / "src.byk.json"
     source.write_text('{"build": "echo local"}', encoding="utf-8")
 
-    result = runner.run("alias@ops", "clone", "work@src", cwd=str(tmp_path))
+    result = runner.run("-", "file", "alias@ops", "clone", "work@src", cwd=str(tmp_path))
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -144,7 +143,7 @@ def test_clone_local_name(runner, tmp_path):
 def test_clone_to_local_destination(runner, tmp_path):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("work@ops", "clone", str(source), cwd=str(tmp_path))
+    result = runner.run("-", "file", "work@ops", "clone", str(source), cwd=str(tmp_path))
 
     assert result.returncode == 0
     assert read(tmp_path / "ops.byk.json") == {"build": "echo hi"}
@@ -155,7 +154,7 @@ def test_clone_bare_path_appends_the_alias_suffix(runner, tmp_path):
         '{"build": "echo hi"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(tmp_path / "src"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "src"))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -169,7 +168,7 @@ def test_clone_prefers_the_literal_file_over_its_alias_sibling(runner, tmp_path)
         '{"build": "echo suffixed"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(tmp_path / "src"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "src"))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -183,7 +182,7 @@ def test_clone_can_still_name_the_alias_sibling_explicitly(runner, tmp_path):
         '{"build": "echo suffixed"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(tmp_path / "src.byk.json"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "src.byk.json"))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -194,7 +193,7 @@ def test_clone_can_still_name_the_alias_sibling_explicitly(runner, tmp_path):
 def test_clone_falls_back_to_a_literal_path(runner, tmp_path):
     (tmp_path / "src").write_text('{"build": "echo literal"}', encoding="utf-8")
 
-    result = runner.run("alias@ops", "clone", str(tmp_path / "src"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "src"))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -209,7 +208,7 @@ def test_clone_trailing_slash_reads_the_anonymous_file(runner, tmp_path):
         '{"build": "echo anonymous"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(project) + os.sep)
+    result = runner.run("-", "file", "alias@ops", "clone", str(project) + os.sep)
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -224,7 +223,7 @@ def test_clone_directory_name_reads_the_anonymous_file(runner, tmp_path):
         '{"build": "echo anonymous"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(project))
+    result = runner.run("-", "file", "alias@ops", "clone", str(project))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -237,7 +236,7 @@ def test_clone_dot_reads_the_anonymous_file(runner, tmp_path):
         '{"build": "echo dot"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", ".", cwd=str(tmp_path))
+    result = runner.run("-", "file", "alias@ops", "clone", ".", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -250,7 +249,7 @@ def test_clone_keeps_other_extensions_literal(runner, tmp_path):
         '{"build": "echo config"}', encoding="utf-8"
     )
 
-    result = runner.run("alias@ops", "clone", str(tmp_path / "config.json"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "config.json"))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
@@ -259,7 +258,7 @@ def test_clone_keeps_other_extensions_literal(runner, tmp_path):
 
 
 def test_clone_missing_bare_source_lists_candidates(runner, tmp_path):
-    result = runner.run("alias@ops", "clone", str(tmp_path / "missing"))
+    result = runner.run("-", "file", "alias@ops", "clone", str(tmp_path / "missing"))
 
     assert result.returncode == 1
     assert "Source not found:" in result.stderr
@@ -272,7 +271,7 @@ def test_link_uses_the_same_bare_path_resolution(runner, tmp_path):
     source.write_text('{"build": "echo hi"}', encoding="utf-8")
     runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "link", str(tmp_path / "src"), cwd=str(tmp_path))
+    result = runner.run("-", "file", "alias@ops", "link", str(tmp_path / "src"), cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == [
@@ -284,7 +283,7 @@ def test_clone_refuses_existing_destination(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
     dest = runner.prepare_alias_json("ops", {"keep": "echo keep"})
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "File already exists" in result.stderr
@@ -295,7 +294,7 @@ def test_clone_refuses_link_source(runner):
     source = runner.prepare_alias_file("src", '["shared.byk.json"]')
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "Source is itself a link" in result.stderr
@@ -306,7 +305,7 @@ def test_clone_refuses_link_source(runner):
 def test_clone_missing_source(runner):
     missing = runner.home / "missing.byk.json"
 
-    result = runner.run("alias@ops", "clone", str(missing))
+    result = runner.run("-", "file", "alias@ops", "clone", str(missing))
 
     assert result.returncode == 1
     assert "Source not found" in result.stderr
@@ -316,7 +315,7 @@ def test_clone_refuses_directory_source(runner):
     source = runner.home / "dir.byk.json"
     source.mkdir()
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "Source is not a file" in result.stderr
@@ -325,7 +324,7 @@ def test_clone_refuses_directory_source(runner):
 def test_clone_invalid_json_source(runner):
     source = runner.prepare_alias_file("src", "{not json")
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "Failed to parse source" in result.stderr
@@ -334,14 +333,14 @@ def test_clone_invalid_json_source(runner):
 def test_clone_non_object_source(runner):
     source = runner.prepare_alias_file("src", "42")
 
-    result = runner.run("alias@ops", "clone", str(source))
+    result = runner.run("-", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
     assert "Source must be a JSON object" in result.stderr
 
 
 def test_clone_rejects_invalid_name(runner):
-    result = runner.run("alias@ops", "clone", "alias@a/b")
+    result = runner.run("-", "file", "alias@ops", "clone", "alias@a/b")
 
     assert result.returncode == 1
     assert "Invalid file name" in result.stderr
@@ -350,7 +349,7 @@ def test_clone_rejects_invalid_name(runner):
 def test_clone_rejects_extra_arguments(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "clone", str(source), "extra")
+    result = runner.run("-", "file", "alias@ops", "clone", str(source), "extra")
 
     assert result.returncode == 1
     assert "clone takes exactly one source" in result.stderr
@@ -388,13 +387,13 @@ def test_link_and_init_link_complete_sources(runner):
 
 
 def test_help_for_clone_shows_usage(runner):
-    result = runner.run("alias@ops", "clone", "-h")
+    result = runner.run("-", "file", "alias@ops", "clone", "-h")
 
     assert result.returncode == 0
     assert result.stdout.startswith(
         "\nCopy a local or remote alias file into this file\n\nFilePath: "
     )
-    assert "Usage: byk alias@ops clone [OPTIONS] <source>" in result.stdout
+    assert "Usage: byk - file alias@ops clone [OPTIONS] <source>" in result.stdout
     assert "\nSources:\n" in result.stdout
     assert "github:<spec>" in result.stdout
     assert "the transport comes from `net.github`" in result.stdout
@@ -412,7 +411,7 @@ def test_clone_url_uses_curl(runner, tmp_path):
     payload = b'{\n  "z": "echo z",\n\n  "a": "echo a"\n}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", url, env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", url, env=env)
 
     assert result.returncode == 0
     assert url in result.stderr
@@ -428,7 +427,7 @@ def test_clone_url_uses_curl(runner, tmp_path):
 def test_clone_url_rejects_invalid_json(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, payload=b"{not json")
 
-    result = runner.run("alias@ops", "clone", "https://example.com/x.byk.json", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
     assert "Failed to parse source https://example.com/x.byk.json" in result.stderr
@@ -438,7 +437,7 @@ def test_clone_url_rejects_invalid_json(runner, tmp_path):
 def test_clone_url_rejects_non_object(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, payload=b"42")
 
-    result = runner.run("alias@ops", "clone", "https://example.com/x.byk.json", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
     assert "Source must be a JSON object" in result.stderr
@@ -448,7 +447,7 @@ def test_clone_url_rejects_non_object(runner, tmp_path):
 def test_clone_url_reports_curl_failure(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, exit_code=22, stderr="boom")
 
-    result = runner.run("alias@ops", "clone", "https://example.com/x.byk.json", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
     assert "Remote source not found: https://example.com/x.byk.json" in result.stderr
@@ -461,8 +460,7 @@ def test_clone_url_requires_curl(runner, tmp_path):
     empty_bin = tmp_path / "empty"
     empty_bin.mkdir()
 
-    result = runner.run(
-        "alias@ops", "clone",
+    result = runner.run("-", "file", "alias@ops", "clone",
         "https://example.com/x.byk.json",
         env={"PATH": str(empty_bin)},
     )
@@ -478,7 +476,7 @@ def test_clone_github_direct_failure_suggests_cdn(runner, tmp_path):
         tmp_path, exit_code=35, stderr="curl: (35) Recv failure: Connection reset by peer"
     )
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb/sss", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb/sss", env=env)
 
     assert result.returncode == 1
     assert "curl failed (exit 35)" in result.stderr
@@ -493,7 +491,7 @@ def test_clone_other_host_direct_failure_has_no_cdn_hint(runner, tmp_path):
         tmp_path, exit_code=35, stderr="curl: (35) Recv failure: Connection reset by peer"
     )
 
-    result = runner.run("alias@ops", "clone", "https://example.com/x.byk.json", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
     assert "curl failed (exit 35)" in result.stderr
@@ -502,7 +500,7 @@ def test_clone_other_host_direct_failure_has_no_cdn_hint(runner, tmp_path):
 
 
 def test_clone_rejects_unsupported_scheme(runner):
-    result = runner.run("alias@ops", "clone", "ftp://example.com/x.byk.json")
+    result = runner.run("-", "file", "alias@ops", "clone", "ftp://example.com/x.byk.json")
 
     assert result.returncode == 1
     assert "Unsupported source scheme" in result.stderr
@@ -514,7 +512,7 @@ def test_clone_existing_destination_skips_curl(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=payload)
     dest = runner.prepare_alias_json("ops", {"keep": "echo keep"})
 
-    result = runner.run("alias@ops", "clone", "https://example.com/x.byk.json", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
     assert "File already exists" in result.stderr
@@ -525,7 +523,7 @@ def test_clone_existing_destination_skips_curl(runner, tmp_path):
 def test_link_rejects_url(runner):
     runner.prepare_alias_file("ops", "{}\n")
 
-    result = runner.run("alias@ops", "link", "https://example.com/x.byk.json")
+    result = runner.run("-", "file", "alias@ops", "link", "https://example.com/x.byk.json")
 
     assert result.returncode == 1
     assert "Remote source is not supported here" in result.stderr
@@ -536,7 +534,7 @@ def test_clone_github_shorthand(runner, tmp_path):
     payload = b'{"build": "echo hi"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb/sss", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb/sss", env=env)
 
     assert result.returncode == 0
     dest = runner.byk_dir / "alias" / "ops.byk.json"
@@ -552,7 +550,7 @@ def test_clone_github_prefix_with_ref(runner, tmp_path):
     payload = b'{"build": "echo hi"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb@v1/", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb@v1/", env=env)
 
     assert result.returncode == 0
     assert args_path.read_text(encoding="utf-8").splitlines()[-1] == (
@@ -564,8 +562,7 @@ def test_clone_github_hash_path_allows_a_slashed_ref(runner, tmp_path):
     payload = b'{"build": "echo ref"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run(
-        "alias@ops", "clone", "github:aaa/bb@release/1.2#tools/release", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb@release/1.2#tools/release", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -579,7 +576,7 @@ def test_clone_github_hash_path_allows_a_slashed_ref(runner, tmp_path):
 def test_clone_github_path_before_hash_is_rejected(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb/tools#x", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb/tools#x", env=env)
 
     assert result.returncode == 1
     assert "GitHub source must be" in result.stderr
@@ -592,8 +589,7 @@ def test_clone_github_requires_curl(runner, tmp_path):
     empty_bin = tmp_path / "empty"
     empty_bin.mkdir()
 
-    result = runner.run(
-        "alias@ops", "clone", "github:aaa/bb/sss", env={"PATH": str(empty_bin)}
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb/sss", env={"PATH": str(empty_bin)}
     )
 
     assert result.returncode == 1
@@ -604,7 +600,7 @@ def test_clone_github_requires_curl(runner, tmp_path):
 def test_clone_github_invalid_spec_skips_curl(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "github:aaa", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa", env=env)
 
     assert result.returncode == 1
     assert "GitHub source must be" in result.stderr
@@ -616,7 +612,7 @@ def test_clone_github_bare_repo_reads_root_config(runner, tmp_path):
     payload = b'{"build": "echo root"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 0
     assert args_path.read_text(encoding="utf-8").splitlines() == [
@@ -630,7 +626,7 @@ def test_clone_github_bare_repo_reads_root_config(runner, tmp_path):
 def test_clone_github_bare_repo_with_ref_reads_root_config(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb@v1", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb@v1", env=env)
 
     assert result.returncode == 0
     assert args_path.read_text(encoding="utf-8").splitlines()[-1] == (
@@ -650,7 +646,7 @@ def test_clone_bare_repo_hits_root_for_each_forge(runner, tmp_path):
         case_dir = tmp_path / str(index)
         case_dir.mkdir()
         env, args_path = install_fake_curl(case_dir, payload=payload)
-        result = runner.run("alias@ops", "clone", source, env=env)
+        result = runner.run("-", "file", "alias@ops", "clone", source, env=env)
 
         assert result.returncode == 0, result.stderr
         assert args_path.read_text(encoding="utf-8").splitlines() == [
@@ -673,7 +669,7 @@ def test_clone_uses_the_configured_mirror(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=payload)
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 0, result.stderr
     assert args_path.read_text(encoding="utf-8").splitlines() == [
@@ -687,7 +683,7 @@ def test_clone_mirror_leaves_gitee_alone(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", "gitee:aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "gitee:aaa/bb", env=env)
 
     assert result.returncode == 0, result.stderr
     assert args_path.read_text(encoding="utf-8").splitlines()[-1] == (
@@ -699,7 +695,7 @@ def test_clone_mirror_failure_suggests_going_direct(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, exit_code=35, stderr="boom")
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 1
     assert "byk - config set net.github direct" in result.stderr
@@ -710,7 +706,7 @@ def test_clone_credentials_bypass_the_mirror(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", url, env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", url, env=env)
 
     assert result.returncode == 0, result.stderr
     # 原样直连，不经过镜像；提示里也不能出现凭证
@@ -726,7 +722,7 @@ def test_clone_credentials_with_deps_are_refused(runner, tmp_path):
     env, _ = install_routed_curl(tmp_path, {"token=secret": payload})
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", url, "-d", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", url, "-d", env=env)
 
     assert result.returncode == 1
     assert "cannot declare $deps" in result.stderr
@@ -744,7 +740,7 @@ def test_clone_mirror_keeps_the_frozen_source_canonical(runner, tmp_path):
     )
     set_net(runner, "ghproxy")
 
-    result = runner.run("alias@ops", "clone", "github:u/r", "-d", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:u/r", "-d", env=env)
 
     assert result.returncode == 0, result.stderr
     base = "https://raw.githubusercontent.com/u/r/HEAD/"
@@ -762,7 +758,7 @@ def test_clone_mirror_keeps_the_frozen_source_canonical(runner, tmp_path):
 def test_clone_rejects_a_host_in_spec(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "github:github.com/aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:github.com/aaa/bb", env=env)
 
     assert result.returncode == 1
     assert "must not include a host" in result.stderr
@@ -775,7 +771,7 @@ def test_clone_gitee_shorthand(runner, tmp_path):
     payload = b'{"build": "echo gitee"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "gitee:aaa/bb/sss", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "gitee:aaa/bb/sss", env=env)
 
     assert result.returncode == 0
     dest = runner.byk_dir / "alias" / "ops.byk.json"
@@ -791,7 +787,7 @@ def test_clone_gitee_prefix_with_ref(runner, tmp_path):
     payload = b'{"build": "echo gitee"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "gitee:aaa/bb@v1/", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "gitee:aaa/bb@v1/", env=env)
 
     assert result.returncode == 0
     assert args_path.read_text(encoding="utf-8").splitlines()[-1] == (
@@ -802,7 +798,7 @@ def test_clone_gitee_prefix_with_ref(runner, tmp_path):
 def test_clone_gitee_invalid_spec_skips_curl(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "gitee:aaa", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "gitee:aaa", env=env)
 
     assert result.returncode == 1
     assert "Gitee source must be" in result.stderr
@@ -812,7 +808,7 @@ def test_clone_gitee_invalid_spec_skips_curl(runner, tmp_path):
 def test_clone_unknown_prefix_skips_curl(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "fastgit:aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "fastgit:aaa/bb", env=env)
 
     assert result.returncode == 1
     assert "Unknown source prefix: fastgit:" in result.stderr
@@ -826,7 +822,7 @@ def test_clone_rejects_the_removed_source_options(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
     for flag in ("-gh", "--github", "-ge", "--gitee"):
-        result = runner.run("alias@ops", "clone", flag, "aaa/bb", env=env)
+        result = runner.run("-", "file", "alias@ops", "clone", flag, "aaa/bb", env=env)
 
         assert result.returncode == 1, flag
         assert f"Unknown option: {flag}" in result.stderr, flag
@@ -870,7 +866,7 @@ def test_clone_tap_routes_to_a_relative_target(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 0, result.stderr
     index = "https://raw.githubusercontent.com/aaa/bb/HEAD/byk.tap.json"
@@ -894,7 +890,7 @@ def test_clone_tap_short_flag_keeps_the_ref(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "-t", "aaa/bb@v1/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "-t", "aaa/bb@v1/build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert curl_urls(log) == [
@@ -912,8 +908,7 @@ def test_clone_tap_hash_key_allows_a_slashed_ref(runner, tmp_path):
         },
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "-t", "aaa/bb@release/1.2#build", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "-t", "aaa/bb@release/1.2#build", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -932,7 +927,7 @@ def test_clone_tap_accepts_a_full_url_target(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert curl_urls(log) == [
@@ -954,8 +949,7 @@ def test_clone_tap_uses_a_local_index_without_network(runner, tmp_path):
     index = (repo / "byk.tap.json").resolve()
     target = (repo / "aliases/build.byk.json").resolve()
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -974,8 +968,7 @@ def test_clone_tap_local_index_inline_object(runner, tmp_path):
     )
     index = (repo / "byk.tap.json").resolve()
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1001,8 +994,7 @@ def test_clone_tap_inline_object_freezes_sources_to_the_index_directory(runner, 
         },
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1020,14 +1012,12 @@ def test_clone_tap_mixes_inline_objects_and_pointers(runner, tmp_path):
         {"fmt.byk.json": '{"fmt": "echo pointer"}'},
     )
 
-    inline = runner.run(
-        "alias@ops", "clone", "-t", "aaa/bb/build", env=without_curl(tmp_path)
+    inline = runner.run("-", "file", "alias@ops", "clone", "-t", "aaa/bb/build", env=without_curl(tmp_path)
     )
     assert inline.returncode == 0, inline.stderr
     assert read(runner.byk_dir / "alias" / "ops.byk.json") == {"build": "echo inline"}
 
-    pointer = runner.run(
-        "alias@ops2", "clone", "-t", "aaa/bb/fmt", env=without_curl(tmp_path)
+    pointer = runner.run("-", "file", "alias@ops2", "clone", "-t", "aaa/bb/fmt", env=without_curl(tmp_path)
     )
     assert pointer.returncode == 0, pointer.stderr
     assert read(runner.byk_dir / "alias" / "ops2.byk.json") == {"fmt": "echo pointer"}
@@ -1040,7 +1030,7 @@ def test_clone_tap_remote_index_inline_object_needs_only_the_index(runner, tmp_p
         {"/byk.tap.json": json.dumps({"build": {"run": "echo inline"}}).encode()},
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 0, result.stderr
     index = "https://raw.githubusercontent.com/aaa/bb/HEAD/byk.tap.json"
@@ -1060,7 +1050,7 @@ def test_clone_tap_local_index_key_miss_never_falls_back(runner, tmp_path):
         tmp_path, payload=b'{"build": "remote.byk.json"}'
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert "Tap key not found" in result.stderr
@@ -1078,7 +1068,7 @@ def test_clone_tap_local_index_parse_error_never_falls_back(runner, tmp_path):
         tmp_path, payload=b'{"build": "remote.byk.json"}'
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert "Failed to parse tap index" in result.stderr
@@ -1091,7 +1081,7 @@ def test_clone_tap_local_index_that_is_a_directory_is_an_error(runner, tmp_path)
     path.mkdir(parents=True)
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert "Tap index is not a file" in result.stderr
@@ -1106,8 +1096,7 @@ def test_clone_tap_local_index_has_no_path_sugar(runner, tmp_path):
         {"build.byk.json": '{"build": "echo sugar"}'},
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 1
@@ -1124,8 +1113,7 @@ def test_clone_tap_local_index_treats_at_names_as_literal_paths(runner, tmp_path
         {"@shared.byk.json": '{"build": "echo at"}'},
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1137,8 +1125,7 @@ def test_clone_tap_local_index_accepts_an_absolute_target(runner, tmp_path):
     absolute.write_text('{"build": "echo abs"}', encoding="utf-8")
     write_local_tap(runner, "aaa/bb", {"build": str(absolute)})
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1156,7 +1143,7 @@ def test_clone_tap_local_index_can_route_to_a_url(runner, tmp_path):
         tmp_path, {"/remote/tool.byk.json": b'{"run": "echo remote"}'}
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert f"Tap index: local {(repo / 'byk.tap.json').resolve()}" in result.stderr
@@ -1183,7 +1170,7 @@ def test_clone_tap_ref_skips_the_local_index(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb@v1/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb@v1/build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert (
@@ -1213,8 +1200,7 @@ def test_clone_tap_local_index_freezes_sources_to_the_local_target(runner, tmp_p
         },
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", "-d", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", "-d", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1237,7 +1223,7 @@ def test_clone_tap_missing_local_index_falls_back_to_remote(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert (
@@ -1260,8 +1246,7 @@ def test_clone_tap_single_key_uses_a_unique_local_match(runner, tmp_path):
     )
     write_local_tap(runner, "ccc/dd", {"deploy": "deploy.byk.json"})
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1282,7 +1267,7 @@ def test_clone_tap_single_key_not_found_never_uses_the_network(runner, tmp_path)
         tmp_path, payload=b'{"build": "remote.byk.json"}'
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=env)
 
     assert result.returncode == 1
     assert 'Tap key "build" was not found in 1 local tap index' in result.stderr
@@ -1300,7 +1285,7 @@ def test_clone_tap_single_key_lists_full_forms_when_ambiguous(runner, tmp_path):
     )
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "--tap", "build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=env)
 
     assert result.returncode == 1
     assert result.stderr.splitlines() == [
@@ -1323,8 +1308,7 @@ def test_clone_tap_single_key_warns_and_skips_a_broken_index(runner, tmp_path):
         {"build.byk.json": '{"build": "echo good"}'},
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 0, result.stderr
@@ -1346,7 +1330,7 @@ def test_clone_tap_single_key_accepts_a_url_target(runner, tmp_path):
         tmp_path, {"/remote/tool.byk.json": b'{"run": "echo remote"}'}
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=env)
 
     assert result.returncode == 0, result.stderr
     assert "Tap build -> https://example.com/remote/tool.byk.json" in result.stderr
@@ -1359,8 +1343,7 @@ def test_clone_tap_single_key_accepts_a_url_target(runner, tmp_path):
 def test_clone_tap_single_key_missing_target_errors_without_network(runner, tmp_path):
     write_local_tap(runner, "aaa/bb", {"build": "missing.byk.json"})
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=without_curl(tmp_path)
     )
 
     assert result.returncode == 1
@@ -1372,7 +1355,7 @@ def test_clone_tap_single_key_missing_target_errors_without_network(runner, tmp_
 def test_clone_tap_single_key_reports_a_missing_tap_root(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "--tap", "build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "build", env=env)
 
     assert result.returncode == 1
     assert "No local tap repositories found at" in result.stderr
@@ -1382,7 +1365,7 @@ def test_clone_tap_single_key_reports_a_missing_tap_root(runner, tmp_path):
 def test_clone_tap_missing_index_reports_where_to_add_it(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, exit_code=22, stderr="404: Not Found")
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert (
@@ -1398,7 +1381,7 @@ def test_clone_tap_missing_key_lists_available_keys(runner, tmp_path):
     payload = b'{"deploy": "x", "build": "y", "$schema": "z"}'
     env, args_path = install_fake_curl(tmp_path, payload=payload)
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/nope", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/nope", env=env)
 
     assert result.returncode == 1
     assert "Tap key not found" in result.stderr
@@ -1411,7 +1394,7 @@ def test_clone_tap_missing_key_lists_available_keys(runner, tmp_path):
 def test_clone_tap_rejects_a_non_string_entry(runner, tmp_path):
     env, _ = install_fake_curl(tmp_path, payload=b'{"build": 42}')
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert 'Tap entry "build" must be a string' in result.stderr
@@ -1423,7 +1406,7 @@ def test_clone_tap_refuses_a_target_that_is_another_index(runner, tmp_path):
         tmp_path, {"/byk.tap.json": b'{"build": "byk.tap.json"}'}
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env)
 
     assert result.returncode == 1
     assert "not another tap index" in result.stderr
@@ -1435,8 +1418,7 @@ def test_clone_tap_refuses_a_target_that_is_another_index(runner, tmp_path):
 def test_clone_tap_is_mutually_exclusive_with_prefixed_sources(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run(
-        "alias@ops", "clone", "--tap", "aaa/bb/build", "github:aaa/bb", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", "github:aaa/bb", env=env
     )
 
     assert result.returncode == 1
@@ -1447,7 +1429,7 @@ def test_clone_tap_is_mutually_exclusive_with_prefixed_sources(runner, tmp_path)
 def test_clone_tap_invalid_spec_skips_curl(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb", env=env)
 
     assert result.returncode == 1
     assert "GitHub tap source must be" in result.stderr
@@ -1466,7 +1448,7 @@ def test_clone_tap_freezes_sources_to_the_target_file(runner, tmp_path):
         },
     )
 
-    result = runner.run("alias@ops", "clone", "--tap", "aaa/bb/build", "-d", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", "-d", env=env)
 
     assert result.returncode == 0, result.stderr
     base = "https://raw.githubusercontent.com/aaa/bb/HEAD/pkg/deep/"
@@ -1551,7 +1533,7 @@ WITH_TWO_DEPS = (
 def test_clone_install_deps_skips_without_declaration(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "clone", str(source), "-d")
+    result = runner.run("-", "file", "alias@ops", "clone", str(source), "-d")
 
     assert result.returncode == 0
     assert "Cloned" in result.stderr
@@ -1562,7 +1544,7 @@ def test_clone_install_deps_skips_without_declaration(runner):
 def test_clone_install_deps_combines_with_forge(runner, tmp_path):
     env, log = install_routed_curl(tmp_path, {"/.byk.json": b'{"build": "echo hi"}'})
 
-    result = runner.run("alias@ops", "clone", "github:aaa/bb@v1/", "-d", env=env)
+    result = runner.run("-", "file", "alias@ops", "clone", "github:aaa/bb@v1/", "-d", env=env)
 
     assert result.returncode == 0
     assert "declares no $deps" in result.stderr
@@ -1577,8 +1559,7 @@ def test_clone_into_local_installs_into_the_project(runner, tmp_path):
         {"/hello.byk.json": WITH_DEPS, "/bin/tool": b"local"},
     )
 
-    result = runner.run(
-        "work@ops", "clone",
+    result = runner.run("-", "file", "work@ops", "clone",
         "https://example.com/hello.byk.json",
         "-d",
         cwd=str(tmp_path),
@@ -1600,8 +1581,7 @@ def test_clone_install_deps_installs_without_prompt(runner, tmp_path):
     )
 
     # 没有 tty、没有 stdin：安装不再二次确认
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/hello.byk.json", "-d", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/hello.byk.json", "-d", env=env
     )
 
     assert result.returncode == 0
@@ -1622,21 +1602,20 @@ def test_clone_install_deps_reports_failure(runner, tmp_path):
         {"/hello.byk.json": WITH_TWO_DEPS, "/bin/tool": b"x"},
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/hello.byk.json", "-d", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/hello.byk.json", "-d", env=env
     )
 
     assert result.returncode == 1
     assert "Failed to install dependencies" in result.stderr
     assert "already written in this run" in result.stderr
-    assert "byk alias@ops deps install" in result.stderr
+    assert "byk - file alias@ops deps install" in result.stderr
     assert (runner.byk_dir / "alias" / "ops.byk.json").is_file()
 
 
 def test_clone_rejects_yes_without_install_deps(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("alias@ops", "clone", str(source), "-y")
+    result = runner.run("-", "file", "alias@ops", "clone", str(source), "-y")
 
     assert result.returncode == 1
     assert "Unknown option: -y" in result.stderr
@@ -1665,8 +1644,7 @@ def test_remote_clone_freezes_relative_sources_into_urls(runner, tmp_path):
         },
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/aaa/bbb/hello.byk.json", "-d", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/aaa/bbb/hello.byk.json", "-d", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -1689,8 +1667,7 @@ def test_remote_clone_rejects_the_removed_base_field(runner, tmp_path):
     body = b'{"$deps": {"base": "..", "files": ["shared/x.js"]}}'
     env, _ = install_routed_curl(tmp_path, {"/a/b/hello.byk.json": body})
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/a/b/hello.byk.json", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/a/b/hello.byk.json", env=env
     )
 
     assert result.returncode == 1
@@ -1705,7 +1682,7 @@ def test_local_clone_freezes_sources_to_the_source_directory(runner, tmp_path):
     source.write_text('{"$deps": {"files": ["./tool"]}}', encoding="utf-8")
     (project / "tool").write_text("#!/bin/sh\necho tool\n", encoding="utf-8")
 
-    cloned = runner.run("alias@ops", "clone", str(source))
+    cloned = runner.run("-", "file", "alias@ops", "clone", str(source))
     assert cloned.returncode == 0, cloned.stderr
     assert "Froze 1 $deps source" in cloned.stderr
 
@@ -1714,7 +1691,7 @@ def test_local_clone_freezes_sources_to_the_source_directory(runner, tmp_path):
     assert doc["$deps"]["files"] == [want]
     assert "base" not in doc["$deps"]
 
-    result = runner.run("alias@ops", "deps", "i")
+    result = runner.run("-", "file", "alias@ops", "deps", "i")
     assert result.returncode == 0, result.stderr
     installed = runner.byk_dir / "alias" / ".byk_deps" / "ops" / "tool"
     assert installed.read_text(encoding="utf-8") == "#!/bin/sh\necho tool\n"
@@ -1728,8 +1705,7 @@ def test_local_clone_installs_without_any_network(runner, tmp_path):
     source.write_text('{"$deps": {"files": ["./tool"]}}', encoding="utf-8")
 
     # PATH 里没有 curl：本地来源根本不该调用它
-    result = runner.run(
-        "alias@ops", "clone",
+    result = runner.run("-", "file", "alias@ops", "clone",
         str(source),
         "-d",
         env={"PATH": str(tmp_path / "empty-bin")},
@@ -1745,9 +1721,9 @@ def test_local_deps_i_reports_a_missing_source(runner, tmp_path):
     source = project / "src.byk.json"
     source.write_text('{"$deps": {"files": ["./tool"]}}', encoding="utf-8")
 
-    assert runner.run("alias@ops", "clone", str(source)).returncode == 0
+    assert runner.run("-", "file", "alias@ops", "clone", str(source)).returncode == 0
     # 源文件后来没了：静默跳过会让人以为装好了
-    result = runner.run("alias@ops", "deps", "i")
+    result = runner.run("-", "file", "alias@ops", "deps", "i")
 
     assert result.returncode == 1
     assert "cannot read" in result.stderr
@@ -1760,7 +1736,7 @@ def test_deps_i_resolves_relative_src_from_the_file_directory(runner):
     )
     (runner.byk_dir / "hhh.js").write_bytes(b"hhh")
 
-    result = runner.run("alias@ops", "deps", "i")
+    result = runner.run("-", "file", "alias@ops", "deps", "i")
 
     assert result.returncode == 0, result.stderr
     assert (runner.byk_dir / "alias" / ".byk_deps" / "ops" / "hhh.js").read_bytes() == b"hhh"
@@ -1781,8 +1757,7 @@ def test_remote_clone_expands_variables_in_sources(runner, tmp_path):
         },
     )
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/p/var.byk.json", "-d", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/p/var.byk.json", "-d", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -1797,8 +1772,7 @@ def test_remote_clone_rejects_a_local_source(runner, tmp_path):
     body = b'{"$deps": {"files": ["/sub/x.js"]}}'
     env, _ = install_routed_curl(tmp_path, {"/p/slash.byk.json": body})
 
-    result = runner.run(
-        "alias@ops", "clone", "https://example.com/p/slash.byk.json", env=env
+    result = runner.run("-", "file", "alias@ops", "clone", "https://example.com/p/slash.byk.json", env=env
     )
 
     assert result.returncode == 1
@@ -1811,7 +1785,7 @@ def test_deps_i_names_an_unexpanded_variable_in_src(runner):
         "ops", {"$deps": {"files": ["${NOPE}/x.js"]}}
     )
 
-    result = runner.run("alias@ops", "deps", "i")
+    result = runner.run("-", "file", "alias@ops", "deps", "i")
 
     assert result.returncode == 1
     assert "${NOPE}" in result.stderr

@@ -135,7 +135,7 @@ mod imp {
     ///
     /// 安装不二次确认，进度直接打出来；失败不回滚，提示重跑 `deps install` 比删掉更安全。
     fn install_deps(scope: &Scope, stem: &str, layout: &PathLayout) -> Result<(), String> {
-        let hint = format!("byk {} deps install", build_file_key(stem, scope));
+        let hint = format!("byk - file {} deps install", build_file_key(stem, scope));
         let fail = |err: String| {
             format!("Failed to install dependencies: {err}\nHint: run `{hint}` to retry")
         };

@@ -12,10 +12,9 @@ Options:
   --check        Check alias files for problems
 
 Domains:
-  work@<name>     Alias files in the current directory
-  alias@<name>    Alias files under the CLI home
-  special@<name>  Special files: config, tap, shell
-  domain@<name>   A domain you registered (see special@config)
+  work@<name>    Alias files in the current directory
+  alias@<name>   Alias files under the CLI home
+  domain@<name>  A domain you registered (see - config)
 
 Aliases:
   Run byk to see them on the dashboard

@@ -71,7 +71,7 @@ def prepare_tool(runner, files, extra=None):
 
 
 def install(runner, env, *args):
-    return runner.run("alias@tool", "deps", "i", *args, env=env)
+    return runner.run("-", "file", "alias@tool", "deps", "i", *args, env=env)
 
 
 def local_source(tmp_path, body=b"v1"):
@@ -294,7 +294,7 @@ def test_manifest_with_escaping_dest_is_rejected(runner):
         encoding="utf-8",
     )
 
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     assert result.returncode == 1
     assert 'a ".." segment' in result.stderr
@@ -326,7 +326,7 @@ def test_partial_failure_keeps_what_landed(runner, tmp_path):
 
     assert result.returncode == 1
     assert "already written in this run" in result.stderr
-    assert "byk alias@tool deps install" in result.stderr
+    assert "byk - file alias@tool deps install" in result.stderr
     # 清单只记真正落盘的那条，下一次安装接着做
     assert [entry["dest"] for entry in manifest_of(runner)["entries"]] == ["tool"]
 
@@ -468,7 +468,7 @@ def test_nested_extract_target_is_rejected(runner):
         ],
     )
 
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     assert result.returncode == 1
     assert "overlaps" in result.stderr
@@ -504,7 +504,7 @@ def test_extract_install_is_idempotent(runner, tmp_path):
 def test_empty_declaration_is_an_error(runner):
     prepare_tool(runner, [])
 
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     assert result.returncode == 1
     assert "nothing to install" in result.stderr
@@ -513,7 +513,7 @@ def test_empty_declaration_is_an_error(runner):
 def test_install_rejects_yes_flag(runner):
     prepare_tool(runner, ["https://example.com/tool"])
 
-    result = runner.run("alias@tool", "deps", "install", "--yes")
+    result = runner.run("-", "file", "alias@tool", "deps", "install", "--yes")
 
     assert result.returncode == 1
     assert "Unknown option: --yes" in result.stderr
@@ -523,7 +523,7 @@ def test_install_rejects_yes_flag(runner):
 def test_deps_rejects_unknown_subcommand(runner):
     prepare_tool(runner, ["https://example.com/tool"])
 
-    result = runner.run("alias@tool", "deps", "upgrade")
+    result = runner.run("-", "file", "alias@tool", "deps", "upgrade")
 
     assert result.returncode == 1
     assert "Unknown deps subcommand" in result.stderr
@@ -544,7 +544,7 @@ def test_local_deps_install_into_the_project(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/tool": b"local"})
     prepare_local(tmp_path, ["https://example.com/tool"])
 
-    result = runner.run("work@tool", "deps", "i", cwd=str(tmp_path), env=env)
+    result = runner.run("-", "file", "work@tool", "deps", "i", cwd=str(tmp_path), env=env)
 
     assert result.returncode == 0
     local_deps = tmp_path / ".byk_deps" / "tool"
@@ -564,7 +564,7 @@ def test_local_deps_do_not_mix_between_projects(runner, tmp_path):
         env, _ = write_fake_curl(project, {"/tool": payload})
         prepare_local(project, ["https://example.com/tool"])
 
-        result = runner.run("work@tool", "deps", "i", cwd=str(project), env=env)
+        result = runner.run("-", "file", "work@tool", "deps", "i", cwd=str(project), env=env)
         assert result.returncode == 0, result.stderr
 
     assert (project_a / ".byk_deps" / "tool" / "tool").read_bytes() == b"A"
@@ -578,7 +578,7 @@ def test_local_deps_dir_expands_in_the_file(runner, tmp_path):
         extra={"$paths": ["${deps_dir}"], "run": "tool"},
     )
 
-    result = runner.run("work@tool", "json", "--expand", cwd=str(tmp_path))
+    result = runner.run("-", "file", "work@tool", "json", "--expand", cwd=str(tmp_path))
 
     assert result.returncode == 0
     assert f"{tmp_path}/.byk_deps/tool" in result.stdout
@@ -587,10 +587,10 @@ def test_local_deps_dir_expands_in_the_file(runner, tmp_path):
 def test_destroy_removes_local_deps(runner, tmp_path):
     env, _ = write_fake_curl(tmp_path, {"/tool": b"x"})
     prepare_local(tmp_path, ["https://example.com/tool"])
-    runner.run("work@tool", "deps", "i", cwd=str(tmp_path), env=env)
+    runner.run("-", "file", "work@tool", "deps", "i", cwd=str(tmp_path), env=env)
     assert (tmp_path / ".byk_deps" / "tool").is_dir()
 
-    result = runner.run("work@tool", "destroy", "--yes", cwd=str(tmp_path))
+    result = runner.run("-", "file", "work@tool", "destroy", "--yes", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / ".byk_deps").exists(), "空壳目录也要收掉"
@@ -609,7 +609,7 @@ def test_check_ignores_install_state_of_local_deps(runner, tmp_path):
 def test_status_without_declaration_errors(runner):
     runner.prepare_alias_json("tool", {"run": "tool --version"})
 
-    result = runner.run("alias@tool", "deps")
+    result = runner.run("-", "file", "alias@tool", "deps")
 
     assert result.returncode == 1
     assert 'declares no "$deps"' in result.stderr
@@ -627,7 +627,7 @@ def prepare_linked_tool(runner, tmp_path):
         encoding="utf-8",
     )
     (project / "data.txt").write_text("payload", encoding="utf-8")
-    result = runner.run("alias@tools", "init", "--link", "work@tool", cwd=str(project))
+    result = runner.run("-", "file", "alias@tools", "init", "--link", "work@tool", cwd=str(project))
     assert result.returncode == 0, result.stderr
     return project
 
@@ -635,7 +635,7 @@ def prepare_linked_tool(runner, tmp_path):
 def test_link_installs_deps_beside_the_target_file(runner, tmp_path):
     project = prepare_linked_tool(runner, tmp_path)
 
-    result = runner.run("alias@tools", "deps", "i")
+    result = runner.run("-", "file", "alias@tools", "deps", "i")
 
     assert result.returncode == 0, result.stderr
     target_deps = project / ".byk_deps" / "tool"
@@ -646,8 +646,8 @@ def test_link_installs_deps_beside_the_target_file(runner, tmp_path):
 
 def test_linked_and_local_access_share_one_deps_directory(runner, tmp_path):
     project = prepare_linked_tool(runner, tmp_path)
-    first = runner.run("alias@tools", "deps", "i")
-    second = runner.run("work@tool", "deps", "i", cwd=str(project))
+    first = runner.run("-", "file", "alias@tools", "deps", "i")
+    second = runner.run("-", "file", "work@tool", "deps", "i", cwd=str(project))
 
     assert first.returncode == 0, first.stderr
     assert second.returncode == 0, second.stderr
@@ -662,10 +662,10 @@ def test_alias_link_to_alias_file_uses_the_target_key(runner, tmp_path):
     runner.prepare_alias_json(
         "lib", {"$deps": {"files": [str(payload).replace("\\", "/")]}}
     )
-    linked = runner.run("alias@tools", "init", "--link", "alias@lib")
+    linked = runner.run("-", "file", "alias@tools", "init", "--link", "alias@lib")
     assert linked.returncode == 0, linked.stderr
 
-    result = runner.run("alias@tools", "deps", "i")
+    result = runner.run("-", "file", "alias@tools", "deps", "i")
 
     assert result.returncode == 0, result.stderr
     assert (runner.byk_dir / "alias" / ".byk_deps" / "lib" / "payload.txt").is_file()
@@ -674,9 +674,9 @@ def test_alias_link_to_alias_file_uses_the_target_key(runner, tmp_path):
 
 def test_destroying_the_link_keeps_the_targets_deps(runner, tmp_path):
     project = prepare_linked_tool(runner, tmp_path)
-    runner.run("alias@tools", "deps", "i")
+    runner.run("-", "file", "alias@tools", "deps", "i")
 
-    result = runner.run("alias@tools", "destroy", "--yes")
+    result = runner.run("-", "file", "alias@tools", "destroy", "--yes")
 
     assert result.returncode == 0, result.stderr
     assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
@@ -686,14 +686,14 @@ def test_destroying_the_link_keeps_the_targets_deps(runner, tmp_path):
 
 def test_renaming_a_link_does_not_move_the_targets_deps(runner, tmp_path):
     project = prepare_linked_tool(runner, tmp_path)
-    runner.run("alias@tools", "deps", "i")
+    runner.run("-", "file", "alias@tools", "deps", "i")
 
-    result = runner.run("alias@tools", "rename", "aliases")
+    result = runner.run("-", "file", "alias@tools", "rename", "aliases")
 
     assert result.returncode == 0, result.stderr
     assert (project / ".byk_deps" / "tool" / "data.txt").is_file()
     assert not (runner.byk_dir / "alias" / ".byk_deps" / "aliases").exists()
-    status = runner.run("alias@aliases", "deps")
+    status = runner.run("-", "file", "alias@aliases", "deps")
     assert status.returncode == 0, status.stderr
     assert "1 present" in status.stdout
 
@@ -702,9 +702,9 @@ def test_retargeting_a_link_does_not_warn_about_deps(runner, tmp_path):
     prepare_linked_tool(runner, tmp_path)
     other = tmp_path / "other.byk.json"
     other.write_text('{"run": "echo other"}', encoding="utf-8")
-    runner.run("alias@tools", "deps", "i")
+    runner.run("-", "file", "alias@tools", "deps", "i")
 
-    result = runner.run("alias@tools", "link", str(other))
+    result = runner.run("-", "file", "alias@tools", "link", str(other))
 
     assert result.returncode == 0, result.stderr
     assert "Warning" not in result.stderr
@@ -750,7 +750,7 @@ def seed_status_fixture(runner):
 def test_status_reports_four_states(runner):
     seed_status_fixture(runner)
 
-    result = runner.run("alias@tool", "deps")
+    result = runner.run("-", "file", "alias@tool", "deps")
 
     assert result.returncode == 0
     assert result.stderr == ""
@@ -761,7 +761,7 @@ def test_status_reports_four_states(runner):
         "  outdated tool/cfg/c.json",
         "  stale    tool/old.bin",
         f"Deps directory: {deps_dir(runner)}",
-        "Hint: run `byk alias@tool deps install` to install the missing assets",
+        "Hint: run `byk - file alias@tool deps install` to install the missing assets",
     ]
 
 
@@ -784,7 +784,7 @@ def test_status_explains_stale_only(runner):
         encoding="utf-8",
     )
 
-    result = runner.run("alias@tool", "deps")
+    result = runner.run("-", "file", "alias@tool", "deps")
 
     assert result.returncode == 0
     assert "1 stale" in result.stdout
@@ -834,7 +834,7 @@ def test_relative_src_uses_the_file_directory(runner):
     (runner.byk_dir / "shared" / "x").write_bytes(b"x")
     prepare_tool(runner, ["tool", "../shared/x"])
 
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     deps_root = deps_dir(runner)
     tool = f"{alias_dir}/tool".replace("\\", "/")
@@ -869,7 +869,7 @@ def test_status_has_no_base_line(runner, tmp_path):
     prepare_tool(runner, ["https://example.com/dist/tool"])
     assert install(runner, env).returncode == 0
 
-    result = runner.run("alias@tool", "deps")
+    result = runner.run("-", "file", "alias@tool", "deps")
 
     assert result.returncode == 0
     assert "Base:" not in result.stdout
@@ -878,7 +878,7 @@ def test_status_has_no_base_line(runner, tmp_path):
 def test_status_resolves_relative_src_from_the_alias_directory(runner):
     prepare_tool(runner, ["./tool"])
 
-    result = runner.run("alias@tool", "deps")
+    result = runner.run("-", "file", "alias@tool", "deps")
 
     assert result.returncode == 0
     assert "missing" in result.stdout
@@ -890,7 +890,7 @@ def test_a_local_source_says_how_many_came_from_disk(runner, tmp_path):
     source = local_source(tmp_path)
     prepare_tool(runner, [source])
 
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     deps_root = deps_dir(runner)
     assert result.returncode == 0, result.stderr
@@ -904,12 +904,12 @@ def test_a_local_source_says_how_many_came_from_disk(runner, tmp_path):
 def test_a_newer_local_source_is_reinstalled(runner, tmp_path):
     source = local_source(tmp_path)
     prepare_tool(runner, [source])
-    assert runner.run("alias@tool", "deps", "i").returncode == 0
+    assert runner.run("-", "file", "alias@tool", "deps", "i").returncode == 0
 
     # URL 可以当内容寻址，本地文件不行：改了源就该重装
     time.sleep(1.1)
     (tmp_path / "proj" / "tool").write_text("v2", encoding="utf-8")
-    result = runner.run("alias@tool", "deps", "i")
+    result = runner.run("-", "file", "alias@tool", "deps", "i")
 
     assert result.returncode == 0, result.stderr
     assert f"  update  tool/tool <- {source}" in result.stderr

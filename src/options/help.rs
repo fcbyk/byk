@@ -27,15 +27,14 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Domains:` 段的四行：`work`、默认域、`special`，以及注册域的形状。
+/// `Domains:` 段的三行：`work`、默认域，以及注册域的形状。
 ///
 /// 描述取自 [`domain_description`]，与首词补全同源，避免两处文案漂移。
 fn domain_rows() -> Vec<(String, String)> {
     [
         ("work", domain_description("work", false)),
         (DEFAULT_DOMAIN, domain_description(DEFAULT_DOMAIN, true)),
-        ("special", domain_description("special", false)),
-        ("domain", "A domain you registered (see special@config)"),
+        ("domain", "A domain you registered (see - config)"),
     ]
     .into_iter()
     .map(|(name, desc)| (format!("{name}@<name>"), desc.to_string()))
@@ -162,10 +161,9 @@ mod tests {
                 "  --check        Check alias files for problems",
                 "",
                 "Domains:",
-                "  work@<name>     Alias files in the current directory",
-                "  alias@<name>    Alias files under the CLI home",
-                "  special@<name>  Special files: config, tap, shell",
-                "  domain@<name>   A domain you registered (see special@config)",
+                "  work@<name>    Alias files in the current directory",
+                "  alias@<name>   Alias files under the CLI home",
+                "  domain@<name>  A domain you registered (see - config)",
                 "",
                 "Aliases:",
                 "  Run byk to see them on the dashboard",
@@ -243,14 +241,6 @@ mod tests {
     #[test]
     fn domain_rows_use_address_form() {
         let labels: Vec<String> = domain_rows().into_iter().map(|(label, _)| label).collect();
-        assert_eq!(
-            labels,
-            [
-                "work@<name>",
-                "alias@<name>",
-                "special@<name>",
-                "domain@<name>"
-            ]
-        );
+        assert_eq!(labels, ["work@<name>", "alias@<name>", "domain@<name>"]);
     }
 }

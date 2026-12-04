@@ -302,7 +302,7 @@ def test_api_file_matches_filecmd_path(runner, tmp_path):
     """file 的 path 与 work@ path 输出的绝对路径一致"""
     r = runner.run("-", "api", "file", "work@ops", cwd=str(tmp_path))
     api_path = json.loads(r.stdout)["path"]
-    r = runner.run("work@ops", "path", cwd=str(tmp_path))
+    r = runner.run("-", "file", "work@ops", "path", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert r.stdout == f"{api_path}\n"
 
@@ -549,10 +549,9 @@ def test_api_complete_lists_aliases(runner):
     assert "beta" in lines
     assert "work@" in lines
     assert "alias@" in lines
-    assert "special@" in lines
     # 只补到 `@` 为止，`work@<file>` 这类文件 key 留给第二次 TAB
     assert not any(
-        line.startswith(("work@", "alias@", "special@")) and not line.endswith("@")
+        line.startswith(("work@", "alias@")) and not line.endswith("@")
         for line in lines
     )
 
@@ -734,14 +733,12 @@ def test_api_complete_system_file_verbs(runner):
     assert "remove\tDelete an installed repository" in lines
 
 
-def test_api_complete_system_file_tokens_have_descriptions(runner):
-    r = runner.run("-", "api", "complete", "--with-descriptions", "special@")
+def test_api_complete_builtin_commands_have_descriptions(runner):
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "special@config\tbyk settings",
-        "special@tap\ttap repositories",
-        "special@shell\tshell startup file",
-    ]
+    lines = r.stdout.splitlines()
+    assert "config\tRead and change byk settings" in lines
+    assert "file\tWork on an alias file" in lines
 
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):

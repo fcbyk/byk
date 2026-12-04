@@ -4,7 +4,6 @@ use crate::alias::{self, RunOutcome};
 use crate::builtin;
 use crate::cli::Cli;
 use crate::dashboard;
-use crate::filecmd;
 use crate::model::PathLayout;
 use crate::options;
 
@@ -39,14 +38,7 @@ fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
         return dashboard::run(layout);
     }
 
-    let command_name = &cli.trailing[0];
-    let command_args = &cli.trailing[1..];
-
-    // 文件命令优先；未命中再走别名查找与执行（别名吃完整 trailing 做空格寻址）。
-    if let Some(code) = filecmd::run(command_name, command_args, layout) {
-        return code;
-    }
-
+    // 文件命令搬进内置空间后，这里只剩别名查找：`work@file init` 不再被截走。
     // 分组清单属于帮助渲染：这里接线，alias 不依赖 options。
     match alias::run(&cli.trailing, layout) {
         Ok(RunOutcome::Done) => 0,

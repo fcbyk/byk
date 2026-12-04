@@ -15,6 +15,7 @@ Commands:
   config   Read and change byk settings
   tap      Manage tap repositories
   shell    Manage the shell startup file
+  file     Work on an alias file
   api      Read-only interface for programs
 
 """
@@ -51,7 +52,7 @@ def test_unknown_command(runner):
     assert r.returncode == 1
     assert r.stdout == ""
     assert "Unknown built-in command: nope" in r.stderr
-    assert "Available: help, version, paths, check, config, tap, shell, api" in r.stderr
+    assert "Available: help, version, paths, check, config, tap, shell, file, api" in r.stderr
 
 
 def test_dash_space_does_not_reach_aliases(runner):

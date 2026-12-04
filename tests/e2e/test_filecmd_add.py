@@ -44,7 +44,7 @@ def test_add_script_creates_a_python_alias_and_forwards_args(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
     script = write_script(tmp_path, directory=tmp_path / "my scripts")
 
-    result = runner.run("alias@ops", "add", str(script))
+    result = runner.run("-", "file", "alias@ops", "add", str(script))
 
     assert result.returncode == 0, result.stderr
     assert "Added hello to" in result.stderr
@@ -87,7 +87,7 @@ def test_add_script_reads_byk_alias_metadata(runner, tmp_path):
         encoding="utf-8",
     )
 
-    result = runner.run("alias@ops", "add", str(script))
+    result = runner.run("-", "file", "alias@ops", "add", str(script))
 
     assert result.returncode == 0, result.stderr
     data = read(alias_path(runner))
@@ -104,8 +104,7 @@ def test_add_script_supports_as_and_description(runner, tmp_path):
     runner.prepare_alias_json("ops", {"keep": "echo keep"})
     script = write_script(tmp_path, "tool.py")
 
-    result = runner.run(
-        "alias@ops",
+    result = runner.run("-", "file", "alias@ops",
         "add",
         str(script),
         "--as",
@@ -129,7 +128,7 @@ def test_add_script_supports_as_and_description(runner, tmp_path):
 def test_add_script_is_silent_on_a_terminal(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
     script = write_script(tmp_path)
-    runner.run("alias@ops", "add", str(script))
+    runner.run("-", "file", "alias@ops", "add", str(script))
 
     result = runner.run("hello", "a", "b", tty_stderr=True)
 
@@ -142,19 +141,19 @@ def test_add_script_is_silent_on_a_terminal(runner, tmp_path):
 def test_add_script_stays_compatible_with_deps_install_and_remove(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
     script = write_script(tmp_path)
-    added = runner.run("alias@ops", "add", str(script))
+    added = runner.run("-", "file", "alias@ops", "add", str(script))
     assert added.returncode == 0, added.stderr
 
-    status = runner.run("alias@ops", "deps", "status")
+    status = runner.run("-", "file", "alias@ops", "deps", "status")
     assert status.returncode == 0, status.stderr
     assert "ok" in status.stdout
     assert "ops/add/hello/hello.py" in status.stdout
 
-    synced = runner.run("alias@ops", "deps", "install")
+    synced = runner.run("-", "file", "alias@ops", "deps", "install")
     assert synced.returncode == 0, synced.stderr
     assert "up to date" in synced.stderr
 
-    removed = runner.run("alias@ops", "remove", "hello")
+    removed = runner.run("-", "file", "alias@ops", "remove", "hello")
     assert removed.returncode == 0, removed.stderr
     assert not (deps_dir(runner) / "add" / "hello" / "hello.py").exists()
     data = read(alias_path(runner))
@@ -167,7 +166,7 @@ def test_add_script_supports_http_sources(runner, tmp_path):
     server, base = serve(tmp_path)
     try:
         write_script(tmp_path, "remote.py")
-        result = runner.run("alias@ops", "add", f"{base}/remote.py")
+        result = runner.run("-", "file", "alias@ops", "add", f"{base}/remote.py")
         assert result.returncode == 0, result.stderr
 
         entry = read(alias_path(runner))["$deps"]["files"][0]
@@ -188,22 +187,22 @@ def test_add_script_rejects_bad_sources_and_existing_keys(runner, tmp_path):
     runner.prepare_alias_json("ops", {"hello": "echo hello"})
     script = write_script(tmp_path, "hello.py")
 
-    existing = runner.run("alias@ops", "add", str(script))
+    existing = runner.run("-", "file", "alias@ops", "add", str(script))
     assert existing.returncode == 1
     assert "Alias already exists: hello" in existing.stderr
 
     note = tmp_path / "note.txt"
     note.write_text("hi", encoding="utf-8")
-    non_python = runner.run("alias@ops", "add", str(note), "--as", "note")
+    non_python = runner.run("-", "file", "alias@ops", "add", str(note), "--as", "note")
     assert non_python.returncode == 1
     assert "expected a .py, .js, .mjs or .cjs file" in non_python.stderr
 
     braced = write_script(tmp_path, directory=tmp_path / "{box}")
-    braces = runner.run("alias@ops", "add", str(braced), "--as", "box")
+    braces = runner.run("-", "file", "alias@ops", "add", str(braced), "--as", "box")
     assert braces.returncode == 1
     assert "placeholder syntax" in braces.stderr
 
-    missing = runner.run("alias@ops", "add", str(tmp_path / "nope.py"))
+    missing = runner.run("-", "file", "alias@ops", "add", str(tmp_path / "nope.py"))
     assert missing.returncode == 1
     assert "Script not found" in missing.stderr
 
@@ -211,21 +210,21 @@ def test_add_script_rejects_bad_sources_and_existing_keys(runner, tmp_path):
 def test_add_script_requires_an_existing_object_file(runner, tmp_path):
     script = write_script(tmp_path)
 
-    missing = runner.run("alias@nope", "add", str(script))
+    missing = runner.run("-", "file", "alias@nope", "add", str(script))
     assert missing.returncode == 1
     assert "File not found" in missing.stderr
     assert "init" in missing.stderr
 
     runner.prepare_alias_file("ops", '["other.byk.json"]')
-    linked = runner.run("alias@ops", "add", str(script))
+    linked = runner.run("-", "file", "alias@ops", "add", str(script))
     assert linked.returncode == 1
     assert "Cannot add aliases in a link file" in linked.stderr
 
 
 def test_add_help_lists_source_and_options(runner):
-    result = runner.run("alias@ops", "add", "-h")
+    result = runner.run("-", "file", "alias@ops", "add", "-h")
 
     assert result.returncode == 0
-    assert "Usage: byk alias@ops add [OPTIONS] <source>" in result.stdout
+    assert "Usage: byk - file alias@ops add [OPTIONS] <source>" in result.stdout
     assert "--as <key>" in result.stdout
     assert "--desc <text>" in result.stdout

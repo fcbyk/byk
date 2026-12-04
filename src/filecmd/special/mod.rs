@@ -1,7 +1,7 @@
-//! 特殊文件命令路由：`special@<name> <args...>`。
+//! 特殊文件命令路由：`byk - <name> <args...>`。
 //!
-//! `work@` / `alias@` 指向别名文件，`special@` 指向别名之外的任何文件（byk 自己的配置、
-//! 用户的启动文件）。这一层只认名字，之后的语法——有无动词、`-h` 算什么——归各文件自己定。
+//! 这些不是别名文件，而是 byk 自己的配置、tap 仓库与用户的 shell 启动文件。
+//! 这一层只认名字，之后的语法——有无动词、`-h` 算什么——归各文件自己定。
 
 pub(crate) mod config;
 pub(crate) mod shell;
@@ -10,7 +10,7 @@ pub(crate) mod tap;
 use colored::Colorize;
 
 use crate::filecmd::spec::is_help_flag;
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
@@ -85,17 +85,8 @@ const FILES: &[(&str, &str)] = &[
     ("shell", "shell startup file"),
 ];
 
-pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    FILES.iter().map(|(name, _)| *name)
-}
-
-/// 把 `special@name` 换成注册表里的名字；未注册或只是 `special@` 时返回 `None`。
-pub(crate) fn parse_token(token: &str) -> Option<&'static str> {
-    registered(Scope::special_stem(token)?)
-}
-
 /// 名字精确命中注册表时返回它的规范写法。
-fn registered(name: &str) -> Option<&'static str> {
+pub(crate) fn registered(name: &str) -> Option<&'static str> {
     FILES
         .iter()
         .find(|(file, _)| *file == name)
@@ -104,15 +95,14 @@ fn registered(name: &str) -> Option<&'static str> {
 
 /// 把地址拆成「哪个特殊文件」与「它之后的词」。
 ///
-/// 认两种写法：内置空间的 `- <name> ...`，以及过渡期的 `special@<name> ...`。
-/// 补全要按同一套地址判断，所以拆地址这件事放在这里，不各写一遍。
+/// 地址是 `- <name> ...`：补全要按同一套判断，所以拆地址这件事放在这里，不各写一遍。
 pub(crate) fn split_address(words: &[String]) -> Option<(&'static str, &[String])> {
     let (head, rest) = words.split_first()?;
-    if head == "-" {
-        let (name, rest) = rest.split_first()?;
-        return Some((registered(name)?, rest));
+    if head != "-" {
+        return None;
     }
-    Some((parse_token(head)?, rest))
+    let (name, rest) = rest.split_first()?;
+    Some((registered(name)?, rest))
 }
 
 /// 某个特殊文件的动词表。
@@ -125,15 +115,6 @@ pub(crate) fn verbs(name: &str) -> &'static [VerbInfo] {
         "shell" => shell::VERBS,
         _ => &[],
     }
-}
-
-/// 补全说明：特殊文件名本身（`- config` → `byk settings`）。
-pub(crate) fn describe_file(token: &str) -> Option<&'static str> {
-    let name = parse_token(token)?;
-    FILES
-        .iter()
-        .find(|(file, _)| *file == name)
-        .map(|(_, description)| *description)
 }
 
 /// 补全说明：`name` 文件下的候选（动词、设置名、子命令）。
@@ -151,8 +132,9 @@ pub(crate) fn describe(name: &str, context: &[String], candidate: &str) -> Optio
 }
 
 /// 分发一次特殊文件调用；返回的错误已是可以直接打印的完整文案。
-pub(crate) fn run(stem: &str, args: &[String], layout: &PathLayout) -> Result<(), String> {
-    let name = resolve_name(stem)?;
+///
+/// `name` 来自内置命令表，所以这里不必再校验名字。
+pub(crate) fn run(name: &'static str, args: &[String], layout: &PathLayout) -> Result<(), String> {
     // 动词后的帮助开关在这里统一拦，三个文件不必各写一遍
     if let Some(info) = requested_verb_help(name, args) {
         return write_stdout(render_verb_help(name, info, layout).as_bytes());
@@ -185,73 +167,9 @@ fn render_verb_help(name: &str, info: &VerbInfo, layout: &PathLayout) -> String 
     }
 }
 
-/// 把 `special@` 后面那段文字换成注册表里的文件身份。
-fn resolve_name(stem: &str) -> Result<&'static str, String> {
-    if stem.is_empty() {
-        return Err(format!(
-            "Missing special file name\nAvailable: {}",
-            available()
-        ));
-    }
-    // 点号不是特殊文件名的一部分：带点的名字直接报用法，而不是掉进别名查找。
-    if stem.contains('.') {
-        return Err(format!(
-            "Invalid special file: {:?}\nHint: special files take arguments after a space, e.g. `byk - config banner never`",
-            stem
-        ));
-    }
-    FILES
-        .iter()
-        .find(|(name, _)| *name == stem)
-        .map(|(name, _)| *name)
-        .ok_or_else(|| {
-            format!(
-                "Unknown special file: {:?}\nAvailable: {}",
-                stem,
-                available()
-            )
-        })
-}
-
-fn available() -> String {
-    names()
-        .map(|name| format!("{}{}", Scope::Special.token(), name))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn resolves_registered_name() {
-        assert_eq!(resolve_name("config").unwrap(), "config");
-    }
-
-    #[test]
-    fn rejects_empty_name_with_available_list() {
-        let err = resolve_name("").unwrap_err();
-        assert!(err.starts_with("Missing special file name"), "{err}");
-        assert!(err.contains("special@config"), "{err}");
-    }
-
-    #[test]
-    fn rejects_unknown_name_with_available_list() {
-        let err = resolve_name("confg").unwrap_err();
-        assert!(err.starts_with("Unknown special file: \"confg\""), "{err}");
-        assert!(err.contains("Available: special@config"), "{err}");
-    }
-
-    #[test]
-    fn dotted_name_gets_a_rewrite_hint() {
-        let err = resolve_name("config.set").unwrap_err();
-        assert!(
-            err.starts_with("Invalid special file: \"config.set\""),
-            "{err}"
-        );
-        assert!(err.contains("byk - config banner never"), "{err}");
-    }
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()

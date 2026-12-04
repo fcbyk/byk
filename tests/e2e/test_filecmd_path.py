@@ -12,7 +12,7 @@ def path_line(result):
 
 
 def test_path_alias_named(runner):
-    result = runner.run("alias@ops", "path")
+    result = runner.run("-", "file", "alias@ops", "path")
 
     line = path_line(result)
     expected = runner.byk_dir / "alias" / "ops.byk.json"
@@ -20,7 +20,7 @@ def test_path_alias_named(runner):
 
 
 def test_path_local_named(runner, tmp_path):
-    result = runner.run("work@ops", "path", cwd=str(tmp_path))
+    result = runner.run("-", "file", "work@ops", "path", cwd=str(tmp_path))
 
     line = path_line(result)
     expected = tmp_path / "ops.byk.json"
@@ -28,8 +28,8 @@ def test_path_local_named(runner, tmp_path):
 
 
 def test_path_anonymous(runner, tmp_path):
-    alias_result = runner.run("alias@", "path")
-    local_result = runner.run("work@", "path", cwd=str(tmp_path))
+    alias_result = runner.run("-", "file", "alias@", "path")
+    local_result = runner.run("-", "file", "work@", "path", cwd=str(tmp_path))
 
     assert os.path.realpath(path_line(alias_result)) == os.path.realpath(
         runner.byk_dir / "alias" / ".byk.json"
@@ -42,13 +42,13 @@ def test_path_anonymous(runner, tmp_path):
 def test_path_does_not_require_file(runner):
     assert not (runner.byk_dir / "alias" / "missing.byk.json").exists()
 
-    result = runner.run("alias@missing", "path")
+    result = runner.run("-", "file", "alias@missing", "path")
 
     path_line(result)
 
 
 def test_path_rejects_arguments(runner):
-    result = runner.run("alias@ops", "path", "extra")
+    result = runner.run("-", "file", "alias@ops", "path", "extra")
 
     assert result.returncode == 1
     assert "path takes no arguments" in result.stderr

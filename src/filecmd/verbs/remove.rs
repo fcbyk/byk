@@ -79,7 +79,7 @@ mod imp {
         if let Some((identity, inspection)) = cleanup {
             apply_removals(&identity.dir, &identity.key, &inspection).map_err(|err| {
                 format!(
-                    "{err}\nHint: run `byk {} deps install` to resync",
+                    "{err}\nHint: run `byk - file {} deps install` to resync",
                     build_file_key(stem, scope)
                 )
             })?;

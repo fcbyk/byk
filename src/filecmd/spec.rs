@@ -37,18 +37,11 @@ pub(crate) struct FileCommand {
     pub(crate) args: Vec<String>,
 }
 
-/// 解析结果。`work@file` / `alias@file` / `special@file` 一旦归文件命令处理，失败时不再回退到别名查找。
+/// 解析结果。`work@file` / `alias@file` 一旦归文件命令处理，失败时不再回退到别名查找。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ParseResult {
     NotFileCommand,
     Command(FileCommand),
-    /// `special@<name> <args...>`：特殊文件命令，动词与语法归各自模块。
-    ///
-    /// 名字原样带过来，合法性与未知名单由 `special` 判——哪些文件算特殊文件是它的知识。
-    System {
-        stem: String,
-        args: Vec<String>,
-    },
     Error(FileCommandError),
 }
 
@@ -384,7 +377,7 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
 /// `special@` 不是别名文件，交给 `special`，由那边决定名字是否合法。
 pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
     let (scope, rest) = layout.domains().parse(token)?;
-    if rest.contains('.') || scope == Scope::Special {
+    if rest.contains('.') {
         return None;
     }
     Some((scope, rest))
@@ -397,18 +390,10 @@ pub(crate) fn is_file_head(layout: &PathLayout, token: &str) -> bool {
     split_head(layout, token).is_some()
 }
 
-/// 解析 `work@file <verb> [args...]` / `alias@file <verb> [args...]` / `special@file [args...]`。
+/// 解析 `work@file <verb> [args...]` / `alias@file <verb> [args...]`。
 ///
 /// 首个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
-/// `special@` 只切出文件名，后面的参数原样带走——有没有动词、`-h` 算什么，都由该文件自己定。
 pub(crate) fn parse(layout: &PathLayout, command_name: &str, args: &[String]) -> ParseResult {
-    if let Some((Scope::Special, stem)) = layout.domains().parse(command_name) {
-        return ParseResult::System {
-            stem: stem.to_string(),
-            args: args.to_vec(),
-        };
-    }
-
     // 歧义只在全名没命中时成立；先判歧义再切头，免得落到未知动词。
     if let Some((head, matches)) = layout.domains().ambiguous_prefix(command_name) {
         return ParseResult::Error(FileCommandError::AmbiguousDomain {

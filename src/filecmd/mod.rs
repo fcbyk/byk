@@ -1,5 +1,7 @@
-//! 文件命令路由：`work@file` / `alias@file` 归别名文件命令，`special@<name>` 归特殊文件命令，
-//! 两者都在别名查找之前处理。
+//! 文件命令路由：`work@file` / `alias@file` 归别名文件命令，在别名查找之前处理。
+//!
+//! 入口是 `byk - file <地址> <动词>`；`special` 子模块给内置空间的
+//! `- config` / `- tap` / `- shell` 用，不经过这里。
 
 pub(crate) mod io;
 pub(crate) mod prompt;
@@ -16,18 +18,11 @@ use verbs::{
     add, clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
 };
 
-/// 命中文件命令时返回退出码；未命中返回 `None`，交由别名查找。
+/// 命中文件命令时返回退出码；未命中返回 `None`。
 pub(crate) fn run(command_name: &str, args: &[String], layout: &PathLayout) -> Option<i32> {
     match parse(layout, command_name, args) {
         ParseResult::NotFileCommand => None,
         ParseResult::Command(command) => Some(dispatch(&command, layout)),
-        ParseResult::System { stem, args } => {
-            // 特殊文件的成功没有回调，`Ok(())` 就是退出码 0
-            Some(match special::run(&stem, &args, layout) {
-                Ok(()) => 0,
-                Err(message) => fail(message),
-            })
-        }
         ParseResult::Error(err) => Some(fail(err.render(command_name, layout))),
     }
 }

@@ -26,8 +26,9 @@ pub(crate) fn run(
     }
 }
 
+/// 用法行里的完整入口：文件命令住在内置空间，地址前要带上 `- file`。
 fn base(scope: &Scope, stem: &str) -> String {
-    format!("{}{}", scope.token(), stem)
+    format!("- file {}{}", scope.token(), stem)
 }
 
 fn help_options() -> Vec<(String, &'static str)> {
@@ -258,10 +259,10 @@ mod tests {
         let text = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout()).unwrap());
 
         assert!(text.starts_with(
-            "\nCommands for this alias file. Run `byk alias@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk - file alias@ops <command> -h` for details.\n\nFilePath: "
         ));
         assert!(text.contains(
-            "ops.byk.json (not created yet)\nUsage: byk alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
+            "ops.byk.json (not created yet)\nUsage: byk - file alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
         ));
         assert!(text.contains("Options:\n  --help, -h  Show this help\n"));
         assert!(text.contains("Commands:\n"));
@@ -323,7 +324,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nCreate or update an alias\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk alias@ops set [OPTIONS] [key]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk - file alias@ops set [OPTIONS] [key]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h"));
         assert!(text.contains("Show this help"));
         assert!(text.contains("  --cmd <command>"));
@@ -346,7 +347,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nPrint this alias file's absolute path\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk alias@ops path [OPTIONS]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk - file alias@ops path [OPTIONS]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h  Show this help"));
     }
 
@@ -361,7 +362,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(rename.contains("Usage: byk alias@ops rename [OPTIONS] <new-name>"));
+        assert!(rename.contains("Usage: byk - file alias@ops rename [OPTIONS] <new-name>"));
 
         let link = strip_ansi(
             &run(
@@ -372,7 +373,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(link.contains("Usage: byk alias@ops link [OPTIONS] <target>"));
+        assert!(link.contains("Usage: byk - file alias@ops link [OPTIONS] <target>"));
 
         let clone = strip_ansi(
             &run(
@@ -383,7 +384,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(clone.contains("Usage: byk alias@ops clone [OPTIONS] <source>"));
+        assert!(clone.contains("Usage: byk - file alias@ops clone [OPTIONS] <source>"));
 
         let init = strip_ansi(
             &run(
@@ -394,7 +395,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(init.contains("Usage: byk alias@ops init [OPTIONS]"));
+        assert!(init.contains("Usage: byk - file alias@ops init [OPTIONS]"));
 
         let remove = strip_ansi(
             &run(
@@ -405,7 +406,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(remove.contains("Usage: byk alias@ops remove [OPTIONS] <key>"));
+        assert!(remove.contains("Usage: byk - file alias@ops remove [OPTIONS] <key>"));
     }
 
     #[test]
@@ -420,7 +421,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk alias@ops clone [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk - file alias@ops clone [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("work@name, alias@name"));
         assert!(text.contains("github:<spec>"));
@@ -448,7 +449,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk alias@ops merge [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk - file alias@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
         assert!(text.contains("-t, --tap <spec>"));
@@ -467,7 +468,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk alias@ops deps [OPTIONS] [COMMAND]"));
+        assert!(text.contains("Usage: byk - file alias@ops deps [OPTIONS] [COMMAND]"));
         assert!(text.contains("  --force"));
         assert!(text.contains("Reinstall dependencies from source (install)"));
         assert!(text.contains("  --yes"));
@@ -490,7 +491,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk alias@ops add [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk - file alias@ops add [OPTIONS] <source>"));
         assert!(text.contains("  --as <key>"));
         assert!(text.contains("Set the alias key; defaults to the file name"));
         assert!(text.contains("  --desc <text>"));
@@ -500,17 +501,17 @@ mod tests {
     fn local_and_anonymous_prefix() {
         let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
-            "\nCommands for this alias file. Run `byk work@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk - file work@ops <command> -h` for details.\n\nFilePath: "
         ));
-        assert!(local.contains("Usage: byk work@ops [OPTIONS]"));
+        assert!(local.contains("Usage: byk - file work@ops [OPTIONS]"));
         assert!(local.contains("  init     Create this alias file"));
 
         let anonymous =
             strip_ansi(&run(&Scope::Named("alias".into()), "", &[], &layout()).unwrap());
-        assert!(anonymous.contains("Usage: byk alias@ [OPTIONS]"));
+        assert!(anonymous.contains("Usage: byk - file alias@ [OPTIONS]"));
 
         let local_set = strip_ansi(&run(&Scope::Work, "ops", &args(&["set"]), &layout()).unwrap());
-        assert!(local_set.contains("Usage: byk work@ops set [OPTIONS] [key]"));
+        assert!(local_set.contains("Usage: byk - file work@ops set [OPTIONS] [key]"));
 
         let anonymous_set = strip_ansi(
             &run(
@@ -521,7 +522,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(anonymous_set.contains("Usage: byk alias@ set [OPTIONS] [key]"));
+        assert!(anonymous_set.contains("Usage: byk - file alias@ set [OPTIONS] [key]"));
     }
 
     #[test]
