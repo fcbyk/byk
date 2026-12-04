@@ -334,10 +334,10 @@ Aliases:
 声明本身不触发任何网络行为，安装是显式动词：
 
 ```bash
-byk alias@tool deps install      # 取回文件并安装声明的包
-byk alias@tool deps status       # 声明、到位、缺失、过期
-byk alias@tool deps uninstall    # 删除整个专属目录
-byk alias@tool clone <source> -d # 或者在克隆时顺手装好
+byk - file alias@tool deps install      # 取回文件并安装声明的包
+byk - file alias@tool deps status       # 声明、到位、缺失、过期
+byk - file alias@tool deps uninstall    # 删除整个专属目录
+byk - file alias@tool clone <source> -d # 或者在克隆时顺手装好
 ```
 
 ```json title="~/.byk/alias/tool.byk.json"
@@ -386,7 +386,7 @@ byk alias@tool clone <source> -d # 或者在克隆时顺手装好
 
 `src` 里的变量在 clone 时展开，变量表是来源的 `$var` 加上 `${byk_dir}`，本地来源再加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义变量会直接失败——它们要么跟着未来某次调用走，要么跟着别的文件走，不能烧进这份文档。`$var` 的平台映射按执行 clone 的机器解析。
 
-**通道不写进 `src`。** 落盘的永远是规范上游地址（`https://raw.githubusercontent.com/…`），走不走镜像由 `special@config` 的 `net.github` 在请求那一刻决定，所以同一份文件换台机器不用改写。
+**通道不写进 `src`。** 落盘的永远是规范上游地址（`https://raw.githubusercontent.com/…`），走不走镜像由 `- config` 的 `net.github` 在请求那一刻决定，所以同一份文件换台机器不用改写。
 
 冻结写回会让 clone 重新序列化整份文档（键按字典序重排）。既没有 `$deps` 也没有 `$clone` 的文件不受影响，仍是字节级副本；每条 `src` 本来就已是绝对地址时也不改写，重复 clone 不会产生 diff。
 
@@ -523,7 +523,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`special@config set --new domains.<名字>.path`](/cli/special-files#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`- config set --new domains.<名字>.path`](/cli/special-files#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 
@@ -580,7 +580,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 ```bash
 byk build           # 在 ~/proj/web 里执行 node build.js
-byk alias@ops.build # 精确调用走链接的 key
+byk alias@ops build # 精确调用走链接的 key
 ```
 
 | 规则 | 说明 |
@@ -602,7 +602,7 @@ byk alias@ops.build # 精确调用走链接的 key
 所有参与合并的文件共享一个 key 空间，地位完全平等，不存在谁覆盖谁。
 
 - **分组取并集。** 同名分组在不同文件里的子节点都会出现。
-- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `work@文件.key` / `alias@文件.key`。
+- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk work@文件 key` / `byk alias@文件 key`。
 - **同一路径既是叶子又是分组也是冲突。** 整条路径都不可用，包括它下面的 token。
 - 冲突节点会阻断其下所有内容；报错只指向遍历到的第一个冲突节点，比如 `byk aaa bbb ccc` 会报 `aaa.bbb`，不再看 `ccc`。
 
@@ -616,7 +616,7 @@ byk alias@ops.build # 精确调用走链接的 key
 
 ### 可见性
 
-`$private: true` 让一段别名**不进入合并空间**，只能通过精确语法 `work@文件.key` / `alias@文件.key` 调用。
+`$private: true` 让一段别名**不进入合并空间**，只能通过文件空间 `byk work@文件 key` / `byk alias@文件 key` 调用。
 
 它和 `$cwd` / `$mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 

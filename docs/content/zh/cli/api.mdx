@@ -95,9 +95,9 @@ Unsupported shell: nushell
 $ byk - api complete grp ''
 inner
 
-$ byk - api complete work@ops.dev.
-work@ops.dev.build
-work@ops.dev.test
+$ byk - api complete work@ops dev ''
+build
+test
 ```
 
 末尾的空词表示光标在空格后：`complete grp ''`（`byk grp ` 后按 Tab）返回 `grp` 的子项，因为合并空间是按词下钻的。`--after-space` 替你补上这个空词：`complete grp --after-space` 等价于 `complete grp ''`，给传不了空参数的 shell（Windows PowerShell 5.1）用。
@@ -108,10 +108,10 @@ work@ops.dev.test
 
 ## resolve `<key> [args...]`
 
-解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。带文件作用域的 key（`work@run.build`、`alias@ops.deploy`）按目标文件解析；其余点号 key（`dep`、`dev.build`）按合并空间解析。文件命令不是别名，裸 `work@文件` 会被拒绝并以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。
+解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。key 与参数按命令行同一套寻址解析——`work@run build` 只在那一个文件里下钻，其余按合并空间解析，落到叶子之后多出来的词是别名的参数。路径段以 `$` 开头的保留字段或自定义元数据不是别名，退出码 1。
 
 ```bash
-byk - api resolve work@run.build --env staging
+byk - api resolve work@run build --env staging
 byk - api resolve dev.build --env staging
 ```
 
@@ -132,9 +132,9 @@ byk - api resolve dev.build --env staging
 - **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
 - **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
-```json title="byk - api resolve work@i.int"
+```json title="byk - api resolve work@i int"
 {
-  "key": "work@i.int",
+  "key": "work@i",
   "source": "work@i",
   "sourcePath": "/Users/you/proj/i.byk.json",
   "command": "deploy --env {env}",
@@ -215,7 +215,7 @@ byk - api file work@run
 - **不要求文件存在**：它回答的是"按 byk 的规则会落在哪里"，与 `work@run path` 的输出路径相同，另外附带 `scope`（域名）与 `dir`。
 - **只解析地址，不解析内容**：想知道某个别名来自哪个文件、最终命令是什么，用 `resolve`。
 - **不跟随链接**：返回的是链接文件本身的位置，不是它指向的目标。
-- **别名 key 会被拒绝**：`file` 收的是文件 key，不是别名 key；`work@run.build` 里的点让它成为非法文件名，退出码 1。
+- **别名 key 会被拒绝**：`file` 收的是文件 key，不是别名 key；`work@run.build` 里的点让它成为非法文件名，退出码 1——要寻址那个别名请写 `byk work@run build`。
 
 ### `--list`
 
@@ -325,10 +325,10 @@ byk - api check
 
 ## 补全是怎么接上的
 
-安装脚本不写补全（与 pip 一样，它只负责把二进制放好）。补全由 `special@shell` 自己装，落在当前 shell 的启动文件里：
+安装脚本不写补全（与 pip 一样，它只负责把二进制放好）。补全由 `- shell` 自己装，落在当前 shell 的启动文件里：
 
 ```bash
-byk special@shell add completion
+byk - shell add completion
 ```
 
 它写进去的是这样一段带标记的块（早期版本 `install.sh` 留下的无标记裸行，`remove` 同样认得）：
@@ -355,7 +355,7 @@ PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合�
 5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。
 :::
 
-块里的这一行把 Tab 事件转给 `byk - api complete`，由 byk 实时扫描别名后返回候选。手工写同样的行也完全等价；`byk special@shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。详见[特殊文件](/cli/special-files)。
+块里的这一行把 Tab 事件转给 `byk - api complete`，由 byk 实时扫描别名后返回候选。手工写同样的行也完全等价；`byk - shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。详见[特殊文件](/cli/special-files)。
 
 ## 版本与兼容
 

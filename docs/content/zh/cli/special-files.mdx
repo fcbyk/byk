@@ -1,33 +1,32 @@
 ---
 title: 特殊文件
-description: 用 special@ 寻址各自带专属命令的非别名文件——config、tap 与 shell 启动文件
+description: 内置空间里三个各自带专属命令的非别名文件——config、tap 与 shell 启动文件
 ---
 
 # 特殊文件
 
-三个域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 是唯一没有目录的域，里面是各自带专属命令的特殊文件——`config`、`tap` 与 `shell`。只有域可以缩写成唯一前缀——`w@` / `wo@` / `wor@`、`a@`、`s@`。
+`work@` 与 `alias@` 指向的是别名文件，`config` / `tap` / `shell` 正好相反：它们是**不是别名文件**的那几项，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
 
-`work@` 与 `alias@` 找的是别名文件，`special@` 与它们相反：指向**不是别名文件**的那些，每一项都有自己的专属命令。它们既不是别名文件，也不是操作系统层面的「系统文件」：`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`tap` 是 `~/.byk/tap/` 下的 tap 仓库，`shell` 是用户自己的 shell 启动文件。
+它们住在内置空间，写法是 `byk - <名字> <命令> [参数...]`——前缀 `-` 就是「进内置空间」，名字后面跟着的是该文件自己的命令，不参与别名查找。
 
 特殊文件统一命名成 `byk.*.json`——设置是 `byk.config.json`，tap 仓库里的清单是 `byk.tap.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。
 
 ```bash
-byk special@文件 命令 [参数...]
+byk - 名字 命令 [参数...]
 ```
 
 目前有三个特殊文件：
 
 | 写法 | 目标 |
 |------|------|
-| `special@config` | `~/.byk/byk.config.json` |
-| `special@tap` | `~/.byk/tap/`，账本是其中的 `index.json` |
-| `special@shell` | 当前 shell 的启动文件，如 `~/.zshrc` |
+| `byk - config` | `~/.byk/byk.config.json` |
+| `byk - tap` | `~/.byk/tap/`，账本是其中的 `index.json` |
+| `byk - shell` | 当前 shell 的启动文件，如 `~/.zshrc` |
 
-- 特殊文件不参与别名查找，也没有 `clone` / `link`：它们不存在“多份互链”的概念。
-- `special@` 后面的名字必须是注册过的特殊文件，拼错会报 `Unknown special file` 并列出可用项。
-- 动词与名字之间用空格，不是点号：`special@config.set` 会报 `Invalid special file`。
+- 名字后面必须是注册过的命令（`config` / `tap` / `shell`），拼错会报 `Unknown built-in command` 并列出可用项。
+- 名字与命令之间用空格，不是点号：`byk - config.set` 报的是「未知的内置命令」。
 - `config` 与 `tap` 的目标是 byk 自己的文件，坏了最多回退默认值；`shell` 的目标是**别人的文件**，所以它只增删一段标记块，绝不整体重写。
-- `-h` / `--help` 在动词前后都能用：`special@tap -h` 列出该文件的命令，`special@tap add -h` 显示该动词的用法、选项与来源。
+- `-h` / `--help` 在命令前后都能用：`byk - tap -h` 列出该文件的命令，`byk - tap add -h` 显示该命令的用法、选项与来源。
 
 ## config
 
@@ -44,18 +43,18 @@ byk special@文件 命令 [参数...]
 | `edit` | 用 `$VISUAL` / `$EDITOR` 打开设置文件 |
 
 ```bash
-byk special@config                         # 看全部设置
-byk special@config get ui.banner           # auto
-byk special@config set ui.banner never     # 关掉仪表盘顶部的装饰框
-byk special@config unset ui.banner         # 回到默认
-byk special@config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
-byk special@config list --json             # 有效值，给脚本用
+byk - config                         # 看全部设置
+byk - config get ui.banner           # auto
+byk - config set ui.banner never     # 关掉仪表盘顶部的装饰框
+byk - config unset ui.banner         # 回到默认
+byk - config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
+byk - config list --json             # 有效值，给脚本用
 ```
 
 `get` 打印裸值，可以直接进 `$(...)`；`set` / `unset` 的结果提示写 stderr，管道里不会混进输出。地址写错会给出最近的候选，把组当值用会列出它下面的项：
 
 ```text
-$ byk special@config get ui.baner
+$ byk - config get ui.baner
 Unknown setting: "ui.baner"
 Hint: did you mean ui.banner?
 ```
@@ -76,7 +75,7 @@ Hint: did you mean ui.banner?
 
 `net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源、`--tap` 的远程索引与目标、`$deps` 里指向 GitHub 的资产。它不改写 URL 里写的地址，也不影响冻结后的 `src`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 
-两条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们；`special@tap add` 走的是 `git clone`，镜像帮不上忙，那条路只有代理管得着（见 `BYK_PROXY`）。
+两条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们；`- tap add` 走的是 `git clone`，镜像帮不上忙，那条路只有代理管得着（见 `BYK_PROXY`）。
 
 ### 文件
 
@@ -103,11 +102,11 @@ Hint: did you mean ui.banner?
 除了 `work@` 与 `alias@`，还能把任意目录登记成一个域，之后用 `<域名>@<文件名>` 调用它：
 
 ```bash
-byk special@config set --new domains.proj.path ~/work/proj  # 登记；目录必须已存在
+byk - config set --new domains.proj.path ~/work/proj  # 登记；目录必须已存在
 byk proj@run.dev                                            # proj 目录里 run.byk.json 的 dev
-byk special@config set domains.proj.merge true              # 同时参与裸调用
-byk special@config list                                     # 每个域的根、文件数、合并
-byk special@config unset domains.proj                       # 注销；磁盘上的文件不动
+byk - config set domains.proj.merge true              # 同时参与裸调用
+byk - config list                                     # 每个域的根、文件数、合并
+byk - config unset domains.proj                       # 注销；磁盘上的文件不动
 ```
 
 中间那段是域名，后面是它的字段：`domains.<名字>.path` / `.merge`。名字以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 与 `special` 保留。不带 `--new` 时域名必须已经登记——打错字当场报错，而不是悄悄建一个空域。
@@ -120,18 +119,18 @@ byk special@config unset domains.proj                       # 注销；磁盘上
 
 手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`--check` 会把它算进退出码。`--paths` 与 `- api paths` 会按域列出文件，`--check` 连不参与合并的域一起扫。
 
-## tap（`special@tap`）
+## tap（`- tap`）
 
-`special@tap` 干两件事：把 tap 仓库装进 `~/.byk/tap/<user>/<repo>`，以及把它们拉到上游最新——都不用再手敲 `git clone` / `git pull`。它只走 git，所以 `add` 与 `update` 需要系统里有 git。
+`- tap` 干两件事：把 tap 仓库装进 `~/.byk/tap/<user>/<repo>`，以及把它们拉到上游最新——都不用再手敲 `git clone` / `git pull`。它只走 git，所以 `add` 与 `update` 需要系统里有 git。
 
 ```bash
-byk special@tap                                                   # 看已装的仓库（等于 list）
-byk special@tap add aaa/bb                                        # 默认从 GitHub 装，ref 默认 HEAD
-byk special@tap add aaa/bb@v1                                     # 固定 ref
-byk special@tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
-byk special@tap update                                            # 把账本里的每一份都拉到上游最新
-byk special@tap update aaa/bb                                     # 只更新这一份
-byk special@tap remove aaa/bb                                     # 注销并删除目录
+byk - tap                                                   # 看已装的仓库（等于 list）
+byk - tap add aaa/bb                                        # 默认从 GitHub 装，ref 默认 HEAD
+byk - tap add aaa/bb@v1                                     # 固定 ref
+byk - tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
+byk - tap update                                            # 把账本里的每一份都拉到上游最新
+byk - tap update aaa/bb                                     # 只更新这一份
+byk - tap remove aaa/bb                                     # 注销并删除目录
 ```
 
 | 命令 | 作用 |
@@ -148,9 +147,9 @@ byk special@tap remove aaa/bb                                     # 注销并删
 第二个参数会**原样交给 `git clone`**：`https://`、`ssh://`、`git@host:path`、`file://`、本地路径都行——不设协议白名单，反正 git 自己会拒绝 `ext::` 那类会把 URL 变成命令的形态。
 
 ```bash
-byk special@tap add my/tools                         # https://github.com/my/tools.git
-byk special@tap add my/tools git@git.example.com:tools/tap.git
-byk special@tap add local/scratch ~/src/tap          # 本地仓库，装完 origin 记 local
+byk - tap add my/tools                         # https://github.com/my/tools.git
+byk - tap add my/tools git@git.example.com:tools/tap.git
+byk - tap add local/scratch ~/src/tap          # 本地仓库，装完 origin 记 local
 ```
 
 - **`<user>/<repo>` 只是本地名字**：目录位置和账本的键都用它，不承诺与地址对应，也不校验（和 `brew tap user/repo URL` 一致）。
@@ -167,14 +166,14 @@ byk special@tap add local/scratch ~/src/tap          # 本地仓库，装完 ori
 - 浅克隆保持浅克隆，不会被悄悄补成一整份历史。
 
 ```bash
-byk special@tap update        # 账本里的每一份都更新
-byk special@tap update aaa/bb # 只更新一份
+byk - tap update        # 账本里的每一份都更新
+byk - tap update aaa/bb # 只更新一份
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
 
 - **更新跟着账本里的 `ref` 走**：`update aaa/bb` 不会因为命令行没写 `@v1` 就跑回默认分支。钉在 tag 上时，上游不动 tag 就没有东西可更。
-- **更新不写账本**：装了什么、钉在哪个 ref 都没变，变的只有 checkout 里的提交。`byk special@tap list` 里那份清单，更新前后一模一样。
+- **更新不写账本**：装了什么、钉在哪个 ref 都没变，变的只有 checkout 里的提交。`byk - tap list` 里那份清单，更新前后一模一样。
 - **本地改过的 checkout 不动**：`reset --hard` 会把这些改动一起抹掉，所以先报 `has local changes` 让你自己决定（提交、挪走，或者 `remove` + `add`）。
 - **索引没了就回滚**：上游要是把 `byk.tap.json` 删了，这次更新退回到原来的提交，不让 checkout 停在 `--tap` 用不了的状态。
 - 不带参数时**一份失败不拦下其余**：逐条报完，最后用一条 `Failed to update 1 of 2 tap repositories: …` 收尾，退出码 1。
@@ -182,7 +181,7 @@ byk special@tap update aaa/bb # 只更新一份
 
 ### 目录与索引
 
-账本是 `~/.byk/tap/index.json`，只有 `special@tap` 读写它：
+账本是 `~/.byk/tap/index.json`，只有 `- tap` 读写它：
 
 ```json
 {
@@ -214,14 +213,14 @@ byk special@tap update aaa/bb # 只更新一份
 - 下载跟随 `BYK_PROXY` 等代理设置，翻译成 git 的 `-c http.proxy`；索引写入不联网。
 - 装第三方 tap 等于信任它给的别名文件：`add` 本身只搬运数据，真正的风险发生在之后 `clone --tap` 取用并执行那些别名时。
 
-## shell（`special@shell`）
+## shell（`- shell`）
 
 管理 shell 补全：在你当前 shell 的启动文件里加一段带标记的块，或者把它摘掉。
 
 ```bash
-byk special@shell                   # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
-byk special@shell add completion    # 给当前 shell 装补全
-byk special@shell remove completion # 摘掉
+byk - shell                   # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
+byk - shell add completion    # 给当前 shell 装补全
+byk - shell remove completion # 摘掉
 ```
 
 | 命令 | 作用 |
@@ -229,9 +228,9 @@ byk special@shell remove completion # 摘掉
 | `add completion` | 写入补全块；已经装过就只报一句 |
 | `remove completion` | 摘掉补全块，文件其余内容一个字节都不动 |
 
-不带参数与 `-h` 是同一屏，输出逐字节相同：这一域只有两条动词，单开一屏「状态」等于让人多敲一次才能知道能做什么。`special@config -h` / `special@tap -h` 头顶那几行也是这个排法。
+不带参数与 `-h` 是同一屏，输出逐字节相同：这一域只有两条动词，单开一屏「状态」等于让人多敲一次才能知道能做什么。`- config -h` / `- tap -h` 头顶那几行也是这个排法。
 
-对象名可以只写前缀，`byk special@shell add comp` 与 `byk special@shell add completion` 等价——只认唯一命中，将来加了第二个对象、两个都能接上时报歧义，不会替你挑一个。
+对象名可以只写前缀，`byk - shell add comp` 与 `byk - shell add completion` 等价——只认唯一命中，将来加了第二个对象、两个都能接上时报歧义，不会替你挑一个。
 
 目标 shell 就是运行 byk 的那个，不接受指名，见下面「没有 switch，也不能指名」。
 
@@ -249,16 +248,16 @@ byk special@shell remove completion # 摘掉
 
 bash 那一行不是随手排的：登录 shell 只读前三者，`.bashrc` 只被非登录交互 shell 读，所以它排在最后——前面都不存在、它存在，才说明你走的是那条路。一个都不存在时新建 `.bash_profile` 是安全的，因为没有可被它屏蔽的文件；反过来，`.profile` 存在却去建 `.bash_profile`，会把你原来那份整份屏蔽掉。
 
-当前 shell 的判定顺序是**父进程名 → `$SHELL`**。`$SHELL` 是登录 shell，`exec bash` 之后它仍然写着 zsh，所以父进程优先；Unix 从 `/proc`（或 `ps`）取父进程名，Windows 走 Toolhelp 快照，`powershell.exe` / `pwsh.exe` / `bash.exe` 一样能认出来。取不到（受限环境、编辑器直接拉起 byk）才退回环境变量。`special@shell` 把判定结果和它的来源一起打出来：
+当前 shell 的判定顺序是**父进程名 → `$SHELL`**。`$SHELL` 是登录 shell，`exec bash` 之后它仍然写着 zsh，所以父进程优先；Unix 从 `/proc`（或 `ps`）取父进程名，Windows 走 Toolhelp 快照，`powershell.exe` / `pwsh.exe` / `bash.exe` 一样能认出来。取不到（受限环境、编辑器直接拉起 byk）才退回环境变量。`- shell` 把判定结果和它的来源一起打出来：
 
 ```bash
-$ byk special@shell
+$ byk - shell
 
 Shell: zsh (from parent process)
 FilePath: /Users/coke/.zshrc
 Completion: installed (lines 3-5)
 
-Usage: byk special@shell [OPTIONS] [COMMAND] [ITEM]
+Usage: byk - shell [OPTIONS] [COMMAND] [ITEM]
 
 Options:
   --help, -h  Show this help
@@ -280,19 +279,19 @@ Items:
 目标由环境决定，所以既没有「切换配置文件」的子命令，也不接受在命令行里指名——写了会被拒绝，并告诉你该去哪儿跑：
 
 ```bash
-$ byk special@shell add completion bash
+$ byk - shell add completion bash
 `add` takes no shell argument: it always updates the startup file of the shell running byk
-Hint: run `byk special@shell add completion` from bash to set up bash
+Hint: run `byk - shell add completion` from bash to set up bash
 ```
 
-理由是这类错配**不会报错**：在 zsh 里把补全写进 `.bash_profile`，眼前这个终端毫无反应，也没有任何提示告诉你装错了地方。要装 bash 的补全就进 bash 再跑一次——「我改的是哪个文件」因此永远只有一个答案，它和 `special@shell` 打出来的那一行、和你眼前那个终端必然一致。
+理由是这类错配**不会报错**：在 zsh 里把补全写进 `.bash_profile`，眼前这个终端毫无反应，也没有任何提示告诉你装错了地方。要装 bash 的补全就进 bash 再跑一次——「我改的是哪个文件」因此永远只有一个答案，它和 `- shell` 打出来的那一行、和你眼前那个终端必然一致。
 
 ### 其他 shell：cmd、sh
 
-补全生成器覆盖 `zsh`、`bash`、`fish` 和 PowerShell（`pwsh` / Windows PowerShell 5.1）。在别的 shell 里跑 `special@shell` 不算出错——它照实回答「当前 shell 没有指向任何文件」：
+补全生成器覆盖 `zsh`、`bash`、`fish` 和 PowerShell（`pwsh` / Windows PowerShell 5.1）。在别的 shell 里跑 `- shell` 不算出错——它照实回答「当前 shell 没有指向任何文件」：
 
 ```bash
-$ byk special@shell
+$ byk - shell
 
 Shell: sh (from $SHELL)
 FilePath: (none)
@@ -305,7 +304,7 @@ Only zsh, bash, fish and PowerShell have a startup file byk can edit
 退出码是 0：这是一句正常的回答，不是失败。真去改（`add` / `remove`）才失败，退出码 1，文案就是上面那两句——因为它们确实什么都没做：
 
 ```bash
-$ byk special@shell add completion
+$ byk - shell add completion
 No startup file for sh (from $SHELL)
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 ```
@@ -314,7 +313,7 @@ Only zsh, bash, fish and PowerShell have a startup file byk can edit
 
 ### 写入纪律
 
-这是 `special@` 里唯一改**别人**文件的对象，所以规矩和 `byk.config.json` 不一样：
+这是三者里唯一改**别人**文件的对象，所以规矩和 `byk.config.json` 不一样：
 
 - 只增删标记块（`# The following lines have been added by byk to enable byk cli completions.` 到 `# End of byk cli completions`），文件其余字节原样保留，包括手写的顺序与 CRLF 行尾；标记写成完整句子而不是 `# >>> ... >>>`，因为这份文件是给人读的；
 - 符号链接写到目标，链接仍在；
@@ -324,15 +323,15 @@ Only zsh, bash, fish and PowerShell have a startup file byk can edit
 安装脚本不再自动写这一行（与 pip 一样，只负责把二进制放好）。装完自己开一次：
 
 ```bash
-byk special@shell add completion
+byk - shell add completion
 ```
 
 ## 补全
 
 特殊文件的语法归各自定，所以候选也向文件本身要，不套文件命令那张动词表：
 
-- 敲 `special@` 列出 `config`、`tap` 与 `shell`，各带一句说明；
-- 敲完 `special@config` / `special@tap` / `special@shell` 补动词；`-` 开头补 `--help` / `-h`——它只在动词位，`special@config set -h` 里的 `-h` 是 `set` 的参数；
+- 敲 `byk -` 列出全部内置命令，`config`、`tap` 与 `shell` 各带一句说明；
+- 敲完 `- config` / `- tap` / `- shell` 补动词；`-` 开头补 `--help` / `-h`——它只在动词位，`- config set -h` 里的 `-h` 是 `set` 的参数；
 - `get` / `set` / `unset` 补设置名，`set <设置名>` 补齐该键的候选值（如 `banner` → `auto` / `always` / `never`）；
 - `remove` / `update` 补账本里的 `<user>/<repo>`；`add` 的来源在远端，不补；
 - `add` / `remove` 的第一位补 `completion`，之后什么都不补——目标 shell 由运行环境决定，补一个 `bash` 出来就是教用户去做一件会被拒绝的事。

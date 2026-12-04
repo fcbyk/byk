@@ -731,19 +731,6 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_dot_suffix_completes_file_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "release",
-            &json!({"deploy": "echo deploy", "build": "echo build"}),
-        );
-        assert_eq!(
-            complete_at_prefix("alias@release.d", &env.layout),
-            vec!["alias@release.deploy".to_string()]
-        );
-    }
-
-    #[test]
     fn at_prefix_unknown_file_returns_empty() {
         let env = TestEnv::new();
         let completions = complete_at_prefix("alias@nope.x", &env.layout);
@@ -756,16 +743,6 @@ mod tests {
         let env = TestEnv::new();
         assert!(complete_at_prefix("alias@anything..", &env.layout).is_empty());
         assert!(complete_at_prefix("work@..i", &env.layout).is_empty());
-    }
-
-    #[test]
-    fn at_prefix_single_dot_completes_file_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        assert_eq!(
-            complete_at_prefix("alias@release.", &env.layout),
-            vec!["alias@release.deploy".to_string()]
-        );
     }
 
     #[test]

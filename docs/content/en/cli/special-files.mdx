@@ -1,50 +1,32 @@
 ---
 title: Special Files
-description: Address non-alias files that carry their own commands with special@ — config, tap, and shell startup files
+description: Three non-alias files in the built-in space, each with commands of its own — config, tap, and your shell startup file
 ---
 
 # Special Files
 
-Three domains are named: `work@` is the current directory (it does not search
-upward), `alias@` is the alias directory, and `special@` is the only one without
-a directory — it holds special files that each have their own dedicated
-commands: `config`, `tap`, and `shell`. Only a domain may be abbreviated, to a unique prefix — `w@` /
-`wo@` / `wor@`, `a@`, `s@`.
+`work@` and `alias@` point at alias files; `config` / `tap` / `shell` are the opposite: the entries that are **not** alias files, each with commands of its own. They are neither alias files nor operating-system "system files": `config` is byk's own settings under the CLI home (`~/.byk/`), `tap` holds tap repositories under `~/.byk/tap/`, and `shell` is your own shell startup file.
 
-`work@` and `alias@` look for alias files; `special@` is their inverse: it
-points at **files that are not aliases**, each with its own dedicated commands.
-None of them is an alias file or an operating-system "system file": `config` is
-byk's own configuration inside the CLI home (`~/.byk/`), `tap` is the tap
-repositories under `~/.byk/tap/`, and `shell` is the user's shell startup file.
+They live in the built-in space, written `byk - <name> <command> [args...]` — the leading `-` is what selects that space, and everything after the name belongs to that file's own commands rather than to alias lookup.
 
-Special files are named `byk.*.json` — `byk.config.json` for settings and
-`byk.tap.json` for the tap repository manifest — while alias files are
-`*.byk.json`; the two never match each other.
+Special files are named `byk.*.json` — settings are `byk.config.json`, a tap repository's index is `byk.tap.json`; alias files are `*.byk.json`, so the two never collide.
 
 ```bash
-byk special@file command [args...]
+byk - name command [args...]
 ```
 
-Three special files exist today:
+There are three of them:
 
 | Form | Target |
 |------|--------|
-| `special@config` | `~/.byk/byk.config.json` |
-| `special@tap` | `~/.byk/tap/`, with `index.json` as its ledger |
-| `special@shell` | Your shell's startup file, e.g. `~/.zshrc` |
+| `byk - config` | `~/.byk/byk.config.json` |
+| `byk - tap` | `~/.byk/tap/`, indexed by its `index.json` |
+| `byk - shell` | the current shell's startup file, e.g. `~/.zshrc` |
 
-- Special files never take part in alias lookup, and have no `clone` / `link`:
-  there is no notion of several of them referencing each other.
-- The name after `special@` must be a registered special file; a typo reports
-  `Unknown special file` and lists the available names.
-- Commands follow the name after a space, not a dot: `special@config.set` reports
-  `Invalid special file`.
-- `config` and `tap` point at byk's own files, so the worst case is falling back
-  to defaults; `shell` points at **someone else's file**, so it only inserts or
-  removes one marked block and never rewrites the file.
-- `-h` / `--help` works before a command and after it: `special@tap -h` lists the
-  file's commands, while `special@tap add -h` shows that command's usage, options,
-  and sources.
+- The name must be a registered command (`config` / `tap` / `shell`); a typo reports `Unknown built-in command` and lists what is available.
+- The name and the command are separated by a space, not a dot: `byk - config.set` is simply an unknown built-in command.
+- `config` and `tap` target byk's own files, where a mistake costs at most a fallback to defaults; `shell` targets **someone else's file**, so it only adds or removes a marked block and never rewrites the whole file.
+- `-h` / `--help` work before and after the command: `byk - tap -h` lists that file's commands, `byk - tap add -h` shows that command's usage, options, and sources.
 
 ## config
 
@@ -64,12 +46,12 @@ prints usage help instead.
 | `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
 
 ```bash
-byk special@config                         # every setting
-byk special@config get ui.banner           # auto
-byk special@config set ui.banner never     # drop the box above the dashboard
-byk special@config unset ui.banner         # back to the default
-byk special@config set net.github ghproxy  # read GitHub files through gh-proxy
-byk special@config list --json             # effective values, for scripts
+byk - config                         # every setting
+byk - config get ui.banner           # auto
+byk - config set ui.banner never     # drop the box above the dashboard
+byk - config unset ui.banner         # back to the default
+byk - config set net.github ghproxy  # read GitHub files through gh-proxy
+byk - config list --json             # effective values, for scripts
 ```
 
 `get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr,
@@ -77,7 +59,7 @@ so pipelines stay clean. A typo gets the nearest candidate, and using a group as
 a value lists what lives under it:
 
 ```text
-$ byk special@config get ui.baner
+$ byk - config get ui.baner
 Unknown setting: "ui.baner"
 Hint: did you mean ui.banner?
 ```
@@ -107,7 +89,7 @@ is applied at request time, so the same file needs no rewriting on another
 machine.
 
 Two edges: addresses carrying credentials (`?token=…`, `user:pass@host`) always
-go direct — a mirror never sees them; and `special@tap add` shells out to
+go direct — a mirror never sees them; and `- tap add` shells out to
 `git clone`, where a mirror cannot help, so only a proxy (`BYK_PROXY`) reaches
 that path.
 
@@ -143,11 +125,11 @@ Besides `work@` and `alias@`, any directory can be registered as a domain and
 addressed as `<domain>@<file>`:
 
 ```bash
-byk special@config set --new domains.proj.path ~/work/proj  # the directory must exist
+byk - config set --new domains.proj.path ~/work/proj  # the directory must exist
 byk proj@run.dev                                            # `dev` from run.byk.json in proj
-byk special@config set domains.proj.merge true              # also answer bare lookups
-byk special@config list                                     # root, file count, merge
-byk special@config unset domains.proj                       # unregister; files stay on disk
+byk - config set domains.proj.merge true              # also answer bare lookups
+byk - config list                                     # root, file count, merge
+byk - config unset domains.proj                       # unregister; files stay on disk
 ```
 
 The middle segment is the domain name; the last one is its field:
@@ -178,21 +160,21 @@ counts them in its exit code. `--paths` and
 `- api paths` list files per domain, and `--check` scans domains that do not
 merge too.
 
-## tap (`special@tap`)
+## tap (`- tap`)
 
-`special@tap` does two things: put a tap repository into
+`- tap` does two things: put a tap repository into
 `~/.byk/tap/<user>/<repo>`, and bring it up to date with upstream — no hand-written
 `git clone` / `git pull` either way. It only knows git, so `add` and `update`
 need git on the machine.
 
 ```bash
-byk special@tap                                                   # what is installed (same as list)
-byk special@tap add aaa/bb                                        # GitHub by default, ref defaults to HEAD
-byk special@tap add aaa/bb@v1                                     # pin a ref
-byk special@tap add my/tools https://git.example.com/my/tools.git # any git URL
-byk special@tap update                                            # bring every repository in the ledger up to date
-byk special@tap update aaa/bb                                     # update just that one
-byk special@tap remove aaa/bb                                     # unrecord and delete
+byk - tap                                                   # what is installed (same as list)
+byk - tap add aaa/bb                                        # GitHub by default, ref defaults to HEAD
+byk - tap add aaa/bb@v1                                     # pin a ref
+byk - tap add my/tools https://git.example.com/my/tools.git # any git URL
+byk - tap update                                            # bring every repository in the ledger up to date
+byk - tap update aaa/bb                                     # update just that one
+byk - tap remove aaa/bb                                     # unrecord and delete
 ```
 
 | Command | What it does |
@@ -213,9 +195,9 @@ protocol allowlist — git itself already refuses `ext::` and friends, where a
 URL turns into a command.
 
 ```bash
-byk special@tap add my/tools                         # https://github.com/my/tools.git
-byk special@tap add my/tools git@git.example.com:tools/tap.git
-byk special@tap add local/scratch ~/src/tap          # a local repository, origin `local`
+byk - tap add my/tools                         # https://github.com/my/tools.git
+byk - tap add my/tools git@git.example.com:tools/tap.git
+byk - tap add local/scratch ~/src/tap          # a local repository, origin `local`
 ```
 
 - **`<user>/<repo>` is only the local name**: it decides the directory and the
@@ -240,8 +222,8 @@ plus `git reset --hard`, deliberately not `git pull`:
 - the shallow clone stays shallow instead of quietly turning into full history.
 
 ```bash
-byk special@tap update        # every repository in the ledger
-byk special@tap update aaa/bb # just one
+byk - tap update        # every repository in the ledger
+byk - tap update aaa/bb # just one
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
@@ -267,7 +249,7 @@ byk special@tap update aaa/bb # just one
 
 ### Directory and index
 
-The ledger is `~/.byk/tap/index.json`, and only `special@tap` reads or writes it:
+The ledger is `~/.byk/tap/index.json`, and only `- tap` reads or writes it:
 
 ```json
 {
@@ -322,15 +304,15 @@ The ledger is `~/.byk/tap/index.json`, and only `special@tap` reads or writes it
   only moves data around; the risk shows up later, when `clone --tap` reads
   those aliases and something runs them.
 
-## shell (`special@shell`)
+## shell (`- shell`)
 
 Manages shell completion: insert one marked block into your shell's startup
 file, or take it out.
 
 ```bash
-byk special@shell                   # same as -h: shell, file, state, and the usage in one screen
-byk special@shell add completion    # enable completion for the current shell
-byk special@shell remove completion # disable it
+byk - shell                   # same as -h: shell, file, state, and the usage in one screen
+byk - shell add completion    # enable completion for the current shell
+byk - shell remove completion # disable it
 ```
 
 | Command | What it does |
@@ -340,10 +322,10 @@ byk special@shell remove completion # disable it
 
 No argument and `-h` are the same screen, byte for byte: the file has two verbs,
 so a separate "status" page would only mean typing twice to find out what can be
-done. `special@config -h` and `special@tap -h` open with those same few lines.
+done. `- config -h` and `- tap -h` open with those same few lines.
 
-The item name may be abbreviated to a unique prefix: `byk special@shell add comp` is
-the same as `byk special@shell add completion`. Only a unique match is accepted —
+The item name may be abbreviated to a unique prefix: `byk - shell add comp` is
+the same as `byk - shell add completion`. Only a unique match is accepted —
 if a future second item also matched, it reports the ambiguity instead of
 picking one.
 
@@ -377,17 +359,17 @@ login shell, so after `exec bash` it still says zsh; the parent process is what
 is actually running. The name comes from `/proc` or `ps` on Unix and a Toolhelp
 snapshot on Windows, so `powershell.exe` / `pwsh.exe` / `bash.exe` are recognised
 the same way. Only when that is unavailable (restricted environments, editors
-that spawn byk directly) does the environment variable take over. `special@shell`
+that spawn byk directly) does the environment variable take over. `- shell`
 prints the answer together with where it came from:
 
 ```bash
-$ byk special@shell
+$ byk - shell
 
 Shell: zsh (from parent process)
 FilePath: /Users/coke/.zshrc
 Completion: installed (lines 3-5)
 
-Usage: byk special@shell [OPTIONS] [COMMAND] [ITEM]
+Usage: byk - shell [OPTIONS] [COMMAND] [ITEM]
 
 Options:
   --help, -h  Show this help
@@ -417,26 +399,26 @@ file" subcommand nor an argument to name one — asking for it is refused, and t
 refusal says where to run the command instead:
 
 ```bash
-$ byk special@shell add completion bash
+$ byk - shell add completion bash
 `add` takes no shell argument: it always updates the startup file of the shell running byk
-Hint: run `byk special@shell add completion` from bash to set up bash
+Hint: run `byk - shell add completion` from bash to set up bash
 ```
 
 The reason is that this kind of mismatch **fails silently**: install into
 `.bash_profile` from a zsh terminal and the terminal in front of you does
 nothing, with no message saying it went to the wrong place. To set up bash,
 run the command in bash — then there is exactly one answer to "which file am I
-changing", and it matches both the line `special@shell` prints and the terminal you
+changing", and it matches both the line `- shell` prints and the terminal you
 are looking at.
 
 ### Other shells: cmd, sh
 
 Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` /
-Windows PowerShell 5.1). Running `special@shell` in any other shell is not an error —
+Windows PowerShell 5.1). Running `- shell` in any other shell is not an error —
 it simply answers that the current shell points at no file:
 
 ```bash
-$ byk special@shell
+$ byk - shell
 
 Shell: sh (from $SHELL)
 FilePath: (none)
@@ -456,7 +438,7 @@ something (`add` / `remove`) does fail, with exit code 1 and those same two
 sentences, because nothing was changed:
 
 ```bash
-$ byk special@shell add completion
+$ byk - shell add completion
 No startup file for sh (from $SHELL)
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 ```
@@ -468,7 +450,7 @@ To use completion, run byk inside one of those four.
 
 ### Write rules
 
-This is the only `special@` member that edits **someone else's** file, so its rules
+This is the only member that edits **someone else's** file, so its rules
 differ from `byk.config.json`:
 
 - only the marked block (`# The following lines have been added by byk to enable
@@ -487,7 +469,7 @@ The installer no longer writes that line — like pip, it only puts the binary i
 place. Turn completion on once, yourself:
 
 ```bash
-byk special@shell add completion
+byk - shell add completion
 ```
 
 ## Completion
@@ -495,10 +477,10 @@ byk special@shell add completion
 Each special file owns its grammar, so the candidates come from the file itself
 rather than from the file-command verb list:
 
-- typing `special@` lists `config`, `tap`, and `shell`, each with a one-line
-  description;
-- after `special@config` / `special@tap` / `special@shell` a tab offers the verbs, and `-` offers
-  `--help` / `-h` — those live in the verb slot only, since `special@config set -h`
+- `byk -` lists every built-in command, `config` / `tap` / `shell` included, each
+  with a one-line description;
+- after `- config` / `- tap` / `- shell` a tab offers the verbs, and `-` offers
+  `--help` / `-h` — those live in the verb slot only, since `- config set -h`
   passes `-h` to `set`;
 - `get`, `set`, and `unset` complete setting names, and `set <name>` completes
   that key's values (`banner` → `auto` / `always` / `never`);

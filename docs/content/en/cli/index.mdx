@@ -39,31 +39,29 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `work@file.key`.
+`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `byk work@file key`.
 
-When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory); `special@` is the only domain without a directory, holding special files that each have their own dedicated commands. Only a domain can be shortened to a unique prefix (`w@` / `a@` / `s@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
+When you need to target "which alias in which file" precisely, write the file address first (`work@file` for the current directory, `alias@file` for the alias directory) and then the alias path, space-separated. Only a domain can be shortened to a unique prefix (`w@` / `a@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
 
 ```bash
-byk work@hello.hello
+byk - file work@hello hello
 ```
 
-Nested aliases are addressed with spaces in the merged space — `byk dev build` — and with dots when the file is explicit — `byk work@ops.dev.build`. If a subtree should only ever be invoked explicitly and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
+Nested aliases always walk with spaces: `byk dev build` in the merged space, `byk work@ops dev build` for one file — the two differ only in the leading address, not in the shape of the alias. If a subtree should only ever be invoked explicitly and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
 
 ## How a Command Runs
 
-1. `byk` reads global options and the `- api` interface from the first token only
-2. A `special@` prefix routes to the matching special file command, without touching alias lookup
-3. A dotless `work@file` / `alias@file` followed by a verb is a file command
-4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
-5. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
-6. Variables (`${byk_dir}` / `${file_dir}` / `${deps_dir}` and `$var`) are substituted, then argument placeholders are resolved
-7. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
+1. The first token is `-` → the built-in space, and the rest belongs to that command (`- file` leads back to file commands)
+2. The first token is `<domain>@<file>` → the file space: walk space-separated words inside that one file; a missing file is an error, never a fallback
+3. Anything else → the merged space, walking every participating file by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
+4. Variables (`${byk_dir}` / `${file_dir}` / `${deps_dir}` and `$var`) are substituted, then argument placeholders are resolved
+5. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`, execution forms, and the reserved words
 - [File Commands](/cli/file-commands) — the built-in `init` / `set` / `clone` that edit an alias file itself
-- [Special Files](/cli/special-files) — the settings behind `special@config`, the tap repositories behind `special@tap`, and the shell completion `special@shell` maintains
+- [Special Files](/cli/special-files) — the settings behind `- config`, the tap repositories behind `- tap`, and the shell completion `- shell` maintains
 - [Program Interface](/cli/api) — `byk - api`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, exact execution

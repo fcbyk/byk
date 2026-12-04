@@ -2,11 +2,13 @@
 
 ### 破坏性变更
 
+- **寻址**: 收敛成三个空间，首个 token 决定去向——`byk - <命令>` 内置、`byk <域>@<文件> <路径...>` 单个文件、其余合并；`byk __api__` → `byk - api`，`byk special@config` → `byk - config`（`tap` / `shell` 同），`byk work@文件 init` → `byk - file work@文件 init`，`byk work@文件.key` → `byk work@文件 key`
 - **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
-- **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`work@文件.key` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
+- **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`byk work@文件 key` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
 
 ### 新功能
 
+- **`-` 空间**: `byk -` 列出内置命令——`help`、`version`、`paths`、`check`、`config`、`tap`、`shell`、`file`、`api`，命令名支持最小唯一前缀（`byk - h`）
 - **`special@config`**: 新增 `ui.domains`（`true` / `false`，默认 `true`），关掉仪表盘上的 `Domains:` 段
 
 ## v0.10.0 (2026-12-03)

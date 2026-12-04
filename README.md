@@ -13,7 +13,7 @@ byk does two things — **find an alias, run it**. One binary, one config format
 
 ## Use
 
-byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk special@config set --new domains.<name>.path <path>`.
+byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk - config set --new domains.<name>.path <path>`.
 
 Write a `run.byk.json` in your project by hand:
 
@@ -49,13 +49,13 @@ Already have one in a project? `byk alias@run clone work@run` copies it over.
 
 ## CLI
 
-Six invocation forms:
+Three spaces, plus the dashboard:
 
 - `byk` — the dashboard: domains, aliases, and any scan problems
-- `byk <path...> [args...]` — walk the merged alias space by space-separated words
-- `byk work@file.key` / `alias@file.key` — route straight to one exact file
-- `byk work@file command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk work@file -h` lists them all
-- `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@tap` (tap repositories), `special@shell` (your shell's startup file); `byk special@config -h` lists them
+- `byk - command` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`; `byk -` lists them
+- `byk <domain>@<file> <path...>` — the file space: walk one alias file by space-separated words
+- `byk <path...> [args...]` — the merged space: walk every alias file at once
+- `byk - file <domain>@<file> command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk - file` lists them
 - `byk - api` — read-only interface for shell completion and editor plugins
 
 Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints the reference, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
