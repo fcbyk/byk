@@ -542,7 +542,7 @@ fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
 }
 
 fn unknown_domain(name: &str) -> String {
-    format!("Unknown domain: {name:?}\nHint: `byk special@config list` shows what is registered")
+    format!("Unknown domain: {name:?}\nHint: `byk - config list` shows what is registered")
 }
 
 #[cfg(test)]
@@ -692,7 +692,7 @@ mod tests {
         assert_eq!(read(&root), json!({}));
         assert_eq!(
             unset(&root, "domains.proj").unwrap_err(),
-            "Unknown domain: \"proj\"\nHint: `byk special@config list` shows what is registered"
+            "Unknown domain: \"proj\"\nHint: `byk - config list` shows what is registered"
         );
     }
 

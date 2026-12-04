@@ -7,23 +7,23 @@ use crate::filecmd::special;
 use crate::model::PathLayout;
 use crate::model::config::schema;
 
-/// 补全 `special@config <verb> ...` / `special@tap <verb> ...` / `special@shell <verb> ...`。
+/// 补全 `- config <verb> ...` / `- tap <verb> ...` / `- shell <verb> ...`。
 ///
-/// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词不是
+/// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示地址指的不是
 /// 已注册的特殊文件，调用方继续按文件命令与别名补全。
 pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
-    let name = special::parse_token(prev.first()?)?;
+    let (name, rest) = special::split_address(prev)?;
 
-    // 刚敲完文件 token：`-` 开头补帮助开关，否则补动词
-    if prev.len() == 1 {
+    // 刚敲完文件地址：`-` 开头补帮助开关，否则补动词
+    if rest.is_empty() {
         if partial.starts_with('-') {
             return Some(help_flags(partial));
         }
         return Some(verb_candidates(name, partial));
     }
 
-    let verb = prev[1].as_str();
-    let args = &prev[2..];
+    let verb = rest[0].as_str();
+    let args = &rest[1..];
 
     // 动词之后的 `-h` / `--help` 也是开关，和 filecmd 的补全一致
     // `config` 自带 `--new` / `--json`，开关交给它自己的候选表
@@ -159,7 +159,7 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config"]), "", &layout),
+            complete(&words(&["-", "config"]), "", &layout),
             Some(vec![
                 "list".to_string(),
                 "get".to_string(),
@@ -169,7 +169,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["special@tap"]), "", &layout),
+            complete(&words(&["-", "tap"]), "", &layout),
             Some(vec![
                 "list".to_string(),
                 "add".to_string(),
@@ -178,7 +178,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["special@tap"]), "u", &layout),
+            complete(&words(&["-", "tap"]), "u", &layout),
             Some(vec!["update".to_string()])
         );
     }
@@ -188,21 +188,21 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config"]), "-", &layout),
+            complete(&words(&["-", "config"]), "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@tap"]), "--", &layout),
+            complete(&words(&["-", "tap"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
         // 动词之后也认，和 filecmd 一致
         assert_eq!(
-            complete(&words(&["special@tap", "list"]), "-", &layout),
+            complete(&words(&["-", "tap", "list"]), "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
         // 未知动词不补，避免把开关补在错误的位置
         assert_eq!(
-            complete(&words(&["special@tap", "bogus"]), "-", &layout),
+            complete(&words(&["-", "tap", "bogus"]), "-", &layout),
             Some(Vec::new())
         );
     }
@@ -212,7 +212,7 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config", "get"]), "", &layout),
+            complete(&words(&["-", "config", "get"]), "", &layout),
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
@@ -220,28 +220,24 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(&words(&["special@config", "unset"]), "net", &layout),
+            complete(&words(&["-", "config", "unset"]), "net", &layout),
             Some(vec!["net.".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "u", &layout),
+            complete(&words(&["-", "config", "set"]), "u", &layout),
             Some(vec!["ui.".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "ui.", &layout),
+            complete(&words(&["-", "config", "set"]), "ui.", &layout),
             Some(vec!["ui.banner".to_string(), "ui.domains".to_string()])
         );
         // 已注册的域直接出现在中间那段
         assert_eq!(
-            complete(&words(&["special@config", "get"]), "domains.", &layout),
+            complete(&words(&["-", "config", "get"]), "domains.", &layout),
             Some(vec!["domains.alias.".to_string()])
         );
         assert_eq!(
-            complete(
-                &words(&["special@config", "get"]),
-                "domains.alias.",
-                &layout
-            ),
+            complete(&words(&["-", "config", "get"]), "domains.alias.", &layout),
             Some(vec![
                 "domains.alias.path".to_string(),
                 "domains.alias.merge".to_string()
@@ -254,7 +250,7 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config", "set", "ui.banner"]), "", &layout),
+            complete(&words(&["-", "config", "set", "ui.banner"]), "", &layout),
             Some(vec![
                 "auto".to_string(),
                 "always".to_string(),
@@ -262,24 +258,16 @@ mod tests {
             ])
         );
         assert_eq!(
-            complete(
-                &words(&["special@config", "set", "ui.banner"]),
-                "al",
-                &layout
-            ),
+            complete(&words(&["-", "config", "set", "ui.banner"]), "al", &layout),
             Some(vec!["always".to_string()])
         );
         assert_eq!(
-            complete(
-                &words(&["special@config", "set", "net.github"]),
-                "g",
-                &layout
-            ),
+            complete(&words(&["-", "config", "set", "net.github"]), "g", &layout),
             Some(vec!["ghproxy".to_string()])
         );
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "domains.alias.merge"]),
+                &words(&["-", "config", "set", "domains.alias.merge"]),
                 "",
                 &layout
             ),
@@ -288,7 +276,7 @@ mod tests {
         // 路径与整数没有候选
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "domains.alias.path"]),
+                &words(&["-", "config", "set", "domains.alias.path"]),
                 "",
                 &layout
             ),
@@ -296,13 +284,13 @@ mod tests {
         );
         // 未知设置项没有候选
         assert_eq!(
-            complete(&words(&["special@config", "set", "ui.baner"]), "", &layout),
+            complete(&words(&["-", "config", "set", "ui.baner"]), "", &layout),
             Some(Vec::new())
         );
         // 值已给：不再补
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "ui.banner", "auto"]),
+                &words(&["-", "config", "set", "ui.banner", "auto"]),
                 "",
                 &layout
             ),
@@ -310,7 +298,7 @@ mod tests {
         );
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
-            complete(&words(&["special@config", "set", "--new"]), "", &layout),
+            complete(&words(&["-", "config", "set", "--new"]), "", &layout),
             Some(vec![
                 "ui.".to_string(),
                 "net.".to_string(),
@@ -324,15 +312,15 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "--", &layout),
+            complete(&words(&["-", "config", "set"]), "--", &layout),
             Some(vec!["--help".to_string(), "--new".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "list"]), "--", &layout),
+            complete(&words(&["-", "config", "list"]), "--", &layout),
             Some(vec!["--help".to_string(), "--json".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "get"]), "--", &layout),
+            complete(&words(&["-", "config", "get"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
     }
@@ -341,7 +329,7 @@ mod tests {
     fn list_takes_no_candidates() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["special@config", "list"]), "", &layout),
+            complete(&words(&["-", "config", "list"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -352,21 +340,21 @@ mod tests {
         install(&layout, &["aaa/bb", "ccc/dd", "bad"]);
 
         assert_eq!(
-            complete(&words(&["special@tap", "remove"]), "", &layout),
+            complete(&words(&["-", "tap", "remove"]), "", &layout),
             Some(vec!["aaa/bb".to_string(), "ccc/dd".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@tap", "update"]), "aa", &layout),
+            complete(&words(&["-", "tap", "update"]), "aa", &layout),
             Some(vec!["aaa/bb".to_string()])
         );
         // 键已给：不再补
         assert_eq!(
-            complete(&words(&["special@tap", "remove", "aaa/bb"]), "", &layout),
+            complete(&words(&["-", "tap", "remove", "aaa/bb"]), "", &layout),
             Some(Vec::new())
         );
         // `add` 的来源在远端
         assert_eq!(
-            complete(&words(&["special@tap", "add"]), "", &layout),
+            complete(&words(&["-", "tap", "add"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -375,7 +363,7 @@ mod tests {
     fn missing_index_offers_nothing() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["special@tap", "remove"]), "", &layout),
+            complete(&words(&["-", "tap", "remove"]), "", &layout),
             Some(Vec::new())
         );
     }
@@ -385,29 +373,25 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@shell"]), "", &layout),
+            complete(&words(&["-", "shell"]), "", &layout),
             Some(vec!["add".to_string(), "remove".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@shell", "add"]), "", &layout),
+            complete(&words(&["-", "shell", "add"]), "", &layout),
             Some(vec!["completion".to_string()])
         );
         // 对象之后没有候选：目标 shell 由运行环境决定
         assert_eq!(
-            complete(&words(&["special@shell", "add", "completion"]), "", &layout),
+            complete(&words(&["-", "shell", "add", "completion"]), "", &layout),
             Some(Vec::new())
         );
         assert_eq!(
-            complete(
-                &words(&["special@shell", "add", "completion"]),
-                "b",
-                &layout
-            ),
+            complete(&words(&["-", "shell", "add", "completion"]), "b", &layout),
             Some(Vec::new())
         );
         // 对象不对也一样
         assert_eq!(
-            complete(&words(&["special@shell", "add", "path"]), "", &layout),
+            complete(&words(&["-", "shell", "add", "path"]), "", &layout),
             Some(Vec::new())
         );
     }

@@ -689,7 +689,7 @@ def test_api_completion_rejects_unknown_shell(runner):
 def test_api_complete_after_space_flag(runner):
     """`--after-space` 等价于末尾空词：5.1 传不了空参数，由调用方声明光标位置"""
     r = runner.run(
-        "-", "api", "complete", "--with-descriptions", "--after-space", "special@config"
+        "-", "api", "complete", "--with-descriptions", "--after-space", "-", "config"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -702,7 +702,7 @@ def test_api_complete_after_space_flag(runner):
 
     # 两个开关顺序无关，但都得在词前面
     r = runner.run(
-        "-", "api", "complete", "--after-space", "--with-descriptions", "special@tap"
+        "-", "api", "complete", "--after-space", "--with-descriptions", "-", "tap"
     )
     assert r.returncode == 0, r.stderr
     assert "list\tShow every installed repository" in r.stdout.splitlines()
@@ -715,8 +715,8 @@ def test_api_complete_after_space_flag(runner):
 
 
 def test_api_complete_system_file_verbs(runner):
-    """special@config / special@tap 补动词，说明由各自的文件提供"""
-    r = runner.run("-", "api", "complete", "--with-descriptions", "special@config", "")
+    """- config / - tap 补动词，说明由各自的文件提供"""
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "config", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "list\tShow every setting",
@@ -726,7 +726,7 @@ def test_api_complete_system_file_verbs(runner):
         "edit\tOpen the settings file in $EDITOR",
     ]
 
-    r = runner.run("-", "api", "complete", "--with-descriptions", "special@tap", "")
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "tap", "")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     # `list` 在两个文件里含义不同，描述跟着被点的文件走
@@ -746,18 +746,18 @@ def test_api_complete_system_file_tokens_have_descriptions(runner):
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     """帮助开关在文件 token 后与动词后都是开关"""
-    r = runner.run("-", "api", "complete", "special@config", "-")
+    r = runner.run("-", "api", "complete", "-", "config", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
-    r = runner.run("-", "api", "complete", "special@tap", "list", "-")
+    r = runner.run("-", "api", "complete", "-", "tap", "list", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
 
 def test_api_complete_system_settings(runner):
     """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
-    r = runner.run("-", "api", "complete", "--with-descriptions", "special@config", "set", "")
+    r = runner.run("-", "api", "complete", "--with-descriptions", "-", "config", "set", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "ui.\tHow byk's output looks",
@@ -766,7 +766,7 @@ def test_api_complete_system_settings(runner):
     ]
 
     r = runner.run(
-        "-", "api", "complete", "--with-descriptions", "special@config", "set", "ui."
+        "-", "api", "complete", "--with-descriptions", "-", "config", "set", "ui."
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -774,7 +774,7 @@ def test_api_complete_system_settings(runner):
         "ui.domains\tShow the domain list in the dashboard",
     ]
 
-    r = runner.run("-", "api", "complete", "special@config", "set", "ui.banner", "")
+    r = runner.run("-", "api", "complete", "-", "config", "set", "ui.banner", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["auto", "always", "never"]
 
@@ -790,16 +790,16 @@ def test_api_complete_tap_repositories(runner):
         encoding="utf-8",
     )
 
-    r = runner.run("-", "api", "complete", "special@tap", "remove", "")
+    r = runner.run("-", "api", "complete", "-", "tap", "remove", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["aaa/bb"]
 
-    r = runner.run("-", "api", "complete", "special@tap", "update", "aa")
+    r = runner.run("-", "api", "complete", "-", "tap", "update", "aa")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["aaa/bb"]
 
     # `add` 的来源在远端，没有候选
-    r = runner.run("-", "api", "complete", "special@tap", "add", "")
+    r = runner.run("-", "api", "complete", "-", "tap", "add", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout == ""
 

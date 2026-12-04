@@ -586,10 +586,10 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
     }
     match route {
         crate::net::Route::Direct => Some(
-            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk special@config set net.github ghproxy",
+            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk - config set net.github ghproxy",
         ),
         crate::net::Route::Mirrored(_) => Some(
-            "\nHint: the mirror may be unreachable; go direct with:\n  byk special@config set net.github direct",
+            "\nHint: the mirror may be unreachable; go direct with:\n  byk - config set net.github direct",
         ),
         // 凭证地址本来就不该换成镜像，别给一个会泄露凭证的建议
         crate::net::Route::Credentials => None,

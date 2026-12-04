@@ -34,7 +34,7 @@ ALLOWED = {
         "options",
         "utils",
     },
-    "builtin": {"api", "builtin", "model", "options"},
+    "builtin": {"api", "builtin", "filecmd", "model", "options"},
     "cli": set(),
     "options": {"alias_list", "cli", "model", "options", "resolve", "utils"},
     "dashboard": {"alias_list", "filecmd", "model", "resolve", "utils"},

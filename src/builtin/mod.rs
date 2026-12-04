@@ -6,59 +6,11 @@
 use colored::Colorize;
 
 use crate::api;
-use crate::model::PathLayout;
+use crate::filecmd::special;
+use crate::model::{Command, PathLayout};
 use crate::options;
 
 const USAGE: &str = "byk - <command> [ARGS]...";
-
-/// 内置一级命令；`ALL` 的顺序即 `byk -` 索引的输出顺序。
-///
-/// 人能直接用的排前面，程序接口排后面。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command {
-    Help,
-    Version,
-    Paths,
-    Check,
-    Api,
-}
-
-impl Command {
-    pub(crate) const ALL: &'static [Command] = &[
-        Command::Help,
-        Command::Version,
-        Command::Paths,
-        Command::Check,
-        Command::Api,
-    ];
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Help => "help",
-            Self::Version => "version",
-            Self::Paths => "paths",
-            Self::Check => "check",
-            Self::Api => "api",
-        }
-    }
-
-    pub(crate) fn description(self) -> &'static str {
-        match self {
-            Self::Help => "List the built-in commands",
-            Self::Version => "Print version",
-            Self::Paths => "Print CLI paths and file locations",
-            Self::Check => "Check alias files for problems",
-            Self::Api => "Read-only interface for programs",
-        }
-    }
-
-    fn parse(raw: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|command| command.name() == raw)
-    }
-}
 
 /// 名字解析结果：全名优先，其次最小唯一前缀。
 #[derive(Debug, PartialEq, Eq)]
@@ -116,6 +68,16 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
             api::dispatch(rest, layout);
             0
         }
+        Resolution::Command(name @ (Command::Config | Command::Tap | Command::Shell)) => {
+            // 三个特殊文件的语法各归自己，这里只把名字和参数递进去
+            match special::run(name.name(), rest, layout) {
+                Ok(()) => 0,
+                Err(message) => {
+                    eprintln!("{}", message);
+                    1
+                }
+            }
+        }
         Resolution::Ambiguous(matches) => {
             eprintln!(
                 "Ambiguous command: {}\nMatches: {}\nHint: write the full name",
@@ -125,11 +87,10 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> i32 {
             1
         }
         Resolution::Unknown => {
-            let available: Vec<&str> = Command::ALL.iter().map(|command| command.name()).collect();
             eprintln!(
                 "Unknown built-in command: {}\nAvailable: {}",
                 name,
-                available.join(", ")
+                available()
             );
             1
         }
@@ -168,6 +129,14 @@ fn index_lines() -> Vec<String> {
     lines
 }
 
+fn available() -> String {
+    Command::ALL
+        .iter()
+        .map(|command| command.name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +152,15 @@ mod tests {
         assert_eq!(resolve("h"), Resolution::Command(Command::Help));
         assert_eq!(resolve("v"), Resolution::Command(Command::Version));
         assert_eq!(resolve("ver"), Resolution::Command(Command::Version));
+        assert_eq!(resolve("t"), Resolution::Command(Command::Tap));
+    }
+
+    /// `c` 同时是 check 与 config 的首字母：报歧义，不替用户挑一个。
+    #[test]
+    fn a_shared_prefix_is_ambiguous() {
+        assert_eq!(resolve("c"), Resolution::Ambiguous(vec!["check", "config"]));
+        assert_eq!(resolve("ch"), Resolution::Command(Command::Check));
+        assert_eq!(resolve("co"), Resolution::Command(Command::Config));
     }
 
     #[test]

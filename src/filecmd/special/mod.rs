@@ -91,11 +91,28 @@ pub(crate) fn names() -> impl Iterator<Item = &'static str> {
 
 /// 把 `special@name` 换成注册表里的名字；未注册或只是 `special@` 时返回 `None`。
 pub(crate) fn parse_token(token: &str) -> Option<&'static str> {
-    let stem = Scope::special_stem(token)?;
+    registered(Scope::special_stem(token)?)
+}
+
+/// 名字精确命中注册表时返回它的规范写法。
+fn registered(name: &str) -> Option<&'static str> {
     FILES
         .iter()
-        .find(|(name, _)| *name == stem)
-        .map(|(name, _)| *name)
+        .find(|(file, _)| *file == name)
+        .map(|(file, _)| *file)
+}
+
+/// 把地址拆成「哪个特殊文件」与「它之后的词」。
+///
+/// 认两种写法：内置空间的 `- <name> ...`，以及过渡期的 `special@<name> ...`。
+/// 补全要按同一套地址判断，所以拆地址这件事放在这里，不各写一遍。
+pub(crate) fn split_address(words: &[String]) -> Option<(&'static str, &[String])> {
+    let (head, rest) = words.split_first()?;
+    if head == "-" {
+        let (name, rest) = rest.split_first()?;
+        return Some((registered(name)?, rest));
+    }
+    Some((parse_token(head)?, rest))
 }
 
 /// 某个特殊文件的动词表。
@@ -110,7 +127,7 @@ pub(crate) fn verbs(name: &str) -> &'static [VerbInfo] {
     }
 }
 
-/// 补全说明：特殊文件名本身（`special@config` → `byk settings`）。
+/// 补全说明：特殊文件名本身（`- config` → `byk settings`）。
 pub(crate) fn describe_file(token: &str) -> Option<&'static str> {
     let name = parse_token(token)?;
     FILES
@@ -151,7 +168,7 @@ pub(crate) fn run(stem: &str, args: &[String], layout: &PathLayout) -> Result<()
 
 /// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
 ///
-/// 只认注册过的动词：`special@tap bogus -h` 仍交给分发层报 `Unknown command`，
+/// 只认注册过的动词：`- tap bogus -h` 仍交给分发层报 `Unknown command`，
 /// 与 filecmd 先校验动词、再看帮助开关的顺序一致。
 fn requested_verb_help(name: &str, args: &[String]) -> Option<&'static VerbInfo> {
     let (verb, rest) = args.split_first()?;
@@ -179,7 +196,7 @@ fn resolve_name(stem: &str) -> Result<&'static str, String> {
     // 点号不是特殊文件名的一部分：带点的名字直接报用法，而不是掉进别名查找。
     if stem.contains('.') {
         return Err(format!(
-            "Invalid special file: {:?}\nHint: special files take arguments after a space, e.g. `byk special@config banner never`",
+            "Invalid special file: {:?}\nHint: special files take arguments after a space, e.g. `byk - config banner never`",
             stem
         ));
     }
@@ -233,7 +250,7 @@ mod tests {
             err.starts_with("Invalid special file: \"config.set\""),
             "{err}"
         );
-        assert!(err.contains("byk special@config banner never"), "{err}");
+        assert!(err.contains("byk - config banner never"), "{err}");
     }
 
     fn args(values: &[&str]) -> Vec<String> {

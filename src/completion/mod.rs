@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use crate::filecmd::spec as file_spec;
 use crate::filecmd::special as special_files;
-use crate::model::{MergedNode, PathLayout, domain_description};
+use crate::model::{Command, MergedNode, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::path::display_path;
 
@@ -83,12 +83,9 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if let Some(name) = args
-        .first()
-        .and_then(|token| special_files::parse_token(token))
-    {
+    if let Some((name, rest)) = special_files::split_address(args) {
         for candidate in candidates {
-            if let Some(description) = special_files::describe(name, &args[1..], candidate) {
+            if let Some(description) = special_files::describe(name, rest, candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -184,7 +181,12 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return top_level_completion(partial, layout);
     }
 
-    // `special@file` 的语法由各文件自己定，先交给特殊文件的补全；它只认注册表里的名字
+    // `-` 之后是内置命令名，和 `byk -` 的索引同一份表
+    if prev.len() == 1 && prev[0] == "-" {
+        return builtin_completion(partial);
+    }
+
+    // 特殊文件的语法由各文件自己定，先交给它们的补全；它只认注册表里的名字
     if let Some(candidates) = special_complete::complete(prev, partial, layout) {
         return ResolvedCompletion {
             candidates,
@@ -228,15 +230,39 @@ fn merged_path_completion(
 
 const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
 
+/// `byk - ` 之后补内置命令名；说明与 `byk -` 的索引同源。
+fn builtin_completion(partial: &str) -> ResolvedCompletion {
+    let mut result = ResolvedCompletion {
+        candidates: Vec::new(),
+        descriptions: HashMap::new(),
+    };
+    for command in Command::ALL {
+        if !command.name().starts_with(partial) {
+            continue;
+        }
+        result.candidates.push(command.name().to_string());
+        result.descriptions.insert(
+            command.name().to_string(),
+            command.description().to_string(),
+        );
+    }
+    result
+}
+
 /// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 域 token / 作用域前缀。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
+        // `-` 本身也是首 token：它是内置空间的入口，得能补出来
+        let mut candidates: Vec<String> = GLOBAL_FLAGS
+            .iter()
+            .filter(|f| f.starts_with(partial))
+            .map(|f| f.to_string())
+            .collect();
+        if "-".starts_with(partial) {
+            candidates.insert(0, "-".to_string());
+        }
         return ResolvedCompletion {
-            candidates: GLOBAL_FLAGS
-                .iter()
-                .filter(|f| f.starts_with(partial))
-                .map(|f| f.to_string())
-                .collect(),
+            candidates,
             descriptions: HashMap::new(),
         };
     }
