@@ -46,11 +46,11 @@ The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks wheth
 
 | Form | Description |
 |------|-------------|
-| `byk - <command> [args...]` | The built-in space: `help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
-| `byk <domain>@<file> <path...> [args...]` | The file space: walk inside **that one file** only |
-| `byk <path...> [args...]` | The merged space: walk every participating file |
+| `byk <alias>... [args]` | The merged space: walk every participating file |
+| `byk <domain>@<file> <alias>... [args]` | The file space: walk inside **that one file** only |
+| `byk - <command> [args]` | The built-in space: `help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
 
-The merged space consists of the alias directory `~/.byk/alias/` and the current directory, with every file on equal footing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `byk work@file key`.
+The merged space consists of the alias directory `~/.byk/alias/` and the current directory, with every file on equal footing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <alias>` lists the files and refuses to run until you pick one with `byk work@file key`.
 
 ```bash
 byk dev build         # merged-space path

@@ -52,9 +52,9 @@ byk alias@ops json                          # 看一眼现在写了什么
 三个空间：
 
 - `byk` —— 首页：用法、域、别名与扫描出的问题
-- `byk - 命令` —— 内置空间：`help`、`version`、`paths`、`check`、`config`、`tap`、`shell`、`file`、`api`；`byk -` 一次列全
-- `byk <域>@<文件> <路径...>` —— 文件空间：只在一个别名文件里按空格逐词下钻
-- `byk <路径...> [参数...]` —— 合并空间：在所有别名文件里按空格逐词下钻
+- `byk - <命令> [args]` —— 内置空间：`help`、`version`、`paths`、`check`、`config`、`tap`、`shell`、`file`、`api`；`byk -` 一次列全
+- `byk <域>@<文件> <别名>... [args]` —— 文件空间：只在一个别名文件里按空格逐词下钻
+- `byk <别名>... [args]` —— 合并空间：在所有别名文件里按空格逐词下钻
 - `byk - file <域>@<文件> 命令` —— 文件命令，`init`、`set`、`add`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`deps`、`destroy`、`clear`；`byk - file` 一次列全
 - `byk - api` —— 给 shell 补全与编辑器插件的只读接口
 

@@ -139,10 +139,10 @@ right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
 are reachable through `<domain>@<file>` only. `set domains.<name>.merge true`
-lets `byk <key>` find them too. Once in the merged space, every file domain has
+lets `byk <alias>` find them too. Once in the merged space, every file domain has
 the same standing as `work` and `alias`: groups are unioned, and a leaf defined
 by more than one file becomes a conflict that blocks bare calls until you pick a
-file with `<domain>@<file>.<key>`.
+file with `<domain>@<file> <alias>`.
 
 **Roots**: `~` expands, and the directory must already exist — a typo fails
 right away instead of leaving a domain that silently holds nothing. `path` is

@@ -46,11 +46,11 @@ banner 由 [`ui.banner`](/cli/special-files#config) 决定：`auto` 看 stdout �
 
 | 形式 | 说明 |
 |------|-------------|
-| `byk - <命令> [args...]` | 内置空间：`help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
-| `byk <域>@<文件> <路径...> [args...]` | 文件空间：只在**这一个文件**里按空格逐词下钻 |
-| `byk <路径...> [args...]` | 合并空间：在所有参与合并的文件里按空格逐词下钻 |
+| `byk <别名>... [args]` | 合并空间：在所有参与合并的文件里按空格逐词下钻 |
+| `byk <域>@<文件> <别名>... [args]` | 文件空间：只在**这一个文件**里按空格逐词下钻 |
+| `byk - <命令> [args]` | 内置空间：`help` / `version` / `paths` / `check` / `config` / `tap` / `shell` / `file` / `api` |
 
-合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `byk work@文件 key` 指定其中一份。
+合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <别名>` 会列出这些文件并拒绝执行，直到你用 `byk work@文件 key` 指定其中一份。
 
 ```bash
 byk dev build         # 合并空间路径

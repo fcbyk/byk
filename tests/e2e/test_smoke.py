@@ -2,9 +2,9 @@
 
 HOME_EMPTY = """
 Usage:
-  byk <alias> [ARGS]...          Run an alias
-  byk <domain>@<file> <path...>  One alias file
-  byk - <command> [ARGS]...      Built-in commands
+  byk <alias>... [args]                  Run an alias from the merged space
+  byk <domain>@<file> <alias>... [args]  Run an alias from one file
+  byk - <command> [args]                 Run a built-in command
 
 Domains: [ work, alias ]
 

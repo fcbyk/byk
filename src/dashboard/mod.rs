@@ -52,11 +52,20 @@ pub fn run(layout: &PathLayout) -> i32 {
 }
 
 /// 三种寻址形式，一行一个空间：第一个 token 决定去哪，后面的词归那个空间。
+///
+/// 只有别名词带 `...`——它是这一页唯一需要说明「可以多个」的地方；
+/// `[args]` 是复数，括号本身已经说明可选。
 fn usage_lines() -> Vec<String> {
     let rows: Vec<(String, String)> = [
-        ("byk <alias> [ARGS]...", "Run an alias"),
-        ("byk <domain>@<file> <path...>", "One alias file"),
-        ("byk - <command> [ARGS]...", "Built-in commands"),
+        (
+            "byk <alias>... [args]",
+            "Run an alias from the merged space",
+        ),
+        (
+            "byk <domain>@<file> <alias>... [args]",
+            "Run an alias from one file",
+        ),
+        ("byk - <command> [args]", "Run a built-in command"),
     ]
     .into_iter()
     .map(|(form, desc)| (form.to_string(), desc.to_string()))
@@ -221,9 +230,9 @@ mod tests {
             plain,
             vec![
                 "Usage:",
-                "  byk <alias> [ARGS]...          Run an alias",
-                "  byk <domain>@<file> <path...>  One alias file",
-                "  byk - <command> [ARGS]...      Built-in commands",
+                "  byk <alias>... [args]                  Run an alias from the merged space",
+                "  byk <domain>@<file> <alias>... [args]  Run an alias from one file",
+                "  byk - <command> [args]                 Run a built-in command",
             ]
         );
     }

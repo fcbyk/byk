@@ -52,9 +52,9 @@ Already have one in a project? `byk alias@run clone work@run` copies it over.
 Three spaces:
 
 - `byk` — the home page: usage, domains, aliases, and any scan problems
-- `byk - command` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`; `byk -` lists them
-- `byk <domain>@<file> <path...>` — the file space: walk one alias file by space-separated words
-- `byk <path...> [args...]` — the merged space: walk every alias file at once
+- `byk - <command> [args]` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`; `byk -` lists them
+- `byk <domain>@<file> <alias>... [args]` — the file space: walk one alias file by space-separated words
+- `byk <alias>... [args]` — the merged space: walk every alias file at once
 - `byk - file <domain>@<file> command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk - file` lists them
 - `byk - api` — read-only interface for shell completion and editor plugins
 
