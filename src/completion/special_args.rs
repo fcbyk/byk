@@ -1,4 +1,4 @@
-//! 特殊文件（`special@config` / `special@tap` / `special@shell`）的补全候选：动词、帮助开关与参数。
+//! 特殊文件（`- config` / `- tap` / `- shell`）的补全候选：动词、帮助开关与参数。
 //!
 //! 与 `filecmd_args` 平行：文件命令的语法由 `filecmd::spec` 定义，特殊文件的
 //! 语法归各自的模块，所以候选也向它们要，不在这里另写一份名单。
@@ -399,9 +399,9 @@ mod tests {
     #[test]
     fn ignores_tokens_it_does_not_own() {
         let (_temp, layout) = fixture();
-        assert_eq!(complete(&words(&["special@nope"]), "", &layout), None);
+        assert_eq!(complete(&words(&["-", "nope"]), "", &layout), None);
         assert_eq!(complete(&words(&["alias@"]), "", &layout), None);
         assert_eq!(complete(&words(&["ops"]), "", &layout), None);
-        assert_eq!(complete(&words(&["special@"]), "", &layout), None);
+        assert_eq!(complete(&words(&["-"]), "", &layout), None);
     }
 }

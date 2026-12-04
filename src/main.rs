@@ -3,7 +3,6 @@ mod alias_list;
 mod api;
 mod app;
 mod builtin;
-mod cli;
 mod completion;
 mod dashboard;
 mod deps;
@@ -17,10 +16,9 @@ mod utils;
 
 use std::process::exit;
 
-use cli::Cli;
 use model::PathLayout;
 
-/// 管道下游提前关闭时（如 `byk -h | head`），按 Unix 惯例静默退出，
+/// 管道下游提前关闭时（如 `byk | head`），按 Unix 惯例静默退出，
 /// 而不是让 `println!` 抛出 `Broken pipe` 再 panic。
 #[cfg(unix)]
 fn restore_sigpipe() {
@@ -38,8 +36,8 @@ fn main() {
 
     let layout = PathLayout::new();
 
-    let cli = Cli::parse();
-    let code = app::run(&cli, &layout);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = app::run(&args, &layout);
     if code != 0 {
         exit(code);
     }

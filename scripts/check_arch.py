@@ -3,7 +3,7 @@
 
 Rules:
 - deps is a leaf: it may only reference crate::deps and crate::net.
-- model / utils / cli / net are leaves: no crate:: imports.
+- model / utils / net are leaves: no crate:: imports.
 - resolve may use model, utils, deps, resolve.
 - alias and filecmd must not depend on each other.
 - options / completion / api / app follow the layering enforced below.
@@ -21,22 +21,20 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 
 ALLOWED = {
-    "main": {"app", "cli", "model"},
+    "main": {"app", "model"},
     "app": {
         "alias",
         "api",
         "app",
         "builtin",
-        "cli",
         "dashboard",
         "filecmd",
         "model",
         "options",
         "utils",
     },
-    "builtin": {"api", "builtin", "filecmd", "model", "options"},
-    "cli": set(),
-    "options": {"alias_list", "cli", "model", "options", "resolve", "utils"},
+    "builtin": {"api", "builtin", "filecmd", "model", "options", "utils"},
+    "options": {"alias_list", "model", "options", "resolve", "utils"},
     "dashboard": {"alias_list", "filecmd", "model", "resolve", "utils"},
     "alias_list": {"model", "resolve", "utils"},
     "api": {"api", "completion", "deps", "execution", "filecmd", "model", "resolve", "utils"},

@@ -48,7 +48,7 @@ prints usage help instead.
 ```bash
 byk - config                         # every setting
 byk - config get ui.banner           # auto
-byk - config set ui.banner never     # drop the box above the dashboard
+byk - config set ui.banner never     # drop the box above the home page
 byk - config unset ui.banner         # back to the default
 byk - config set net.github ghproxy  # read GitHub files through gh-proxy
 byk - config list --json             # effective values, for scripts
@@ -68,15 +68,15 @@ Hint: did you mean ui.banner?
 
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
-| `ui.domains` | `true` / `false` | `true` | The domain list in the dashboard |
+| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the home page |
+| `ui.domains` | `true` / `false` | `true` | The domain list on the home page |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
 `auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
 editor plugins get clean output for free. `always` and `never` are literal.
 
-`ui.domains` only drops the `Domains:` block from the dashboard: the domains
-still work, and the `Domains:` section of `-h` is untouched.
+`ui.domains` only drops the `Domains:` block from the home page: the domains
+still work.
 
 When scanning alias files turns up problems, the `N alias files have problems`
 line **ignores this setting**: it is a warning, not decoration.
@@ -117,7 +117,7 @@ that path.
   (`"true"`, `"5"`) are accepted when reading.
 - Keys are written back in alphabetical order, so a hand-written order gets
   normalized.
-- The `Config:` line of `byk --paths` is this file.
+- The `Config:` line of `byk - paths` is this file.
 
 ### File domains
 
@@ -134,8 +134,7 @@ byk - config unset domains.proj                       # unregister; files stay o
 
 The middle segment is the domain name; the last one is its field:
 `domains.<name>.path` / `.merge`. A name starts with a lowercase
-letter, then lowercase letters, digits, `-` or `_`; `work` and `special` are
-reserved. Without `--new` the domain must already be registered — a typo fails
+letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. Without `--new` the domain must already be registered — a typo fails
 right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
@@ -155,9 +154,9 @@ The default domain (`alias`) can be repointed, but its
 drops the override and puts the root back at `~/.byk/alias`.
 
 Hand-written entries that do not fit (a bad name, a missing `path`, a relative
-path, `domains` not being an object) are skipped with a warning, and `--check`
-counts them in its exit code. `--paths` and
-`- api paths` list files per domain, and `--check` scans domains that do not
+path, `domains` not being an object) are skipped with a warning, and `- check`
+counts them in its exit code. `- paths` and
+`- api paths` list files per domain, and `- check` scans domains that do not
 merge too.
 
 ## tap (`- tap`)

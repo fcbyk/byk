@@ -24,7 +24,7 @@ pub(crate) struct VerbInfo {
 }
 
 impl VerbInfo {
-    /// `Usage: byk special@<file> <verb> [OPTIONS] <usage>` 的完整一行。
+    /// `Usage: byk - <file> <verb> [OPTIONS] <usage>` 的完整一行。
     fn usage_line(&self, base: &str) -> String {
         match self.usage {
             "" => format!("{base} {} [OPTIONS]", self.name),

@@ -49,16 +49,16 @@ Already have one in a project? `byk alias@run clone work@run` copies it over.
 
 ## CLI
 
-Three spaces, plus the dashboard:
+Three spaces:
 
-- `byk` — the dashboard: domains, aliases, and any scan problems
+- `byk` — the home page: usage, domains, aliases, and any scan problems
 - `byk - command` — the built-in space: `help`, `version`, `paths`, `check`, `config`, `tap`, `shell`, `file`, `api`; `byk -` lists them
 - `byk <domain>@<file> <path...>` — the file space: walk one alias file by space-separated words
 - `byk <path...> [args...]` — the merged space: walk every alias file at once
 - `byk - file <domain>@<file> command` — file commands: `init`, `set`, `add`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `deps`, `destroy`, `clear`; `byk - file` lists them
 - `byk - api` — read-only interface for shell completion and editor plugins
 
-Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints the reference, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
+Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Commands & Addressing](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
 
 ## Installation
 
@@ -81,7 +81,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 ## Docs
 
 - [Overview](https://cli.fcbyk.com/cli)
-- [Options and commands](https://cli.fcbyk.com/cli/commands)
+- [Commands and addressing](https://cli.fcbyk.com/cli/commands)
 - [File commands](https://cli.fcbyk.com/cli/file-commands)
 - [Alias configuration](https://cli.fcbyk.com/cli/alias/config)
 - [Placeholders](https://cli.fcbyk.com/cli/alias/placeholders)

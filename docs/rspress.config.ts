@@ -48,14 +48,14 @@ function versionFooterPlugin() {
               text(`${VERSION_TAG} · 本页可能落后于 HEAD，以 `),
               code('byk - api'),
               text(' 与 '),
-              code('byk -v'),
+              code('byk - version'),
               text(' 为准。'),
             ]
           : [
               text(`${VERSION_TAG} · this page may lag behind HEAD; `),
               code('byk - api'),
               text(' and '),
-              code('byk -v'),
+              code('byk - version'),
               text(' are authoritative.'),
             ],
       },
@@ -68,7 +68,7 @@ const FOR_AGENTS_EN = `
 
 - Fetch one page at a time: \`https://cli.fcbyk.com/<path>.md\` (\`text/markdown\`, no navigation chrome).
 - Fetch everything at once: \`https://cli.fcbyk.com/llms-full.txt\`.
-- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk -v\` for the version, \`byk - api\` for the live interface list, \`byk -h\` for options and aliases.
+- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk - version\` for the version, \`byk - api\` for the live interface list, \`byk\` for usage and aliases.
 - Chinese pages live under \`/zh/\`; read one language, never both.
 `;
 
@@ -77,7 +77,7 @@ const FOR_AGENTS_ZH = `
 
 - 优先按页取：\`https://cli.fcbyk.com/zh/<path>.md\`（\`text/markdown\`，不含页面导航）。
 - 一次读完：\`https://cli.fcbyk.com/zh/llms-full.txt\`。
-- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk -v\`，接口清单看 \`byk - api\`，选项与别名看 \`byk -h\`。
+- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk - version\`，接口清单看 \`byk - api\`，用法与别名看 \`byk\`。
 - 英文页在根路径下；只读一种语言，不要两版都读。
 `;
 

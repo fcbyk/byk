@@ -89,7 +89,7 @@ def test_paths_lists_files_from_every_domain(runner, tmp_path):
     directory = prepare_domain(runner, tmp_path)
     assert register(runner, "proj", directory).returncode == 0
 
-    paths = runner.run("--paths", cwd=str(tmp_path))
+    paths = runner.run("-", "paths", cwd=str(tmp_path))
     assert paths.returncode == 0
     assert f"proj@run: {directory / 'run.byk.json'}" in paths.stdout
 
@@ -143,7 +143,7 @@ def test_hand_written_entries_are_validated(runner, tmp_path):
     assert "proj" in listed.stdout
     assert "Bad" not in listed.stdout
 
-    checked = runner.run("--check", cwd=str(tmp_path))
+    checked = runner.run("-", "check", cwd=str(tmp_path))
     assert checked.returncode == 1
     assert "invalid domain name" in checked.stderr
     assert "absolute path" in checked.stderr
@@ -158,7 +158,7 @@ def test_the_default_domain_can_be_repointed_and_reset(runner, tmp_path):
     moved = runner.run("-", "config", "set", "domains.alias.path", str(directory))
     assert moved.returncode == 0, moved.stderr
 
-    paths = runner.run("--paths", cwd=str(tmp_path))
+    paths = runner.run("-", "paths", cwd=str(tmp_path))
     assert f"Alias: {directory}" in paths.stdout
 
     run = runner.run("hi", cwd=str(tmp_path))
@@ -173,7 +173,7 @@ def test_the_default_domain_can_be_repointed_and_reset(runner, tmp_path):
     # 删掉那条就回到内置根，这是「改回默认」的唯一写法
     reset = runner.run("-", "config", "unset", "domains.alias")
     assert reset.returncode == 0, reset.stderr
-    paths = runner.run("--paths", cwd=str(tmp_path))
+    paths = runner.run("-", "paths", cwd=str(tmp_path))
     assert f"Alias: {builtin}" in paths.stdout
 
 
@@ -183,7 +183,7 @@ def test_a_hand_written_alias_entry_overrides_the_built_in_one(runner, tmp_path)
     )
     write_config(runner, {"domains": {"alias": {"path": str(directory)}}})
 
-    paths = runner.run("--paths", cwd=str(tmp_path))
+    paths = runner.run("-", "paths", cwd=str(tmp_path))
     assert f"Alias: {directory}" in paths.stdout
 
     run = runner.run("hi", cwd=str(tmp_path))

@@ -1201,7 +1201,7 @@ function getOutputChannel(): vscode.OutputChannel {
 /**
  * Print the resolved search order and the binary it lands on.
  * The only trustworthy answer to "which byk am I running" — a terminal's
- * `byk --version` reflects the terminal's PATH, not the one handed to tasks.
+ * `byk - version` reflects the terminal's PATH, not the one handed to tasks.
  */
 function showBinaryReport(): void {
   const channel = getOutputChannel();
@@ -1256,13 +1256,13 @@ function showBinaryReport(): void {
   channel.appendLine('');
   if (resolved) {
     channel.appendLine(`  → ${resolved}`);
-    const version = spawnSync(resolved, ['--version'], {
+    const version = spawnSync(resolved, ['-', 'version'], {
       encoding: 'utf-8',
       timeout: 5000,
       windowsHide: true,
     });
     const text = (version.stdout || version.stderr || '').trim();
-    channel.appendLine(`    ${text || '(failed to run --version)'}`);
+    channel.appendLine(`    ${text || '(failed to run - version)'}`);
   } else {
     channel.appendLine(`  → no ${BINARY_NAME} found in any directory above`);
     channel.appendLine('    add the directory holding your byk to byk.priorityPaths');

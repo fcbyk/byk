@@ -1,7 +1,7 @@
 //! `byk - api`：面向程序的只读接口，不执行命令、不写磁盘，可任意频率调用。
 //!
 //! 形式为 `byk - api <request> [args...]`，结果走 stdout，错误走 stderr 并以非零码退出。
-//! 不出现于 `byk -h`。
+//! 只在 `byk -` 的索引里出现，不进首页。
 
 use std::collections::HashSet;
 use std::ffi::OsString;

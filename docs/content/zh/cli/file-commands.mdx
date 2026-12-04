@@ -119,7 +119,7 @@ byk - file alias@ops set build --unset mode
 | `--cmd <command>` | 设置命令；新建别名时必填 |
 | `--cwd <path>` | 工作目录 |
 | `--mode <mode>` | `normal` / `interactive` / `silent` |
-| `--desc <text>` | 仪表盘描述 |
+| `--desc <text>` | 首页描述 |
 | `--recursive` / `--no-recursive` | 放行 / 取消调用链上的重复进入 |
 | `--private` / `--no-private` | 移出 / 重新放回合并空间 |
 | `--unset <fields>` | 删除元数据，可组合 `cwd,mode,desc,recursive` |
@@ -494,7 +494,7 @@ tool: 2 declared, 2 present — up to date
 - 安装不二次确认，也不需要 `--yes`；`--force` 是唯一的选项，用于「文件资产被外部改坏」这类清单看不出的情况。
 - 通道不落盘：冻结后的来源永远是规范上游地址，镜像只在请求那一刻套用。
 - 终端下每个文件显示 curl 原生进度条（写 stderr）；非 TTY 环境静默，错误文本保持稳定。
-- 下载用的 curl 优先看 `BYK_USE_PROXY`（`false` 强制直连），再读 `BYK_PROXY`、已有代理环境变量，Windows 上还会回落到静态系统代理；完整顺序见[选项与命令](/cli/commands)的代理一节。
+- 下载用的 curl 优先看 `BYK_USE_PROXY`（`false` 强制直连），再读 `BYK_PROXY`、已有代理环境变量，Windows 上还会回落到静态系统代理；完整顺序见[命令与寻址](/cli/commands)的代理一节。
 - 绝对地址交给系统 `curl`，本地路径直接 `fs::copy`（同样先落临时文件再 rename）；解压两条路都交给系统 `tar`，缺失时报错并提示安装。汇总行两种来源都写 `Downloaded`，其中来自本地复制的条数在括号里交代（`Downloaded 3 files into … (1 local)`），一条本地都没有时不出现括号——`$deps.files` 只负责取文件；`$deps.pip` 与 `$deps.npm` 交给 pip / npm 自己处理，不记账在文件清单里。
 - `$deps.pip` 把 Python 包装进专属目录里的 `.venv`：venv 缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；缺少 Python 时报错并提示安装。
 - `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`；缺少 npm 时报错并提示安装。
@@ -527,7 +527,7 @@ Hint: run `byk alias@tool deps install` to install the missing assets
 
 `unknown` 表示 pip 的 URL / VCS 直接引用：本地拿不到包名，byk 如实标注而不去猜。这类条目既不算到位，也不算缺失。
 
-`--check` 只校验声明本身：能不能解析、落点是否冲突、包条目是否非空字符串，不碰装没装。相对 `src` 按文件所在目录解析。缺哪条、旧没旧是运行时状态，用 `deps status` 看，或者在执行前跑一次 `deps install`。
+`- check` 只校验声明本身：能不能解析、落点是否冲突、包条目是否非空字符串，不碰装没装。相对 `src` 按文件所在目录解析。缺哪条、旧没旧是运行时状态，用 `deps status` 看，或者在执行前跑一次 `deps install`。
 
 ## 补全
 

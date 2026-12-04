@@ -143,7 +143,7 @@ def test_args_placeholder_not_shadowed(runner):
 
 
 def test_invalid_var_name_warns(runner):
-    """非法变量名被忽略并在 --check 中提示（不参与替换）"""
+    """非法变量名被忽略并在 - check 中提示（不参与替换）"""
     runner.prepare_alias_file("vars", '{"$var": {"9bad": "x"}, "h": "echo ok"}')
 
     r = runner.run("h")
@@ -151,7 +151,7 @@ def test_invalid_var_name_warns(runner):
     assert r.stderr == ""
     assert "ok" in r.stdout
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 1
     assert "9bad" in check.stdout
 
@@ -276,7 +276,7 @@ def test_retired_builtin_names_are_not_checked(runner):
     assert r.returncode == 0, r.stderr
     assert "/x" in r.stdout
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 0
     assert "no longer a built-in" not in check.stdout
 

@@ -1,6 +1,6 @@
 //! `help`：列出文件命令；指定命令时显示用法与选项。
 //!
-//! 输出格式与 `byk -h` 对齐：Usage / Options / Commands。
+//! 输出格式与 `byk -` 索引对齐：Usage / Options / Commands。
 
 use std::path::Path;
 

@@ -95,7 +95,7 @@ def test_link_target_var_expands(runner):
 
 
 def test_link_multiple_uses_first_and_warns(runner):
-    """多个路径只取第一个，并在 --check 中告警"""
+    """多个路径只取第一个，并在 - check 中告警"""
     bundle(runner, "proj/web/a.byk.json", {"hi": "echo first"})
     bundle(runner, "proj/web/b.byk.json", {"hi": "echo second"})
     runner.prepare_alias_file(
@@ -107,7 +107,7 @@ def test_link_multiple_uses_first_and_warns(runner):
     assert "first" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 1
     assert "only the first of 2 link paths" in check.stdout
 
@@ -122,13 +122,13 @@ def test_link_empty_array_is_skipped(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 1
     assert "lists no path" in check.stdout
 
 
 def test_link_chain_is_rejected(runner):
-    """目标文件也是链接 → 在 --check 中报错，但其他文件照常可用"""
+    """目标文件也是链接 → 在 - check 中报错，但其他文件照常可用"""
     runner.prepare_alias_file("ok", '{"hi": "echo still-works"}')
     bundle(runner, "proj/web/run.byk.json", {"chain": "echo from-bundle"})
     runner.prepare_alias_file("layer1", '["../../proj/web/run.byk.json"]')
@@ -143,13 +143,13 @@ def test_link_chain_is_rejected(runner):
     assert linked.returncode == 0, linked.stderr
     assert "from-bundle" in linked.stdout
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 1
     assert "limited to one level" in check.stdout
 
 
 def test_link_missing_target_reports_error(runner):
-    """目标不存在时在 --check 中报错并跳过该文件"""
+    """目标不存在时在 - check 中报错并跳过该文件"""
     runner.prepare_alias_file("ok", '{"hi": "echo still-works"}')
     runner.prepare_alias_file("gone", '["../../nope/missing.byk.json"]')
 
@@ -158,7 +158,7 @@ def test_link_missing_target_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("--check")
+    check = runner.run("-", "check")
     assert check.returncode == 1
     assert "cannot load link target" in check.stdout
 

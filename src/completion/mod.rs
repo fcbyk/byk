@@ -141,6 +141,8 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
 }
 
 /// 内置选项的静态描述；动态候选不在这里。
+///
+/// `--help` / `-h` 只剩命令级含义（文件命令、特殊文件都能用），byk 自己没有选项。
 fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str> {
     if prefer_file_option && let Some(description) = file_spec::describe_option(candidate) {
         return Some(description);
@@ -148,9 +150,6 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
 
     match candidate {
         "--help" | "-h" => Some("Print help"),
-        "--version" | "-v" => Some("Print version"),
-        "--paths" => Some("Print CLI paths and file locations"),
-        "--check" => Some("Check alias files for problems"),
         _ => file_spec::describe_option(candidate)
             .or_else(|| file_spec::describe_verb(candidate))
             .or_else(|| file_spec::describe_subcommand(candidate)),
@@ -254,8 +253,6 @@ fn merged_path_completion(
     Some(collect_node_completion(current, partial))
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
-
 fn empty_completion() -> ResolvedCompletion {
     ResolvedCompletion {
         candidates: Vec::new(),
@@ -297,18 +294,15 @@ fn builtin_completion(partial: &str) -> ResolvedCompletion {
     result
 }
 
-/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 域 token / 作用域前缀。
+/// 顶层补全：内置空间入口 / 顶级命令（合并树 key）/ 域 token / 作用域前缀。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
-        // `-` 本身也是首 token：它是内置空间的入口，得能补出来
-        let mut candidates: Vec<String> = GLOBAL_FLAGS
-            .iter()
-            .filter(|f| f.starts_with(partial))
-            .map(|f| f.to_string())
-            .collect();
-        if "-".starts_with(partial) {
-            candidates.insert(0, "-".to_string());
-        }
+        // 首词里带 `-` 的只有内置空间入口，`-h`、`--help` 之类不再特殊
+        let candidates = if "-".starts_with(partial) {
+            vec!["-".to_string()]
+        } else {
+            Vec::new()
+        };
         return ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
@@ -879,10 +873,12 @@ mod tests {
     }
 
     #[test]
-    fn get_completions_flag_prefix() {
+    fn get_completions_dash_prefixed_only_offers_the_builtin_space() {
         let env = TestEnv::new();
-        let result = get_completions("--v", &env.layout);
-        assert_eq!(result, vec!["--version".to_string()]);
+        // `-h`、`--version` 不再是选项：首词只有内置空间入口
+        assert!(get_completions("--v", &env.layout).is_empty());
+        assert!(get_completions("-h", &env.layout).is_empty());
+        assert_eq!(get_completions("-", &env.layout), vec!["-".to_string()]);
     }
 
     #[test]
@@ -898,14 +894,10 @@ mod tests {
     }
 
     #[test]
-    fn get_completions_includes_paths_flag() {
+    fn get_completions_has_no_paths_or_check_flags() {
         let env = TestEnv::new();
-        let result = get_completions("--p", &env.layout);
-        assert_eq!(result, vec!["--paths".to_string()]);
-        assert_eq!(
-            get_completions("--c", &env.layout),
-            vec!["--check".to_string()]
-        );
+        assert!(get_completions("--p", &env.layout).is_empty());
+        assert!(get_completions("--c", &env.layout).is_empty());
     }
 
     #[test]
@@ -1266,11 +1258,8 @@ mod tests {
     }
 
     #[test]
-    fn builtin_options_have_descriptions() {
-        for flag in GLOBAL_FLAGS {
-            assert!(describe_in(flag, false).is_some(), "{flag}");
-        }
-        for flag in ["--expand", "--no-check", "--yes"] {
+    fn option_descriptions_cover_help_and_file_flags() {
+        for flag in ["--help", "-h", "--expand", "--no-check", "--yes"] {
             assert!(describe_in(flag, false).is_some(), "{flag}");
         }
     }
@@ -1343,12 +1332,13 @@ mod tests {
             "init\tCreate this alias file"
         );
         assert_eq!(
-            format_candidate("--paths", true, false, None),
-            "--paths\tPrint CLI paths and file locations"
-        );
-        assert_eq!(
             format_candidate("--paths", true, true, None),
             "--paths\tPrepend directories to PATH (omit key)"
+        );
+        // 全局选项没了：`--version` 不再有描述，也没有候选
+        assert_eq!(
+            format_candidate("--version", true, false, None),
+            "--version"
         );
         assert_eq!(
             format_candidate(

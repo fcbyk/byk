@@ -597,10 +597,10 @@ def test_destroy_removes_local_deps(runner, tmp_path):
 
 
 def test_check_ignores_install_state_of_local_deps(runner, tmp_path):
-    """一条都没装也不该让语法正确的文件变成「有问题」：`--check` 只管配置。"""
+    """一条都没装也不该让语法正确的文件变成「有问题」：`- check` 只管配置。"""
     prepare_local(tmp_path, ["https://example.com/tool"])
 
-    result = runner.run("--check", cwd=str(tmp_path))
+    result = runner.run("-", "check", cwd=str(tmp_path))
 
     assert result.returncode == 0
     assert "no problems" in result.stdout
@@ -792,10 +792,10 @@ def test_status_explains_stale_only(runner):
 
 
 def test_check_ignores_install_state(runner):
-    """缺、旧、多余都是运行时状态，`--check` 不报——那是 `deps status` 的事。"""
+    """缺、旧、多余都是运行时状态，`- check` 不报——那是 `deps status` 的事。"""
     seed_status_fixture(runner)
 
-    result = runner.run("--check")
+    result = runner.run("-", "check")
 
     assert result.returncode == 0
     assert "no problems" in result.stdout
@@ -807,7 +807,7 @@ def test_check_is_clean_after_install(runner, tmp_path):
     prepare_tool(runner, ["https://example.com/tool"])
     install(runner, env)
 
-    result = runner.run("--check")
+    result = runner.run("-", "check")
 
     assert result.returncode == 0
     assert "no problems" in result.stdout

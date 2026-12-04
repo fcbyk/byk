@@ -50,9 +50,9 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`--check` 会报告
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`- check` 会报告
 - 支持中文 key 名
-- 嵌套分组（object）在合并空间里用空格访问；文件作用域精确 key 用点号（`work@文件.分组.别名`）
+- 嵌套分组（object）两个空间都用空格下钻：合并空间写 `byk 分组 别名`，指定文件时写 `byk work@文件 分组 别名`
 
 ### 系统字段
 
@@ -61,7 +61,7 @@ type AliasFileJSON =
 | `$cmd` | string | 执行命令 |
 | `$cwd` | string | 工作目录（可继承） |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
-| `$desc` | string | 仪表盘描述文本（不可继承） |
+| `$desc` | string | 首页描述文本（不可继承） |
 | `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `$private` | boolean | 不进入合并空间，只能精确调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
@@ -273,7 +273,7 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 
 ### 描述文本
 
-`$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
+`$desc` 替代首页里默认显示的命令文本，仅对当前别名生效、不继承。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
 
 ```json
 {
@@ -398,7 +398,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 别名里用 `${deps_dir}` 引用专属目录。这个目录由 byk 托管：安装时按声明同步文件条目，别往里手放需要长期保存的东西。
 
-`--check` 只校验这份声明本身（能不能解析、落点是否冲突、包条目是否非空字符串）；相对 `src` 按文件所在目录解析，`owner` 指向不存在的顶层 key 时告警。缺哪条、旧没旧要看 `deps status`。
+`- check` 只校验这份声明本身（能不能解析、落点是否冲突、包条目是否非空字符串）；相对 `src` 按文件所在目录解析，`owner` 指向不存在的顶层 key 时告警。缺哪条、旧没旧要看 `deps status`。
 
 `$var`、`$paths` 与 `$deps` 自身都会先经过变量替换，可以用 `${version}` 之类的自定义变量拼 URL。
 
@@ -630,7 +630,7 @@ byk alias@ops build # 精确调用走链接的 key
 }
 ```
 
-`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk work@run.scratch.deploy`。
+`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk work@run scratch deploy`。
 
 整个文件都不进合并空间时，把 `$private` 写在文件根：
 
@@ -681,7 +681,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`（默认域报 `alias@release`）
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk --check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk - check`
 - 文件存在但 key 不存在 → `Alias key not found in file work@release: build`
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束

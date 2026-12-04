@@ -1,7 +1,7 @@
 //! 仪表盘顶部的框。
 //!
 //! 正常：两条等宽虚线夹住版本号与文档地址。
-//! 扫描有问题：同样的框，中间换成问题数量与 `--check` 提示。
+//! 扫描有问题：同样的框，中间换成问题数量与 `- check` 提示。
 
 use colored::Colorize;
 
@@ -52,7 +52,7 @@ fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} alias file{} {} problems", problem_files, plural, has),
-                "Run byk --check for details".to_string(),
+                "Run byk - check for details".to_string(),
             ],
             vec![
                 format!(
@@ -62,7 +62,7 @@ fn lines(problem_files: usize) -> Vec<String> {
                     has,
                     "problems".yellow().bold()
                 ),
-                format!("Run {} for details", "byk --check".cyan().bold()),
+                format!("Run {} for details", "byk - check".cyan().bold()),
             ],
         )
     };
@@ -132,7 +132,7 @@ mod tests {
 
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], "4 alias files have problems");
-        assert_eq!(plain[2], "Run byk --check for details");
+        assert_eq!(plain[2], "Run byk - check for details");
         assert!(!plain.iter().any(|line| line.contains("BYK")));
         assert!(!plain.iter().any(|line| line.contains("Docs")));
     }

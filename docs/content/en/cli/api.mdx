@@ -5,7 +5,7 @@ description: The byk - api interface — read-only requests for shell scripts an
 
 # The `- api` Program Interface
 
-`byk - api` is the machine-facing side of byk: **it never executes an alias and never writes to disk**, so you can call it as often as you like. It does not appear in `-h` — it was never meant for people.
+`byk - api` is the machine-facing side of byk: **it never executes an alias and never writes to disk**, so you can call it as often as you like. The home page does not list it — it was never meant for people.
 
 Three rules apply to every request:
 
@@ -18,7 +18,7 @@ Three rules apply to every request:
 | Request | Output |
 |---------|--------|
 | `- api completion <shell>` | Shell registration script (zsh / bash / fish / powershell) |
-| `- api complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for built-in options, file-command verbs, and file keys (their alias file path) |
+| `- api complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for file-command verbs and file keys (their alias file path) |
 | `- api resolve <key> [args...]` | Resolved alias, JSON |
 | `- api paths` | CLI directories, working directory, and alias file list, JSON |
 | `- api paths <name>` | A single bare path (`root` / `alias` / `workdir`) |
@@ -89,7 +89,7 @@ This request exists for the install script; day to day you only need one line (s
 
 ## complete `[--with-descriptions] <words...>`
 
-Hand it the words already typed on the command line and it returns candidates, one per line. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`, and `-` offers the built-in commands. A merged-space group prefix completes its children as separate space-separated words; a file address followed by a space completes the keys inside that file, and `- file <address> ` completes the file commands. With `--with-descriptions`, built-in options, file-command verbs, and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+Hand it the words already typed on the command line and it returns candidates, one per line. An empty word lists merged aliases only — file keys appear once the word starts with `work@` / `alias@`, and `-` offers the built-in commands. A merged-space group prefix completes its children as separate space-separated words; a file address followed by a space completes the keys inside that file, and `- file <address> ` completes the file commands. With `--with-descriptions`, file-command verbs and file keys all carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
 ```bash
 $ byk - api complete grp ''
@@ -187,7 +187,7 @@ A wrong name lists the valid ones and exits 1:
 - api paths: unknown name "bin" (expected one of: root, alias, workdir)
 ```
 
-`paths <name>` deliberately does not wrap its answer in JSON: its caller is a shell script, and wrapping would force `jq` or `sed` to strip the quotes, while `"$(...)"` gets a clean value for free. Programs that want structure call `paths` with no argument. The human-readable version is still `byk --paths` — labelled and spaced for reading in a terminal; it shares the same path layout and the same filename enumeration with argument-less `paths`, and differs only in shape.
+`paths <name>` deliberately does not wrap its answer in JSON: its caller is a shell script, and wrapping would force `jq` or `sed` to strip the quotes, while `"$(...)"` gets a clean value for free. Programs that want structure call `paths` with no argument. The human-readable version is still `byk - paths` — labelled and spaced for reading in a terminal; it shares the same path layout and the same filename enumeration with argument-less `paths`, and differs only in shape.
 
 ## file `<file-key>` / `--list`
 
@@ -285,7 +285,7 @@ Problems with `$var` declarations (invalid names, self-references) only warn on 
 
 ## check
 
-The machine form of `byk --check`: scans the working directory and the alias directory — the same two places normal execution reads — and returns the problems found there.
+The machine form of `byk - check`: scans the working directory and the alias directory — the same two places normal execution reads — and returns the problems found there.
 
 ```bash
 byk - api check
@@ -353,16 +353,9 @@ if (Get-Command byk -ErrorAction SilentlyContinue) { byk - api completion powers
 # End of byk cli completions
 ```
 
-In PowerShell the completion covers the global options and byk's own arguments
-— merged aliases, file keys, special files, and the verbs, options and keys
-behind them. Arguments meant for the target command are left alone, as in the
-other shells.
-
-:::note Windows PowerShell 5.1 and single-dash words
-5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>`
-works, while `byk -` or `byk -h` fall into its own parameter completion and
-produce nothing. Alias completion is unaffected.
-:::
+In PowerShell the completion covers byk's own arguments — merged aliases, file
+keys, special files, and the verbs, options and keys behind them. Arguments
+meant for the target command are left alone, as in the other shells.
 
 The line inside the block forwards Tab events to `byk - api complete`, which scans your aliases in real time and returns candidates. Writing the same line by hand works exactly the same. `byk - shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Special Files](/cli/special-files).
 
@@ -372,4 +365,4 @@ Requests get added over time — `resolve`, `paths`, `file`, `expand` and `check
 
 - read request names from `byk - api`, never hardcode the list
 - tolerate unknown fields when parsing the JSON; fields only get added
-- check `byk -v` first — a request the installed version lacks fails with exit code 1
+- check `byk - version` first — a request the installed version lacks fails with exit code 1

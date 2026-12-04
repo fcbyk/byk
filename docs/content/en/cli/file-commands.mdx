@@ -494,7 +494,7 @@ tool: 2 declared, 2 present — up to date
 - The install step never asks twice and needs no `--yes`; `--force` is the only option, for cases the manifest cannot detect (assets corrupted from outside).
 - The transport never lands in the document: frozen sources are always canonical upstream URLs, and the mirror applies at request time.
 - On a terminal each file shows curl's native progress bar on stderr; non-TTY environments stay quiet so error text remains stable.
-- Downloads check `BYK_USE_PROXY` first (`false` forces a direct connection), then `BYK_PROXY`, then existing proxy environment variables, with a fallback to the static Windows system proxy; see the proxy section in [Options & Commands](/cli/commands) for the full order.
+- Downloads check `BYK_USE_PROXY` first (`false` forces a direct connection), then `BYK_PROXY`, then existing proxy environment variables, with a fallback to the static Windows system proxy; see the proxy section in [Commands & Addressing](/cli/commands) for the full order.
 - Absolute addresses are fetched with the system `curl`, local paths are copied with `fs::copy` (same temp-file-then-rename dance); extraction is delegated to the system `tar` on both paths, and a missing tool errors with an install hint. The summary says `Downloaded` either way and counts the local ones in parentheses (`Downloaded 3 files into … (1 local)`); a run with nothing local has no parentheses. `$deps.files` only fetches files; `$deps.pip` and `$deps.npm` are handed to pip / npm themselves and are not part of the file manifest.
 - `$deps.pip` installs Python packages into `.venv` inside the dedicated directory: the venv is created with `python3` (`python` on Windows) when missing, then `pip install` runs. Reference the venv's `bin` / `Scripts` with `${deps_pip_bin}`; a missing Python fails with an install hint.
 - `$deps.npm` installs npm packages into the dedicated directory: a minimal `package.json` (`byk-deps`, `private`) is written when absent, then `npm install` runs. Reference `node_modules/.bin` with `${deps_npm_bin}`; a missing npm fails with an install hint.
@@ -527,7 +527,7 @@ Hint: run `byk alias@tool deps install` to install the missing assets
 
 `unknown` marks a pip direct reference (URL / VCS): its package name cannot be determined locally, so byk reports it instead of guessing. Unknown entries count as neither present nor missing.
 
-`--check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
+`- check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
 
 ## Completion
 

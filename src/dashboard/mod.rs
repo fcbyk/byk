@@ -1,8 +1,9 @@
-//! 无参数时的仪表盘：banner、域清单、别名清单。
+//! 首页：无参数时的用法、banner、域清单与别名清单。
 //!
-//! 与 `-h` 的固定文本分家：这里读配置、扫别名，内容随环境和目录变化。
-//! 只打快照，不做任何刷新与交互，也不发网络请求——管道里跑同样安全。
-//! 顶部的框在本模块的 [`banner`]，别名条目的渲染与 `byk <group>` 共用 [`crate::alias_list`]。
+//! 这是唯一的帮助页——`-h` 不再是特殊 token，用法在这里读。
+//! 内容随环境与目录变化：读配置、扫别名，只打快照，不刷新、不发网络请求，
+//! 管道里跑同样安全。顶部的框在本模块的 [`banner`]，条目渲染与 `byk <group>`
+//! 共用 [`crate::alias_list`]。
 
 mod banner;
 
@@ -31,6 +32,11 @@ pub fn run(layout: &PathLayout) -> i32 {
         println!();
     }
 
+    for line in usage_lines() {
+        println!("{line}");
+    }
+    println!();
+
     if show_domains {
         for line in domain_lines(layout) {
             println!("{line}");
@@ -45,13 +51,28 @@ pub fn run(layout: &PathLayout) -> i32 {
     0
 }
 
-/// 域清单：`work`、注册域、`special`，与 `-h` 的顺序一致，但只列名字。
+/// 三种寻址形式，一行一个空间：第一个 token 决定去哪，后面的词归那个空间。
+fn usage_lines() -> Vec<String> {
+    let rows: Vec<(String, String)> = [
+        ("byk <alias> [ARGS]...", "Run an alias"),
+        ("byk <domain>@<file> <path...>", "One alias file"),
+        ("byk - <command> [ARGS]...", "Built-in commands"),
+    ]
+    .into_iter()
+    .map(|(form, desc)| (form.to_string(), desc.to_string()))
+    .collect();
+
+    let mut lines = vec!["Usage:".green().bold().to_string()];
+    lines.extend(display::two_column_lines(&rows));
+    lines
+}
+
+/// 域清单：`work` 与注册域，与补全的顺序一致，但只列名字。
 ///
 /// `@` 是域名与文件名的分隔符，单独列域时不该出现。
 fn domain_lines(layout: &PathLayout) -> Vec<String> {
     let mut names = vec!["work".to_string()];
     names.extend(layout.domains().iter().map(|domain| domain.name.clone()));
-    names.push("special".to_string());
 
     render_domains(&names, display::get_terminal_width() as usize)
 }
@@ -147,17 +168,17 @@ mod tests {
 
     #[test]
     fn domains_fit_on_one_line() {
-        let lines: Vec<String> = render_domains(&names(&["work", "alias", "special"]), 80)
+        let lines: Vec<String> = render_domains(&names(&["work", "alias"]), 80)
             .iter()
             .map(|line| strip_ansi(line))
             .collect();
-        assert_eq!(lines, vec!["Domains: [ work, alias, special ]"]);
+        assert_eq!(lines, vec!["Domains: [ work, alias ]"]);
     }
 
     #[test]
     fn domains_wrap_keep_comma_at_line_end() {
         let lines: Vec<String> = render_domains(
-            &names(&["work", "alias", "proj", "client-a", "special"]),
+            &names(&["work", "alias", "proj", "client-a", "client-b"]),
             30,
         )
         .iter()
@@ -168,7 +189,7 @@ mod tests {
             vec![
                 "Domains: [",
                 "  work, alias, proj, client-a,",
-                "  special",
+                "  client-b",
                 "]",
             ]
         );
@@ -191,5 +212,19 @@ mod tests {
             .map(|line| strip_ansi(line))
             .collect();
         assert_eq!(plain, vec!["Aliases: none"]);
+    }
+
+    #[test]
+    fn usage_lists_the_three_spaces() {
+        let plain: Vec<String> = usage_lines().iter().map(|line| strip_ansi(line)).collect();
+        assert_eq!(
+            plain,
+            vec![
+                "Usage:",
+                "  byk <alias> [ARGS]...          Run an alias",
+                "  byk <domain>@<file> <path...>  One alias file",
+                "  byk - <command> [ARGS]...      Built-in commands",
+            ]
+        );
     }
 }

@@ -58,6 +58,24 @@ pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     lines
 }
 
+/// 两列对齐：标签加粗着色，描述原样跟在两个空格之后。
+///
+/// 标签按字节长度对齐——这里列的都是 ASCII 命令名与用法串，CJK 不参与。
+pub fn two_column_lines(rows: &[(String, String)]) -> Vec<String> {
+    use colored::Colorize;
+
+    let Some(width) = rows.iter().map(|(label, _)| label.len()).max() else {
+        return Vec::new();
+    };
+
+    rows.iter()
+        .map(|(label, desc)| {
+            let padded = format!("{label:width$}");
+            format!("  {}  {}", padded.cyan().bold(), desc)
+        })
+        .collect()
+}
+
 /// 将控制字符转为转义表示，避免破坏终端渲染。
 ///
 /// 执行时用原始字符串，仅显示时调用此函数。
@@ -214,5 +232,45 @@ mod tests {
     #[test]
     fn escape_double_backslash_already_escaped_like() {
         assert_eq!(escape_for_display("\\\\"), "\\\\\\\\");
+    }
+
+    /// 去除 ANSI 转义码，方便断言。
+    fn strip_ansi(s: &str) -> String {
+        let mut result = String::new();
+        let mut chars = s.chars();
+        while let Some(c) = chars.next() {
+            if c != '\x1b' {
+                result.push(c);
+                continue;
+            }
+            for inner in chars.by_ref() {
+                if inner.is_alphabetic() {
+                    break;
+                }
+            }
+        }
+        result
+    }
+
+    fn row(label: &str, desc: &str) -> (String, String) {
+        (label.to_string(), desc.to_string())
+    }
+
+    #[test]
+    fn two_column_empty() {
+        assert!(two_column_lines(&[]).is_empty());
+    }
+
+    #[test]
+    fn two_column_aligns_descriptions() {
+        let lines = two_column_lines(&[row("a", "First"), row("long-name", "Second")]);
+        let plain: Vec<String> = lines.iter().map(|line| strip_ansi(line)).collect();
+        assert_eq!(plain, vec!["  a          First", "  long-name  Second"]);
+    }
+
+    #[test]
+    fn two_column_single_row_has_no_padding() {
+        let lines = two_column_lines(&[row("byk", "Run")]);
+        assert_eq!(strip_ansi(&lines[0]), "  byk  Run");
     }
 }

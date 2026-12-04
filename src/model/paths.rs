@@ -39,7 +39,7 @@ impl PathLayout {
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
     /// 顺手读 `<root>/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`special@config` 与仪表盘都会），这里只拿它派生域名。
+    /// （`- config` 与首页都会），这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CONFIG_FILE));
         let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
@@ -92,7 +92,7 @@ impl PathLayout {
         }
     }
 
-    /// `special@config` 的目标文件：CLI Home 根部的 `byk.config.json`。
+    /// `- config` 的目标文件：CLI Home 根部的 `byk.config.json`。
     ///
     /// 由 `root_dir` 推导而不是单独存一个字段，省得两处各写一遍、
     /// 将来改了目录却只改到一半。
@@ -100,16 +100,16 @@ impl PathLayout {
         self.root_dir.join(CONFIG_FILE)
     }
 
-    /// `special@tap` 管理的仓库目录：CLI Home 下的 `tap/`。
+    /// `- tap` 管理的仓库目录：CLI Home 下的 `tap/`。
     ///
     /// 布局是 `<tap>/<user>/<repo>/`，与 `clone --tap` 扫描本地索引的两层结构一致。
     pub fn tap_dir(&self) -> PathBuf {
         self.root_dir.join("tap")
     }
 
-    /// `special@tap` 的账本：`tap/index.json`。
+    /// `- tap` 的账本：`tap/index.json`。
     ///
-    /// 只有 `special@tap` 读写它。放在 `tap/` 根部是安全的：扫描器按
+    /// 只有 `- tap` 读写它。放在 `tap/` 根部是安全的：扫描器按
     /// `<tap>/<user>/<repo>/byk.tap.json` 两层找索引，`index.json` 含点号，
     /// 不会被当成用户名。
     pub fn tap_index_path(&self) -> PathBuf {

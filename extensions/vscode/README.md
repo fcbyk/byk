@@ -30,7 +30,7 @@ Alternatively, **right-click → Alias List** to search all aliases in the file 
 
 The extension activates automatically when the workspace contains any `*.byk.json`.
 
-Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is saved, created, changed, or deleted. They come from `byk - api check`, so this is the same report `byk --check` prints in a terminal.
+Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is saved, created, changed, or deleted. They come from `byk - api check`, so this is the same report `byk - check` prints in a terminal.
 
 ### Supported filenames
 
@@ -82,7 +82,7 @@ directories on a search path, not pointers to individual files.
 
 Run **BYK: Show Active byk** from the command palette. It prints the resolved
 search order, marks the directory that won, and reports that binary's
-`--version`. Prefer it over running `byk --version` in a terminal — the
+`- version`. Prefer it over running `byk - version` in a terminal — the
 terminal's `PATH` is not the one the extension hands to its tasks.
 
 ## Versioning
@@ -141,7 +141,7 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 工作区里存在任何 `*.byk.json` 时，插件会自动激活。
 
-扫描问题会出现在**问题**面板，并在 `*.byk.json` 保存、新建、改动或删除后刷新。数据来自 `byk - api check`，与终端里 `byk --check` 的报告是同一份。
+扫描问题会出现在**问题**面板，并在 `*.byk.json` 保存、新建、改动或删除后刷新。数据来自 `byk - api check`，与终端里 `byk - check` 的报告是同一份。
 
 ### 支持的文件名
 
@@ -188,7 +188,7 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 ### 我实际在跑哪个二进制？
 
-从命令面板运行 **BYK: 查看当前使用的 byk**。它会打印解析后的查找顺序、标出命中的那个目录，并报告该二进制的 `--version`。别用终端里的 `byk --version` 代替——终端的 `PATH` 不是插件交给任务的 `PATH`。
+从命令面板运行 **BYK: 查看当前使用的 byk**。它会打印解析后的查找顺序、标出命中的那个目录，并报告该二进制的 `- version`。别用终端里的 `byk - version` 代替——终端的 `PATH` 不是插件交给任务的 `PATH`。
 
 ## 版本
 

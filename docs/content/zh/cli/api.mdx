@@ -5,7 +5,7 @@ description: byk - api：给 shell 脚本与编辑器插件的只读请求，以
 
 # 程序接口 `- api`
 
-`byk - api` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它不出现在 `-h` 里——它本来就不是给人看的。
+`byk - api` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。`byk` 首页不列它——它本来就不是给人看的。
 
 三条约定，所有请求通用：
 
@@ -18,7 +18,7 @@ description: byk - api：给 shell 脚本与编辑器插件的只读请求，以
 | 请求 | 输出 |
 |------|------|
 | `- api completion <shell>` | 补全注册脚本（zsh / bash / fish / powershell） |
-| `- api complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、文件命令动词和文件 key（别名文件路径）附带 tab 分隔的描述 |
+| `- api complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时文件命令动词和文件 key（别名文件路径）附带 tab 分隔的描述 |
 | `- api resolve <key> [args...]` | 别名的解析结果，JSON |
 | `- api paths` | CLI 目录、工作目录与别名文件清单，JSON |
 | `- api paths <name>` | 单个目录的裸路径（`root` / `alias` / `workdir`） |
@@ -89,7 +89,7 @@ Unsupported shell: nushell
 
 ## complete `[--with-descriptions] <words...>`
 
-把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件前缀后跟点号时补该文件的点号 key 路径。带 `--with-descriptions` 时，内置选项、文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件地址之后再空格补该文件里的 key。带 `--with-descriptions` 时，文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
 $ byk - api complete grp ''
@@ -187,7 +187,7 @@ WORKDIR="$(byk - api paths workdir)"
 - api paths: unknown name "bin" (expected one of: root, alias, workdir)
 ```
 
-之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。人读的版本仍然是 `byk --paths`——带标签和空行，终端里一眼看清；它与无参 `paths` 共用同一份路径布局和同一份文件名枚举，区别只在展示形状。
+之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。人读的版本仍然是 `byk - paths`——带标签和空行，终端里一眼看清；它与无参 `paths` 共用同一份路径布局和同一份文件名枚举，区别只在展示形状。
 
 ## file `<file-key>` / `--list`
 
@@ -285,7 +285,7 @@ byk - api expand ./config.json
 
 ## check
 
-`byk --check` 的机器版本：扫描工作目录与 `alias` 目录——和正常执行读的是同两处——把发现的问题返回为 JSON。
+`byk - check` 的机器版本：扫描工作目录与 `alias` 目录——和正常执行读的是同两处——把发现的问题返回为 JSON。
 
 ```bash
 byk - api check
@@ -349,11 +349,7 @@ if (Get-Command byk -ErrorAction SilentlyContinue) { byk - api completion powers
 # End of byk cli completions
 ```
 
-PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合并别名、文件 key、特殊文件，以及它们后面的动词、选项与 key；传给目标命令的参数照旧不动。
-
-:::note Windows PowerShell 5.1 与单横线
-5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。
-:::
+PowerShell 这边补全 byk 自己解释的参数——合并别名、文件 key、特殊文件，以及它们后面的动词、选项与 key；传给目标命令的参数照旧不动。
 
 块里的这一行把 Tab 事件转给 `byk - api complete`，由 byk 实时扫描别名后返回候选。手工写同样的行也完全等价；`byk - shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。详见[特殊文件](/cli/special-files)。
 
@@ -363,4 +359,4 @@ PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合�
 
 - 请求名从 `byk - api` 读，不要写死在代码里
 - 解析 JSON 时容忍未知字段，字段只会增加
-- 动手前用 `byk -v` 确认版本，旧版本上没有你要的请求会直接以退出码 1 失败
+- 动手前用 `byk - version` 确认版本，旧版本上没有你要的请求会直接以退出码 1 失败

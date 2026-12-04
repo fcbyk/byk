@@ -275,9 +275,9 @@ fn walk(path: &str) -> Result<(Target, Option<String>), String> {
                         "Invalid domain name: {name:?}\nHint: a lowercase letter first, then letters, digits, `-` or `_`"
                     ));
                 }
-                if name == "work" || name == "special" {
+                if name == "work" {
                     return Err(format!(
-                        "Domain name {name:?} is reserved\nHint: `work@` and `special@` are built in"
+                        "Domain name {name:?} is reserved\nHint: `work@` is the current directory"
                     ));
                 }
                 seen.push(name.to_string());

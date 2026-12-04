@@ -10,6 +10,7 @@ use crate::filecmd::spec::VERBS;
 use crate::filecmd::{self, special};
 use crate::model::{Command, PathLayout};
 use crate::options;
+use crate::utils::display;
 
 const USAGE: &str = "byk - <command> [ARGS]...";
 
@@ -135,7 +136,7 @@ fn file_index() -> i32 {
         String::new(),
         "Commands:".green().bold().to_string(),
     ];
-    lines.extend(options::help::format_options_lines(&rows));
+    lines.extend(display::two_column_lines(&rows));
     lines.push(String::new());
 
     for line in lines {
@@ -171,7 +172,7 @@ fn index_lines() -> Vec<String> {
         String::new(),
         "Commands:".green().bold().to_string(),
     ];
-    lines.extend(options::help::format_options_lines(&rows));
+    lines.extend(display::two_column_lines(&rows));
     lines.push(String::new());
     lines
 }

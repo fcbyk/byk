@@ -50,9 +50,9 @@ Only these seven `$`-prefixed keys are interpreted at file level; any other `$xx
 
 ### Key Naming Rules
 
-- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `--check` reports them
+- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `- check` reports them
 - Chinese key names are supported
-- Nested groups (objects) are accessed with spaces in the merged space; file-scoped exact keys use dots (`work@file.group.alias`)
+- Nested groups (objects) are walked with spaces in both spaces: `byk group alias` in the merged space, `byk work@file group alias` for one file
 
 ```json title="chinese-keys.byk.json"
 {
@@ -278,7 +278,7 @@ Opting in only disables the "same alias re-entered" check; the depth limit still
 
 ### Description Text
 
-`$desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
+`$desc` replaces the command text shown by default on the home page. It applies to the current alias only and is not inherited. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
 
 ```json
 {
@@ -403,7 +403,7 @@ On Windows there is one more rule: a `/sub`-style path has no drive letter, so W
 
 Reference the dedicated directory with `${deps_dir}`. byk owns that directory: installing syncs file entries to the declaration, so do not keep anything there that must survive an install.
 
-`--check` only validates the declaration itself (does it parse, do two entries collide, are package entries non-empty strings); a relative `src` resolves against the file's own directory, and an `owner` naming a key that does not exist warns. What is missing or outdated is `deps status`'s job.
+`- check` only validates the declaration itself (does it parse, do two entries collide, are package entries non-empty strings); a relative `src` resolves against the file's own directory, and an `owner` naming a key that does not exist warns. What is missing or outdated is `deps status`'s job.
 
 `$var`, `$paths` and `$deps` itself all go through variable substitution first, so custom variables like `${version}` can build URLs.
 
@@ -635,7 +635,7 @@ Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → 
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk work@run.scratch.deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk work@run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `$private` at the file root:
 
@@ -686,7 +686,7 @@ Conventions:
 - Pure file routing, no fallback
 - A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release` (`alias@release` on the alias side)
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk --check` hint
+- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk - check` hint
 - File exists but key not found → `Alias key not found in file work@release: build`
 - A path segment starts with `$` → `Not an alias (reserved $ field)`; `$` fields are reserved or custom metadata, not aliases
 - All of these exit with code 1

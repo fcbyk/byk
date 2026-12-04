@@ -59,8 +59,8 @@ def assert_blank_padded(stdout):
 
 
 def test_paths_option(runner):
-    """--paths 输出 CLI 根目录、别名目录与工作目录"""
-    r = runner.run("--paths")
+    """`- paths` 输出 CLI 根目录、别名目录与工作目录"""
+    r = runner.run("-", "paths")
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
     assert any(line.startswith("CLI Home: ") for line in lines)
@@ -78,7 +78,7 @@ def test_paths_lists_alias_and_local_alias_files(runner, tmp_path):
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
     (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
 
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("-", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
 
@@ -96,18 +96,18 @@ def test_paths_lists_alias_and_local_alias_files(runner, tmp_path):
 
 
 def test_paths_lists_broken_symlink(runner, tmp_path):
-    """断链仍是可寻址的目录项，位置清单列出它；内容问题交给 --check"""
+    """断链仍是可寻址的目录项，位置清单列出它；内容问题交给 - check"""
     link = tmp_path / "ops.byk.json"
     link.symlink_to(tmp_path / "missing.byk.json")
 
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("-", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert f"work@ops: {link}" in r.stdout
 
 
 def test_paths_omits_empty_alias_file_groups(runner, tmp_path):
     """没有别名文件时整组都不打印"""
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("-", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
     assert SEPARATOR not in lines
@@ -118,7 +118,7 @@ def test_paths_omits_empty_alias_file_groups(runner, tmp_path):
 def test_paths_omits_only_missing_group(runner, tmp_path):
     """只有一边有文件时，只打印那一边的分隔线"""
     (tmp_path / "l.byk.json").write_text("{}", encoding="utf-8")
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("-", "paths", cwd=str(tmp_path))
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
     assert any(line.startswith("work@l: ") for line in lines)
@@ -127,7 +127,7 @@ def test_paths_omits_only_missing_group(runner, tmp_path):
     runner.prepare_alias_json("g", {"build": "echo g"})
     empty = tmp_path / "empty"
     empty.mkdir()
-    r = runner.run("--paths", cwd=str(empty))
+    r = runner.run("-", "paths", cwd=str(empty))
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
     assert any(line.startswith("alias@g: ") for line in lines)
@@ -139,7 +139,7 @@ def test_api_lists_requests(runner):
     r = runner.run("-", "api")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
-    version = runner.run("-v").stdout.split()[1]
+    version = runner.run("-", "version").stdout.split()[1]
     assert payload["version"] == version
     names = {item["name"] for item in payload["requests"]}
     assert names == {
@@ -560,17 +560,15 @@ def test_api_complete_default_has_no_descriptions(runner):
     r = runner.run("-", "api", "complete", "-")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
-    assert "--help" in lines
+    assert lines == ["-"]
     assert not any("\t" in line for line in lines)
 
 
 def test_api_complete_with_descriptions_flags(runner):
+    """选项已清空：首词带 `-` 只剩内置空间入口，没有描述"""
     r = runner.run("-", "api", "complete", "--with-descriptions", "-")
     assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
-    assert "--help\tPrint help" in lines
-    assert "--version\tPrint version" in lines
-    assert "--paths\tPrint CLI paths and file locations" in lines
+    assert r.stdout.splitlines() == ["-"]
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):

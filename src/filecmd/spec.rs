@@ -374,7 +374,7 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
 
 /// `work@file` / `alias@file` 的文件命令头；带点号的是别名 key，返回 `None`。
 ///
-/// `special@` 不是别名文件，交给 `special`，由那边决定名字是否合法。
+/// 内置空间的 `- config` / `- tap` / `- shell` 不走这里，交给 `special`。
 pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
     let (scope, rest) = layout.domains().parse(token)?;
     if rest.contains('.') {
@@ -385,7 +385,7 @@ pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Sco
 
 /// token 是否是文件命令头（不看后面的动词）。
 ///
-/// `special@` 不算：它没有动词表，参数含义由目标文件自己定。
+/// 内置空间的特殊文件不算：它们没有动词表，参数含义由目标文件自己定。
 pub(crate) fn is_file_head(layout: &PathLayout, token: &str) -> bool {
     split_head(layout, token).is_some()
 }

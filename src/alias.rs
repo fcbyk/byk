@@ -62,7 +62,7 @@ fn report(failure: LookupFailure) -> i32 {
         LookupFailure::FileUnavailable { file_key, reason } => {
             eprintln!("Alias file cannot be loaded: {}", file_key);
             eprintln!("  {}", reason);
-            eprintln!("Run `byk --check` for details.");
+            eprintln!("Run `byk - check` for details.");
         }
         LookupFailure::ReservedField {
             file_key,
@@ -74,21 +74,17 @@ fn report(failure: LookupFailure) -> i32 {
             );
         }
         LookupFailure::AliasNotFound { key, suggestions } => {
-            let prefix = if key.starts_with('-') {
-                "Unrecognized command, alias, or option"
-            } else {
-                "Unrecognized command or alias"
-            };
             if suggestions.is_empty() {
-                eprintln!("{}: {}", prefix, key);
+                eprintln!("Unrecognized command or alias: {}", key);
             } else {
                 eprintln!(
-                    "{}: {}\nDid you mean:\n  {}",
-                    prefix,
+                    "Unrecognized command or alias: {}\nDid you mean:\n  {}",
                     key,
                     suggestions.join("\n  ")
                 );
             }
+            // 选项已经不特殊了，`-h` 这类词走到这里也一样：给一条看帮助的出口。
+            eprintln!("Run `byk` to see what you can run here.");
         }
         LookupFailure::AliasAmbiguous { path, sources } => {
             eprintln!(

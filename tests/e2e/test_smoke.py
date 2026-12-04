@@ -1,85 +1,61 @@
-"""E2E 冒烟测试 —— --help / --version / 裸调用的仪表盘"""
+"""E2E 冒烟测试 —— `- version` 与首页（用法 / 域 / 别名）"""
 
-HELP = """
-A CLI whose commands are aliases
+HOME_EMPTY = """
+Usage:
+  byk <alias> [ARGS]...          Run an alias
+  byk <domain>@<file> <path...>  One alias file
+  byk - <command> [ARGS]...      Built-in commands
 
-Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
+Domains: [ work, alias ]
 
-Options:
-  --version, -v  Print version
-  --help, -h     Print help
-  --paths        Print CLI paths and file locations
-  --check        Check alias files for problems
-
-Domains:
-  work@<name>    Alias files in the current directory
-  alias@<name>   Alias files under the CLI home
-  domain@<name>  A domain you registered (see - config)
-
-Aliases:
-  Run byk to see them on the dashboard
+Aliases: none
 
 """
 
 
 def test_version(runner):
-    """--version 打印版本信息并正常退出"""
-    r = runner.run("--version")
+    """`- version` 打印版本信息并正常退出"""
+    r = runner.run("-", "version")
     assert r.returncode == 0
     assert "byk" in r.stdout
     assert r.stderr == ""
 
 
-def test_version_short(runner):
-    """-v 与 --version 等价"""
-    r = runner.run("-v")
-    assert r.returncode == 0
-    assert "byk" in r.stdout
-
-
-def test_help_is_fixed(runner):
-    """--help 是固定文本：受配置与别名影响不了"""
-    runner.set_config({"ui": {"banner": "always"}})
-    runner.prepare_alias_json("r", {"hello": "echo hello"})
-    r = runner.run("--help")
+def test_home_is_the_help_page(runner):
+    """裸调用就是帮助页：用法、域、别名一次给全，且完全确定"""
+    r = runner.run()
     assert r.returncode == 0
     assert r.stderr == ""
-    assert r.stdout == HELP
+    assert r.stdout == HOME_EMPTY
 
 
-def test_help_short_matches_long(runner):
-    """-h 与 --help 一字不差"""
-    assert runner.run("-h").stdout == runner.run("--help").stdout
-
-
-def test_dashboard_lists_aliases_only(runner, tmp_path):
-    """仪表盘只列别名，不出现内置文件命令"""
+def test_home_lists_aliases(runner, tmp_path):
+    """首页列出别名，不混进文件命令与内置命令清单"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Aliases:" in r.stdout
     assert "hello" in r.stdout
-    assert "Usage:" not in r.stdout
-    for gone in ("add", "remove", "show"):
+    for gone in ("add", "remove", "show", "Commands:"):
         assert f"\n  {gone}" not in r.stdout
 
 
-def test_dashboard_lists_domains(runner, tmp_path):
-    """域清单只写名字，顺序与帮助一致"""
+def test_home_lists_domains(runner, tmp_path):
+    """域清单只写名字"""
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
-    assert "Domains: [ work, alias, special ]" in r.stdout
+    assert "Domains: [ work, alias ]" in r.stdout
 
 
-def test_dashboard_without_aliases(runner, tmp_path):
+def test_home_without_aliases(runner, tmp_path):
     """一条别名都没有时收成一行"""
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     assert "Aliases: none" in r.stdout
 
 
-def test_dashboard_hides_the_domain_list(runner, tmp_path):
-    """ui.domains 关掉后整段消失，别名紧接 banner，不留空行"""
+def test_home_hides_the_domain_list(runner, tmp_path):
+    """ui.domains 关掉后整段消失，用法之后直接是别名"""
     runner.set_config({"ui": {"domains": False}})
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
@@ -89,5 +65,14 @@ def test_dashboard_hides_the_domain_list(runner, tmp_path):
     assert "Domains:" not in r.stdout
     lines = r.stdout.splitlines()
     assert lines[0] == ""
-    assert lines[1] == "Aliases:"
+    assert lines[1] == "Usage:"
     assert "hello" in r.stdout
+
+
+def test_former_options_are_plain_tokens(runner):
+    """选项已清空：`-h` 之类落到合并空间，按未找到别名收尾并给出出口"""
+    for flag in ("-h", "--help", "-v", "--version", "--paths", "--check"):
+        r = runner.run(flag)
+        assert r.returncode == 1, flag
+        assert f"Unrecognized command or alias: {flag}" in r.stderr
+        assert "Run `byk` to see what you can run here." in r.stderr

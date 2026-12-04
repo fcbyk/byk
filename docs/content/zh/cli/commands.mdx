@@ -1,68 +1,29 @@
 ---
-title: 选项与命令
-description: byk 的全部命令行表面：四个选项、合并空间与文件作用域执行、文件命令、一个隐藏的程序接口与保留字
+title: 命令与寻址
+description: byk 的三个空间：内置命令、单个别名文件、全局别名；首页怎么读，保留字有哪些
 ---
 
-# 选项与命令
+# 命令与寻址
 
-byk 的命令行只有四层：**选项**、**别名**、**文件命令**、**程序接口**。除了[保留字](#保留字)里的几个词，其余任何一个词都会被当作别名去查找——所以想到什么名字都能用。不带参数运行 `byk` 则是[仪表盘](#仪表盘)。
+byk 没有选项。除了[保留字](#保留字)里的几个词，任何词都会被当作别名去查找；第一个 token 决定这次调用落在哪个空间，后面的词只属于那个空间内部。不带参数运行 `byk` 是[首页](#首页)：用法、域与别名都在那一页。
 
-```
-Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
-```
+## 首页
 
-## 选项
-
-| 选项 | 说明 |
-|------|------|
-| `-h, --help` | 帮助：一份写死的用法文本 |
-| `-v, --version` | 版本、构建信息与安装路径 |
-| `--paths` | 打印 CLI 目录与别名文件 |
-| `--check` | 检查别名文件，按文件汇总扫描发现的问题 |
-
-全局选项与 `- api` 只在第一个 token 识别；之后的所有词都是别名路径或参数。`-h` 的输出是常量：不读设置、不扫别名、不按终端宽度折行，所以永远一样。`byk` 不带参数是仪表盘，内容随目录与设置变化。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
-
-`Domains:` 列出第一 token 能寻址的命名空间：`work@<name>`（当前目录的别名文件）、`alias@<name>`（CLI Home 下的别名文件），以及 `domain@<name>` 概括的注册域。帮助里不枚举具体注册了哪些域——那是仪表盘的事。
-
-```bash title="-v"
-$ byk -v
-byk 0.7.0 (a1b2c3d4e 2026-11-08) [darwin-arm64]
-installed at /opt/homebrew/bin/byk
-```
-
-`installed at` 那行在可执行文件是符号链接时会追加 `-> 目标路径`，用来确认真正执行的是哪一份。
-
-```bash title="--paths"
-$ byk --paths
-
-CLI Home: /Users/coke/.byk
-Alias: /Users/coke/.byk/alias
-Config: /Users/coke/.byk/byk.config.json
-Workdir: /Users/coke/proj
----------------------------
-alias@ops: /Users/coke/.byk/alias/ops.byk.json
----------------------------
-work@: /Users/coke/proj/.byk.json
-work@www: /Users/coke/proj/www.byk.json
-
-```
-
-`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是系统设置文件 `- config`，`Workdir` 是扫描本地文件时使用的当前目录。把 `*.byk.json` 放进这两处目录，它就会进入查找空间。
-
-`--paths` 还会列出每个文件域与当前工作目录顶层的别名文件，每个来源一组。`alias@` / `work@` 前缀区分域与当前目录。只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `--check` 查。空分组连同分隔线一起不打印。
-
-## 仪表盘
-
-不带参数运行 `byk` 打印仪表盘：banner、域清单、别名清单。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
+不带参数运行 `byk` 打印首页：banner、三种寻址形式、域清单、别名清单。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
 
 ```text title="byk"
 
----------------------------------------------
-BYK v0.9.0
+-----------------------------
+BYK v0.10.0
 Docs https://cli.fcbyk.com
----------------------------------------------
+-----------------------------
 
-Domains: [ work, alias, special ]
+Usage:
+  byk <alias> [ARGS]...          Run an alias
+  byk <domain>@<file> <path...>  One alias file
+  byk - <command> [ARGS]...      Built-in commands
+
+Domains: [ work, alias ]
 
 Aliases:
   dev   Alias group #10
@@ -73,51 +34,13 @@ Aliases:
 
 ```
 
-`Domains:` 只写域名：`@` 是域名与文件名的分隔符，单独列域时不出现。一行放不下就折成括号块，内容行缩进两个空格，逗号留在行尾。这一段由 [`ui.domains`](/cli/special-files#config) 决定，关掉后仪表盘直接从别名开始。
+`Usage:` 只有三行，一行一个空间，对应下面[执行别名](#执行别名)的三张形式：合并空间的别名、单个文件里的别名、内置命令。内置命令的完整清单在 `byk -`，首页只指路。
+
+`Domains:` 只写域名：`@` 是域名与文件名的分隔符，单独列域时不出现。一行放不下就折成括号块，内容行缩进两个空格，逗号留在行尾。这一段由 [`ui.domains`](/cli/special-files#config) 决定，关掉后首页直接从别名开始。
 
 别名只列顶层，且只包含**合并空间**里的条目：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `byk work@文件 key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时是 `Aliases: none`。
 
-banner 由 [`ui.banner`](/cli/special-files#config) 决定：`auto` 看 stdout 是否终端，`always` / `never` 强制。它只关装饰——扫描出问题时，同样大小的框会换成问题数量与 `--check` 提示，`never` 也挡不住。
-
-### 诊断 `--check`
-
-扫描别名文件时发现的问题不再在普通执行时直接输出。只要有问题，`byk` 顶部的 banner 会变成：
-
-```text
------------------------------
-1 alias file has problems
-Run byk --check for details
------------------------------
-```
-
-用 `byk --check` 查看按文件分组的明细：
-
-```text
-Scanned 2 alias files; 1 has problems (1 error).
-
-/Users/me/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/me/.byk/alias/missing.byk.json
-```
-
-没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0；有问题返回 1。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`$mode`、`$var`、`$deps` 声明（含落点冲突与包条目）等。它只查配置本身——依赖装没装是运行时状态，用 `deps status` 看。`--check` 不带别名参数，多写会报 `check takes no arguments`。
-
-### 网络代理
-
-byk 自己发起的网络请求只有两处：远程 `clone` 取源文件，和 `deps i` 下载 `$deps.files`。两者都调用系统 `curl`，代理只注入这些 curl 子进程；别名本身、pip、npm 都不受影响。
-
-选择顺序：
-
-1. `BYK_USE_PROXY=false`：强制直连（`0` / `no` / `off` 等价，忽略大小写）
-2. `BYK_PROXY` 环境变量
-3. 已有的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` 等环境变量，原样交给 curl，byk 不覆盖
-4. Windows 当前用户的静态系统代理
-5. 直连（沿用 curl 的默认行为）
-
-`BYK_USE_PROXY` 不存在或为其他值时视为开启代理，默认就是开启。`BYK_PROXY` 通过 curl 命令行传入，能压过 `_curlrc`；其他代理环境变量交给 curl 自己处理。`BYK_USE_PROXY=false` 会清掉继承的代理变量、跳过 Windows 系统代理，并让 curl 忽略 `_curlrc` 里的代理，用于单次绕过配错的代理。
-
-Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD）需要执行脚本或探测网络，curl 无法接手；遇到这两种设置会打印一行警告并退回直连。静态代理的例外列表会转成 curl 的 `no_proxy`，`<local>` 展开为 `localhost`、`127.0.0.1`、`::1`。其他平台不读取系统设置——用 `BYK_PROXY`、`BYK_USE_PROXY` 或代理环境变量。
-
-代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
+banner 由 [`ui.banner`](/cli/special-files#config) 决定：`auto` 看 stdout 是否终端，`always` / `never` 强制。它只关装饰——扫描出问题时，同样大小的框会换成问题数量与 `- check` 提示，`never` 也挡不住。
 
 ## 执行别名
 
@@ -138,7 +61,7 @@ byk alias@work deploy # ~/.byk/alias/work.byk.json 的 deploy
 文件空间只做文件路由，不做 fallback：
 
 - 文件不存在 → `Alias file not found: work@run`（默认域是 `alias@run`）
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk --check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk - check`
 - 路径走不到叶子 → `Alias not found: work@run build`
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run build $cmd`
 
@@ -150,9 +73,82 @@ byk alias@work deploy # ~/.byk/alias/work.byk.json 的 deploy
 
 补全遵循同一套分层：第一个词时，`-`、域 token（`work@`、`alias@` 以及登记的每个域）和别名一起出现；敲下 `@` 后补文件名；文件地址之后再空格补该文件里的别名 key。`- ` 之后补内置命令名，`- file <地址> ` 之后补文件命令。
 
+## 版本与路径
+
+版本用 `byk - version`。第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk - version | head -1` 取版本号。
+
+```bash title="- version"
+$ byk - version
+byk 0.7.0 (a1b2c3d4e 2026-11-08) [darwin-arm64]
+installed at /opt/homebrew/bin/byk
+```
+
+`installed at` 那行在可执行文件是符号链接时会追加 `-> 目标路径`，用来确认真正执行的是哪一份。
+
+路径用 `byk - paths`：
+
+```bash title="- paths"
+$ byk - paths
+
+CLI Home: /Users/coke/.byk
+Alias: /Users/coke/.byk/alias
+Config: /Users/coke/.byk/byk.config.json
+Workdir: /Users/coke/proj
+---------------------------
+alias@ops: /Users/coke/.byk/alias/ops.byk.json
+---------------------------
+work@: /Users/coke/proj/.byk.json
+work@www: /Users/coke/proj/www.byk.json
+
+```
+
+`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是系统设置文件 `- config`，`Workdir` 是扫描本地文件时使用的当前目录。把 `*.byk.json` 放进这两处目录，它就会进入查找空间。
+
+`- paths` 还会列出每个文件域与当前工作目录顶层的别名文件，每个来源一组。`alias@` / `work@` 前缀区分域与当前目录。只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `- check` 查。空分组连同分隔线一起不打印。
+
+## 诊断 `- check`
+
+扫描别名文件时发现的问题不再在普通执行时直接输出。只要有问题，首页顶部的 banner 会变成：
+
+```text
+-----------------------------
+1 alias file has problems
+Run byk - check for details
+-----------------------------
+```
+
+用 `byk - check` 查看按文件分组的明细：
+
+```text
+Scanned 2 alias files; 1 has problems (1 error).
+
+/Users/me/.byk/alias/gone.byk.json
+  error: cannot load link target /Users/me/.byk/alias/missing.byk.json
+```
+
+没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0；有问题返回 1。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`$mode`、`$var`、`$deps` 声明（含落点冲突与包条目）等。它只查配置本身——依赖装没装是运行时状态，用 `deps status` 看。`- check` 不带别名参数，多写会报 `check takes no arguments`。
+
+## 网络代理
+
+byk 自己发起的网络请求只有两处：远程 `clone` 取源文件，和 `deps i` 下载 `$deps.files`。两者都调用系统 `curl`，代理只注入这些 curl 子进程；别名本身、pip、npm 都不受影响。
+
+选择顺序：
+
+1. `BYK_USE_PROXY=false`：强制直连（`0` / `no` / `off` 等价，忽略大小写）
+2. `BYK_PROXY` 环境变量
+3. 已有的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` 等环境变量，原样交给 curl，byk 不覆盖
+4. Windows 当前用户的静态系统代理
+5. 直连（沿用 curl 的默认行为）
+
+`BYK_USE_PROXY` 不存在或为其他值时视为开启代理，默认就是开启。`BYK_PROXY` 通过 curl 命令行传入，能压过 `_curlrc`；其他代理环境变量交给 curl 自己处理。`BYK_USE_PROXY=false` 会清掉继承的代理变量、跳过 Windows 系统代理，并让 curl 忽略 `_curlrc` 里的代理，用于单次绕过配错的代理。
+
+Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD）需要执行脚本或探测网络，curl 无法接手；遇到这两种设置会打印一行警告并退回直连。静态代理的例外列表会转成 curl 的 `no_proxy`，`<local>` 展开为 `localhost`、`127.0.0.1`、`::1`。其他平台不读取系统设置——用 `BYK_PROXY`、`BYK_USE_PROXY` 或代理环境变量。
+
+代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
+
 ## 程序接口 `- api`
 
-`byk - api` 是给程序和编辑器插件用的只读接口：**从不执行别名，从不写磁盘**，可以任意频率调用。它不出现在 `-h` 里。
+`byk - api` 是给程序和编辑器插件用的只读接口：**从不执行别名，从不写磁盘**，可以任意频率调用。首页不列它，`byk -` 的索引里有。
 
 ```bash
 byk - api            # 接口清单（请求名别背，直接问）
@@ -163,17 +159,15 @@ byk - api paths root # 免解析地拿一个目录
 
 ## 保留字
 
-`byk <word>` 里的任何一个词都会被当作别名查找，只有下面这几个例外，别名不能同名：
+`byk <word>` 里的任何一个词都会被当作别名查找，只有下面这几个例外：
 
 | 保留 | 原因 |
 |------|------|
-| `-h` / `--help` | 选项 |
-| `-v` / `--version` | 选项 |
-| `--paths` | 选项 |
-| `--check` | 选项 |
-| `- api` | 隐藏接口 |
+| `-` | 首 token，内置空间入口 |
+| `work@` / `alias@` / 已登记的域名 | 文件空间入口，别名不能同名 |
+| `$` 开头的段 | 保留字段与元数据，不参与执行 |
 
-除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。
+除此之外都是自由的——`-h`、`--version`、`paths`、`version` 这些词都能当别名，只要你的文件里真的定义了它们。没有定义时按未找到处理，并提示用 `byk` 看首页。
 
 ## 匹配顺序
 
@@ -182,5 +176,5 @@ byk - api paths root # 免解析地拿一个目录
 1. 第一个 token 是 `-` → 内置空间，后面的词交给那个命令
 2. 第一个 token 是 `<域>@<文件>` → 文件空间，只在这一个文件里下钻
 3. 其余 → 合并空间里的别名，按空格逐词下钻
-4. 全局选项（`-h` / `-v` / `--paths` / `--check`）仍只认第一个 token
-全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。
+
+全部未命中时，输出 `Unrecognized command or alias: <word>`，附上候选建议与 `Run byk to see what you can run here.`，退出码 1。

@@ -45,7 +45,7 @@ byk - 名字 命令 [参数...]
 ```bash
 byk - config                         # 看全部设置
 byk - config get ui.banner           # auto
-byk - config set ui.banner never     # 关掉仪表盘顶部的装饰框
+byk - config set ui.banner never     # 关掉首页顶部的装饰框
 byk - config unset ui.banner         # 回到默认
 byk - config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
 byk - config list --json             # 有效值，给脚本用
@@ -63,13 +63,13 @@ Hint: did you mean ui.banner?
 
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | 仪表盘顶部的装饰框 |
-| `ui.domains` | `true` / `false` | `true` | 仪表盘的域清单 |
+| `ui.banner` | `auto` / `always` / `never` | `auto` | 首页顶部的装饰框 |
+| `ui.domains` | `true` / `false` | `true` | 首页的域清单 |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
 
 `auto` 在 stdout 不是终端时不显示——`byk | head`、脚本与编辑器插件拿到的输出天然干净。`always` 与 `never` 是字面意思。
 
-`ui.domains` 只关仪表盘那一段 `Domains:`，域本身照旧可用，`-h` 的域说明也不受影响。
+`ui.domains` 只关首页那一段 `Domains:`，域本身照旧可用。
 
 扫描别名文件时发现问题，那句 `N alias files have problems` **不受这个设置影响**：它是诊断，不是装饰。
 
@@ -95,7 +95,7 @@ Hint: did you mean ui.banner?
 - 写入是原子的，并且保留读到的全部键——每一层都保留，包括域条目里当前版本不认识的字段。
 - 布尔与整数写 JSON 原生类型（`true`、`5`），读的时候也认字符串（`"true"`、`"5"`）。
 - 键按字母顺序写回，手写的顺序会被规范化。
-- `byk --paths` 的 `Config:` 一行就是这个文件的位置。
+- `byk - paths` 的 `Config:` 一行就是这个文件的位置。
 
 ### 文件域
 
@@ -109,7 +109,7 @@ byk - config list                                     # 每个域的根、文件
 byk - config unset domains.proj                       # 注销；磁盘上的文件不动
 ```
 
-中间那段是域名，后面是它的字段：`domains.<名字>.path` / `.merge`。名字以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 与 `special` 保留。不带 `--new` 时域名必须已经登记——打错字当场报错，而不是悄悄建一个空域。
+中间那段是域名，后面是它的字段：`domains.<名字>.path` / `.merge`。名字以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 保留。不带 `--new` 时域名必须已经登记——打错字当场报错，而不是悄悄建一个空域。
 
 **合并**：新登记的域**不参与**裸调用，只能用 `<域>@<文件>` 精确调用；`set domains.<名字>.merge true` 才让 `byk <key>` 也能命中。进入合并空间后，各文件域与 `work`、`alias` 地位平等：分组取并集，叶子被多个文件定义就是冲突，裸调用被拦住，直到用 `<域>@<文件>.<key>` 指定其中一份。
 
@@ -117,7 +117,7 @@ byk - config unset domains.proj                       # 注销；磁盘上的文
 
 默认域（`alias`）可以改根，但 `merge` 恒为真（写 `false` 会报错）；`unset domains.alias` 删掉这条覆盖，根回到 `~/.byk/alias`。
 
-手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`--check` 会把它算进退出码。`--paths` 与 `- api paths` 会按域列出文件，`--check` 连不参与合并的域一起扫。
+手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`- check` 会把它算进退出码。`- paths` 与 `- api paths` 会按域列出文件，`- check` 连不参与合并的域一起扫。
 
 ## tap（`- tap`）
 

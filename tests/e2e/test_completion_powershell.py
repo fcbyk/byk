@@ -83,13 +83,15 @@ def test_completes_group_children_after_space(runner):
     assert complete(runner, "byk web ") == ["deploy", "dev"]
 
 
-def test_completes_alias_options(runner):
-    assert complete(runner, "byk --c") == ["--check"]
-    assert complete(runner, "byk --p") == ["--paths"]
+def test_first_word_dash_only_offers_the_builtin_space(runner):
+    """选项已清空：首词带 `-` 只补内置空间入口"""
+    assert complete(runner, "byk --c") == []
+    assert complete(runner, "byk --p") == []
+    assert complete(runner, "byk -") == ["-"]
 
 
 def test_descriptions_land_in_tooltips(runner):
-    assert complete(runner, "byk --h", field="ToolTip") == ["Print help"]
+    assert complete(runner, "byk - co", field="ToolTip") == ["Read and change byk settings"]
 
 
 def test_completes_file_commands_after_the_key(runner):

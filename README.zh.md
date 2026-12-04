@@ -49,16 +49,16 @@ byk alias@ops json                          # 看一眼现在写了什么
 
 ## 命令行
 
-三个空间，外加仪表盘：
+三个空间：
 
-- `byk` —— 仪表盘：域、别名与扫描出的问题
+- `byk` —— 首页：用法、域、别名与扫描出的问题
 - `byk - 命令` —— 内置空间：`help`、`version`、`paths`、`check`、`config`、`tap`、`shell`、`file`、`api`；`byk -` 一次列全
 - `byk <域>@<文件> <路径...>` —— 文件空间：只在一个别名文件里按空格逐词下钻
 - `byk <路径...> [参数...]` —— 合并空间：在所有别名文件里按空格逐词下钻
 - `byk - file <域>@<文件> 命令` —— 文件命令，`init`、`set`、`add`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`deps`、`destroy`、`clear`；`byk - file` 一次列全
 - `byk - api` —— 给 shell 补全与编辑器插件的只读接口
 
-选项：`--paths` 列出 byk 扫描到的别名文件，`--check` 检查这些文件写得对不对，`-h` 看用法速查，`-v` 看版本。下载会跟随 `BYK_USE_PROXY` / `BYK_PROXY`、已有代理变量与 Windows 系统代理。完整说明见 [选项与命令](https://cli.fcbyk.com/zh/cli/commands)、[文件命令](https://cli.fcbyk.com/zh/cli/file-commands) 和 [特殊文件](https://cli.fcbyk.com/zh/cli/special-files)。
+下载会跟随 `BYK_USE_PROXY` / `BYK_PROXY`、已有代理变量与 Windows 系统代理。完整说明见 [命令与寻址](https://cli.fcbyk.com/zh/cli/commands)、[文件命令](https://cli.fcbyk.com/zh/cli/file-commands) 和 [特殊文件](https://cli.fcbyk.com/zh/cli/special-files)。
 
 ## 安装
 
@@ -81,7 +81,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 ## 文档
 
 - [概述](https://cli.fcbyk.com/zh/cli)
-- [选项与命令](https://cli.fcbyk.com/zh/cli/commands)
+- [命令与寻址](https://cli.fcbyk.com/zh/cli/commands)
 - [文件命令](https://cli.fcbyk.com/zh/cli/file-commands)
 - [别名配置](https://cli.fcbyk.com/zh/cli/alias/config)
 - [参数处理](https://cli.fcbyk.com/zh/cli/alias/placeholders)
