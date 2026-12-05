@@ -2,7 +2,7 @@
 //!
 //! 提供 CJK 兼容的显示宽度计算、对齐、换行等通用渲染能力。
 
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// 获取字符串的终端显示宽度（CJK 兼容）。
 pub fn get_display_width(text: &str) -> usize {
@@ -56,6 +56,80 @@ pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     }
 
     lines
+}
+
+/// 按显示宽度折行，词内也能断。
+///
+/// [`wrap_text`] 保持单词完整，路径这种没有空白的整词就会超宽；这里在放不下时按
+/// [`BREAKS`] 里的字符断开（路径断在 `/` 上比断在字母中间好读），实在没有断开点才
+/// 从字符中间切。空格仍优先，所以一句正常的话仍然按词折。
+pub fn wrap_to_width(text: &str, max_width: usize) -> Vec<String> {
+    if max_width == 0 {
+        return vec![text.to_string()];
+    }
+
+    let mut lines = Vec::new();
+    let mut current = String::new();
+
+    for word in text.split_whitespace() {
+        if !current.is_empty() {
+            if get_display_width(&current) + 1 + get_display_width(word) <= max_width {
+                current.push(' ');
+                current.push_str(word);
+                continue;
+            }
+            lines.push(std::mem::take(&mut current));
+        }
+        current = fit_word(&mut lines, word, max_width);
+    }
+
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// 断词时可以落的字符：路径按目录断，连字符词按音节断。
+const BREAKS: [char; 3] = ['/', '-', '_'];
+
+/// 把放不下的词切开，溢出的段推给 `lines`，剩下的留给调用方接后续的词。
+fn fit_word(lines: &mut Vec<String>, word: &str, max_width: usize) -> String {
+    let mut rest = word;
+
+    while get_display_width(rest) > max_width {
+        let cut = break_index(rest, max_width);
+        lines.push(rest[..cut].to_string());
+        rest = &rest[cut..];
+    }
+
+    rest.to_string()
+}
+
+/// `max_width` 以内最靠后的断开点（字节偏移）。没有断开点就按字符边界切；
+/// 一个字符都放不下时也至少前进一个字符，否则外层循环会原地打转。
+fn break_index(text: &str, max_width: usize) -> usize {
+    let mut width = 0;
+    let mut last_fit = 0;
+    let mut last_break = 0;
+
+    for (index, ch) in text.char_indices() {
+        let ch_width = ch.width().unwrap_or(0);
+        if width + ch_width > max_width {
+            break;
+        }
+        width += ch_width;
+        last_fit = index + ch.len_utf8();
+        if BREAKS.contains(&ch) {
+            last_break = last_fit;
+        }
+    }
+
+    let first = text.chars().next().map_or(0, char::len_utf8);
+    let cut = if last_break > 0 { last_break } else { last_fit };
+    cut.max(first)
 }
 
 /// 将控制字符转为转义表示，避免破坏终端渲染。
@@ -173,6 +247,61 @@ mod tests {
         // 纯中文没有空白，会被当成一个整体，不切分
         let result = wrap_text("你好世界", 2);
         assert_eq!(result, vec!["你好世界"]);
+    }
+
+    #[test]
+    fn wrap_to_width_keeps_a_fitting_line() {
+        assert_eq!(wrap_to_width("hello world", 20), vec!["hello world"]);
+    }
+
+    #[test]
+    fn wrap_to_width_prefers_spaces() {
+        assert_eq!(wrap_to_width("hello world", 7), vec!["hello", "world"]);
+    }
+
+    #[test]
+    fn wrap_to_width_splits_a_word_without_spaces() {
+        assert_eq!(
+            wrap_to_width("/home/u/projects", 8),
+            vec!["/home/u/", "projects"]
+        );
+    }
+
+    #[test]
+    fn wrap_to_width_breaks_paths_at_separators() {
+        // 断在放得下的最后一个 `/` 之后，续行不以裸露的单字母开头
+        assert_eq!(
+            wrap_to_width("~/long/path/inside/a/deeply/nested", 20),
+            vec!["~/long/path/inside/", "a/deeply/nested"]
+        );
+    }
+
+    #[test]
+    fn wrap_to_width_breaks_hyphenated_words_at_the_hyphen() {
+        assert_eq!(
+            wrap_to_width("well-known-thing", 11),
+            vec!["well-known-", "thing"]
+        );
+    }
+
+    #[test]
+    fn wrap_to_width_prefers_the_separator_over_the_character_boundary() {
+        assert_eq!(wrap_to_width("aaa/bbbbbb", 6), vec!["aaa/", "bbbbbb"]);
+    }
+
+    #[test]
+    fn wrap_to_width_advances_without_any_break_point() {
+        assert_eq!(wrap_to_width("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
+    }
+
+    #[test]
+    fn wrap_to_width_counts_cjk_double() {
+        assert_eq!(wrap_to_width("你好世界", 4), vec!["你好", "世界"]);
+    }
+
+    #[test]
+    fn wrap_to_width_returns_one_empty_line_for_empty_text() {
+        assert_eq!(wrap_to_width("", 10), vec![""]);
     }
 
     #[test]

@@ -8,7 +8,8 @@
 ### 新功能
 
 - **`special@config`**: 新增 `ui.domains`（`true` / `false`，默认 `true`），关掉仪表盘上的 `Domains:` 段
-- **`byk -h`**: 与裸 `byk` 恢复同一页——banner、用法、选项、域清单、别名清单；`Domains:` 逐条列出注册域并写根目录，`ui.banner` / `ui.domains` 只影响裸 `byk`
+- **`byk -h`**: 与裸 `byk` 恢复同一页——banner、用法、选项、域清单、别名清单；`Domains:` 逐条列出注册域并写根目录、不合并的标 `(file-scoped)`，`-h` 的别名清单只列前 20 条（余下提示用 `byk` 看全），`ui.banner` / `ui.domains` 只影响裸 `byk`
+- **`special@config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
 
 ## v0.10.0 (2026-12-03)
 

@@ -156,6 +156,12 @@ pub(crate) fn help(path: &Path) -> String {
     output.push('\n');
     output.push_str(&render_section("Commands:", &commands));
     output.push('\n');
+    // 帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住。
+    output.push_str(&format!(
+        "{}\n",
+        "Hint: register a domain with `set --new domains.<name>.path <path>`".dimmed()
+    ));
+    output.push('\n');
     output
 }
 

@@ -15,12 +15,12 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 
 | Option | Description |
 |--------|-------------|
-| `-h, --help` | Help: the same page as bare `byk`, always complete |
+| `-h, --help` | Help: the same page as bare `byk`, decorations not removable |
 | `-v, --version` | Version, build info, and install path |
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
-Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The entries differ in two decorations only: `ui.banner` / `ui.domains` apply to bare `byk`, while `-h` is always complete. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. Two differences: `ui.banner` / `ui.domains` apply to bare `byk` while `-h` keeps its decorations, and `-h` lists only the first 20 aliases where `byk` lists them all. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
 `Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), `special@<name>` (config, tap, shell), with every registered domain in between, described by its root directory. `-h` and bare `byk` list the same rows.
 
@@ -83,9 +83,9 @@ Aliases:
 
 ```
 
-A domain row is `name@<name>` plus one description. `work` and `special` keep fixed descriptions (the former follows the current directory, the latter has no file directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`. The block follows [`ui.domains`](/cli/special-files#config) and only affects bare `byk`: turn it off and the page goes from `Options:` straight to the aliases, while `-h` is unchanged.
+A domain row is `name@<name>` plus one description. `work` and `special` keep fixed descriptions (the former follows the current directory, the latter has no file directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`, and a domain outside the merged space is marked `(file-scoped)` — it is reachable only as `name@file.key`. Both tables share one description column, and a row that does not fit wraps at the terminal width with the continuation indented to that column (paths break at `/`). The block follows [`ui.domains`](/cli/special-files#config) and only affects bare `byk`: turn it off and the page goes from `Options:` straight to the aliases, while `-h` is unchanged.
 
-The alias list covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`.
+The alias list covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`. `-h` lists the first 20 entries and ends with `... N more`: bare `byk` is never truncated, so that is where the full list lives.
 
 The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks whether stdout is a terminal, while `always` / `never` force it. It applies to bare `byk` only — `-h` always shows it. Decoration can be turned off, diagnostics cannot: when a scan finds problems, the same box shows the problem count and the `--check` hint instead, and neither `never` nor `-h` suppresses it.
 

@@ -263,3 +263,10 @@ def test_unknown_settings_suggest_the_nearest_path(runner, tmp_path):
     group = runner.run("special@config", "get", "net")
     assert group.returncode == 1
     assert "net is a group" in group.stderr
+
+def test_help_shows_how_to_register_a_domain(runner):
+    """帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住"""
+    r = runner.run("special@config", "-h")
+
+    assert r.returncode == 0
+    assert "set --new domains.<name>.path <path>" in r.stdout

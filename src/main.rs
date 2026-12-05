@@ -4,13 +4,13 @@ mod api;
 mod app;
 mod cli;
 mod completion;
-mod dashboard;
 mod deps;
 mod execution;
 mod filecmd;
 mod model;
 mod net;
 mod options;
+mod overview;
 mod resolve;
 mod utils;
 

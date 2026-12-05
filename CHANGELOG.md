@@ -8,7 +8,8 @@
 ### Features
 
 - **`special@config`**: `ui.domains` (`true` / `false`, default `true`) hides the `Domains:` block on the dashboard
-- **`byk -h`**: back to the same page as bare `byk` — banner, usage, options, domains, aliases; `Domains:` lists every registered domain with its root directory, and `ui.banner` / `ui.domains` affect bare `byk` only
+- **`byk -h`**: back to the same page as bare `byk` — banner, usage, options, domains, aliases; `Domains:` lists every registered domain with its root directory and marks the ones outside the merged space as `(file-scoped)`, `-h` keeps its first 20 aliases and points at `byk` for the rest, and `ui.banner` / `ui.domains` affect bare `byk` only
+- **`special@config`**: `-h` shows how to register a domain (`set --new domains.<name>.path <path>`)
 
 ## v0.10.0 (2026-12-03)
 

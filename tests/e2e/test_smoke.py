@@ -94,13 +94,38 @@ def test_registered_domains_show_their_path(runner, tmp_path):
     """注册域写根目录，`~` 缩写"""
     domain = runner.home / "work"
     domain.mkdir(parents=True, exist_ok=True)
-    runner.set_config({"domains": {"proj": {"path": str(domain)}}})
+    runner.set_config({"domains": {"proj": {"path": str(domain), "merge": True}}})
 
     r = runner.run("-h", cwd=str(tmp_path))
 
     assert r.returncode == 0
     row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
     assert row.endswith("~/work")
+
+
+def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
+    """不参与合并的注册域标 `(file-scoped)`，解释别名清单里为什么没有它"""
+    domain = runner.home / "work"
+    domain.mkdir(parents=True, exist_ok=True)
+    runner.set_config({"domains": {"proj": {"path": str(domain)}}})
+
+    r = runner.run("-h", cwd=str(tmp_path))
+
+    row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
+    assert row.endswith("~/work (file-scoped)")
+
+
+def test_help_truncates_the_alias_list(runner, tmp_path):
+    """`-h` 只列前 20 条并指向 `byk`；`byk` 不截断"""
+    runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
+
+    help_page = runner.run("-h", cwd=str(tmp_path))
+    dashboard = runner.run(cwd=str(tmp_path))
+
+    assert "... 5 more (byk lists them all)" in help_page.stdout
+    assert "a24" not in help_page.stdout
+    assert "a24" in dashboard.stdout
+    assert "more (byk lists" not in dashboard.stdout
 
 
 def test_moving_the_default_domain_shows_its_path(runner, tmp_path):

@@ -1,6 +1,6 @@
 //! 把合并后的别名配置渲染成对齐的终端展示行（CJK 宽度对齐 + 终端宽度感知换行）。
 //!
-//! 仪表盘与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` + `#N`），
+//! 整页与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` + `#N`），
 //! 叶子显示命令；同层名字按显示宽度对齐。只出行，标题与空态由调用方负责。
 
 use colored::Colorize;
@@ -17,6 +17,17 @@ pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
     let mut entries = Vec::new();
     collect_entries(merged, INDENT, &mut entries);
     render_entries(&entries)
+}
+
+/// 只渲染前 `limit` 条，连同被省掉的条数一起返回。
+///
+/// 计数按条目算，不按折行后的行数——调用方拿到的是「还有几条没显示」。
+pub(crate) fn render_lines_limited(merged: &MergedConfig, limit: usize) -> (Vec<String>, usize) {
+    let mut entries = Vec::new();
+    collect_entries(merged, INDENT, &mut entries);
+    let hidden = entries.len().saturating_sub(limit);
+    entries.truncate(limit);
+    (render_entries(&entries), hidden)
 }
 
 /// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
@@ -326,6 +337,36 @@ mod tests {
     fn alias_format_lines_empty() {
         let merged: MergedConfig = HashMap::new();
         assert!(format_lines(&merged).is_empty());
+    }
+
+    #[test]
+    fn limited_render_counts_the_hidden_entries() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_alias(&mut merged, "aaa", "cmd-a");
+        insert_alias(&mut merged, "bbb", "cmd-b");
+        insert_alias(&mut merged, "ccc", "cmd-c");
+
+        let (lines, hidden) = render_lines_limited(&merged, 2);
+
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| strip_ansi(line))
+                .collect::<Vec<_>>(),
+            vec!["  aaa  cmd-a", "  bbb  cmd-b"]
+        );
+        assert_eq!(hidden, 1);
+    }
+
+    #[test]
+    fn limited_render_hides_nothing_when_it_all_fits() {
+        let mut merged: MergedConfig = HashMap::new();
+        insert_alias(&mut merged, "aaa", "cmd-a");
+
+        let (lines, hidden) = render_lines_limited(&merged, 20);
+
+        assert_eq!(lines.len(), 1);
+        assert_eq!(hidden, 0);
     }
 
     #[test]
