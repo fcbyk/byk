@@ -18,7 +18,8 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[2].startswith("BYK v")
     assert lines[3] == "Docs https://cli.fcbyk.com"
     assert lines[4] == "-----------------------------"
-    assert lines[6] == "Domains: [ work, alias, special ]"
+    assert lines[6] == "Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]..."
+    assert "work@<name>" in result.stdout
 
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):
@@ -38,6 +39,20 @@ def test_dashboard_banner_counts_problem_files(runner, tmp_path):
     assert not any(line.startswith("Docs ") for line in lines)
     # 正常执行不打印扫描诊断
     assert result.stderr == ""
+
+
+def test_help_shows_the_problem_frame(runner, tmp_path):
+    """`-h` 的框也换成问题汇总：装饰可以关，诊断不能关"""
+    runner.prepare_alias_file("gone", '["missing.byk.json"]')
+
+    result = runner.run("-h", cwd=str(tmp_path))
+
+    assert result.returncode == 0
+    lines = result.stdout.splitlines()
+    assert lines[1] == "-----------------------------"
+    assert lines[2] == "1 alias file has problems"
+    assert lines[3] == "Run byk --check for details"
+    assert not any(line.startswith("BYK v") for line in lines)
 
 
 def test_check_clean_report(runner, tmp_path):

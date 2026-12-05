@@ -8,6 +8,7 @@
 ### 新功能
 
 - **`special@config`**: 新增 `ui.domains`（`true` / `false`，默认 `true`），关掉仪表盘上的 `Domains:` 段
+- **`byk -h`**: 与裸 `byk` 恢复同一页——banner、用法、选项、域清单、别名清单；`Domains:` 逐条列出注册域并写根目录，`ui.banner` / `ui.domains` 只影响裸 `byk`
 
 ## v0.10.0 (2026-12-03)
 

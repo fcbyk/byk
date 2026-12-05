@@ -1,4 +1,4 @@
-//! 仪表盘顶部的框。
+//! 那一页顶部的框。
 //!
 //! 正常：两条等宽虚线夹住版本号与文档地址。
 //! 扫描有问题：同样的框，中间换成问题数量与 `--check` 提示。
@@ -17,20 +17,11 @@ fn separator(width: usize) -> String {
     "-".repeat(width)
 }
 
-/// 渲染 banner；`problem_files` 为存在诊断的别名文件数。
+/// banner 的文本行（含颜色，不含首尾空行）；`problem_files` 为存在诊断的别名文件数。
 ///
 /// 只画这块内容本身：前导空行与下方的分隔都由调用方负责，隐藏 banner 时
 /// `Usage` 上方才能留住同样的空行。
-pub fn render(problem_files: usize) {
-    for line in lines(problem_files) {
-        println!("{}", line);
-    }
-}
-
-/// banner 的文本行（含颜色，不含首尾空行）。
-///
-/// 独立出来便于断言，`render` 只负责打印。
-fn lines(problem_files: usize) -> Vec<String> {
+pub(super) fn lines(problem_files: usize) -> Vec<String> {
     let (plain, colored): (Vec<String>, Vec<String>) = if problem_files == 0 {
         (
             vec![
@@ -107,12 +98,6 @@ mod tests {
             }
         }
         result
-    }
-
-    #[test]
-    fn render_runs_without_panic() {
-        render(0);
-        render(3);
     }
 
     #[test]

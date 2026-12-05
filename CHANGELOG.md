@@ -8,6 +8,7 @@
 ### Features
 
 - **`special@config`**: `ui.domains` (`true` / `false`, default `true`) hides the `Domains:` block on the dashboard
+- **`byk -h`**: back to the same page as bare `byk` — banner, usage, options, domains, aliases; `Domains:` lists every registered domain with its root directory, and `ui.banner` / `ui.domains` affect bare `byk` only
 
 ## v0.10.0 (2026-12-03)
 

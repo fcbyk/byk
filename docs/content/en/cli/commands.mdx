@@ -15,14 +15,14 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 
 | Option | Description |
 |--------|-------------|
-| `-h, --help` | Help: one fixed block of usage text |
+| `-h, --help` | Help: the same page as bare `byk`, always complete |
 | `-v, --version` | Version, build info, and install path |
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
-Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` prints a constant: it reads no settings, scans no aliases, and does not wrap to the terminal width, so its output never changes. `byk` with no arguments is the dashboard, which follows the directory and your settings. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The entries differ in two decorations only: `ui.banner` / `ui.domains` apply to bare `byk`, while `-h` is always complete. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
-`Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), `special@<name>` (config, tap, shell), and `domain@<name>`, which stands for any domain you registered. The help page does not enumerate your registered domains — that is what the dashboard is for.
+`Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), `special@<name>` (config, tap, shell), with every registered domain in between, described by its root directory. `-h` and bare `byk` list the same rows.
 
 ```bash title="-v"
 $ byk -v
@@ -53,35 +53,45 @@ work@www: /Users/coke/proj/www.byk.json
 
 ## Dashboard
 
-Running `byk` with no arguments prints the dashboard: a banner, the domain list, and the alias list. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
+Running `byk` with no arguments prints this page: banner, usage, options, domains, aliases — exactly what `byk -h` prints. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
 
 ```text title="byk"
 
----------------------------------------------
+-----------------------------
 BYK v0.9.0
 Docs https://cli.fcbyk.com
----------------------------------------------
+-----------------------------
 
-Domains: [ work, alias, special ]
+Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
+
+Options:
+  --version, -v  Print version
+  --help, -h     Print help
+  --paths        Print CLI paths and file locations
+  --check        Check alias files for problems
+
+Domains:
+  work@<name>     Alias files in the current directory
+  alias@<name>    Alias files under the CLI home
+  proj@<name>     ~/work/proj
+  special@<name>  Special files: config, tap, shell
 
 Aliases:
   dev   Alias group #10
   git   Alias group #4
   mac   Alias group #3
-  win   创建软链接，需要管理员权限 #4
-  发布  Alias group #5
 
 ```
 
-`Domains:` lists bare domain names: `@` is the separator between a domain and a file name, so it does not appear here. When the line does not fit, it folds into a bracketed block with the contents indented two spaces and the commas left at line ends. The block follows [`ui.domains`](/cli/special-files#config): turn it off and the dashboard opens with the alias list.
+A domain row is `name@<name>` plus one description. `work` and `special` keep fixed descriptions (the former follows the current directory, the latter has no file directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`. The block follows [`ui.domains`](/cli/special-files#config) and only affects bare `byk`: turn it off and the page goes from `Options:` straight to the aliases, while `-h` is unchanged.
 
 The alias list covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`.
 
-The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks whether stdout is a terminal, while `always` / `never` force it. It only controls decoration — when a scan finds problems, the same box shows the problem count and the `--check` hint instead, and `never` does not suppress it.
+The banner follows [`ui.banner`](/cli/special-files#config): `auto` checks whether stdout is a terminal, while `always` / `never` force it. It applies to bare `byk` only — `-h` always shows it. Decoration can be turned off, diagnostics cannot: when a scan finds problems, the same box shows the problem count and the `--check` hint instead, and neither `never` nor `-h` suppresses it.
 
 ### Diagnostics `--check`
 
-Problems found while scanning alias files are no longer printed during normal execution. When there are any, the `byk` banner becomes:
+Problems found while scanning alias files are no longer printed during normal execution. When there are any, the banner of both `byk` and `byk -h` becomes:
 
 ```text
 -----------------------------
