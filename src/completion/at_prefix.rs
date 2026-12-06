@@ -1,32 +1,26 @@
-//! 作用域前缀（`work@` / `alias@`）的补全与 key 收集。
+//! 文件地址（`work@` / `alias@`）的补全。
 
-use crate::model::{PathLayout, build_file_key};
+use crate::model::{PathLayout, Scope};
 use crate::resolve;
 
-/// 补全 `work@` / `alias@`：先补文件 key，输入点号后补该文件内的别名路径。
-///
-/// 候选回显用户已经敲的前缀（`wor@` 给 `wor@build`），否则光标处的词会被换成完整写法。
-pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<String> {
+/// 文件地址候选：只补到 `@` 为止（`work@` / `alias@`），`@` 之后补文件名。
+pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String> {
+    if partial.contains('@') {
+        return complete_file_names(partial, layout);
+    }
+
+    let mut tokens = vec![Scope::Work.token()];
+    tokens.extend(layout.domains().names().map(|name| format!("{}@", name)));
+    tokens.retain(|token| token.starts_with(partial));
+    tokens
+}
+
+/// 补全 `domain@` 之后的文件名；候选回显用户已经敲的域前缀（`wor@` 给 `wor@build`）。
+pub(crate) fn complete_file_names(partial: &str, layout: &PathLayout) -> Vec<String> {
     let Some((scope, rest)) = layout.domains().parse(partial) else {
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];
-
-    // 点号之后只解析目标文件，不扫描其余文件
-    if let Some(dot_idx) = rest.find('.') {
-        let stem = &rest[..dot_idx];
-        let key_partial = &rest[dot_idx + 1..];
-        let file_key = build_file_key(stem, &scope);
-
-        let Ok(file) = resolve::load_file_by_key(layout, &file_key) else {
-            return Vec::new();
-        };
-        return collect_object_keys(&file.aliases, "")
-            .into_iter()
-            .filter(|key| key.starts_with(key_partial))
-            .map(|key| format!("{}{}.{}", typed, stem, key))
-            .collect();
-    }
 
     let Some(dir) = layout.root_of(&scope) else {
         return Vec::new();
@@ -43,30 +37,4 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
     candidates.sort();
     candidates.dedup();
     candidates
-}
-
-/// 递归收集可补全的 key 路径；`$` 前缀的系统字段跳过。
-pub(crate) fn collect_object_keys(
-    obj: &serde_json::Map<String, serde_json::Value>,
-    prefix: &str,
-) -> Vec<String> {
-    let mut result = Vec::new();
-    for (key, val) in obj {
-        if key.starts_with('$') {
-            continue;
-        }
-        let full = if prefix.is_empty() {
-            key.clone()
-        } else {
-            format!("{}.{}", prefix, key)
-        };
-        match val {
-            serde_json::Value::Object(inner) => {
-                result.push(full.clone());
-                result.extend(collect_object_keys(inner, &full));
-            }
-            _ => result.push(full),
-        }
-    }
-    result
 }

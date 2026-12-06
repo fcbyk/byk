@@ -1,6 +1,6 @@
 ---
 title: 别名配置
-description: 别名的字段定义、继承规则、文件组织、冲突、可见性与精确执行语法
+description: 别名的字段定义、继承规则、文件组织、冲突、可见性与文件作用域
 ---
 
 import { Tab, Tabs } from '@rspress/core/theme';
@@ -44,7 +44,7 @@ type AliasFileJSON =
 
 - key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`--check` 会报告
 - 支持中文 key 名
-- 嵌套分组（object）在合并空间里用空格访问；文件作用域精确 key 用点号（`work@文件.分组.别名`）
+- 嵌套分组（object）用空格访问（`byk dev build`）；`byk file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
 ### 系统字段
 
@@ -55,7 +55,7 @@ type AliasFileJSON =
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `$desc` | string | 仪表盘描述文本（不可继承） |
 | `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
-| `$private` | boolean | 不进入合并空间，只能精确调用（可继承），默认 `false`，见[可见性](#可见性) |
+| `$private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
 
 :::note
@@ -488,7 +488,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 ```bash
 byk build           # 在 ~/proj/web 里执行 node build.js
-byk alias@ops.build # 精确调用走链接的 key
+byk --scope alias@ops build # 走链接的 key
 ```
 
 | 规则 | 说明 |
@@ -498,7 +498,7 @@ byk alias@ops.build # 精确调用走链接的 key
 | 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
 | 只允许一层 | 目标文件本身不能也是数组，否则报错并跳过该文件 |
 | 身份 | key、`work@`/`alias@` 前缀来自链接（依赖目录除外，见下一行）；其余全部来自目标 |
-| `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩精确调用 |
+| `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
 
 :::note
 目标缺失、JSON 损坏、数组为空时，只跳过该文件，其他别名照常可用。
@@ -509,7 +509,7 @@ byk alias@ops.build # 精确调用走链接的 key
 所有参与合并的文件共享一个 key 空间，地位完全平等，不存在谁覆盖谁。
 
 - **分组取并集。** 同名分组在不同文件里的子节点都会出现。
-- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `work@文件.key` / `alias@文件.key`。
+- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk --scope 文件地址 <key>`。
 - **同一路径既是叶子又是分组也是冲突。** 整条路径都不可用，包括它下面的 token。
 - 冲突节点会阻断其下所有内容；报错只指向遍历到的第一个冲突节点，比如 `byk aaa bbb ccc` 会报 `aaa.bbb`，不再看 `ccc`。
 
@@ -518,12 +518,12 @@ byk alias@ops.build # 精确调用走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`work@f` 与 `alias@f` 都能精确调用），但**只按 `alias` 身份参与一次合并**，不会被合并两遍。
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `alias` 身份参与一次合并**，不会被合并两遍。
 :::
 
 ### 可见性
 
-`$private: true` 让一段别名**不进入合并空间**，只能通过精确语法 `work@文件.key` / `alias@文件.key` 调用。
+`$private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件地址>` 指定文件后调用。
 
 它和 `$cwd` / `$mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
@@ -537,7 +537,7 @@ byk alias@ops.build # 精确调用走链接的 key
 }
 ```
 
-`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk work@run.scratch.deploy`。
+`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope work@run scratch deploy`。
 
 整个文件都不进合并空间时，把 `$private` 写在文件根：
 
@@ -549,7 +549,7 @@ byk alias@ops.build # 精确调用走链接的 key
 ```
 
 :::note
-`$private` 只影响合并空间；精确调用始终可用，包括 private 分组里的别名。
+`$private` 只影响合并空间；`--scope` 始终能调到，包括 private 分组里的别名。
 :::
 
 ### 克隆
@@ -574,22 +574,25 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 `$clone` 只约束 `byk  clone`。`cp`、git、用其他方式拉取文件仍然能看到原始字节——它是声明式约定，不是加密。
 :::
 
-### 精确执行语法
+### 文件作用域
 
 | 语法 | 说明 |
 |------|------|
-| `byk work@release.build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk alias@release.build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
-| `byk work@.build` | 当前目录匿名文件 `.byk.json` 的 `build` |
-| `byk alias@.build` | `alias` 匿名文件 `.byk.json` 的 `build` |
+| `byk --scope work@release build` | 当前目录 `release.byk.json` 的 `build` |
+| `byk --scope alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
+| `byk --scope work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
+| `byk --scope alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
+
+`--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 
 约定：
 
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
-- 文件不存在 → `Alias file not found: work@release`（默认域报 `alias@release`）
+- 文件不存在 → `Alias file not found: work@release`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk --check`
-- 文件存在但 key 不存在 → `Alias key not found in file work@release: build`
+- 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束
-- 落到分组的 key 会列出子别名而不是执行；在分组后继续带参数会报错
+- 不给路径时列出文件里的全部别名；落到分组列出子别名而不是执行
+- `--scope` 只改查找范围，不改执行环境：`$cwd` 仍相对别名文件解析

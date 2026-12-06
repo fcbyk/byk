@@ -1,4 +1,4 @@
-"""E2E —— $private：只保留文件作用域精确调用，不进入合并空间"""
+"""E2E —— $private：只能用 --scope 指定文件调用，不进入合并空间"""
 
 import json
 
@@ -10,9 +10,9 @@ def test_private_file_is_not_in_merged_lookup(runner):
     assert merged.returncode == 1
     assert "deploy" in merged.stderr
 
-    exact = runner.run("alias@ops.deploy")
-    assert exact.returncode == 0
-    assert "private" in exact.stdout
+    scoped = runner.run("--scope", "alias@ops", "deploy")
+    assert scoped.returncode == 0
+    assert "private" in scoped.stdout
 
 
 def test_private_alias_mixes_with_public_siblings(runner):
@@ -29,7 +29,7 @@ def test_private_alias_mixes_with_public_siblings(runner):
     assert opened.returncode == 0
     assert "open" in opened.stdout
 
-    exact = runner.run("alias@ops.secret")
+    exact = runner.run("--scope", "alias@ops", "secret")
     assert exact.returncode == 0
     assert "secret" in exact.stdout
 
@@ -51,7 +51,7 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
-    exact = runner.run("alias@ops.group.hidden")
+    exact = runner.run("--scope", "alias@ops", "group", "hidden")
     assert exact.returncode == 0
     assert "hidden" in exact.stdout
 
@@ -67,7 +67,7 @@ def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
     assert merged.returncode == 0
     assert "alias" in merged.stdout
 
-    exact = runner.run("work@p.deploy", cwd=str(tmp_path))
+    exact = runner.run("--scope", "work@p", "deploy", cwd=str(tmp_path))
     assert exact.returncode == 0
     assert "local" in exact.stdout
 
@@ -86,14 +86,12 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     result = runner.run("__api__", "complete", "", cwd=str(tmp_path))
 
     assert result.returncode == 0
-    # 首词同时给出域 token，但私有别名与分组仍不出现
+    # 私有别名与分组不出现在合并空间；`--scope` 之后才补得出来
     assert result.stdout.splitlines() == [
-        "alias@",
         "config",
         "file",
         "shell",
         "shown",
-        "work@",
     ]
     assert runner.run("secret", cwd=str(tmp_path)).returncode == 1
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1

@@ -155,9 +155,9 @@ def test_set_private_removes_alias_from_merged_lookup(runner):
 
     assert result.returncode == 0
     assert runner.run("build").returncode == 1
-    exact = runner.run("alias@ops.build")
-    assert exact.returncode == 0
-    assert "hi" in exact.stdout
+    scoped = runner.run("--scope", "alias@ops", "build")
+    assert scoped.returncode == 0
+    assert "hi" in scoped.stdout
 
 
 def test_set_root_private(runner):

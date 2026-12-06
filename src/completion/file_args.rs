@@ -11,7 +11,7 @@ use crate::resolve::validate_filename;
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
-use crate::completion::at_prefix::complete_at_prefix;
+use crate::completion::at_prefix::complete_address;
 
 /// 补全 `byk file <file> <verb> ...`。
 ///
@@ -69,16 +69,8 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
 
 /// 文件地址候选：只补到 `@` 为止（`work@` / `alias@`），`@` 之后交给文件 key。
 fn file_tokens(partial: &str, layout: &PathLayout) -> Vec<String> {
-    if partial.contains('@') {
-        return complete_at_prefix(partial, layout);
-    }
-
-    let mut tokens = vec![Scope::Work.token()];
-    tokens.extend(layout.domains().names().map(|name| format!("{}@", name)));
-    tokens.retain(|token| token.starts_with(partial));
-    tokens
+    complete_address(partial, layout)
 }
-
 fn verb_candidates(partial: &str) -> Vec<String> {
     VERBS
         .iter()

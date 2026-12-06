@@ -2,19 +2,24 @@
 
 ### 破坏性变更
 
+- **别名寻址**: `byk work@文件.key` / `byk alias@文件.key` → `byk --scope work@文件 key`——点号精确语法移除；`--scope` 只换查找的根，寻址仍用合并空间那套空格写法
 - **文件命令**: `byk work@文件 命令` / `byk alias@文件 命令` → `byk file work@文件 命令`——`file` 成为内置命令，不带点的 `work@文件` / `alias@文件` 只剩地址作用，单独执行报 `Unrecognized command or alias`
 - **`special@`**: 移除——`config` 与 `shell` 改为一级命令：`byk special@config` → `byk config`，`byk special@shell` → `byk shell`，`s@config` 不再解析
 - **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
 - **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
 - **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
-- **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`work@文件.key` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
-- **`config`**: `ui` 组移除——`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 与域清单常开，别名清单不再截断
+- **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`--scope` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
+- **`config`**: `ui` 组移除——`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 常开，别名清单不再截断
 
 ### 新功能
 
+- **`--scope`**: `byk --scope work@ops deploy prod` 只在一个文件里执行别名，寻址与合并空间同一套空格写法；不给路径列出该文件的别名，单独写 `--scope` 打印它能取的域
+- **帮助页**: `Domains:` 段从 `byk -h` 移到 `byk --scope`——域现在只是这个选项的取值，`-h` 的选项表里多了 `--scope`
+- **早退选项**: `-h` / `-v` / `--paths` / `--check` 多写词直接报错（`help takes no arguments`），不再静默忽略
 - **内置命令**: `file`、`config` 与 `shell` 在别名查找之前按名字分发，同名别名被遮蔽；`-h` 把它们和别名排进同一张按名字排序的 `Command or Aliases:` 表，补全也在第一词给出这三个名字
-- **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、域清单、命令与别名清单；`Domains:` 逐条列出注册域并写根目录，不合并的标 `(file-scoped)`
+- **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、命令与别名清单
 - **`config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
+- **补全**: `--scope` 之后补文件地址，选定文件后只补那个文件里的 key；文件地址不再出现在第一词
 
 ## v0.10.0 (2026-12-03)
 

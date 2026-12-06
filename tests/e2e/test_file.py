@@ -70,13 +70,13 @@ def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
     assert result.returncode == 1
     assert 'Unknown command: "explode"' in result.stderr
     assert "init" in result.stderr
-    assert "Hint: to run an alias from this file, use alias@ops.<key>" in result.stderr
+    assert "Hint: to run an alias from this file, use --scope alias@ops <key>" in result.stderr
 
 
 def test_exact_alias_named_after_a_verb(runner):
     runner.prepare_alias_json("ops", {"init": "echo user-init"})
 
-    result = runner.run("alias@ops.init")
+    result = runner.run("--scope", "alias@ops", "init")
 
     assert result.returncode == 0
     assert "user-init" in result.stdout
@@ -158,6 +158,6 @@ def test_main_help_lists_file_as_a_command(runner):
     result = runner.run("-h")
 
     assert result.returncode == 0
-    assert "Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]..." in result.stdout
+    assert "Usage: byk [OPTIONS] [ALIAS] [ARGS]..." in result.stdout
     commands = result.stdout.split("Command or Aliases:", 1)[1]
     assert any(line.startswith("  file ") for line in commands.splitlines())

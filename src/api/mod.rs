@@ -236,11 +236,27 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
             }
         }
         Some("resolve") => {
-            let key = match args.get(1) {
+            // `--scope` 与命令行同一个写法：值之后全是这个文件里的路径与参数。
+            let mut words = &args[1..];
+            let mut scope: Option<String> = None;
+            if words.first().map(String::as_str) == Some("--scope") {
+                let Some(value) = words.get(1) else {
+                    fail("resolve", "missing <file> after --scope");
+                };
+                let Some(file_key) = resolve::parse_scope_value(layout, value) else {
+                    fail(
+                        "resolve",
+                        &format!("invalid scope: {} (expected DOMAIN@NAME)", value),
+                    );
+                };
+                scope = Some(file_key);
+                words = &words[2..];
+            }
+
+            let key = match words.first() {
                 Some(value) if !value.is_empty() => value,
                 _ => fail("resolve", "missing <key>"),
             };
-            let command_args = &args[2..];
 
             // 内置命令不是别名：只读接口绝不能执行或创建文件
             if builtin::parse_name(key).is_some() {
@@ -250,29 +266,21 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                 );
             }
 
-            let resolved =
-                if let Some((file_key, alias_key)) = resolve::parse_exact_syntax(layout, key) {
-                    match resolve::resolve_exact_alias(layout, &file_key, &alias_key) {
-                        resolve::ExactLookup::Found { resolved, .. } => resolved,
-                        failure => fail(
-                            "resolve",
-                            &describe_resolve_failure(key, &file_key, failure),
-                        ),
-                    }
-                } else {
-                    let merged = resolve::load_merged(layout);
-                    match resolve::resolve_merged_key(&merged, key) {
-                        Some(resolved) => resolved.clone(),
-                        None => fail("resolve", &format!("alias not found: {}", key)),
-                    }
-                };
+            let hit = match &scope {
+                Some(file_key) => resolve::lookup_scoped(layout, file_key, words),
+                None => resolve::lookup(layout, words),
+            };
+            let hit = match hit {
+                Ok(hit) => hit,
+                Err(failure) => fail("resolve", &failure.message()),
+            };
 
-            let rc: execution::ResolvedCommand = execution::prepare(&resolved, command_args);
+            let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
 
             let response = ResolveResponse {
-                key: key.clone(),
-                source: resolved.source.clone(),
-                source_path: resolved.source_path.clone(),
+                key: words.join(" "),
+                source: hit.resolved.source.clone(),
+                source_path: hit.resolved.source_path.clone(),
                 command: rc.command,
                 cwd: rc.cwd,
                 paths: rc.paths,
@@ -493,27 +501,6 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
 }
 
 /// 把精确查找失败转成 `resolve` 的稳定错误文案。
-fn describe_resolve_failure(key: &str, file_key: &str, failure: resolve::ExactLookup) -> String {
-    match failure {
-        resolve::ExactLookup::FileNotFound => format!("alias file not found: {}", file_key),
-        resolve::ExactLookup::FileUnavailable { reason } => {
-            format!("alias file cannot be loaded: {}: {}", file_key, reason)
-        }
-        resolve::ExactLookup::ReservedField { key: alias_key } => {
-            format!(
-                "not an alias (reserved $ field): {}.{}",
-                file_key, alias_key
-            )
-        }
-        resolve::ExactLookup::KeyNotFound | resolve::ExactLookup::Group { .. } => {
-            format!("alias not found: {}", key)
-        }
-        resolve::ExactLookup::Found { .. } => {
-            unreachable!("found is handled before the failure message")
-        }
-    }
-}
-
 fn fail(request: &str, message: &str) -> ! {
     eprintln!("__api__ {}: {}", request, message);
     std::process::exit(1);

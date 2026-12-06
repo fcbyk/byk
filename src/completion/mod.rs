@@ -4,12 +4,10 @@ mod at_prefix;
 mod builtin_args;
 mod file_args;
 
-use at_prefix::complete_at_prefix;
-
 use std::collections::HashMap;
 
 use crate::builtin;
-use crate::model::{MergedNode, PathLayout, domain_description};
+use crate::model::{MergedNode, PathLayout};
 use crate::resolve;
 use crate::utils::path::display_path;
 
@@ -141,6 +139,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--version" | "-v" => Some("Print version"),
         "--paths" => Some("Print CLI paths and file locations"),
         "--check" => Some("Check alias files for problems"),
+        "--scope" => Some("Run aliases from one file only"),
         _ => builtin::file::describe(candidate).or_else(|| builtin::describe_name(candidate)),
     }
 }
@@ -172,6 +171,11 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
 
     if prev.is_empty() {
         return top_level_completion(partial, layout);
+    }
+
+    // `--scope` 的值与它之后的路径都只在这一个文件里补
+    if prev.first().map(String::as_str) == Some("--scope") {
+        return scope_completion(prev, partial, layout);
     }
 
     // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
@@ -210,9 +214,81 @@ fn merged_path_completion(
     Some(collect_node_completion(current, partial))
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--paths", "--check"];
+/// `--scope` 的补全：先是 `domain@file`，之后只补这个文件里的 key。
+fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
+    let Some(file_key) = prev.get(1) else {
+        return ResolvedCompletion {
+            candidates: at_prefix::complete_address(partial, layout),
+            descriptions: HashMap::new(),
+        };
+    };
 
-/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 域 token / 作用域前缀。
+    let Ok(file) = resolve::load_scope_file(layout, file_key) else {
+        return empty();
+    };
+
+    let mut current = &file.aliases;
+    for part in &prev[2..] {
+        match current.get(part) {
+            Some(serde_json::Value::Object(inner)) => current = inner,
+            _ => return empty(),
+        }
+    }
+
+    let mut result = empty();
+    for (key, value) in current {
+        if key.starts_with('$') || !key.starts_with(partial) {
+            continue;
+        }
+        result.candidates.push(key.clone());
+        if let Some(description) = alias_summary(value) {
+            result.descriptions.insert(key.clone(), description);
+        }
+    }
+    result.candidates.sort();
+    result
+}
+
+/// 候选摘要：分组看 `$desc`，叶子看 `$cmd`；都没有就不给描述。
+fn alias_summary(value: &serde_json::Value) -> Option<String> {
+    if let Some(description) = value
+        .as_object()
+        .and_then(|object| object.get("$desc"))
+        .and_then(|value| value.as_str())
+    {
+        return Some(description.to_string());
+    }
+
+    match value {
+        serde_json::Value::String(command) => Some(command.clone()),
+        serde_json::Value::Object(object) => object
+            .get("$cmd")
+            .and_then(|value| value.as_str())
+            .map(str::to_string),
+        _ => None,
+    }
+}
+
+fn empty() -> ResolvedCompletion {
+    ResolvedCompletion {
+        candidates: Vec::new(),
+        descriptions: HashMap::new(),
+    }
+}
+
+const GLOBAL_FLAGS: &[&str] = &[
+    "--version",
+    "-v",
+    "--help",
+    "-h",
+    "--paths",
+    "--check",
+    "--scope",
+];
+
+/// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 内置命令。
+///
+/// 文件地址只出现在 `--scope` 与 `file` 之后，不在第一词的位置。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
         return ResolvedCompletion {
@@ -225,19 +301,8 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
         };
     }
 
-    if layout.domains().parse(partial).is_some() {
-        return ResolvedCompletion {
-            candidates: complete_at_prefix(partial, layout),
-            descriptions: HashMap::new(),
-        };
-    }
-
     let mut result = merged_top_level_completion(partial, layout);
     add_builtin_commands(partial, &mut result);
-    // 只补到 `@` 为止：`work` → `work@`，文件 key 留给第二次 TAB。
-    if !partial.contains('@') {
-        add_domain_tokens(partial, layout, &mut result);
-    }
     result
 }
 
@@ -256,34 +321,9 @@ fn add_builtin_commands(partial: &str, result: &mut ResolvedCompletion) {
     result.candidates.dedup();
 }
 
-/// 把域 token（`work@` / `<name>@`）并入顶层候选；
-/// 说明与帮助的 `Domains:` 段共用 [`domain_description`]。
-fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCompletion) {
-    let domains = layout.domains();
-    let default = domains.default_name();
-
-    let mut tokens = vec!["work".to_string()];
-    tokens.extend(domains.names().map(|name| name.to_string()));
-
-    for name in tokens {
-        let token = format!("{}@", name);
-        if !token.starts_with(partial) {
-            continue;
-        }
-        result.descriptions.insert(
-            token.clone(),
-            domain_description(&name, name == default).to_string(),
-        );
-        result.candidates.push(token);
-    }
-    result.candidates.sort();
-    result.candidates.dedup();
-}
-
 /// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 只列合并树里的顶层可执行别名；文件地址（`work@<file>`）由 `file` 的补全负责，
-/// 留给第二次 TAB 的 `complete_at_prefix`，不混进这张菜单。
+/// 只列合并树里的顶层可执行别名；文件地址由 `--scope` 的补全负责，不混进这张菜单。
 fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
     let mut result = ResolvedCompletion {
@@ -533,67 +573,42 @@ mod tests {
     }
 
     #[test]
-    fn top_level_completes_domain_tokens() {
+    fn top_level_completes_options_and_commands() {
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
 
-        assert!(completions.contains(&"work@".to_string()));
-        assert!(completions.contains(&"alias@".to_string()));
-        // `special@` 已经不是域，`config` / `shell` 是普通的第一词候选
-        assert!(!completions.iter().any(|c| c.starts_with("special")));
         assert!(completions.contains(&"config".to_string()));
         assert!(completions.contains(&"shell".to_string()));
-        // 只补到 `@`：文件 key 仍留给第二次 TAB
-        assert!(
-            !completions
-                .iter()
-                .any(|c| c.contains('@') && !c.ends_with('@'))
-        );
+        // 文件地址不是第一词：它只跟在 `--scope` 或 `file` 后面
+        assert!(!completions.iter().any(|c| c.contains('@')));
     }
 
     #[test]
-    fn top_level_filters_domain_tokens_by_prefix() {
+    fn top_level_filters_by_prefix() {
         let env = TestEnv::new();
 
-        assert!(get_completions("wor", &env.layout).contains(&"work@".to_string()));
         assert!(get_completions("she", &env.layout).contains(&"shell".to_string()));
-        assert!(
-            !get_completions("wor", &env.layout)
-                .iter()
-                .any(|c| c.ends_with("@") && c != "work@")
-        );
+        assert!(get_completions("wor", &env.layout).is_empty());
     }
 
     #[test]
-    fn domain_tokens_coexist_with_aliases() {
+    fn aliases_complete_alongside_commands() {
         let env = TestEnv::new();
         env.add_alias_file("tools", &json!({"workspace": "echo ws"}));
 
         let completions = get_completions("work", &env.layout);
-        assert!(completions.contains(&"workspace".to_string()));
-        assert!(completions.contains(&"work@".to_string()));
+        assert_eq!(completions, vec!["workspace".to_string()]);
     }
 
     #[test]
-    fn domain_tokens_describe_like_help() {
+    fn scope_is_described_like_help() {
         let env = TestEnv::new();
-        let resolved = resolve_completion(&words(&[""]), &env.layout);
+        let resolved = resolve_completion(&words(&["--sc"]), &env.layout);
 
+        assert_eq!(resolved.candidates, vec!["--scope".to_string()]);
         assert_eq!(
-            resolved.descriptions.get("work@").map(String::as_str),
-            Some("Alias files in the current directory")
-        );
-        assert_eq!(
-            resolved.descriptions.get("alias@").map(String::as_str),
-            Some("Alias files under the CLI home")
-        );
-        assert_eq!(
-            resolved.descriptions.get("config").map(String::as_str),
-            Some("byk settings")
-        );
-        assert_eq!(
-            resolved.descriptions.get("shell").map(String::as_str),
-            Some("shell startup file")
+            describe_in("--scope", false),
+            Some("Run aliases from one file only")
         );
     }
 
@@ -648,7 +663,7 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         // alias_dir 中是默认域文件，key 为 alias@ 前缀
-        let completions = complete_at_prefix("alias@r", &env.layout);
+        let completions = at_prefix::complete_file_names("alias@r", &env.layout);
         assert_eq!(completions, vec!["alias@release".to_string()]);
     }
 
@@ -658,29 +673,81 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         assert_eq!(
-            complete_at_prefix("alias@", &env.layout),
+            at_prefix::complete_file_names("alias@", &env.layout),
             vec!["alias@debug".to_string(), "alias@release".to_string()]
-        );
-    }
-
-    #[test]
-    fn at_prefix_dot_suffix_completes_file_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "release",
-            &json!({"deploy": "echo deploy", "build": "echo build"}),
-        );
-        assert_eq!(
-            complete_at_prefix("alias@release.d", &env.layout),
-            vec!["alias@release.deploy".to_string()]
         );
     }
 
     #[test]
     fn at_prefix_unknown_file_returns_empty() {
         let env = TestEnv::new();
-        let completions = complete_at_prefix("alias@nope.x", &env.layout);
-        assert!(completions.is_empty());
+        assert!(at_prefix::complete_file_names("alias@nope", &env.layout).is_empty());
+    }
+
+    #[test]
+    fn scope_value_completes_file_addresses() {
+        let env = TestEnv::new();
+        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
+
+        assert_eq!(
+            candidates(&words(&["--scope", ""]), &env.layout),
+            vec!["work@".to_string(), "alias@".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--scope", "alias@r"]), &env.layout),
+            vec!["alias@release".to_string()]
+        );
+    }
+
+    #[test]
+    fn scope_completes_keys_of_that_file_only() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({"deploy": "echo deploy", "build": "echo build"}),
+        );
+        env.add_alias_file("other", &json!({"nothing": "echo nothing"}));
+
+        assert_eq!(
+            candidates(&words(&["--scope", "alias@release", ""]), &env.layout),
+            vec!["build".to_string(), "deploy".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--scope", "alias@release", "bu"]), &env.layout),
+            vec!["build".to_string()]
+        );
+    }
+
+    #[test]
+    fn scope_descends_into_groups() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({"deploy": {"prod": "echo prod", "dev": "echo dev"}}),
+        );
+
+        assert_eq!(
+            candidates(
+                &words(&["--scope", "alias@release", "deploy", ""]),
+                &env.layout
+            ),
+            vec!["dev".to_string(), "prod".to_string()]
+        );
+    }
+
+    #[test]
+    fn scope_stops_at_a_leaf() {
+        let env = TestEnv::new();
+        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
+
+        // 叶子没有子层：后面不该冒出别的文件的 key
+        assert!(
+            candidates(
+                &words(&["--scope", "alias@release", "deploy", ""]),
+                &env.layout
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -695,21 +762,11 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_double_dot_is_not_a_file_separator() {
-        // `..` 只是普通文件名片段，不是 `file` 的分隔符。
+    fn top_level_has_no_file_addresses() {
+        // 文件地址只出现在 `--scope` 与 `file` 之后
         let env = TestEnv::new();
-        assert!(complete_at_prefix("alias@anything..", &env.layout).is_empty());
-        assert!(complete_at_prefix("work@..i", &env.layout).is_empty());
-    }
-
-    #[test]
-    fn at_prefix_single_dot_completes_file_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        assert_eq!(
-            complete_at_prefix("alias@release.", &env.layout),
-            vec!["alias@release.deploy".to_string()]
-        );
+        let completions = get_completions("", &env.layout);
+        assert!(!completions.iter().any(|c| c.contains('@')));
     }
 
     #[test]
@@ -876,11 +933,11 @@ mod tests {
     }
 
     #[test]
-    fn get_completions_at_prefix_delegates() {
+    fn a_file_address_is_not_a_first_word() {
+        // 地址只能出现在 `--scope` / `file` 之后：第一词位置的 `alias@` 没有候选
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let result = get_completions("alias@r", &env.layout);
-        assert_eq!(result, vec!["alias@release".to_string()]);
+        assert!(get_completions("alias@r", &env.layout).is_empty());
     }
 
     #[test]

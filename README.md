@@ -51,14 +51,14 @@ Already have one in a project? `byk file alias@run clone work@run` copies it ove
 
 Six invocation forms:
 
-- `byk` / `byk -h` — one page: usage, domains, aliases, and any scan problems
+- `byk` / `byk -h` — one page: usage, options, aliases, and any scan problems
 - `byk <path...> [args...]` — walk the merged alias space by space-separated words
-- `byk work@file.key` / `alias@file.key` — route straight to one exact file
+- `byk --scope domain@file path...` — look aliases up in one file only
 - `byk file work@file|alias@file command` — manage one alias file: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `destroy`, `clear`; `byk file -h` lists them all
 - `byk config|shell command` — built-in commands: the settings and your shell's startup file; `byk config -h` lists what they do
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 
-Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File](https://cli.fcbyk.com/cli/file) and [Built-in Commands](https://cli.fcbyk.com/cli/builtin).
+Options: `--scope` runs aliases from one file only, `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File](https://cli.fcbyk.com/cli/file) and [Built-in Commands](https://cli.fcbyk.com/cli/builtin).
 
 ## Installation
 

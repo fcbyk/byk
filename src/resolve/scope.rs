@@ -1,38 +1,36 @@
-//! 文件作用域精确语法：解析、加载与精确 key 查找。
+//! 文件作用域执行：`--scope <domain@file>` 只在一个别名文件里找别名。
 
 use std::io;
 use std::path::PathBuf;
 
-use super::file_path::{FilePathTarget, resolve_file_path};
+use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::model::PathLayout;
 use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
-/// 解析 `work@file.key` / `alias@file.key`，返回 `(file_key, alias_key)`。
-///
-/// `work@.build` 的 file_key 是 `work@`（匿名文件）；没有点号或 key 为空时返回 `None`。
-pub fn parse_exact_syntax(layout: &PathLayout, input: &str) -> Option<(String, String)> {
-    let (scope, rest) = layout.domains().parse(input)?;
+/// 建议最多给这么多条，再多就是噪声。
+const MAX_SUGGESTIONS: usize = 5;
 
-    let dot_idx = rest.find('.')?;
-    let file_name = &rest[..dot_idx];
-    let alias_key = &rest[dot_idx + 1..];
-    if alias_key.is_empty() {
+/// `--scope` 的值 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
+pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
+    let (scope, stem) = layout.domains().parse(value)?;
+    if !validate_filename(stem) {
         return None;
     }
-
-    Some((build_file_key(file_name, &scope), alias_key.to_string()))
+    Some(build_file_key(stem, &scope))
 }
 
-/// 精确执行结果。
-pub enum ExactLookup {
+/// 文件作用域查找结果。
+pub enum ScopedLookup {
     Found {
         resolved: ResolvedAlias,
         display_source: String,
+        remaining: Vec<String>,
     },
     /// 命中的是分组：不执行，交给终端列子别名。
     Group {
+        /// 用法行里的路径，形如 `--scope work@ops deploy`。
         path: String,
         children: MergedConfig,
     },
@@ -41,10 +39,14 @@ pub enum ExactLookup {
     FileUnavailable {
         reason: String,
     },
-    KeyNotFound,
+    /// `path` 只有文件内的段，文件 key 由调用方补。
+    NotFound {
+        path: String,
+        suggestions: Vec<String>,
+    },
     /// `$` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
-    ReservedField {
-        key: String,
+    Reserved {
+        path: String,
     },
 }
 
@@ -57,7 +59,7 @@ pub enum LoadFailure {
 /// 按 `work@file` / `alias@file` 加载目标文件。
 ///
 /// `work@` 指向当前目录，`alias@` 指向默认域目录。文件名不合法时视作不存在，避免路径穿越。
-pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
+pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
     let Some((scope, stem)) = split_file_key(layout, file_key) else {
         return Err(LoadFailure::NotFound);
     };
@@ -123,34 +125,79 @@ pub fn load_file_by_key(layout: &PathLayout, file_key: &str) -> Result<AliasFile
     }
 }
 
-/// 解析目标文件来响应 `work@file.key` / `alias@file.key`。
-pub fn resolve_exact_alias(layout: &PathLayout, file_key: &str, alias_key: &str) -> ExactLookup {
-    let file = match load_file_by_key(layout, file_key) {
+/// 在单个文件里按空格段查找别名；空 `tokens` 落在文件根分组。
+pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) -> ScopedLookup {
+    let file = match load_scope_file(layout, file_key) {
         Ok(file) => file,
-        Err(LoadFailure::NotFound) => return ExactLookup::FileNotFound,
-        Err(LoadFailure::Failed(reason)) => return ExactLookup::FileUnavailable { reason },
+        Err(LoadFailure::NotFound) => return ScopedLookup::FileNotFound,
+        Err(LoadFailure::Failed(reason)) => return ScopedLookup::FileUnavailable { reason },
     };
 
-    if alias_key.split('.').any(|part| part.starts_with('$')) {
-        return ExactLookup::ReservedField {
-            key: alias_key.to_string(),
-        };
-    }
-
-    let segments: Vec<String> = alias_key.split('.').map(str::to_string).collect();
-    match resolve_file_path(&file, &segments) {
-        // 精确 key 必须消费所有段并恰好落到叶子；提前停在叶子不算命中。
+    match resolve_file_path(&file, tokens) {
         Ok(FilePathTarget::Leaf {
             resolved,
             display_source,
             remaining,
-        }) if remaining.is_empty() => ExactLookup::Found {
+        }) => ScopedLookup::Found {
             resolved,
             display_source,
+            remaining,
         },
-        Ok(FilePathTarget::Group { path, children }) => ExactLookup::Group { path, children },
-        _ => ExactLookup::KeyNotFound,
+        Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {
+            path: usage_path(file_key, &path),
+            children,
+        },
+        Err(FilePathError::NotFound { path, siblings }) => ScopedLookup::NotFound {
+            suggestions: suggestions(file_key, &path, siblings),
+            path: path.join(" "),
+        },
+        Err(FilePathError::Reserved { path }) => ScopedLookup::Reserved {
+            path: path.join(" "),
+        },
+        Err(FilePathError::Invalid) => ScopedLookup::NotFound {
+            path: tokens.join(" "),
+            suggestions: Vec::new(),
+        },
     }
+}
+
+/// 分组页的用法行：`--scope work@ops deploy`；空路径时只剩文件本身。
+fn usage_path(file_key: &str, segments: &[String]) -> String {
+    if segments.is_empty() {
+        format!("--scope {}", file_key)
+    } else {
+        format!("--scope {} {}", file_key, segments.join(" "))
+    }
+}
+
+/// 同一层里能替换最后一段的 key，按共同前缀排序，一个字符都不共的丢掉。
+fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
+    let missing = path.last().map(String::as_str).unwrap_or_default();
+    let parent = &path[..path.len().saturating_sub(1)];
+
+    let mut scored: Vec<(usize, String)> = siblings
+        .into_iter()
+        .map(|sibling| (common_prefix(missing, &sibling), sibling))
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    scored.truncate(MAX_SUGGESTIONS);
+
+    scored
+        .into_iter()
+        .map(|(_, sibling)| {
+            let mut segments = parent.to_vec();
+            segments.push(sibling);
+            format!("{} {}", file_key, segments.join(" "))
+        })
+        .collect()
+}
+
+fn common_prefix(left: &str, right: &str) -> usize {
+    left.chars()
+        .zip(right.chars())
+        .take_while(|(a, b)| a == b)
+        .count()
 }
 
 fn failure_reason(diagnostics: &[Diagnostic]) -> String {

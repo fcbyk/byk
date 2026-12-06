@@ -362,24 +362,6 @@ pub fn collect_merged_paths(merged: &MergedConfig, prefix: &str) -> Vec<String> 
     result
 }
 
-/// 按点号 key 精确取合并树叶子；必须消费所有段，落到分组或提前命中叶子都返回 `None`。
-pub fn resolve_merged_key<'a>(merged: &'a MergedConfig, key: &str) -> Option<&'a ResolvedAlias> {
-    let parts: Vec<&str> = key.split('.').collect();
-    let mut current: &MergedConfig = merged;
-    for (index, part) in parts.iter().enumerate() {
-        let node = current.get(*part)?;
-        // 冲突路径与裸调用一致：不可解析，避免 API 静默挑一份。
-        if node.conflicted {
-            return None;
-        }
-        if index == parts.len() - 1 {
-            return node.alias.as_ref();
-        }
-        current = &node.children;
-    }
-    None
-}
-
 /// 沿空格段贪心下钻合并树的落点：命中的别名、消费的寻址段与剩余参数。
 pub struct MergedPathHit<'a> {
     pub resolved: &'a ResolvedAlias,

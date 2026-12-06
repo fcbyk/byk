@@ -51,14 +51,14 @@ byk file alias@ops json                          # 看一眼现在写了什么
 
 调用形式只有六种：
 
-- `byk` / `byk -h` —— 同一页：用法、域、别名与扫描出的问题
+- `byk` / `byk -h` —— 同一页：用法、选项、别名与扫描出的问题
 - `byk <路径...> [参数...]` —— 在合并后的别名空间里按空格逐词下钻并执行
-- `byk work@文件.key` / `alias@文件.key` —— 精确路由到某一个文件
+- `byk --scope 域名@文件 路径...` —— 只在一个别名文件里找别名
 - `byk file work@文件|alias@文件 命令` —— 管一个别名文件，`init`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`destroy`、`clear`；`byk file -h` 一次列全
 - `byk config|shell 命令` —— 内置命令：设置文件与你的 shell 启动文件；`byk config -h` 一次列全
 - `byk __api__` —— 给 shell 补全与编辑器插件的只读接口（隐藏）
 
-选项：`--paths` 列出 byk 扫描到的别名文件，`--check` 检查这些文件写得对不对，`-h` 打的是同一页，`-v` 看版本。下载会跟随 `BYK_USE_PROXY` / `BYK_PROXY`、已有代理变量与 Windows 系统代理。完整说明见 [选项与命令](https://cli.fcbyk.com/zh/cli/commands)、[文件](https://cli.fcbyk.com/zh/cli/file) 和 [内置命令](https://cli.fcbyk.com/zh/cli/builtin)。
+选项：`--scope` 限定在一个文件里执行，`--paths` 列出 byk 扫描到的别名文件，`--check` 检查这些文件写得对不对，`-h` 打的是同一页，`-v` 看版本。下载会跟随 `BYK_USE_PROXY` / `BYK_PROXY`、已有代理变量与 Windows 系统代理。完整说明见 [选项与命令](https://cli.fcbyk.com/zh/cli/commands)、[文件](https://cli.fcbyk.com/zh/cli/file) 和 [内置命令](https://cli.fcbyk.com/zh/cli/builtin)。
 
 ## 安装
 

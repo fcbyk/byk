@@ -1,6 +1,6 @@
 ---
 title: 选项与命令
-description: byk 的全部命令行表面：四个选项、合并空间与文件作用域执行、file 命令、一个隐藏的程序接口与保留字
+description: byk 的全部命令行表面：五个选项、合并空间与文件作用域执行、file 命令、一个隐藏的程序接口与保留字
 ---
 
 # 选项与命令
@@ -8,7 +8,7 @@ description: byk 的全部命令行表面：四个选项、合并空间与文件
 byk 的命令行只有四层：**选项**、**别名**、内置命令（`file` · `config` · `shell`）、**程序接口**。除了[保留字](#保留字)里的几个词，其余任何一个词都会被当作别名去查找——所以想到什么名字都能用。不带参数运行 `byk` 则是[仪表盘](#仪表盘)。
 
 ```
-Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [ALIAS] [ARGS]...
 ```
 
 ## 选项
@@ -19,10 +19,13 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 | `-v, --version` | 版本、构建信息与安装路径 |
 | `--paths` | 打印 CLI 目录与别名文件 |
 | `--check` | 检查别名文件，按文件汇总扫描发现的问题 |
+| `--scope <DOMAIN@NAME>` | 只在一个别名文件里执行别名 |
 
-全局选项与 `__api__` 只在第一个 token 识别；之后的所有词都是别名路径或参数。`-h` 与裸 `byk` 是同一页：banner、用法、选项、域清单、命令与别名清单。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+全局选项与 `__api__` 只在第一个 token 识别；之后的所有词都是别名路径或参数。前四个都是早退选项，跑完就退出，**都不吃参数**——`byk -h hello` 报 `help takes no arguments`，而不是把 `hello` 当别名。`--scope` 是唯一带值的：它的值算第二个 token，其后的词才是别名路径与参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
-`Domains:` 列出第一 token 能寻址的命名空间：`work@<name>`（当前目录的别名文件）、`alias@<name>`（CLI Home 下的别名文件），以及每一个注册域，描述写它的根目录。`Command or Aliases:` 把两条内置命令和所有顶层别名排进同一张表。`-h` 与裸 `byk` 列的是同一份。
+`-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与别名清单。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+
+这一页不列域：域只是 `--scope` 的取值，跟着那个选项一起出现，见下文「文件作用域」。`Command or Aliases:` 把三条内置命令和所有顶层别名排进同一张表，`-h` 与裸 `byk` 列的是同一份。
 
 ```bash title="-v"
 $ byk -v
@@ -53,7 +56,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 ## 仪表盘
 
-不带参数运行 `byk` 打印这一页：banner、用法、选项、域清单、命令与别名清单，与 `byk -h` 完全相同。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
+不带参数运行 `byk` 打印这一页：banner、用法、选项、命令与别名清单，与 `byk -h` 完全相同。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
 
 ```text title="byk"
 
@@ -62,18 +65,14 @@ BYK v0.9.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
-Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [ALIAS] [ARGS]...
 
 Options:
-  --version, -v  Print version
-  --help, -h     Print help
-  --paths        Print CLI paths and file locations
-  --check        Check alias files for problems
-
-Domains:
-  work@<name>   Alias files in the current directory
-  alias@<name>  Alias files under the CLI home
-  proj@<name>   ~/work/proj
+  --version, -v          Print version
+  --help, -h             Print help
+  --paths                Print CLI paths and file locations
+  --check                Check alias files for problems
+  --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
   config  byk settings
@@ -84,9 +83,9 @@ Command or Aliases:
 
 ```
 
-域条目是 `名字@<name>` 加一句说明。`work` 是固定说明（它跟着调用目录走）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`——它们只能按 `名字@文件.key` 调用。两张表的描述列在整页里对齐，一行放不下时按终端宽度折行，续行缩进到描述列（路径断在 `/` 上）。
+选项表的描述列按最长标签对齐，一行放不下时按终端宽度折行，续行缩进到描述列（路径断在 `/` 上）。
 
-`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `config` 或 `shell` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能通过 `work@file.key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时，这张表只剩 `config` 与 `shell`。
+`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `config` 或 `shell` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时，这张表只剩 `config`、`file` 与 `shell`。
 
 banner 恒常显示，装饰关不掉；扫描出问题时，同样大小的框会换成问题数量与 `--check` 提示。
 
@@ -135,33 +134,70 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | 形式 | 说明 |
 |------|-------------|
 | `byk <path...> [args...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
-| `byk work@file.key [args...]` | 精确执行**当前目录**某个文件里的别名 |
-| `byk alias@file.key [args...]` | 精确执行**`alias` 目录** `~/.byk/alias/` 里某个文件的别名 |
+| `byk --scope <domain@file> <path...> [args...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `work@文件.key` 指定其中一份。
+合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `--scope` 指定其中一份。
 
 ```bash
-byk dev build         # 合并空间路径
-byk work@run.build    # ./run.byk.json 的 build
-byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
+byk dev build                        # 合并空间路径
+byk --scope work@run build           # ./run.byk.json 的 build
+byk --scope alias@work deploy        # ~/.byk/alias/work.byk.json 的 deploy
 ```
 
-精确语法只做文件路由，不做 fallback：
+两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `$cmd` 要么有子键，见 [别名配置](/cli/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
 
-- 文件不存在 → `Alias file not found: work@run`（默认域是 `alias@run`）
+### 文件作用域 `--scope`
+
+`--scope` 的值是一个**文件地址**：`域名@文件名`。域名不能省，`work@` 指当前目录的匿名 `.byk.json`。域名可以缩写成唯一前缀（`w@` / `a@`），文件名与别名 key 永远不缩写。
+
+```bash
+byk --scope work@ops deploy prod   # 只查 ./ops.byk.json
+byk --scope work@ build            # 只查 ./.byk.json
+```
+
+它只换查找的根，不换执行环境：`$cwd` 仍相对别名文件解析，`${file_dir}`、`$mode`、`$paths` 也照旧。内置命令是全局的，不跟着缩进文件——`byk --scope work@ops file ...` 里的 `file` 会被当成这个文件里的别名。
+
+不给路径时列出文件里的全部别名（`byk --scope work@ops -h` 同义）；落到分组就列出子别名：
+
+```bash
+$ byk --scope work@ops
+Usage: byk --scope work@ops [SUB_ALIAS] [ARGS]...
+
+Sub Aliases:
+  build    echo build
+  deploy   Alias group #2
+```
+
+查找失败只报这个文件里的情况，不做 fallback：
+
+- 文件不存在 → `Alias file not found: work@run`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk --check`
-- key 不存在 → `Alias key not found in file work@run: build`
-- 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run.build.$cmd`
+- 路径不存在 → `Alias not found in work@run: deploy prd`，并列出同层可替换的 key
+- 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run $cmd`
 
-以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。落到分组的 key 会列出子别名——`byk dev` 与 `byk dev -h` 等价；在分组调用后继续带其他参数会报错。
+以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。`--scope` 的值缺域名（`byk --scope ops`）报 `Invalid scope`。
 
-`byk file <文件> <命令>` 管一个别名文件：`init`、`set`、`remove`、`clone`、`merge`、`link`、`json`、`path`、`rename`、`destroy`、`clear`。它不执行别名——执行别名用 `work@文件.key`。不带点的 `work@文件` / `alias@文件` 只是地址，当成命令执行会报 `Unrecognized command or alias`。见 [文件](/cli/file)。
+### 只看用法
 
-两个文件域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录。只有域可以缩写成唯一前缀——`work@` 可写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与别名 key 永远不缩写。只写 `work@` 指向当前目录的匿名 `.byk.json`。
+`--scope` 不带文件时，打印这个选项的用法和它能取的域：
+
+```bash
+$ byk --scope
+
+Usage: byk --scope <DOMAIN@NAME> [ALIAS] [ARGS]...
+
+Domains:
+  work@<name>   Alias files in the current directory
+  alias@<name>  Alias files under the CLI home
+```
+
+域条目是 `名字@<name>` 加一句说明。`work` 是固定说明（它跟着调用目录走）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`。
+
+`byk file <文件> <命令>` 管一个别名文件：`init`、`set`、`remove`、`clone`、`merge`、`link`、`json`、`path`、`rename`、`destroy`、`clear`。它不执行别名——执行别名用 `--scope`。它收的也是文件地址（`work@ops`、`alias@`），带点号的别名 key 不是文件名。见 [文件](/cli/file)。
 
 裸词是另一半：**内置命令**——既不是别名，也不占文件域，目前是 `file`（别名文件，命令清单见[文件](/cli/file)）、`config`（`~/.byk/byk.config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）与 `shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。它们在别名查找之前按名字命中，也从不缩写。见 [内置命令](/cli/builtin)。
 
-补全遵循同一套分层：第一个词时，内置命令、域 token（`work@`、`alias@` 以及登记的每个域）和别名一起出现；`file ` 之后又是域 token，敲下 `@` 后补文件名，点号之后补该文件内的 key。
+补全遵循同一套分层：第一个词时，内置命令与别名一起出现；`--scope ` 之后补文件地址（`work@` 与注册域），敲下 `@` 后补文件名；选定文件后只补那个文件里的 key。
 
 ## 程序接口 `__api__`
 
@@ -184,6 +220,7 @@ byk __api__ paths root # 免解析地拿一个目录
 | `-v` / `--version` | 选项 |
 | `--paths` | 选项 |
 | `--check` | 选项 |
+| `--scope` | 选项 |
 | `__api__` | 隐藏接口 |
 | `file` / `config` / `shell` | 内置命令 |
 
@@ -193,9 +230,10 @@ byk __api__ paths root # 免解析地拿一个目录
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
-1. `__api__` 隐藏接口或全局选项——只看第一个 token
-2. 内置命令：`file` / `config` / `shell`，只认全名
-3. 带点的 `work@文件.key` / `alias@文件.key` 精确别名
+1. `__api__` 隐藏接口或全局选项——只看第一个 token；`--scope` 连它的值一起吃掉
+2. `--scope` 之后：只在这个文件里按空格逐词下钻
+3. 内置命令：`file` / `config` / `shell`，只认全名
 4. 合并空间里的别名，按空格逐词下钻
-5. 不带点的 `work@文件` / `alias@文件` 单独出现时不是命令，报 `Unrecognized command or alias`
+5. 第一词是文件地址（`work@文件`）时不是命令，报 `Unrecognized command or alias`，并提示 `--scope`
+
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。

@@ -30,7 +30,7 @@ def test_file_dir_independent_of_cwd(runner):
         '{"w": {"$cmd": "echo ${file_dir}", "$cwd": "%s"}}' % build,
         encoding="utf-8",
     )
-    r = runner.run("work@p.w", cwd=str(proj))
+    r = runner.run("--scope", "work@p", "w", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert str(proj) in r.stdout
     assert str(build) not in r.stdout
@@ -188,15 +188,15 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     r = runner.run("hello", cwd=str(work))
     assert r.returncode != 0
     assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "alias@g.hello" in r.stderr
-    assert "work@p.hello" in r.stderr
+    assert "byk --scope alias@g hello" in r.stderr
+    assert "byk --scope work@p hello" in r.stderr
 
-    # 精确调用各取所需
-    local = runner.run("work@p.hello", cwd=str(work))
+    # 各取所需：用 --scope 指定文件
+    local = runner.run("--scope", "work@p", "hello", cwd=str(work))
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("alias@g.hello", cwd=str(work))
+    global_one = runner.run("--scope", "alias@g", "hello", cwd=str(work))
     assert global_one.returncode == 0, global_one.stderr
     assert "alias-hi" in global_one.stdout
 
@@ -243,8 +243,8 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
         result = runner.run(*args, cwd=str(work))
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "alias@g.dev" in result.stderr
-        assert "work@p.dev" in result.stderr
+        assert "byk --scope alias@g dev" in result.stderr
+        assert "byk --scope work@p dev" in result.stderr
 
     dashboard = runner.run(cwd=str(work))
     assert dashboard.returncode == 0, dashboard.stderr
@@ -253,7 +253,7 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
 
 
 def test_private_file_needs_scope(runner):
-    """$private: true 的文件不参与合并，只能通过 work@file.key 调用"""
+    """$private: true 的文件不参与合并，只能用 --scope 指定它"""
     work = runner.home / "proj3"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
@@ -263,7 +263,7 @@ def test_private_file_needs_scope(runner):
     r = runner.run("hidden", cwd=str(work))
     assert r.returncode != 0
 
-    r2 = runner.run("work@p.hidden", cwd=str(work))
+    r2 = runner.run("--scope", "work@p", "hidden", cwd=str(work))
     assert r2.returncode == 0, r2.stderr
     assert "hidden" in r2.stdout
 

@@ -43,22 +43,22 @@ def test_unknown_alias_reports_and_exits_1(runner):
     assert "no-such-alias" in r.stderr
 
 
-def test_exact_missing_file(runner):
-    r = runner.run("work@nofile.build")
+def test_scope_missing_file(runner):
+    r = runner.run("--scope", "work@nofile", "build")
     assert r.returncode == 1
     assert "Alias file not found" in r.stderr
 
 
-def test_exact_missing_key(runner):
+def test_scope_missing_key(runner):
     runner.prepare_alias_json("known", {"other": "echo x"})
-    r = runner.run("alias@known.build")
+    r = runner.run("--scope", "alias@known", "build")
     assert r.returncode == 1
-    assert "Alias key not found" in r.stderr
+    assert "Alias not found in alias@known: build" in r.stderr
 
 
-def test_exact_reports_unloadable_file(runner):
+def test_scope_reports_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("alias@broken.build")
+    r = runner.run("--scope", "alias@broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
@@ -73,11 +73,11 @@ def test_run_rejects_reserved_fields(runner):
         },
     )
 
-    r = runner.run("alias@ops.$custom")
+    r = runner.run("--scope", "alias@ops", "$custom")
     assert r.returncode == 1
     assert "Not an alias (reserved $ field)" in r.stderr
 
-    ok = runner.run("alias@ops.build")
+    ok = runner.run("--scope", "alias@ops", "build")
     assert ok.returncode == 0, ok.stderr
     assert "hi" in ok.stdout
 

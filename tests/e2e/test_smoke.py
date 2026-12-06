@@ -1,6 +1,6 @@
 """E2E 冒烟测试 —— `-h` 与裸 `byk` 是同一页，`-v` 打印版本"""
 
-SECTIONS = ("Usage:", "Options:", "Domains:", "Command or Aliases:")
+SECTIONS = ("Usage:", "Options:", "Command or Aliases:")
 
 
 def first_line_starting_with(lines, prefix):
@@ -67,17 +67,20 @@ def test_command_section_lists_commands_and_aliases(runner, tmp_path):
         assert f"\n  {gone}" not in r.stdout
 
 
-def test_domain_rows_carry_the_address_suffix(runner, tmp_path):
-    """域条目带 `@<name>`，`@` 是域名与文件名的分隔符"""
-    r = runner.run(cwd=str(tmp_path))
+def test_scope_page_lists_the_domains(runner, tmp_path):
+    """域清单跟着 `--scope` 出现，帮助页里没有"""
+    page = runner.run(cwd=str(tmp_path))
+    assert "Domains:" not in page.stdout
 
-    assert r.returncode == 0
+    r = runner.run("--scope", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Usage: byk --scope <DOMAIN@NAME>" in r.stdout
     for label in ("work@<name>", "alias@<name>"):
         assert label in r.stdout
 
 
 def test_default_domain_keeps_its_sentence(runner, tmp_path):
-    r = runner.run(cwd=str(tmp_path))
+    r = runner.run("--scope", cwd=str(tmp_path))
 
     row = next(line for line in r.stdout.splitlines() if "alias@<name>" in line)
     assert row.endswith("Alias files under the CLI home")
@@ -89,9 +92,8 @@ def test_registered_domains_show_their_path(runner, tmp_path):
     domain.mkdir(parents=True, exist_ok=True)
     runner.set_config({"domains": {"proj": {"path": str(domain), "merge": True}}})
 
-    r = runner.run("-h", cwd=str(tmp_path))
+    r = runner.run("--scope", cwd=str(tmp_path))
 
-    assert r.returncode == 0
     row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
     assert row.endswith("~/work")
 
@@ -102,7 +104,7 @@ def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
     domain.mkdir(parents=True, exist_ok=True)
     runner.set_config({"domains": {"proj": {"path": str(domain)}}})
 
-    r = runner.run("-h", cwd=str(tmp_path))
+    r = runner.run("--scope", cwd=str(tmp_path))
 
     row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
     assert row.endswith("~/work (file-scoped)")
@@ -127,7 +129,7 @@ def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
     moved.mkdir(parents=True, exist_ok=True)
     runner.set_config({"domains": {"alias": {"path": str(moved)}}})
 
-    r = runner.run("-h", cwd=str(tmp_path))
+    r = runner.run("--scope", cwd=str(tmp_path))
 
     row = next(line for line in r.stdout.splitlines() if "alias@<name>" in line)
     assert row.endswith("~/dotfiles")

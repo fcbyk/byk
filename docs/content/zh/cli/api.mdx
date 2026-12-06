@@ -19,7 +19,7 @@ description: 隐藏的 byk __api__：给 shell 脚本与编辑器插件的只读
 |------|------|
 | `__api__ completion <shell>` | 补全注册脚本（zsh / bash / fish / powershell） |
 | `__api__ complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、`file` 的命令和文件 key（别名文件路径）附带 tab 分隔的描述 |
-| `__api__ resolve <key> [args...]` | 别名的解析结果，JSON |
+| `__api__ resolve [--scope <文件地址>] <key...> [args...]` | 别名的解析结果，JSON |
 | `__api__ paths` | CLI 目录、工作目录与别名文件清单，JSON |
 | `__api__ paths <name>` | 单个目录的裸路径（`root` / `alias` / `workdir`） |
 | `__api__ file <file-key>` / `--list` | 单个文件地址或全部文件清单，JSON |
@@ -89,15 +89,15 @@ Unsupported shell: nushell
 
 ## complete `[--with-descriptions] <words...>`
 
-把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件前缀后跟点号时补该文件的点号 key 路径。带 `--with-descriptions` 时，内置选项、`file` 的命令与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。带 `--with-descriptions` 时，内置选项、`file` 的命令与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
 $ byk __api__ complete grp ''
 inner
 
-$ byk __api__ complete work@ops.dev.
-work@ops.dev.build
-work@ops.dev.test
+$ byk __api__ complete --after-space --scope work@ops dev
+build
+test
 ```
 
 末尾的空词表示光标在空格后：`complete grp ''`（`byk grp ` 后按 Tab）返回 `grp` 的子项，因为合并空间是按词下钻的。`--after-space` 替你补上这个空词：`complete grp --after-space` 等价于 `complete grp ''`，给传不了空参数的 shell（Windows PowerShell 5.1）用。
@@ -106,18 +106,18 @@ work@ops.dev.test
 
 它做的是一次只读扫描，扫描期对别名文件的告警（例如非法变量名）仍然走 stderr——stdout 上只有候选，补全脚本因此可以直接 `$(...)`。
 
-## resolve `<key> [args...]`
+## resolve `[--scope <文件地址>] <key...> [args...]`
 
-解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。带文件作用域的 key（`work@run.build`、`alias@ops.deploy`）按目标文件解析；其余点号 key（`dep`、`dev.build`）按合并空间解析。内置命令不是别名，key 写成 `file`、`config` 或 `shell` 会以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。裸 `work@文件` 只是查不到这条别名，报 `alias not found`。
+解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。内置命令不是别名，第一词写成 `file`、`config` 或 `shell` 会以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。落到分组不是可执行别名，同样以退出码 1 结束。
 
 ```bash
-byk __api__ resolve work@run.build --env staging
-byk __api__ resolve dev.build --env staging
+byk __api__ resolve --scope work@run build --env staging
+byk __api__ resolve dev build --env staging
 ```
 
 | 字段 | 说明 |
 |------|------|
-| `key` | 传入的 key，原样回显 |
+| `key` | 传入的路径（不含 `--scope` 的值与参数），空格连接 |
 | `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
 | `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
 | `command` | 非交互别名：占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互别名：**未解析的模板** |
@@ -132,9 +132,9 @@ byk __api__ resolve dev.build --env staging
 - **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
 - **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
-```json title="byk __api__ resolve work@i.int"
+```json title="byk __api__ resolve --scope work@i int"
 {
-  "key": "work@i.int",
+  "key": "int",
   "source": "work@i",
   "sourcePath": "/Users/you/proj/i.byk.json",
   "command": "deploy --env {env}",

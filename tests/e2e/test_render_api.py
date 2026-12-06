@@ -541,21 +541,17 @@ def test_api_paths_rejects_extra_args(runner):
 
 
 def test_api_complete_lists_aliases(runner):
-    """complete 输出候选，一行一个；空输入混入域 token，但不混入文件 key"""
+    """complete 输出候选，一行一个；首词只有别名与内置命令，没有文件地址"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
     r = runner.run("__api__", "complete", "")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.split("\n")
     assert "alpha" in lines
     assert "beta" in lines
-    assert "work@" in lines
-    assert "alias@" in lines
     assert "config" in lines
     assert "shell" in lines
-    # 只补到 `@` 为止，`work@<file>` 这类文件 key 留给第二次 TAB
-    assert not any(
-        line.startswith(("work@", "alias@")) and not line.endswith("@") for line in lines
-    )
+    # 文件地址只跟在 `--scope` / `file` 之后
+    assert not any("@" in line for line in lines)
 
 
 def test_api_complete_default_has_no_descriptions(runner):
@@ -612,16 +608,16 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
     assert "dev\tAlias group #2" in r.stdout.splitlines()
 
 
-def test_api_complete_file_key_path(runner):
-    """`file@.` 补该文件内的 key 路径"""
+def test_api_complete_scoped_keys(runner):
+    """`--scope` 之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("__api__", "complete", "alias@ops.")
+    r = runner.run("__api__", "complete", "--after-space", "--scope", "alias@ops")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "alias@ops.build",
-        "alias@ops.dev",
-        "alias@ops.dev.start",
-    ]
+    assert r.stdout.splitlines() == ["build", "dev"]
+
+    nested = runner.run("__api__", "complete", "--after-space", "--scope", "alias@ops", "dev")
+    assert nested.returncode == 0, nested.stderr
+    assert nested.stdout.splitlines() == ["start"]
 
 def test_api_completion_script_zsh_uses_descriptions(runner):
     r = runner.run("__api__", "completion", "zsh")

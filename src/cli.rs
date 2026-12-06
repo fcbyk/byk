@@ -5,8 +5,17 @@ pub struct Cli {
     pub help: bool,
     pub paths: bool,
     pub check: bool,
+    pub scope: ScopeArg,
     pub command: Option<Commands>,
     pub trailing: Vec<String>,
+}
+
+/// `--scope` 的三种状态：没写、写了没给文件、给了文件。
+pub enum ScopeArg {
+    Absent,
+    /// 没跟文件：打域清单与这个选项的用法。
+    Missing,
+    File(String),
 }
 
 pub enum Commands {
@@ -25,6 +34,7 @@ impl Cli {
             help: false,
             paths: false,
             check: false,
+            scope: ScopeArg::Absent,
             command: None,
             trailing: Vec::new(),
         };
@@ -53,6 +63,15 @@ impl Cli {
                 cli.check = true;
                 cli.trailing = args[1..].to_vec();
             }
+            // 唯一带值的全局选项：值以 `-` 开头不是文件名，按没给值处理，
+            // 免得 `byk --scope --check` 变成一条查文件的错误。
+            Some("--scope") => match args.get(1) {
+                Some(value) if !value.starts_with('-') => {
+                    cli.scope = ScopeArg::File(value.clone());
+                    cli.trailing = args[2..].to_vec();
+                }
+                _ => cli.scope = ScopeArg::Missing,
+            },
             _ => {
                 cli.trailing = args.to_vec();
             }
@@ -69,6 +88,13 @@ mod tests {
     fn parse(args: &[&str]) -> Cli {
         let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         Cli::parse_from(&owned)
+    }
+
+    fn scope_of(cli: &Cli) -> Option<&str> {
+        match &cli.scope {
+            ScopeArg::File(value) => Some(value),
+            _ => None,
+        }
     }
 
     #[test]
@@ -94,6 +120,32 @@ mod tests {
         let cli = parse(&["--paths", "--check"]);
         assert!(cli.paths && !cli.check);
         assert_eq!(cli.trailing, ["--check"]);
+    }
+
+    #[test]
+    fn scope_takes_one_value_and_leaves_the_rest() {
+        let cli = parse(&["--scope", "work@hello", "aaa", "bbb"]);
+        assert_eq!(scope_of(&cli), Some("work@hello"));
+        assert_eq!(cli.trailing, ["aaa", "bbb"]);
+    }
+
+    #[test]
+    fn scope_without_value_is_missing() {
+        assert!(matches!(parse(&["--scope"]).scope, ScopeArg::Missing));
+    }
+
+    #[test]
+    fn scope_value_that_looks_like_an_option_is_missing() {
+        let cli = parse(&["--scope", "--check"]);
+        assert!(matches!(cli.scope, ScopeArg::Missing));
+        assert!(cli.trailing.is_empty());
+    }
+
+    #[test]
+    fn scope_is_not_recognized_after_the_first_token() {
+        let cli = parse(&["hello", "--scope", "work@hello"]);
+        assert!(matches!(cli.scope, ScopeArg::Absent));
+        assert_eq!(cli.trailing, ["hello", "--scope", "work@hello"]);
     }
 
     #[test]

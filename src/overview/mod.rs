@@ -1,9 +1,10 @@
-//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、域清单、命令与别名清单。
+//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、命令与别名清单。
 //!
 //! 只有一种形态：裸 `byk` 直接路由到这里，与 `-h` 输出一字不差。
 //! 内容随目录与机器变化，都要扫别名文件，所以这一页不是常量。只打快照，
 //! 不刷新、不发网络请求——管道里跑同样安全。
 //! 顶部的框在本模块的 [`banner`]，条目渲染与 `byk <group>` 共用 [`crate::alias_list`]。
+//! 域清单不在这里：域只是 `--scope` 的取值，跟着那个选项一起出现。
 
 mod banner;
 
@@ -16,7 +17,7 @@ use crate::resolve;
 use crate::utils::display;
 use crate::utils::path::display_path;
 
-const USAGE: &str = "byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...";
+const USAGE: &str = "byk [OPTIONS] [ALIAS] [ARGS]...";
 
 pub fn run(layout: &PathLayout) -> i32 {
     for line in page(layout) {
@@ -38,11 +39,8 @@ fn page(layout: &PathLayout) -> Vec<String> {
     lines.push(String::new());
 
     let options = option_rows();
-    let domains = domain_rows(layout);
-    // 两张表共用一列：同一页里描述不该错开。
     let label_width = options
         .iter()
-        .chain(domains.iter())
         .map(|(label, _)| label.len())
         .max()
         .unwrap_or(0);
@@ -54,11 +52,41 @@ fn page(layout: &PathLayout) -> Vec<String> {
     lines.extend(table_lines(&options, label_width, terminal_width));
     lines.push(String::new());
 
+    lines.extend(command_lines(&loaded.merged));
+    lines.push(String::new());
+
+    lines
+}
+
+/// `byk --scope` 没跟文件：这个选项的用法，加上它能取的值。
+///
+/// 域清单只在这里出现：`-h` 里没有它，域已经只是 `--scope` 的取值。
+pub(crate) fn render_scope_usage(layout: &PathLayout) -> i32 {
+    for line in scope_page(layout) {
+        println!("{line}");
+    }
+    1
+}
+
+fn scope_page(layout: &PathLayout) -> Vec<String> {
+    let domains = domain_rows(layout);
+    let label_width = domains
+        .iter()
+        .map(|(label, _)| label.len())
+        .max()
+        .unwrap_or(0);
+    let terminal_width = display::get_terminal_width() as usize;
+
+    let mut lines = vec![String::new()];
+    lines.push(format!(
+        "{} byk --scope <DOMAIN@NAME> [ALIAS] [ARGS]...",
+        "Usage:".green().bold()
+    ));
+    lines.push(String::new());
     lines.push("Domains:".green().bold().to_string());
     lines.extend(table_lines(&domains, label_width, terminal_width));
     lines.push(String::new());
-
-    lines.extend(command_lines(&loaded.merged));
+    lines.push("Aliases come from that file only; without --scope, from the merged space.".into());
     lines.push(String::new());
 
     lines
@@ -70,6 +98,7 @@ fn option_rows() -> Vec<(String, String)> {
         ("--help, -h", "Print help"),
         ("--paths", "Print CLI paths and file locations"),
         ("--check", "Check alias files for problems"),
+        ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
@@ -227,14 +256,27 @@ mod tests {
     }
 
     #[test]
-    fn page_orders_usage_options_domains_aliases() {
+    fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
         let lines = plain(&page(&layout));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
-        assert!(position(&lines, "Options:") < position(&lines, "Domains:"));
-        assert!(position(&lines, "Domains:") < position(&lines, "Command or Aliases:"));
+        assert!(position(&lines, "Options:") < position(&lines, "Command or Aliases:"));
+        // 域清单搬到了 `--scope` 那一页，帮助页里不该再出现
+        assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
+    }
+
+    #[test]
+    fn scope_page_lists_the_domains_it_accepts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = layout_at(tmp.path());
+        let lines = plain(&scope_page(&layout));
+
+        assert!(lines[1].starts_with("Usage: byk --scope <DOMAIN@NAME>"));
+        assert!(position(&lines, "Domains:") > 1);
+        assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
+        assert!(lines.iter().any(|line| line.starts_with("  alias@<name>")));
     }
 
     #[test]
@@ -369,17 +411,16 @@ mod tests {
         let layout = layout_at(tmp.path());
         let lines = plain(&page(&layout));
 
+        let column = |needle: &str| {
+            lines
+                .iter()
+                .find(|line| line.contains(needle))
+                .and_then(|line| line.find(needle))
+                .unwrap()
+        };
         assert_eq!(
-            lines
-                .iter()
-                .find(|line| line.contains("Print version"))
-                .map(|line| line.find("Print version"))
-                .unwrap(),
-            lines
-                .iter()
-                .find(|line| line.contains("Alias files in the current directory"))
-                .map(|line| line.find("Alias files"))
-                .unwrap(),
+            column("Print version"),
+            column("Run aliases from one file only")
         );
     }
 

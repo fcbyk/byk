@@ -16,8 +16,10 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[2].startswith("BYK v")
     assert lines[3] == "Docs https://cli.fcbyk.com"
     assert lines[4] == "-----------------------------"
-    assert lines[6] == "Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]..."
-    assert "work@<name>" in result.stdout
+    assert lines[6] == "Usage: byk [OPTIONS] [ALIAS] [ARGS]..."
+    # 域清单只在 `--scope` 的用法页里，帮助页不再列
+    assert "work@<name>" not in result.stdout
+    assert "--scope <DOMAIN@NAME>" in result.stdout
 
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):

@@ -1,9 +1,9 @@
-//! 统一别名查找：点号精确语法优先，否则沿合并命名空间按空格段下钻。
+//! 统一别名查找：合并空间按空格下钻；`--scope` 时只在一个文件里下钻。
 
-use super::exact::{ExactLookup, parse_exact_syntax, resolve_exact_alias};
 use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
+use super::scope::{ScopedLookup, resolve_scoped};
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
 
@@ -11,7 +11,7 @@ use crate::model::{MergedConfig, ResolvedAlias};
 pub struct LookupMatch {
     pub resolved: ResolvedAlias,
     pub display_source: String,
-    /// `work@file.key` 之后的参数，或合并空间叶子之后的剩余参数。
+    /// 叶子之后的剩余参数。
     pub remaining: Vec<String>,
 }
 
@@ -29,13 +29,15 @@ pub enum LookupFailure {
     /// `$` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
     ReservedField {
         file_key: String,
-        alias_key: String,
+        path: String,
     },
-    KeyNotFound {
+    /// 文件里没有这条别名；`suggestions` 已按命令行写法拼好。
+    ScopedNotFound {
         file_key: String,
-        alias_key: String,
+        path: String,
+        suggestions: Vec<String>,
     },
-    /// 命中的是文件作用域分组：不执行，交给终端列子别名。
+    /// 命中的是分组：不执行，交给终端列子别名。
     Group {
         path: String,
         children: MergedConfig,
@@ -45,44 +47,70 @@ pub enum LookupFailure {
         key: String,
         suggestions: Vec<String>,
     },
-    /// 同一路径被多个文件定义；只列来源，交给调用方提示精确写法。
+    /// 同一路径被多个文件定义；只列来源，交给调用方提示作用域写法。
     AliasAmbiguous {
         path: String,
         sources: Vec<String>,
     },
 }
 
-/// 查找别名：首个 token 命中 `work@file.key` 时只解析目标文件，
-/// 否则沿合并命名空间空格下钻（最长前缀匹配、遇叶子即停）。
-pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, LookupFailure> {
-    let first = tokens.first().map(String::as_str).unwrap_or("");
-
-    if let Some((file_key, alias_key)) = parse_exact_syntax(layout, first) {
-        return match resolve_exact_alias(layout, &file_key, &alias_key) {
-            ExactLookup::Found {
-                resolved,
-                display_source,
-            } => Ok(LookupMatch {
-                resolved,
-                display_source,
-                remaining: tokens[1..].to_vec(),
-            }),
-            ExactLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
-            ExactLookup::FileNotFound => Err(LookupFailure::FileNotFound { file_key }),
-            ExactLookup::FileUnavailable { reason } => {
-                Err(LookupFailure::FileUnavailable { file_key, reason })
+impl LookupFailure {
+    /// 终端与 `__api__` 共用的文案。分组不在这里：它要渲染成子别名清单。
+    pub fn message(&self) -> String {
+        match self {
+            LookupFailure::FileNotFound { file_key } => {
+                format!("Alias file not found: {}", file_key)
             }
-            ExactLookup::ReservedField { key: alias_key } => Err(LookupFailure::ReservedField {
+            LookupFailure::FileUnavailable { file_key, reason } => format!(
+                "Alias file cannot be loaded: {}\n  {}\nRun `byk --check` for details.",
+                file_key, reason
+            ),
+            LookupFailure::ReservedField { file_key, path } => {
+                format!("Not an alias (reserved $ field): {} {}", file_key, path)
+            }
+            LookupFailure::ScopedNotFound {
                 file_key,
-                alias_key,
-            }),
-            ExactLookup::KeyNotFound => Err(LookupFailure::KeyNotFound {
-                file_key,
-                alias_key,
-            }),
-        };
+                path,
+                suggestions,
+            } => with_suggestions(
+                &format!("Alias not found in {}: {}", file_key, path),
+                suggestions,
+            ),
+            LookupFailure::AliasNotFound { key, suggestions } => {
+                let prefix = if key.starts_with('-') {
+                    "Unrecognized command, alias, or option"
+                } else {
+                    "Unrecognized command or alias"
+                };
+                with_suggestions(&format!("{}: {}", prefix, key), suggestions)
+            }
+            LookupFailure::AliasAmbiguous { path, sources } => {
+                let mut message = format!(
+                    "Alias {:?} exists in multiple files. Use a qualified form:",
+                    path
+                );
+                for source in sources {
+                    message.push_str(&format!("\n  byk --scope {} {}", source, path));
+                }
+                message
+            }
+            LookupFailure::Group { path, .. } => {
+                format!("Not an executable alias (group): {}", path)
+            }
+        }
     }
+}
 
+fn with_suggestions(message: &str, suggestions: &[String]) -> String {
+    if suggestions.is_empty() {
+        message.to_string()
+    } else {
+        format!("{}\nDid you mean:\n  {}", message, suggestions.join("\n  "))
+    }
+}
+
+/// 在合并空间里查找：空格逐词下钻，最长前缀匹配、遇叶子即停。
+pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, LookupFailure> {
     let merged = load_merged(layout);
     match resolve_merged_path(&merged, tokens) {
         MergedResolution::Hit(hit) => {
@@ -107,9 +135,45 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     }
 }
 
+/// 在一个文件里查找：同一套下钻规则，根换成目标文件。
+pub fn lookup_scoped(
+    layout: &PathLayout,
+    file_key: &str,
+    tokens: &[String],
+) -> Result<LookupMatch, LookupFailure> {
+    match resolve_scoped(layout, file_key, tokens) {
+        ScopedLookup::Found {
+            resolved,
+            display_source,
+            remaining,
+        } => Ok(LookupMatch {
+            resolved,
+            display_source,
+            remaining,
+        }),
+        ScopedLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
+        ScopedLookup::FileNotFound => Err(LookupFailure::FileNotFound {
+            file_key: file_key.to_string(),
+        }),
+        ScopedLookup::FileUnavailable { reason } => Err(LookupFailure::FileUnavailable {
+            file_key: file_key.to_string(),
+            reason,
+        }),
+        ScopedLookup::NotFound { path, suggestions } => Err(LookupFailure::ScopedNotFound {
+            file_key: file_key.to_string(),
+            path,
+            suggestions,
+        }),
+        ScopedLookup::Reserved { path } => Err(LookupFailure::ReservedField {
+            file_key: file_key.to_string(),
+            path,
+        }),
+    }
+}
+
 /// 直接执行分组时用于渲染子别名的素材。
 pub struct GroupView {
-    /// 消费掉的寻址路径（空格或点号连接），用于 `Usage` 头。
+    /// 消费掉的寻址路径（空格连接），用于 `Usage` 头。
     pub path: String,
     /// 分组下的直接子节点表。
     pub children: MergedConfig,
@@ -185,5 +249,27 @@ mod tests {
             suggestions(&merged, &tokens(&["deploy", "prod", "extra"])),
             vec!["deploy prod".to_string()]
         );
+    }
+
+    #[test]
+    fn scoped_miss_names_the_file_and_the_path() {
+        let failure = LookupFailure::ScopedNotFound {
+            file_key: "work@ops".into(),
+            path: "deploy prd".into(),
+            suggestions: vec!["work@ops deploy prod".into()],
+        };
+        assert_eq!(
+            failure.message(),
+            "Alias not found in work@ops: deploy prd\nDid you mean:\n  work@ops deploy prod"
+        );
+    }
+
+    #[test]
+    fn ambiguity_points_at_scope() {
+        let failure = LookupFailure::AliasAmbiguous {
+            path: "deploy".into(),
+            sources: vec!["alias@work".into(), "work@run".into()],
+        };
+        assert!(failure.message().contains("byk --scope work@run deploy"));
     }
 }

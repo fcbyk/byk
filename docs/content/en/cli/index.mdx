@@ -39,32 +39,31 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `work@file.key`.
+`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
 
-When you need to target "which alias in which file" precisely, use `work@file.key` (current directory) or `alias@file.key` (the alias directory). Only a domain can be shortened to a unique prefix (`w@` / `a@`), and a bare `work@` addresses the anonymous `.byk.json` in the current directory:
+To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the current directory, `alias@` the alias directory):
 
 ```bash
-byk work@hello.hello
+byk --scope work@hello hello
 ```
 
-Nested aliases are addressed with spaces in the merged space — `byk dev build` — and with dots when the file is explicit — `byk work@ops.dev.build`. If a subtree should only ever be invoked explicitly and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
+The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
 
 ## How a Command Runs
 
 1. `byk` reads global options and the hidden `__api__` interface from the first token only
-2. `file` / `config` / `shell` are built-in commands, matched by name before alias lookup
-3. A dotless `work@file` / `alias@file` is only an address — running it as a command reports `Unrecognized command or alias`
-4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
-5. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
-6. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
-7. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
+2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
+3. Without `--scope`, `file` / `config` / `shell` are built-in commands, matched by name before alias lookup
+4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
+5. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
+6. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
-- [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`, execution forms, and the reserved words
+- [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check` / `--scope`, execution forms, and the reserved words
 - [File](/cli/file) — `byk file <file> <command>`: the built-in `init` / `set` / `clone` that edit an alias file itself
 - [Built-in Commands](/cli/builtin) — the settings behind `config` and the shell completion `shell` maintains
 - [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
-- [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, exact execution
+- [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

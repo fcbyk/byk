@@ -46,7 +46,7 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
     assert index.read_text().endswith("\n")
     assert runner.run("hello", cwd=str(elsewhere)).stdout.strip() == "hi"
     assert runner.run("where", cwd=str(elsewhere)).stdout.strip() == "yes"
-    assert runner.run("alias@tools.hello", cwd=str(elsewhere)).stdout.strip() == "hi"
+    assert runner.run("--scope", "alias@tools", "hello", cwd=str(elsewhere)).stdout.strip() == "hi"
 
 
 def test_init_link_works_in_local_scope(runner, tmp_path):
@@ -57,14 +57,14 @@ def test_init_link_works_in_local_scope(runner, tmp_path):
     index = tmp_path / "tools.byk.json"
     assert result.returncode == 0, result.stderr
     assert link_target(index) == os.path.realpath(source)
-    assert runner.run("work@tools.hello", cwd=str(tmp_path)).stdout.strip() == "hi"
-    assert runner.run("work@tool.hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("--scope", "work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("--scope", "work@tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
 
     # 链接和目标文件都在当前目录：两者都定义 hello，裸调用冲突
     bare = runner.run("hello", cwd=str(tmp_path))
     assert bare.returncode == 1
-    assert "work@tool.hello" in bare.stderr
-    assert "work@tools.hello" in bare.stderr
+    assert "byk --scope work@tool hello" in bare.stderr
+    assert "byk --scope work@tools hello" in bare.stderr
 
 
 def test_init_link_accepts_anonymous_alias_target(runner, tmp_path):

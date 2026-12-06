@@ -1,6 +1,6 @@
 ---
 title: Alias Configuration
-description: Field definitions, inheritance rules, file organization, conflicts, visibility, and exact-execution syntax for aliases
+description: Field definitions, inheritance rules, file organization, conflicts, visibility, and file-scope execution for aliases
 ---
 
 import { Tab, Tabs } from '@rspress/core/theme';
@@ -44,7 +44,7 @@ Only these seven `$`-prefixed keys are interpreted at file level; any other `$xx
 
 - A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `--check` reports them
 - Chinese key names are supported
-- Nested groups (objects) are accessed with spaces in the merged space; file-scoped exact keys use dots (`work@file.group.alias`)
+- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
 ```json title="chinese-keys.byk.json"
 {
@@ -68,7 +68,7 @@ byk 开发 测试
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `$desc` | string | Dashboard description text (not inheritable) |
 | `$recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
-| `$private` | boolean | Keep this subtree out of the merged space, reachable only through exact calls (inheritable), defaults to `false` — see [Visibility](#visibility) |
+| `$private` | boolean | Keep this subtree out of the merged space, reachable only through `--scope` (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `$clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
 
 :::note
@@ -493,7 +493,7 @@ The link file gives up its own identity: the `work@` / `alias@` prefix and its k
 
 ```bash
 byk build           # runs node build.js inside ~/proj/web
-byk alias@ops.build # exact call goes through the link's key
+byk --scope alias@ops build # goes through the link's key
 ```
 
 | Rule | Behavior |
@@ -503,7 +503,7 @@ byk alias@ops.build # exact call goes through the link's key
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be an array; that is an error and the file is skipped |
 | Identity | Key and `work@` / `alias@` prefix come from the link (the dependency directory is the exception — see below); everything else from the target |
-| `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving exact calls only |
+| `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
 
 :::note
 A missing target, broken JSON or an empty array only skips that one file — other aliases keep working.
@@ -514,7 +514,7 @@ A missing target, broken JSON or an empty array only skips that one file — oth
 All merged files share a single key space and have equal standing — no file overrides another.
 
 - **Groups are unioned.** Children of the same group from different files all appear.
-- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `work@file.key` / `alias@file.key`.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk --scope <file address> <key>`.
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
@@ -523,12 +523,12 @@ A group's `$desc` survives only while the group comes from a single file. As soo
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the alias role** — they are never merged twice.
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the alias role** — they are never merged twice.
 :::
 
 ### Visibility
 
-`$private: true` keeps a subtree **out of the merged space**; it stays reachable through exact syntax `work@file.key` / `alias@file.key`.
+`$private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
 
 Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -542,7 +542,7 @@ Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → 
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk work@run.scratch.deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope work@run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `$private` at the file root:
 
@@ -554,7 +554,7 @@ To keep a whole file out of the merged space, put `$private` at the file root:
 ```
 
 :::note
-`$private` only affects the merged space; exact calls always work, including aliases inside a private group.
+`$private` only affects the merged space; `--scope` always reaches the alias, including ones inside a private group.
 :::
 
 ### Cloning
@@ -579,22 +579,25 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 `$clone` only governs `byk  clone`. `cp`, git, and fetching the file by other means still see the original bytes — it is a declaration, not encryption.
 :::
 
-### Exact Execution Syntax
+### File Scope
 
 | Syntax | Description |
 |--------|-------------|
-| `byk work@release.build` | `build` from `release.byk.json` in the current directory |
-| `byk alias@release.build` | `build` from `~/.byk/alias/release.byk.json` |
-| `byk work@.build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk alias@.build` | `build` from the anonymous `.byk.json` in the alias domain |
+| `byk --scope work@release build` | `build` from `release.byk.json` in the current directory |
+| `byk --scope alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
+| `byk --scope work@ build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk --scope alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
+
+`--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
 - Pure file routing, no fallback
 - A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
-- File not found → `Alias file not found: work@release` (`alias@release` on the alias side)
+- File not found → `Alias file not found: work@release`
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk --check` hint
-- File exists but key not found → `Alias key not found in file work@release: build`
+- Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
 - A path segment starts with `$` → `Not an alias (reserved $ field)`; `$` fields are reserved or custom metadata, not aliases
 - All of these exit with code 1
-- A key that lands on a group lists its sub-aliases instead of executing; adding arguments to that call is an error
+- With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
+- `--scope` changes the lookup range only, not the execution environment: `$cwd` still resolves against the alias file
