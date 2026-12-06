@@ -132,11 +132,14 @@ fn alias_root_moved(layout: &PathLayout) -> bool {
     layout.domains().root(DEFAULT_DOMAIN) != Some(default_root.as_path())
 }
 
+/// `-h` 的别名段最多列这么多条；超出时指向 `print alias`，那一页才是全量清单。
+const HELP_ALIAS_LIMIT: usize = 20;
+
 /// 命令与别名同表：内置命令排在别名之前路由，同名的别名被遮蔽，所以两行不能分家。
 ///
 /// 内置命令永远存在，空态只在别名与命令都为空时出现——那时收成一行，不留空块。
 fn command_lines(merged: &MergedConfig, commands: &[(&str, &str)]) -> Vec<String> {
-    let items = list::render_lines_with(merged, commands);
+    let (items, truncated) = list::render_lines_with_limit(merged, commands, HELP_ALIAS_LIMIT);
 
     if items.is_empty() {
         return vec![format!(
@@ -148,6 +151,13 @@ fn command_lines(merged: &MergedConfig, commands: &[(&str, &str)]) -> Vec<String
 
     let mut lines = vec!["Command or Aliases:".green().bold().to_string()];
     lines.extend(items);
+    if truncated {
+        lines.push(format!(
+            "  {}  {}",
+            "...".dimmed(),
+            "run `byk print alias` to see all aliases".dimmed()
+        ));
+    }
     lines
 }
 
@@ -429,6 +439,39 @@ mod tests {
         // 标题 + 两条内置命令 + 三条别名
         assert_eq!(lines.len(), 6);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
+    }
+
+    #[test]
+    fn more_than_twenty_aliases_are_capped_with_a_pointer() {
+        let names: Vec<String> = (0..21).map(|index| format!("a{index:02}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let merged = merged_with(&refs);
+
+        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
+
+        // 标题 + 两条内置命令 + 20 条别名 + 提示行
+        assert_eq!(lines.len(), 24);
+        assert!(lines.iter().any(|line| line.contains("a19")));
+        assert!(!lines.iter().any(|line| line.contains("a20")));
+        assert!(
+            lines
+                .last()
+                .unwrap()
+                .contains("run `byk print alias` to see all aliases")
+        );
+    }
+
+    #[test]
+    fn exactly_twenty_aliases_are_not_capped() {
+        let names: Vec<String> = (0..20).map(|index| format!("a{index:02}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let merged = merged_with(&refs);
+
+        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
+
+        // 标题 + 两条内置命令 + 20 条别名
+        assert_eq!(lines.len(), 23);
+        assert!(!lines.iter().any(|line| line.contains("byk print alias")));
     }
 
     #[test]

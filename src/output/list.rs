@@ -21,6 +21,16 @@ pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
 ///
 /// 同名时内置命令优先——它先被路由命中，别名根本轮不到，列出来只会骗人。
 pub(crate) fn render_lines_with(merged: &MergedConfig, builtins: &[(&str, &str)]) -> Vec<String> {
+    render_lines_with_limit(merged, builtins, usize::MAX).0
+}
+
+/// 同 [`render_lines_with`]，但别名条目最多保留前 `limit` 个（内置命令不算在内）；
+/// 返回是否发生了截断。`-h` 用它把过长的清单收口，内置命令永远留在表里。
+pub(crate) fn render_lines_with_limit(
+    merged: &MergedConfig,
+    builtins: &[(&str, &str)],
+    limit: usize,
+) -> (Vec<String>, bool) {
     let mut entries: Vec<Entry> = builtins
         .iter()
         .map(|(name, description)| Entry::Leaf {
@@ -32,7 +42,28 @@ pub(crate) fn render_lines_with(merged: &MergedConfig, builtins: &[(&str, &str)]
     collect_entries(merged, INDENT, builtins, &mut entries);
     // 一条名单一种顺序：命令与别名按名字混排，读者不必猜哪段在前
     entries.sort_by(|left, right| left.name().cmp(right.name()));
-    render_entries(&entries)
+
+    let alias_count = entries
+        .iter()
+        .filter(|entry| !is_builtin(entry.name(), builtins))
+        .count();
+    let truncated = alias_count > limit;
+    if truncated {
+        let mut shown = 0;
+        entries.retain(|entry| {
+            if is_builtin(entry.name(), builtins) {
+                return true;
+            }
+            shown += 1;
+            shown <= limit
+        });
+    }
+
+    (render_entries(&entries), truncated)
+}
+
+fn is_builtin(name: &str, builtins: &[(&str, &str)]) -> bool {
+    builtins.iter().any(|(builtin, _)| *builtin == name)
 }
 
 /// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、

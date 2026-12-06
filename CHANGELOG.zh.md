@@ -9,11 +9,12 @@
 - **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆。
 - **`$deps` / `add`**: 移除——`$deps`、`.byk_deps/`、`add` 与 `deps` 文件命令、`clone --deps` 及 `deps_*` 变量都不再支持；脚本和包改在别名文件之外管理。
 - **`$priority` / 合并空间**: `$priority`、`domains.<名字>.priority`、`set --priority`、`merge.deep` 与 `merge` 设置组移除。所有文件地位平等：分组取并集，同一叶子被多个文件定义时显示 `multiple sources #clash`，裸调用被拒绝，用 `--scope` 指定一份。
-- **`config`**: `ui` 组移除，`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 常开，别名清单不再截断。
+- **`config`**: `ui` 组移除，`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 常开。
 
 ### 新功能
 
 - **`print`**: 给脚本和编辑器的只读报告；`check` 有问题退出 1，`check --json` 恒退出 0。
+- **`print alias`**: 列出合并空间里的全部别名；`-h` 的别名清单最多 20 条，其余指向它。
 - **`--scope`**: 只在一个文件里执行或列出别名，寻址与合并空间同一套空格写法。
 - **`file`**: 内置命令，管别名文件、设置和启动文件；`-h` 把它和别名一起列出。
 - **帮助页**: 裸 `byk` 与 `byk -h` 同一页，命令和别名排进同一张有序表；`Domains:` 移到 `--scope`。

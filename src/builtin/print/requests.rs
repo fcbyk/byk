@@ -13,7 +13,7 @@
 pub(crate) enum Shape {
     /// 多字段结果：文本给人读，`--json` 给程序读。
     Report,
-    /// 只有一种形态：脚本文本或逐行候选。
+    /// 只有一种形态：人读的清单、脚本文本或逐行候选。
     Direct,
 }
 
@@ -37,6 +37,12 @@ pub(crate) struct RequestInfo {
 
 /// 全部请求；顺序即索引页各分组内的顺序。
 pub(crate) const REQUESTS: &[RequestInfo] = &[
+    RequestInfo {
+        name: "alias",
+        shape: Shape::Direct,
+        usage: "",
+        description: "Every alias in the merged space, with descriptions",
+    },
     RequestInfo {
         name: "paths",
         shape: Shape::Report,

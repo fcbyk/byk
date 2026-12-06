@@ -1,20 +1,21 @@
 ---
 title: 输出
-description: byk print —— 给脚本、shell 补全与编辑器插件的只读请求
+description: byk print —— 给人、脚本、shell 补全与编辑器插件的只读输出
 ---
 
 # 输出
 
-`byk print` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它是内置命令，在别名查找之前按名字命中。
+`byk print` 是 byk 的只读一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它输出 byk 知道的事，既给人读，也给脚本、shell 补全与编辑器插件用。它是内置命令，在别名查找之前按名字命中。
 
 ```bash
 byk print            # 列出请求
+byk print alias      # 合并空间里的全部别名
 byk print paths      # 目录与别名文件
 byk print check      # 扫描诊断
 byk print resolve    # 别名会执行什么
 ```
 
-`--json` 属于请求，必须写在请求名后面（不能写在它前面）；只有三个报告类请求支持它，`candidates` 与 `completion` 只有一种输出形态，写 `--json` 会报错，而不是被忽略。
+`--json` 属于请求，必须写在请求名后面（不能写在它前面）；只有三个报告类请求支持它，`alias`、`candidates` 与 `completion` 只有一种输出形态，写 `--json` 会报错，而不是被忽略。
 
 三条约定，所有请求通用：
 
@@ -26,13 +27,29 @@ byk print resolve    # 别名会执行什么
 
 | 请求 | 输出 |
 |------|------|
+| `print alias` | 合并空间里的全部别名与描述 |
 | `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
 | `print check` | 扫描诊断；文本形态有问题就退出 1 |
 | `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
 | `print candidates [--with-descriptions] [--after-space] <词...>` | 补全候选，一行一个 |
 | `print completion <shell>` | shell 补全注册脚本（`zsh` / `bash` / `fish` / `powershell`） |
 
-前三个是**报告**：默认文本，`--json` 输出同一份数据。后两个是**直出**：只有一种形态，没有 `--json`。
+`paths`、`check` 与 `resolve` 是**报告**：默认文本，`--json` 输出同一份数据。`alias`、`candidates` 与 `completion` 是**直出**：只有一种形态，没有 `--json`。
+
+## alias
+
+`alias`
+
+打印合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `$desc`）；叶子显示描述，没有描述时显示命令。
+
+```text title="byk print alias"
+Aliases in MergeSpace:
+  build   make build
+  deploy  Alias group #2
+  greet   Say hello
+```
+
+`-h` 列到 20 条就停下并指向这里，所以要看全量清单用它。扫描只读；别名文件的告警照旧走 stderr。
 
 ## paths
 

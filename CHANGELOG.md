@@ -9,11 +9,12 @@
 - **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/`, and the tap VS Code schema are gone; clone from a path, URL, or `github:` / `gitee:` shorthand.
 - **`$deps` / `add`**: removed — `$deps`, `.byk_deps/`, the `add` and `deps` file commands, `clone --deps`, and the `deps_*` variables are gone; manage scripts and packages outside alias files.
 - **`$priority` / merged space**: `$priority`, `domains.<name>.priority`, `set --priority`, `merge.deep`, and the `merge` settings group are removed. All files have equal standing: groups are unioned, and a leaf defined twice becomes `multiple sources #clash`, refused for bare calls and picked with `--scope`.
-- **`config`**: the `ui` group is gone (`ui.banner`, `ui.domains`); bare `byk` and `byk -h` print the same page with the banner always on and the alias list never truncated.
+- **`config`**: the `ui` group is gone (`ui.banner`, `ui.domains`); bare `byk` and `byk -h` print the same page with the banner always on.
 
 ### Features
 
 - **`print`**: read-only reports for scripts and editors; `check` exits 1 on problems, and `check --json` always exits 0.
+- **`print alias`**: list every alias in the merged space; `-h` caps its alias list at 20 and points there for the rest.
 - **`--scope`**: run or list aliases from one file with the merged space's space addressing.
 - **`file`**: a built-in command for alias files, settings, and the startup file; `-h` lists it with the aliases.
 - **help**: bare `byk` and `byk -h` share one page, with commands and aliases in one sorted list; `Domains:` moved to `--scope`.

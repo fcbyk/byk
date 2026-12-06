@@ -1,20 +1,21 @@
 ---
 title: Print
-description: byk print — read-only requests for scripts, shell completion, and editor plugins
+description: byk print — read-only output for humans, scripts, shell completion, and editor plugins
 ---
 
 # Print
 
-`byk print` is the machine-facing side of byk: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It is a built-in command, matched by name before alias lookup.
+`byk print` is byk's read-only side: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It outputs what byk knows, for you to read as well as for scripts, shell completion, and editor plugins. It is a built-in command, matched by name before alias lookup.
 
 ```bash
 byk print            # list requests
+byk print alias      # every alias in the merged space
 byk print paths      # directories and alias files
 byk print check      # scan diagnostics
 byk print resolve    # what an alias would run
 ```
 
-`--json` belongs to the request: it must come after the request name (never before it). It is available only on the three report requests; `candidates` and `completion` have one output form, so `--json` there is an error rather than being ignored.
+`--json` belongs to the request: it must come after the request name (never before it). It is available only on the three report requests; `alias`, `candidates`, and `completion` have one output form, so `--json` there is an error rather than being ignored.
 
 Three rules apply to every request:
 
@@ -26,13 +27,29 @@ Three rules apply to every request:
 
 | Request | Output |
 |---------|--------|
+| `print alias` | Every alias in the merged space, with descriptions |
 | `print paths [<name>]` | CLI directories and alias files; `<name>` prints one bare path |
 | `print check` | Scan diagnostics; the text form exits 1 when there are problems |
 | `print resolve [--scope <file>] <key> [args...]` | What an alias would run, without running it |
 | `print candidates [--with-descriptions] [--after-space] <words...>` | Completion candidates, one per line |
 | `print completion <shell>` | Shell registration script (`zsh` / `bash` / `fish` / `powershell`) |
 
-The first three are **reports**: text by default, `--json` for the same data. The last two are **direct**: one output form only, no `--json`.
+`paths`, `check`, and `resolve` are **reports**: text by default, `--json` for the same data. `alias`, `candidates`, and `completion` are **direct**: one output form only, no `--json`.
+
+## alias
+
+`alias`
+
+Prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `$desc`); leaves show their description, or the command when there is none.
+
+```text title="byk print alias"
+Aliases in MergeSpace:
+  build   make build
+  deploy  Alias group #2
+  greet   Say hello
+```
+
+`-h` stops after 20 aliases and points here, so this is the full list. The scan is read-only; alias-file warnings still go to stderr.
 
 ## paths
 

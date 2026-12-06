@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn value_and_direct_pages_have_no_json() {
-        for name in ["completion", "candidates"] {
+        for name in ["alias", "completion", "candidates"] {
             let info = super::super::requests::find(name).unwrap();
             let text = strip_ansi(&request(info));
             assert!(!text.contains("--json"), "{name}: {text}");

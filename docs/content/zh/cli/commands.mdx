@@ -29,7 +29,7 @@ Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 `-h` 与 `-v` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 是唯一带值的选项；它的值算第二个 token，其后的词才是别名路径与参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
-`-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与顶层别名清单。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与顶层别名清单（别名最多 20 条，其余见 `byk print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
@@ -51,7 +51,7 @@ Command or Aliases:
   print   print what byk knows, without running anything
 ```
 
-`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。
+`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
 
 ```bash title="-v"
 $ byk -v

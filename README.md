@@ -13,7 +13,7 @@ byk has three parts and nothing else:
 
 - `byk <alias...>` — runs an alias
 - `byk file` — edits alias files, byk's settings, and your shell's startup file
-- `byk print` — prints directories, diagnostics, resolved commands, and completion data, without running anything
+- `byk print` — prints aliases, directories, diagnostics, resolved commands, and completion data, without running anything
 
 Options: `-h` help, `-v` version, `--scope` one alias file only. One binary, one config format.
 

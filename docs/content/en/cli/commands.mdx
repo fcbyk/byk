@@ -29,7 +29,7 @@ Options and built-in command names are recognized in the first token only; after
 
 `-h` and `-v` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` is the only option with a value; that value counts as the second token, and everything after it is an alias path or argument. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
 
-`-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+`-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases (capped at 20; see `byk print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
 ```bash title="byk"
 -----------------------------
@@ -51,7 +51,7 @@ Command or Aliases:
   print   print what byk knows, without running anything
 ```
 
-The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `file` or `print` never shows up. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended.
+The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `file` or `print` never shows up. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
 
 ```bash title="-v"
 $ byk -v
