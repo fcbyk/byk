@@ -1217,13 +1217,10 @@ mod tests {
 
     #[test]
     fn builtin_command_names_carry_descriptions() {
-        assert_eq!(
-            describe_in("file", false),
-            Some("manage alias files, settings and your shell")
-        );
+        assert_eq!(describe_in("file", false), Some("edit byk's files"));
         assert_eq!(
             format_candidate("file", true, false, None),
-            "file\tmanage alias files, settings and your shell"
+            "file\tedit byk's files"
         );
     }
 

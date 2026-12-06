@@ -15,8 +15,8 @@ use crate::outcome::{CommandResult, Outcome};
 /// 表而不是裸 `match`：帮助页、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, &str)] = &[
-    ("file", "manage alias files, settings and your shell"),
-    ("print", "print what byk knows, without running anything"),
+    ("file", "edit byk's files"),
+    ("print", "print what byk knows"),
 ];
 
 /// 帮助页 `Command or Aliases:` 段的内容：命令名与一句话说明。
@@ -79,10 +79,7 @@ mod tests {
 
     #[test]
     fn descriptions_come_from_the_same_table() {
-        assert_eq!(
-            describe_name("file"),
-            Some("manage alias files, settings and your shell")
-        );
+        assert_eq!(describe_name("file"), Some("edit byk's files"));
         assert_eq!(describe_name("config"), None);
     }
 }

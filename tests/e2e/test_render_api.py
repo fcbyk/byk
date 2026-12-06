@@ -46,8 +46,8 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     # 内置命令与别名按名字混排，列宽由最长的 `print` 决定
     assert lines[idx + 1 : idx + 4] == [
         "  dev    Alias group #1",
-        "  file   manage alias files, settings and your shell",
-        "  print  print what byk knows, without running anything",
+        "  file   edit byk's files #cmd",
+        "  print  print what byk knows #cmd",
     ]
 
 
@@ -415,7 +415,7 @@ def test_api_complete_builtin_names_have_descriptions(runner):
     r = runner.run("print", "candidates", "--with-descriptions", "fi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "file\tmanage alias files, settings and your shell"
+        "file\tedit byk's files"
     ]
 
 

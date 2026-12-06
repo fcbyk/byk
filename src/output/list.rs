@@ -33,7 +33,7 @@ pub(crate) fn render_lines_with_limit(
 ) -> (Vec<String>, bool) {
     let mut entries: Vec<Entry> = builtins
         .iter()
-        .map(|(name, description)| Entry::Leaf {
+        .map(|(name, description)| Entry::Builtin {
             indent: INDENT,
             name: (*name).to_string(),
             text: (*description).to_string(),
@@ -66,9 +66,15 @@ fn is_builtin(name: &str, builtins: &[(&str, &str)]) -> bool {
     builtins.iter().any(|(builtin, _)| *builtin == name)
 }
 
-/// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
-/// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
+/// 一条渲染单元：内置命令（名字 + 描述 + `#cmd`）、分组名（不可执行，
+/// 显示 `$desc` 或 `Alias group` + 计数）、叶子（名字 + 展示文本）
+/// 或冲突路径（名字 + `multiple sources #clash`）。
 enum Entry {
+    Builtin {
+        indent: usize,
+        name: String,
+        text: String,
+    },
     Group {
         indent: usize,
         name: String,
@@ -132,9 +138,10 @@ fn collect_entries(
 impl Entry {
     fn name(&self) -> &str {
         match self {
-            Entry::Group { name, .. } | Entry::Leaf { name, .. } | Entry::Conflict { name, .. } => {
-                name
-            }
+            Entry::Builtin { name, .. }
+            | Entry::Group { name, .. }
+            | Entry::Leaf { name, .. }
+            | Entry::Conflict { name, .. } => name,
         }
     }
 }
@@ -146,6 +153,7 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
     let mut name_width: HashMap<usize, usize> = HashMap::new();
     for entry in entries {
         let (indent, name) = match entry {
+            Entry::Builtin { indent, name, .. } => (indent, name),
             Entry::Group { indent, name, .. } => (indent, name),
             Entry::Leaf { indent, name, .. } => (indent, name),
             Entry::Conflict { indent, name } => (indent, name),
@@ -162,6 +170,17 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
     let mut lines = Vec::new();
     for entry in entries {
         match entry {
+            Entry::Builtin { indent, name, text } => {
+                push_name_line(
+                    &mut lines,
+                    *indent,
+                    name,
+                    text,
+                    Tail::Count("#cmd"),
+                    &name_width,
+                    terminal_width,
+                );
+            }
             Entry::Group {
                 indent,
                 name,
@@ -217,7 +236,7 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
 
 /// 渲染一行「名字 + 文本」：名字统一着色为青色粗体（分组与叶子一致），
 /// 名字按同层最大显示宽度补齐，文本超宽按终端宽度换行。
-/// 行尾附加项：计数（含 `#merge-N`）用浅色，`#clash` 用黄色警告色。
+/// 行尾附加项：`#` 后缀（计数、`#merge-N`、`#cmd`）用浅色，`#clash` 用黄色警告色。
 #[derive(Clone, Copy)]
 enum Tail<'a> {
     None,

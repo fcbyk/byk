@@ -10,7 +10,7 @@ byk 的命令行只有三层：
 | 层 | 是什么 |
 |----|--------|
 | **选项** | `-h` / `--help`、`-v` / `--version`、`--scope <域名@文件>` |
-| **内置命令** | `file`（改别名文件、设置与 shell）与 `print`（只读输出） |
+| **内置命令** | `file`（改 byk 的文件）与 `print`（输出 byk 的信息） |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
@@ -45,13 +45,13 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  dev     Alias group #10
-  file    manage alias files, settings and your shell
-  git     Alias group #4
-  print   print what byk knows, without running anything
+  dev    Alias group #10
+  file   edit byk's files #cmd
+  git    Alias group #4
+  print  print what byk knows #cmd
 ```
 
-`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
+`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令带 `#cmd` 后缀，与别名区分开。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
 
 ```bash title="-v"
 $ byk -v
@@ -67,8 +67,8 @@ installed at /opt/homebrew/bin/byk
 
 | 命令 | 作用 |
 |------|------|
-| `byk file <目标> <命令>` | 改一个别名文件、byk 的设置（`config`）或当前 shell 的启动文件（`shell`）——见[文件](/cli/file) |
-| `byk print <请求>` | 打印 byk 知道的事，不执行别名、不写磁盘——见[输出](/cli/print) |
+| `byk file <目标> <命令>` | 改 byk 的文件——见[文件](/cli/file) |
+| `byk print <请求>` | 输出 byk 的信息——见[输出](/cli/print) |
 
 - 目标与命令之间用空格，不是点号：`byk file config.set` 报 `Unknown target`；`byk config.set` 才会当成别名查找。
 - `-h` 在命令前后都能用：`byk file -h` 列目标，`byk file config -h` 列该目标的命令，`byk file config set -h` 显示该命令的用法。`print` 的分层一样。

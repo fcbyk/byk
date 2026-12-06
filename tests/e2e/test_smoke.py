@@ -58,7 +58,7 @@ def test_command_section_lists_commands_and_aliases(runner, tmp_path):
     lines = r.stdout.splitlines()
     idx = first_line_starting_with(lines, "Command or Aliases:")
     assert lines[idx + 1 : idx + 3] == [
-        "  file   manage alias files, settings and your shell",
+        "  file   edit byk's files #cmd",
         "  hello  echo hello",
     ]
     for gone in ("add", "remove", "show"):

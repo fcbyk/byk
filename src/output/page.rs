@@ -225,8 +225,8 @@ mod tests {
     }
 
     const TEST_COMMANDS: &[(&str, &str)] = &[
-        ("file", "manage alias files, settings and your shell"),
-        ("print", "print what byk knows, without running anything"),
+        ("file", "edit byk's files"),
+        ("print", "print what byk knows"),
     ];
 
     fn position(lines: &[String], prefix: &str) -> usize {
@@ -334,8 +334,8 @@ mod tests {
             plain(&command_lines(&merged, TEST_COMMANDS)),
             vec![
                 "Command or Aliases:",
-                "  file   manage alias files, settings and your shell",
-                "  print  print what byk knows, without running anything",
+                "  file   edit byk's files #cmd",
+                "  print  print what byk knows #cmd",
             ]
         );
     }
@@ -483,8 +483,8 @@ mod tests {
             plain(&command_lines(&merged, TEST_COMMANDS)),
             vec![
                 "Command or Aliases:",
-                "  file    manage alias files, settings and your shell",
-                "  print   print what byk knows, without running anything",
+                "  file    edit byk's files #cmd",
+                "  print   print what byk knows #cmd",
                 "  sprout  echo hi",
             ]
         );
@@ -500,7 +500,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|line| line.ends_with("manage alias files, settings and your shell"))
+                .any(|line| line.ends_with("edit byk's files #cmd"))
         );
     }
 

@@ -12,8 +12,8 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has three parts and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk file` — edits alias files, byk's settings, and your shell's startup file
-- `byk print` — prints aliases, directories, diagnostics, resolved commands, and completion data, without running anything
+- `byk file` — edits byk's files
+- `byk print` — prints byk's info
 
 Options: `-h` help, `-v` version, `--scope` one alias file only. One binary, one config format.
 
