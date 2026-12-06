@@ -1,15 +1,16 @@
-//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、域清单、别名清单。
+//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、域清单、命令与别名清单。
 //!
 //! 只有一种形态：裸 `byk` 直接路由到这里，与 `-h` 输出一字不差。
 //! 内容随目录与机器变化，都要扫别名文件，所以这一页不是常量。只打快照，
 //! 不刷新、不发网络请求——管道里跑同样安全。
-//! 顶部的框在本模块的 [`banner`]，别名条目的渲染与 `byk <group>` 共用 [`crate::alias_list`]。
+//! 顶部的框在本模块的 [`banner`]，条目渲染与 `byk <group>` 共用 [`crate::alias_list`]。
 
 mod banner;
 
 use colored::Colorize;
 
 use crate::alias_list;
+use crate::builtin;
 use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::display;
@@ -57,7 +58,7 @@ fn page(layout: &PathLayout) -> Vec<String> {
     lines.extend(table_lines(&domains, label_width, terminal_width));
     lines.push(String::new());
 
-    lines.extend(alias_lines(&loaded.merged));
+    lines.extend(command_lines(&loaded.merged));
     lines.push(String::new());
 
     lines
@@ -75,12 +76,11 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Domains:` 的每一行：`work`、注册域、`special`，与寻址顺序一致。
+/// `Domains:` 的每一行：`work` 与注册域，与寻址顺序一致。
 ///
 /// 注册域写它的根目录，比一句抽象描述有用；默认域仍写那句话，除非根被改到了别处——
 /// 那时再说 "under the CLI home" 就是在撒谎。不参与合并的注册域标 `(file-scoped)`，
-/// 解释下面 `Aliases:` 里为什么没有它的别名；`work` / `alias` 天生合并，`special` 没有
-/// 文件目录，谁都不用标。
+/// 解释下面为什么要按文件寻址才能拿到它的别名；`work` / `alias` 天生合并，不用标。
 fn domain_rows(layout: &PathLayout) -> Vec<(String, String)> {
     let mut rows = vec![(label("work"), domain_description("work", false).to_string())];
 
@@ -96,10 +96,6 @@ fn domain_rows(layout: &PathLayout) -> Vec<(String, String)> {
         rows.push((label(&domain.name), description));
     }
 
-    rows.push((
-        label("special"),
-        domain_description("special", false).to_string(),
-    ));
     rows
 }
 
@@ -140,15 +136,21 @@ fn table_lines(
     lines
 }
 
-/// 别名清单；一条都没有时收成 `Aliases: none` 一行，不留空块。
-fn alias_lines(merged: &MergedConfig) -> Vec<String> {
-    let items = alias_list::render_lines(merged);
+/// 命令与别名同表：内置命令排在别名之前路由，同名的别名被遮蔽，所以两行不能分家。
+///
+/// 内置命令永远存在，空态只在别名与命令都为空时出现——那时收成一行，不留空块。
+fn command_lines(merged: &MergedConfig) -> Vec<String> {
+    let items = alias_list::render_lines_with(merged, builtin::commands());
 
     if items.is_empty() {
-        return vec![format!("{} {}", "Aliases:".green().bold(), "none".dimmed())];
+        return vec![format!(
+            "{} {}",
+            "Command or Aliases:".green().bold(),
+            "none".dimmed()
+        )];
     }
 
-    let mut lines = vec!["Aliases:".green().bold().to_string()];
+    let mut lines = vec!["Command or Aliases:".green().bold().to_string()];
     lines.extend(items);
     lines
 }
@@ -232,7 +234,7 @@ mod tests {
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Domains:"));
-        assert!(position(&lines, "Domains:") < position(&lines, "Aliases"));
+        assert!(position(&lines, "Domains:") < position(&lines, "Command or Aliases:"));
     }
 
     #[test]
@@ -255,7 +257,7 @@ mod tests {
             .map(|(label, _)| label)
             .collect();
 
-        assert_eq!(labels, ["work@<name>", "alias@<name>", "special@<name>"]);
+        assert_eq!(labels, ["work@<name>", "alias@<name>"]);
     }
 
     #[test]
@@ -278,7 +280,7 @@ mod tests {
         assert_eq!(rows[1].1, "Alias files under the CLI home");
         assert_eq!(rows[2].0, "proj@<name>");
         assert_eq!(rows[2].1, format!("{} (file-scoped)", display_path(&proj)));
-        assert_eq!(rows[3].0, "special@<name>");
+        assert_eq!(rows.len(), 3);
     }
 
     #[test]
@@ -302,20 +304,34 @@ mod tests {
     }
 
     #[test]
-    fn empty_aliases_collapse_to_one_line() {
+    fn the_command_list_never_empties_out() {
+        // 内置命令永远在，别名一条都没有时也轮不到 `none` 那行
         let merged: MergedConfig = std::collections::HashMap::new();
-        assert_eq!(plain(&alias_lines(&merged)), vec!["Aliases: none"]);
+        assert_eq!(
+            plain(&command_lines(&merged)),
+            vec![
+                "Command or Aliases:",
+                "  config  byk settings",
+                "  shell   shell startup file",
+            ]
+        );
     }
 
     #[test]
     fn table_lines_align_on_the_widest_label() {
         let rows = vec![
             ("work@<name>".to_string(), "Alias files".to_string()),
-            ("special@<name>".to_string(), "Special files".to_string()),
+            (
+                "alias@<name>".to_string(),
+                "Alias files under the CLI home".to_string(),
+            ),
         ];
         let lines = plain(&table_lines(&rows, 14, 80));
 
-        assert_eq!(lines[0].find("Alias files"), lines[1].find("Special files"));
+        assert_eq!(
+            lines[0].find("Alias files"),
+            lines[1].find("Alias files under")
+        );
         assert!(lines[0].starts_with("  work@<name>"));
     }
 
@@ -390,13 +406,42 @@ mod tests {
     }
 
     #[test]
-    fn alias_lines_show_everything() {
+    fn command_lines_show_everything() {
         let merged = merged_with(&["aaa", "bbb", "ccc"]);
 
-        let lines = plain(&alias_lines(&merged));
+        let lines = plain(&command_lines(&merged));
 
-        assert_eq!(lines.len(), 4);
+        // 标题 + 两条内置命令 + 三条别名
+        assert_eq!(lines.len(), 6);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
+    }
+
+    #[test]
+    fn builtin_commands_sort_in_with_aliases() {
+        let merged = merged_with(&["sprout"]);
+
+        assert_eq!(
+            plain(&command_lines(&merged)),
+            vec![
+                "Command or Aliases:",
+                "  config  byk settings",
+                "  shell   shell startup file",
+                "  sprout  echo hi",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_builtin_shadows_the_alias_of_the_same_name() {
+        let merged = merged_with(&["config", "shell"]);
+
+        let lines = plain(&command_lines(&merged));
+
+        assert_eq!(
+            lines.iter().filter(|line| line.contains("config")).count(),
+            1
+        );
+        assert!(lines.iter().any(|line| line.ends_with("byk settings")));
     }
 
     #[test]

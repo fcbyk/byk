@@ -20,8 +20,8 @@ README 是给第一次来的人看的：这是什么、怎么装、怎么跑一�
 - 每个命令域只留一行：形式 + 一句它管什么。动词清单、参数、行为细节都指向 docs，
   `-h` 已经能列出来的东西不在 README 里再抄一份；`work@file` 那行的动词清单例外——它就是
   别名文件能做什么；
-- `special@` 只说它指向「别名文件以外的其他文件」，最多点出 `special@config` / `special@tap` /
-  `special@shell` 三个名字，不展开各自的动词；
+- 内置命令只说它们是「不是别名的一级命令」，最多点出 `config` / `shell` 两个名字，
+  不展开各自的动词；
 - 示例只留能直接复制运行的最小串，不写预期输出、不写注意事项；
 - 顶部有一条给 AI agent 看的 HTML 注释，指向本文件；渲染时不可见，别删；
 - `README.md` 与 `README.zh.md` 必须同步改，结构、条目数、链接一一对应。
@@ -34,7 +34,7 @@ CHANGELOG 只回答「改了什么」，一段话说清就够；**为什么这�
 - 同一功能不拆成多条。例如 `special@config` / `special@tap` / `special@shell` / `banner` / `special@` 补全
   是同一件事，合成一条 **`special@` 特殊文件**；`$deps` 的代理与进度条也合成一条；
 - 细节去 `docs/content/{en,zh}/cli/` 展开，CHANGELOG 里不重复。`special@shell` 的探测顺序、
-  写入纪律这类内容只出现在 `special-files.mdx`；
+  写入纪律这类内容只出现在 `builtin.mdx`；
 - 破坏性变更写清「旧写法 → 新写法」，并带上必要的取值：合并条目后，读者可能没有别处
   可查（如 `net-github` 的 `direct` / `ghproxy` 就写在 `clone` 那条里）；
 - 结构照旧：`## Unreleased` + `### Breaking Changes` / `### Features` / `### Bug Fixes`；

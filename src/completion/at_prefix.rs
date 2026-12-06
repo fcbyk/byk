@@ -1,9 +1,9 @@
-//! 作用域前缀（`work@` / `alias@` / `special@`）的补全与 key 收集。
+//! 作用域前缀（`work@` / `alias@`）的补全与 key 收集。
 
-use crate::model::{PathLayout, Scope, build_file_key};
+use crate::model::{PathLayout, build_file_key};
 use crate::resolve;
 
-/// 补全 `work@` / `alias@` / `special@`：先补文件 key，输入点号后补该文件内的别名路径。
+/// 补全 `work@` / `alias@`：先补文件 key，输入点号后补该文件内的别名路径。
 ///
 /// 候选回显用户已经敲的前缀（`wor@` 给 `wor@build`），否则光标处的词会被换成完整写法。
 pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<String> {
@@ -11,14 +11,6 @@ pub(crate) fn complete_at_prefix(partial: &str, layout: &PathLayout) -> Vec<Stri
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];
-
-    // `special@` 的候选来自注册表，不来自磁盘，也没有点号子路径
-    if scope == Scope::Special {
-        return crate::filecmd::special::names()
-            .filter(|name| name.starts_with(rest))
-            .map(|name| format!("{}{}", typed, name))
-            .collect();
-    }
 
     // 点号之后只解析目标文件，不扫描其余文件
     if let Some(dot_idx) = rest.find('.') {

@@ -16,8 +16,8 @@
   },
   {
     "type": "file",
-    "name": "special-files",
-    "label": "Special Files"
+    "name": "builtin",
+    "label": "Built-in Commands"
   },
   {
     "type": "file",

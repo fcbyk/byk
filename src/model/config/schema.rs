@@ -159,7 +159,7 @@ pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<T
     match intent {
         Intent::Read if !registered => {
             return Err(format!(
-                "Unknown domain: {name:?}\nHint: `byk special@config list` shows what is registered"
+                "Unknown domain: {name:?}\nHint: `byk config list` shows what is registered"
             ));
         }
         Intent::Write { create: false } if !registered => {
@@ -251,9 +251,9 @@ fn walk(path: &str) -> Result<(Target, Option<String>), String> {
                         "Invalid domain name: {name:?}\nHint: a lowercase letter first, then letters, digits, `-` or `_`"
                     ));
                 }
-                if name == "work" || name == "special" {
+                if name == "work" {
                     return Err(format!(
-                        "Domain name {name:?} is reserved\nHint: `work@` and `special@` are built in"
+                        "Domain name {name:?} is reserved\nHint: `work@` is built in"
                     ));
                 }
                 seen.push(name.to_string());

@@ -34,11 +34,10 @@ run() {
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
 run split_key 'byk work@' byk work @ ''
 run split_key_no_empty 'byk work@' byk work @
-run split_scope_prefix 'byk s@' byk s @ ''
 run split_verbs 'byk work@demo ' byk work @ demo ''
 run split_verb_prefix 'byk work@demo se' byk work @ demo se
 run split_set_keys 'byk work@demo set ' byk work @ demo set ''
-run split_special 'byk special@config ' byk special @ config ''
+run split_builtin 'byk config ' byk config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
@@ -92,11 +91,10 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     # readline 从 @ 开始替换，候选里的 `work` / `s` 前缀要摘掉
     assert cases["split_key"] == "@demo"
     assert cases["split_key_no_empty"] == "@demo"
-    assert cases["split_scope_prefix"] == "@config @shell"
     assert cases["split_verbs"] == VERBS
     assert cases["split_verb_prefix"] == "set"
     assert cases["split_set_keys"] == "build web web.deploy"
-    assert cases["split_special"] == "list get set unset edit"
+    assert cases["split_builtin"] == "list get set unset edit"
     assert cases["split_flags"] == "--version --help --paths --check"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""

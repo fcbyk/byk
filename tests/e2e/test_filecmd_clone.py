@@ -446,7 +446,7 @@ def test_clone_github_direct_failure_suggests_cdn(runner, tmp_path):
     assert "curl failed (exit 35)" in result.stderr
     assert "Recv failure: Connection reset by peer" in result.stderr
     assert "cannot reach GitHub directly" in result.stderr
-    assert "byk special@config set net.github ghproxy" in result.stderr
+    assert "byk config set net.github ghproxy" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_clone_other_host_direct_failure_has_no_cdn_hint(runner, tmp_path):
@@ -647,7 +647,7 @@ def test_clone_mirror_failure_suggests_going_direct(runner, tmp_path):
     result = runner.run("alias@ops", "clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 1
-    assert "byk special@config set net.github direct" in result.stderr
+    assert "byk config set net.github direct" in result.stderr
 
 def test_clone_credentials_bypass_the_mirror(runner, tmp_path):
     url = "https://raw.githubusercontent.com/u/r/HEAD/tool.byk.json?token=secret"

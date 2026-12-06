@@ -2,16 +2,18 @@
 
 ### Breaking Changes
 
+- **`special@`**: removed — `config` and `shell` are plain top-level commands now; `byk special@config` → `byk config`, `byk special@shell` → `byk shell`, and `s@config` no longer resolves
 - **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/` and the tap VS Code schema are gone; clone from a source path, URL or `github:` / `gitee:` shorthand instead
 - **`$deps` / `add`**: removed — alias files no longer declare dependencies; `$deps`, `.byk_deps/`, the `deps` and `add` file commands, `clone --deps`, and `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` are gone; keep scripts and packages outside the alias file and manage them yourself
 - **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
 - **merged space**: files no longer override each other — groups are unioned, and a leaf defined by two files is a conflict shown as `multiple sources #clash`; `byk <key>` refuses it and lists the files, while `work@file.key` still picks one; merged groups show a `#merge-N` count; `merge.deep` and the `merge` settings group are removed
-- **`special@config`**: the `ui` group is gone — `ui.banner` / `ui.domains` no longer exist; bare `byk` and `byk -h` print the same page, with the banner and domain list always on and the alias list never truncated
+- **`config`**: the `ui` group is gone — `ui.banner` / `ui.domains` no longer exist; bare `byk` and `byk -h` print the same page, with the banner and domain list always on and the alias list never truncated
 
 ### Features
 
-- **`byk -h`**: the same page as bare `byk` — banner, usage, options, domains, aliases; `Domains:` lists every registered domain with its root directory and marks the ones outside the merged space as `(file-scoped)`
-- **`special@config`**: `-h` shows how to register a domain (`set --new domains.<name>.path <path>`)
+- **built-in commands**: `config` and `shell` are dispatched by name before alias lookup, so an alias of the same name is shadowed; `-h` lists them with the aliases in one sorted `Command or Aliases:` table, and completion offers them as first words
+- **`byk -h`**: the same page as bare `byk` — banner, usage, options, domains, commands and aliases; `Domains:` lists every registered domain with its root directory and marks the ones outside the merged space as `(file-scoped)`
+- **`config`**: `-h` shows how to register a domain (`set --new domains.<name>.path <path>`)
 
 ## v0.10.0 (2026-12-03)
 

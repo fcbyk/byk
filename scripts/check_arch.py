@@ -5,6 +5,9 @@ Rules:
 - model / utils / cli / net are leaves: no crate:: imports.
 - resolve may use model, utils, resolve.
 - alias and filecmd must not depend on each other.
+- builtin is the built-in command layer: `config` / `shell`, dispatched before
+  alias lookup. It uses filecmd only for the shared help-flag predicate, and
+  resolve to count alias files per domain in `config list`.
 - options / completion / api / app follow the layering enforced below.
 - overview is the page both `byk` and `-h` print: it may read settings and scan
   aliases, so it sits above resolve like options, and reaches filecmd only for
@@ -25,6 +28,7 @@ ALLOWED = {
         "alias",
         "api",
         "app",
+        "builtin",
         "cli",
         "overview",
         "filecmd",
@@ -32,12 +36,13 @@ ALLOWED = {
         "options",
         "utils",
     },
+    "builtin": {"builtin", "filecmd", "model", "resolve", "utils"},
     "cli": set(),
     "options": {"cli", "model", "options", "resolve", "utils"},
-    "overview": {"alias_list", "filecmd", "model", "resolve", "utils"},
+    "overview": {"alias_list", "builtin", "filecmd", "model", "resolve", "utils"},
     "alias_list": {"model", "resolve", "utils"},
     "api": {"api", "completion", "execution", "filecmd", "model", "resolve", "utils"},
-    "completion": {"completion", "filecmd", "model", "resolve", "utils"},
+    "completion": {"builtin", "completion", "filecmd", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "model", "resolve", "utils"},
     "execution": {"execution", "model", "utils"},
     "filecmd": {"filecmd", "model", "net", "resolve", "utils"},

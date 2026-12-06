@@ -2,16 +2,18 @@
 
 ### 破坏性变更
 
+- **`special@`**: 移除——`config` 与 `shell` 改为一级命令：`byk special@config` → `byk config`，`byk special@shell` → `byk shell`，`s@config` 不再解析
 - **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
 - **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
 - **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
 - **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`work@文件.key` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
-- **`special@config`**: `ui` 组移除——`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 与域清单常开，别名清单不再截断
+- **`config`**: `ui` 组移除——`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 与域清单常开，别名清单不再截断
 
 ### 新功能
 
-- **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、域清单、别名清单；`Domains:` 逐条列出注册域并写根目录，不合并的标 `(file-scoped)`
-- **`special@config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
+- **内置命令**: `config` 与 `shell` 在别名查找之前按名字分发，同名别名被遮蔽；`-h` 把它们和别名排进同一张按名字排序的 `Command or Aliases:` 表，补全也在第一词给出这两个名字
+- **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、域清单、命令与别名清单；`Domains:` 逐条列出注册域并写根目录，不合并的标 `(file-scoped)`
+- **`config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
 
 ## v0.10.0 (2026-12-03)
 

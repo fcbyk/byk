@@ -1,6 +1,6 @@
 """E2E 冒烟测试 —— `-h` 与裸 `byk` 是同一页，`-v` 打印版本"""
 
-SECTIONS = ("Usage:", "Options:", "Domains:", "Aliases")
+SECTIONS = ("Usage:", "Options:", "Domains:", "Command or Aliases:")
 
 
 def first_line_starting_with(lines, prefix):
@@ -23,7 +23,7 @@ def test_version_short(runner):
 
 
 def test_page_lists_every_section_in_order(runner, tmp_path):
-    """帮助是一整页：用法、选项、域、别名，顺序固定"""
+    """帮助是一整页：用法、选项、域、命令与别名，顺序固定"""
     r = runner.run("--help", cwd=str(tmp_path))
 
     assert r.returncode == 0
@@ -48,16 +48,20 @@ def test_help_short_matches_long(runner):
     assert runner.run("-h").stdout == runner.run("--help").stdout
 
 
-def test_alias_section_lists_only_aliases(runner, tmp_path):
-    """别名段只列别名，不出现内置文件命令"""
+def test_command_section_lists_commands_and_aliases(runner, tmp_path):
+    """命令段把内置命令与别名排在同一张表里，别名不掺文件命令"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
     lines = r.stdout.splitlines()
-    idx = first_line_starting_with(lines, "Aliases")
-    assert lines[idx + 1] == "  hello  echo hello"
+    idx = first_line_starting_with(lines, "Command or Aliases:")
+    assert lines[idx + 1 : idx + 4] == [
+        "  config  byk settings",
+        "  hello   echo hello",
+        "  shell   shell startup file",
+    ]
     for gone in ("add", "remove", "show"):
         assert f"\n  {gone}" not in r.stdout
 
@@ -67,7 +71,7 @@ def test_domain_rows_carry_the_address_suffix(runner, tmp_path):
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    for label in ("work@<name>", "alias@<name>", "special@<name>"):
+    for label in ("work@<name>", "alias@<name>"):
         assert label in r.stdout
 
 
@@ -129,9 +133,10 @@ def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
 
 
 def test_without_aliases(runner, tmp_path):
-    """一条别名都没有时收成一行"""
+    """一条别名都没有时只剩两条内置命令"""
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    assert "Aliases: none" in r.stdout
+    assert "Command or Aliases:" in r.stdout
+    assert "Aliases: none" not in r.stdout
 

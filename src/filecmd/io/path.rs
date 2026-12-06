@@ -46,13 +46,6 @@ pub(crate) fn address_for_key(key: &str, layout: &PathLayout) -> Result<FileAddr
             key_forms(layout)
         ));
     };
-    if scope == Scope::Special {
-        return Err(format!(
-            "Special files are not alias files: {}\nHint: alias file keys are {}",
-            key,
-            stem_forms(layout)
-        ));
-    }
     if !validate_filename(stem) {
         return Err(invalid_stem_message(stem));
     }
@@ -266,46 +259,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_system_file_keeps_args_verbatim() {
-        assert_eq!(
-            parse(&layout(), "special@config", &args(&["banner", "never"])),
-            ParseResult::System {
-                stem: "config".into(),
-                args: args(&["banner", "never"]),
-            }
-        );
-        // 特殊文件没有动词表，`-h` 也原样交给目标文件
-        assert_eq!(
-            parse(&layout(), "special@config", &args(&["-h"])),
-            ParseResult::System {
-                stem: "config".into(),
-                args: args(&["-h"]),
-            }
-        );
-    }
-
-    #[test]
-    fn system_file_skips_the_dot_rule() {
-        // `special@config.set` 留在特殊文件命名空间，不掉进别名查找。
-        assert_eq!(
-            parse(&layout(), "special@config.set", &[]),
-            ParseResult::System {
-                stem: "config.set".into(),
-                args: Vec::new(),
-            }
-        );
-    }
-
-    #[test]
-    fn system_file_keeps_an_empty_stem() {
-        // 空名字归 special 报错，解析层既不 panic 也不吞掉
-        assert_eq!(
-            parse(&layout(), "special@", &[]),
-            ParseResult::System {
-                stem: String::new(),
-                args: Vec::new(),
-            }
-        );
+    fn built_in_command_names_are_not_file_heads() {
+        // `config` / `shell` 由内置命令路由认领，文件命令不碰裸名字
+        for name in ["config", "shell"] {
+            assert_eq!(
+                parse(&layout(), name, &args(&["list"])),
+                ParseResult::NotFileCommand
+            );
+        }
     }
 
     #[test]
@@ -318,10 +279,9 @@ mod tests {
     }
 
     #[test]
-    fn system_files_are_claimed_but_not_alias_file_heads() {
-        assert!(claims(&layout(), "special@config", &args(&["banner"])));
-        assert!(!is_file_head(&layout(), "special@config"));
+    fn only_scoped_tokens_are_alias_file_heads() {
         assert!(is_file_head(&layout(), "alias@config"));
+        assert!(!is_file_head(&layout(), "config"));
     }
 
     #[test]

@@ -39,7 +39,7 @@ impl PathLayout {
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
     /// 顺手读 `<root>/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`special@config`），这里只拿它派生域名。
+    /// （`byk config`），这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CONFIG_FILE));
         let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
@@ -52,7 +52,7 @@ impl PathLayout {
         }
     }
 
-    /// 设置文档；`special@config` 与下载通道都从这里取，不必各自再读一遍文件。
+    /// 设置文档；`byk config` 与下载通道都从这里取，不必各自再读一遍文件。
     pub(crate) fn config(&self) -> &Config {
         &self.config
     }
@@ -84,16 +84,15 @@ impl PathLayout {
         self.domains.default_scope()
     }
 
-    /// 某个域对应的根目录；`work` 取当前目录，`special` 没有目录。
+    /// 某个域对应的根目录；`work` 取当前目录。
     pub(crate) fn root_of(&self, scope: &Scope) -> Option<PathBuf> {
         match scope {
             Scope::Work => std::env::current_dir().ok(),
             Scope::Named(name) => self.domains.root(name).map(Path::to_path_buf),
-            Scope::Special => None,
         }
     }
 
-    /// `special@config` 的目标文件：CLI Home 根部的 `byk.config.json`。
+    /// `byk config` 的目标文件：CLI Home 根部的 `byk.config.json`。
     ///
     /// 由 `root_dir` 推导而不是单独存一个字段，省得两处各写一遍、
     /// 将来改了目录却只改到一半。

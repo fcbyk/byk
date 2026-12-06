@@ -14,8 +14,24 @@ use crate::utils::display;
 const INDENT: usize = 2;
 
 pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
-    let mut entries = Vec::new();
-    collect_entries(merged, INDENT, &mut entries);
+    render_lines_with(merged, &[])
+}
+
+/// 内置命令与别名同表渲染：两张表分开列，名字列就各算各的宽度，看着像两套东西。
+///
+/// 同名时内置命令优先——它先被路由命中，别名根本轮不到，列出来只会骗人。
+pub(crate) fn render_lines_with(merged: &MergedConfig, builtins: &[(&str, &str)]) -> Vec<String> {
+    let mut entries: Vec<Entry> = builtins
+        .iter()
+        .map(|(name, description)| Entry::Leaf {
+            indent: INDENT,
+            name: (*name).to_string(),
+            text: (*description).to_string(),
+        })
+        .collect();
+    collect_entries(merged, INDENT, builtins, &mut entries);
+    // 一条名单一种顺序：命令与别名按名字混排，读者不必猜哪段在前
+    entries.sort_by(|left, right| left.name().cmp(right.name()));
     render_entries(&entries)
 }
 
@@ -40,12 +56,22 @@ enum Entry {
     },
 }
 
-/// 收集顶层节点，按 key 排序。分组只显示一行摘要：有 `$desc` 用描述，
+/// 收集顶层节点。分组只显示一行摘要：有 `$desc` 用描述，
 /// 否则用 `Alias group`，计数只统计直接子别名。
-fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
+///
+/// `shadowed` 是被内置命令占掉的名字：它们在别名查找之前就命中了，这里不再出现。
+fn collect_entries(
+    merged: &MergedConfig,
+    indent: usize,
+    shadowed: &[(&str, &str)],
+    out: &mut Vec<Entry>,
+) {
     let mut keys: Vec<&String> = merged.keys().collect();
     keys.sort();
     for key in keys {
+        if shadowed.iter().any(|(name, _)| name == key) {
+            continue;
+        }
         let node = &merged[key];
         if node.conflicted {
             out.push(Entry::Conflict {
@@ -68,6 +94,16 @@ fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
                 description: node.description.clone(),
                 merged: node.sources.len() > 1,
             });
+        }
+    }
+}
+
+impl Entry {
+    fn name(&self) -> &str {
+        match self {
+            Entry::Group { name, .. } | Entry::Leaf { name, .. } | Entry::Conflict { name, .. } => {
+                name
+            }
         }
     }
 }

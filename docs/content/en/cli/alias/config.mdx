@@ -436,7 +436,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`special@config set --new domains.<name>.path`](/cli/special-files#file-domains) and are read the same way.
+byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`config set --new domains.<name>.path`](/cli/builtin#file-domains) and are read the same way.
 
 ### File Naming
 
@@ -453,7 +453,7 @@ byk reads the **current working directory** and the **root of every file domain*
 Illegally named files (such as `aaa.bbb.byk.json`) are **silently skipped** — no error is raised.
 :::
 
-Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [Special Files](/cli/special-files).
+Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [Built-in Commands](/cli/builtin).
 
 ### Directory Layout
 

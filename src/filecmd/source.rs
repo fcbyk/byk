@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::filecmd::io::path::target_path;
 use crate::filecmd::spec::invalid_stem_message;
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -46,7 +46,9 @@ pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String
 /// 传输通道（直连 / gh-proxy）从配置读一次，远程请求共用同一个判定：
 /// URL 与冻结后的 `src` 里永远只出现规范上游地址。
 pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
-    let channel = crate::filecmd::special::config::channel(layout);
+    // 设置文件坏了由 `byk config` 自己提示，下载不该被一行警告打断
+    let channel =
+        crate::net::Channel::parse(&layout.config().text("net.github").unwrap_or_default());
 
     match classify(spec)? {
         SourceKind::Url(url) => remote(url, channel),
@@ -361,13 +363,6 @@ pub(crate) fn encode_segment(segment: &str) -> String {
 
 fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
     if let Some((scope, stem)) = layout.domains().parse(spec) {
-        if scope == Scope::Special {
-            return Err(format!(
-                "Special files are not alias-file sources: {}\nHint: clone and link take alias files, e.g. work@ops or {}@ops",
-                spec,
-                layout.domains().default_name()
-            ));
-        }
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }
@@ -509,10 +504,10 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
     }
     match route {
         crate::net::Route::Direct => Some(
-            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk special@config set net.github ghproxy",
+            "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk config set net.github ghproxy",
         ),
         crate::net::Route::Mirrored(_) => Some(
-            "\nHint: the mirror may be unreachable; go direct with:\n  byk special@config set net.github direct",
+            "\nHint: the mirror may be unreachable; go direct with:\n  byk config set net.github direct",
         ),
         // 凭证地址本来就不该换成镜像，别给一个会泄露凭证的建议
         crate::net::Route::Credentials => None,

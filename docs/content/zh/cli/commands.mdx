@@ -20,9 +20,9 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 | `--paths` | 打印 CLI 目录与别名文件 |
 | `--check` | 检查别名文件，按文件汇总扫描发现的问题 |
 
-全局选项与 `__api__` 只在第一个 token 识别；之后的所有词都是别名路径或参数。`-h` 与裸 `byk` 是同一页：banner、用法、选项、域清单、别名清单。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+全局选项与 `__api__` 只在第一个 token 识别；之后的所有词都是别名路径或参数。`-h` 与裸 `byk` 是同一页：banner、用法、选项、域清单、命令与别名清单。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
 
-`Domains:` 列出第一 token 能寻址的命名空间：`work@<name>`（当前目录的别名文件）、`alias@<name>`（CLI Home 下的别名文件）、`special@<name>`（config、shell），中间夹着每一个注册域，描述写它的根目录。`-h` 与裸 `byk` 列的是同一份。
+`Domains:` 列出第一 token 能寻址的命名空间：`work@<name>`（当前目录的别名文件）、`alias@<name>`（CLI Home 下的别名文件），以及每一个注册域，描述写它的根目录。`Command or Aliases:` 把两条内置命令和所有顶层别名排进同一张表。`-h` 与裸 `byk` 列的是同一份。
 
 ```bash title="-v"
 $ byk -v
@@ -47,13 +47,13 @@ work@www: /Users/coke/proj/www.byk.json
 
 ```
 
-`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是系统设置文件 `special@config`，`Workdir` 是扫描本地文件时使用的当前目录。把 `*.byk.json` 放进这两处目录，它就会进入查找空间。
+`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是系统设置文件 `config`，`Workdir` 是扫描本地文件时使用的当前目录。把 `*.byk.json` 放进这两处目录，它就会进入查找空间。
 
 `--paths` 还会列出每个文件域与当前工作目录顶层的别名文件，每个来源一组。`alias@` / `work@` 前缀区分域与当前目录。只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `--check` 查。空分组连同分隔线一起不打印。
 
 ## 仪表盘
 
-不带参数运行 `byk` 打印这一页：banner、用法、选项、域清单、别名清单，与 `byk -h` 完全相同。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
+不带参数运行 `byk` 打印这一页：banner、用法、选项、域清单、命令与别名清单，与 `byk -h` 完全相同。它读设置、扫别名，内容随目录与配置变化；只打一次快照，不刷新，也不发网络请求。
 
 ```text title="byk"
 
@@ -71,21 +71,22 @@ Options:
   --check        Check alias files for problems
 
 Domains:
-  work@<name>     Alias files in the current directory
-  alias@<name>    Alias files under the CLI home
-  proj@<name>     ~/work/proj
-  special@<name>  Special files: config, shell
+  work@<name>   Alias files in the current directory
+  alias@<name>  Alias files under the CLI home
+  proj@<name>   ~/work/proj
 
-Aliases:
-  dev   Alias group #10
-  git   Alias group #4
-  mac   Alias group #3
+Command or Aliases:
+  config  byk settings
+  dev     Alias group #10
+  git     Alias group #4
+  mac     Alias group #3
+  shell   shell startup file
 
 ```
 
-域条目是 `名字@<name>` 加一句说明。`work` 与 `special` 是固定说明（前者跟着调用目录走，后者不对应文件目录）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`——它们只能按 `名字@文件.key` 调用。两张表的描述列在整页里对齐，一行放不下时按终端宽度折行，续行缩进到描述列（路径断在 `/` 上）。
+域条目是 `名字@<name>` 加一句说明。`work` 是固定说明（它跟着调用目录走）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`——它们只能按 `名字@文件.key` 调用。两张表的描述列在整页里对齐，一行放不下时按终端宽度折行，续行缩进到描述列（路径断在 `/` 上）。
 
-别名只列顶层，且只包含**合并空间**里的条目：标了 `$private: true` 的别名不出现在这里，因为它们本来就只能通过 `work@file.key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时是 `Aliases: none`。
+`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `config` 或 `shell` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能通过 `work@file.key` 调用。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。一条别名都没有时，这张表只剩 `config` 与 `shell`。
 
 banner 恒常显示，装饰关不掉；扫描出问题时，同样大小的框会换成问题数量与 `--check` 提示。
 
@@ -156,9 +157,11 @@ byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
 
 每个别名文件还带一组保留的**文件命令**：用 `work@文件 命令` / `alias@文件 命令` 创建、编辑、克隆、安装依赖和查看文件本身。文件命令不执行别名——执行别名用 `work@文件.key`。完整列表见 [文件命令](/cli/file-commands)。
 
-三个域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录，`special@` 是唯一没有目录的域，里面是各自带专属命令的特殊文件。只有域可以缩写成唯一前缀——`work@` 可写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`，`special@` 写 `s@`；文件名与别名 key 永远不缩写。只写 `work@` 指向当前目录的匿名 `.byk.json`。`special@` 装的是另一类文件：**不是别名的其他文件**——目前是 `special@config`（`~/.byk/byk.config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）、`special@shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。见 [特殊文件](/cli/special-files)。
+两个文件域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录。只有域可以缩写成唯一前缀——`work@` 可写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与别名 key 永远不缩写。只写 `work@` 指向当前目录的匿名 `.byk.json`。
 
-补全遵循同一套分层：第一个词时，域 token（`work@`、`alias@`、`special@` 以及登记的每个域）和别名一起出现；敲下 `@` 后补文件名，点号之后补该文件内的 key。
+裸词是另一半：**内置命令**——既不是别名，也不占文件域，目前是 `config`（`~/.byk/byk.config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）与 `shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。它们在别名查找之前按名字命中，也从不缩写。见 [内置命令](/cli/builtin)。
+
+补全遵循同一套分层：第一个词时，内置命令、域 token（`work@`、`alias@` 以及登记的每个域）和别名一起出现；敲下 `@` 后补文件名，点号之后补该文件内的 key。
 
 ## 程序接口 `__api__`
 
@@ -182,16 +185,17 @@ byk __api__ paths root # 免解析地拿一个目录
 | `--paths` | 选项 |
 | `--check` | 选项 |
 | `__api__` | 隐藏接口 |
+| `config` / `shell` | 内置命令 |
 
-除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。
+除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `config` 或 `shell` 的别名允许存在，但永远调不到：名字归内置命令。
 
 ## 匹配顺序
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
 1. `__api__` 隐藏接口或全局选项——只看第一个 token
-2. `special@` 特殊文件命令
-3. 文件命令：不带点的 `work@文件` / `alias@文件` 后面跟动词
+2. 文件命令：不带点的 `work@文件` / `alias@文件` 后面跟动词
+3. 内置命令：`config` / `shell`，只认全名
 4. 带点的 `work@文件.key` / `alias@文件.key` 精确别名
 5. 合并空间里的别名，按空格逐词下钻
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。

@@ -30,7 +30,7 @@ byk alias@ops -h                           # 列出全部文件命令
 | `work@ json` | 当前目录匿名文件 `./.byk.json` |
 | `alias@ json` | `alias` 匿名文件 `~/.byk/alias/.byk.json` |
 
-- `work@` 与 `alias@` 是两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；`special@`（`s@`）是第三个域，唯一没有目录，里面是别名之外、各自带专属命令的特殊文件，不走这些文件命令——见 [特殊文件](/cli/special-files)。
+- `work@` 与 `alias@` 是两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`。`config` 与 `shell` 不是域，也不走这些文件命令——见 [内置命令](/cli/builtin)。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持字母、数字、`-`、`_` 与中文。
 - 省略动词（只写 `work@文件`）、或写 `-h` / `--help`，都会显示该文件的命令帮助。
 - 改写类命令只写被寻址的这个文件；`clone`、`merge`、`link`、`init --link` 的来源只读。
@@ -232,7 +232,7 @@ byk alias@ops clone -t user/repo@v1/build
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk special@config set net.github ghproxy`。它作用于 `clone`；`gitee:` 和其它 host 不受影响，详见[特殊文件](/zh/cli/special-files)。
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk config set net.github ghproxy`。它作用于 `clone`；`gitee:` 和其它 host 不受影响，详见[内置命令](/zh/cli/builtin)。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
 - 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；位置参数之外不再有选项。
 

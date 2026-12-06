@@ -20,9 +20,9 @@ Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
 | `--paths` | Print CLI directories and alias files |
 | `--check` | Check alias files and report scan problems per file |
 
-Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, commands and aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
-`Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), `special@<name>` (config, shell), with every registered domain in between, described by its root directory. `-h` and bare `byk` list the same rows.
+`Domains:` lists the namespaces a first token can address: `work@<name>` (alias files in the current directory), `alias@<name>` (alias files under the CLI home), plus every registered domain, described by its root directory. `Command or Aliases:` holds the two built-in commands and every top-level alias in one table. `-h` and bare `byk` list the same rows.
 
 ```bash title="-v"
 $ byk -v
@@ -47,13 +47,13 @@ work@www: /Users/coke/proj/www.byk.json
 
 ```
 
-`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `special@config`, and `Workdir` is the current directory scanned for local files. Drop `*.byk.json` files into either directory and they join the lookup space.
+`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `config`, and `Workdir` is the current directory scanned for local files. Drop `*.byk.json` files into either directory and they join the lookup space.
 
 `--paths` also lists the top-level alias files in every file domain and in the current working directory, one group per source. The `alias@` / `work@` key prefix tells the domain from the current directory. File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `--check` to find content problems. Empty groups are omitted, including their separator.
 
 ## Dashboard
 
-Running `byk` with no arguments prints this page: banner, usage, options, domains, aliases — exactly what `byk -h` prints. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
+Running `byk` with no arguments prints this page: banner, usage, options, domains, commands and aliases — exactly what `byk -h` prints. It reads settings and scans alias files, so it follows the directory and your configuration; it prints one snapshot, refreshes nothing, and makes no network requests.
 
 ```text title="byk"
 
@@ -71,21 +71,22 @@ Options:
   --check        Check alias files for problems
 
 Domains:
-  work@<name>     Alias files in the current directory
-  alias@<name>    Alias files under the CLI home
-  proj@<name>     ~/work/proj
-  special@<name>  Special files: config, shell
+  work@<name>   Alias files in the current directory
+  alias@<name>  Alias files under the CLI home
+  proj@<name>   ~/work/proj
 
-Aliases:
-  dev   Alias group #10
-  git   Alias group #4
-  mac   Alias group #3
+Command or Aliases:
+  config  byk settings
+  dev     Alias group #10
+  git     Alias group #4
+  mac     Alias group #3
+  shell   shell startup file
 
 ```
 
-A domain row is `name@<name>` plus one description. `work` and `special` keep fixed descriptions (the former follows the current directory, the latter has no file directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`, and a domain outside the merged space is marked `(file-scoped)` — it is reachable only as `name@file.key`. Both tables share one description column, and a row that does not fit wraps at the terminal width with the continuation indented to that column (paths break at `/`).
+A domain row is `name@<name>` plus one description. `work` keeps a fixed description (it follows the current directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`, and a domain outside the merged space is marked `(file-scoped)` — it is reachable only as `name@file.key`. Both tables share one description column, and a row that does not fit wraps at the terminal width with the continuation indented to that column (paths break at `/`).
 
-The alias list covers top-level entries of the **merged space** only: aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the section collapses to `Aliases: none`.
+The list below `Command or Aliases:` mixes both kinds, sorted by name: the built-in commands first claim their names, so an alias called `config` or `shell` never shows up; the rest are the top-level entries of the **merged space**, and aliases marked `$private: true` never appear, since they are reachable through `work@file.key` alone. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the list holds just `config` and `shell`.
 
 The banner is always there: decoration cannot be turned off, and diagnostics replace it — when a scan finds problems, the same box shows the problem count and the `--check` hint instead.
 
@@ -156,9 +157,11 @@ All of them exit with code 1. A `$`-prefixed segment is a reserved field or cust
 
 Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. They never execute an alias — that is what `work@file.key` is for. See [File Commands](/cli/file-commands).
 
-The three domains are named: `work@` is the current directory (it does not search upward), `alias@` is the alias directory, and `special@` is the only one without a directory, holding special files that each have their own dedicated commands. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`, `s@` for `special@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory. `special@` holds the other kind of file: **files that are not aliases** — today `special@config` (`~/.byk/byk.config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`), `special@shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Special Files](/cli/special-files).
+The two file domains are named: `work@` is the current directory (it does not search upward) and `alias@` is the alias directory. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory.
 
-Completion follows the same split: a bare first word offers the domain tokens (`work@`, `alias@`, `special@`, and every registered domain) next to aliases; the `@` then switches to file names, and a dot switches to the keys inside one file.
+Plain first words are the other half: **built-in commands** that are not aliases and own no file domain — today `config` (`~/.byk/byk.config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`) and `shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). They are matched by name before alias lookup and are never abbreviated. See [Built-in Commands](/cli/builtin).
+
+Completion follows the same split: a bare first word offers the built-in commands, the domain tokens (`work@`, `alias@`, and every registered domain) and the aliases together; the `@` then switches to file names, and a dot switches to the keys inside one file.
 
 ## The `__api__` Program Interface
 
@@ -182,16 +185,17 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `--paths` | Option |
 | `--check` | Option |
 | `__api__` | Hidden interface |
+| `config` / `shell` | Built-in commands |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`.
+Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `config` or `shell` is allowed but unreachable: the built-in command takes the name.
 
 ## Match Order
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
 1. The `__api__` hidden interface or a global option — only in the first token
-2. A `special@` special file command
-3. A file command: dotless `work@file` / `alias@file` followed by a verb
+2. A file command: dotless `work@file` / `alias@file` followed by a verb
+3. A built-in command: `config` / `shell`, by exact name
 4. A dotted `work@file.key` / `alias@file.key` exact alias
 5. Aliases in the merged space, walked by space-separated words
 

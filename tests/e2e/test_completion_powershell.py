@@ -57,10 +57,11 @@ def test_completes_the_first_word(runner):
     assert complete(runner, "byk de") == ["deploy", "destroy"]
     assert complete(runner, "byk ") == [
         "alias@",
+        "config",
         "deploy",
         "destroy",
         "hello",
-        "special@",
+        "shell",
         "work@",
     ]
 
@@ -113,8 +114,8 @@ def test_completes_file_commands_after_the_key(runner):
     assert "build" in complete(runner, "byk alias@ops set ")
 
 
-def test_completes_system_file_commands_after_the_name(runner):
-    assert complete(runner, "byk special@config ") == [
+def test_completes_builtin_command_verbs_after_the_name(runner):
+    assert complete(runner, "byk config ") == [
         "list",
         "get",
         "set",

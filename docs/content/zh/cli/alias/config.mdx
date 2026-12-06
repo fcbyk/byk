@@ -431,7 +431,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`special@config set --new domains.<名字>.path`](/cli/special-files#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`config set --new domains.<名字>.path`](/cli/builtin#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 
@@ -448,7 +448,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 非法命名的文件（如 `aaa.bbb.byk.json`）会被**静默跳过**，不报错。
 :::
 
-反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见[特殊文件](/cli/special-files)。
+反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见[内置命令](/cli/builtin)。
 
 ### 目录结构
 

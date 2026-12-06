@@ -1,21 +1,21 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
 mod at_prefix;
+mod builtin_args;
 mod filecmd_args;
-mod special_args;
 
 use at_prefix::complete_at_prefix;
 
 use std::collections::HashMap;
 
+use crate::builtin;
 use crate::filecmd::spec as file_spec;
-use crate::filecmd::special as special_files;
 use crate::model::{MergedNode, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::path::display_path;
 
+use self::builtin_args as builtin_complete;
 use self::filecmd_args as file_complete;
-use self::special_args as special_complete;
 
 pub fn generate(shell: &str) {
     match shell {
@@ -72,9 +72,9 @@ struct ResolvedCompletion {
     descriptions: HashMap<String, String>,
 }
 
-/// 动态描述：文件 key 给别名文件路径，特殊文件的候选给各自的说明。
+/// 动态描述：文件 key 给别名文件路径，内置命令的候选给各自的说明。
 ///
-/// 特殊文件的说明只能按「问的是哪个文件」来查：`config` 与 `shell` 都有 `list`，
+/// 内置命令的说明只能按「问的是哪条命令」来查：`config` 与 `shell` 都有 `list`，
 /// 前者是设置表、后者是仓库清单。
 fn dynamic_descriptions(
     args: &[String],
@@ -83,12 +83,9 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if let Some(name) = args
-        .first()
-        .and_then(|token| special_files::parse_token(token))
-    {
+    if let Some(name) = args.first().and_then(|token| builtin::parse_name(token)) {
         for candidate in candidates {
-            if let Some(description) = special_files::describe(name, &args[1..], candidate) {
+            if let Some(description) = builtin::describe(name, &args[1..], candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -106,8 +103,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
         .iter()
         .filter_map(|candidate| {
             let (scope, rest) = layout.domains().parse(candidate)?;
-            (scope != crate::model::Scope::Special && !rest.contains('.'))
-                .then_some((scope, rest, candidate))
+            (!rest.contains('.')).then_some((scope, rest, candidate))
         })
         .collect();
 
@@ -150,7 +146,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--check" => Some("Check alias files for problems"),
         _ => file_spec::describe_option(candidate)
             .or_else(|| file_spec::describe_verb(candidate))
-            .or_else(|| special_files::describe_file(candidate)),
+            .or_else(|| builtin::describe_name(candidate)),
     }
 }
 
@@ -183,8 +179,8 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return top_level_completion(partial, layout);
     }
 
-    // `special@file` 的语法由各文件自己定，先交给特殊文件的补全；它只认注册表里的名字
-    if let Some(candidates) = special_complete::complete(prev, partial, layout) {
+    // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
+    if let Some(candidates) = builtin_complete::complete(prev, partial, layout) {
         return ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
@@ -248,6 +244,7 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
     }
 
     let mut result = merged_top_level_completion(partial, layout);
+    add_builtin_commands(partial, &mut result);
     // 只补到 `@` 为止：`work` → `work@`，文件 key 留给第二次 TAB。
     if !partial.contains('@') {
         add_domain_tokens(partial, layout, &mut result);
@@ -255,7 +252,22 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
     result
 }
 
-/// 把域 token（`work@` / `<name>@` / `special@`）并入顶层候选；
+/// 内置命令并进第一词候选：它们排在别名查找之前，说明来自命令表。
+fn add_builtin_commands(partial: &str, result: &mut ResolvedCompletion) {
+    for (name, description) in builtin::commands() {
+        if !name.starts_with(partial) {
+            continue;
+        }
+        result.candidates.push((*name).to_string());
+        result
+            .descriptions
+            .insert((*name).to_string(), (*description).to_string());
+    }
+    result.candidates.sort();
+    result.candidates.dedup();
+}
+
+/// 把域 token（`work@` / `<name>@`）并入顶层候选；
 /// 说明与帮助的 `Domains:` 段共用 [`domain_description`]。
 fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCompletion) {
     let domains = layout.domains();
@@ -263,7 +275,6 @@ fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCo
 
     let mut tokens = vec!["work".to_string()];
     tokens.extend(domains.names().map(|name| name.to_string()));
-    tokens.push("special".to_string());
 
     for name in tokens {
         let token = format!("{}@", name);
@@ -539,7 +550,10 @@ mod tests {
 
         assert!(completions.contains(&"work@".to_string()));
         assert!(completions.contains(&"alias@".to_string()));
-        assert!(completions.contains(&"special@".to_string()));
+        // `special@` 已经不是域，`config` / `shell` 是普通的第一词候选
+        assert!(!completions.iter().any(|c| c.starts_with("special")));
+        assert!(completions.contains(&"config".to_string()));
+        assert!(completions.contains(&"shell".to_string()));
         // 只补到 `@`：文件 key 仍留给第二次 TAB
         assert!(
             !completions
@@ -553,7 +567,7 @@ mod tests {
         let env = TestEnv::new();
 
         assert!(get_completions("wor", &env.layout).contains(&"work@".to_string()));
-        assert!(get_completions("spe", &env.layout).contains(&"special@".to_string()));
+        assert!(get_completions("she", &env.layout).contains(&"shell".to_string()));
         assert!(
             !get_completions("wor", &env.layout)
                 .iter()
@@ -585,8 +599,12 @@ mod tests {
             Some("Alias files under the CLI home")
         );
         assert_eq!(
-            resolved.descriptions.get("special@").map(String::as_str),
-            Some("Special files: config, shell")
+            resolved.descriptions.get("config").map(String::as_str),
+            Some("byk settings")
+        );
+        assert_eq!(
+            resolved.descriptions.get("shell").map(String::as_str),
+            Some("shell startup file")
         );
     }
 
@@ -677,18 +695,14 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_completes_system_files() {
+    fn builtin_commands_complete_as_first_words() {
         let env = TestEnv::new();
-        let files = vec!["special@config".to_string(), "special@shell".to_string()];
-        // 候选来自注册表而不是磁盘：没有 special@config 这个文件也能补出来
-        assert_eq!(complete_at_prefix("special@", &env.layout), files);
+        // 候选来自命令表而不是磁盘：没有 config 这个别名文件也能补出来
         assert_eq!(
-            complete_at_prefix("special@c", &env.layout),
-            vec!["special@config".to_string()]
+            get_completions("con", &env.layout),
+            vec!["config".to_string()]
         );
-        assert!(complete_at_prefix("special@nope", &env.layout).is_empty());
-        // 三级前缀不能被 `alias@` 的文件 key 分支吞掉
-        assert_eq!(get_completions("special@", &env.layout), files);
+        assert!(get_completions("spe", &env.layout).is_empty());
     }
 
     #[test]
@@ -1117,23 +1131,20 @@ mod tests {
     }
 
     #[test]
-    fn system_file_tokens_carry_descriptions() {
-        assert_eq!(describe_in("special@config", false), Some("byk settings"));
+    fn builtin_command_names_carry_descriptions() {
+        assert_eq!(describe_in("config", false), Some("byk settings"));
+        assert_eq!(describe_in("shell", false), Some("shell startup file"));
         assert_eq!(
-            describe_in("special@shell", false),
-            Some("shell startup file")
-        );
-        assert_eq!(
-            format_candidate("special@config", true, false, None),
-            "special@config\tbyk settings"
+            format_candidate("config", true, false, None),
+            "config\tbyk settings"
         );
     }
 
     #[test]
-    fn candidates_system_file_verbs() {
+    fn candidates_builtin_command_verbs() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["special@config", ""]), &env.layout),
+            candidates(&words(&["config", ""]), &env.layout),
             vec![
                 "list".to_string(),
                 "get".to_string(),
@@ -1145,13 +1156,9 @@ mod tests {
     }
 
     #[test]
-    fn system_file_descriptions_follow_the_addressed_file() {
+    fn builtin_descriptions_follow_the_addressed_command() {
         let env = TestEnv::new();
-        let config = dynamic_descriptions(
-            &words(&["special@config", ""]),
-            &words(&["list"]),
-            &env.layout,
-        );
+        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
@@ -1159,10 +1166,10 @@ mod tests {
     }
 
     #[test]
-    fn system_file_descriptions_cover_setting_paths() {
+    fn builtin_descriptions_cover_setting_paths() {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
-            &words(&["special@config", "set", ""]),
+            &words(&["config", "set", ""]),
             &words(&["net.github", "domains."]),
             &env.layout,
         );

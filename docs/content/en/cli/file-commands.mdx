@@ -30,7 +30,7 @@ byk alias@ops -h                           # list all file commands
 | `work@ json` | anonymous file `./.byk.json` |
 | `alias@ json` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; `special@` (`s@`) is the third domain, the only one without a directory — it holds special files that are not aliases, and does not use these file commands — see [Special Files](/cli/special-files).
+- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`. `config` and `shell` are not domains and do not use these file commands — see [Built-in Commands](/cli/builtin).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - A missing verb (just `work@file`), `-h`, or `--help` prints this file's command help.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
@@ -232,7 +232,7 @@ The prefix decides the platform only; the URL is always the canonical upstream:
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk special@config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [special files](/cli/special-files).
+- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [built-in commands](/cli/builtin).
 - An unknown prefix fails outright and lists the choices: `Unknown source prefix: fastgit:`. A local file whose name contains a colon still works when written with `./` (`./notes:2024`).
 - The prefix is already "one positional value", so there is no `-gh` / `-ge` option any more; there are no source-options left.
 

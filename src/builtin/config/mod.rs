@@ -1,4 +1,4 @@
-//! `special@config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
+//! `byk config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
@@ -7,7 +7,7 @@ mod render;
 
 use serde_json::Map;
 
-use crate::filecmd::special::VerbInfo;
+use crate::builtin::VerbInfo;
 use crate::model::config::schema::{self, Intent, resolve};
 use crate::model::{Config, PathLayout};
 use crate::utils::io::write_stdout;
@@ -40,15 +40,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         usage: "",
     },
 ];
-
-/// 访问 GitHub 文件时走的通道。
-///
-/// 下载路径上每一处远程请求都会问一次，所以这里不打印告警——设置文件坏了由
-/// `special@config` 自己提示，下载不该被一行警告打断。
-pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
-    let value = layout.config().text("net.github").unwrap_or_default();
-    crate::net::Channel::parse(&value)
-}
 
 /// 补全说明：本文件的动词、选项或设置地址。
 pub(crate) fn describe(_context: &[String], candidate: &str) -> Option<&'static str> {
@@ -140,7 +131,7 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
     let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
     if create && target.field().map(|field| field.name) != Some("path") {
         return Err(
-            "--new needs a path\nHint: `byk special@config set --new domains.<name>.path <path>`"
+            "--new needs a path\nHint: `byk config set --new domains.<name>.path <path>`"
                 .to_string(),
         );
     }

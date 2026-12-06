@@ -1,47 +1,45 @@
 ---
-title: Special Files
-description: Address non-alias files that carry their own commands with special@ — config and shell startup files
+title: Built-in Commands
+description: Two commands that are not aliases — byk config for settings and byk shell for the completion block in your shell's startup file
 ---
 
-# Special Files
+# Built-in Commands
 
-Three domains are named: `work@` is the current directory (it does not search
-upward), `alias@` is the alias directory, and `special@` is the only one without
-a directory — it holds special files that each have their own dedicated
-commands: `config` and `shell`. Only a domain may be abbreviated, to a unique prefix — `w@` /
-`wo@` / `wor@`, `a@`, `s@`.
+`work@` and `alias@` are the two file domains: the current directory (it does
+not search upward) and the alias directory. A first word that is neither a
+domain token nor an alias can still be one of byk's own commands — today
+`config` and `shell`.
 
-`work@` and `alias@` look for alias files; `special@` is their inverse: it
-points at **files that are not aliases**, each with its own dedicated commands.
-None of them is an alias file or an operating-system "system file": `config` is
-byk's own configuration inside the CLI home (`~/.byk/`), and `shell` is the
-user's shell startup file.
+They are **matched by name before alias lookup**, so a first word with that name
+never reaches an alias: an alias called `config` is shadowed. They never take
+part in alias lookup and have no `clone` / `link`; each owns its own verbs.
+`config` is byk's configuration inside the CLI home (`~/.byk/`), and `shell` is
+the user's shell startup file — neither is an alias file or an
+operating-system "system file".
 
-Special files are named `byk.*.json` — `byk.config.json` for settings — while
-alias files are `*.byk.json`; the two never match each other.
+The settings file is named `byk.*.json` — `byk.config.json` — while alias files
+are `*.byk.json`; the two never match each other.
 
 ```bash
-byk special@file command [args...]
+byk <command> [verb] [args...]
 ```
 
-Two special files exist today:
+Two commands exist today:
 
 | Form | Target |
 |------|--------|
-| `special@config` | `~/.byk/byk.config.json` |
-| `special@shell` | Your shell's startup file, e.g. `~/.zshrc` |
+| `byk config` | `~/.byk/byk.config.json` |
+| `byk shell` | Your shell's startup file, e.g. `~/.zshrc` |
 
-- Special files never take part in alias lookup, and have no `clone` / `link`:
-  there is no notion of several of them referencing each other.
-- The name after `special@` must be a registered special file; a typo reports
-  `Unknown special file` and lists the available names.
-- Commands follow the name after a space, not a dot: `special@config.set` reports
-  `Invalid special file`.
+- Commands follow the name after a space, not a dot: `byk config.set` is looked
+  up as an alias and reports `Unrecognized command or alias`.
+- Only the exact name counts — there is no abbreviation, so `byk conf` is an
+  alias lookup like any other word.
 - `config` points at byk's own file, so the worst case is falling back to
   defaults; `shell` points at **someone else's file**, so it only inserts or
   removes one marked block and never rewrites the file.
-- `-h` / `--help` works before a command and after it: `special@config -h` lists
-  the file's commands, while `special@config set -h` shows that command's usage.
+- `-h` / `--help` works before a verb and after it: `byk config -h` lists the
+  command's verbs, while `byk config set -h` shows that verb's usage.
 
 ## config
 
@@ -61,11 +59,11 @@ prints usage help instead.
 | `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
 
 ```bash
-byk special@config                         # every setting
-byk special@config get net.github          # direct
-byk special@config set net.github ghproxy  # read GitHub files through gh-proxy
-byk special@config unset net.github        # back to the default
-byk special@config list --json             # effective values, for scripts
+byk config                         # every setting
+byk config get net.github          # direct
+byk config set net.github ghproxy  # read GitHub files through gh-proxy
+byk config unset net.github        # back to the default
+byk config list --json             # effective values, for scripts
 ```
 
 `get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr,
@@ -73,7 +71,7 @@ so pipelines stay clean. A typo gets the nearest candidate, and using a group as
 a value lists what lives under it:
 
 ```text
-$ byk special@config get net.githb
+$ byk config get net.githb
 Unknown setting: "net.githb"
 Hint: did you mean net.github?
 ```
@@ -129,17 +127,16 @@ Besides `work@` and `alias@`, any directory can be registered as a domain and
 addressed as `<domain>@<file>`:
 
 ```bash
-byk special@config set --new domains.proj.path ~/work/proj  # the directory must exist
+byk config set --new domains.proj.path ~/work/proj  # the directory must exist
 byk proj@run.dev                                            # `dev` from run.byk.json in proj
-byk special@config set domains.proj.merge true              # also answer bare lookups
-byk special@config list                                     # root, file count, merge
-byk special@config unset domains.proj                       # unregister; files stay on disk
+byk config set domains.proj.merge true              # also answer bare lookups
+byk config list                                     # root, file count, merge
+byk config unset domains.proj                       # unregister; files stay on disk
 ```
 
 The middle segment is the domain name; the last one is its field:
 `domains.<name>.path` / `.merge`. A name starts with a lowercase
-letter, then lowercase letters, digits, `-` or `_`; `work` and `special` are
-reserved. Without `--new` the domain must already be registered — a typo fails
+letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. Without `--new` the domain must already be registered — a typo fails
 right away instead of quietly creating an empty domain.
 
 **Merging**: a newly registered domain stays **out** of bare lookups; its files
@@ -164,15 +161,15 @@ counts them in its exit code. `--paths` and
 `__api__ paths` list files per domain, and `--check` scans domains that do not
 merge too.
 
-## shell (`special@shell`)
+## shell
 
 Manages shell completion: insert one marked block into your shell's startup
 file, or take it out.
 
 ```bash
-byk special@shell                   # same as -h: shell, file, state, and the usage in one screen
-byk special@shell add completion    # enable completion for the current shell
-byk special@shell remove completion # disable it
+byk shell                   # same as -h: shell, file, state, and the usage in one screen
+byk shell add completion    # enable completion for the current shell
+byk shell remove completion # disable it
 ```
 
 | Command | What it does |
@@ -182,10 +179,10 @@ byk special@shell remove completion # disable it
 
 No argument and `-h` are the same screen, byte for byte: the file has two verbs,
 so a separate "status" page would only mean typing twice to find out what can be
-done. `special@config -h` and `special@shell -h` open with those same few lines.
+done. `config -h` and `shell -h` open with those same few lines.
 
-The item name may be abbreviated to a unique prefix: `byk special@shell add comp` is
-the same as `byk special@shell add completion`. Only a unique match is accepted —
+The item name may be abbreviated to a unique prefix: `byk shell add comp` is
+the same as `byk shell add completion`. Only a unique match is accepted —
 if a future second item also matched, it reports the ambiguity instead of
 picking one.
 
@@ -219,17 +216,17 @@ login shell, so after `exec bash` it still says zsh; the parent process is what
 is actually running. The name comes from `/proc` or `ps` on Unix and a Toolhelp
 snapshot on Windows, so `powershell.exe` / `pwsh.exe` / `bash.exe` are recognised
 the same way. Only when that is unavailable (restricted environments, editors
-that spawn byk directly) does the environment variable take over. `special@shell`
+that spawn byk directly) does the environment variable take over. `shell`
 prints the answer together with where it came from:
 
 ```bash
-$ byk special@shell
+$ byk shell
 
 Shell: zsh (from parent process)
 FilePath: /Users/coke/.zshrc
 Completion: installed (lines 3-5)
 
-Usage: byk special@shell [OPTIONS] [COMMAND] [ITEM]
+Usage: byk shell [OPTIONS] [COMMAND] [ITEM]
 
 Options:
   --help, -h  Show this help
@@ -259,26 +256,26 @@ file" subcommand nor an argument to name one — asking for it is refused, and t
 refusal says where to run the command instead:
 
 ```bash
-$ byk special@shell add completion bash
+$ byk shell add completion bash
 `add` takes no shell argument: it always updates the startup file of the shell running byk
-Hint: run `byk special@shell add completion` from bash to set up bash
+Hint: run `byk shell add completion` from bash to set up bash
 ```
 
 The reason is that this kind of mismatch **fails silently**: install into
 `.bash_profile` from a zsh terminal and the terminal in front of you does
 nothing, with no message saying it went to the wrong place. To set up bash,
 run the command in bash — then there is exactly one answer to "which file am I
-changing", and it matches both the line `special@shell` prints and the terminal you
+changing", and it matches both the line `shell` prints and the terminal you
 are looking at.
 
 ### Other shells: cmd, sh
 
 Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` /
-Windows PowerShell 5.1). Running `special@shell` in any other shell is not an error —
+Windows PowerShell 5.1). Running `shell` in any other shell is not an error —
 it simply answers that the current shell points at no file:
 
 ```bash
-$ byk special@shell
+$ byk shell
 
 Shell: sh (from $SHELL)
 FilePath: (none)
@@ -298,7 +295,7 @@ something (`add` / `remove`) does fail, with exit code 1 and those same two
 sentences, because nothing was changed:
 
 ```bash
-$ byk special@shell add completion
+$ byk shell add completion
 No startup file for sh (from $SHELL)
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 ```
@@ -310,8 +307,8 @@ To use completion, run byk inside one of those four.
 
 ### Write rules
 
-This is the only `special@` member that edits **someone else's** file, so its rules
-differ from `byk.config.json`:
+This is the only built-in command that edits **someone else's** file, so its
+rules differ from `byk.config.json`:
 
 - only the marked block (`# The following lines have been added by byk to enable
   byk cli completions.` through `# End of byk cli completions`) is inserted or
@@ -329,18 +326,18 @@ The installer no longer writes that line — like pip, it only puts the binary i
 place. Turn completion on once, yourself:
 
 ```bash
-byk special@shell add completion
+byk shell add completion
 ```
 
 ## Completion
 
-Each special file owns its grammar, so the candidates come from the file itself
-rather than from the file-command verb list:
+Each built-in command owns its grammar, so the candidates come from the command
+itself rather than from the file-command verb list:
 
-- typing `special@` lists `config` and `shell`, each with a one-line
-  description;
-- after `special@config` / `special@shell` a tab offers the verbs, and `-` offers
-  `--help` / `-h` — those live in the verb slot only, since `special@config set -h`
+- a bare first word lists `config` and `shell` next to the aliases, each with a
+  one-line description;
+- after `config` / `shell` a tab offers the verbs, and `-` offers
+  `--help` / `-h` — those live in the verb slot only, since `config set -h`
   passes `-h` to `set`;
 - `get`, `set`, and `unset` complete setting names, and `set <name>` completes
   that key's values (`net.github` → `direct` / `ghproxy`);

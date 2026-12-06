@@ -13,7 +13,7 @@ byk does two things — **find an alias, run it**. One binary, one config format
 
 ## Use
 
-byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk special@config set --new domains.<name>.path <path>`.
+byk scans every `*.byk.json` in the **current directory** and in the alias directory `~/.byk/alias/` — each key in those files is a command you can run. Register any other directory with `byk config set --new domains.<name>.path <path>`.
 
 Write a `run.byk.json` in your project by hand:
 
@@ -55,10 +55,10 @@ Six invocation forms:
 - `byk <path...> [args...]` — walk the merged alias space by space-separated words
 - `byk work@file.key` / `alias@file.key` — route straight to one exact file
 - `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `destroy`, `clear`; `byk work@file -h` lists them all
-- `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@shell` (your shell's startup file); `byk special@config -h` lists them
+- `byk config|shell command` — built-in commands: the settings and your shell's startup file; `byk config -h` lists what they do
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 
-Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
+Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Built-in Commands](https://cli.fcbyk.com/cli/builtin).
 
 ## Installation
 
