@@ -168,6 +168,8 @@ byk print resolve --scope work@run build --env staging
 byk print resolve dev build --env staging
 ```
 
+The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk print resolve work@run.build` and `--scope work@run build` reach the same alias.
+
 `--json` must come before `<key>`: everything after the key belongs to the alias, so in `byk print resolve build --env --json` the `--json` is passed to the alias.
 
 Built-in commands are not aliases: a first word of `file` or `print` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata). Landing on a group is not an executable alias and exits 1 too.
@@ -176,7 +178,7 @@ Text output puts the command first, then the other fields; `byk print resolve de
 
 | Field | Meaning |
 |-------|---------|
-| `key` | The path you passed (scope value and arguments excluded), space-joined |
+| `key` | The matched alias path inside the file (scope value and arguments excluded), dot-joined: `build`, `dev.build` |
 | `source` | The file key that matched, e.g. `work@run` / `alias@ops` |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
 | `command` | Non-interactive: the final command with placeholders resolved (arguments are already quoted for the shell, so it can go straight to `sh -c`); interactive: **the unresolved template** |

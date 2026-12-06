@@ -34,8 +34,25 @@ def test_resolve_merged_nested_key(runner):
     r = runner.run("print", "resolve", "--json", "dev", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
-    assert payload["key"] == "dev build"
+    assert payload["key"] == "dev.build"
     assert payload["command"] == "echo nested"
+
+
+def test_resolve_accepts_the_legacy_dotted_file_key(runner):
+    runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
+    r = runner.run("print", "resolve", "--json", "alias@r.dev.build")
+    assert r.returncode == 0, r.stderr
+    payload = json.loads(r.stdout)
+    assert payload["key"] == "dev.build"
+    assert payload["source"] == "alias@r"
+    assert payload["command"] == "echo nested"
+
+
+def test_resolve_accepts_a_legacy_dotted_key_after_scope(runner):
+    runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
+    r = runner.run("print", "resolve", "--json", "--scope", "alias@r", "dev.build")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["key"] == "dev.build"
 
 
 def test_resolve_scoped_key(runner):

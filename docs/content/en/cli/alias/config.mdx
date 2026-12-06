@@ -150,7 +150,7 @@ A file-level `$cwd` is inherited by every child alias. If one alias needs to ret
 | `interactive` | Print the hint lines, ask for each placeholder, then wait for Enter |
 | `silent` | Say nothing even on a terminal (a pipe already gets nothing) |
 
-Before running, byk prints two lines to **stderr**: the matched key or merged command path (plus the working directory) and the resolved command. They belong there because they are commentary for a human, not data to be piped:
+Before running, byk prints two lines to **stderr**: the matched alias as `<file key>.<alias path>` (plus the working directory), then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
 
 - `byk build > log.txt` and `byk build | grep error` receive only the command's own output;
 - when stderr is not a terminal (redirected with `2>`, CI, editor tasks) the two lines are skipped entirely;
@@ -158,7 +158,7 @@ Before running, byk prints two lines to **stderr**: the matched key or merged co
 
 ```bash
 byk build
-# > work@ build /project
+# > work@.build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -239,10 +239,10 @@ Interactive and silent are the two extremes of one axis: interactive has to show
 
 `$cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `$cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
 
-byk therefore leaves a trail on the call chain: before running an alias it pushes the matched key or merged command path onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
+byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
 
 ```text
-Error: alias recursion detected: work@dev build -> work@dev release -> work@dev build
+Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
 ```
 
 The **whole chain** is printed, not just the endpoints — which level looped back is the thing worth locating. Chains deeper than 32 levels are stopped as well: that backstop exists for wrappers that scrub the environment (`env -i byk build`), where the trail cannot survive and depth is all that is left.

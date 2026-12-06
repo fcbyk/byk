@@ -26,6 +26,8 @@ pub enum ScopedLookup {
     Found {
         resolved: ResolvedAlias,
         display_source: String,
+        /// 命中的别名路径，点连接；不包含文件 key 与参数。
+        key: String,
         remaining: Vec<String>,
     },
     /// 命中的是分组：不执行，交给终端列子别名。
@@ -137,10 +139,12 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
         Ok(FilePathTarget::Leaf {
             resolved,
             display_source,
+            key,
             remaining,
         }) => ScopedLookup::Found {
             resolved,
             display_source,
+            key,
             remaining,
         },
         Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {

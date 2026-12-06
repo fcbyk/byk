@@ -137,7 +137,7 @@ type AliasFileJSON =
 | `interactive` | 打印提示行，逐项询问占位符，回车确认后才执行 |
 | `silent` | 连终端上也不打提示（管道场景本来就不打） |
 
-执行前 byk 会往 **stderr** 打两行提示：命中的完整 key 或合并命令路径（与落地目录）和解析后的最终命令。
+执行前 byk 会往 **stderr** 打两行提示：命中的别名以 `<文件 key>.<别名路径>` 的形式给出（与落地目录），然后是解析后的最终命令；第一行不带参数。
 走 stderr 而不是 stdout，是因为这两行是给人看的旁白，不该混进可以被管道消费的数据：
 
 - `byk build > log.txt`、`byk build | grep error` 拿到的只有命令自己的输出；
@@ -146,7 +146,7 @@ type AliasFileJSON =
 
 ```bash
 byk build
-# > work@ build /project
+# > work@.build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -230,11 +230,11 @@ byk deploy
 `byk add`，每一层都会再展开同一个别名；每层都是独立进程，没有栈溢出这种天然上限，
 只有进程数一路往上涨，直到机器吃不下为止。
 
-byk 为此给调用链留了标记：执行别名前把命中的完整 key 或合并命令路径压进环境变量 `BYK_ALIAS_STACK`
+byk 为此给调用链留了标记：执行别名前把命中的别名以 `<文件 key>.<别名路径>` 的形式压进环境变量 `BYK_ALIAS_STACK`
 （逗号分隔）交给子进程。下一层发现自己已经在链路上，就报错退出：
 
 ```text
-Error: alias recursion detected: work@dev build -> work@dev release -> work@dev build
+Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
 ```
 
 报的是**完整链路**而不只是首尾两个名字，因为「谁绕回来的」才是要定位的东西。

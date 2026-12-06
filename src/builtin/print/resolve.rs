@@ -32,19 +32,7 @@ struct ResolveResponse {
 }
 
 pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i32, String> {
-    // `--scope` 与命令行同一个写法：值之后全是这个文件里的路径与参数。
-    let mut words = args;
-    let mut scope: Option<String> = None;
-    if words.first().map(String::as_str) == Some("--scope") {
-        let Some(value) = words.get(1) else {
-            return Err("missing <file> after --scope".to_string());
-        };
-        let Some(file_key) = resolve::parse_scope_value(layout, value) else {
-            return Err(format!("invalid scope: {} (expected DOMAIN@NAME)", value));
-        };
-        scope = Some(file_key);
-        words = &words[2..];
-    }
+    let (scope, words) = split_target(layout, args)?;
 
     let key = match words.first() {
         Some(value) if !value.is_empty() => value,
@@ -57,8 +45,8 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
     }
 
     let hit = match &scope {
-        Some(file_key) => resolve::lookup_scoped(layout, file_key, words),
-        None => resolve::lookup(layout, words),
+        Some(file_key) => resolve::lookup_scoped(layout, file_key, &words),
+        None => resolve::lookup(layout, &words),
     };
     let hit = match hit {
         Ok(hit) => hit,
@@ -68,7 +56,7 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
     let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
 
     let response = ResolveResponse {
-        key: words.join(" "),
+        key: hit.key.clone(),
         source: hit.resolved.source.clone(),
         source_path: hit.resolved.source_path.clone(),
         command: rc.command,
@@ -83,6 +71,45 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
         return out_json(&response);
     }
     out(&render(&response))
+}
+
+/// 解析 `--scope` 与旧式点号写法，返回文件 key 与空格分隔的查找词。
+///
+/// `work@ops.dev.build` 是旧写法：第一个点把文件 key 与别名路径分开。
+/// 别名 key 本身不允许点，所以拆开没有歧义。
+fn split_target(
+    layout: &PathLayout,
+    args: &[String],
+) -> Result<(Option<String>, Vec<String>), String> {
+    let mut scope: Option<String> = None;
+    let mut words: Vec<String> = args.to_vec();
+
+    if words.first().map(String::as_str) == Some("--scope") {
+        let Some(value) = words.get(1) else {
+            return Err("missing <file> after --scope".to_string());
+        };
+        let Some(file_key) = resolve::parse_scope_value(layout, value) else {
+            return Err(format!("invalid scope: {} (expected DOMAIN@NAME)", value));
+        };
+        scope = Some(file_key);
+        words = words[2..].to_vec();
+    }
+
+    let Some((head, tail)) = words.first().and_then(|first| first.split_once('.')) else {
+        return Ok((scope, words));
+    };
+    let mut tokens: Vec<String> = Vec::new();
+    if scope.is_none() && head.contains('@') {
+        let Some(file_key) = resolve::parse_scope_value(layout, head) else {
+            return Err(format!("invalid scope: {} (expected DOMAIN@NAME)", head));
+        };
+        scope = Some(file_key);
+    } else {
+        tokens.push(head.to_string());
+    }
+    tokens.extend(tail.split('.').map(str::to_string));
+    tokens.extend_from_slice(&words[1..]);
+    Ok((scope, tokens))
 }
 
 /// 文本形态：第一行就是那条命令，其余字段逐行标注。
@@ -128,7 +155,7 @@ mod tests {
 
     fn response() -> ResolveResponse {
         ResolveResponse {
-            key: "dev build".to_string(),
+            key: "dev.build".to_string(),
             source: "alias@ops".to_string(),
             source_path: Some(PathBuf::from("/tmp/ops.byk.json")),
             command: "docker run --rm app".to_string(),
@@ -196,5 +223,51 @@ mod tests {
         let layout = PathLayout::with_name("fcbyk_test_print_resolve");
         let error = run(&[], false, &layout).unwrap_err();
         assert_eq!(error, "missing <key>");
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn legacy_dotted_form_carries_the_scope() {
+        let layout = PathLayout::with_name("fcbyk_test_print_resolve_legacy");
+        let (scope, words) =
+            split_target(&layout, &args(&["work@ops.dev.build", "--env", "prod"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(words, args(&["dev", "build", "--env", "prod"]));
+    }
+
+    #[test]
+    fn legacy_dotted_form_works_after_scope() {
+        let layout = PathLayout::with_name("fcbyk_test_print_resolve_legacy2");
+        let (scope, words) =
+            split_target(&layout, &args(&["--scope", "work@ops", "dev.build"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(words, args(&["dev", "build"]));
+    }
+
+    #[test]
+    fn bare_dotted_key_uses_the_merged_space() {
+        let layout = PathLayout::with_name("fcbyk_test_print_resolve_legacy3");
+        let (scope, words) = split_target(&layout, &args(&["dev.build"])).unwrap();
+        assert_eq!(scope, None);
+        assert_eq!(words, args(&["dev", "build"]));
+    }
+
+    #[test]
+    fn plain_words_are_untouched() {
+        let layout = PathLayout::with_name("fcbyk_test_print_resolve_legacy4");
+        let (scope, words) =
+            split_target(&layout, &args(&["--scope", "work@ops", "dev", "build"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(words, args(&["dev", "build"]));
+    }
+
+    #[test]
+    fn dotted_form_with_an_unknown_domain_is_an_error() {
+        let layout = PathLayout::with_name("fcbyk_test_print_resolve_legacy5");
+        let error = split_target(&layout, &args(&["nope@ops.dev"])).unwrap_err();
+        assert!(error.contains("invalid scope"), "{error}");
     }
 }

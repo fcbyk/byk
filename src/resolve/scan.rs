@@ -57,7 +57,7 @@ fn symlink_problem(path: &Path) -> Option<String> {
 
 pub(crate) fn scan_alias_files(dir: &Path, scope: &Scope, vars: &VarTable) -> ScanResult {
     // 本地文件默认参与合并——进目录就能 `byk <key>`。
-    // 只想给本文件用（仅 work@file.key 可达）时写 `$private: true`。
+    // 只想给本文件用（仅 `--scope work@file key` 可达）时写 `$private: true`。
     let mut result = ScanResult::default();
 
     let entries = match fs::read_dir(dir) {

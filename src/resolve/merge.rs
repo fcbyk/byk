@@ -226,7 +226,7 @@ pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
 /// 只扫描不合并：`print check` 与文件作用域补全只需要文件与诊断。
 ///
 /// 这里连不参与合并的域一起扫——`print check` 要能发现那些文件写错了，
-/// 哪怕它们只能通过 `work@file.key` 调用。
+/// 哪怕它们只能通过 `--scope work@file key` 调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     scan_at(layout, &cwd, true)
@@ -302,7 +302,7 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
 }
 
 // 某个命名域的根恰好就是 cwd 时，同一份文件会被扫两次（`work@f` 与 `domain@f`）。
-// 两个身份都保留——都能通过 `work@file.key` 调用；但合并只做一次，并统一保留 `work` 身份。
+// 两个身份都保留——都能通过 `--scope work@file key` 调用；但合并只做一次，并统一保留 `work` 身份。
 fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
     if all {
         layout.domains().iter().collect()
@@ -1140,7 +1140,7 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：work@f 与 alias@f 都能通过 `work@file.key` 调用同一个文件
+        // 两个身份都保留：work@f 与 alias@f 都能通过 `--scope work@file key` 调用同一个文件
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "work@f"));
         assert!(files.iter().any(|f| f.key == "alias@f"));

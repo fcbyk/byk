@@ -168,6 +168,8 @@ byk print resolve --scope work@run build --env staging
 byk print resolve dev build --env staging
 ```
 
+旧的点号写法仍然可用：第一个 `.` 把文件 key 与别名路径分开，所以 `byk print resolve work@run.build` 与 `--scope work@run build` 指向同一个别名。
+
 `--json` 必须写在 `<key>` 前面：key 之后全是这个别名的参数，`byk print resolve build --env --json` 里的 `--json` 是给别名的。
 
 内置命令不是别名：第一词写成 `file` 或 `print` 会以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。落到分组不是可执行别名，同样以退出码 1 结束。
@@ -176,7 +178,7 @@ byk print resolve dev build --env staging
 
 | 字段 | 说明 |
 |------|------|
-| `key` | 传入的路径（不含 `--scope` 的值与参数），空格连接 |
+| `key` | 命中别名在文件内的路径（不含 `--scope` 的值与参数），点连接：`build`、`dev.build` |
 | `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
 | `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
 | `command` | 非交互别名：占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互别名：**未解析的模板** |

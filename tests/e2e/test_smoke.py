@@ -108,17 +108,19 @@ def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
     assert row.endswith("~/work (file-scoped)")
 
 
-def test_both_entries_list_every_alias(runner, tmp_path):
-    """两个入口都不截断别名清单"""
+def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
+    """两个入口都只列 20 条，超出部分指向全量的 `print alias`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h", cwd=str(tmp_path))
     dashboard = runner.run(cwd=str(tmp_path))
 
-    assert "a24" in help_page.stdout
-    assert "a24" in dashboard.stdout
-    assert "more (byk lists" not in help_page.stdout
-    assert "more (byk lists" not in dashboard.stdout
+    assert "a19" in help_page.stdout
+    assert "a19" in dashboard.stdout
+    assert "a24" not in help_page.stdout
+    assert "a24" not in dashboard.stdout
+    assert "run `byk print alias` to see all aliases" in help_page.stdout
+    assert "run `byk print alias` to see all aliases" in dashboard.stdout
 
 
 def test_moving_the_default_domain_shows_its_path(runner, tmp_path):

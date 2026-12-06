@@ -246,7 +246,7 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
-    assert "> alias@env hi" in r.stderr
+    assert "> alias@env.hi" in r.stderr
     assert "> echo hello" in r.stderr
 
 

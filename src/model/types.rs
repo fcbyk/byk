@@ -149,7 +149,7 @@ pub struct AliasFile {
     pub inherited_cwd: Option<String>,
     /// 文件级 $mode，所有子别名自动继承（除非自行指定）
     pub inherited_mode: Option<Mode>,
-    /// 文件级 $private：为真时不进入合并空间，只能通过 `work@file.key` 调用
+    /// 文件级 $private：为真时不进入合并空间，只能通过 `--scope work@file key` 调用
     pub inherited_private: bool,
     /// 文件级 $paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,

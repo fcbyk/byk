@@ -10,6 +10,9 @@ use crate::model::{MergedConfig, ResolvedAlias};
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
     pub resolved: ResolvedAlias,
+    /// 命中的别名路径，点连接（`dev.build`）；不含文件 key 与参数。
+    pub key: String,
+    /// 文件 key 与路径的点号拼接（`work@ops.dev.build`），用于执行提示行。
     pub display_source: String,
     /// 叶子之后的剩余参数。
     pub remaining: Vec<String>,
@@ -114,13 +117,15 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     let merged = load_merged(layout);
     match resolve_merged_path(&merged, tokens) {
         MergedResolution::Hit(hit) => {
-            let display_source = if hit.consumed.is_empty() {
+            let key = hit.consumed.join(".");
+            let display_source = if key.is_empty() {
                 hit.resolved.source.clone()
             } else {
-                format!("{} {}", hit.resolved.source, hit.consumed.join(" "))
+                format!("{}.{}", hit.resolved.source, key)
             };
             Ok(LookupMatch {
                 resolved: hit.resolved.clone(),
+                key,
                 display_source,
                 remaining: hit.remaining,
             })
@@ -145,9 +150,11 @@ pub fn lookup_scoped(
         ScopedLookup::Found {
             resolved,
             display_source,
+            key,
             remaining,
         } => Ok(LookupMatch {
             resolved,
+            key,
             display_source,
             remaining,
         }),
