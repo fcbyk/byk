@@ -334,19 +334,6 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
     description: '跨平台 Python 命令名：Unix 为 `python3`，Windows 为 `python`',
   },
   {
-    name: 'deps_dir',
-    description:
-      '当前文件的依赖目录：文件所在目录的 `.byk_deps/<文件名>`（匿名文件是 `.byk_deps/@`）；链接文件用目标文件的目录',
-  },
-  {
-    name: 'deps_pip_bin',
-    description: '`$deps.pip` 的 venv bin 目录；写进 `$paths` 才会进入 PATH',
-  },
-  {
-    name: 'deps_npm_bin',
-    description: '`$deps.npm` 的 `node_modules/.bin`；写进 `$paths` 才会进入 PATH',
-  },
-  {
     name: 'cwd_node_bin',
     description: '别名工作目录下的 `node_modules/.bin`；只在 `$paths` 中按 `$cwd` 解析',
   },
@@ -1283,7 +1270,7 @@ export function activate(context: vscode.ExtensionContext) {
   // Register path completion for $cwd values
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
-      [{ pattern: '**/*.byk.json' }, { pattern: '**/byk.tap.json' }],
+      [{ pattern: '**/*.byk.json' }],
       bykCompletionProvider,
       '/',
       '$',

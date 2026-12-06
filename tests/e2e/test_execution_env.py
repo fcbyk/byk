@@ -196,20 +196,6 @@ def test_cwd_node_bin_variable_opts_in(runner):
     assert "from-node-bin" in r.stdout
 
 
-def test_deps_pip_bin_variable_opts_in(runner):
-    """${deps_pip_bin} 按文件 key 定位专属 venv，显式写进 $paths 才生效"""
-    venv_bin = runner.byk_dir / "alias" / ".byk_deps" / "env" / ".venv" / "bin"
-    venv_bin.mkdir(parents=True)
-    script = venv_bin / "greet.sh"
-    script.write_text("#!/bin/sh\necho from-venv-bin\n", encoding="utf-8")
-    script.chmod(0o755)
-
-    runner.prepare_alias_json(
-        "env", {"$paths": ["${deps_pip_bin}"], "run": "greet.sh"}
-    )
-    r = runner.run("run")
-    assert r.returncode == 0, r.stderr
-    assert "from-venv-bin" in r.stdout
 
 
 def test_paths_invalid_group_value_warns_in_check(runner):

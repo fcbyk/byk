@@ -17,9 +17,7 @@ use crate::filecmd::io::path as file_path;
 use crate::filecmd::spec as file_spec;
 use crate::model::{Mode, PathLayout, Scope};
 use crate::resolve;
-use crate::resolve::{
-    Level, deps_var, describe_issue, expand_document, expand_document_without_builtins,
-};
+use crate::resolve::{Level, describe_issue, expand_document, expand_document_without_builtins};
 use crate::utils::json;
 use crate::utils::path::{canonical, dir_of};
 
@@ -53,7 +51,7 @@ const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
         name: "expand",
         args: "[--no-builtins] <path>",
-        description: "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python/deps_dir/deps_pip_bin/deps_npm_bin unset",
+        description: "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python unset",
     },
     RequestInfo {
         name: "check",
@@ -457,16 +455,7 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
                     .map(|parent| parent.to_string_lossy().into_owned())
                     .unwrap_or_else(|| dir_of(&target));
 
-                // deps_dir 只在目标确实是别名文件（`*.byk.json`）时注入，与扫描语义一致
-                let deps_dir = deps_var(&target);
-
-                expand_document(
-                    &mut value,
-                    &layout.root_dir,
-                    &cwd,
-                    &file_dir,
-                    deps_dir.as_deref(),
-                )
+                expand_document(&mut value, &layout.root_dir, &cwd, &file_dir)
             };
 
             for issue in issues {

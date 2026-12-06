@@ -4,7 +4,6 @@ mod api;
 mod app;
 mod cli;
 mod completion;
-mod deps;
 mod execution;
 mod filecmd;
 mod model;

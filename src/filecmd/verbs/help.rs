@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::{OPTIONS, SUBCOMMANDS, VERBS, Verb, VerbInfo, unknown_verb_message};
+use crate::filecmd::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
 use crate::model::{PathLayout, Scope};
 use crate::utils::display::get_display_width;
 
@@ -127,14 +127,6 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
     let mut entries = help_options();
     entries.extend(options);
 
-    let subcommands: Vec<(String, &'static str)> = match info.verb {
-        Verb::Deps => SUBCOMMANDS
-            .iter()
-            .map(|(name, description)| ((*name).to_string(), *description))
-            .collect(),
-        _ => Vec::new(),
-    };
-
     let mut output = String::from("\n");
     output.push_str(info.description);
     output.push_str("\n\n");
@@ -149,18 +141,13 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
             "  <spec> = <user>/<repo>[@<ref>][#<path>]; <ref> defaults to HEAD, a\n  directory <path> ends with `/`, and the `#` form lets the ref contain `/`.\n",
         );
     }
-    if !subcommands.is_empty() {
-        output.push('\n');
-        output.push_str(&render_section("Commands:", &subcommands));
-    }
     output.push('\n');
     output
 }
 
 /// `clone` / `merge` 的来源形态：位置参数的全部写法。
 ///
-/// `--tap` 已经在 Options 里，这里不再重复；域名单取自注册表、前缀名取自
-/// [`Forge::NAMES`]，将来加域或加平台都只需要改那一处。
+/// 域名单取自注册表、前缀名取自 [`Forge::NAMES`]，将来加域或加平台都只需要改那一处。
 fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
     let names = layout
         .domains()
@@ -269,7 +256,6 @@ mod tests {
         assert!(text.contains("  destroy  Delete this alias file\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
-        assert!(text.contains("  add      Add a Python or Node.js script as an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));
         assert!(text.contains("  json     Show this alias file's JSON\n"));
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
@@ -281,9 +267,6 @@ mod tests {
             )
         );
         assert!(text.contains("  link     Point this file at another alias file\n"));
-        assert!(
-            text.contains("  deps     Install, uninstall, or inspect this file's dependencies\n")
-        );
         assert!(!text.contains("  help "));
         assert!(text.ends_with("\n\n"));
     }
@@ -432,12 +415,11 @@ mod tests {
         // 已移除的选项不出现在帮助里
         assert!(!text.contains("-gh"));
         assert!(!text.contains("--gitee"));
-        assert!(text.contains("-t, --tap <spec>"));
-        assert!(text.contains("Resolve a key from a local or GitHub byk.tap.json index"));
+        assert!(!text.contains("--tap"));
     }
 
     #[test]
-    fn command_help_for_merge_lists_sources_and_tap() {
+    fn command_help_for_merge_lists_sources() {
         let text = strip_ansi(
             &run(
                 &Scope::Named("alias".into()),
@@ -451,49 +433,7 @@ mod tests {
         assert!(text.contains("Usage: byk alias@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
-        assert!(text.contains("-t, --tap <spec>"));
-        assert!(!text.contains("--deps"));
-    }
-
-    #[test]
-    fn command_help_for_deps_lists_options_and_subcommands() {
-        let text = strip_ansi(
-            &run(
-                &Scope::Named("alias".into()),
-                "ops",
-                &args(&["deps"]),
-                &layout(),
-            )
-            .unwrap(),
-        );
-
-        assert!(text.contains("Usage: byk alias@ops deps [OPTIONS] [COMMAND]"));
-        assert!(text.contains("  --force"));
-        assert!(text.contains("Reinstall dependencies from source (install)"));
-        assert!(text.contains("  --yes"));
-        assert!(text.contains("Skip the uninstall confirmation"));
-        assert!(text.contains("\nCommands:\n"));
-        assert!(text.contains("  install    Install the declared files, pip and npm packages"));
-        assert!(text.contains("  uninstall  Remove this file's dependency directory"));
-        assert!(text.contains("  status     Show what is declared, installed, or stale"));
-    }
-
-    #[test]
-    fn command_help_for_add_lists_options() {
-        let text = strip_ansi(
-            &run(
-                &Scope::Named("alias".into()),
-                "ops",
-                &args(&["add"]),
-                &layout(),
-            )
-            .unwrap(),
-        );
-
-        assert!(text.contains("Usage: byk alias@ops add [OPTIONS] <source>"));
-        assert!(text.contains("  --as <key>"));
-        assert!(text.contains("Set the alias key; defaults to the file name"));
-        assert!(text.contains("  --desc <text>"));
+        assert!(!text.contains("--tap"));
     }
 
     #[test]
@@ -536,7 +476,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown file command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
         ));
         assert!(!err.contains(", help"));
     }

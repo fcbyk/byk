@@ -5,27 +5,6 @@
 use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
-/// `deps` 的子命令与说明；顺序即帮助、错误提示与补全顺序。
-pub(crate) const SUBCOMMANDS: [(&str, &str); 3] = [
-    (
-        "install",
-        "Install the declared files, pip and npm packages",
-    ),
-    ("uninstall", "Remove this file's dependency directory"),
-    ("status", "Show what is declared, installed, or stale"),
-];
-
-pub(crate) fn subcommand_names() -> impl Iterator<Item = &'static str> {
-    SUBCOMMANDS.iter().map(|(name, _)| *name)
-}
-
-pub(crate) fn describe_subcommand(name: &str) -> Option<&'static str> {
-    SUBCOMMANDS
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .map(|(_, description)| *description)
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct FileCommand {
     pub(crate) scope: Scope,
@@ -96,7 +75,6 @@ pub(crate) enum Verb {
     Destroy,
     Clear,
     Set,
-    Add,
     Remove,
     Json,
     Path,
@@ -104,7 +82,6 @@ pub(crate) enum Verb {
     Clone,
     Merge,
     Link,
-    Deps,
     Help,
 }
 
@@ -141,12 +118,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         verb: Verb::Set,
         description: "Create or update an alias",
         usage: "[key]",
-    },
-    VerbInfo {
-        name: "add",
-        verb: Verb::Add,
-        description: "Add a Python or Node.js script as an alias",
-        usage: "<source>",
     },
     VerbInfo {
         name: "remove",
@@ -189,12 +160,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         verb: Verb::Link,
         description: "Point this file at another alias file",
         usage: "<target>",
-    },
-    VerbInfo {
-        name: "deps",
-        verb: Verb::Deps,
-        description: "Install, uninstall, or inspect this file's dependencies",
-        usage: "[COMMAND]",
     },
 ];
 
@@ -304,52 +269,10 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         syntax: "--paths <dir>",
         description: "Prepend directories to PATH (omit key)",
     },
-    OptionInfo {
-        verb: Verb::Add,
-        flag: "--as",
-        syntax: "--as <key>",
-        description: "Set the alias key; defaults to the file name",
-    },
-    OptionInfo {
-        verb: Verb::Add,
-        flag: "--desc",
-        syntax: "--desc <text>",
-        description: "Set the description",
-    },
-    OptionInfo {
-        verb: Verb::Clone,
-        flag: "--tap",
-        syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a local or GitHub byk.tap.json index",
-    },
-    OptionInfo {
-        verb: Verb::Clone,
-        flag: "--deps",
-        syntax: "-d, --deps",
-        description: "Also install the cloned file's dependencies",
-    },
-    OptionInfo {
-        verb: Verb::Merge,
-        flag: "--tap",
-        syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a local or GitHub byk.tap.json index",
-    },
-    OptionInfo {
-        verb: Verb::Deps,
-        flag: "--force",
-        syntax: "--force",
-        description: "Reinstall dependencies from source (install)",
-    },
-    OptionInfo {
-        verb: Verb::Deps,
-        flag: "--yes",
-        syntax: "--yes",
-        description: "Skip the uninstall confirmation",
-    },
 ];
 
 /// 选项别名：短写 → 完整 flag；帮助里的展示由 `syntax` 负责。
-pub(crate) const OPTION_ALIASES: &[(&str, &str)] = &[("-t", "--tap"), ("-d", "--deps")];
+pub(crate) const OPTION_ALIASES: &[(&str, &str)] = &[];
 
 impl Verb {
     pub(crate) fn parse(raw: &str) -> Option<Self> {

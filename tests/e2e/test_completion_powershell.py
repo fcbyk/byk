@@ -101,7 +101,6 @@ def test_completes_file_commands_after_the_key(runner):
         "destroy",
         "clear",
         "set",
-        "add",
         "remove",
         "json",
         "path",
@@ -109,7 +108,6 @@ def test_completes_file_commands_after_the_key(runner):
         "clone",
         "merge",
         "link",
-        "deps",
     ]
     assert complete(runner, "byk alias@ops r") == ["remove", "rename"]
     assert "build" in complete(runner, "byk alias@ops set ")

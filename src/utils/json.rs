@@ -35,43 +35,6 @@ pub fn write_value<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     write_text(path, &pretty_line(value)?)
 }
 
-/// 读顶层对象：缺文件是正常状态，读不懂退回空对象并给一行警告。
-pub(crate) fn read_object(path: &Path) -> (Map<String, Value>, Option<String>) {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Map::new(), None),
-        Err(e) => {
-            return (
-                Map::new(),
-                Some(format!(
-                    "Warning: failed to read {}: {}; using defaults",
-                    path.display(),
-                    e
-                )),
-            );
-        }
-    };
-
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(object)) => (object, None),
-        Ok(_) => (
-            Map::new(),
-            Some(format!(
-                "Warning: {} is not a JSON object; using defaults",
-                path.display()
-            )),
-        ),
-        Err(e) => (
-            Map::new(),
-            Some(format!(
-                "Warning: failed to parse {}: {}; using defaults",
-                path.display(),
-                e
-            )),
-        ),
-    }
-}
-
 /// 原子写入：先写临时文件再改名，中途失败不会留下半截 JSON。
 pub(crate) fn write_object(path: &Path, object: &Map<String, Value>) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -151,39 +114,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_is_not_an_error() {
-        let temp = tempfile::tempdir().unwrap();
-        let (map, warning) = read_object(&temp.path().join("config.json"));
-
-        assert!(map.is_empty());
-        assert!(warning.is_none());
-    }
-
-    #[test]
-    fn broken_json_falls_back_with_a_warning() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("config.json");
-        fs::write(&path, "{not json").unwrap();
-
-        let (object, warning) = read_object(&path);
-
-        assert!(object.is_empty());
-        assert!(warning.unwrap().starts_with("Warning: failed to parse"));
-    }
-
-    #[test]
-    fn non_object_falls_back_with_a_warning() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("config.json");
-        fs::write(&path, "[1, 2]").unwrap();
-
-        let (object, warning) = read_object(&path);
-
-        assert!(object.is_empty());
-        assert!(warning.unwrap().contains("is not a JSON object"));
-    }
-
-    #[test]
     fn write_creates_the_parent_directory() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join(".byk").join("config.json");
@@ -199,12 +129,11 @@ mod tests {
         let path = temp.path().join("config.json");
         fs::write(&path, r#"{"ui":{"banner":"auto"},"future.key":"keep me"}"#).unwrap();
 
-        let (mut map, _) = read_object(&path);
+        let mut map = object(read_value(&path).unwrap());
         map.insert("net".into(), json!({"github": "ghproxy"}));
         write_object(&path, &map).unwrap();
 
-        let (after, warning) = read_object(&path);
-        assert!(warning.is_none());
+        let after = read_value(&path).unwrap();
         assert_eq!(after["net"]["github"], json!("ghproxy"));
         assert_eq!(after["future.key"], json!("keep me"));
     }

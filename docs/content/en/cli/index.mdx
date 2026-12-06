@@ -56,14 +56,14 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 3. A dotless `work@file` / `alias@file` followed by a verb is a file command
 4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
 5. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
-6. Variables (`${byk_dir}` / `${file_dir}` / `${deps_dir}` and `$var`) are substituted, then argument placeholders are resolved
+6. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
 7. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`, execution forms, and the reserved words
 - [File Commands](/cli/file-commands) — the built-in `init` / `set` / `clone` that edit an alias file itself
-- [Special Files](/cli/special-files) — the settings behind `special@config`, the tap repositories behind `special@tap`, and the shell completion `special@shell` maintains
+- [Special Files](/cli/special-files) — the settings behind `special@config` and the shell completion `special@shell` maintains
 - [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, exact execution

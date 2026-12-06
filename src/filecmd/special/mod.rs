@@ -5,7 +5,6 @@
 
 pub(crate) mod config;
 pub(crate) mod shell;
-pub(crate) mod tap;
 
 use colored::Colorize;
 
@@ -79,11 +78,7 @@ pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> St
 ///
 /// 表而不是裸 `match`：未知名单、补全、将来的帮助都要同一份名单，
 /// 各写一遍迟早会不一致。
-const FILES: &[(&str, &str)] = &[
-    ("config", "byk settings"),
-    ("tap", "tap repositories"),
-    ("shell", "shell startup file"),
-];
+const FILES: &[(&str, &str)] = &[("config", "byk settings"), ("shell", "shell startup file")];
 
 pub(crate) fn names() -> impl Iterator<Item = &'static str> {
     FILES.iter().map(|(name, _)| *name)
@@ -104,7 +99,6 @@ pub(crate) fn parse_token(token: &str) -> Option<&'static str> {
 pub(crate) fn verbs(name: &str) -> &'static [VerbInfo] {
     match name {
         "config" => config::VERBS,
-        "tap" => tap::VERBS,
         "shell" => shell::VERBS,
         _ => &[],
     }
@@ -121,13 +115,12 @@ pub(crate) fn describe_file(token: &str) -> Option<&'static str> {
 
 /// 补全说明：`name` 文件下的候选（动词、设置名、子命令）。
 ///
-/// 说明归各文件自己管：`config` 与 `tap` 都有 `list`，含义并不相同，
+/// 说明归各文件自己管：`config` 与 `shell` 都有 `list` 之类的动词，含义并不相同，
 /// 一张全局表查不出正确答案。`context` 是文件 token 之后已经敲过的词——
 /// `config domain add` 里的 `add` 和顶层的动词不是一回事。
 pub(crate) fn describe(name: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match name {
         "config" => config::describe(context, candidate),
-        "tap" => tap::describe(candidate),
         "shell" => shell::describe(candidate),
         _ => None,
     }
@@ -136,14 +129,13 @@ pub(crate) fn describe(name: &str, context: &[String], candidate: &str) -> Optio
 /// 分发一次特殊文件调用；返回的错误已是可以直接打印的完整文案。
 pub(crate) fn run(stem: &str, args: &[String], layout: &PathLayout) -> Result<(), String> {
     let name = resolve_name(stem)?;
-    // 动词后的帮助开关在这里统一拦，三个文件不必各写一遍
+    // 动词后的帮助开关在这里统一拦，两个文件不必各写一遍
     if let Some(info) = requested_verb_help(name, args) {
         return write_stdout(render_verb_help(name, info, layout).as_bytes());
     }
 
     match name {
         "config" => config::run(args, layout),
-        "tap" => tap::run(args, layout),
         "shell" => shell::run(args, layout),
         other => unreachable!("special file {other:?} is registered but not dispatched"),
     }
@@ -151,7 +143,7 @@ pub(crate) fn run(stem: &str, args: &[String], layout: &PathLayout) -> Result<()
 
 /// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
 ///
-/// 只认注册过的动词：`special@tap bogus -h` 仍交给分发层报 `Unknown command`，
+/// 只认注册过的动词：`special@config bogus -h` 仍交给分发层报 `Unknown command`，
 /// 与 filecmd 先校验动词、再看帮助开关的顺序一致。
 fn requested_verb_help(name: &str, args: &[String]) -> Option<&'static VerbInfo> {
     let (verb, rest) = args.split_first()?;
@@ -162,7 +154,6 @@ fn requested_verb_help(name: &str, args: &[String]) -> Option<&'static VerbInfo>
 fn render_verb_help(name: &str, info: &VerbInfo, layout: &PathLayout) -> String {
     match name {
         "config" => config::render_verb_help(info, layout),
-        "tap" => tap::render_verb_help(info, layout),
         "shell" => shell::render_verb_help(info),
         other => unreachable!("special file {other:?} is registered but has no help"),
     }
@@ -242,12 +233,6 @@ mod tests {
 
     #[test]
     fn help_after_a_registered_verb_is_intercepted() {
-        assert_eq!(
-            requested_verb_help("tap", &args(&["add", "-h"]))
-                .unwrap()
-                .name,
-            "add"
-        );
         // 任意位置都认，和 filecmd 一致
         assert_eq!(
             requested_verb_help("config", &args(&["set", "banner", "--help"]))
@@ -259,8 +244,8 @@ mod tests {
 
     #[test]
     fn help_after_an_unknown_verb_is_left_to_dispatch() {
-        assert!(requested_verb_help("tap", &args(&["bogus", "-h"])).is_none());
+        assert!(requested_verb_help("config", &args(&["bogus", "-h"])).is_none());
         // 文件级的 `-h` 仍归各文件的裸调用/首个词处理
-        assert!(requested_verb_help("tap", &args(&["-h"])).is_none());
+        assert!(requested_verb_help("config", &args(&["-h"])).is_none());
     }
 }

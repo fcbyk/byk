@@ -10,7 +10,7 @@
 pub(crate) enum Scope {
     /// 当前工作目录
     Work,
-    /// 非别名的特殊文件（config / tap / shell）
+    /// 非别名的特殊文件（config / shell）
     Special,
     /// 命名域，如默认域 `alias`
     Named(String),

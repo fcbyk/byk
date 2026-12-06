@@ -40,7 +40,7 @@ mod imp {
     use crate::filecmd::io::path::{not_found_message, resolve_target};
     use crate::model::PathLayout;
     use crate::model::Scope;
-    use crate::resolve::{deps_var, describe_issue, expand_document};
+    use crate::resolve::{describe_issue, expand_document};
     use crate::utils::json;
     use crate::utils::path::dir_of;
 
@@ -85,15 +85,7 @@ mod imp {
         }
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        // 依赖跟文件走：只对别名文件注入它自己的 deps 目录
-        let deps_dir = deps_var(&target);
-        let issues = expand_document(
-            &mut value,
-            &layout.root_dir,
-            &cwd,
-            &dir_of(&target),
-            deps_dir.as_deref(),
-        );
+        let issues = expand_document(&mut value, &layout.root_dir, &cwd, &dir_of(&target));
 
         for issue in issues {
             eprintln!(

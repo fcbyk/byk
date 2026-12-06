@@ -2,9 +2,8 @@
 """Check the src module dependency direction.
 
 Rules:
-- deps is a leaf: it may only reference crate::deps and crate::net.
 - model / utils / cli / net are leaves: no crate:: imports.
-- resolve may use model, utils, deps, resolve.
+- resolve may use model, utils, resolve.
 - alias and filecmd must not depend on each other.
 - options / completion / api / app follow the layering enforced below.
 - overview is the page both `byk` and `-h` print: it may read settings and scan
@@ -37,13 +36,12 @@ ALLOWED = {
     "options": {"cli", "model", "options", "resolve", "utils"},
     "overview": {"alias_list", "filecmd", "model", "resolve", "utils"},
     "alias_list": {"model", "resolve", "utils"},
-    "api": {"api", "completion", "deps", "execution", "filecmd", "model", "resolve", "utils"},
+    "api": {"api", "completion", "execution", "filecmd", "model", "resolve", "utils"},
     "completion": {"completion", "filecmd", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "model", "resolve", "utils"},
     "execution": {"execution", "model", "utils"},
-    "filecmd": {"deps", "filecmd", "model", "net", "resolve", "utils"},
-    "resolve": {"deps", "model", "resolve", "utils"},
-    "deps": {"deps", "net"},
+    "filecmd": {"filecmd", "model", "net", "resolve", "utils"},
+    "resolve": {"model", "resolve", "utils"},
     "net": set(),
     "model": set(),
     "utils": set(),

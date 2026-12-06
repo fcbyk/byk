@@ -11,7 +11,6 @@ use crate::resolve::validate_filename;
 
 use crate::filecmd::io::path::resolve_target;
 use crate::filecmd::source::Forge;
-use crate::filecmd::spec::subcommand_names;
 use crate::filecmd::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 
 /// 补全结果：候选列表 + 候选描述。
@@ -66,22 +65,6 @@ pub(crate) fn complete_full(
 
     let candidates = match verb {
         Verb::Help => Vec::new(),
-        Verb::Deps => {
-            if arg_index == 0 && !partial.starts_with('-') {
-                subcommand_candidates(partial)
-            } else {
-                options(verb, partial).unwrap_or_default()
-            }
-        }
-        Verb::Add => {
-            if let Some(prefixes) = source_prefix(verb, args, partial, layout) {
-                prefixes
-            } else if let Some(sources) = source_args(verb, args, partial, layout) {
-                sources
-            } else {
-                options(verb, partial).unwrap_or_default()
-            }
-        }
         Verb::Remove => {
             if arg_index == 0 && !partial.starts_with('-') {
                 existing_keys(&scope, stem, partial, layout)
@@ -129,13 +112,6 @@ fn help_flags(partial: &str) -> Vec<String> {
         .collect()
 }
 
-fn subcommand_candidates(partial: &str) -> Vec<String> {
-    subcommand_names()
-        .filter(|name| name.starts_with(partial))
-        .map(str::to_string)
-        .collect()
-}
-
 /// 补全文件命令后面的选项；非选项位置没有候选。
 fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     if !partial.starts_with('-') {
@@ -156,7 +132,7 @@ fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     Some(candidates)
 }
 
-/// 补全 add/clone/merge/link 的来源参数，以及 `init --link` 的值。
+/// 补全 clone/merge/link 的来源参数，以及 `init --link` 的值。
 ///
 /// 作用域形态给别名文件候选；其他形态返回空，让 shell 回退到路径补全。
 fn source_args(
@@ -166,10 +142,9 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link => {
+        Verb::Clone | Verb::Merge | Verb::Link => {
             if !args.is_empty() {
-                // 源已给：clone 还能补 `-d`/`--deps`，交给 options；
-                // link 无选项，落下去也只会得到空列表。
+                // 源已给：交给 options 看还有没有选项；link 无选项，落下去只会得到空列表。
                 return None;
             }
         }
@@ -190,7 +165,7 @@ fn source_args(
     Some(source_candidates(partial, layout))
 }
 
-/// 补全 `add` / `clone` / `merge` 的来源前缀：`git` → `github:` / `gitee:`。
+/// 补全 `clone` / `merge` 的来源前缀：`git` → `github:` / `gitee:`。
 ///
 /// 只在还没给出来源时生效。`-` 开头是选项，作用域形态与 `.` / `/` / `~` 开头交给
 /// 别名与路径补全，空词则让 shell 回退到文件路径。
@@ -200,15 +175,14 @@ fn source_prefix(
     partial: &str,
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
-    if !matches!(verb, Verb::Add | Verb::Clone | Verb::Merge)
+    if !matches!(verb, Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
         || layout.domains().parse(partial).is_some()
     {
         return None;
     }
-    // `-d` 之外还有词，说明来源已经给过（或 `-t` 正在取它的值）
-    if args.iter().any(|arg| arg != "-d" && arg != "--deps") {
+    if !args.is_empty() {
         return None;
     }
 
@@ -324,15 +298,13 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
-                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string(),
-                "deps".to_string()
+                "link".to_string()
             ])
         );
         assert_eq!(
@@ -341,7 +313,7 @@ mod tests {
         );
         assert_eq!(
             complete(&words(&["alias@ops"]), "d", &layout),
-            Some(vec!["destroy".to_string(), "deps".to_string()])
+            Some(vec!["destroy".to_string()])
         );
         assert_eq!(
             complete(&words(&["work@"]), "i", &layout),
@@ -420,35 +392,12 @@ mod tests {
         assert_eq!(opts("link", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(
-            opts("add", "--"),
-            Some(vec![
-                "--help".to_string(),
-                "--as".to_string(),
-                "--desc".to_string()
-            ])
-        );
-        assert_eq!(opts("add", "--a"), Some(vec!["--as".to_string()]));
-        assert_eq!(
             opts("clone", "-"),
-            Some(vec![
-                "--help".to_string(),
-                "-h".to_string(),
-                "-t".to_string(),
-                "--tap".to_string(),
-                "-d".to_string(),
-                "--deps".to_string()
-            ])
+            Some(vec!["--help".to_string(), "-h".to_string()])
         );
-        assert_eq!(
-            opts("clone", "--"),
-            Some(vec![
-                "--help".to_string(),
-                "--tap".to_string(),
-                "--deps".to_string()
-            ])
-        );
+        assert_eq!(opts("clone", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
-        assert_eq!(opts("clone", "-t"), Some(vec!["-t".to_string()]));
+        assert_eq!(opts("clone", "-t"), Some(Vec::new()));
         assert_eq!(opts("json", ""), Some(Vec::new()));
         assert_eq!(opts("json", "x"), Some(Vec::new()));
     }
@@ -526,39 +475,10 @@ mod tests {
             complete(&words(&["alias@ops", "clone", "-t"]), "a", &layout),
             Some(Vec::new())
         );
-        // `-d` 不占用来源位置
-        assert_eq!(
-            complete(&words(&["alias@ops", "clone", "-d"]), "gith", &layout),
-            Some(vec!["github:".to_string()])
-        );
         // 其他命令没有前缀补全
         assert_eq!(
             complete(&words(&["alias@ops", "link"]), "git", &layout),
             Some(Vec::new())
-        );
-    }
-
-    #[test]
-    fn complete_add_source_and_options() {
-        let (_temp, layout) = fixture();
-        // 没有来源时，空词回退给 shell 的路径补全
-        assert_eq!(
-            complete(&words(&["alias@ops", "add"]), "", &layout),
-            Some(Vec::new())
-        );
-        // 前缀糖：`git` → `github:` / `gitee:`
-        assert_eq!(
-            complete(&words(&["alias@ops", "add"]), "git", &layout),
-            Some(vec!["github:".to_string(), "gitee:".to_string()])
-        );
-        // 来源已给，补选项
-        assert_eq!(
-            complete(&words(&["alias@ops", "add", "x.py"]), "--", &layout),
-            Some(vec![
-                "--help".to_string(),
-                "--as".to_string(),
-                "--desc".to_string()
-            ])
         );
     }
 

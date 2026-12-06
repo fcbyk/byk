@@ -23,7 +23,7 @@ pub(crate) const DOMAINS_KEY: &str = "domains";
 pub(crate) fn domain_description(name: &str, is_default: bool) -> &'static str {
     match name {
         "work" => "Alias files in the current directory",
-        "special" => "Special files: config, tap, shell",
+        "special" => "Special files: config, shell",
         _ if is_default => "Alias files under the CLI home",
         _ => "Configured file domain",
     }

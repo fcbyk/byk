@@ -1,8 +1,6 @@
 //! 唯一读取和解析 byk.json 的模块：扫描、合并、校验、查找，
 //! 以及文件契约、变量展开、继承与诊断。
 
-pub(crate) mod declaration;
-mod deps_dir;
 mod diagnostic;
 mod exact;
 mod file_path;
@@ -16,8 +14,6 @@ mod validate;
 mod vars;
 
 pub use crate::model::to_alias_definition;
-pub(crate) use declaration::load_declaration;
-pub(crate) use deps_dir::{DepsIdentity, deps_identity, deps_var};
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub use exact::{ExactLookup, load_file_by_key, parse_exact_syntax, resolve_exact_alias};
 pub(crate) use format::{
@@ -30,11 +26,10 @@ pub use merge::{
     ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
     resolve_merged_key,
 };
-pub(crate) use scan::{follow_link, list_alias_files, load_document};
+pub(crate) use scan::list_alias_files;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
+pub(crate) use vars::expand_with;
 pub use vars::{
-    DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, FILE_DIR_VAR, PYTHON_VAR, VarTable,
-    build_builtin_table, describe_issue, expand_document, expand_document_without_builtins,
-    preprocess_vars,
+    FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document,
+    expand_document_without_builtins, preprocess_vars,
 };
-pub(crate) use vars::{expand, expand_with, resolve_table_for};

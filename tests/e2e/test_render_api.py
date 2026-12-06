@@ -582,7 +582,6 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "destroy\tDelete this alias file",
         "clear\tReset this alias file to an empty object",
         "set\tCreate or update an alias",
-        "add\tAdd a Python or Node.js script as an alias",
         "remove\tRemove an alias or group",
         "json\tShow this alias file's JSON",
         "path\tPrint this alias file's absolute path",
@@ -590,7 +589,6 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "clone\tCopy a local or remote alias file into this file",
         "merge\tMerge another alias file's top-level aliases into this file",
         "link\tPoint this file at another alias file",
-        "deps\tInstall, uninstall, or inspect this file's dependencies",
     ]
 
 
@@ -700,13 +698,6 @@ def test_api_complete_after_space_flag(runner):
         "edit\tOpen the settings file in $EDITOR",
     ]
 
-    # 两个开关顺序无关，但都得在词前面
-    r = runner.run(
-        "__api__", "complete", "--after-space", "--with-descriptions", "special@tap"
-    )
-    assert r.returncode == 0, r.stderr
-    assert "list\tShow every installed repository" in r.stdout.splitlines()
-
     # 别名只补第一个词：空词位置本来就没有候选
     runner.prepare_alias_json("demo", {"hello": "echo hi"})
     r = runner.run("__api__", "complete", "--after-space", "hello")
@@ -715,7 +706,7 @@ def test_api_complete_after_space_flag(runner):
 
 
 def test_api_complete_system_file_verbs(runner):
-    """special@config / special@tap 补动词，说明由各自的文件提供"""
+    """special@config 补动词，说明由文件自己提供"""
     r = runner.run("__api__", "complete", "--with-descriptions", "special@config", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -726,20 +717,12 @@ def test_api_complete_system_file_verbs(runner):
         "edit\tOpen the settings file in $EDITOR",
     ]
 
-    r = runner.run("__api__", "complete", "--with-descriptions", "special@tap", "")
-    assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
-    # `list` 在两个文件里含义不同，描述跟着被点的文件走
-    assert "list\tShow every installed repository" in lines
-    assert "remove\tDelete an installed repository" in lines
-
 
 def test_api_complete_system_file_tokens_have_descriptions(runner):
     r = runner.run("__api__", "complete", "--with-descriptions", "special@")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "special@config\tbyk settings",
-        "special@tap\ttap repositories",
         "special@shell\tshell startup file",
     ]
 
@@ -750,7 +733,7 @@ def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
-    r = runner.run("__api__", "complete", "special@tap", "list", "-")
+    r = runner.run("__api__", "complete", "special@shell", "add", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
@@ -778,30 +761,6 @@ def test_api_complete_system_settings(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["auto", "always", "never"]
 
-
-def test_api_complete_tap_repositories(runner):
-    """remove / update 补账本里的仓库；键不合法的不补"""
-    tap_dir = runner.byk_dir / "tap"
-    tap_dir.mkdir(parents=True, exist_ok=True)
-    (tap_dir / "index.json").write_text(
-        json.dumps(
-            {"aaa/bb": {"origin": "github", "ref": "HEAD"}, "bad": {"origin": "github"}}
-        ),
-        encoding="utf-8",
-    )
-
-    r = runner.run("__api__", "complete", "special@tap", "remove", "")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["aaa/bb"]
-
-    r = runner.run("__api__", "complete", "special@tap", "update", "aa")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["aaa/bb"]
-
-    # `add` 的来源在远端，没有候选
-    r = runner.run("__api__", "complete", "special@tap", "add", "")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout == ""
 
 
 def test_api_completion_requires_shell_arg(runner):

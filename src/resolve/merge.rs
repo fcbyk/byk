@@ -245,7 +245,7 @@ pub(crate) fn load_merged_aliases_at(
 
 /// `all` 为假时只扫参与合并的域（执行路径）；为真时连不参与的一起扫（检查路径）。
 fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
-    // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir / deps_dir 由扫描阶段逐文件注入
+    // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
     let mut scans = vec![scan_alias_files(cwd, &Scope::Work, &vars)];
     for domain in scanned_domains(layout, all) {

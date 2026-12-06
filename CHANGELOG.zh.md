@@ -2,6 +2,8 @@
 
 ### 破坏性变更
 
+- **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
+- **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
 - **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
 - **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`work@文件.key` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
 

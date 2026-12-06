@@ -65,7 +65,7 @@ byk __api__
     {
       "name": "expand",
       "args": "[--no-builtins] <path>",
-      "description": "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python/deps_dir/deps_pip_bin/deps_npm_bin unset"
+      "description": "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python unset"
     },
     {
       "name": "check",
@@ -130,7 +130,7 @@ byk __api__ resolve dev.build --env staging
 Two fields deserve their own explanation, because a plugin's correctness rests on them:
 
 - **`command` is a template when `mode` is `interactive`.** The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation.
-- **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` are resolved into the list. An entry written in the file but pointing nowhere will not appear.
+- **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
 ```json title="byk __api__ resolve work@i.int"
 {
@@ -250,7 +250,7 @@ The list is enumerated by filename only and content is never read: a file with b
 
 Expands the variables in a JSON file and prints the result. The argument is an ordinary file path (a relative one is resolved against the process working directory), **not a `work@file` key**. The flag comes before the path.
 
-`--no-builtins` expands only the file's own `$var` declarations: `${byk_dir}`, `${work_dir}`, `${file_dir}`, `${python}`, `${deps_dir}`, `${deps_pip_bin}` and `${deps_npm_bin}` are not injected and stay as written unless `$var` declares a variable with that name.
+`--no-builtins` expands only the file's own `$var` declarations: `${byk_dir}`, `${work_dir}`, `${file_dir}` and `${python}` are not injected and stay as written unless `$var` declares a variable with that name.
 
 ```json title="./config.json"
 {
@@ -273,7 +273,7 @@ byk __api__ expand ./config.json
 
 By default the rules match `json --expand`:
 
-- Expands `${byk_dir}`, `${work_dir}`, `${file_dir}`, `${python}`, and a top-level `$var`; `$var` may override a built-in name; when the target is an alias file (`*.byk.json`), `${deps_dir}`, `${deps_pip_bin}` and `${deps_npm_bin}` are injected as well
+- Expands `${byk_dir}`, `${work_dir}`, `${file_dir}`, `${python}`, and a top-level `$var`; `$var` may override a built-in name
 - Removes the top-level `$var` after expansion
 - Unknown `${name}`, bare `$HOME`, and `\${...}` stay as-is; `${args}` is an alias placeholder and is not expanded
 - **No alias-structure validation**: missing `$var`, missing `$cmd`, or even a non-object root are all fine as long as the JSON parses; built-ins expand unless `--no-builtins` is given

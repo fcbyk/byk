@@ -54,8 +54,8 @@ byk alias@ops json                          # 看一眼现在写了什么
 - `byk` / `byk -h` —— 同一页：用法、域、别名与扫描出的问题
 - `byk <路径...> [参数...]` —— 在合并后的别名空间里按空格逐词下钻并执行
 - `byk work@文件.key` / `alias@文件.key` —— 精确路由到某一个文件
-- `byk work@文件 命令` —— 文件命令，`init`、`set`、`add`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`deps`、`destroy`、`clear`；`byk work@文件 -h` 一次列全
-- `byk special@文件 命令` —— 特殊文件，各自带专属命令的非别名文件：`special@config`（设置）、`special@tap`（tap 仓库）、`special@shell`（你的 shell 启动文件）；`byk special@config -h` 一次列全
+- `byk work@文件 命令` —— 文件命令，`init`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`destroy`、`clear`；`byk work@文件 -h` 一次列全
+- `byk special@文件 命令` —— 特殊文件，各自带专属命令的非别名文件：`special@config`（设置）、`special@shell`（你的 shell 启动文件）；`byk special@config -h` 一次列全
 - `byk __api__` —— 给 shell 补全与编辑器插件的只读接口（隐藏）
 
 选项：`--paths` 列出 byk 扫描到的别名文件，`--check` 检查这些文件写得对不对，`-h` 打的是同一页且设置关不掉，`-v` 看版本。下载会跟随 `BYK_USE_PROXY` / `BYK_PROXY`、已有代理变量与 Windows 系统代理。完整说明见 [选项与命令](https://cli.fcbyk.com/zh/cli/commands)、[文件命令](https://cli.fcbyk.com/zh/cli/file-commands) 和 [特殊文件](https://cli.fcbyk.com/zh/cli/special-files)。

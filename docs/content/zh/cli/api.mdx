@@ -65,7 +65,7 @@ byk __api__
     {
       "name": "expand",
       "args": "[--no-builtins] <path>",
-      "description": "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python/deps_dir/deps_pip_bin/deps_npm_bin unset"
+      "description": "expand file-level $var in a JSON file without alias validation; --no-builtins leaves byk_dir/work_dir/file_dir/python unset"
     },
     {
       "name": "check",
@@ -130,7 +130,7 @@ byk __api__ resolve dev.build --env staging
 两个字段的语义值得单独说清，插件的正确性基本都压在它们身上：
 
 - **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
-- **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
+- **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
 ```json title="byk __api__ resolve work@i.int"
 {
@@ -250,7 +250,7 @@ byk __api__ file --list
 
 展开一个 JSON 文件里的变量并输出结果。参数是普通文件路径（相对路径按进程工作目录解析），**不是 `work@文件key`**。选项写在路径前面。
 
-`--no-builtins` 只展开文件自己的 `$var`：不注入 `${byk_dir}`、`${work_dir}`、`${file_dir}`、`${python}`、`${deps_dir}`、`${deps_pip_bin}`、`${deps_npm_bin}`，没有声明同名变量时原样保留。
+`--no-builtins` 只展开文件自己的 `$var`：不注入 `${byk_dir}`、`${work_dir}`、`${file_dir}`、`${python}`，没有声明同名变量时原样保留。
 
 ```json title="./config.json"
 {
@@ -273,7 +273,7 @@ byk __api__ expand ./config.json
 
 默认规则与 `json --expand` 相同：
 
-- 展开 `${byk_dir}`、`${work_dir}`、`${file_dir}`、`${python}` 以及顶层 `$var`；`$var` 可以覆盖内置名；目标是别名文件（`*.byk.json`）时另注入 `${deps_dir}`、`${deps_pip_bin}`、`${deps_npm_bin}`
+- 展开 `${byk_dir}`、`${work_dir}`、`${file_dir}`、`${python}` 以及顶层 `$var`；`$var` 可以覆盖内置名
 - 展开后移除顶层 `$var`
 - 未识别的 `${name}`、裸 `$HOME`、`\${...}` 原样保留；`${args}` 是别名占位符，不展开
 - **不做别名结构校验**：没有 `$var`、没有 `$cmd`、甚至根不是对象都可以，只要是合法 JSON 就处理；除非传了 `--no-builtins`，内置变量照样展开

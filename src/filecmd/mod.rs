@@ -12,9 +12,7 @@ use crate::filecmd::spec::{FileCommand, ParseResult, Verb, parse};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
-use verbs::{
-    add, clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
-};
+use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
 
 /// 命中文件命令时返回退出码；未命中返回 `None`，交由别名查找。
 pub(crate) fn run(command_name: &str, args: &[String], layout: &PathLayout) -> Option<i32> {
@@ -47,15 +45,7 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
         }),
         Verb::Destroy => {
             destroy::run(scope, &command.stem, args, layout).map(|outcome| match outcome {
-                destroy::Outcome::Removed {
-                    path,
-                    symlink,
-                    link,
-                } => {
-                    // 符号链接与单链接文件删的都只是入口，目标的依赖目录不能跟着没
-                    if !symlink && !link {
-                        deps::remove_dir(&path);
-                    }
+                destroy::Outcome::Removed { path, symlink } => {
                     if symlink {
                         eprintln!("Removed symlink {}", path.display());
                     } else {
@@ -84,8 +74,6 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
             Some(key) => eprintln!("Set {} in {}", key, path.display()),
             None => eprintln!("Set file metadata in {}", path.display()),
         }),
-        Verb::Add => add::run(scope, &command.stem, args, layout)
-            .map(|(path, key)| eprintln!("Added {} to {}", key, path.display())),
         Verb::Remove => remove::run(scope, &command.stem, args, layout)
             .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
         Verb::Json => {
@@ -93,38 +81,13 @@ fn dispatch(command: &FileCommand, layout: &PathLayout) -> i32 {
         }
         Verb::Path => path::run(scope, &command.stem, args, layout)
             .and_then(|text| write_stdout(text.as_bytes())),
-        Verb::Rename => {
-            let new_stem = args.first().cloned();
-            rename::run(scope, &command.stem, args, layout).map(|(from, to, link)| {
-                if new_stem.is_some() && !link {
-                    deps::rename_dir(&from, &to);
-                }
-                eprintln!("Renamed {} to {}", from.display(), to.display());
-            })
-        }
+        Verb::Rename => rename::run(scope, &command.stem, args, layout)
+            .map(|(from, to)| eprintln!("Renamed {} to {}", from.display(), to.display())),
         Verb::Clone => clone::run(scope, &command.stem, args, layout),
         Verb::Merge => merge::run(scope, &command.stem, args, layout),
         Verb::Link => link::run(scope, &command.stem, args, layout).map(|(path, target)| {
             eprintln!("Linked {} to {}", path.display(), target.display());
         }),
-        Verb::Deps => match deps::run(scope, &command.stem, args, layout) {
-            // 安装过程自己打完输出，这里不用再报一遍
-            Ok(deps::Outcome::Installed) => Ok(()),
-            Ok(deps::Outcome::Removed { dir }) => {
-                eprintln!("Removed {}", dir.display());
-                Ok(())
-            }
-            Ok(deps::Outcome::Status(text)) => write_stdout(text.as_bytes()),
-            Ok(deps::Outcome::Cancelled) => {
-                eprintln!("Cancelled.");
-                Ok(())
-            }
-            Ok(deps::Outcome::Mismatch) => {
-                eprintln!("Confirmation does not match. Cancelled.");
-                Ok(())
-            }
-            Err(message) => Err(message),
-        },
         Verb::Help => help::run(scope, &command.stem, args, layout)
             .and_then(|text| write_stdout(text.as_bytes())),
     };

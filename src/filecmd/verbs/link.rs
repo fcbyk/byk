@@ -47,7 +47,7 @@ mod imp {
         layout: &PathLayout,
     ) -> Result<(PathBuf, PathBuf), String> {
         let target = source::resolve(spec, layout)?;
-        // 依赖与 ${deps_dir} 只对 `*.byk.json` 有意义；限制目标也挡住了命名撞车。
+        // 限制目标也挡住了 `..` 造成的命名撞车。
         let target_stem = target
             .file_name()
             .and_then(|name| name.to_str())

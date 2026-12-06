@@ -2,6 +2,8 @@
 
 ### Breaking Changes
 
+- **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/` and the tap VS Code schema are gone; clone from a source path, URL or `github:` / `gitee:` shorthand instead
+- **`$deps` / `add`**: removed — alias files no longer declare dependencies; `$deps`, `.byk_deps/`, the `deps` and `add` file commands, `clone --deps`, and `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` are gone; keep scripts and packages outside the alias file and manage them yourself
 - **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
 - **merged space**: files no longer override each other — groups are unioned, and a leaf defined by two files is a conflict shown as `multiple sources #clash`; `byk <key>` refuses it and lists the files, while `work@file.key` still picks one; merged groups show a `#merge-N` count; `merge.deep` and the `merge` settings group are removed
 

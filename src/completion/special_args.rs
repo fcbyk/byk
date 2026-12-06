@@ -1,4 +1,4 @@
-//! 特殊文件（`special@config` / `special@tap` / `special@shell`）的补全候选：动词、帮助开关与参数。
+//! 特殊文件（`special@config` / `special@shell`）的补全候选：动词、帮助开关与参数。
 //!
 //! 与 `filecmd_args` 平行：文件命令的语法由 `filecmd::spec` 定义，特殊文件的
 //! 语法归各自的模块，所以候选也向它们要，不在这里另写一份名单。
@@ -7,7 +7,7 @@ use crate::filecmd::special;
 use crate::model::PathLayout;
 use crate::model::config::schema;
 
-/// 补全 `special@config <verb> ...` / `special@tap <verb> ...` / `special@shell <verb> ...`。
+/// 补全 `special@config <verb> ...` / `special@shell <verb> ...`。
 ///
 /// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词不是
 /// 已注册的特殊文件，调用方继续按文件命令与别名补全。
@@ -36,7 +36,6 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
 
     match name {
         "config" => Some(config_args(verb, args, partial, layout)),
-        "tap" => Some(tap_args(verb, args, partial, layout)),
         "shell" => Some(shell_args(verb, args, partial)),
         _ => Some(Vec::new()),
     }
@@ -90,21 +89,6 @@ fn config_flags(verb: &str, partial: &str) -> Vec<String> {
         .collect()
 }
 
-/// `remove` / `update` 认账本里的仓库；`add` 的来源在远端，没有候选。
-fn tap_args(verb: &str, args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
-    if partial.starts_with('-') || !args.is_empty() {
-        return Vec::new();
-    }
-    if !matches!(verb, "remove" | "update") {
-        return Vec::new();
-    }
-
-    special::tap::installed_repo_keys(layout)
-        .into_iter()
-        .filter(|key| key.starts_with(partial))
-        .collect()
-}
-
 /// `add` / `remove` 的第一位是对象，之后没有候选：目标 shell 由运行环境决定，
 /// 补一个 `bash` 出来等于教用户去做一件会被拒绝的事。
 fn shell_args(verb: &str, args: &[String], partial: &str) -> Vec<String> {
@@ -135,25 +119,6 @@ mod tests {
         (temp, layout)
     }
 
-    /// 账本里塞两条仓库，其中一条键不合法（不该被补出来）。
-    fn install(layout: &PathLayout, keys: &[&str]) {
-        fs::create_dir_all(layout.tap_dir()).unwrap();
-        let object: serde_json::Map<String, serde_json::Value> = keys
-            .iter()
-            .map(|key| {
-                (
-                    (*key).to_string(),
-                    serde_json::json!({ "origin": "github", "ref": "HEAD" }),
-                )
-            })
-            .collect();
-        fs::write(
-            layout.tap_index_path(),
-            serde_json::to_string(&object).unwrap(),
-        )
-        .unwrap();
-    }
-
     #[test]
     fn lists_verbs_after_the_file_token() {
         let (_temp, layout) = fixture();
@@ -168,19 +133,6 @@ mod tests {
                 "edit".to_string()
             ])
         );
-        assert_eq!(
-            complete(&words(&["special@tap"]), "", &layout),
-            Some(vec![
-                "list".to_string(),
-                "add".to_string(),
-                "update".to_string(),
-                "remove".to_string()
-            ])
-        );
-        assert_eq!(
-            complete(&words(&["special@tap"]), "u", &layout),
-            Some(vec!["update".to_string()])
-        );
     }
 
     #[test]
@@ -192,17 +144,17 @@ mod tests {
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@tap"]), "--", &layout),
+            complete(&words(&["special@shell"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
         // 动词之后也认，和 filecmd 一致
         assert_eq!(
-            complete(&words(&["special@tap", "list"]), "-", &layout),
+            complete(&words(&["special@shell", "add"]), "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
         // 未知动词不补，避免把开关补在错误的位置
         assert_eq!(
-            complete(&words(&["special@tap", "bogus"]), "-", &layout),
+            complete(&words(&["special@shell", "bogus"]), "-", &layout),
             Some(Vec::new())
         );
     }
@@ -342,40 +294,6 @@ mod tests {
         let (_temp, layout) = fixture();
         assert_eq!(
             complete(&words(&["special@config", "list"]), "", &layout),
-            Some(Vec::new())
-        );
-    }
-
-    #[test]
-    fn completes_installed_repositories() {
-        let (_temp, layout) = fixture();
-        install(&layout, &["aaa/bb", "ccc/dd", "bad"]);
-
-        assert_eq!(
-            complete(&words(&["special@tap", "remove"]), "", &layout),
-            Some(vec!["aaa/bb".to_string(), "ccc/dd".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&["special@tap", "update"]), "aa", &layout),
-            Some(vec!["aaa/bb".to_string()])
-        );
-        // 键已给：不再补
-        assert_eq!(
-            complete(&words(&["special@tap", "remove", "aaa/bb"]), "", &layout),
-            Some(Vec::new())
-        );
-        // `add` 的来源在远端
-        assert_eq!(
-            complete(&words(&["special@tap", "add"]), "", &layout),
-            Some(Vec::new())
-        );
-    }
-
-    #[test]
-    fn missing_index_offers_nothing() {
-        let (_temp, layout) = fixture();
-        assert_eq!(
-            complete(&words(&["special@tap", "remove"]), "", &layout),
             Some(Vec::new())
         );
     }

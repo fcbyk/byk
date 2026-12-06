@@ -74,7 +74,7 @@ struct ResolvedCompletion {
 
 /// 动态描述：文件 key 给别名文件路径，特殊文件的候选给各自的说明。
 ///
-/// 特殊文件的说明只能按「问的是哪个文件」来查：`config` 与 `tap` 都有 `list`，
+/// 特殊文件的说明只能按「问的是哪个文件」来查：`config` 与 `shell` 都有 `list`，
 /// 前者是设置表、后者是仓库清单。
 fn dynamic_descriptions(
     args: &[String],
@@ -150,7 +150,6 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--check" => Some("Check alias files for problems"),
         _ => file_spec::describe_option(candidate)
             .or_else(|| file_spec::describe_verb(candidate))
-            .or_else(|| file_spec::describe_subcommand(candidate))
             .or_else(|| special_files::describe_file(candidate)),
     }
 }
@@ -587,7 +586,7 @@ mod tests {
         );
         assert_eq!(
             resolved.descriptions.get("special@").map(String::as_str),
-            Some("Special files: config, tap, shell")
+            Some("Special files: config, shell")
         );
     }
 
@@ -680,20 +679,12 @@ mod tests {
     #[test]
     fn at_prefix_completes_system_files() {
         let env = TestEnv::new();
-        let files = vec![
-            "special@config".to_string(),
-            "special@tap".to_string(),
-            "special@shell".to_string(),
-        ];
+        let files = vec!["special@config".to_string(), "special@shell".to_string()];
         // 候选来自注册表而不是磁盘：没有 special@config 这个文件也能补出来
         assert_eq!(complete_at_prefix("special@", &env.layout), files);
         assert_eq!(
             complete_at_prefix("special@c", &env.layout),
             vec!["special@config".to_string()]
-        );
-        assert_eq!(
-            complete_at_prefix("special@t", &env.layout),
-            vec!["special@tap".to_string()]
         );
         assert!(complete_at_prefix("special@nope", &env.layout).is_empty());
         // 三级前缀不能被 `alias@` 的文件 key 分支吞掉
@@ -920,15 +911,13 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
-                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string(),
-                "deps".to_string()
+                "link".to_string()
             ]
         );
         // 点号形式不产生文件内 key 候选。
@@ -999,46 +988,6 @@ mod tests {
     }
 
     #[test]
-    fn candidates_deps_completes_options_after_subcommand() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(&words(&["alias@ops", "deps", ""]), &env.layout),
-            vec![
-                "install".to_string(),
-                "uninstall".to_string(),
-                "status".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(&words(&["alias@ops", "deps", "install", "--"]), &env.layout),
-            vec![
-                "--help".to_string(),
-                "--force".to_string(),
-                "--yes".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["alias@ops", "deps", "install", "--f"]),
-                &env.layout
-            ),
-            vec!["--force".to_string()]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["alias@ops", "deps", "uninstall", "--"]),
-                &env.layout
-            ),
-            vec![
-                "--help".to_string(),
-                "--force".to_string(),
-                "--yes".to_string()
-            ]
-        );
-        assert!(candidates(&words(&["alias@ops", "deps", "install", "x"]), &env.layout).is_empty());
-    }
-
-    #[test]
     fn candidates_remove_completes_existing_keys() {
         let env = TestEnv::new();
         env.add_alias_file(
@@ -1084,21 +1033,7 @@ mod tests {
                 &words(&["alias@ops", "clone", "alias@src", "-"]),
                 &env.layout
             ),
-            vec![
-                "--help".to_string(),
-                "-h".to_string(),
-                "-t".to_string(),
-                "--tap".to_string(),
-                "-d".to_string(),
-                "--deps".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["alias@ops", "clone", "alias@src", "--d"]),
-                &env.layout
-            ),
-            vec!["--deps".to_string()]
+            vec!["--help".to_string(), "-h".to_string()]
         );
         // 第二个源不补
         assert!(
@@ -1184,7 +1119,6 @@ mod tests {
     #[test]
     fn system_file_tokens_carry_descriptions() {
         assert_eq!(describe_in("special@config", false), Some("byk settings"));
-        assert_eq!(describe_in("special@tap", false), Some("tap repositories"));
         assert_eq!(
             describe_in("special@shell", false),
             Some("shell startup file")
@@ -1208,10 +1142,6 @@ mod tests {
                 "edit".to_string()
             ]
         );
-        assert_eq!(
-            candidates(&words(&["special@tap", "u"]), &env.layout),
-            vec!["update".to_string()]
-        );
     }
 
     #[test]
@@ -1222,17 +1152,9 @@ mod tests {
             &words(&["list"]),
             &env.layout,
         );
-        let tap =
-            dynamic_descriptions(&words(&["special@tap", ""]), &words(&["list"]), &env.layout);
-
-        // 同名动词在两个文件里含义不同，描述不能串
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
-        );
-        assert_eq!(
-            tap.get("list").map(String::as_str),
-            Some("Show every installed repository")
         );
     }
 

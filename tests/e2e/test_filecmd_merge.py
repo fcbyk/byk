@@ -72,50 +72,8 @@ def test_merge_neutralizes_target_file_level_defaults(runner, tmp_path):
     }
 
 
-def test_merge_appends_dependencies_and_deduplicates_by_name(runner, tmp_path):
-    runner.prepare_alias_json(
-        "ops",
-        {"$deps": {"pip": ["requests"], "npm": ["chalk@4"]}},
-    )
-    source = write_source(
-        tmp_path,
-        {
-            "run": "echo run",
-            "$deps": {
-                "pip": ["requests>=2", "click"],
-                "npm": ["chalk@5", "commander"],
-            },
-        },
-    )
-
-    result = runner.run("alias@ops", "merge", str(source))
-
-    assert result.returncode == 0
-    assert "Added 2 $deps entries" in result.stderr
-    assert "Skipped 2 duplicate $deps entries" in result.stderr
-    assert "deps install" in result.stderr
-    deps = read(runner.byk_dir / "alias" / "ops.byk.json")["$deps"]
-    assert deps["pip"] == ["requests", "click"]
-    assert deps["npm"] == ["chalk@4", "commander"]
-    assert "base" not in deps
 
 
-def test_merge_freezes_the_sources_local_deps_to_absolute_paths(runner, tmp_path):
-    runner.prepare_alias_json("ops", {"existing": "echo existing"})
-    project = tmp_path / "project"
-    project.mkdir()
-    source = project / "src.byk.json"
-    source.write_text(
-        json.dumps({"run": "echo run", "$deps": {"files": ["tool"]}}),
-        encoding="utf-8",
-    )
-
-    result = runner.run("alias@ops", "merge", str(source))
-
-    assert result.returncode == 0
-    deps = read(runner.byk_dir / "alias" / "ops.byk.json")["$deps"]
-    assert deps["files"] == [f"{project.resolve()}/tool".replace("\\", "/")]
-    assert "base" not in deps
 
 
 def test_merge_is_idempotent(runner, tmp_path):
@@ -155,4 +113,4 @@ def test_merge_help_lists_the_source_forms(runner):
     assert "Usage: byk alias@ops merge [OPTIONS] <source>" in result.stdout
     assert "Sources:" in result.stdout
     assert "github:<spec>" in result.stdout
-    assert "-t, --tap <spec>" in result.stdout
+    assert "--tap" not in result.stdout

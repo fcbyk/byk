@@ -22,13 +22,6 @@ type AliasObject = {
   [key: string]: string | AliasObject | boolean | undefined;
 }
 
-// 文件级依赖声明：资产文件、pip 包、npm 包
-type Deps = {
-  files?: Array<string | { src: string; to?: string; name?: string; extract?: boolean; exec?: boolean; owner?: string }>;
-  pip?: string[];
-  npm?: string[];
-};
-
 // 一个 *.byk.json 文件：别名对象，或单链接数组
 type AliasFileJSON =
   | {
@@ -37,9 +30,8 @@ type AliasFileJSON =
       $private?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
       $clone?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进  clone 的副本
       $paths?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
-      $deps?: Deps;            // 文件级依赖：资产文件、pip 包、npm 包
       $var?: Record<string, string | Record<string, string>>;  // 文件级变量
-      [key: string]: string | AliasObject | Deps | number | boolean | undefined;
+      [key: string]: string | AliasObject | number | boolean | undefined;
     }
   | [string];  // 单链接：只含一个路径的数组
 ```
@@ -317,92 +309,8 @@ Aliases:
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
 - **不存在的目录静默跳过**，不会出现在子进程的 `PATH` 里
 - `$paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
-- byk **不再自动前置任何目录**：依赖目录里的可执行文件与工作目录下的 `node_modules/.bin` 都要显式写进来，用 `${deps_pip_bin}` / `${deps_npm_bin}` / `${cwd_node_bin}` 三个内置变量（见[变量](#变量)）
+- byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来（见[变量](#变量)）
 - 因此空数组 `[]` 表示不给子进程额外加任何目录
-
-### 依赖
-
-`$deps` 声明一个别名文件需要的东西——资产文件，以及可选的 pip 包与 npm 包——byk 负责把它们装到这个文件的专属目录：
-
-| 文件 | 专属目录 |
-|------|----------|
-| `alias` 域 `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
-| 局部 `./hello.byk.json` | `./.byk_deps/hello/` |
-
-规则只有一条：依赖落在**文件所在目录**的 `.byk_deps/<文件名>/` 下，匿名文件是 `.byk_deps/@/`。`alias` 域的文件，「所在目录」就是 `~/.byk/alias/`，本地的就是项目目录（删项目即删依赖）。安装时总会写一个 `.byk_deps/.gitignore`（内容 `*`），所以下载产物不会出现在 `git status` 里。
-
-声明本身不触发任何网络行为，安装是显式动词：
-
-```bash
-byk alias@tool deps install      # 取回文件并安装声明的包
-byk alias@tool deps status       # 声明、到位、缺失、过期
-byk alias@tool deps uninstall    # 删除整个专属目录
-byk alias@tool clone <source> -d # 或者在克隆时顺手装好
-```
-
-```json title="~/.byk/alias/tool.byk.json"
-{
-  "$deps": {
-    "files": [
-      "https://example.com/releases/v1/tool-1.4.tar.gz",
-      { "src": "https://example.com/releases/v1/cli-linux", "to": "bin", "exec": true },
-      { "src": "../shared/config.json", "name": "tool.cfg", "to": "etc" },
-      "https://cdn.example.com/elsewhere.bin"
-    ],
-    "pip": ["requests", "click>=8.0"],
-    "npm": ["chalk", "@scope/pkg@^1.2"]
-  },
-  "$paths": ["${deps_dir}/bin"],
-  "run": { "$cmd": "tool --version" }
-}
-```
-
-| 规则 | 说明 |
-|------|------|
-| 字符串简写 | 等于 `{ "src": "..." }`，文件名从地址末段推导 |
-| `src` | 绝对 http(s) URL、绝对本地路径（`/opt/tool`、`C:/tool`），或相对文件所在目录的路径（`./x`、`../x`、`bin/tool`）。变量先展开再校验，所以可以写 `${url}` 这类以变量开头的地址。URL 交给系统 `curl`，本地路径直接复制，`curl` 缺失时报错并提示安装 |
-| `to` | 相对专属目录的子目录（默认根），只认 `/` 分隔，拒绝 `..`、绝对路径与反斜杠 |
-| `name` | 保存的文件名，覆盖地址推导值；`extract` 条目必须写，用它命名解压出的目录 |
-| `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2` 自动检测），交给系统 `tar`；内容落进 `<to>/<name>`，单层顶层目录会被当作根，日志用 `(extract)` 标注。`name` 必填。归档条目路径越界直接拒绝安装，落点也不得与其它条目相等或互相嵌套。与 `exec` 互斥 |
-| `exec` | 给下载的文件补可执行位（Windows 无此概念，忽略） |
-| `owner` | 这条资产归属的**顶层**别名 key（只写单段，不含 `.` / `@` / 空格，不以 `$` 开头）。`remove` 删掉该 key 时一并删掉条目与本地文件；`clone` 剪掉该 key 时一并剪掉；`merge` 把它和 key 当成一个整体搬运。多个别名共用的资产不要写；没写 `owner` 的条目永远不会被自动删除 |
-| `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 为 `python`）创建，然后执行 `pip install`。装好后用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`，它不会自动进 `PATH`。需要 Python 3 |
-| `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。装好后用 `${deps_npm_bin}` 引用 `node_modules/.bin`，它不会自动进 `PATH`。需要 Node.js / npm |
-| 同步（`files`） | 声明是期望状态：缺的装、变的重下、移除的删；已安装清单在 `.byk-deps.json`，没变的不重下 |
-| 不越权 | 只删清单里记过、且声明里已移除的路径；目录里其他文件不动，只提示 |
-| 确认 | install 不再二次确认：先打印每条文件 / pip / npm 动作，然后直接执行；`uninstall` 仍要确认 |
-| 联动 | `rename` / `destroy` 只作用于文件自己的专属目录；链接文件不碰目标的依赖 |
-
-**包与文件条目一起安装。** `$deps.pip` 与 `$deps.npm` 每次 `deps install` 都会执行——由 pip / npm 自己判断是否最新——所以 `--force` 只影响文件条目。它们不记进 `.byk-deps.json`：从声明里删掉某个包不会卸载它，想清空整个目录用 `deps uninstall`。`deps status` 把每个包列为 `pip:<规格>` / `npm:<规格>`；pip 的 URL / VCS 直接引用显示为 `unknown`，因为本地拿不到包名来比对。`files` 可以省略，所以声明里可以只有包。
-
-**`$deps.files[].src` 是 clone 唯一会改写的字段。** 落盘的别名文件可能住在 `~/.byk/alias/`，与源文档旁的资产脱了关系，所以 `clone` 必须在那一刻把每条相对 `src` 冻结成绝对地址：
-
-| clone 来源 | 落盘的 `src` | 资产怎么取 |
-|---|---|---|
-| 远程（URL、`github:` / `gitee:` 前缀） | 绝对 http(s) URL | `curl` 下载 |
-| 本地（`alias@name`、`work@name`、路径） | 本机绝对路径 | 直接复制 |
-
-绝对 URL 原样保留。远程来源**拒绝**绝对本地路径（`/opt/tool`、`C:/tool`）和 `~`，所以从网上拿到的别名文件读不了本机文件；本地来源则绝对路径、绝对 URL 都照收。
-
-`src` 里的变量在 clone 时展开，变量表是来源的 `$var` 加上 `${byk_dir}`，本地来源再加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义变量会直接失败——它们要么跟着未来某次调用走，要么跟着别的文件走，不能烧进这份文档。`$var` 的平台映射按执行 clone 的机器解析。
-
-**通道不写进 `src`。** 落盘的永远是规范上游地址（`https://raw.githubusercontent.com/…`），走不走镜像由 `special@config` 的 `net.github` 在请求那一刻决定，所以同一份文件换台机器不用改写。
-
-冻结写回会让 clone 重新序列化整份文档（键按字典序重排）。既没有 `$deps` 也没有 `$clone` 的文件不受影响，仍是字节级副本；每条 `src` 本来就已是绝对地址时也不改写，重复 clone 不会产生 diff。
-
-本地绝对 `src` 是不可移植的：它写的是这台机器上的路径，换机器就失效。本地依赖的定位就是"本机开发工具"，别指望把它分享出去还能用。
-
-Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"上，换个工作目录就指向别处，所以只认相对路径和盘符开头的绝对路径（`C:/share/`），`/sub` 直接报错。
-
-**本地条目按源文件的 mtime 判新旧**：源比装好的那份新就重装，所以改完本地产物再跑一次 `deps i` 就生效（想无条件重来用 `--force`）。URL 条目没有这个概念——同一个地址就是同一份内容，`keep` 永远安全。源文件不存在时报错并给出路径，不会安静地报 up to date。
-
-别名里用 `${deps_dir}` 引用专属目录。这个目录由 byk 托管：安装时按声明同步文件条目，别往里手放需要长期保存的东西。
-
-`--check` 只校验这份声明本身（能不能解析、落点是否冲突、包条目是否非空字符串）；相对 `src` 按文件所在目录解析，`owner` 指向不存在的顶层 key 时告警。缺哪条、旧没旧要看 `deps status`。
-
-`$var`、`$paths` 与 `$deps` 自身都会先经过变量替换，可以用 `${version}` 之类的自定义变量拼 URL。
-
-链接文件的依赖：声明与安装位置都跟着**目标文件**走——落在目标文件所在目录的 `.byk_deps/<目标文件名>/` 下。链接文件没有自己的依赖目录，同一份文件从任何入口访问都只有一份 deps。详见 [单链接](#单链接)。
 
 ### 变量
 
@@ -410,7 +318,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录，即 `<文件所在目录>/.byk_deps/<文件名>`；`${deps_pip_bin}` → 该文件 venv 的 bin 目录；`${deps_npm_bin}` → 该文件专属目录里的 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -445,7 +353,7 @@ Windows 上还有一条：`/sub` 这种没有盘符的根路径挂在"当前盘"
 | 未定义 | `${XXX}` 原样保留；`args` 是参数占位符保留名，声明会被忽略 |
 | 非法名 | 不符合标识符规则的名字被忽略，并在 stderr 提示 |
 
-`${deps_pip_bin}` / `${deps_npm_bin}` 跟随文件身份，扫描期即可确定；`${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
+`${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
 
 :::tip 为什么必须写花括号
 裸 `$byk_dir` 没有结束符，`$byk_dirfoo` 到底是变量 `byk_dirfoo` 还是 `byk_dir` 接上 `foo`，无法判断。`${byk_dir}foo` 没有这个歧义——这也是它和 shell 写法一致的原因。
@@ -540,7 +448,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 非法命名的文件（如 `aaa.bbb.byk.json`）会被**静默跳过**，不报错。
 :::
 
-反过来，`byk.*.json`（如 `byk.config.json`、`byk.tap.json`）不是别名文件，见[特殊文件](/cli/special-files)。
+反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见[特殊文件](/cli/special-files)。
 
 ### 目录结构
 
@@ -591,7 +499,6 @@ byk alias@ops.build # 精确调用走链接的 key
 | 只允许一层 | 目标文件本身不能也是数组，否则报错并跳过该文件 |
 | 身份 | key、`work@`/`alias@` 前缀来自链接（依赖目录除外，见下一行）；其余全部来自目标 |
 | `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩精确调用 |
-| 依赖 | 目标文件里的 `$deps` 照常可用，安装位置也跟目标文件走：落在目标文件所在目录的 `.byk_deps/<目标文件名>`；链接文件没有自己的依赖目录 |
 
 :::note
 目标缺失、JSON 损坏、数组为空时，只跳过该文件，其他别名照常可用。

@@ -294,32 +294,7 @@ def test_api_check_rejects_arguments(runner, tmp_path):
     assert result.stdout == ""
 
 
-def test_check_accepts_a_relative_src(runner, tmp_path):
-    # 相对 src 以文件所在目录为基准：不该报警告
-    runner.prepare_alias_file(
-        "rel", json.dumps({"$deps": {"files": ["./tool"]}, "hi": "echo hi"})
-    )
-
-    result = runner.run("--check", cwd=str(tmp_path))
-
-    assert result.returncode == 0
-    assert "no problems" in result.stdout
-    assert "$deps" not in result.stdout
 
 
-def test_check_accepts_an_absolute_local_src(runner, tmp_path):
-    target = tmp_path / "tool"
-    runner.prepare_alias_file(
-        "rel",
-        json.dumps({"$deps": {"files": [str(target)]}, "hi": "echo"}),
-    )
-
-    result = runner.run("--check", cwd=str(tmp_path))
-
-    # 声明本身合法就够了。装没装是运行时状态，`--check` 只管配置：
-    # 一个依赖都没装也不该让一个语法正确的文件变成"有问题"
-    assert result.returncode == 0
-    assert "no problems" in result.stdout
-    assert "$deps" not in result.stdout
 
 
