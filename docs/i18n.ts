@@ -65,24 +65,24 @@ export const i18nSource = {
     en: 'Alias Configuration',
   },
   homeFeat2Title: {
-    zh: '精确路由与文件命令',
-    en: 'Exact routing & file commands',
+    zh: '文件命令与只读输出',
+    en: 'File commands & read-only print',
   },
   homeFeat2DescA: {
     zh: '要指定具体文件时用',
     en: 'Use',
   },
   homeFeat2Token: {
-    zh: 'work@文件.key',
-    en: 'work@file.key',
+    zh: '--scope work@文件 key',
+    en: '--scope work@file key',
   },
   homeFeat2DescB: {
     zh: '绕过合并直接路由过去；要改文件本身用',
     en: 'to bypass merging and go straight to a file; to edit the file itself use',
   },
   homeFeat2Token2: {
-    zh: 'work@文件 命令',
-    en: 'work@file command',
+    zh: 'byk file work@文件 命令',
+    en: 'byk file work@file command',
   },
   homeFeat2DescC: {
     zh: '——init、set、clone、link 这些，不必手写 JSON。',
@@ -113,8 +113,8 @@ export const i18nSource = {
     en: 'CLI Surface',
   },
   homeCliTitle: {
-    zh: '四个选项，一组文件命令',
-    en: 'Four options and a set of file commands',
+    zh: '两条内置命令，三个选项',
+    en: 'Two built-in commands, three options',
   },
   homeCliSub: {
     zh: '除了别名，byk 只有这些。',
@@ -141,8 +141,8 @@ export const i18nSource = {
     en: 'Paths',
   },
   homeTile3Desc: {
-    zh: 'CLI 家目录与 alias 目录的实际位置',
-    en: 'The actual locations of the CLI home and the alias directory',
+    zh: 'CLI 家目录、alias 目录、设置文件、工作目录与别名文件清单',
+    en: 'CLI home, alias directory, settings file, working directory, and alias files',
   },
   homeTile5Label: {
     zh: '体检',
@@ -157,16 +157,16 @@ export const i18nSource = {
     en: 'File Commands',
   },
   homeTile6Desc: {
-    zh: '每个别名文件自带：init、set、remove、clone、link、json、path',
-    en: 'Built into every alias file: init, set, remove, clone, link, json, path',
+    zh: '改别名文件、设置或启动文件：init、set、remove、clone、link、json、path',
+    en: 'Edit an alias file, settings, or your startup file: init, set, remove, clone, link, json, path',
   },
   homeTile4Label: {
-    zh: '程序接口',
-    en: 'Program Interface',
+    zh: '输出',
+    en: 'Print',
   },
   homeTile4Desc: {
     zh: '只读、不写盘：给 shell 补全和编辑器插件取数据',
-    en: 'Read-only and never writes to disk: feeds data to shell completion and editor plugins',
+    en: 'Read-only and never writes to disk: feeds shell completion and editor plugins',
   },
   homeWhyLabel: {
     zh: '为什么选 byk',
@@ -181,24 +181,24 @@ export const i18nSource = {
     en: 'Predictable sources',
   },
   homeWhy1BodyA: {
-    zh: '选项 → 隐藏接口 → 文件命令 →',
-    en: 'Options → hidden interface → file commands →',
+    zh: '选项 → 内置命令 →',
+    en: 'Options → built-in commands →',
   },
   homeWhy1BodyB: {
-    zh: '→ 别名，第一个命中即执行；未命中时列出候选并退出 1。',
-    en: '→ aliases — first match wins; on a miss, candidates are listed and it exits 1.',
+    zh: '，第一个命中即执行；未命中时列出候选并退出 1。',
+    en: '— first match wins; on a miss, candidates are listed and it exits 1.',
   },
   homeWhy2Term: {
     zh: '域划分清晰',
     en: 'Clear domains',
   },
   homeWhy2BodyA: {
-    zh: '就近优先：项目文件（1）覆盖 alias 域的文件（0），进目录就能用短名字；只想给单个文件用，写',
-    en: 'Near-first: project files (1) override alias-domain files (0), so short names work as soon as you cd in; to limit a file to itself, set',
+    zh: '当前目录与 alias 域地位平等：进目录就能用短名字；同一个叶子被多个文件定义时报告冲突，用',
+    en: 'The current directory and the alias domain have equal standing: short names work as soon as you cd in; a leaf defined twice is a conflict, and',
   },
   homeWhy2BodyB: {
-    zh: '。',
-    en: '.',
+    zh: '指定其中一份。',
+    en: 'picks one file.',
   },
   homeWhy3Term: {
     zh: '跨平台',

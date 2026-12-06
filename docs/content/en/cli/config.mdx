@@ -1,0 +1,106 @@
+---
+title: Config
+description: byk file config — byk's settings file, dotted addresses, and extra file domains
+---
+
+# Config
+
+`byk file config` edits byk's own settings file, `~/.byk/byk.config.json`. It is one of the three targets of `byk file`; the others are an alias file and your shell's startup file.
+
+```bash
+byk file config                         # print every setting
+byk file config get net.github          # one value, bare
+byk file config set net.github ghproxy  # change one value
+byk file config unset net.github        # back to the default
+```
+
+The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. Only the exact target name counts: `byk file conf` is refused instead of quietly reaching `config`, and `work@config` is a file named `config`, not the settings target.
+
+## Commands
+
+Every setting shares one dotted address — `net.github`, `domains.proj.path` — and the four verbs treat them all the same. With no command it prints every setting (settings first, file domains after); `-h` prints usage help instead.
+
+| Command | What it does |
+|---------|--------------|
+| `list [--json]` | Print every setting and file domain (same as no command); `--json` emits effective values |
+| `get <address>` | Print one value: a bare scalar for a leaf, compact JSON for `domains` |
+| `set [--new] <address> <value>` | Validate, then write; `--new` is what may register a domain |
+| `unset <address>` | Remove the key, falling back to its default |
+| `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
+
+```bash
+byk file config                         # every setting
+byk file config get net.github          # direct
+byk file config set net.github ghproxy  # read GitHub files through gh-proxy
+byk file config unset net.github        # back to the default
+byk file config list --json             # effective values, for scripts
+```
+
+`get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr, so pipelines stay clean. A typo gets the nearest candidate, and using a group as a value lists what lives under it:
+
+```text
+$ byk file config get net.githb
+Unknown setting: "net.githb"
+Hint: did you mean net.github?
+```
+
+## Settings
+
+| Address | Values | Default | Purpose |
+|---------|--------|---------|---------|
+| `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
+
+`net.github` only affects **requests that read or write GitHub files**: the `clone` source. It never rewrites the URL you wrote, and never touches a frozen `src` — what lands on disk is always the canonical upstream address; the mirror is applied at request time, so the same file needs no rewriting on another machine.
+
+One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
+
+## The file
+
+```json title="~/.byk/byk.config.json"
+{
+  "net": { "github": "ghproxy" },
+  "domains": {
+    "alias": { "path": "/Users/me/.byk/alias", "merge": true },
+    "proj": { "path": "/Users/me/work/proj", "merge": true }
+  }
+}
+```
+
+- A missing file is normal — every key falls back to its default, no error.
+- Unreadable content (broken JSON, a non-object top level) prints one warning and falls back to defaults; **writes are refused**, so the part we cannot read is never overwritten. A broken config must not take `-h` down with it, and one `set` must not burn what is left of it either.
+- Writes are atomic and keep every key they read — at every level, including fields inside a domain entry that this version does not know yet.
+- Booleans and integers are written as native JSON (`true`, `5`); strings (`"true"`, `"5"`) are accepted when reading.
+- Keys are written back in alphabetical order, so a hand-written order gets normalized.
+- `byk print paths` names this file on its `Config:` line, and `byk print paths config` prints just the path.
+
+## File domains
+
+Besides `work@` and `alias@`, any directory can be registered as a domain and addressed as `<domain>@<file>`:
+
+```bash
+byk file config set --new domains.proj.path ~/work/proj  # the directory must exist
+
+byk --scope proj@run dev                     # `dev` from run.byk.json in proj
+byk file config set domains.proj.merge true  # also answer bare lookups
+byk file config list                         # root, file count, merge
+byk file config unset domains.proj           # unregister; files stay on disk
+```
+
+The middle segment is the domain name; the last one is its field: `domains.<name>.path` / `.merge`. A name starts with a lowercase letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. Without `--new` the domain must already be registered — a typo fails right away instead of quietly creating an empty domain.
+
+**Merging**: a newly registered domain stays **out** of bare lookups; its files are reachable through `--scope <domain>@<file>` only. `set domains.<name>.merge true` lets `byk <key>` find them too. Once in the merged space, every file domain has the same standing as `work` and `alias`: groups are unioned, and a leaf defined by more than one file becomes a conflict that blocks bare calls until you pick a file with `--scope`.
+
+**Roots**: `~` expands, and the directory must already exist — a typo fails right away instead of leaving a domain that silently holds nothing. `path` is required: `unset domains.<name>.path` is refused, and `unset domains.<name>` unregisters the domain.
+
+The default domain (`alias`) can be repointed, but its `merge` is always true (writing `false` is an error); `unset domains.alias` drops the override and puts the root back at `~/.byk/alias`.
+
+Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk print check` counts them in its exit code. `byk print paths` lists files per domain, and `byk print check` scans domains that do not merge too.
+
+## Completion
+
+`byk file config` completes its own grammar:
+
+- after `config` a tab offers the verbs (`list`, `get`, `set`, `unset`, `edit`); `-` offers `--help` / `-h`;
+- `get`, `set`, and `unset` complete setting names;
+- `set <name>` completes that key's values (`net.github` → `direct` / `ghproxy`);
+- verbs that take no arguments (`list`, `edit`) offer no candidates.

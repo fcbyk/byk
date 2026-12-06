@@ -12,7 +12,7 @@ byk file work@文件 命令 [参数...]  # 当前目录
 byk file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 唯一的内置命令：按名字在别名查找之前拦下，命令由它自己解释。它后面第一个词是目标——这里是一个别名文件，`config` / `shell` 则是 [byk 自己的文件](/cli/builtin)——第二个才是命令。
+`file` 是 byk 两个内置命令之一：按名字在别名查找之前拦下，命令由它自己解释。它后面第一个词是目标——这里是一个别名文件，`config` 是 [byk 的设置](/cli/config)，`shell` 是 [当前 shell 的启动文件](/cli/shell)——第二个才是命令。
 
 ```bash
 byk file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
@@ -30,7 +30,7 @@ byk file alias@ops -h                           # 列出全部命令
 | `file work@` | 当前目录匿名文件 `./.byk.json` |
 | `file alias@` | `alias` 匿名文件 `~/.byk/alias/.byk.json` |
 
-- `work@` 与 `alias@` 是两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`。`config` 与 `shell` 不是域，它们是另外两种目标——见 [内置命令](/cli/builtin)。
+- `work@` 与 `alias@` 是两个内置文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；注册域用自己的名字。`config` 与 `shell` 不是域，它们是另外两种目标——见[设置](/cli/config)与 [Shell](/cli/shell)。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持字母、数字、`-`、`_` 与中文。
 - 不是文件地址的写法——`byk file ops`、`byk file alias@ops.build`——一律报 `Unknown target`。
 - 省略命令、或写 `-h` / `--help`，都会显示该文件的命令帮助；`byk file` 不带目标时列出可用目标与别名文件的命令清单。
@@ -231,7 +231,7 @@ byk file alias@ops clone -t user/repo@v1/build
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk file config set net.github ghproxy`。它作用于 `clone`；`gitee:` 和其它 host 不受影响，详见[内置命令](/zh/cli/builtin)。
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk file config set net.github ghproxy`。它作用于 `clone`；`gitee:` 和其它 host 不受影响，详见[设置](/cli/config)。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
 - 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；位置参数之外不再有选项。
 

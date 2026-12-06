@@ -77,7 +77,7 @@ const FOR_AGENTS_ZH = `
 
 - 优先按页取：\`https://cli.fcbyk.com/zh/<path>.md\`（\`text/markdown\`，不含页面导航）。
 - 一次读完：\`https://cli.fcbyk.com/zh/llms-full.txt\`。
-- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk -v\`，接口清单看 \`byk print -h\`，选项与别名看 \`byk -h\`。
+- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk -v\`，请求清单看 \`byk print -h\`，选项与别名看 \`byk -h\`。
 - 英文页在根路径下；只读一种语言，不要两版都读。
 `;
 

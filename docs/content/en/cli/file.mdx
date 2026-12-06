@@ -12,7 +12,7 @@ byk file work@file command [args...]  # current directory
 byk file alias@file command [args...] # alias directory ~/.byk/alias/
 ```
 
-`file` is byk's only built-in command: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, or `config` / `shell` for [byk's own files](/cli/builtin) — and the second is the command.
+`file` is one of byk's two built-in commands: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, `config` for [byk's settings](/cli/config), or `shell` for [your shell's startup file](/cli/shell) — and the second is the command.
 
 ```bash
 byk file alias@ops init                         # create ~/.byk/alias/ops.byk.json
@@ -30,7 +30,7 @@ byk file alias@ops -h                           # list all commands
 | `file work@` | anonymous file `./.byk.json` |
 | `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`. `config` and `shell` are not domains: they are the two non-alias targets — see [Built-in Command](/cli/builtin).
+- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config` and `shell` are not domains: they are the two non-alias targets — see [Config](/cli/config) and [Shell](/cli/shell).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - Anything but a file address — `byk file ops`, `byk file alias@ops.build` — is refused with `Unknown target`.
 - A missing command, `-h`, or `--help` prints this file's command help; `byk file` without a target lists the targets and the alias-file commands.
@@ -231,7 +231,7 @@ The prefix decides the platform only; the URL is always the canonical upstream:
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk file config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [the built-in command](/cli/builtin).
+- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk file config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [Config](/cli/config).
 - An unknown prefix fails outright and lists the choices: `Unknown source prefix: fastgit:`. A local file whose name contains a colon still works when written with `./` (`./notes:2024`).
 - The prefix is already "one positional value", so there is no `-gh` / `-ge` option any more; there are no source-options left.
 

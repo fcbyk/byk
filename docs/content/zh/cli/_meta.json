@@ -7,7 +7,7 @@
   {
     "type": "file",
     "name": "commands",
-    "label": "选项与命令"
+    "label": "命令行"
   },
   {
     "type": "file",
@@ -16,13 +16,18 @@
   },
   {
     "type": "file",
-    "name": "builtin",
-    "label": "内置命令"
+    "name": "print",
+    "label": "输出"
   },
   {
     "type": "file",
-    "name": "api",
-    "label": "程序接口"
+    "name": "config",
+    "label": "设置"
+  },
+  {
+    "type": "file",
+    "name": "shell",
+    "label": "Shell"
   },
   {
     "type": "dir",

@@ -1,0 +1,265 @@
+---
+title: 输出
+description: byk print —— 给脚本、shell 补全与编辑器插件的只读请求
+---
+
+# 输出
+
+`byk print` 是 byk 面向程序的一面：**从不执行别名，从不写磁盘**，可以任意频率调用。它是内置命令，在别名查找之前按名字命中。
+
+```bash
+byk print            # 列出请求
+byk print paths      # 目录与别名文件
+byk print check      # 扫描诊断
+byk print resolve    # 别名会执行什么
+```
+
+`--json` 属于请求，必须写在请求名后面（不能写在它前面）；只有三个报告类请求支持它，`candidates` 与 `completion` 只有一种输出形态，写 `--json` 会报错，而不是被忽略。
+
+三条约定，所有请求通用：
+
+- **stdout 只有数据**：告警、错误一律写 stderr，所以 `$(byk print …)` 拿到的永远是干净的值
+- **用法错误退出码 1**：未知请求、缺参数、不支持的 shell、未知的路径名
+- **表外的参数位不存在**：多写一个参数是错误，不会被忽略
+
+## 请求一览
+
+| 请求 | 输出 |
+|------|------|
+| `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
+| `print check` | 扫描诊断；文本形态有问题就退出 1 |
+| `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
+| `print candidates [--with-descriptions] [--after-space] <词...>` | 补全候选，一行一个 |
+| `print completion <shell>` | shell 补全注册脚本（`zsh` / `bash` / `fish` / `powershell`） |
+
+前三个是**报告**：默认文本，`--json` 输出同一份数据。后两个是**直出**：只有一种形态，没有 `--json`。
+
+## paths
+
+`paths [<name>] [--json]`
+
+不带名字返回目录与别名文件清单：
+
+```text title="byk print paths"
+CLI Home: /Users/you/.byk
+Alias: /Users/you/.byk/alias
+Config: /Users/you/.byk/byk.config.json
+Workdir: /Users/you/proj
+---------------------------
+alias@ops: /Users/you/.byk/alias/ops.byk.json
+---------------------------
+work@: /Users/you/proj/.byk.json
+work@run: /Users/you/proj/run.byk.json
+```
+
+`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是 `byk file config` 改的设置文件，`Workdir` 是扫描本地文件时使用的当前目录。分隔线下面每个文件域一组，列出该域顶层的别名文件；`alias@` / `work@` 前缀区分域与当前目录。
+
+只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `print check` 查。空分组连同分隔线一起不打印。
+
+```json title="byk print paths --json"
+{
+  "root": "/Users/you/.byk",
+  "alias": "/Users/you/.byk/alias",
+  "config": "/Users/you/.byk/byk.config.json",
+  "workdir": "/Users/you/proj",
+  "aliasFiles": [
+    "/Users/you/.byk/alias/ops.byk.json",
+    "/Users/you/proj/.byk.json",
+    "/Users/you/proj/run.byk.json"
+  ]
+}
+```
+
+`aliasFiles` 先列每个文件域，再列当前目录，各自按 key 排序；同一目录同时是两种作用域的根时只列一次。所有值都只回答「在哪」，**不会顺手创建任何东西**。
+
+### 取一个路径
+
+shell 脚本用 `paths <name>`：它只打印那个值的裸字符串，不带引号、不带标签、结尾只有一个换行，正好是 `$()` 想要的形状。`<name>` 可取 `root`、`alias`、`workdir`、`config`，与 JSON 字段一一对应。
+
+```bash
+INSTALL_DIR="$(byk print paths root)/bin"
+ALIAS_DIR="$(byk print paths alias)"
+CONFIG="$(byk print paths config)"
+```
+
+名字写错时列出可选值并退出 1：
+
+```text
+paths: unknown name "bin" (expected one of: root, alias, workdir, config)
+```
+
+之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。
+
+## check
+
+`check [--json]`
+
+`check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。
+
+```text
+$ byk print check
+Scanned 2 alias files; 1 has problems (1 error).
+
+/Users/you/.byk/alias/gone.byk.json
+  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+```
+
+没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0——如果有设置文件的告警走了 stderr，这句话会收窄成 `no problems in alias files.`。有问题时**文本形态返回 1**，所以 `byk print check` 可以直接进 CI。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`$mode`、`$var`。它只查配置本身，不带别名参数。
+
+JSON 形态恒退出 0：只要请求跑完就算成功，stdout 一定是一份完整数据，调用方读 `items`。这样「有问题」和「请求失败」从一开始就是两件事。
+
+```json title="byk print check --json"
+{
+  "scanned": 2,
+  "errors": 1,
+  "warnings": 1,
+  "configWarnings": [],
+  "items": [
+    {
+      "level": "error",
+      "path": "/Users/you/proj/gone.byk.json",
+      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+    },
+    {
+      "level": "warning",
+      "path": "/Users/you/proj/env.byk.json",
+      "message": "$mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
+    }
+  ]
+}
+```
+
+| 字段 | 含义 |
+|------|------|
+| `scanned` | 遇到的候选 `*.byk.json` 目录项数量，包括非法文件名与断链符号链接 |
+| `errors` / `warnings` | 条目数量，调用方不必遍历列表就能出徽标 |
+| `configWarnings` | `byk.config.json` 里被跳过的条目（文本形态把它们打在 stderr） |
+| `items[].level` | `error`（文件或别名不可用）或 `warning`（仍可用但可疑） |
+| `items[].path` | 问题所属文件的绝对路径 |
+| `items[].message` | 与人读报告里完全相同的文本 |
+
+扫描和正常执行一样不递归：只覆盖进程工作目录与每个文件域，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+
+## resolve
+
+`resolve [--scope <文件>] [--json] <key> [参数...]`
+
+解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。
+
+```bash
+byk print resolve --scope work@run build --env staging
+byk print resolve dev build --env staging
+```
+
+`--json` 必须写在 `<key>` 前面：key 之后全是这个别名的参数，`byk print resolve build --env --json` 里的 `--json` 是给别名的。
+
+内置命令不是别名：第一词写成 `file` 或 `print` 会以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。落到分组不是可执行别名，同样以退出码 1 结束。
+
+文本形态第一行就是那条命令，其余字段逐行标注；`byk print resolve dev | head -1` 可以直接拿到它。
+
+| 字段 | 说明 |
+|------|------|
+| `key` | 传入的路径（不含 `--scope` 的值与参数），空格连接 |
+| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
+| `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
+| `command` | 非交互别名：占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互别名：**未解析的模板** |
+| `cwd` | 执行时的工作目录（绝对路径） |
+| `paths` | 实际前置到 `PATH` 的目录 |
+| `mode` | `normal` / `interactive` / `silent` |
+| `interactive` | `mode == "interactive"` 的派生布尔，保留给只认布尔值的调用方 |
+| `description` | `$desc`，未设置为 `null` |
+
+两个字段的语义值得单独说清，插件的正确性基本都压在它们身上：
+
+- **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
+- **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
+
+```json title="byk print resolve --scope work@i int --json"
+{
+  "key": "int",
+  "source": "work@i",
+  "sourcePath": "/Users/you/proj/i.byk.json",
+  "command": "deploy --env {env}",
+  "cwd": "/Users/you/proj",
+  "paths": ["/Users/you/proj/scripts"],
+  "mode": "interactive",
+  "interactive": true,
+  "description": null
+}
+```
+
+## candidates
+
+`candidates [--with-descriptions] [--after-space] <词...>`
+
+把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是调用它。
+
+空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。`byk file` 与 `byk print` 有自己的语法：`remove` 后补文件里已有的 key，`clone` / `link` / `init --link` 后补来源文件，`print` 补请求名与取值。
+
+带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+
+```bash
+$ byk print candidates grp ''
+inner
+
+$ byk print candidates --scope work@ops dev
+build
+test
+```
+
+末尾的空词表示光标在空格后：`candidates grp ''`（`byk grp ` 后按 Tab）返回 `grp` 的子项，因为合并空间是按词下钻的。`--after-space` 替你补上这个空词，给传不了空参数的 shell（Windows PowerShell 5.1）用。
+
+它做的是一次只读扫描，扫描期对别名文件的告警仍然走 stderr——stdout 上只有候选，补全脚本因此可以直接 `$(...)`。
+
+## completion
+
+`completion <shell>`
+
+打印某个 shell 的补全注册脚本，由它在 Tab 时反过来调用 `candidates`。`pwsh` 与 `powershell` 等价——脚本只有一份，两边通用。写错 shell 时退出码 1，并列出支持的四个：
+
+```text
+Unsupported shell: nushell
+  Supported: zsh, bash, fish, powershell
+```
+
+日常不需要手动调用：`byk file shell add completion` 会把它写进启动文件。见 [Shell](/cli/shell)。
+
+## 补全是怎么接上的
+
+`shell` 把补全装进当前 shell 的启动文件：
+
+```bash
+byk file shell add completion
+```
+
+它写进去的是这样一段带标记的块：
+
+```bash
+# The following lines have been added by byk to enable byk cli completions.
+if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi
+# End of byk cli completions
+```
+
+PowerShell 的块语法不同，`$PROFILE` 里长这样：
+
+```powershell
+# The following lines have been added by byk to enable byk cli completions.
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion powershell | Out-String | Invoke-Expression }
+# End of byk cli completions
+```
+
+PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合并别名、文件 key、内置命令，以及它们后面的动词、选项与 key；传给目标命令的参数照旧不动。
+
+:::note Windows PowerShell 5.1 与单横线
+5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。
+:::
+
+`byk file shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。见 [Shell](/cli/shell)。
+
+## 版本与兼容
+
+请求可能随版本增加。写集成时：
+
+- 请求名从 `byk print`（或 `byk print -h`）读，不要写死在代码里
+- 解析 JSON 时容忍未知字段，字段只会增加
+- 动手前用 `byk -v` 确认版本，旧版本上没有你要的请求会直接以退出码 1 失败

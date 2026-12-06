@@ -42,7 +42,7 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`--check` 会报告
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk print check` 会报告
 - 支持中文 key 名
 - 嵌套分组（object）用空格访问（`byk dev build`）；`byk file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
@@ -431,7 +431,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`config set --new domains.<名字>.path`](/cli/builtin#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`config set --new domains.<名字>.path`](/cli/config#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 
@@ -448,7 +448,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 非法命名的文件（如 `aaa.bbb.byk.json`）会被**静默跳过**，不报错。
 :::
 
-反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见[内置命令](/cli/builtin)。
+反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见[设置](/cli/config)。
 
 ### 目录结构
 
@@ -590,7 +590,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk --check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk print check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束

@@ -42,7 +42,7 @@ Only these seven `$`-prefixed keys are interpreted at file level; any other `$xx
 
 ### Key Naming Rules
 
-- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `--check` reports them
+- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk print check` reports them
 - Chinese key names are supported
 - Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
@@ -436,7 +436,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`config set --new domains.<name>.path`](/cli/builtin#file-domains) and are read the same way.
+byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`config set --new domains.<name>.path`](/cli/config#file-domains) and are read the same way.
 
 ### File Naming
 
@@ -453,7 +453,7 @@ byk reads the **current working directory** and the **root of every file domain*
 Illegally named files (such as `aaa.bbb.byk.json`) are **silently skipped** — no error is raised.
 :::
 
-Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [Built-in Command](/cli/builtin).
+Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [Config](/cli/config).
 
 ### Directory Layout
 
@@ -595,7 +595,7 @@ Conventions:
 - Pure file routing, no fallback
 - A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release`
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk --check` hint
+- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk print check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
 - A path segment starts with `$` → `Not an alias (reserved $ field)`; `$` fields are reserved or custom metadata, not aliases
 - All of these exit with code 1

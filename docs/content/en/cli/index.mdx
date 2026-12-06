@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-It does exactly two things — **find the alias, run the command**.
+Its command line has only three layers — **aliases**, **two built-in commands** (`file`, `print`), and **three options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -19,7 +19,17 @@ pip install byk
 curl -fsSL https://cli.fcbyk.com/install.sh | bash
 ```
 
-The install script also adds byk to your `PATH` and writes a single line of shell completion.
+On Windows:
+
+```powershell
+powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
+```
+
+The install script puts the binary on `PATH`. Completion is installed separately, once:
+
+```bash
+byk file shell add completion
+```
 
 ## Quick Start
 
@@ -51,19 +61,20 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## How a Command Runs
 
-1. `byk` reads global options and the hidden `__api__` interface from the first token only
+1. byk looks at the first token only: `-h` / `-v` / `--scope`, otherwise the built-in names `file` and `print`, otherwise an alias path
 2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
-3. Without `--scope`, `file` is the built-in command, matched by name before alias lookup
+3. Built-in commands are matched by name before alias lookup; an alias with the same name is shadowed
 4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 5. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
 6. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
-- [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check` / `--scope`, execution forms, and the reserved words
-- [File](/cli/file) — `byk file <file> <command>`: the built-in `init` / `set` / `clone` that edit an alias file itself
-- [Built-in Command](/cli/builtin) — `byk file config` for settings and `byk file shell` for the completion block in your startup file
-- [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
+- [Command Line](/cli/commands) — options, alias lookup, `--scope`, reserved words, and match order
+- [File](/cli/file) — `byk file <target> <command>`: edit alias files, settings, and your shell
+- [Print](/cli/print) — `byk print <request>`: read-only reports for scripts and editor plugins
+- [Config](/cli/config) — `byk file config`: settings and extra file domains
+- [Shell](/cli/shell) — `byk file shell`: the completion block in your startup file
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

@@ -2,32 +2,22 @@
 
 ### 破坏性变更
 
-- **`__api__` / `--paths` / `--check` → `print`**：隐藏接口移除；`byk print` 成为一等内置命令，子命令只有 `paths`、`check`、`resolve`、`completion`、`candidates`。`byk --paths` → `byk print paths`，`byk --check` → `byk print check`，`byk __api__ check` → `byk print check --json`，`byk __api__ resolve` → `byk print resolve --json`，`byk __api__ complete` → `byk print candidates`，`byk __api__ completion` → `byk print completion`。不保留兼容层：升级后请重跑一次 `byk file shell add completion`，否则启动文件里的那一行会静默失效。`--json` 现在属于子命令，必须写在它后面；在 `paths <name>`、`completion`、`candidates` 上会报错，不会被忽略。
-
-- **别名寻址**: `byk work@文件.key` / `byk alias@文件.key` → `byk --scope work@文件 key`——点号精确语法移除；`--scope` 只换查找的根，寻址仍用合并空间那套空格写法
-- **文件命令**: `byk work@文件 命令` / `byk alias@文件 命令` → `byk file work@文件 命令`——`file` 成为内置命令，不带点的 `work@文件` / `alias@文件` 只剩地址作用，单独执行报 `Unrecognized command or alias`
-- **`special@`**: 移除——`byk special@config` / `byk special@shell` 不再存在，`s@config` 也不再解析
-- **`file` 的目标**: `byk config` / `byk shell` → `byk file config` / `byk file shell`——`file` 成为内置命令，它后面的词是目标：别名文件地址、`config` 或 `shell`；叫 `config` / `shell` 的别名重新可用，这两个名字不再是命令
-- **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
-- **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
-- **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
-- **合并空间**: 文件之间不再互相覆盖——分组取并集，同一叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`；`byk <key>` 拒绝执行并列出文件，`--scope` 仍可指定一份；合并出来的分组以 `#merge-N` 显示计数；`merge.deep` 与 `merge` 设置组一并移除
-- **`config`**: `ui` 组移除——`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 常开，别名清单不再截断
+- **`print`**: 移除 `__api__`、`--paths` 与 `--check`——`byk --paths` → `byk print paths`，`byk --check` → `byk print check`，`byk __api__ <请求>` → `byk print <请求>`。`print` 新增 `resolve` 与补全相关请求；`--json` 改为跟在请求之后。升级后请重跑一次 `byk file shell add completion`。
+- **文件作用域**: `byk work@文件.key` / `byk alias@文件.key` → `byk --scope work@文件 key`
+- **`file`**: `byk work@文件 命令` / `byk alias@文件 命令` → `byk file work@文件 命令`；`byk config` / `byk shell` → `byk file config` / `byk file shell`。不带点的 `work@文件` 现在只是地址。
+- **`special@`**: 移除——设置与启动文件改由 `file` 管理，`special@tap` 与 `s@` 前缀不再存在。
+- **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆。
+- **`$deps` / `add`**: 移除——`$deps`、`.byk_deps/`、`add` 与 `deps` 文件命令、`clone --deps` 及 `deps_*` 变量都不再支持；脚本和包改在别名文件之外管理。
+- **`$priority` / 合并空间**: `$priority`、`domains.<名字>.priority`、`set --priority`、`merge.deep` 与 `merge` 设置组移除。所有文件地位平等：分组取并集，同一叶子被多个文件定义时显示 `multiple sources #clash`，裸调用被拒绝，用 `--scope` 指定一份。
+- **`config`**: `ui` 组移除，`ui.banner` / `ui.domains` 不再存在；裸 `byk` 与 `byk -h` 打印同一页，banner 常开，别名清单不再截断。
 
 ### 新功能
 
-- **`--scope`**: `byk --scope work@ops deploy prod` 只在一个文件里执行别名，寻址与合并空间同一套空格写法；不给路径列出该文件的别名，单独写 `--scope` 打印它能取的域
-- **帮助页**: `Domains:` 段从 `byk -h` 移到 `byk --scope`——域现在只是这个选项的取值，`-h` 的选项表里多了 `--scope`
-- **早退选项**: `-h` / `-v` / `--paths` / `--check` 多写词直接报错（`help takes no arguments`），不再静默忽略
-- **内置命令**: `file` 在别名查找之前按名字分发，同名别名被遮蔽；`-h` 把它和别名排进同一张按名字排序的 `Command or Aliases:` 表，补全也在第一词给出这个名字
-- **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、命令与别名清单
-- **`config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
-- **补全**: `--scope` 之后补文件地址，选定文件后只补那个文件里的 key；文件地址不再出现在第一词
-- **补全**: `file` 之后补目标（`work@`、`alias@`、`config`、`shell`），再往后补该目标的命令
-
-### 新增功能
-
-- **`print`**：给脚本与插件的只读报告。`paths` 与 `check` 用文本或 `--json` 输出同一份数据；`resolve` 报告别名会执行什么。`print check` 与旧的 `--check` 一样有问题就退出 1，而 `print check --json` 恒退出 0，让编辑器能区分「请求失败」与「byk 发现了问题」——由格式决定什么算失败。`print paths <name>` 打印裸值给 `$(...)` 用。`print` 出现在 `-h` 里、像 `file` 一样参与补全，并有自己的 `-h` 页。不再重复 `file` 与 `expand` 请求：`file <地址> path` 和 `file <地址> json --expand` 已经覆盖。
+- **`print`**: 给脚本和编辑器的只读报告；`check` 有问题退出 1，`check --json` 恒退出 0。
+- **`--scope`**: 只在一个文件里执行或列出别名，寻址与合并空间同一套空格写法。
+- **`file`**: 内置命令，管别名文件、设置和启动文件；`-h` 把它和别名一起列出。
+- **帮助页**: 裸 `byk` 与 `byk -h` 同一页，命令和别名排进同一张有序表；`Domains:` 移到 `--scope`。
+- **补全**: `file` 之后补目标和该目标的命令；`--scope` 之后补文件地址，再只补该文件的 key；`print` 补请求及取值。
 
 ## v0.10.0 (2026-12-03)
 

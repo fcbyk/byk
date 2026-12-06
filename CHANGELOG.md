@@ -2,29 +2,22 @@
 
 ### Breaking Changes
 
-- **`__api__` / `--paths` / `--check` → `print`**: the hidden interface is gone; `byk print` is a first-class built-in command with `paths`, `check`, `resolve`, `completion` and `candidates`. `byk --paths` → `byk print paths`, `byk --check` → `byk print check`, `byk __api__ check` → `byk print check --json`, `byk __api__ resolve` → `byk print resolve --json`, `byk __api__ complete` → `byk print candidates`, `byk __api__ completion` → `byk print completion`. No compatibility shim: re-run `byk file shell add completion` once after upgrading, otherwise the line in your shell startup file stops working silently. `--json` now belongs to the request and must follow its name; on `paths <name>`, `completion` and `candidates` it is an error instead of being ignored.
-
-- **alias addressing**: `byk work@file.key` / `byk alias@file.key` → `byk --scope work@file key` — the dotted exact form is gone; `--scope` swaps the lookup root and keeps the merged space's space addressing, so the file's path is written as words
-- **file commands**: `byk work@file <command>` / `byk alias@file <command>` → `byk file work@file <command>` — `file` is a built-in command now, and a dotless `work@file` / `alias@file` is only an address: running it on its own reports `Unrecognized command or alias`
-- **`special@`**: removed — `byk special@config` and `byk special@shell` are gone, and `s@config` no longer resolves
-- **`file` targets**: `byk config` / `byk shell` → `byk file config` / `byk file shell` — `file` is a built-in command now, and the word after it is the target: an alias file address, `config` or `shell`; an alias named `config` or `shell` runs again, since neither is a command anymore
-- **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/` and the tap VS Code schema are gone; clone from a source path, URL or `github:` / `gitee:` shorthand instead
-- **`$deps` / `add`**: removed — alias files no longer declare dependencies; `$deps`, `.byk_deps/`, the `deps` and `add` file commands, `clone --deps`, and `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` are gone; keep scripts and packages outside the alias file and manage them yourself
-- **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
-- **merged space**: files no longer override each other — groups are unioned, and a leaf defined by two files is a conflict shown as `multiple sources #clash`; `byk <key>` refuses it and lists the files, while `--scope` still picks one; merged groups show a `#merge-N` count; `merge.deep` and the `merge` settings group are removed
-- **`config`**: the `ui` group is gone — `ui.banner` / `ui.domains` no longer exist; bare `byk` and `byk -h` print the same page, with the banner always on and the alias list never truncated
+- **`print`**: `__api__`, `--paths`, and `--check` are removed — `byk --paths` → `byk print paths`, `byk --check` → `byk print check`, `byk __api__ <request>` → `byk print <request>`. `print` adds `resolve` and the completion requests; `--json` now follows the request. Re-run `byk file shell add completion` after upgrading.
+- **file scope**: `byk work@file.key` / `byk alias@file.key` → `byk --scope work@file key`
+- **`file`**: `byk work@file <command>` / `byk alias@file <command>` → `byk file work@file <command>`; `byk config` / `byk shell` → `byk file config` / `byk file shell`. A bare `work@file` is only an address now.
+- **`special@`**: removed — settings and the startup file are `file` targets, and `special@tap` and the `s@` prefix are gone.
+- **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/`, and the tap VS Code schema are gone; clone from a path, URL, or `github:` / `gitee:` shorthand.
+- **`$deps` / `add`**: removed — `$deps`, `.byk_deps/`, the `add` and `deps` file commands, `clone --deps`, and the `deps_*` variables are gone; manage scripts and packages outside alias files.
+- **`$priority` / merged space**: `$priority`, `domains.<name>.priority`, `set --priority`, `merge.deep`, and the `merge` settings group are removed. All files have equal standing: groups are unioned, and a leaf defined twice becomes `multiple sources #clash`, refused for bare calls and picked with `--scope`.
+- **`config`**: the `ui` group is gone (`ui.banner`, `ui.domains`); bare `byk` and `byk -h` print the same page with the banner always on and the alias list never truncated.
 
 ### Features
-- **`print`**: read-only reports for scripts and plugins. `paths` and `check` render the same data as text or `--json`; `resolve` reports what an alias would run. `print check` exits 1 on problems like the old `--check`, while `print check --json` always exits 0 so an editor can separate "request failed" from "byk found problems"; the format decides what counts as failure. `print paths <name>` prints a bare value for `$(...)`. `print` appears in `-h`, completes like `file`, and has its own `-h` pages. `file` and `expand` requests are not duplicated: `file <address> path` and `file <address> json --expand` already cover them.
 
-- **`--scope`**: `byk --scope work@ops deploy prod` runs aliases from one file only, with the same space addressing as the merged space; no path lists the file's aliases, and `--scope` on its own prints the domains it accepts
-- **help page**: the `Domains:` section moved out of `byk -h` into `byk --scope` — domains are only that option's values now, and `-h` lists `--scope` with the other options
-- **early-exit options**: `-h` / `-v` / `--paths` / `--check` reject extra words (`help takes no arguments`) instead of silently ignoring them
-- **built-in command**: `file` is dispatched by name before alias lookup, so an alias of the same name is shadowed; `-h` lists it with the aliases in one sorted `Command or Aliases:` table, and completion offers it as a first word
-- **`byk -h`**: the same page as bare `byk` — banner, usage, options, commands and aliases
-- **`config`**: `-h` shows how to register a domain (`set --new domains.<name>.path <path>`)
-- **completion**: after `--scope` it completes the file address, then only that file's keys; a file address is no longer offered as a first word
-- **completion**: after `file` it offers the targets (`work@`, `alias@`, `config`, `shell`), then that target's commands
+- **`print`**: read-only reports for scripts and editors; `check` exits 1 on problems, and `check --json` always exits 0.
+- **`--scope`**: run or list aliases from one file with the merged space's space addressing.
+- **`file`**: a built-in command for alias files, settings, and the startup file; `-h` lists it with the aliases.
+- **help**: bare `byk` and `byk -h` share one page, with commands and aliases in one sorted list; `Domains:` moved to `--scope`.
+- **completion**: after `file`, targets and their commands; after `--scope`, the file address and only that file's keys; after `print`, requests and values.
 
 ## v0.10.0 (2026-12-03)
 

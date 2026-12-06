@@ -7,7 +7,7 @@
   {
     "type": "file",
     "name": "commands",
-    "label": "Options & Commands"
+    "label": "Command Line"
   },
   {
     "type": "file",
@@ -16,13 +16,18 @@
   },
   {
     "type": "file",
-    "name": "builtin",
-    "label": "Built-in Command"
+    "name": "print",
+    "label": "Print"
   },
   {
     "type": "file",
-    "name": "api",
-    "label": "Program Interface"
+    "name": "config",
+    "label": "Config"
+  },
+  {
+    "type": "file",
+    "name": "shell",
+    "label": "Shell"
   },
   {
     "type": "dir",

@@ -7,7 +7,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
 
-它只做两件事——**找到别名，执行命令**。
+它的命令行只有三层——**别名**、**两个内置命令**（`file`、`print`）和**三个选项**。除了保留字，任何一个词都可以是别名。
 
 ## 安装
 
@@ -19,7 +19,17 @@ pip install byk
 curl -fsSL https://cli.fcbyk.com/install.sh | bash
 ```
 
-安装脚本会顺带把 byk 加入 `PATH`，并写入一行 shell 补全。
+Windows：
+
+```powershell
+powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
+```
+
+安装脚本只负责把二进制放进 `PATH`。补全单独装一次：
+
+```bash
+byk file shell add completion
+```
 
 ## 快速开始
 
@@ -51,19 +61,20 @@ byk --scope work@hello hello
 
 ## 一个命令是怎么执行的
 
-1. `byk` 只从第一个 token 识别全局选项与隐藏接口 `__api__`
+1. byk 只看第一个 token：`-h` / `-v` / `--scope`，否则看内置命令名 `file` / `print`，再否则按别名路径查找
 2. `--scope` 连它的值（`域名@文件`）一起吃掉，之后只在这个文件里找别名
-3. 没有 `--scope` 时，`file` 是内置命令，在别名查找之前按名字命中
+3. 内置命令在别名查找之前按名字命中；同名别名会被遮蔽
 4. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 5. 替换变量（`${byk_dir}` / `${file_dir}` 与 `$var`），解析参数占位符
 6. 在 `$cwd` 下执行命令；未命中则列出候选并退出 1
 
 ## 接下来的阅读顺序
 
-- [选项与命令](/cli/commands) — `-h` / `-v` / `--paths` / `--check` / `--scope`、执行形式与保留字
-- [文件](/cli/file) — `byk file <文件> <命令>`：每个别名文件自带的 `init` / `set` / `clone`，改文件本身用它
-- [内置命令](/cli/builtin) — `byk file config` 管设置，`byk file shell` 管启动文件里的补全块
-- [程序接口](/cli/api) — 隐藏的 `byk __api__`：写脚本、写插件时读这页
-- [快速开始](/cli/alias/start) — 三分钟写出第一个别名文件
-- [别名配置](/cli/alias/config) — 字段、继承、冲突、文件作用域
-- [参数处理](/cli/alias/placeholders) — 占位符与参数消耗规则
+- [命令行](/cli/commands) —— 选项、别名查找、`--scope`、保留字与匹配顺序
+- [文件](/cli/file) —— `byk file <目标> <命令>`：改别名文件、设置与 shell
+- [输出](/cli/print) —— `byk print <请求>`：给脚本与编辑器插件的只读报告
+- [设置](/cli/config) —— `byk file config`：设置项与额外的文件域
+- [Shell](/cli/shell) —— `byk file shell`：启动文件里的补全块
+- [快速开始](/cli/alias/start) —— 三分钟写出第一个别名文件
+- [别名配置](/cli/alias/config) —— 字段、继承、冲突、文件作用域
+- [参数处理](/cli/alias/placeholders) —— 占位符与参数消耗规则

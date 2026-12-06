@@ -1,0 +1,127 @@
+---
+title: Shell
+description: byk file shell — install or remove the completion block in the startup file of the shell running byk
+---
+
+# Shell
+
+`byk file shell` manages shell completion: it inserts one marked block into your shell's startup file, or takes it out. It is the only target that edits **someone else's file**, so it follows stricter write rules than `config`.
+
+```bash
+byk file shell                   # same as -h: shell, file, state, and usage in one screen
+byk file shell add completion    # enable completion for the current shell
+byk file shell remove completion # disable it
+```
+
+| Command | What it does |
+|---------|--------------|
+| `add completion` | Write the completion block; reports and stops if it is already there |
+| `remove completion` | Take the block out; every other byte of the file stays put |
+
+No argument and `-h` are the same screen, byte for byte: the target has two verbs, so a separate "status" page would only mean typing twice to find out what can be done.
+
+The item name may be abbreviated to a unique prefix: `byk file shell add comp` is the same as `byk file shell add completion`. Only a unique match is accepted — if a future second item also matched, it reports the ambiguity instead of picking one.
+
+The target shell is whichever one is running byk; it cannot be named, see [No `switch`, no naming a shell](#no-switch-no-naming-a-shell).
+
+## Which file it targets
+
+Not by operating system — by environment. macOS defaults to zsh but `/bin/bash` is always there, and Windows has Git Bash. Guessing by OS guesses wrong; identifying the shell does not. PowerShell is the one place where the OS does come in: its `$PROFILE` location differs per operating system — that is PowerShell's own rule, not guessing the shell.
+
+| shell | Startup file |
+|-------|--------------|
+| zsh | `$ZDOTDIR/.zshrc`, else `~/.zshrc` |
+| bash | the first existing of `.bash_profile` → `.bash_login` → `.profile` → `.bashrc`; otherwise `.bash_profile` is created |
+| fish | `$XDG_CONFIG_HOME/fish/config.fish`, else `~/.config/fish/config.fish` |
+| pwsh | `$PROFILE`: `$XDG_CONFIG_HOME/powershell/Microsoft.PowerShell_profile.ps1` on mac / Linux (else `~/.config/powershell/…`), `PowerShell\Microsoft.PowerShell_profile.ps1` under Documents on Windows |
+| powershell | Windows PowerShell 5.1's `$PROFILE`: `WindowsPowerShell\Microsoft.PowerShell_profile.ps1` under Documents |
+
+The bash order is deliberate: a login shell only reads the first three, while `.bashrc` is read by non-login interactive shells — so it comes last, and only when nothing else exists does it tell you which path you are on. Creating `.bash_profile` when none exist is safe, because there is nothing for it to shadow; creating it while `.profile` exists would shadow that file entirely.
+
+The shell is identified as **parent process name → `$SHELL`**. `$SHELL` names the login shell, so after `exec bash` it still says zsh; the parent process is what is actually running. The name comes from `/proc` or `ps` on Unix and a Toolhelp snapshot on Windows, so `powershell.exe` / `pwsh.exe` / `bash.exe` are recognised the same way. Only when that is unavailable (restricted environments, editors that spawn byk directly) does the environment variable take over. `shell` prints the answer together with where it came from:
+
+```bash
+$ byk file shell
+
+Shell: zsh (from parent process)
+FilePath: /Users/coke/.zshrc
+Completion: installed (lines 3-5)
+
+Usage: byk file shell [OPTIONS] [COMMAND] [ITEM]
+
+Options:
+  --help, -h  Show this help
+
+Commands:
+  add     Enable shell completion
+  remove  Disable shell completion
+
+Items:
+  completion  Shell completion
+```
+
+The first three are one level: same label colour, one space after the colon and then the value — no padding for alignment, since paths differ so much in length that the filler would outweigh the information. One blank line later comes the usage, so "which file is this" and "what can I do" share a screen instead of costing two runs.
+
+When `.zshrc` is a symlink into a dotfiles repository, a `Target:` line in the same column names the file that is really written — and that is where the write goes, so the link itself never turns into a regular file.
+
+## No `switch`, no naming a shell
+
+The target follows the environment, so there is neither a "change the startup file" subcommand nor an argument to name one — asking for it is refused, and the refusal says where to run the command instead:
+
+```bash
+$ byk file shell add completion bash
+`add` takes no shell argument: it always updates the startup file of the shell running byk
+Hint: run `byk file shell add completion` from bash to set up bash
+```
+
+The reason is that this kind of mismatch **fails silently**: install into `.bash_profile` from a zsh terminal and the terminal in front of you does nothing, with no message saying it went to the wrong place. To set up bash, run the command in bash — then there is exactly one answer to "which file am I changing", and it matches both the line `shell` prints and the terminal you are looking at.
+
+## Other shells: cmd, sh
+
+Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` / Windows PowerShell 5.1). Running `byk file shell` in any other shell is not an error — it simply answers that the current shell points at no file:
+
+```bash
+$ byk file shell
+
+Shell: sh (from $SHELL)
+FilePath: (none)
+Completion: not available
+Only zsh, bash, fish and PowerShell have a startup file byk can edit
+```
+
+The screen ends there, with no `Usage` / `Commands`: there is no file to edit, so `add` and `remove` cannot do anything on this machine, and a list of commands that do not apply is just noise. An explicit `-h` prints the same thing — both entry points are one output. The reason sits right under the fields, since it explains `Completion: not available`, and the screen keeps a blank line above and below it, just like the zsh one.
+
+The exit code is 0: that is a normal answer, not a failure. Actually changing something (`add` / `remove`) does fail, with exit code 1 and those same two sentences, because nothing was changed:
+
+```bash
+$ byk file shell add completion
+No startup file for sh (from $SHELL)
+Only zsh, bash, fish and PowerShell have a startup file byk can edit
+```
+
+When neither the parent process nor `$SHELL` gives an answer (common in Windows cmd), the `Shell:` line reads `unknown` and the note becomes `Only zsh, bash, fish and PowerShell are supported; run byk from one of them`. To use completion, run byk inside one of those four.
+
+## Write rules
+
+This is the only target that edits **someone else's** file, so its rules differ from `byk.config.json`:
+
+- only the marked block (`# The following lines have been added by byk to enable byk cli completions.` through `# End of byk cli completions`) is inserted or removed — every other byte stays, including hand-written order and CRLF endings. The markers are full sentences rather than `# >>> ... >>>` because a startup file is read by people;
+- symlinks are written through, and stay symlinks;
+- the unmarked bare line earlier `install.sh` versions wrote is recognised too (`uninstall.sh` matches it as well): `remove` deletes it, while `add` only reports "already enabled" and suggests removing and re-adding;
+- idempotent: a second `add` adds nothing, and `remove` with nothing installed does nothing and exits 0.
+
+The installer no longer writes that line — like pip, it only puts the binary in place. Turn completion on once, yourself:
+
+```bash
+byk file shell add completion
+```
+
+The block calls `byk print completion <shell>`; the registration script and its output contract are covered in [Print](/cli/print#completion).
+
+## Completion
+
+`byk file shell` completes its own grammar:
+
+- after `shell`, a tab offers `add` and `remove`;
+- their first slot completes `completion`;
+- nothing is offered after it — the target shell comes from the environment, so offering `bash` there would be teaching a command that gets refused.
