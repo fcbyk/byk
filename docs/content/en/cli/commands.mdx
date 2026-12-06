@@ -8,7 +8,7 @@ description: The full command-line surface of byk — four options, merged and f
 byk's command line has only four layers: **options**, **aliases**, the built-in command (`file`, which edits alias files, settings and your shell's startup file), and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like. Run `byk` with no arguments and you get the [dashboard](#dashboard).
 
 ```
-Usage: byk [OPTIONS] [ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
 ## Options
@@ -62,7 +62,7 @@ BYK v0.9.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
-Usage: byk [OPTIONS] [ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
   --version, -v          Print version
@@ -157,7 +157,7 @@ With no path it lists every alias in the file (`byk --scope work@ops -h` is the 
 
 ```bash
 $ byk --scope work@ops
-Usage: byk --scope work@ops [SUB_ALIAS] [ARGS]...
+Usage: byk --scope work@ops [SUB_ALIAS]... [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -180,7 +180,7 @@ Without a file, `--scope` prints its own usage and the domains it accepts:
 ```bash
 $ byk --scope
 
-Usage: byk --scope <DOMAIN@NAME> [ALIAS] [ARGS]...
+Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Domains:
   work@<name>   Alias files in the current directory

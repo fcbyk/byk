@@ -6,7 +6,6 @@
 use crate::model::PathLayout;
 
 use super::layout;
-use super::requests::PATH_NAMES;
 use super::{out, out_json};
 
 /// `paths`：CLI 目录与本次扫描到的别名文件；`paths <name>` 取其中一个裸路径。
@@ -22,7 +21,10 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
 
     // `<name>` 形态：一个裸值，`--json` 在这里没有第二套形态可切
     if json {
-        return Err("--json does not apply to a bare value (use `paths --json` for the JSON report)".to_string());
+        return Err(
+            "--json does not apply to a bare value (use `paths --json` for the JSON report)"
+                .to_string(),
+        );
     }
     if args.len() > 1 {
         return Err("too many arguments (expected [<name>])".to_string());
@@ -35,6 +37,7 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
 
 #[cfg(test)]
 mod tests {
+    use super::super::requests::PATH_NAMES;
     use super::*;
 
     fn layout() -> PathLayout {
@@ -62,7 +65,10 @@ mod tests {
     #[test]
     fn every_path_name_has_a_value() {
         for name in PATH_NAMES {
-            assert!(run(&[(*name).to_string()], false, &layout()).is_ok(), "{name}");
+            assert!(
+                run(&[(*name).to_string()], false, &layout()).is_ok(),
+                "{name}"
+            );
         }
     }
 }

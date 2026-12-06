@@ -1,7 +1,6 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
-pub(crate) mod at_prefix;
-mod file_args;
+pub(crate) mod address;
 
 use std::collections::HashMap;
 
@@ -210,7 +209,7 @@ fn builtin_candidates(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match command {
-        "file" => file_args::complete(args, partial, layout),
+        "file" => crate::builtin::file::complete::complete(args, partial, layout),
         "print" => builtin::print::complete(args, partial),
         _ => None,
     }
@@ -237,7 +236,7 @@ fn merged_path_completion(
 fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let Some(file_key) = prev.get(1) else {
         return ResolvedCompletion {
-            candidates: at_prefix::complete_address(partial, layout),
+            candidates: address::complete_address(partial, layout),
             descriptions: HashMap::new(),
         };
     };
@@ -675,7 +674,7 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         // alias_dir 中是默认域文件，key 为 alias@ 前缀
-        let completions = at_prefix::complete_file_names("alias@r", &env.layout);
+        let completions = address::complete_file_names("alias@r", &env.layout);
         assert_eq!(completions, vec!["alias@release".to_string()]);
     }
 
@@ -685,7 +684,7 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         assert_eq!(
-            at_prefix::complete_file_names("alias@", &env.layout),
+            address::complete_file_names("alias@", &env.layout),
             vec!["alias@debug".to_string(), "alias@release".to_string()]
         );
     }
@@ -693,7 +692,7 @@ mod tests {
     #[test]
     fn at_prefix_unknown_file_returns_empty() {
         let env = TestEnv::new();
-        assert!(at_prefix::complete_file_names("alias@nope", &env.layout).is_empty());
+        assert!(address::complete_file_names("alias@nope", &env.layout).is_empty());
     }
 
     #[test]

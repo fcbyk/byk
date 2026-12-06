@@ -27,6 +27,5 @@ pub use scope::{load_scope_file, parse_scope_value};
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
 pub(crate) use vars::expand_with;
 pub use vars::{
-    FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document,
-    preprocess_vars,
+    FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document, preprocess_vars,
 };

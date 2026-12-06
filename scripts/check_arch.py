@@ -2,16 +2,26 @@
 """Check the src module dependency direction.
 
 Rules:
-- model / utils / cli / net are leaves: no crate:: imports.
+- model / net / utils are leaves: no crate:: imports.
 - resolve may use model, utils, resolve.
-- alias and builtin must not depend on each other.
-- builtin is the built-in command layer: `file` / `config` / `shell`, dispatched
-  before alias lookup. `file` edits alias files, so it also reaches net for
-  `clone`; `config` uses resolve to count alias files per domain.
-- options / completion / api / app follow the layering enforced below.
-- overview is the page both `byk` and `-h` print: it may read settings and scan
-  aliases, so it sits above resolve like options. Its banner is a submodule of
-  it, not a top-level module.
+- outcome is the command result type; it only needs resolve::GroupView.
+- execution may use model, utils.
+- alias is the default route: lookup and execute, so it reaches execution and resolve.
+- output renders pages and tables. It takes the builtin command table as data,
+  so it must not depend on builtin.
+- builtin is the built-in command layer: `file` (alias files / config / shell)
+  and `print`. It reaches output for help primitives, completion for the
+  `print completion` and `print candidates` requests, execution for
+  `print resolve`, and net for `clone`.
+- completion answers shell completion; it reads the builtin registry and specs.
+  `builtin -> completion` (print requests) and `completion -> builtin`
+  (command names/descriptions) is a known two-way edge; it is listed here
+  rather than hidden.
+- cli is the argument/route layer. It knows the builtin name table, so a
+  registered first word becomes a typed route instead of being re-dispatched
+  in app.
+- app is the composition root: it wires cli, builtin, alias and output.
+- main only calls app.
 - the old ops container must not return.
 """
 
@@ -24,25 +34,23 @@ SRC = ROOT / "src"
 
 ALLOWED = {
     "main": {"app", "cli", "model"},
-    "app": {
-        "alias",
-        "api",
-        "app",
+    "app": {"alias", "builtin", "cli", "model", "outcome", "output", "resolve"},
+    "cli": {"builtin"},
+    "builtin": {
         "builtin",
-        "cli",
-        "overview",
+        "completion",
+        "execution",
         "model",
-        "options",
+        "net",
+        "outcome",
+        "output",
+        "resolve",
         "utils",
     },
-    "builtin": {"builtin", "model", "net", "resolve", "utils"},
-    "cli": set(),
-    "options": {"cli", "model", "options", "resolve", "utils"},
-    "overview": {"alias_list", "builtin", "model", "resolve", "utils"},
-    "alias_list": {"model", "resolve", "utils"},
-    "api": {"api", "builtin", "completion", "execution", "model", "resolve", "utils"},
+    "output": {"model", "resolve", "utils"},
     "completion": {"builtin", "completion", "model", "resolve", "utils"},
-    "alias": {"alias", "execution", "model", "resolve", "utils"},
+    "alias": {"alias", "execution", "model", "outcome", "resolve"},
+    "outcome": {"resolve"},
     "execution": {"execution", "model", "utils"},
     "resolve": {"model", "resolve", "utils"},
     "net": set(),

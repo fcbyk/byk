@@ -1,5 +1,4 @@
 mod alias;
-mod alias_list;
 mod app;
 mod builtin;
 mod cli;
@@ -7,8 +6,8 @@ mod completion;
 mod execution;
 mod model;
 mod net;
-mod options;
-mod overview;
+mod outcome;
+mod output;
 mod resolve;
 mod utils;
 

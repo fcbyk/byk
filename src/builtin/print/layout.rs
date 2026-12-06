@@ -112,7 +112,11 @@ pub(crate) fn render_paths(layout: &PathLayout, response: &PathsResponse) -> Str
         "CLI Home".yellow(),
         response.root.display()
     ));
-    output.push_str(&format!("{}: {}\n", "Alias".yellow(), response.alias.display()));
+    output.push_str(&format!(
+        "{}: {}\n",
+        "Alias".yellow(),
+        response.alias.display()
+    ));
     output.push_str(&format!(
         "{}: {}\n",
         "Config".yellow(),
@@ -154,11 +158,7 @@ fn render_files(group: &[&AliasFileInfo], output: &mut String) {
 
     output.push_str(&format!("{}\n", SEPARATOR.dimmed()));
     for file in group {
-        output.push_str(&format!(
-            "{}: {}\n",
-            file.key.yellow(),
-            file.path.display()
-        ));
+        output.push_str(&format!("{}: {}\n", file.key.yellow(), file.path.display()));
     }
 }
 

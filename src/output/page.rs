@@ -1,36 +1,31 @@
-//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、命令与别名清单。
+//! `byk` 的三页输出：整页帮助、`--scope` 用法、直接执行分组时的子别名清单。
 //!
-//! 只有一种形态：裸 `byk` 直接路由到这里，与 `-h` 输出一字不差。
-//! 内容随目录与机器变化，都要扫别名文件，所以这一页不是常量。只打快照，
-//! 不刷新、不发网络请求——管道里跑同样安全。
-//! 顶部的框在本模块的 [`banner`]，条目渲染与 `byk <group>` 共用 [`crate::alias_list`]。
+//! 裸 `byk` 与 `-h` 输出一字不差。内容随目录与机器变化，都要扫别名文件，
+//! 所以这一页不是常量。只打快照，不刷新、不发网络请求——管道里跑同样安全。
+//! 顶部的框在本模块的 [`super::banner`]，条目渲染与 `byk <group>` 共用 [`super::list`]。
 //! 域清单不在这里：域只是 `--scope` 的取值，跟着那个选项一起出现。
-
-mod banner;
 
 use colored::Colorize;
 
-use crate::alias_list;
-use crate::builtin;
+use super::banner;
+use super::list;
+use super::table;
 use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::display;
 use crate::utils::path::display_path;
 
-const USAGE: &str = "byk [OPTIONS] [ALIAS] [ARGS]...";
+const USAGE: &str = "byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...";
 
-pub fn run(layout: &PathLayout) -> i32 {
-    for line in page(layout) {
+pub fn run(layout: &PathLayout, commands: &[(&str, &str)]) -> i32 {
+    for line in page(layout, commands) {
         println!("{line}");
     }
     0
 }
 
-/// 描述至少留这么宽：终端窄到放不下标签时宁可溢出，也不逐字折行。
-const MIN_TEXT_WIDTH: usize = 20;
-
 /// 整页的行；`run` 只负责打印。
-fn page(layout: &PathLayout) -> Vec<String> {
+fn page(layout: &PathLayout, commands: &[(&str, &str)]) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report(layout);
     let problems = loaded.report.problem_file_count();
 
@@ -46,13 +41,13 @@ fn page(layout: &PathLayout) -> Vec<String> {
         .unwrap_or(0);
     let terminal_width = display::get_terminal_width() as usize;
 
-    lines.push(format!("{} {}", "Usage:".green().bold(), USAGE));
+    lines.extend(table::usage_lines(USAGE, terminal_width));
     lines.push(String::new());
     lines.push("Options:".green().bold().to_string());
-    lines.extend(table_lines(&options, label_width, terminal_width));
+    lines.extend(table::two_column(&options, label_width, terminal_width));
     lines.push(String::new());
 
-    lines.extend(command_lines(&loaded.merged));
+    lines.extend(command_lines(&loaded.merged, commands));
     lines.push(String::new());
 
     lines
@@ -78,13 +73,13 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
     let terminal_width = display::get_terminal_width() as usize;
 
     let mut lines = vec![String::new()];
-    lines.push(format!(
-        "{} byk --scope <DOMAIN@NAME> [ALIAS] [ARGS]...",
-        "Usage:".green().bold()
+    lines.extend(table::usage_lines(
+        "byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+        terminal_width,
     ));
     lines.push(String::new());
     lines.push("Domains:".green().bold().to_string());
-    lines.extend(table_lines(&domains, label_width, terminal_width));
+    lines.extend(table::two_column(&domains, label_width, terminal_width));
     lines.push(String::new());
     lines.push("Aliases come from that file only; without --scope, from the merged space.".into());
     lines.push(String::new());
@@ -137,37 +132,11 @@ fn alias_root_moved(layout: &PathLayout) -> bool {
     layout.domains().root(DEFAULT_DOMAIN) != Some(default_root.as_path())
 }
 
-/// 两列表：标签按 `label_width` 补齐，描述超宽折到描述列对齐的续行。
-///
-/// 标签是 `名字@<name>`，域名只允许 ASCII，所以 `len()` 就是显示宽度；描述里可能有
-/// 一整条路径，单个词也会比剩余宽度长，交给 [`display::wrap_to_width`] 硬折。
-fn table_lines(
-    rows: &[(String, String)],
-    label_width: usize,
-    terminal_width: usize,
-) -> Vec<String> {
-    let column = 2 + label_width + 2;
-    let available = terminal_width.saturating_sub(column).max(MIN_TEXT_WIDTH);
-    let indent = " ".repeat(column);
-
-    let mut lines = Vec::new();
-    for (label, desc) in rows {
-        let padded = format!("{:width$}", label, width = label_width);
-        let mut wrapped = display::wrap_to_width(desc, available).into_iter();
-        let first = wrapped.next().unwrap_or_default();
-        lines.push(format!("  {}  {}", padded.cyan().bold(), first));
-        for rest in wrapped {
-            lines.push(format!("{indent}{rest}"));
-        }
-    }
-    lines
-}
-
 /// 命令与别名同表：内置命令排在别名之前路由，同名的别名被遮蔽，所以两行不能分家。
 ///
 /// 内置命令永远存在，空态只在别名与命令都为空时出现——那时收成一行，不留空块。
-fn command_lines(merged: &MergedConfig) -> Vec<String> {
-    let items = alias_list::render_lines_with(merged, builtin::commands());
+fn command_lines(merged: &MergedConfig, commands: &[(&str, &str)]) -> Vec<String> {
+    let items = list::render_lines_with(merged, commands);
 
     if items.is_empty() {
         return vec![format!(
@@ -187,14 +156,13 @@ fn command_lines(merged: &MergedConfig) -> Vec<String> {
 /// 与整页共用同一套条目渲染，标题换成 `Usage:` + 分组路径。子清单不截断——一个分组
 /// 几十条时没有第二个入口能看全。
 pub(crate) fn render_group(path: &str, children: &MergedConfig) {
-    let lines = alias_list::render_lines(children);
+    let lines = list::render_lines(children);
 
     println!();
-    println!(
-        "{} byk {} [SUB_ALIAS] [ARGS]...",
-        "Usage:".green().bold(),
-        path
-    );
+    let usage = format!("byk {} [SUB_ALIAS] [ARGS]...", path);
+    for line in table::usage_lines(&usage, display::get_terminal_width() as usize) {
+        println!("{line}");
+    }
     if !lines.is_empty() {
         println!();
         println!("{}", "Sub Aliases:".green().bold());
@@ -246,6 +214,11 @@ mod tests {
         lines.iter().map(|line| strip_ansi(line)).collect()
     }
 
+    const TEST_COMMANDS: &[(&str, &str)] = &[
+        ("file", "manage alias files, settings and your shell"),
+        ("print", "print what byk knows, without running anything"),
+    ];
+
     fn position(lines: &[String], prefix: &str) -> usize {
         lines
             .iter()
@@ -257,7 +230,7 @@ mod tests {
     fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout));
+        let lines = plain(&page(&layout, TEST_COMMANDS));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Command or Aliases:"));
@@ -281,7 +254,7 @@ mod tests {
     fn page_starts_with_the_banner() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout));
+        let lines = plain(&page(&layout, TEST_COMMANDS));
 
         assert_eq!(lines[0], "");
         assert!(lines[2].starts_with("BYK v"));
@@ -348,7 +321,7 @@ mod tests {
         // 内置命令永远在，别名一条都没有时也轮不到 `none` 那行
         let merged: MergedConfig = std::collections::HashMap::new();
         assert_eq!(
-            plain(&command_lines(&merged)),
+            plain(&command_lines(&merged, TEST_COMMANDS)),
             vec![
                 "Command or Aliases:",
                 "  file   manage alias files, settings and your shell",
@@ -366,7 +339,7 @@ mod tests {
                 "Alias files under the CLI home".to_string(),
             ),
         ];
-        let lines = plain(&table_lines(&rows, 14, 80));
+        let lines = plain(&table::two_column(&rows, 14, 80));
 
         assert_eq!(
             lines[0].find("Alias files"),
@@ -378,7 +351,10 @@ mod tests {
     #[test]
     fn table_lines_keep_a_single_row_compact() {
         let rows = vec![("--cdn".to_string(), "Use CDN".to_string())];
-        assert_eq!(plain(&table_lines(&rows, 5, 80)), vec!["  --cdn  Use CDN"]);
+        assert_eq!(
+            plain(&table::two_column(&rows, 5, 80)),
+            vec!["  --cdn  Use CDN"]
+        );
     }
 
     #[test]
@@ -388,7 +364,7 @@ mod tests {
             "/home/u/projects/account-book".to_string(),
         )];
 
-        let lines = plain(&table_lines(&rows, 11, 30));
+        let lines = plain(&table::two_column(&rows, 11, 30));
 
         let head = "  proj@<name>  ";
         assert_eq!(lines.len(), 2);
@@ -406,7 +382,7 @@ mod tests {
     fn one_page_uses_one_description_column() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout));
+        let lines = plain(&page(&layout, TEST_COMMANDS));
 
         let column = |needle: &str| {
             lines
@@ -448,7 +424,7 @@ mod tests {
     fn command_lines_show_everything() {
         let merged = merged_with(&["aaa", "bbb", "ccc"]);
 
-        let lines = plain(&command_lines(&merged));
+        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
 
         // 标题 + 两条内置命令 + 三条别名
         assert_eq!(lines.len(), 6);
@@ -461,7 +437,7 @@ mod tests {
 
         // 名字列宽由所有行一起决定：两条命令对一条别名
         assert_eq!(
-            plain(&command_lines(&merged)),
+            plain(&command_lines(&merged, TEST_COMMANDS)),
             vec![
                 "Command or Aliases:",
                 "  file    manage alias files, settings and your shell",
@@ -475,7 +451,7 @@ mod tests {
     fn a_builtin_shadows_the_alias_of_the_same_name() {
         let merged = merged_with(&["file"]);
 
-        let lines = plain(&command_lines(&merged));
+        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
 
         assert_eq!(lines.iter().filter(|line| line.contains("file")).count(), 1);
         assert!(

@@ -7,9 +7,9 @@ mod render;
 
 use serde_json::Map;
 
-use crate::builtin::VerbInfo;
 use crate::model::config::schema::{self, Intent, resolve};
 use crate::model::{Config, PathLayout};
+use crate::output::help::VerbInfo;
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。

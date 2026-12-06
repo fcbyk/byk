@@ -20,7 +20,9 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-use requests::{find, RequestInfo, Shape, JSON_OPTION, PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, SHELLS};
+use requests::{
+    JSON_OPTION, PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, SHELLS, Shape, find,
+};
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let Some((request, args)) = args.split_first() else {
@@ -46,11 +48,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     dispatch(info, args, layout).map_err(|message| format!("{}: {}", info.name, message))
 }
 
-fn dispatch(
-    info: &RequestInfo,
-    args: &[String],
-    layout: &PathLayout,
-) -> Result<i32, String> {
+fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let (json, args) = strip_json(info, args);
 
     if args.first().is_some_and(|token| is_help_flag(token)) {

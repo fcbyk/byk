@@ -4,9 +4,9 @@
 
 use colored::Colorize;
 
-use crate::builtin::render_section;
+use crate::output::table;
 
-use super::requests::{options, JSON_OPTION, REQUESTS, RequestInfo, Shape};
+use super::requests::{JSON_OPTION, REQUESTS, RequestInfo, Shape, options};
 
 pub(super) fn index() -> String {
     let mut output = String::from("\n");
@@ -14,7 +14,9 @@ pub(super) fn index() -> String {
         "Print what byk knows: where its files are, how an alias resolves, what is broken.\n",
     );
     output.push_str("Never runs an alias and never writes to disk.\n");
-    output.push_str("`--json` goes after the request; it is an error on requests with no JSON form.\n\n");
+    output.push_str(
+        "`--json` goes after the request; it is an error on requests with no JSON form.\n\n",
+    );
     output.push_str(&format!(
         "{} byk print <REQUEST> [OPTIONS] [ARGS]...\n\n",
         "Usage:".green().bold()
@@ -26,14 +28,14 @@ pub(super) fn index() -> String {
             .filter(|info| info.shape == shape)
             .map(|info| (info.name.to_string(), info.description.to_string()))
             .collect();
-        output.push_str(&render_section(shape.heading(), &rows));
+        output.push_str(&table::section(shape.heading(), &rows));
         output.push('\n');
     }
 
     let mut options = vec![(JSON_OPTION.0.to_string(), JSON_OPTION.1)];
     options.push(("--help, -h".to_string(), "Show this help"));
     options.sort_by(|a, b| a.0.cmp(&b.0));
-    output.push_str(&render_section("Options:", &options));
+    output.push_str(&table::section("Options:", &options));
     output.push('\n');
     output
 }
@@ -53,7 +55,7 @@ pub(super) fn request(info: &RequestInfo) -> String {
             format!(" {}", info.usage)
         }
     ));
-    output.push_str(&render_section("Options:", &options(info.name)));
+    output.push_str(&table::section("Options:", &options(info.name)));
     output.push('\n');
     output
 }

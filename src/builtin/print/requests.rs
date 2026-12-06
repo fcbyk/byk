@@ -93,10 +93,8 @@ pub(crate) const PATH_DESCRIPTIONS: &[(&str, &str)] = &[
 pub(crate) const SHELLS: &[&str] = &["zsh", "bash", "fish", "powershell"];
 
 /// `--json` 的说明：只有报告类挂得上它。
-pub(crate) const JSON_OPTION: (&str, &str) = (
-    "--json",
-    "Print the same data as JSON instead of text",
-);
+pub(crate) const JSON_OPTION: (&str, &str) =
+    ("--json", "Print the same data as JSON instead of text");
 
 /// 逐请求页与补全共用的开关表；报告类多一行 `--json`。
 pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {

@@ -15,7 +15,8 @@ use colored::Colorize;
 use detect::{Detected, Detection, Shell, Source};
 use rc::State;
 
-use super::{VerbInfo, help_options, render_section, render_verb_page};
+use super::super::super::output::help::{VerbInfo, help_options, render_verb_page};
+use super::super::super::output::table;
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
@@ -355,11 +356,11 @@ fn render_help(status: &str) -> String {
     let mut output = String::from(status);
     output.push('\n');
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&render_section("Options:", &help_options()));
+    output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&render_section("Commands:", &commands));
+    output.push_str(&table::section("Commands:", &commands));
     output.push('\n');
-    output.push_str(&render_section("Items:", &items));
+    output.push_str(&table::section("Items:", &items));
     output.push('\n');
     output
 }
@@ -372,7 +373,7 @@ pub(crate) fn render_verb_help(info: &VerbInfo) -> String {
         .iter()
         .map(|(name, description)| ((*name).to_string(), *description))
         .collect();
-    output.push_str(&render_section("Items:", &items));
+    output.push_str(&table::section("Items:", &items));
     output.push('\n');
     output
 }

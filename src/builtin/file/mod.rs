@@ -3,15 +3,18 @@
 //! 目标有三种：别名文件（`work@name` / `alias@name` / 域）、byk 设置（`config`）、
 //! 当前 shell 的启动文件（`shell`）。文件里的别名仍按 `--scope` 执行；这里只管文件本身。
 
+pub(crate) mod complete;
+pub(crate) mod config;
 pub(crate) mod io;
 pub(crate) mod prompt;
+pub(crate) mod shell;
 pub(crate) mod source;
 pub(crate) mod spec;
 mod verbs;
 
 use crate::builtin::file::spec::{Invocation, Special, Verb, is_help_flag, parse, special};
-use crate::builtin::{VerbInfo, config, shell};
 use crate::model::PathLayout;
+use crate::output::help::VerbInfo;
 use crate::utils::io::write_stdout;
 
 use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};

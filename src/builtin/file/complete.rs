@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::builtin::{config, shell};
+use crate::builtin::file::{config, shell};
 use crate::model::PathLayout;
 use crate::model::Scope;
 use crate::model::config::schema;
@@ -16,7 +16,7 @@ use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{
     HELP_FLAGS, OPTION_ALIASES, OPTIONS, SPECIAL, Special, VERBS, Verb, special, split_head,
 };
-use crate::completion::at_prefix::complete_address;
+use crate::completion::address::complete_address;
 
 /// 补全 `byk file <target> ...`。
 ///
@@ -99,7 +99,7 @@ fn verb_candidates(partial: &str) -> Vec<String> {
 }
 
 /// `config` / `shell` 的动词表来自各自的模块，类型也不同。
-fn target_verbs(verbs: &[crate::builtin::VerbInfo], partial: &str) -> Vec<String> {
+fn target_verbs(verbs: &[crate::output::help::VerbInfo], partial: &str) -> Vec<String> {
     verbs
         .iter()
         .map(|info| info.name)

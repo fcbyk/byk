@@ -160,6 +160,6 @@ def test_main_help_lists_file_as_a_command(runner):
     result = runner.run("-h")
 
     assert result.returncode == 0
-    assert "Usage: byk [OPTIONS] [ALIAS] [ARGS]..." in result.stdout
+    assert "Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout
     commands = result.stdout.split("Command or Aliases:", 1)[1]
     assert any(line.startswith("  file ") for line in commands.splitlines())

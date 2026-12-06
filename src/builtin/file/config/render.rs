@@ -6,9 +6,10 @@ use colored::Colorize;
 use serde_json::{Map, Value};
 
 use super::VERBS;
-use crate::builtin::{VerbInfo, help_options, render_section};
 use crate::model::config::schema::{self, Target};
 use crate::model::{Config, DEFAULT_DOMAIN, PathLayout, Scope};
+use crate::output::help::{VerbInfo, help_options};
+use crate::output::table;
 use crate::utils::display::get_display_width;
 
 const BASE: &str = "byk file config";
@@ -152,9 +153,9 @@ pub(crate) fn help(path: &Path) -> String {
         path.display()
     ));
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&render_section("Options:", &help_options()));
+    output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&render_section("Commands:", &commands));
+    output.push_str(&table::section("Commands:", &commands));
     output.push('\n');
     // 帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住。
     output.push_str(&format!(
@@ -180,7 +181,7 @@ pub(crate) fn verb_help(info: &VerbInfo, path: &Path) -> String {
         "Usage:".green().bold(),
         info.usage_line(BASE)
     ));
-    output.push_str(&render_section("Options:", &options_for(info.name)));
+    output.push_str(&table::section("Options:", &options_for(info.name)));
     output.push('\n');
     output
 }

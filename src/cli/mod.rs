@@ -1,0 +1,209 @@
+//! CLI 参数定义与路由提取。
+//!
+//! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
+//! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
+
+use crate::builtin;
+
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、内置命令、别名。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
+    Help { extra: Vec<String> },
+    /// `byk -v`；`extra` 同上。
+    Version { extra: Vec<String> },
+    /// `byk --scope` 没跟文件：打域清单与这个选项的用法。
+    ScopeUsage,
+    /// `--scope <file>` 换掉查找的根，其余词交给别名。
+    Scope { file: String, args: Vec<String> },
+    /// 名字命中内置命令表，后面的词归它自己解释。
+    Builtin {
+        name: &'static str,
+        args: Vec<String>,
+    },
+    /// 默认路由：合并空间按空格寻址。
+    Alias { words: Vec<String> },
+}
+
+pub(crate) struct Cli {
+    pub(crate) route: Route,
+}
+
+impl Cli {
+    pub fn parse() -> Self {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        Self::parse_from(&args)
+    }
+
+    fn parse_from(args: &[String]) -> Self {
+        let route = match args.first().map(String::as_str) {
+            None => Route::Help { extra: Vec::new() },
+            Some("-v" | "--version") => Route::Version {
+                extra: args[1..].to_vec(),
+            },
+            Some("-h" | "--help") => Route::Help {
+                extra: args[1..].to_vec(),
+            },
+            // 唯一带值的全局选项：值以 `-` 开头不是文件名，按没给值处理，
+            // 免得 `byk --scope --help` 变成一条查文件的错误。
+            Some("--scope") => match args.get(1) {
+                Some(value) if !value.starts_with('-') => Route::Scope {
+                    file: value.clone(),
+                    args: args[2..].to_vec(),
+                },
+                _ => Route::ScopeUsage,
+            },
+            Some(first) => {
+                let rest = args[1..].to_vec();
+                match builtin::parse_name(first) {
+                    Some(name) => Route::Builtin { name, args: rest },
+                    None => Route::Alias {
+                        words: args.to_vec(),
+                    },
+                }
+            }
+        };
+
+        Self { route }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Route {
+        let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        Cli::parse_from(&owned).route
+    }
+
+    #[test]
+    fn version_flags() {
+        for arg in ["-v", "--version"] {
+            assert_eq!(parse(&[arg]), Route::Version { extra: vec![] });
+        }
+    }
+
+    #[test]
+    fn help_flags_and_bare_byk_share_the_page() {
+        for args in [&[][..], &["-h"][..], &["--help"][..]] {
+            assert_eq!(parse(args), Route::Help { extra: vec![] });
+        }
+    }
+
+    #[test]
+    fn extra_words_after_early_exit_options_stay_for_the_caller() {
+        assert_eq!(
+            parse(&["-h", "aaa"]),
+            Route::Help {
+                extra: vec!["aaa".into()]
+            }
+        );
+        assert_eq!(
+            parse(&["--version", "bbb"]),
+            Route::Version {
+                extra: vec!["bbb".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn scope_takes_one_value_and_leaves_the_rest() {
+        assert_eq!(
+            parse(&["--scope", "work@hello", "aaa", "bbb"]),
+            Route::Scope {
+                file: "work@hello".into(),
+                args: vec!["aaa".into(), "bbb".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn scope_without_value_is_usage() {
+        assert_eq!(parse(&["--scope"]), Route::ScopeUsage);
+    }
+
+    #[test]
+    fn scope_value_that_looks_like_an_option_is_usage() {
+        assert_eq!(parse(&["--scope", "--help"]), Route::ScopeUsage);
+    }
+
+    #[test]
+    fn scope_is_not_recognized_after_the_first_token() {
+        assert_eq!(
+            parse(&["hello", "--scope", "work@hello"]),
+            Route::Alias {
+                words: vec!["hello".into(), "--scope".into(), "work@hello".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn registered_builtin_names_become_a_builtin_route() {
+        assert_eq!(
+            parse(&["file", "alias@ops", "init"]),
+            Route::Builtin {
+                name: "file",
+                args: vec!["alias@ops".into(), "init".into()],
+            }
+        );
+        assert_eq!(
+            parse(&["print", "paths"]),
+            Route::Builtin {
+                name: "print",
+                args: vec!["paths".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn removed_options_are_plain_words_now() {
+        // `--paths` / `--check` 撤了：它们并进了 `byk print`，不再有第二种形态
+        assert_eq!(
+            parse(&["--paths"]),
+            Route::Alias {
+                words: vec!["--paths".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn double_dash_is_not_special() {
+        assert_eq!(
+            parse(&["--", "hello", "--help"]),
+            Route::Alias {
+                words: vec!["--".into(), "hello".into(), "--help".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn first_positional_stops_option_parsing() {
+        assert_eq!(
+            parse(&["hello", "-v"]),
+            Route::Alias {
+                words: vec!["hello".into(), "-v".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_option_goes_to_trailing() {
+        assert_eq!(
+            parse(&["--xyz"]),
+            Route::Alias {
+                words: vec!["--xyz".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn no_combined_short_flags() {
+        assert_eq!(
+            parse(&["-vh"]),
+            Route::Alias {
+                words: vec!["-vh".into()]
+            }
+        );
+    }
+}

@@ -12,9 +12,10 @@ use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{
     OPTIONS, SPECIAL, Special, VERBS, Verb, VerbInfo, special, unknown_verb_message,
 };
-use crate::builtin::{VerbInfo as CommandVerb, config, shell};
+use crate::builtin::file::{config, shell};
 use crate::model::{PathLayout, Scope, domain_description};
-use crate::utils::display::get_display_width;
+use crate::output::help::{VerbInfo as CommandVerb, help_options};
+use crate::output::table;
 use crate::utils::path::display_path;
 
 pub(crate) fn run(
@@ -43,11 +44,11 @@ pub(crate) fn page(layout: &PathLayout) -> String {
         "{} byk file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
         "Usage:".green().bold()
     ));
-    output.push_str(&render_section("Targets:", &target_rows(layout)));
+    output.push_str(&table::section("Targets:", &target_rows(layout)));
     output.push('\n');
-    output.push_str(&render_section("Options:", &help_options()));
+    output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&render_section("Alias file commands:", &commands));
+    output.push_str(&table::section("Alias file commands:", &commands));
     output.push('\n');
     output
 }
@@ -108,10 +109,6 @@ fn base(scope: &Scope, stem: &str) -> String {
     format!("byk file {}{}", scope.token(), stem)
 }
 
-fn help_options() -> Vec<(String, &'static str)> {
-    vec![("--help, -h".to_string(), "Show this help")]
-}
-
 /// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 链接文件）。
 fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let Ok(path) = resolve_target(scope, stem, layout) else {
@@ -160,9 +157,9 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
         base
     ));
     output.push('\n');
-    output.push_str(&render_section("Options:", &help_options()));
+    output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&render_section("Commands:", &commands));
+    output.push_str(&table::section("Commands:", &commands));
     output.push('\n');
     output
 }
@@ -211,10 +208,10 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
     output.push_str(&format!("{} {}\n", "FilePath:".green().bold(), target));
     output.push_str(&usage);
     output.push_str("\n\n");
-    output.push_str(&render_section("Options:", &entries));
+    output.push_str(&table::section("Options:", &entries));
     if matches!(info.verb, Verb::Clone | Verb::Merge) {
         output.push('\n');
-        output.push_str(&render_section("Sources:", &source_rows(layout)));
+        output.push_str(&table::section("Sources:", &source_rows(layout)));
         output.push_str(
             "  <spec> = <user>/<repo>[@<ref>][#<path>]; <ref> defaults to HEAD, a\n  directory <path> ends with `/`, and the `#` form lets the ref contain `/`.\n",
         );
@@ -255,30 +252,6 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
         (format!("{name}:<spec>"), description)
     }));
     rows
-}
-
-fn render_section<S: AsRef<str>>(title: &str, entries: &[(String, S)]) -> String {
-    if entries.is_empty() {
-        return String::new();
-    }
-
-    let width = entries
-        .iter()
-        .map(|(command, _)| get_display_width(command))
-        .max()
-        .unwrap_or(0);
-
-    let mut output = format!("{}\n", title.green().bold());
-    for (command, description) in entries {
-        let padding = " ".repeat(width.saturating_sub(get_display_width(command)));
-        output.push_str(&format!(
-            "  {}{}  {}\n",
-            command.cyan().bold(),
-            padding,
-            description.as_ref()
-        ));
-    }
-    output
 }
 
 #[cfg(test)]

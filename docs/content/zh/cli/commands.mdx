@@ -8,7 +8,7 @@ description: byk 的全部命令行表面：五个选项、合并空间与文件
 byk 的命令行只有四层：**选项**、**别名**、内置命令（只有 `file`，它改别名文件、设置文件与你的 shell 启动文件）、**程序接口**。除了[保留字](#保留字)里的几个词，其余任何一个词都会被当作别名去查找——所以想到什么名字都能用。不带参数运行 `byk` 则是[仪表盘](#仪表盘)。
 
 ```
-Usage: byk [OPTIONS] [ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
 ## 选项
@@ -65,7 +65,7 @@ BYK v0.9.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
-Usage: byk [OPTIONS] [ALIAS] [ARGS]...
+Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
   --version, -v          Print version
@@ -160,7 +160,7 @@ byk --scope work@ build            # 只查 ./.byk.json
 
 ```bash
 $ byk --scope work@ops
-Usage: byk --scope work@ops [SUB_ALIAS] [ARGS]...
+Usage: byk --scope work@ops [SUB_ALIAS]... [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -183,7 +183,7 @@ Sub Aliases:
 ```bash
 $ byk --scope
 
-Usage: byk --scope <DOMAIN@NAME> [ALIAS] [ARGS]...
+Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Domains:
   work@<name>   Alias files in the current directory
