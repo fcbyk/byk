@@ -32,7 +32,7 @@ byk special@文件 命令 [参数...]
 
 ### 命令
 
-所有设置共用一条点号地址——`ui.banner`、`net.github`、`domains.proj.path`——四个动词对它一视同仁。不带命令时打印全部设置（设置在前、文件域在后），`-h` 才是用法帮助。
+所有设置共用一条点号地址——`net.github`、`domains.proj.path`——四个动词对它一视同仁。不带命令时打印全部设置（设置在前、文件域在后），`-h` 才是用法帮助。
 
 | 命令 | 作用 |
 |------|------|
@@ -44,34 +44,27 @@ byk special@文件 命令 [参数...]
 
 ```bash
 byk special@config                         # 看全部设置
-byk special@config get ui.banner           # auto
-byk special@config set ui.banner never     # 关掉仪表盘顶部的装饰框
-byk special@config unset ui.banner         # 回到默认
+byk special@config get net.github          # direct
 byk special@config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
+byk special@config unset net.github        # 回到默认
 byk special@config list --json             # 有效值，给脚本用
 ```
 
 `get` 打印裸值，可以直接进 `$(...)`；`set` / `unset` 的结果提示写 stderr，管道里不会混进输出。地址写错会给出最近的候选，把组当值用会列出它下面的项：
 
 ```text
-$ byk special@config get ui.baner
-Unknown setting: "ui.baner"
-Hint: did you mean ui.banner?
+$ byk special@config get net.githb
+Unknown setting: "net.githb"
+Hint: did you mean net.github?
 ```
 
 ### 设置项
 
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | 仪表盘顶部的装饰框 |
-| `ui.domains` | `true` / `false` | `true` | 仪表盘的域清单 |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
 
-`auto` 在 stdout 不是终端时不显示——`byk | head`、脚本与编辑器插件拿到的输出天然干净。`always` 与 `never` 是字面意思。
-
-`ui.domains` 只关仪表盘那一段 `Domains:`，域本身照旧可用，`-h` 的域说明也不受影响。
-
-扫描别名文件时发现问题，那句 `N alias files have problems` **不受这个设置影响**：它是诊断，不是装饰。
+扫描别名文件时发现问题，框里会换成 `N alias files have problems`——它是诊断，不是装饰。
 
 `net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源。它不改写 URL 里写的地址，也不影响冻结后的 `src`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 
@@ -82,7 +75,6 @@ Hint: did you mean ui.banner?
 ```json
 {
   "net": { "github": "ghproxy" },
-  "ui": { "banner": "auto" },
   "domains": {
     "alias": { "path": "/Users/me/.byk/alias", "merge": true },
     "proj": { "path": "/Users/me/work/proj", "merge": true }
@@ -238,7 +230,7 @@ byk special@shell add completion
 
 - 敲 `special@` 列出 `config` 与 `shell`，各带一句说明；
 - 敲完 `special@config` / `special@shell` 补动词；`-` 开头补 `--help` / `-h`——它只在动词位，`special@config set -h` 里的 `-h` 是 `set` 的参数；
-- `get` / `set` / `unset` 补设置名，`set <设置名>` 补齐该键的候选值（如 `banner` → `auto` / `always` / `never`）；
+- `get` / `set` / `unset` 补设置名，`set <设置名>` 补齐该键的候选值（如 `net.github` → `direct` / `ghproxy`）；
 - `remove` / `update` 补账本里的 `<user>/<repo>`；`add` 的来源在远端，不补；
 - `add` / `remove` 的第一位补 `completion`，之后什么都不补——目标 shell 由运行环境决定，补一个 `bash` 出来就是教用户去做一件会被拒绝的事。
 

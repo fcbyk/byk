@@ -195,22 +195,22 @@ def test_a_hand_written_alias_entry_overrides_the_built_in_one(runner, tmp_path)
 
 
 def test_settings_are_addressed_by_dotted_paths(runner, tmp_path):
-    set_value = runner.run("special@config", "set", "ui.banner", "never")
+    set_value = runner.run("special@config", "set", "net.github", "ghproxy")
     assert set_value.returncode == 0, set_value.stderr
 
-    got = runner.run("special@config", "get", "ui.banner")
+    got = runner.run("special@config", "get", "net.github")
     assert got.returncode == 0, got.stderr
-    assert got.stdout.strip() == "never"
+    assert got.stdout.strip() == "ghproxy"
 
     listed = runner.run("special@config")
-    assert "ui.banner" in listed.stdout
-    assert "never" in listed.stdout
+    assert "net.github" in listed.stdout
+    assert "ghproxy" in listed.stdout
 
-    unset = runner.run("special@config", "unset", "ui.banner")
+    unset = runner.run("special@config", "unset", "net.github")
     assert unset.returncode == 0, unset.stderr
 
-    back = runner.run("special@config", "get", "ui.banner")
-    assert back.stdout.strip() == "auto"
+    back = runner.run("special@config", "get", "net.github")
+    assert back.stdout.strip() == "direct"
 
 
 def test_list_json_fills_in_defaults(runner, tmp_path):
@@ -221,9 +221,8 @@ def test_list_json_fills_in_defaults(runner, tmp_path):
     assert listed.returncode == 0, listed.stderr
 
     data = json.loads(listed.stdout)
-    assert data["ui"]["banner"] == "auto"
-    assert data["ui"]["domains"] is True
     assert data["net"]["github"] == "direct"
+    assert "ui" not in data
     assert data["domains"]["proj"]["path"] == str(directory)
     assert data["domains"]["proj"]["merge"] is False
     assert data["domains"]["alias"]["merge"] is True
@@ -236,7 +235,7 @@ def test_old_flat_keys_are_gone(runner, tmp_path):
     assert listed.returncode == 0, listed.stderr
 
     data = json.loads(listed.stdout)
-    assert data["ui"]["banner"] == "auto"
+    assert "ui" not in data
     assert data["net"]["github"] == "direct"
 
 
@@ -248,7 +247,7 @@ def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
     assert listed.returncode == 0
     assert "Warning: failed to parse" in listed.stderr
 
-    refused = runner.run("special@config", "set", "ui.banner", "never")
+    refused = runner.run("special@config", "set", "net.github", "ghproxy")
     assert refused.returncode == 1
     assert "cannot be read as a JSON object" in refused.stderr
     # 原文件一个字节都不该被动
@@ -256,9 +255,9 @@ def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
 
 
 def test_unknown_settings_suggest_the_nearest_path(runner, tmp_path):
-    guessed = runner.run("special@config", "get", "ui.baner")
+    guessed = runner.run("special@config", "get", "net.githb")
     assert guessed.returncode == 1
-    assert "did you mean ui.banner?" in guessed.stderr
+    assert "did you mean net.github?" in guessed.stderr
 
     group = runner.run("special@config", "get", "net")
     assert group.returncode == 1

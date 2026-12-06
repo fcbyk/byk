@@ -47,7 +47,7 @@ Two special files exist today:
 
 ### Commands
 
-Every setting shares one dotted address — `ui.banner`, `net.github`,
+Every setting shares one dotted address — `net.github`,
 `domains.proj.path` — and the four verbs treat them all the same. With no
 command it prints every setting (settings first, file domains after); `-h`
 prints usage help instead.
@@ -62,10 +62,9 @@ prints usage help instead.
 
 ```bash
 byk special@config                         # every setting
-byk special@config get ui.banner           # auto
-byk special@config set ui.banner never     # drop the box above the dashboard
-byk special@config unset ui.banner         # back to the default
+byk special@config get net.github          # direct
 byk special@config set net.github ghproxy  # read GitHub files through gh-proxy
+byk special@config unset net.github        # back to the default
 byk special@config list --json             # effective values, for scripts
 ```
 
@@ -74,27 +73,20 @@ so pipelines stay clean. A typo gets the nearest candidate, and using a group as
 a value lists what lives under it:
 
 ```text
-$ byk special@config get ui.baner
-Unknown setting: "ui.baner"
-Hint: did you mean ui.banner?
+$ byk special@config get net.githb
+Unknown setting: "net.githb"
+Hint: did you mean net.github?
 ```
 
 ### Settings
 
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
-| `ui.banner` | `auto` / `always` / `never` | `auto` | The decorative box above the dashboard |
-| `ui.domains` | `true` / `false` | `true` | The domain list in the dashboard |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
-`auto` hides it when stdout is not a terminal, so `byk | head`, scripts, and
-editor plugins get clean output for free. `always` and `never` are literal.
-
-`ui.domains` only drops the `Domains:` block from the dashboard: the domains
-still work, and the `Domains:` section of `-h` is untouched.
-
-When scanning alias files turns up problems, the `N alias files have problems`
-line **ignores this setting**: it is a warning, not decoration.
+When scanning alias files turns up problems, the box shows
+`N alias files have problems` instead of the version: it is a diagnostic, not
+decoration.
 
 `net.github` only affects **requests that read or write GitHub files**: the
 `clone` source. It never rewrites the URL
@@ -111,7 +103,6 @@ go direct — a mirror never sees them.
 ```json
 {
   "net": { "github": "ghproxy" },
-  "ui": { "banner": "auto" },
   "domains": {
     "alias": { "path": "/Users/me/.byk/alias", "merge": true },
     "proj": { "path": "/Users/me/work/proj", "merge": true }
@@ -352,7 +343,7 @@ rather than from the file-command verb list:
   `--help` / `-h` — those live in the verb slot only, since `special@config set -h`
   passes `-h` to `set`;
 - `get`, `set`, and `unset` complete setting names, and `set <name>` completes
-  that key's values (`banner` → `auto` / `always` / `never`);
+  that key's values (`net.github` → `direct` / `ghproxy`);
 - `add` and `remove` complete `completion` in the first slot and nothing after
   it — the target shell comes from the environment, so offering `bash` there
   would be teaching a command that gets refused.

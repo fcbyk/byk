@@ -1,6 +1,6 @@
 //! 设置项的地址树：键名、取值类型、默认值与说明。
 //!
-//! 地址是点号分隔的路径，`ui.banner` 与 `domains.proj.path` 一样对待。`domains` 是唯一的
+//! 地址是点号分隔的路径，`net.github` 与 `domains.proj.path` 一样对待。`domains` 是唯一的
 //! Map 节点：中间那段是域名（运行时才知道），最后一段是固定字段。
 
 use serde_json::Value;
@@ -65,30 +65,6 @@ pub(crate) const DOMAIN_FIELDS: &[Field] = &[
 pub(crate) const ROOT: Node = Node::Group {
     description: "byk settings",
     children: &[
-        (
-            "ui",
-            Node::Group {
-                description: "How byk's output looks",
-                children: &[
-                    (
-                        "banner",
-                        Node::Leaf(Leaf {
-                            kind: Kind::Enum(&["auto", "always", "never"]),
-                            default: "auto",
-                            description: "Show the banner in the dashboard",
-                        }),
-                    ),
-                    (
-                        "domains",
-                        Node::Leaf(Leaf {
-                            kind: Kind::Bool,
-                            default: "true",
-                            description: "Show the domain list in the dashboard",
-                        }),
-                    ),
-                ],
-            },
-        ),
         (
             "net",
             Node::Group {
@@ -347,7 +323,7 @@ fn collect(node: &'static Node, prefix: &mut Vec<String>, leaves: &mut Vec<(Stri
     }
 }
 
-/// 某个静态叶子（不含 `domains`）：`ui.banner` 这类。
+/// 某个静态叶子（不含 `domains`）：`net.github` 这类。
 pub(crate) fn static_leaf(path: &str) -> Option<&'static Leaf> {
     match walk(path).ok()?.0 {
         Target::Leaf { leaf, .. } => Some(leaf),
@@ -355,7 +331,7 @@ pub(crate) fn static_leaf(path: &str) -> Option<&'static Leaf> {
     }
 }
 
-/// 路径的补全候选。`partial` 是光标前的整词，可能是 `ui.b` 或 `domains.proj.`。
+/// 路径的补全候选。`partial` 是光标前的整词，可能是 `net.g` 或 `domains.proj.`。
 pub(crate) fn candidates(partial: &str, domains: &Domains) -> Vec<String> {
     let (prefix, typed) = match partial.rfind('.') {
         Some(index) => (&partial[..=index], &partial[index + 1..]),
@@ -516,7 +492,7 @@ fn expand_home(raw: &str) -> PathBuf {
 
 fn invalid(path: &str) -> String {
     format!(
-        "Invalid setting: {path:?}\nHint: use a dotted path, e.g. `ui.banner` or `domains.proj.path`"
+        "Invalid setting: {path:?}\nHint: use a dotted path, e.g. `net.github` or `domains.proj.path`"
     )
 }
 
@@ -603,14 +579,14 @@ mod tests {
 
     #[test]
     fn resolves_top_level_leaves() {
-        let target = resolve("ui.banner", &domains(), Intent::Read).unwrap();
-        assert_eq!(target.path(), "ui.banner");
+        let target = resolve("net.github", &domains(), Intent::Read).unwrap();
+        assert_eq!(target.path(), "net.github");
         assert!(matches!(target, Target::Leaf { .. }));
     }
 
     #[test]
     fn group_alone_is_a_target_but_not_a_value() {
-        let target = resolve("ui", &domains(), Intent::Read).unwrap();
+        let target = resolve("net", &domains(), Intent::Read).unwrap();
         assert!(matches!(target, Target::Group { .. }));
     }
 
@@ -682,37 +658,32 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("reserved"), "{error}");
 
-        for path in ["", "ui.", ".ui", "ui..banner"] {
+        for path in ["", "net.", ".net", "net..github"] {
             assert!(resolve(path, &domains(), Intent::Read).is_err(), "{path}");
         }
     }
 
     #[test]
     fn suggests_a_close_name() {
-        let error = resolve("ui.baner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("did you mean ui.banner?"), "{error}");
+        let error = resolve("net.githb", &domains(), Intent::Read).unwrap_err();
+        assert!(error.contains("did you mean net.github?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: ui, net, domains"), "{error}");
+        assert!(error.contains("Available: net, domains"), "{error}");
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["ui.banner", "ui.domains", "net.github"]);
+        assert_eq!(paths, vec!["net.github"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["ui.", "net.", "domains."]);
-        assert_eq!(
-            candidates("ui.", &domains()),
-            vec!["ui.banner", "ui.domains"]
-        );
-        assert_eq!(candidates("ui.b", &domains()), vec!["ui.banner"]);
-        assert_eq!(candidates("ui.d", &domains()), vec!["ui.domains"]);
+        assert_eq!(candidates("", &domains()), vec!["net.", "domains."]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
-        assert!(candidates("ui.banner.", &domains()).is_empty());
+        assert_eq!(candidates("net.g", &domains()), vec!["net.github"]);
+        assert!(candidates("net.github.", &domains()).is_empty());
     }
 
     #[test]
@@ -736,8 +707,8 @@ mod tests {
     #[test]
     fn values_complete_only_for_choices() {
         assert_eq!(
-            value_candidates("ui.banner", ""),
-            vec!["auto", "always", "never"]
+            value_candidates("net.github", ""),
+            vec!["direct", "ghproxy"]
         );
         assert_eq!(value_candidates("domains.proj.merge", "t"), vec!["true"]);
         assert!(value_candidates("domains.proj.path", "").is_empty());
@@ -745,10 +716,10 @@ mod tests {
 
     #[test]
     fn describes_groups_maps_and_leaves() {
-        assert_eq!(describe("ui."), Some("How byk's output looks"));
+        assert_eq!(describe("net."), Some("How byk reaches the network"));
         assert_eq!(
-            describe("ui.banner"),
-            Some("Show the banner in the dashboard")
+            describe("net.github"),
+            Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
         );
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(

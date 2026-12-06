@@ -165,23 +165,19 @@ mod tests {
 
         assert_eq!(
             complete(&words(&["special@config", "get"]), "", &layout),
-            Some(vec![
-                "ui.".to_string(),
-                "net.".to_string(),
-                "domains.".to_string()
-            ])
+            Some(vec!["net.".to_string(), "domains.".to_string()])
         );
         assert_eq!(
             complete(&words(&["special@config", "unset"]), "net", &layout),
             Some(vec!["net.".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "u", &layout),
-            Some(vec!["ui.".to_string()])
+            complete(&words(&["special@config", "set"]), "n", &layout),
+            Some(vec!["net.".to_string()])
         );
         assert_eq!(
-            complete(&words(&["special@config", "set"]), "ui.", &layout),
-            Some(vec!["ui.banner".to_string(), "ui.domains".to_string()])
+            complete(&words(&["special@config", "set"]), "net.", &layout),
+            Some(vec!["net.github".to_string()])
         );
         // 已注册的域直接出现在中间那段
         assert_eq!(
@@ -206,20 +202,12 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["special@config", "set", "ui.banner"]), "", &layout),
-            Some(vec![
-                "auto".to_string(),
-                "always".to_string(),
-                "never".to_string()
-            ])
-        );
-        assert_eq!(
             complete(
-                &words(&["special@config", "set", "ui.banner"]),
-                "al",
+                &words(&["special@config", "set", "net.github"]),
+                "",
                 &layout
             ),
-            Some(vec!["always".to_string()])
+            Some(vec!["direct".to_string(), "ghproxy".to_string()])
         );
         assert_eq!(
             complete(
@@ -248,13 +236,13 @@ mod tests {
         );
         // 未知设置项没有候选
         assert_eq!(
-            complete(&words(&["special@config", "set", "ui.baner"]), "", &layout),
+            complete(&words(&["special@config", "set", "net.githb"]), "", &layout),
             Some(Vec::new())
         );
         // 值已给：不再补
         assert_eq!(
             complete(
-                &words(&["special@config", "set", "ui.banner", "auto"]),
+                &words(&["special@config", "set", "net.github", "direct"]),
                 "",
                 &layout
             ),
@@ -263,11 +251,7 @@ mod tests {
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
             complete(&words(&["special@config", "set", "--new"]), "", &layout),
-            Some(vec![
-                "ui.".to_string(),
-                "net.".to_string(),
-                "domains.".to_string()
-            ])
+            Some(vec!["net.".to_string(), "domains.".to_string()])
         );
     }
 

@@ -743,23 +743,21 @@ def test_api_complete_system_settings(runner):
     r = runner.run("__api__", "complete", "--with-descriptions", "special@config", "set", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "ui.\tHow byk's output looks",
         "net.\tHow byk reaches the network",
         "domains.\tExtra file domains",
     ]
 
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "special@config", "set", "ui."
+        "__api__", "complete", "--with-descriptions", "special@config", "set", "net."
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "ui.banner\tShow the banner in the dashboard",
-        "ui.domains\tShow the domain list in the dashboard",
+        "net.github\tHow byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
     ]
 
-    r = runner.run("__api__", "complete", "special@config", "set", "ui.banner", "")
+    r = runner.run("__api__", "complete", "special@config", "set", "net.github", "")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["auto", "always", "never"]
+    assert r.stdout.splitlines() == ["direct", "ghproxy"]
 
 
 

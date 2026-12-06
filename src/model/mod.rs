@@ -7,7 +7,7 @@ mod paths;
 mod scope;
 mod types;
 
-pub(crate) use config::{Banner, Config};
+pub(crate) use config::Config;
 pub(crate) use domain::{DEFAULT_DOMAIN, Domain, domain_description};
 pub(crate) use keys::build_file_key;
 pub use paths::PathLayout;

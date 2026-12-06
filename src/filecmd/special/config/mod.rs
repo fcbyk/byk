@@ -1,17 +1,15 @@
 //! `special@config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
 //!
-//! 所有设置共享一条点号地址（`ui.banner`、`domains.proj.path`），四个动词对它一视同仁；
+//! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
 
 mod render;
-
-use std::io::IsTerminal;
 
 use serde_json::Map;
 
 use crate::filecmd::special::VerbInfo;
 use crate::model::config::schema::{self, Intent, resolve};
-use crate::model::{Banner, Config, PathLayout};
+use crate::model::{Config, PathLayout};
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
@@ -42,21 +40,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         usage: "",
     },
 ];
-
-/// 仪表盘顶部的装饰框现在要不要画。
-///
-/// `auto` 的判据是 stdout 是否终端：`byk | head`、管道里取状态、编辑器插件调用，
-/// 都不该被一个框打扰。
-pub(crate) fn banner_enabled(layout: &PathLayout) -> bool {
-    let config = layout.config();
-    print_warning(config.warning().map(str::to_string));
-
-    match config.banner() {
-        Banner::Auto => std::io::stdout().is_terminal(),
-        Banner::Always => true,
-        Banner::Never => false,
-    }
-}
 
 /// 访问 GitHub 文件时走的通道。
 ///

@@ -1163,12 +1163,8 @@ mod tests {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
             &words(&["special@config", "set", ""]),
-            &words(&["ui.banner", "net.github"]),
+            &words(&["net.github", "domains."]),
             &env.layout,
-        );
-        assert_eq!(
-            map.get("ui.banner").map(String::as_str),
-            Some("Show the banner in the dashboard")
         );
         assert_eq!(
             map.get("net.github").map(String::as_str),

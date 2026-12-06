@@ -34,25 +34,13 @@ def test_page_lists_every_section_in_order(runner, tmp_path):
 
 
 def test_help_matches_the_dashboard(runner, tmp_path):
-    """两个入口输出一样；管道里 auto 不画框，所以把框固定为 always"""
-    runner.set_config({"ui": {"banner": "always"}})
+    """两个入口输出一字不差"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
     assert (
         runner.run("-h", cwd=str(tmp_path)).stdout
         == runner.run(cwd=str(tmp_path)).stdout
     )
-
-
-def test_help_ignores_the_settings(runner, tmp_path):
-    """`-h` 不看 ui.banner / ui.domains，永远完整"""
-    runner.set_config({"ui": {"banner": "never", "domains": False}})
-
-    r = runner.run("-h", cwd=str(tmp_path))
-
-    assert r.returncode == 0
-    assert "BYK v" in r.stdout
-    assert "Domains:" in r.stdout
 
 
 def test_help_short_matches_long(runner):
@@ -115,16 +103,16 @@ def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
     assert row.endswith("~/work (file-scoped)")
 
 
-def test_help_truncates_the_alias_list(runner, tmp_path):
-    """`-h` 只列前 20 条并指向 `byk`；`byk` 不截断"""
+def test_both_entries_list_every_alias(runner, tmp_path):
+    """两个入口都不截断别名清单"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h", cwd=str(tmp_path))
     dashboard = runner.run(cwd=str(tmp_path))
 
-    assert "... 5 more (byk lists them all)" in help_page.stdout
-    assert "a24" not in help_page.stdout
+    assert "a24" in help_page.stdout
     assert "a24" in dashboard.stdout
+    assert "more (byk lists" not in help_page.stdout
     assert "more (byk lists" not in dashboard.stdout
 
 
@@ -147,17 +135,3 @@ def test_without_aliases(runner, tmp_path):
     assert r.returncode == 0
     assert "Aliases: none" in r.stdout
 
-
-def test_dashboard_hides_the_domain_list(runner, tmp_path):
-    """ui.domains 关掉后 Domains 段整段消失，别名紧接 Options"""
-    runner.set_config({"ui": {"domains": False}})
-    runner.prepare_alias_json("demo", {"hello": "echo hello"})
-
-    r = runner.run(cwd=str(tmp_path))
-
-    assert r.returncode == 0
-    assert "Domains:" not in r.stdout
-    lines = r.stdout.splitlines()
-    assert lines[0] == ""
-    assert lines[1].startswith("Usage: byk")
-    assert "hello" in r.stdout

@@ -58,7 +58,7 @@ Six invocation forms:
 - `byk special@file command` — special files, non-alias files that each have their own commands: `special@config` (settings), `special@shell` (your shell's startup file); `byk special@config -h` lists them
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 
-Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page and ignores settings, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
+Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Special Files](https://cli.fcbyk.com/cli/special-files).
 
 ## Installation
 

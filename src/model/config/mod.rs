@@ -13,14 +13,6 @@ use serde_json::{Map, Value};
 use super::domain::{DEFAULT_DOMAIN, DOMAINS_KEY, Domains};
 use schema::Target;
 
-/// 仪表盘顶部装饰框的开关。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Banner {
-    Auto,
-    Always,
-    Never,
-}
-
 /// 一个设置项的当前值。
 #[derive(Debug)]
 pub(crate) struct Shown {
@@ -102,19 +94,6 @@ impl Config {
 
     pub(crate) fn raw(&self) -> &Map<String, Value> {
         &self.object
-    }
-
-    pub(crate) fn banner(&self) -> Banner {
-        match self.text("ui.banner").as_deref() {
-            Some("always") => Banner::Always,
-            Some("never") => Banner::Never,
-            _ => Banner::Auto,
-        }
-    }
-
-    /// 仪表盘的 `Domains:` 段要不要画；缺省与读不懂都按显示处理。
-    pub(crate) fn domains_shown(&self) -> bool {
-        self.text("ui.domains").as_deref() != Some("false")
     }
 
     /// 一个地址的当前值；组不是值，会报错并列出子项。
@@ -599,14 +578,14 @@ mod tests {
     fn set_writes_nested_json_and_get_reads_it_back() {
         let (_temp, root) = fixture();
 
-        assert_eq!(set(&root, "ui.banner", "never").unwrap(), "never");
-        assert_eq!(read(&root), json!({"ui": {"banner": "never"}}));
+        assert_eq!(set(&root, "net.github", "ghproxy").unwrap(), "ghproxy");
+        assert_eq!(read(&root), json!({"net": {"github": "ghproxy"}}));
 
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
-        let target = resolve("ui.banner", layout.domains(), Intent::Read).unwrap();
+        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
-        assert_eq!(shown.value, "never");
+        assert_eq!(shown.value, "ghproxy");
         assert!(!shown.is_default);
     }
 
@@ -616,9 +595,9 @@ mod tests {
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
 
-        let target = resolve("ui.banner", layout.domains(), Intent::Read).unwrap();
+        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
-        assert_eq!(shown.value, "auto");
+        assert_eq!(shown.value, "direct");
         assert!(shown.is_default);
     }
 
@@ -626,10 +605,10 @@ mod tests {
     fn unset_prunes_the_empty_group() {
         let (_temp, root) = fixture();
 
-        set(&root, "ui.banner", "never").unwrap();
+        set(&root, "net.github", "ghproxy").unwrap();
         assert_eq!(
-            unset(&root, "ui.banner").unwrap(),
-            "ui.banner = auto (default)"
+            unset(&root, "net.github").unwrap(),
+            "net.github = direct (default)"
         );
         assert_eq!(read(&root), json!({}));
     }
@@ -638,10 +617,10 @@ mod tests {
     fn invalid_values_never_reach_the_file() {
         let (_temp, root) = fixture();
 
-        let error = set(&root, "ui.banner", "nvr").unwrap_err();
+        let error = set(&root, "net.github", "mirror").unwrap_err();
         assert_eq!(
             error,
-            "Invalid value for ui.banner: \"nvr\"\nExpected: auto, always, never"
+            "Invalid value for net.github: \"mirror\"\nExpected: direct, ghproxy"
         );
         assert!(!root.join("byk.config.json").exists());
     }
@@ -651,7 +630,7 @@ mod tests {
         let (_temp, root) = fixture();
         fs::write(root.join("byk.config.json"), "{not json").unwrap();
 
-        let error = set(&root, "ui.banner", "never").unwrap_err();
+        let error = set(&root, "net.github", "ghproxy").unwrap_err();
         assert!(error.contains("cannot be read as a JSON object"), "{error}");
 
         // 原文件一个字节都不该被动
@@ -770,19 +749,19 @@ mod tests {
             root.join("byk.config.json"),
             json!({
                 "future": {"key": 1},
-                "ui": {"banner": "auto", "note": "keep me"},
+                "net": {"github": "direct", "note": "keep me"},
                 "domains": {"proj": {"path": "/tmp", "extra": true}}
             })
             .to_string(),
         )
         .unwrap();
 
-        set(&root, "ui.banner", "never").unwrap();
+        set(&root, "net.github", "ghproxy").unwrap();
         set(&root, "domains.proj.merge", "true").unwrap();
 
         let after = read(&root);
         assert_eq!(after["future"]["key"], json!(1));
-        assert_eq!(after["ui"]["note"], json!("keep me"));
+        assert_eq!(after["net"]["note"], json!("keep me"));
         assert_eq!(after["domains"]["proj"]["extra"], json!(true));
     }
 
@@ -792,10 +771,10 @@ mod tests {
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
 
-        let target = resolve("ui", layout.domains(), Intent::Read).unwrap();
+        let target = resolve("net", layout.domains(), Intent::Read).unwrap();
         let error = config.shown(&target, layout.domains()).unwrap_err();
-        assert!(error.contains("ui is a group"), "{error}");
-        assert!(error.contains("ui.banner"), "{error}");
+        assert!(error.contains("net is a group"), "{error}");
+        assert!(error.contains("net.github"), "{error}");
     }
 
     #[test]

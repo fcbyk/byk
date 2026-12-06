@@ -1,8 +1,7 @@
-//! `byk` 与 `byk -h` 共用的那一页：banner、用法、选项、域清单、别名清单。
+//! `byk` 与 `byk -h` 的那一页：banner、用法、选项、域清单、别名清单。
 //!
-//! 两个入口只差三处：裸 `byk` 看设置（`ui.banner` / `ui.domains`）、别名清单全列；
-//! `-h` 一律全量、不读设置，别名清单只取前 [`ALIAS_ROWS`] 条并提示去 `byk` 看全。
-//! 内容本身相同，都要扫别名文件，所以这一页随目录与机器变化，不是常量。只打快照，
+//! 只有一种形态：裸 `byk` 直接路由到这里，与 `-h` 输出一字不差。
+//! 内容随目录与机器变化，都要扫别名文件，所以这一页不是常量。只打快照，
 //! 不刷新、不发网络请求——管道里跑同样安全。
 //! 顶部的框在本模块的 [`banner`]，别名条目的渲染与 `byk <group>` 共用 [`crate::alias_list`]。
 
@@ -11,7 +10,6 @@ mod banner;
 use colored::Colorize;
 
 use crate::alias_list;
-use crate::filecmd::special::config::banner_enabled;
 use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::display;
@@ -19,30 +17,8 @@ use crate::utils::path::display_path;
 
 const USAGE: &str = "byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...";
 
-/// `-h` 里最多列几条别名：再多就把页面撑成一份清单，用法参考反而找不到。
-///
-/// `byk` 不截——它就是「我有什么」，出口在它身上。
-const ALIAS_ROWS: usize = 20;
-
-/// 这一页由谁调起。
-pub(crate) enum Mode {
-    /// 裸 `byk`：`ui.banner` / `ui.domains` 说了算，别名全列。
-    Dashboard,
-    /// `-h`：装饰关不掉，别名清单截断。
-    Full,
-}
-
-pub fn run(layout: &PathLayout, mode: Mode) -> i32 {
-    let (show_banner, show_domains, alias_limit) = match mode {
-        Mode::Full => (true, true, Some(ALIAS_ROWS)),
-        Mode::Dashboard => (
-            banner_enabled(layout),
-            layout.config().domains_shown(),
-            None,
-        ),
-    };
-
-    for line in page(layout, show_banner, show_domains, alias_limit) {
+pub fn run(layout: &PathLayout) -> i32 {
+    for line in page(layout) {
         println!("{line}");
     }
     0
@@ -51,30 +27,17 @@ pub fn run(layout: &PathLayout, mode: Mode) -> i32 {
 /// 描述至少留这么宽：终端窄到放不下标签时宁可溢出，也不逐字折行。
 const MIN_TEXT_WIDTH: usize = 20;
 
-/// 整页的行；`run` 只负责打印。`alias_limit` 为 `None` 时别名全列。
-fn page(
-    layout: &PathLayout,
-    show_banner: bool,
-    show_domains: bool,
-    alias_limit: Option<usize>,
-) -> Vec<String> {
+/// 整页的行；`run` 只负责打印。
+fn page(layout: &PathLayout) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report(layout);
     let problems = loaded.report.problem_file_count();
 
     let mut lines = vec![String::new()];
-
-    // 装饰可关，诊断不可关：有问题的文件数必须露出来。
-    if show_banner || problems > 0 {
-        lines.extend(banner::lines(problems));
-        lines.push(String::new());
-    }
+    lines.extend(banner::lines(problems));
+    lines.push(String::new());
 
     let options = option_rows();
-    let domains = if show_domains {
-        domain_rows(layout)
-    } else {
-        Vec::new()
-    };
+    let domains = domain_rows(layout);
     // 两张表共用一列：同一页里描述不该错开。
     let label_width = options
         .iter()
@@ -90,13 +53,11 @@ fn page(
     lines.extend(table_lines(&options, label_width, terminal_width));
     lines.push(String::new());
 
-    if show_domains {
-        lines.push("Domains:".green().bold().to_string());
-        lines.extend(table_lines(&domains, label_width, terminal_width));
-        lines.push(String::new());
-    }
+    lines.push("Domains:".green().bold().to_string());
+    lines.extend(table_lines(&domains, label_width, terminal_width));
+    lines.push(String::new());
 
-    lines.extend(alias_lines(&loaded.merged, alias_limit));
+    lines.extend(alias_lines(&loaded.merged));
     lines.push(String::new());
 
     lines
@@ -180,26 +141,15 @@ fn table_lines(
 }
 
 /// 别名清单；一条都没有时收成 `Aliases: none` 一行，不留空块。
-///
-/// 截断时补一行去处的提示——`byk` 不截，所以那句话永远成立。
-fn alias_lines(merged: &MergedConfig, limit: Option<usize>) -> Vec<String> {
-    let (items, hidden) = match limit {
-        Some(limit) => alias_list::render_lines_limited(merged, limit),
-        None => (alias_list::render_lines(merged), 0),
-    };
+fn alias_lines(merged: &MergedConfig) -> Vec<String> {
+    let items = alias_list::render_lines(merged);
 
-    if items.is_empty() && hidden == 0 {
+    if items.is_empty() {
         return vec![format!("{} {}", "Aliases:".green().bold(), "none".dimmed())];
     }
 
     let mut lines = vec!["Aliases:".green().bold().to_string()];
     lines.extend(items);
-    if hidden > 0 {
-        lines.push(format!(
-            "  {}",
-            format!("... {hidden} more (byk lists them all)").dimmed()
-        ));
-    }
     lines
 }
 
@@ -278,7 +228,7 @@ mod tests {
     fn page_orders_usage_options_domains_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, true, true, None));
+        let lines = plain(&page(&layout));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Domains:"));
@@ -286,24 +236,14 @@ mod tests {
     }
 
     #[test]
-    fn hidden_banner_starts_at_usage() {
+    fn page_starts_with_the_banner() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, false, true, None));
+        let lines = plain(&page(&layout));
 
         assert_eq!(lines[0], "");
-        assert!(lines[1].starts_with("Usage: byk"));
-        assert!(!lines.iter().any(|line| line.starts_with("BYK v")));
-    }
-
-    #[test]
-    fn hidden_domains_skip_the_block() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, false, false, None));
-
-        assert!(!lines.iter().any(|line| line == "Domains:"));
-        assert!(position(&lines, "Aliases") > position(&lines, "Options:"));
+        assert!(lines[2].starts_with("BYK v"));
+        assert!(lines.iter().any(|line| line.starts_with("Usage: byk")));
     }
 
     #[test]
@@ -364,7 +304,7 @@ mod tests {
     #[test]
     fn empty_aliases_collapse_to_one_line() {
         let merged: MergedConfig = std::collections::HashMap::new();
-        assert_eq!(plain(&alias_lines(&merged, None)), vec!["Aliases: none"]);
+        assert_eq!(plain(&alias_lines(&merged)), vec!["Aliases: none"]);
     }
 
     #[test]
@@ -410,7 +350,7 @@ mod tests {
     fn one_page_uses_one_description_column() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, false, true, None));
+        let lines = plain(&page(&layout));
 
         assert_eq!(
             lines
@@ -450,27 +390,10 @@ mod tests {
     }
 
     #[test]
-    fn a_limited_alias_list_points_at_byk() {
+    fn alias_lines_show_everything() {
         let merged = merged_with(&["aaa", "bbb", "ccc"]);
 
-        let lines = plain(&alias_lines(&merged, Some(2)));
-
-        assert_eq!(
-            lines,
-            vec![
-                "Aliases:",
-                "  aaa  echo hi",
-                "  bbb  echo hi",
-                "  ... 1 more (byk lists them all)",
-            ]
-        );
-    }
-
-    #[test]
-    fn an_unlimited_alias_list_shows_everything() {
-        let merged = merged_with(&["aaa", "bbb", "ccc"]);
-
-        let lines = plain(&alias_lines(&merged, None));
+        let lines = plain(&alias_lines(&merged));
 
         assert_eq!(lines.len(), 4);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
