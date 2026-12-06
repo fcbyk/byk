@@ -1,27 +1,36 @@
-//! `byk file` 的补全候选：文件地址、动词、选项、来源文件与已有 key。
+//! `byk file` 的补全候选：目标、动词、选项、来源文件、已有 key 与设置地址。
 
 use std::fs;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::model::{PathLayout, Scope};
+use crate::builtin::{config, shell};
+use crate::model::PathLayout;
+use crate::model::Scope;
+use crate::model::config::schema;
 use crate::resolve::validate_filename;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
+use crate::builtin::file::spec::{
+    HELP_FLAGS, OPTION_ALIASES, OPTIONS, SPECIAL, Special, VERBS, Verb, special, split_head,
+};
 use crate::completion::at_prefix::complete_address;
 
-/// 补全 `byk file <file> <verb> ...`。
+/// 补全 `byk file <target> ...`。
 ///
 /// `args` 是 `file` 之后的完整词（不含当前词），`partial` 是当前词。
 /// 返回 `None` 表示这些词不归 `file` 解释，调用方继续按别名补全。
 pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
-    // 还没给文件：补 `work@` / `alias@` 与文件 key
+    // 还没给目标：补文件地址，以及 `config` / `shell`
     let Some(token) = args.first() else {
-        return Some(file_tokens(partial, layout));
+        return Some(target_tokens(partial, layout));
     };
+
+    if let Some(special) = special(token) {
+        return Some(special_args(special, &args[1..], partial, layout));
+    }
 
     let (scope, stem) = split_head(layout, token)?;
     if !validate_filename(stem) {
@@ -67,12 +76,31 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
     Some(candidates)
 }
 
-/// 文件地址候选：只补到 `@` 为止（`work@` / `alias@`），`@` 之后交给文件 key。
-fn file_tokens(partial: &str, layout: &PathLayout) -> Vec<String> {
-    complete_address(partial, layout)
+/// 目标候选：文件地址补到 `@` 为止，后面跟上 `config` / `shell`。
+fn target_tokens(partial: &str, layout: &PathLayout) -> Vec<String> {
+    let mut tokens = complete_address(partial, layout);
+    tokens.extend(
+        SPECIAL
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| name.starts_with(partial))
+            .map(str::to_string),
+    );
+    tokens
 }
+
 fn verb_candidates(partial: &str) -> Vec<String> {
     VERBS
+        .iter()
+        .map(|info| info.name)
+        .filter(|name| name.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `config` / `shell` 的动词表来自各自的模块，类型也不同。
+fn target_verbs(verbs: &[crate::builtin::VerbInfo], partial: &str) -> Vec<String> {
+    verbs
         .iter()
         .map(|info| info.name)
         .filter(|name| name.starts_with(partial))
@@ -246,6 +274,88 @@ fn collect_alias_keys(object: &Map<String, Value>, prefix: &str, out: &mut Vec<S
     }
 }
 
+/// `config` / `shell` 的参数：动词表与选项归它们自己，这里只做转接。
+fn special_args(
+    special: Special,
+    args: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Vec<String> {
+    match special {
+        Special::Config => config_args(args, partial, layout),
+        Special::Shell => shell_args(args, partial),
+    }
+}
+
+/// `get` / `set` / `unset` 认设置地址；`set` 的第二位认该地址的候选值。
+fn config_args(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        // 刚敲完 `config`：`-` 开头补开关，否则补动词
+        return if partial.starts_with('-') {
+            help_flags(partial)
+        } else {
+            target_verbs(config::VERBS, partial)
+        };
+    };
+    if partial.starts_with('-') {
+        return config_flags(verb, partial);
+    }
+
+    let positional: Vec<&String> = args[1..]
+        .iter()
+        .filter(|arg| !arg.starts_with('-'))
+        .collect();
+
+    match (verb, positional.len()) {
+        ("get" | "set" | "unset", 0) => schema::candidates(partial, layout.domains()),
+        ("set", 1) => schema::value_candidates(positional[0], partial),
+        _ => Vec::new(),
+    }
+}
+
+/// 本目标自己的开关：`--help` 之外，`set` 认 `--new`、`list` 认 `--json`。
+fn config_flags(verb: &str, partial: &str) -> Vec<String> {
+    let mut flags = vec!["--help", "-h"];
+    match verb {
+        "set" => flags.push("--new"),
+        "list" => flags.push("--json"),
+        _ => {}
+    }
+    flags
+        .into_iter()
+        .filter(|flag| flag.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `add` / `remove` 的第一位是对象，之后没有候选：目标 shell 由运行环境决定，
+/// 补一个 `bash` 出来等于教用户去做一件会被拒绝的事。
+fn shell_args(args: &[String], partial: &str) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        return if partial.starts_with('-') {
+            help_flags(partial)
+        } else {
+            target_verbs(shell::VERBS, partial)
+        };
+    };
+    // 拼错的动词不补开关：位置上摆着不会生效的东西，比没有候选更糟
+    if !matches!(verb, "add" | "remove") {
+        return Vec::new();
+    }
+    if partial.starts_with('-') {
+        return help_flags(partial);
+    }
+    if !args[1..].is_empty() {
+        return Vec::new();
+    }
+
+    shell::items()
+        .into_iter()
+        .filter(|candidate| candidate.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,11 +372,16 @@ mod tests {
     }
 
     #[test]
-    fn complete_file_tokens_before_the_file() {
+    fn complete_targets_before_the_target() {
         let (_temp, layout) = fixture();
         assert_eq!(
             complete(&words(&[]), "", &layout),
-            Some(vec!["work@".to_string(), "alias@".to_string()])
+            Some(vec![
+                "work@".to_string(),
+                "alias@".to_string(),
+                "config".to_string(),
+                "shell".to_string()
+            ])
         );
         assert_eq!(
             complete(&words(&[]), "w", &layout),
@@ -275,6 +390,15 @@ mod tests {
         assert_eq!(
             complete(&words(&[]), "a", &layout),
             Some(vec!["alias@".to_string()])
+        );
+        // `config` / `shell` 只认全名，不补缩写
+        assert_eq!(
+            complete(&words(&[]), "c", &layout),
+            Some(vec!["config".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&[]), "sh", &layout),
+            Some(vec!["shell".to_string()])
         );
         assert_eq!(complete(&words(&[]), "nope", &layout), Some(Vec::new()));
     }
@@ -570,6 +694,123 @@ mod tests {
         let (_temp, layout) = fixture();
         assert_eq!(
             complete(&words(&["alias@a/b"]), "", &layout),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn lists_config_verbs_after_the_target() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["config"]), "", &layout),
+            Some(vec![
+                "list".to_string(),
+                "get".to_string(),
+                "set".to_string(),
+                "unset".to_string(),
+                "edit".to_string()
+            ])
+        );
+        assert_eq!(
+            complete(&words(&["config"]), "s", &layout),
+            Some(vec!["set".to_string()])
+        );
+    }
+
+    #[test]
+    fn complete_config_setting_paths() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["config", "get"]), "", &layout),
+            Some(vec!["net.".to_string(), "domains.".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["config", "set"]), "net.", &layout),
+            Some(vec!["net.github".to_string()])
+        );
+        // `--new` 在路径之前，不影响后面的候选
+        assert_eq!(
+            complete(&words(&["config", "set", "--new"]), "", &layout),
+            Some(vec!["net.".to_string(), "domains.".to_string()])
+        );
+    }
+
+    #[test]
+    fn complete_config_values_after_a_path() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["config", "set", "net.github"]), "", &layout),
+            Some(vec!["direct".to_string(), "ghproxy".to_string()])
+        );
+        // 路径与整数没有候选
+        assert_eq!(
+            complete(
+                &words(&["config", "set", "domains.alias.path"]),
+                "",
+                &layout
+            ),
+            Some(Vec::new())
+        );
+        // 值已给：不再补
+        assert_eq!(
+            complete(
+                &words(&["config", "set", "net.github", "direct"]),
+                "",
+                &layout
+            ),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn complete_config_flags() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["config"]), "-", &layout),
+            Some(vec!["--help".to_string(), "-h".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["config", "set"]), "--", &layout),
+            Some(vec!["--help".to_string(), "--new".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["config", "list"]), "--", &layout),
+            Some(vec!["--help".to_string(), "--json".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["config", "list"]), "", &layout),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn complete_shell_verbs_and_items() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["shell"]), "", &layout),
+            Some(vec!["add".to_string(), "remove".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["shell", "add"]), "", &layout),
+            Some(vec!["completion".to_string()])
+        );
+        // 对象之后没有候选：目标 shell 由运行环境决定
+        assert_eq!(
+            complete(&words(&["shell", "add", "completion"]), "b", &layout),
+            Some(Vec::new())
+        );
+        // 动词后的开关照旧，拼错的动词不给
+        assert_eq!(
+            complete(&words(&["shell", "add"]), "-", &layout),
+            Some(vec!["--help".to_string(), "-h".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["shell", "bogus"]), "-", &layout),
             Some(Vec::new())
         );
     }

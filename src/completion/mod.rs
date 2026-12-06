@@ -1,7 +1,6 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
 mod at_prefix;
-mod builtin_args;
 mod file_args;
 
 use std::collections::HashMap;
@@ -10,8 +9,6 @@ use crate::builtin;
 use crate::model::{MergedNode, PathLayout};
 use crate::resolve;
 use crate::utils::path::display_path;
-
-use self::builtin_args as builtin_complete;
 
 pub fn generate(shell: &str) {
     match shell {
@@ -69,8 +66,8 @@ struct ResolvedCompletion {
 
 /// 动态描述：文件 key 给别名文件路径，内置命令的候选给各自的说明。
 ///
-/// 内置命令的说明只能按「问的是哪条命令」来查：`config` 与 `shell` 都有 `list`，
-/// 前者是设置表、后者是仓库清单。
+/// 说明只能按「问的是哪个目标」来查：`config` 与 `work@ops` 都有 `set`，
+/// 前者改设置、后者改别名。
 fn dynamic_descriptions(
     args: &[String],
     candidates: &[String],
@@ -78,9 +75,19 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if let Some(name) = args.first().and_then(|token| builtin::parse_name(token)) {
+    if args
+        .first()
+        .and_then(|token| builtin::parse_name(token))
+        .is_some()
+    {
+        // 命令名与正在补的那个词都不算上下文
+        let context = if args.len() > 1 {
+            &args[1..args.len() - 1]
+        } else {
+            &[][..]
+        };
         for candidate in candidates {
-            if let Some(description) = builtin::describe(name, &args[1..], candidate) {
+            if let Some(description) = builtin::describe(context, candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -130,7 +137,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
 
 /// 内置选项的静态描述；动态候选不在这里。
 fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str> {
-    if prefer_file_option && let Some(description) = builtin::file::describe(candidate) {
+    if prefer_file_option && let Some(description) = builtin::file::describe_option(candidate) {
         return Some(description);
     }
 
@@ -140,7 +147,9 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--paths" => Some("Print CLI paths and file locations"),
         "--check" => Some("Check alias files for problems"),
         "--scope" => Some("Run aliases from one file only"),
-        _ => builtin::file::describe(candidate).or_else(|| builtin::describe_name(candidate)),
+        _ => {
+            builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
+        }
     }
 }
 
@@ -179,7 +188,12 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     }
 
     // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
-    if let Some(candidates) = builtin_complete::complete(prev, partial, layout) {
+    if prev
+        .first()
+        .and_then(|token| builtin::parse_name(token))
+        .is_some()
+        && let Some(candidates) = file_args::complete(&prev[1..], partial, layout)
+    {
         return ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
@@ -441,7 +455,7 @@ fn print_bash() {
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
     COMPREPLY=($(compgen -W "$(byk __api__ complete "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
-    # 要摘掉，否则 `s@` + `s@config` 会变成 `ss@config`
+    # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
     if [[ -n $COMP_WORDBREAKS && -n $cur ]]; then
         local head="${{cur%[$COMP_WORDBREAKS]*}}"
@@ -577,8 +591,9 @@ mod tests {
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
 
-        assert!(completions.contains(&"config".to_string()));
-        assert!(completions.contains(&"shell".to_string()));
+        assert!(completions.contains(&"file".to_string()));
+        // `config` / `shell` 是 `file` 的目标，不是第一词
+        assert!(!completions.contains(&"config".to_string()));
         // 文件地址不是第一词：它只跟在 `--scope` 或 `file` 后面
         assert!(!completions.iter().any(|c| c.contains('@')));
     }
@@ -587,7 +602,7 @@ mod tests {
     fn top_level_filters_by_prefix() {
         let env = TestEnv::new();
 
-        assert!(get_completions("she", &env.layout).contains(&"shell".to_string()));
+        assert!(get_completions("fi", &env.layout).contains(&"file".to_string()));
         assert!(get_completions("wor", &env.layout).is_empty());
     }
 
@@ -753,11 +768,8 @@ mod tests {
     #[test]
     fn builtin_commands_complete_as_first_words() {
         let env = TestEnv::new();
-        // 候选来自命令表而不是磁盘：没有 config 这个别名文件也能补出来
-        assert_eq!(
-            get_completions("con", &env.layout),
-            vec!["config".to_string()]
-        );
+        // 候选来自命令表而不是磁盘：没有 file 这个别名也能补出来
+        assert_eq!(get_completions("fi", &env.layout), vec!["file".to_string()]);
         assert!(get_completions("spe", &env.layout).is_empty());
     }
 
@@ -1208,11 +1220,13 @@ mod tests {
 
     #[test]
     fn builtin_command_names_carry_descriptions() {
-        assert_eq!(describe_in("config", false), Some("byk settings"));
-        assert_eq!(describe_in("shell", false), Some("shell startup file"));
         assert_eq!(
-            format_candidate("config", true, false, None),
-            "config\tbyk settings"
+            describe_in("file", false),
+            Some("manage alias files, settings and your shell")
+        );
+        assert_eq!(
+            format_candidate("file", true, false, None),
+            "file\tmanage alias files, settings and your shell"
         );
     }
 
@@ -1220,7 +1234,7 @@ mod tests {
     fn candidates_builtin_command_verbs() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["config", ""]), &env.layout),
+            candidates(&words(&["file", "config", ""]), &env.layout),
             vec![
                 "list".to_string(),
                 "get".to_string(),
@@ -1234,7 +1248,11 @@ mod tests {
     #[test]
     fn builtin_descriptions_follow_the_addressed_command() {
         let env = TestEnv::new();
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
+        let config = dynamic_descriptions(
+            &words(&["file", "config", ""]),
+            &words(&["list"]),
+            &env.layout,
+        );
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
@@ -1245,7 +1263,7 @@ mod tests {
     fn builtin_descriptions_cover_setting_paths() {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
-            &words(&["config", "set", ""]),
+            &words(&["file", "config", "set", ""]),
             &words(&["net.github", "domains."]),
             &env.layout,
         );
@@ -1263,10 +1281,8 @@ mod tests {
             "--help\tPrint help"
         );
         assert_eq!(format_candidate("build", true, false, None), "build");
-        assert_eq!(
-            format_candidate("init", true, false, None),
-            "init\tCreate this alias file"
-        );
+        // 动词说明来自 `file` 的上下文，不在这张静态表里
+        assert_eq!(format_candidate("init", true, false, None), "init");
         assert_eq!(
             format_candidate("--paths", true, false, None),
             "--paths\tPrint CLI paths and file locations"

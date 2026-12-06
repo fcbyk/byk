@@ -159,7 +159,7 @@ pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<T
     match intent {
         Intent::Read if !registered => {
             return Err(format!(
-                "Unknown domain: {name:?}\nHint: `byk config list` shows what is registered"
+                "Unknown domain: {name:?}\nHint: `byk file config list` shows what is registered"
             ));
         }
         Intent::Write { create: false } if !registered => {

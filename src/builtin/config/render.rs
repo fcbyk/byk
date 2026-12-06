@@ -1,4 +1,4 @@
-//! `byk config` 的输出：一屏设置、domains 表、JSON 与帮助页。
+//! `byk file config` 的输出：一屏设置、domains 表、JSON 与帮助页。
 
 use std::path::Path;
 
@@ -11,9 +11,9 @@ use crate::model::config::schema::{self, Target};
 use crate::model::{Config, DEFAULT_DOMAIN, PathLayout, Scope};
 use crate::utils::display::get_display_width;
 
-const BASE: &str = "byk config";
+const BASE: &str = "byk file config";
 
-const USAGE: &str = "byk config [OPTIONS] [COMMAND] [ARGS]...";
+const USAGE: &str = "byk file config [OPTIONS] [COMMAND] [ARGS]...";
 
 /// 裸调用与 `list` 的一屏：设置在前，域表在后。
 pub(crate) fn table(config: &Config, layout: &PathLayout) -> String {

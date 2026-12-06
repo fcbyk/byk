@@ -1,6 +1,6 @@
-//! `help`：列出 `file` 的命令；指定命令时显示用法与选项。
+//! `help`：没给目标时列出目标和别名文件的命令；给了目标与命令时显示用法与选项。
 //!
-//! 输出格式与 `byk -h` 对齐：Usage / Options / Commands。
+//! 输出格式与 `byk -h` 对齐：Usage / Targets / Options / Commands。
 
 use std::path::Path;
 
@@ -9,9 +9,13 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
+use crate::builtin::file::spec::{
+    OPTIONS, SPECIAL, Special, VERBS, Verb, VerbInfo, special, unknown_verb_message,
+};
+use crate::builtin::{VerbInfo as CommandVerb, config, shell};
 use crate::model::{PathLayout, Scope, domain_description};
 use crate::utils::display::get_display_width;
+use crate::utils::path::display_path;
 
 pub(crate) fn run(
     scope: &Scope,
@@ -26,42 +30,77 @@ pub(crate) fn run(
     }
 }
 
-/// 没给目标文件时的那一页：这一页只讲地址怎么写，命令清单与带文件时一致。
+/// 没给目标时的那一页：能改哪些文件，别名文件的命令清单也在这里。
 pub(crate) fn page(layout: &PathLayout) -> String {
-    let commands: Vec<(String, &'static str)> = VERBS
+    let commands: Vec<(String, String)> = VERBS
         .iter()
-        .map(|info| (info.name.to_string(), info.description))
+        .map(|info| (info.name.to_string(), info.description.to_string()))
         .collect();
 
     let mut output = String::from("\n");
-    output.push_str("Manage one alias file. Aliases inside it run as `work@ops.<key>`.\n\n");
+    output.push_str("Manage byk's files: alias files, settings and your shell's startup file.\n\n");
     output.push_str(&format!(
-        "{} byk file <FILE> [OPTIONS] [COMMAND] [ARGS]...\n\n",
+        "{} byk file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
         "Usage:".green().bold()
     ));
-    output.push_str(&render_section("Files:", &file_rows(layout)));
+    output.push_str(&render_section("Targets:", &target_rows(layout)));
     output.push('\n');
     output.push_str(&render_section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&render_section("Commands:", &commands));
+    output.push_str(&render_section("Alias file commands:", &commands));
     output.push('\n');
     output
 }
 
+/// 目标行：先是文件地址，再是 `config` / `shell`。
+fn target_rows(layout: &PathLayout) -> Vec<(String, String)> {
+    let mut rows = file_rows(layout);
+    rows.extend(special_rows(layout));
+    rows
+}
+
 /// 可用的文件地址：`work` 与每个注册域，说明与帮助的 `Domains:` 段同源。
-fn file_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
+fn file_rows(layout: &PathLayout) -> Vec<(String, String)> {
     let default = layout.domains().default_name();
     let mut rows = vec![(
         format!("{}@<name>", Scope::Work.name()),
-        domain_description("work", false),
+        domain_description("work", false).to_string(),
     )];
     rows.extend(layout.domains().names().map(|name| {
         (
             format!("{}@<name>", name),
-            domain_description(name, name == default),
+            domain_description(name, name == default).to_string(),
         )
     }));
     rows
+}
+
+/// `config` / `shell` 那两行：文件是什么，加上各自的动词——不写动词，读者只能去猜 `-h`。
+fn special_rows(layout: &PathLayout) -> Vec<(String, String)> {
+    SPECIAL
+        .iter()
+        .map(|(name, _)| {
+            let (file, verbs) = match special(name) {
+                Some(Special::Config) => (
+                    format!("byk settings, {}", display_path(&layout.config_path())),
+                    verb_names(config::VERBS),
+                ),
+                _ => (
+                    "the startup file of the shell running byk".to_string(),
+                    verb_names(shell::VERBS),
+                ),
+            };
+            ((*name).to_string(), format!("{file}; commands: {verbs}"))
+        })
+        .collect()
+}
+
+fn verb_names(verbs: &[CommandVerb]) -> String {
+    verbs
+        .iter()
+        .map(|info| info.name)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// 帮助里的目标写法：`byk file alias@ops`。
@@ -218,7 +257,7 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
     rows
 }
 
-fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
+fn render_section<S: AsRef<str>>(title: &str, entries: &[(String, S)]) -> String {
     if entries.is_empty() {
         return String::new();
     }
@@ -236,7 +275,7 @@ fn render_section(title: &str, entries: &[(String, &'static str)]) -> String {
             "  {}{}  {}\n",
             command.cyan().bold(),
             padding,
-            description
+            description.as_ref()
         ));
     }
     output

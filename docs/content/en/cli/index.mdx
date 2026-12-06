@@ -53,7 +53,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 1. `byk` reads global options and the hidden `__api__` interface from the first token only
 2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
-3. Without `--scope`, `file` / `config` / `shell` are built-in commands, matched by name before alias lookup
+3. Without `--scope`, `file` is the built-in command, matched by name before alias lookup
 4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 5. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
 6. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
@@ -62,7 +62,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check` / `--scope`, execution forms, and the reserved words
 - [File](/cli/file) — `byk file <file> <command>`: the built-in `init` / `set` / `clone` that edit an alias file itself
-- [Built-in Commands](/cli/builtin) — the settings behind `config` and the shell completion `shell` maintains
+- [Built-in Command](/cli/builtin) — `byk file config` for settings and `byk file shell` for the completion block in your startup file
 - [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope

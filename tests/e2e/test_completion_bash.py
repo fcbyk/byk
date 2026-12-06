@@ -38,7 +38,7 @@ run split_file_tokens 'byk file ' byk file ''
 run split_verbs 'byk file work@demo ' byk file work @ demo ''
 run split_verb_prefix 'byk file work@demo se' byk file work @ demo se
 run split_set_keys 'byk file work@demo set ' byk file work @ demo set ''
-run split_builtin 'byk config ' byk config ''
+run split_builtin 'byk file config ' byk file config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
@@ -94,7 +94,7 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     # readline 从 @ 开始替换，候选里的 `work` / `s` 前缀要摘掉
     assert cases["split_key"] == "@demo"
     assert cases["split_key_no_empty"] == "@demo"
-    assert cases["split_file_tokens"] == "work@ alias@"
+    assert cases["split_file_tokens"] == "work@ alias@ config shell"
     assert cases["split_verbs"] == VERBS
     assert cases["split_verb_prefix"] == "set"
     assert cases["split_set_keys"] == "build web web.deploy"

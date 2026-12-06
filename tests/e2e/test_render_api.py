@@ -43,8 +43,11 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = lines.index("Command or Aliases:")
-    # 内置命令按名字混排在前，别名跟在后面
-    assert lines[idx + 1 : idx + 3] == ["  config  byk settings", "  dev     Alias group #1"]
+    # 内置命令与别名按名字混排：`dev` 在 `file` 之前
+    assert lines[idx + 1 : idx + 3] == [
+        "  dev   Alias group #1",
+        "  file  manage alias files, settings and your shell",
+    ]
 
 
 SEPARATOR = "-" * 27
@@ -548,8 +551,7 @@ def test_api_complete_lists_aliases(runner):
     lines = r.stdout.split("\n")
     assert "alpha" in lines
     assert "beta" in lines
-    assert "config" in lines
-    assert "shell" in lines
+    assert "file" in lines
     # 文件地址只跟在 `--scope` / `file` 之后
     assert not any("@" in line for line in lines)
 
@@ -684,7 +686,7 @@ def test_api_completion_rejects_unknown_shell(runner):
 def test_api_complete_after_space_flag(runner):
     """`--after-space` 等价于末尾空词：5.1 传不了空参数，由调用方声明光标位置"""
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "--after-space", "config"
+        "__api__", "complete", "--with-descriptions", "--after-space", "file", "config"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -703,8 +705,10 @@ def test_api_complete_after_space_flag(runner):
 
 
 def test_api_complete_builtin_verbs(runner):
-    """config 补动词，说明由命令自己提供"""
-    r = runner.run("__api__", "complete", "--with-descriptions", "config", "")
+    """`file config` 补动词，说明由目标自己提供"""
+    r = runner.run(
+        "__api__", "complete", "--with-descriptions", "file", "config", ""
+    )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "list\tShow every setting",
@@ -716,25 +720,29 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "she")
+    r = runner.run("__api__", "complete", "--with-descriptions", "fi")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["shell\tshell startup file"]
+    assert r.stdout.splitlines() == [
+        "file\tmanage alias files, settings and your shell"
+    ]
 
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     """帮助开关在文件 token 后与动词后都是开关"""
-    r = runner.run("__api__", "complete", "config", "-")
+    r = runner.run("__api__", "complete", "file", "config", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
-    r = runner.run("__api__", "complete", "shell", "add", "-")
+    r = runner.run("__api__", "complete", "file", "shell", "add", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
 
 def test_api_complete_system_settings(runner):
     """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
-    r = runner.run("__api__", "complete", "--with-descriptions", "config", "set", "")
+    r = runner.run(
+        "__api__", "complete", "--with-descriptions", "file", "config", "set", ""
+    )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "net.\tHow byk reaches the network",
@@ -742,14 +750,14 @@ def test_api_complete_system_settings(runner):
     ]
 
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "config", "set", "net."
+        "__api__", "complete", "--with-descriptions", "file", "config", "set", "net."
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "net.github\tHow byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
     ]
 
-    r = runner.run("__api__", "complete", "config", "set", "net.github", "")
+    r = runner.run("__api__", "complete", "file", "config", "set", "net.github", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["direct", "ghproxy"]
 

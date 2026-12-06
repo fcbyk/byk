@@ -221,7 +221,7 @@ mod tests {
         ] {
             assert_eq!(
                 parse(&layout(), token, &[]),
-                Err(UsageError::NotAFile(token.to_string())),
+                Err(UsageError::UnknownTarget(token.to_string())),
                 "{token}"
             );
         }
@@ -248,14 +248,13 @@ mod tests {
     }
 
     #[test]
-    fn builtin_command_names_are_not_files() {
-        // `config` / `shell` / `file` 由内置命令路由认领，文件地址必须带 `@`
-        for name in ["config", "shell", "file"] {
-            assert_eq!(
-                parse(&layout(), name, &args(&["list"])),
-                Err(UsageError::NotAFile(name.to_string()))
-            );
-        }
+    fn a_builtin_command_name_is_not_a_file() {
+        // `file` 是命令名而不是目标：文件地址必须带 `@`；`config` / `shell`
+        // 在路由层就被接走了，到不了这里
+        assert_eq!(
+            parse(&layout(), "file", &args(&["list"])),
+            Err(UsageError::UnknownTarget("file".to_string()))
+        );
     }
 
     #[test]

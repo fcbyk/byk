@@ -353,9 +353,7 @@ mod tests {
             plain(&command_lines(&merged)),
             vec![
                 "Command or Aliases:",
-                "  config  byk settings",
-                "  file    manage alias files",
-                "  shell   shell startup file",
+                "  file  manage alias files, settings and your shell",
             ]
         );
     }
@@ -453,8 +451,8 @@ mod tests {
 
         let lines = plain(&command_lines(&merged));
 
-        // 标题 + 三条内置命令 + 三条别名
-        assert_eq!(lines.len(), 7);
+        // 标题 + 一条内置命令 + 三条别名
+        assert_eq!(lines.len(), 5);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
     }
 
@@ -462,13 +460,12 @@ mod tests {
     fn builtin_commands_sort_in_with_aliases() {
         let merged = merged_with(&["sprout"]);
 
+        // 名字列宽由所有行一起决定：一条命令对三条别名
         assert_eq!(
             plain(&command_lines(&merged)),
             vec![
                 "Command or Aliases:",
-                "  config  byk settings",
-                "  file    manage alias files",
-                "  shell   shell startup file",
+                "  file    manage alias files, settings and your shell",
                 "  sprout  echo hi",
             ]
         );
@@ -476,15 +473,16 @@ mod tests {
 
     #[test]
     fn a_builtin_shadows_the_alias_of_the_same_name() {
-        let merged = merged_with(&["config", "shell"]);
+        let merged = merged_with(&["file"]);
 
         let lines = plain(&command_lines(&merged));
 
-        assert_eq!(
-            lines.iter().filter(|line| line.contains("config")).count(),
-            1
+        assert_eq!(lines.iter().filter(|line| line.contains("file")).count(), 1);
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.ends_with("manage alias files, settings and your shell"))
         );
-        assert!(lines.iter().any(|line| line.ends_with("byk settings")));
     }
 
     #[test]

@@ -1,18 +1,18 @@
 ---
 title: File
-description: The file command — create, edit, clone, merge, link, and inspect one alias file
+description: The file command's alias-file target — create, edit, clone, merge, link, and inspect one alias file
 ---
 
 # File
 
-`byk file` manages one alias file: creating it, editing what is in it, copying it, and inspecting it. It never runs an alias — aliases run as `byk --scope <file address> <key>`, or through the merged space:
+The alias-file target of `byk file` manages one alias file: creating it, editing what is in it, copying it, and inspecting it. It never runs an alias — aliases run as `byk --scope <file address> <key>`, or through the merged space:
 
 ```bash
 byk file work@file command [args...]  # current directory
 byk file alias@file command [args...] # alias directory ~/.byk/alias/
 ```
 
-`file` is a built-in command like `config` and `shell`: it is matched by name before alias lookup and takes its own commands. The first word after it is the target file, the second is the command.
+`file` is byk's only built-in command: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, or `config` / `shell` for [byk's own files](/cli/builtin) — and the second is the command.
 
 ```bash
 byk file alias@ops init                         # create ~/.byk/alias/ops.byk.json
@@ -30,10 +30,10 @@ byk file alias@ops -h                           # list all commands
 | `file work@` | anonymous file `./.byk.json` |
 | `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`. `config`, `shell` and `file` are not domains and are addressed by name — see [Built-in Commands](/cli/builtin).
+- `work@` and `alias@` are the two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`. `config` and `shell` are not domains: they are the two non-alias targets — see [Built-in Command](/cli/builtin).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
-- Anything but a file address — `byk file ops`, `byk file alias@ops.build` — is refused with `Not an alias file`.
-- A missing command, `-h`, or `--help` prints this file's command help; `byk file` without a file lists the addresses and the same commands.
+- Anything but a file address — `byk file ops`, `byk file alias@ops.build` — is refused with `Unknown target`.
+- A missing command, `-h`, or `--help` prints this file's command help; `byk file` without a target lists the targets and the alias-file commands.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (single-element array); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
@@ -231,7 +231,7 @@ The prefix decides the platform only; the URL is always the canonical upstream:
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [built-in commands](/cli/builtin).
+- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk file config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [the built-in command](/cli/builtin).
 - An unknown prefix fails outright and lists the choices: `Unknown source prefix: fastgit:`. A local file whose name contains a colon still works when written with `./` (`./notes:2024`).
 - The prefix is already "one positional value", so there is no `-gh` / `-ge` option any more; there are no source-options left.
 

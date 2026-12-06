@@ -101,9 +101,11 @@ def test_file_without_a_target_lists_the_addresses(runner):
     assert bare.returncode == 0
     assert bare.stderr == ""
     assert bare.stdout == flag.stdout
-    assert "Usage: byk file <FILE> [OPTIONS] [COMMAND] [ARGS]..." in bare.stdout
+    assert "Usage: byk file <TARGET> [OPTIONS] [COMMAND] [ARGS]..." in bare.stdout
     assert "  work@<name>" in bare.stdout
     assert "  alias@<name>" in bare.stdout
+    assert "  config " in bare.stdout
+    assert "  shell " in bare.stdout
     assert "  init" in bare.stdout
 
 

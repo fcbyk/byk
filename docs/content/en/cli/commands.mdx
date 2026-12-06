@@ -5,7 +5,7 @@ description: The full command-line surface of byk — four options, merged and f
 
 # Options & Commands
 
-byk's command line has only four layers: **options**, **aliases**, the built-in commands (`file` · `config` · `shell`), and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like. Run `byk` with no arguments and you get the [dashboard](#dashboard).
+byk's command line has only four layers: **options**, **aliases**, the built-in command (`file`, which edits alias files, settings and your shell's startup file), and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like. Run `byk` with no arguments and you get the [dashboard](#dashboard).
 
 ```
 Usage: byk [OPTIONS] [ALIAS] [ARGS]...
@@ -22,7 +22,7 @@ Usage: byk [OPTIONS] [ALIAS] [ARGS]...
 
 Global options and `__api__` are recognized only in the first token; after that, everything is an alias path or an argument. `-h` and bare `byk` are the same page: banner, usage, options, domains, commands and aliases. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
 
-This page lists no domains: a domain is only a value for `--scope`, so it appears with that option — see "File scope" below. `Command or Aliases:` holds the three built-in commands and every top-level alias in one table. `-h` and bare `byk` list the same rows.
+This page lists no domains: a domain is only a value for `--scope`, so it appears with that option — see "File scope" below. `Command or Aliases:` holds the built-in `file` and every top-level alias in one table. `-h` and bare `byk` list the same rows.
 
 ```bash title="-v"
 $ byk -v
@@ -47,7 +47,7 @@ work@www: /Users/coke/proj/www.byk.json
 
 ```
 
-`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `config`, and `Workdir` is the current directory scanned for local files. Drop `*.byk.json` files into either directory and they join the lookup space.
+`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk file config`, and `Workdir` is the current directory scanned for local files. Drop `*.byk.json` files into either directory and they join the lookup space.
 
 `--paths` also lists the top-level alias files in every file domain and in the current working directory, one group per source. The `alias@` / `work@` key prefix tells the domain from the current directory. File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `--check` to find content problems. Empty groups are omitted, including their separator.
 
@@ -72,17 +72,16 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  config  byk settings
   dev     Alias group #10
+  file    manage alias files, settings and your shell
   git     Alias group #4
   mac     Alias group #3
-  shell   shell startup file
 
 ```
 
 A domain row is `name@<name>` plus one description. `work` keeps a fixed description (it follows the current directory); `alias` keeps its sentence until its root is moved — once `domains.alias.path` points elsewhere, the row shows the path. Every other registered domain shows its root directory, with the home directory shortened to `~`, and a domain outside the merged space is marked `(file-scoped)` — it is reachable only as `name@file.key`. Both tables share one description column, and a row that does not fit wraps at the terminal width with the continuation indented to that column (paths break at `/`).
 
-The list below `Command or Aliases:` mixes both kinds, sorted by name: the built-in commands first claim their names, so an alias called `config` or `shell` never shows up; the rest are the top-level entries of the **merged space**, and aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the list holds just `config`, `file` and `shell`.
+The list below `Command or Aliases:` mixes both kinds, sorted by name: the built-in `file` first claims its name, so an alias called `file` never shows up; the rest are the top-level entries of the **merged space**, and aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. With no aliases at all the list holds just `file`.
 
 The banner is always there: decoration cannot be turned off, and diagnostics replace it — when a scan finds problems, the same box shows the problem count and the `--check` hint instead.
 
@@ -190,11 +189,11 @@ Domains:
 
 A domain entry is `name@<name>` plus a description. `work` keeps a fixed description (it follows the calling directory); `alias` keeps one until its root is moved elsewhere, at which point the root path is shown; every other registered domain shows its root directory, with the home directory abbreviated as `~`, and domains outside the merge carry `(file-scoped)`.
 
-`byk file <file> <command>` manages one alias file: `init`, `set`, `remove`, `clone`, `merge`, `link`, `json`, `path`, `rename`, `destroy`, `clear`. It never executes an alias — that is what `--scope` is for. It takes file addresses too (`work@ops`, `alias@`); a dotted alias key is not a file name. See [File](/cli/file).
+`byk file <target> <command>` edits one file at a time. An alias-file target — `work@ops`, `alias@`, `<domain>@name` — takes `init`, `set`, `remove`, `clone`, `merge`, `link`, `json`, `path`, `rename`, `destroy`, `clear`. It never executes an alias — that is what `--scope` is for; a dotted alias key is not a file name. See [File](/cli/file).
 
-Plain first words are the other half: **built-in commands** that are not aliases and own no file domain — today `file` (alias files, whose commands are listed in [File](/cli/file)), `config` (`~/.byk/byk.config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`) and `shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). They are matched by name before alias lookup and are never abbreviated. See [Built-in Commands](/cli/builtin).
+Plain first words are the other half: **built-in commands** that are not aliases and own no file domain. There is exactly one — `file` — and it is matched by name before alias lookup, never abbreviated. Two of its targets are byk's own files: `config` (`~/.byk/byk.config.json`, edited with `list` / `get` / `set` / `unset` / `edit`) and `shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). See [Built-in Command](/cli/builtin).
 
-Completion follows the same split: a bare first word offers the built-in commands and the aliases together; after `--scope ` comes the file address (`work@` and every registered domain), then the `@` switches to file names, and once a file is chosen only its keys are completed.
+Completion follows the same split: a bare first word offers `file` and the aliases together; after `file ` comes the target (`work@` and every registered domain, then `config` and `shell`), and once a file is chosen only its keys are completed; after `--scope ` comes the file address, then the `@` switches to file names.
 
 ## The `__api__` Program Interface
 
@@ -219,9 +218,9 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `--check` | Option |
 | `--scope` | Option |
 | `__api__` | Hidden interface |
-| `file` / `config` / `shell` | Built-in commands |
+| `file` | Built-in command |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file`, `config` or `shell` is allowed but unreachable: the built-in command takes the name.
+Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file` is allowed but unreachable: the built-in command takes the name. `config` and `shell` are not reserved as first words — they only mean something as targets — so an alias called `config` still runs.
 
 ## Match Order
 
@@ -229,7 +228,7 @@ When you run `byk <word...>`, the following order applies — the first match wi
 
 1. The `__api__` hidden interface or a global option — only in the first token; `--scope` consumes its value too
 2. After `--scope`: walk that one file by space-separated words
-3. A built-in command: `file` / `config` / `shell`, by exact name
+3. The built-in command `file`, by exact name
 4. Aliases in the merged space, walked by space-separated words
 5. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `--scope`
 

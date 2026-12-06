@@ -329,7 +329,7 @@ The installer does not write completion (like pip, it only puts the binary in
 place). `shell` installs it into your current shell's startup file:
 
 ```bash
-byk shell add completion
+byk file shell add completion
 ```
 
 What it writes is a marked block like this (earlier `install.sh` versions wrote
@@ -364,7 +364,7 @@ works, while `byk -` or `byk -h` fall into its own parameter completion and
 produce nothing. Alias completion is unaffected.
 :::
 
-The line inside the block forwards Tab events to `byk __api__ complete`, which scans your aliases in real time and returns candidates. Writing the same line by hand works exactly the same. `byk shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Built-in Commands](/cli/builtin).
+The line inside the block forwards Tab events to `byk __api__ complete`, which scans your aliases in real time and returns candidates. Writing the same line by hand works exactly the same. `byk file shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Built-in Command](/cli/builtin).
 
 ## Versions and compatibility
 
