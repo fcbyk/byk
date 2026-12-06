@@ -17,11 +17,11 @@
       "type": "object",
       "properties": {
         "$private": {
-          "description": "为 true 时不进入合并空间，只能通过 work@文件名.key（`alias` 域是 alias@文件名.key）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
+          "description": "为 true 时不进入合并空间，只能通过 `byk --scope work@文件名 key`（`alias` 域是 `byk --scope alias@文件名 key`）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
         "$clone": {
-          "description": "为 false 时不进入 clone 的副本，整份文件默认不可复制。子别名自动继承；子级写 true 可重新暴露。默认 true。只影响 clone，不影响合并空间与执行。",
+          "description": "为 false 时不进入 clone 的副本（整份文件默认参与复制）。子别名自动继承；子级写 true 可重新暴露。默认 true。只影响 clone，不影响合并空间与执行。",
           "type": "boolean"
         },
         "$cwd": {

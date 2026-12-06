@@ -5,23 +5,6 @@
   "description": "Schema for byk's settings file, ~/.byk/byk.config.json",
   "type": "object",
   "properties": {
-    "ui": {
-      "description": "How byk's output looks.",
-      "type": "object",
-      "properties": {
-        "banner": {
-          "description": "帮助页顶部的装饰框：auto 在 stdout 不是终端时不显示，always / never 是字面意思。",
-          "type": "string",
-          "enum": [
-            "auto",
-            "always",
-            "never"
-          ],
-          "default": "auto"
-        }
-      },
-      "additionalProperties": true
-    },
     "net": {
       "description": "How byk reaches the network.",
       "type": "object",
@@ -39,7 +22,7 @@
       "additionalProperties": true
     },
     "domains": {
-      "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 与 special 保留），值是根目录或带 path / merge 的对象。",
+      "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 保留），值是根目录或带 path / merge 的对象。",
       "type": "object",
       "additionalProperties": {
         "oneOf": [

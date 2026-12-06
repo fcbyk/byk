@@ -31,41 +31,52 @@ function hasBykFileSuffix(filename: string): boolean {
 
 // ── Alias lookup ───────────────────────────────────────────────────
 
-interface AliasItem {
+/** An alias addressed by a `--scope` file key plus space-separated words. */
+interface AliasAddress {
+  /** The file key for `--scope`, e.g. `work@run` or `work@` for `.byk.json`. */
+  scope: string;
+  /** The alias path inside that file, one word per nested group. */
+  words: string[];
+}
+
+interface AliasItem extends AliasAddress {
   label: string;
   description: string;
-  /** The exact `byk work@file.key` command to execute. */
-  exactCommand: string;
 }
 
 /** A runnable alias found at the cursor, plus its raw config value. */
-interface AliasHit {
-  exactCommand: string;
+interface AliasHit extends AliasAddress {
   value: unknown;
+}
+
+/** Human-readable form of an address, e.g. `work@run dev build`. */
+function addressText(address: AliasAddress): string {
+  return `${address.scope} ${address.words.join(' ')}`;
 }
 
 /**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips all $‑prefixed system reserved fields ($cwd, $mode, etc.).
- * @param fileKey  The CLI-assigned file key, e.g. "work@run" or "work@"
+ * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
  */
 function flattenAliases(
   obj: Record<string, unknown>,
-  fileKey: string,
-  prefix = '',
+  scope: string,
+  prefix: string[] = [],
 ): AliasItem[] {
   const items: AliasItem[] = [];
   for (const [key, value] of Object.entries(obj)) {
     // Skip system reserved fields (all $‑prefixed keys)
     if (key.startsWith('$')) continue;
 
-    const fullPath = prefix ? `${prefix}.${key}` : key;
+    const words = [...prefix, key];
 
     if (typeof value === 'string') {
       items.push({
-        label: `${fileKey}.${fullPath}`,
+        label: addressText({ scope, words }),
         description: value,
-        exactCommand: `${fileKey}.${fullPath}`,
+        scope,
+        words,
       });
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
       // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
@@ -77,12 +88,13 @@ function flattenAliases(
       const mode = readMode(v.$mode);
       if (mode !== 'normal') parts.push(mode);
       items.push({
-        label: `${fileKey}.${fullPath}`,
+        label: addressText({ scope, words }),
         description: parts.join('  '),
-        exactCommand: `${fileKey}.${fullPath}`,
+        scope,
+        words,
       });
     } else if (isGroup(value)) {
-      items.push(...flattenAliases(value as Record<string, unknown>, fileKey, fullPath));
+      items.push(...flattenAliases(value as Record<string, unknown>, scope, words));
     }
   }
 
@@ -131,8 +143,9 @@ function getAliasAtCursor(
   }
 
   const value = resolvePath(config, execPath);
-  if (typeof value === 'string') return { exactCommand: `${fileKey}.${execPath}`, value };
-  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) return { exactCommand: `${fileKey}.${execPath}`, value };
+  const address = { scope: fileKey, words: execPath.split('.') };
+  if (typeof value === 'string') return { ...address, value };
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) return { ...address, value };
   return null; // group — not executable
 }
 
@@ -912,24 +925,23 @@ function renderDiagnostics(): void {
 // ── Run Alias ──────────────────────────────────────────────────────
 
 /** Run an alias as a VS Code Task — preserves task output formatting. */
-function runAliasTask(exactCommand: string, cwd: string) {
+function runAliasTask(address: AliasAddress, cwd: string) {
   const options: vscode.ShellExecutionOptions = {
     cwd,
     env: { [pathEnvKey()]: buildPath() },
   };
+  const command = ['byk', '--scope', address.scope, ...address.words].join(' ');
 
   // PowerShell treats @ as the splat operator — escape every @ with a backtick.
   // cmd.exe, bash, zsh don't need this, and backtick would be literal there.
   const shellPath = vscode.env.shell || '';
   const isPowerShell = /powershell|pwsh/i.test(shellPath);
-  const cmd = isPowerShell
-    ? 'byk ' + exactCommand.replace(/@/g, '`@')
-    : 'byk ' + exactCommand;
+  const cmd = isPowerShell ? command.replace(/@/g, '`@') : command;
 
   const task = new vscode.Task(
     { type: 'byk' },
     vscode.TaskScope.Workspace,
-    exactCommand,
+    addressText(address),
     'byk',
     new vscode.ShellExecution(cmd, options),
   );
@@ -972,17 +984,21 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/** Call `byk print resolve --json` and parse the JSON. Returns null on any failure. */
-function callResolve(key: string, cwd: string): ResolveResult | null {
+/** Call `byk print resolve --json --scope <file> <key>` and parse the JSON. */
+function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   let stdout: string;
   try {
-    const result = spawnSync('byk', ['print', 'resolve', '--json', key], {
-      cwd,
-      env: { ...process.env, [pathEnvKey()]: buildPath() },
-      encoding: 'utf-8',
-      timeout: 15000,
-      windowsHide: true,
-    });
+    const result = spawnSync(
+      'byk',
+      ['print', 'resolve', '--json', '--scope', address.scope, ...address.words],
+      {
+        cwd,
+        env: { ...process.env, [pathEnvKey()]: buildPath() },
+        encoding: 'utf-8',
+        timeout: 15000,
+        windowsHide: true,
+      },
+    );
     if (result.error || result.status !== 0) return null;
     stdout = result.stdout;
   } catch {
@@ -1034,8 +1050,9 @@ function validateStem(stem: string): boolean {
  * the CLI for it only made a missing binary fatal — including for run-direct,
  * whose whole point is to work without the CLI.
  *
- * Files in the alias directory would need `alias@`; the editor only
- * addresses files it opens in the workspace, so `work@` is the right scope.
+ * `work@` is enough because every task runs with its cwd set to the file's
+ * directory; that directory is the work domain, so the file is found there
+ * even when it also lives in the alias directory.
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
@@ -1121,27 +1138,28 @@ function executeDirectCommand(command: string, cwd: string, paths: string[], tas
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.
  *
- * Interactive aliases fall back to `byk work@file.key`; when the byk binary predates
- * the resolve endpoint — or is missing entirely — it falls back to running
- * the raw config value. Nothing about this path waits on a byk process.
+ * Interactive aliases fall back to `byk --scope work@file key`; when the byk
+ * binary predates the resolve request — or is missing entirely — it falls back
+ * to running the raw config value. Nothing about this path waits on a byk
+ * process.
  */
-function runAliasDirect(exactCommand: string, rawValue: unknown, configDir: string) {
+function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: string) {
   // Without a binary there is nothing to ask: skip the spawn and go straight
   // to the raw config value, which is the whole point of "run direct".
   const hasBinary = resolvedBinary() !== null;
-  const resolved = hasBinary ? callResolve(exactCommand, configDir) : null;
+  const resolved = hasBinary ? callResolve(address, configDir) : null;
 
   if (resolved) {
     if (resolvedMode(resolved) === 'interactive') {
-      vscode.window.showInformationMessage(`"${exactCommand}" 需要交互输入，改用 byk 执行`);
-      runAliasTask(exactCommand, configDir);
+      vscode.window.showInformationMessage(`"${addressText(address)}" 需要交互输入，改用 byk 执行`);
+      runAliasTask(address, configDir);
       return;
     }
     executeDirectCommand(
       resolved.command,
       resolved.cwd || configDir,
       resolved.paths ?? [],
-      `${exactCommand} (direct)`,
+      `${addressText(address)} (direct)`,
     );
     return;
   }
@@ -1151,19 +1169,19 @@ function runAliasDirect(exactCommand: string, rawValue: unknown, configDir: stri
   if (!raw) {
     vscode.window.showErrorMessage(
       hasBinary
-        ? `无法解析别名 "${exactCommand}"，且 byk 不支持 resolve`
-        : `无法解析别名 "${exactCommand}"：未找到 byk 二进制`,
+        ? `无法解析别名 "${addressText(address)}"，且 byk 不支持 resolve`
+        : `无法解析别名 "${addressText(address)}"：未找到 byk 二进制`,
     );
     return;
   }
   if (raw.mode === 'interactive') {
     if (!hasBinary) {
       vscode.window.showErrorMessage(
-        `"${exactCommand}" 是交互别名，只能由 byk 执行，但未找到 byk 二进制`,
+        `"${addressText(address)}" 是交互别名，只能由 byk 执行，但未找到 byk 二进制`,
       );
       return;
     }
-    runAliasTask(exactCommand, configDir);
+    runAliasTask(address, configDir);
     return;
   }
 
@@ -1173,7 +1191,7 @@ function runAliasDirect(exactCommand: string, rawValue: unknown, configDir: stri
       : '未找到 byk 二进制，直接运行原始命令（未做变量/占位符解析）',
   );
   const rawCwd = raw.cwd ? path.resolve(configDir, resolveTilde(raw.cwd)) : configDir;
-  executeDirectCommand(raw.command, rawCwd, [], `${exactCommand} (direct)`);
+  executeDirectCommand(raw.command, rawCwd, [], `${addressText(address)} (direct)`);
 }
 
 // ── Diagnostics ────────────────────────────────────────────────────
@@ -1342,7 +1360,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- Commands ---
 
-  // Right-click: precisely run the alias under the cursor (byk work@file.key)
+  // Right-click: precisely run the alias under the cursor (byk --scope work@file key)
   context.subscriptions.push(
     vscode.commands.registerCommand('byk.runAtCursor', () => {
       const editor = vscode.window.activeTextEditor;
@@ -1380,7 +1398,7 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      runAliasTask(hit.exactCommand, cwd);
+      runAliasTask(hit, cwd);
     }),
   );
 
@@ -1413,7 +1431,7 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      runAliasDirect(hit.exactCommand, hit.value, cwd);
+      runAliasDirect(hit, hit.value, cwd);
     }),
   );
 
@@ -1464,25 +1482,26 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      const picker = vscode.window.createQuickPick<vscode.QuickPickItem & { exactCommand: string }>();
+      const picker = vscode.window.createQuickPick<vscode.QuickPickItem & AliasAddress>();
       picker.placeholder = 'Search or select an alias to run…';
       picker.matchOnDescription = true;
       picker.items = aliases.map((a) => ({
         label: a.label,
         description: a.description,
-        exactCommand: a.exactCommand,
+        scope: a.scope,
+        words: a.words,
       }));
       picker.show();
 
-      const selected = await new Promise<(vscode.QuickPickItem & { exactCommand: string }) | undefined>((resolve) => {
-        picker.onDidAccept(() => resolve(picker.selectedItems[0] as vscode.QuickPickItem & { exactCommand: string }));
+      const selected = await new Promise<(vscode.QuickPickItem & AliasAddress) | undefined>((resolve) => {
+        picker.onDidAccept(() => resolve(picker.selectedItems[0] as vscode.QuickPickItem & AliasAddress));
         picker.onDidHide(() => resolve(undefined));
       });
       picker.dispose();
 
       if (!selected) return;
 
-      runAliasTask(selected.exactCommand, path.dirname(fileUri.fsPath));
+      runAliasTask(selected, path.dirname(fileUri.fsPath));
     }),
   );
 }
