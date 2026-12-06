@@ -1,6 +1,5 @@
 mod alias;
 mod alias_list;
-mod api;
 mod app;
 mod builtin;
 mod cli;

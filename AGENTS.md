@@ -62,7 +62,7 @@ feat(filecmd): add special@shell for shell completion
 ```
 
 - 英文、`type(scope): subject`，subject 小写开头、不加句号、不加 emoji；代码里的东西用
-  反引号包住（`special@tap update`、`--paths`）；
+  反引号包住（`byk print paths`、`--scope`）；
 - 类型照 `pyproject.toml` 里 commitizen 配的那几个：`feat` / `fix` / `refactor` / `docs` /
   `perf` / `test` / `style` / `chore`；scope 用模块名（`filecmd` / `completion` / `aliases` /
   `api` / `docs`）；

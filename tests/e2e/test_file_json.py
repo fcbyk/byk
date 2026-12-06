@@ -185,16 +185,16 @@ def test_json_rejects_arguments(runner):
 
 
 def test_json_command_is_completed(runner):
-    result = runner.run("__api__", "complete", "file", "alias@ops", "")
+    result = runner.run("print", "candidates", "file", "alias@ops", "")
 
     assert result.returncode == 0
     assert "json" in result.stdout.splitlines()
 
 
 def test_json_options_are_completed(runner):
-    both = runner.run("__api__", "complete", "file", "alias@ops", "json", "--")
-    expand = runner.run("__api__", "complete", "file", "alias@ops", "json", "--e")
-    no_check = runner.run("__api__", "complete", "file", "alias@ops", "json", "--n")
+    both = runner.run("print", "candidates", "file", "alias@ops", "json", "--")
+    expand = runner.run("print", "candidates", "file", "alias@ops", "json", "--e")
+    no_check = runner.run("print", "candidates", "file", "alias@ops", "json", "--n")
 
     assert both.stdout.splitlines() == ["--help", "--expand", "--no-check"]
     assert expand.stdout.splitlines() == ["--expand"]
@@ -203,7 +203,7 @@ def test_json_options_are_completed(runner):
 
 def test_json_options_are_completed_with_descriptions(runner):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "alias@ops", "json", "--"
+        "print", "candidates", "--with-descriptions", "file", "alias@ops", "json", "--"
     )
 
     assert result.stdout.splitlines() == [
@@ -214,7 +214,7 @@ def test_json_options_are_completed_with_descriptions(runner):
 
 
 def test_json_options_are_not_offered_without_dash(runner):
-    result = runner.run("__api__", "complete", "file", "alias@ops", "json", "")
+    result = runner.run("print", "candidates", "file", "alias@ops", "json", "")
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -223,7 +223,7 @@ def test_json_options_are_not_offered_without_dash(runner):
 def test_resolve_rejects_json_without_output(runner):
     runner.prepare_alias_file("ops", RAW)
 
-    result = runner.run("__api__", "resolve", "file", "alias@ops", "json")
+    result = runner.run("print", "resolve", "file", "alias@ops", "json")
 
     assert result.returncode == 1
     assert result.stdout == ""

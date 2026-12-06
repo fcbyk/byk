@@ -2,10 +2,12 @@
 
 ### 破坏性变更
 
+- **`__api__` / `--paths` / `--check` → `print`**：隐藏接口移除；`byk print` 成为一等内置命令，子命令只有 `paths`、`check`、`resolve`、`completion`、`candidates`。`byk --paths` → `byk print paths`，`byk --check` → `byk print check`，`byk __api__ check` → `byk print check --json`，`byk __api__ resolve` → `byk print resolve --json`，`byk __api__ complete` → `byk print candidates`，`byk __api__ completion` → `byk print completion`。不保留兼容层：升级后请重跑一次 `byk file shell add completion`，否则启动文件里的那一行会静默失效。`--json` 现在属于子命令，必须写在它后面；在 `paths <name>`、`completion`、`candidates` 上会报错，不会被忽略。
+
 - **别名寻址**: `byk work@文件.key` / `byk alias@文件.key` → `byk --scope work@文件 key`——点号精确语法移除；`--scope` 只换查找的根，寻址仍用合并空间那套空格写法
 - **文件命令**: `byk work@文件 命令` / `byk alias@文件 命令` → `byk file work@文件 命令`——`file` 成为内置命令，不带点的 `work@文件` / `alias@文件` 只剩地址作用，单独执行报 `Unrecognized command or alias`
 - **`special@`**: 移除——`byk special@config` / `byk special@shell` 不再存在，`s@config` 也不再解析
-- **`file` 的目标**: `byk config` / `byk shell` → `byk file config` / `byk file shell`——`file` 成为唯一的内置命令，它后面的词是目标：别名文件地址、`config` 或 `shell`；叫 `config` / `shell` 的别名重新可用，这两个名字不再是命令
+- **`file` 的目标**: `byk config` / `byk shell` → `byk file config` / `byk file shell`——`file` 成为内置命令，它后面的词是目标：别名文件地址、`config` 或 `shell`；叫 `config` / `shell` 的别名重新可用，这两个名字不再是命令
 - **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
 - **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
 - **`$priority`**: 移除——所有参与合并的文件地位平等；`$priority`、`domains.<名字>.priority` 与 `set --priority` 都不再支持，已有的 `$priority` 会被忽略
@@ -22,6 +24,10 @@
 - **`config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
 - **补全**: `--scope` 之后补文件地址，选定文件后只补那个文件里的 key；文件地址不再出现在第一词
 - **补全**: `file` 之后补目标（`work@`、`alias@`、`config`、`shell`），再往后补该目标的命令
+
+### 新增功能
+
+- **`print`**：给脚本与插件的只读报告。`paths` 与 `check` 用文本或 `--json` 输出同一份数据；`resolve` 报告别名会执行什么。`print check` 与旧的 `--check` 一样有问题就退出 1，而 `print check --json` 恒退出 0，让编辑器能区分「请求失败」与「byk 发现了问题」——由格式决定什么算失败。`print paths <name>` 打印裸值给 `$(...)` 用。`print` 出现在 `-h` 里、像 `file` 一样参与补全，并有自己的 `-h` 页。不再重复 `file` 与 `expand` 请求：`file <地址> path` 和 `file <地址> json --expand` 已经覆盖。
 
 ## v0.10.0 (2026-12-03)
 

@@ -28,5 +28,5 @@ pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary}
 pub(crate) use vars::expand_with;
 pub use vars::{
     FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document,
-    expand_document_without_builtins, preprocess_vars,
+    preprocess_vars,
 };

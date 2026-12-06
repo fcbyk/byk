@@ -1,33 +1,84 @@
-//! `--check`：汇总展示扫描期发现的别名文件问题。
+//! `check`：汇总扫描期发现的别名文件问题。
+//!
+//! 两种形态的分工是格式定义的：**能解析的报告是一次成功的调用，要人读的报告是
+//! 一个判决**。所以 `--json` 恒退 0，问题在 `items` 里；文本形态有问题就退 1，
+//! CI 里 `byk print check` 直接可用。
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
 
 use colored::Colorize;
+use serde::Serialize;
 
 use crate::model::PathLayout;
-use crate::resolve::{self, ScannedAliases};
-use crate::resolve::{Diagnostic, DiagnosticReport, Level};
+use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, ScannedAliases};
 
-/// 渲染检查报告；返回进程退出码（有问题为 1）。
+use super::{out, out_json};
+
+/// `check --json` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
 ///
-/// 设置文件里的域条目写坏了走 stderr：stdout 留给别名文件报告，管道里两件事不混。
-pub fn run(layout: &PathLayout) -> i32 {
+/// 发现问题的请求本身依然成功（退出码 0）：调用方读 `items`，不必把
+/// “有问题”与“请求失败”两种非零混在一起。
+#[derive(Serialize)]
+struct CheckResponse {
+    scanned: usize,
+    errors: usize,
+    warnings: usize,
+    /// `byk.config.json` 里被跳过的域条目；文本形态把它们打在 stderr。
+    #[serde(rename = "configWarnings")]
+    config_warnings: Vec<String>,
+    items: Vec<CheckItem>,
+}
+
+#[derive(Serialize)]
+struct CheckItem {
+    level: &'static str,
+    path: String,
+    message: String,
+}
+
+pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i32, String> {
+    if !args.is_empty() {
+        return Err("takes no arguments".to_string());
+    }
+
     let warnings = layout.domain_warnings();
+    let scanned = resolve::load_scanned_aliases(layout);
+
+    if json {
+        let response = CheckResponse {
+            scanned: scanned.report.scanned,
+            errors: scanned.report.error_count(),
+            warnings: scanned.report.warning_count(),
+            config_warnings: warnings.to_vec(),
+            items: scanned
+                .report
+                .items
+                .iter()
+                .map(|item| CheckItem {
+                    level: match item.level {
+                        Level::Error => "error",
+                        Level::Warning => "warning",
+                    },
+                    path: item.path.to_string_lossy().into_owned(),
+                    message: item.message.clone(),
+                })
+                .collect(),
+        };
+        return out_json(&response);
+    }
+
+    // 设置文件里的域条目写坏了走 stderr：stdout 留给别名文件报告，管道里两件事不混
     for warning in warnings {
         eprintln!("{}", warning);
     }
 
-    let scanned = resolve::load_scanned_aliases(layout);
-    let mut stdout = std::io::stdout().lock();
-    let _ = stdout.write_all(format_report(&scanned, !warnings.is_empty()).as_bytes());
-    let _ = stdout.flush();
-    if scanned.report.is_clean() && warnings.is_empty() {
+    out(&format_report(&scanned, !warnings.is_empty()))?;
+    Ok(if scanned.report.is_clean() && warnings.is_empty() {
         0
     } else {
         1
-    }
+    })
 }
 
 /// `config_dirty` 为真时把「没问题」限定到别名文件——设置文件的告警在 stderr，
@@ -165,6 +216,12 @@ mod tests {
     }
 
     #[test]
+    fn config_dirty_narrows_the_clean_sentence() {
+        let text = strip_ansi(&format_report(&loaded(1, Vec::new()), true));
+        assert_eq!(text, "Scanned 1 alias file; no problems in alias files.\n");
+    }
+
+    #[test]
     fn groups_by_path_and_orders_by_level() {
         let path = PathBuf::from("/tmp/ops.byk.json");
         let text = strip_ansi(&format_report(
@@ -206,5 +263,12 @@ mod tests {
             text.contains("  error: boom\n         Hint: fix it\n"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn check_takes_no_arguments() {
+        let layout = PathLayout::with_name("fcbyk_test_print_check");
+        let error = run(&["extra".to_string()], false, &layout).unwrap_err();
+        assert_eq!(error, "takes no arguments");
     }
 }

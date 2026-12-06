@@ -96,8 +96,6 @@ fn option_rows() -> Vec<(String, String)> {
     [
         ("--version, -v", "Print version"),
         ("--help, -h", "Print help"),
-        ("--paths", "Print CLI paths and file locations"),
-        ("--check", "Check alias files for problems"),
         ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
     ]
     .into_iter()
@@ -353,7 +351,8 @@ mod tests {
             plain(&command_lines(&merged)),
             vec![
                 "Command or Aliases:",
-                "  file  manage alias files, settings and your shell",
+                "  file   manage alias files, settings and your shell",
+                "  print  print what byk knows, without running anything",
             ]
         );
     }
@@ -451,8 +450,8 @@ mod tests {
 
         let lines = plain(&command_lines(&merged));
 
-        // 标题 + 一条内置命令 + 三条别名
-        assert_eq!(lines.len(), 5);
+        // 标题 + 两条内置命令 + 三条别名
+        assert_eq!(lines.len(), 6);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
     }
 
@@ -460,12 +459,13 @@ mod tests {
     fn builtin_commands_sort_in_with_aliases() {
         let merged = merged_with(&["sprout"]);
 
-        // 名字列宽由所有行一起决定：一条命令对三条别名
+        // 名字列宽由所有行一起决定：两条命令对一条别名
         assert_eq!(
             plain(&command_lines(&merged)),
             vec![
                 "Command or Aliases:",
                 "  file    manage alias files, settings and your shell",
+                "  print   print what byk knows, without running anything",
                 "  sprout  echo hi",
             ]
         );

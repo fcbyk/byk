@@ -1,7 +1,7 @@
 //! 那一页顶部的框。
 //!
 //! 正常：两条等宽虚线夹住版本号与文档地址。
-//! 扫描有问题：同样的框，中间换成问题数量与 `--check` 提示。
+//! 扫描有问题：同样的框，中间换成问题数量与 `print check` 提示。
 
 use colored::Colorize;
 
@@ -43,7 +43,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} alias file{} {} problems", problem_files, plural, has),
-                "Run byk --check for details".to_string(),
+                "Run byk print check for details".to_string(),
             ],
             vec![
                 format!(
@@ -53,7 +53,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     has,
                     "problems".yellow().bold()
                 ),
-                format!("Run {} for details", "byk --check".cyan().bold()),
+                format!("Run {} for details", "byk print check".cyan().bold()),
             ],
         )
     };
@@ -117,7 +117,7 @@ mod tests {
 
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], "4 alias files have problems");
-        assert_eq!(plain[2], "Run byk --check for details");
+        assert_eq!(plain[2], "Run byk print check for details");
         assert!(!plain.iter().any(|line| line.contains("BYK")));
         assert!(!plain.iter().any(|line| line.contains("Docs")));
     }
@@ -132,7 +132,8 @@ mod tests {
     fn separator_expands_to_the_longest_line() {
         let lines = lines(1000);
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
-        let width = get_display_width(&plain[1]);
+        // 三行里最长的那一行决定框宽：第二行现在比第一行长
+        let width = get_display_width(&plain[1]).max(get_display_width(&plain[2]));
         assert_eq!(plain[0], "-".repeat(width));
         assert_eq!(plain[3], "-".repeat(width));
     }

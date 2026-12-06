@@ -2,7 +2,7 @@
 //! 其次是已有环境变量，Windows 静态系统代理兜底。
 //!
 //! 只作用于 byk 发起的 curl 子进程。自动探测延迟到第一次取 curl 时才发生，
-//! 所以 `-h`、`--check` 这类命令不会去读注册表。
+//! 所以 `-h`、`print check` 这类命令不会去读注册表。
 
 use std::process::Command;
 use std::sync::OnceLock;

@@ -1,11 +1,12 @@
-//! 内置命令：`byk file`。
+//! 内置命令：`byk file` 与 `byk print`。
 //!
-//! 它不是别名——命中名字就在别名查找之前拦下，没有第二种解释。`file` 改三种文件：
-//! 别名文件、byk 设置、当前 shell 的启动文件；名字之后的目标、动词、`-h` 算什么，
-//! 归 `file` 自己的模块定。
+//! 它们不是别名——命中名字就在别名查找之前拦下，没有第二种解释。`file` 改三种文件：
+//! 别名文件、byk 设置、当前 shell 的启动文件；`print` 只读地打印 byk 知道的事。
+//! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod config;
 pub(crate) mod file;
+pub(crate) mod print;
 pub(crate) mod shell;
 
 use colored::Colorize;
@@ -78,7 +79,10 @@ pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> St
 ///
 /// 表而不是裸 `match`：帮助页、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
-const COMMANDS: &[(&str, &str)] = &[("file", "manage alias files, settings and your shell")];
+const COMMANDS: &[(&str, &str)] = &[
+    ("file", "manage alias files, settings and your shell"),
+    ("print", "print what byk knows, without running anything"),
+];
 
 /// 帮助页 `Command or Aliases:` 段的内容：命令名与一句话说明。
 pub(crate) fn commands() -> &'static [(&'static str, &'static str)] {
@@ -101,21 +105,30 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
         .map(|(_, description)| *description)
 }
 
-/// 补全说明：命令名之后的候选（目标、动词、选项、设置名）。
+/// 补全说明：命令名之后的候选（目标、动词、选项、请求名）。
 ///
-/// `context` 是命令名之后、当前词之前的词：第一个词决定目标，
+/// `context` 是命令名之后、当前词之前的词：第一个词决定目标或请求，
 /// `config set` 与 `work@ops set` 的 `set` 不是同一套动词。
-pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
-    file::describe(context, candidate)
+pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Option<&'static str> {
+    match command {
+        "file" => file::describe(context, candidate),
+        "print" => print::describe(context, candidate),
+        _ => None,
+    }
 }
 
 /// 分发一次内置命令调用；未注册的名字返回 `None`，交由别名查找。
 ///
 /// 过了名字这一关就不再回退：后面的错误已经是可直接打印的完整文案。
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> Option<i32> {
-    parse_name(name)?;
-    Some(match file::run(args, layout) {
-        Ok(()) => 0,
+    let command = parse_name(name)?;
+    let result = match command {
+        "file" => file::run(args, layout).map(|()| 0),
+        "print" => print::run(args, layout),
+        other => unreachable!("unregistered built-in command: {other}"),
+    };
+    Some(match result {
+        Ok(code) => code,
         Err(message) => {
             eprintln!("{message}");
             1

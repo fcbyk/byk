@@ -3,10 +3,7 @@
 pub struct Cli {
     pub version: bool,
     pub help: bool,
-    pub paths: bool,
-    pub check: bool,
     pub scope: ScopeArg,
-    pub command: Option<Commands>,
     pub trailing: Vec<String>,
 }
 
@@ -16,10 +13,6 @@ pub enum ScopeArg {
     /// 没跟文件：打域清单与这个选项的用法。
     Missing,
     File(String),
-}
-
-pub enum Commands {
-    Api { request: Vec<String> },
 }
 
 impl Cli {
@@ -32,21 +25,13 @@ impl Cli {
         let mut cli = Cli {
             version: false,
             help: false,
-            paths: false,
-            check: false,
             scope: ScopeArg::Absent,
-            command: None,
             trailing: Vec::new(),
         };
 
-        // 全局选项与 `__api__` 只认第一个 token；其余位置（含 `--help`）
+        // 全局选项只认第一个 token；其余位置（含 `--help`）
         // 一律原样进 trailing，作为别名寻址或参数。
         match args.first().map(String::as_str) {
-            Some("__api__") => {
-                cli.command = Some(Commands::Api {
-                    request: args[1..].to_vec(),
-                });
-            }
             Some("-v" | "--version") => {
                 cli.version = true;
                 cli.trailing = args[1..].to_vec();
@@ -55,16 +40,8 @@ impl Cli {
                 cli.help = true;
                 cli.trailing = args[1..].to_vec();
             }
-            Some("--paths") => {
-                cli.paths = true;
-                cli.trailing = args[1..].to_vec();
-            }
-            Some("--check") => {
-                cli.check = true;
-                cli.trailing = args[1..].to_vec();
-            }
             // 唯一带值的全局选项：值以 `-` 开头不是文件名，按没给值处理，
-            // 免得 `byk --scope --check` 变成一条查文件的错误。
+            // 免得 `byk --scope --help` 变成一条查文件的错误。
             Some("--scope") => match args.get(1) {
                 Some(value) if !value.starts_with('-') => {
                     cli.scope = ScopeArg::File(value.clone());
@@ -102,8 +79,7 @@ mod tests {
         for arg in ["-v", "--version"] {
             let cli = parse(&[arg]);
             assert!(cli.version);
-            assert!(!cli.help && !cli.paths && !cli.check);
-            assert!(cli.command.is_none());
+            assert!(!cli.help);
             assert!(cli.trailing.is_empty());
         }
     }
@@ -113,13 +89,6 @@ mod tests {
         for arg in ["-h", "--help"] {
             assert!(parse(&[arg]).help);
         }
-    }
-
-    #[test]
-    fn only_first_token_is_global_option() {
-        let cli = parse(&["--paths", "--check"]);
-        assert!(cli.paths && !cli.check);
-        assert_eq!(cli.trailing, ["--check"]);
     }
 
     #[test]
@@ -136,7 +105,7 @@ mod tests {
 
     #[test]
     fn scope_value_that_looks_like_an_option_is_missing() {
-        let cli = parse(&["--scope", "--check"]);
+        let cli = parse(&["--scope", "--help"]);
         assert!(matches!(cli.scope, ScopeArg::Missing));
         assert!(cli.trailing.is_empty());
     }
@@ -149,12 +118,11 @@ mod tests {
     }
 
     #[test]
-    fn api_captures_rest() {
-        let cli = parse(&["__api__", "completion", "zsh"]);
-        match cli.command {
-            Some(Commands::Api { request }) => assert_eq!(request, ["completion", "zsh"]),
-            None => panic!("expected __api__ command"),
-        }
+    fn removed_options_are_plain_words_now() {
+        // `--paths` / `--check` 撤了：它们并进了 `byk print`，不再有第二种形态
+        let cli = parse(&["--paths"]);
+        assert_eq!(cli.trailing, ["--paths"]);
+        assert!(!cli.help);
     }
 
     #[test]

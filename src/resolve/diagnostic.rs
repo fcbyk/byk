@@ -1,4 +1,4 @@
-//! 别名文件扫描诊断：收集现有检查发现的问题，供 banner 汇总与 `--check` 展示。
+//! 别名文件扫描诊断：收集现有检查发现的问题，供 banner 汇总与 `print check` 展示。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

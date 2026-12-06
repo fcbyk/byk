@@ -332,11 +332,11 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
     runner.prepare_alias_json("src", {"build": "echo hi"})
     (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
 
-    alias_only = runner.run("__api__", "complete", "file", "alias@ops", "clone", "alias@")
+    alias_only = runner.run("print", "candidates", "file", "alias@ops", "clone", "alias@")
     local_only = runner.run(
-        "__api__", "complete", "file", "alias@ops", "clone", "work@", cwd=str(tmp_path)
+        "print", "candidates", "file", "alias@ops", "clone", "work@", cwd=str(tmp_path)
     )
-    path_partial = runner.run("__api__", "complete", "file", "alias@ops", "clone", "./")
+    path_partial = runner.run("print", "candidates", "file", "alias@ops", "clone", "./")
 
     assert alias_only.returncode == 0
     assert alias_only.stdout.splitlines() == ["alias@src"]
@@ -348,8 +348,8 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
 def test_link_and_init_link_complete_sources(runner):
     runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    link = runner.run("__api__", "complete", "file", "alias@ops", "link", "alias@")
-    init = runner.run("__api__", "complete", "file", "alias@ops", "init", "--link", "alias@")
+    link = runner.run("print", "candidates", "file", "alias@ops", "link", "alias@")
+    init = runner.run("print", "candidates", "file", "alias@ops", "init", "--link", "alias@")
 
     assert link.returncode == 0
     assert link.stdout.splitlines() == ["alias@src"]
@@ -770,11 +770,11 @@ def curl_urls(log):
 
 
 def test_clone_source_prefixes_are_completed(runner):
-    prefixes = runner.run("__api__", "complete", "file", "alias@ops", "clone", "git")
-    short = runner.run("__api__", "complete", "file", "alias@ops", "clone", "-g")
-    long = runner.run("__api__", "complete", "file", "alias@ops", "clone", "--")
+    prefixes = runner.run("print", "candidates", "file", "alias@ops", "clone", "git")
+    short = runner.run("print", "candidates", "file", "alias@ops", "clone", "-g")
+    long = runner.run("print", "candidates", "file", "alias@ops", "clone", "--")
     both = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "alias@ops", "clone", "-"
+        "print", "candidates", "--with-descriptions", "file", "alias@ops", "clone", "-"
     )
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
@@ -795,7 +795,7 @@ def test_clone_rejects_unknown_option(runner):
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_resolve_rejects_clone(runner):
-    result = runner.run("__api__", "resolve", "file", "alias@ops", "clone")
+    result = runner.run("print", "resolve", "file", "alias@ops", "clone")
 
     assert result.returncode == 1
     assert "built-in command" in result.stderr

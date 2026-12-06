@@ -1,4 +1,4 @@
-"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与 __api__ 契约"""
+"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与 `print` 契约"""
 
 import json
 import os
@@ -43,10 +43,11 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = lines.index("Command or Aliases:")
-    # 内置命令与别名按名字混排：`dev` 在 `file` 之前
-    assert lines[idx + 1 : idx + 3] == [
-        "  dev   Alias group #1",
-        "  file  manage alias files, settings and your shell",
+    # 内置命令与别名按名字混排，列宽由最长的 `print` 决定
+    assert lines[idx + 1 : idx + 4] == [
+        "  dev    Alias group #1",
+        "  file   manage alias files, settings and your shell",
+        "  print  print what byk knows, without running anything",
     ]
 
 
@@ -64,7 +65,7 @@ def assert_blank_padded(stdout):
 
 def test_paths_option(runner):
     """--paths 输出 CLI 根目录、别名目录与工作目录"""
-    r = runner.run("--paths")
+    r = runner.run("print", "paths")
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
     assert any(line.startswith("CLI Home: ") for line in lines)
@@ -82,7 +83,7 @@ def test_paths_lists_alias_and_local_alias_files(runner, tmp_path):
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
     (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
 
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("print", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
 
@@ -104,14 +105,14 @@ def test_paths_lists_broken_symlink(runner, tmp_path):
     link = tmp_path / "ops.byk.json"
     link.symlink_to(tmp_path / "missing.byk.json")
 
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("print", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert f"work@ops: {link}" in r.stdout
 
 
 def test_paths_omits_empty_alias_file_groups(runner, tmp_path):
     """没有别名文件时整组都不打印"""
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("print", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
     assert SEPARATOR not in lines
@@ -122,7 +123,7 @@ def test_paths_omits_empty_alias_file_groups(runner, tmp_path):
 def test_paths_omits_only_missing_group(runner, tmp_path):
     """只有一边有文件时，只打印那一边的分隔线"""
     (tmp_path / "l.byk.json").write_text("{}", encoding="utf-8")
-    r = runner.run("--paths", cwd=str(tmp_path))
+    r = runner.run("print", "paths", cwd=str(tmp_path))
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
     assert any(line.startswith("work@l: ") for line in lines)
@@ -131,40 +132,40 @@ def test_paths_omits_only_missing_group(runner, tmp_path):
     runner.prepare_alias_json("g", {"build": "echo g"})
     empty = tmp_path / "empty"
     empty.mkdir()
-    r = runner.run("--paths", cwd=str(empty))
+    r = runner.run("print", "paths", cwd=str(empty))
     lines = assert_blank_padded(r.stdout)
     assert lines.count(SEPARATOR) == 1
     assert any(line.startswith("alias@g: ") for line in lines)
     assert not any(line.startswith("work@") for line in lines)
 
 
-def test_api_lists_requests(runner):
-    """无参 __api__ 输出版本与请求清单"""
-    r = runner.run("__api__")
+def test_print_page_lists_requests(runner):
+    """无参 print 就是它的帮助页：每个请求都在，且与 -h 一字不差"""
+    r = runner.run("print")
     assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    version = runner.run("-v").stdout.split()[1]
-    assert payload["version"] == version
-    names = {item["name"] for item in payload["requests"]}
-    assert names == {
-        "completion",
-        "complete",
-        "resolve",
+    assert r.stdout == runner.run("print", "-h").stdout
+
+    for name in [
         "paths",
-        "file",
-        "expand",
         "check",
-    }
+        "resolve",
+        "completion",
+        "candidates",
+    ]:
+        assert f"  {name} " in r.stdout, name
+    assert "--json" in r.stdout
+    assert "path " not in r.stdout  # 取值是 paths <name>，不是独立子命令
 
 
 def test_api_paths_json(runner, tmp_path):
-    """无参 paths 输出目录与别名文件清单的 JSON"""
-    r = runner.run("__api__", "paths", cwd=str(tmp_path))
+    """`paths --json` 输出目录与别名文件清单"""
+    r = runner.run("print", "paths", "--json", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload == {
         "root": str(runner.byk_dir),
         "alias": str(runner.byk_dir / "alias"),
+        "config": str(runner.byk_dir / "byk.config.json"),
         "workdir": str(tmp_path.resolve()),
         "aliasFiles": [],
     }
@@ -178,7 +179,7 @@ def test_api_paths_json_lists_alias_files(runner, tmp_path):
     (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
     (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
 
-    r = runner.run("__api__", "paths", cwd=str(tmp_path))
+    r = runner.run("print", "paths", "--json", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     workdir = tmp_path.resolve()
     assert json.loads(r.stdout)["aliasFiles"] == [
@@ -189,356 +190,47 @@ def test_api_paths_json_lists_alias_files(runner, tmp_path):
 
 
 def test_api_paths_alias_files_dedupes_shared_directory(runner):
-    """cwd 就是`alias` 目录时 aliasFiles 只列一次；file --list 仍保留两种身份"""
+    """cwd 就是 `alias` 目录时 aliasFiles 只列一次"""
     alias_file = runner.prepare_alias_json("ops", {"build": "echo ops"})
     alias_dir = runner.byk_dir / "alias"
 
-    r = runner.run("__api__", "paths", cwd=str(alias_dir))
+    r = runner.run("print", "paths", "--json", cwd=str(alias_dir))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["aliasFiles"] == [str(alias_file)]
-
-    r = runner.run("__api__", "file", "--list", cwd=str(alias_dir))
-    assert r.returncode == 0, r.stderr
-    files = json.loads(r.stdout)["files"]
-    assert [item["key"] for item in files] == ["alias@ops", "work@ops"]
-    assert {os.path.realpath(item["path"]) for item in files} == {
-        os.path.realpath(alias_file)
-    }
-
-
-def test_api_file_local(runner, tmp_path):
-    """file 解析本地文件 key，不要求文件存在"""
-    r = runner.run("__api__", "file", "work@p", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    workdir = tmp_path.resolve()
-    assert json.loads(r.stdout) == {
-        "key": "work@p",
-        "scope": "work",
-        "path": str(workdir / "p.byk.json"),
-        "dir": str(workdir),
-    }
-    assert not (workdir / "p.byk.json").exists()
-
-
-def test_api_file_alias(runner, tmp_path):
-    """file 解析`alias` 域文件 key"""
-    r = runner.run("__api__", "file", "alias@ops", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    alias_dir = runner.byk_dir / "alias"
-    assert json.loads(r.stdout) == {
-        "key": "alias@ops",
-        "scope": "alias",
-        "path": str(alias_dir / "ops.byk.json"),
-        "dir": str(alias_dir),
-    }
-    assert not runner.byk_dir.exists()
-
-
-def test_api_file_anonymous(runner, tmp_path):
-    """file 支持匿名文件 key"""
-    r = runner.run("__api__", "file", "work@", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["path"] == str(tmp_path.resolve() / ".byk.json")
-
-    r = runner.run("__api__", "file", "alias@", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["path"] == str(
-        runner.byk_dir / "alias" / ".byk.json"
-    )
-
-
-def test_api_file_list(runner, tmp_path):
-    """--list 返回对象数组，与 paths.aliasFiles 同序；坏文件列出，非法文件名不列"""
-    alias_file = runner.prepare_alias_json("g", {"build": "echo g"})
-    local_file = tmp_path / "l.byk.json"
-    local_file.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
-    (tmp_path / "broken.byk.json").write_text("not json", encoding="utf-8")
-    (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
-
-    r = runner.run("__api__", "file", "--list", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    workdir = tmp_path.resolve()
-    assert json.loads(r.stdout) == {
-        "files": [
-            {
-                "key": "alias@g",
-                "scope": "alias",
-                "path": str(alias_file),
-                "dir": str(runner.byk_dir / "alias"),
-            },
-            {
-                "key": "work@broken",
-                "scope": "work",
-                "path": str(workdir / "broken.byk.json"),
-                "dir": str(workdir),
-            },
-            {
-                "key": "work@l",
-                "scope": "work",
-                "path": str(workdir / "l.byk.json"),
-                "dir": str(workdir),
-            },
-        ]
-    }
-
-
-def test_api_file_list_empty_does_not_create_dirs(runner, tmp_path):
-    r = runner.run("__api__", "file", "--list", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == {"files": []}
-    assert not runner.byk_dir.exists()
-
-
-def test_api_file_list_rejects_key(runner):
-    r = runner.run("__api__", "file", "--list", "work@ops")
-    assert r.returncode == 1
-    assert "too many arguments" in r.stderr
-
-
-def test_api_file_rejects_unknown_option(runner):
-    r = runner.run("__api__", "file", "--nope")
-    assert r.returncode == 1
-    assert 'unknown option "--nope"' in r.stderr
-    assert "--list" in r.stderr
-
-
-def test_api_file_matches_filecmd_path(runner, tmp_path):
-    """file 的 path 与 work@ path 输出的绝对路径一致"""
-    r = runner.run("__api__", "file", "work@ops", cwd=str(tmp_path))
-    api_path = json.loads(r.stdout)["path"]
-    r = runner.run("file", "work@ops", "path", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout == f"{api_path}\n"
-
-
-def test_api_file_rejects_alias_key(runner, tmp_path):
-    """file 只接受文件 key；带点的别名 key 不属于文件 namespace"""
-    r = runner.run("__api__", "file", "work@p.build", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "Invalid file name" in r.stderr
-    assert r.stdout == ""
-
-
-def test_api_file_rejects_missing_prefix(runner):
-    r = runner.run("__api__", "file", "ops")
-    assert r.returncode == 1
-    assert "Invalid file key" in r.stderr
-
-
-def test_api_file_requires_key(runner):
-    r = runner.run("__api__", "file")
-    assert r.returncode == 1
-    assert "missing <file-key>" in r.stderr
-
-
-def test_api_file_rejects_extra_args(runner):
-    r = runner.run("__api__", "file", "work@ops", "extra")
-    assert r.returncode == 1
-    assert "too many arguments" in r.stderr
-
-
-def test_api_expand_vars(runner, tmp_path):
-    """expand 展开 $var 与内置变量，且不校验别名结构"""
-    conf = tmp_path / "conf.json"
-    conf.write_text(
-        json.dumps(
-            {
-                "$var": {"TOOLS": "${byk_dir}/tools", "DEPLOY": "${TOOLS}/deploy"},
-                "build": {
-                    "$cmd": "cd ${file_dir} && ${DEPLOY} --work ${work_dir}",
-                    "$unknown": "${nope}",
-                },
-                "not_an_alias": {"$cmd": 123},
-            }
-        ),
-        encoding="utf-8",
-    )
-    r = runner.run("__api__", "expand", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    workdir = tmp_path.resolve()
-    payload = json.loads(r.stdout)
-    assert "$var" not in payload
-    assert payload["build"]["$cmd"] == (
-        f"cd {workdir} && {runner.byk_dir}/tools/deploy --work {workdir}"
-    )
-    assert payload["build"]["$unknown"] == "${nope}"
-    assert payload["not_an_alias"] == {"$cmd": 123}
-    assert r.stdout.endswith("\n")
-
-
-def test_api_expand_builtins_without_var(runner, tmp_path):
-    """没有 $var 时内置变量照样展开"""
-    conf = tmp_path / "plain.json"
-    conf.write_text(
-        '{"root":"${byk_dir}","work":"${work_dir}","here":"${file_dir}"}',
-        encoding="utf-8",
-    )
-    r = runner.run("__api__", "expand", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == {
-        "root": str(runner.byk_dir),
-        "work": str(tmp_path.resolve()),
-        "here": str(tmp_path.resolve()),
-    }
-
-
-def test_api_expand_no_builtins(runner, tmp_path):
-    """--no-builtins 只展开 $var，四个内置变量不注入"""
-    conf = tmp_path / "conf.json"
-    conf.write_text(
-        json.dumps(
-            {
-                "$var": {"P": "X", "Q": "${P}/y"},
-                "a": "${Q}",
-                "b": "${byk_dir} ${work_dir} ${file_dir}",
-            }
-        ),
-        encoding="utf-8",
-    )
-    r = runner.run("__api__", "expand", "--no-builtins", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert "$var" not in payload
-    assert payload["a"] == "X/y"
-    assert payload["b"] == "${byk_dir} ${work_dir} ${file_dir}"
-    assert r.stdout.endswith("\n")
-
-
-def test_api_expand_no_builtins_allows_a_declared_builtin_name(runner, tmp_path):
-    """不注入内置变量后，同名 $var 就是普通自定义变量"""
-    conf = tmp_path / "conf.json"
-    conf.write_text(
-        '{"$var":{"byk_dir":"/custom"},"a":"${byk_dir}/x"}', encoding="utf-8"
-    )
-    r = runner.run("__api__", "expand", "--no-builtins", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["a"] == "/custom/x"
-
-
-def test_api_expand_array_root(runner, tmp_path):
-    conf = tmp_path / "list.json"
-    conf.write_text('["${file_dir}/a", {"b":"${byk_dir}"}]', encoding="utf-8")
-    r = runner.run("__api__", "expand", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    workdir = tmp_path.resolve()
-    assert json.loads(r.stdout) == [f"{workdir}/a", {"b": str(runner.byk_dir)}]
-
-
-def test_api_expand_relative_path(runner, tmp_path):
-    """相对路径按 cwd 解析，file_dir 仍是一个绝对目录"""
-    sub = tmp_path / "sub"
-    sub.mkdir()
-    (sub / "conf.json").write_text('{"here":"${file_dir}"}', encoding="utf-8")
-    r = runner.run("__api__", "expand", "sub/conf.json", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["here"] == str(tmp_path.resolve() / "sub")
-
-
-def test_api_expand_normalizes_file_dir(runner, tmp_path):
-    """file_dir 取真实目录，输入里的 . 与 .. 不进入展开结果"""
-    sub = tmp_path / "sub"
-    sub.mkdir()
-    (sub / "conf.json").write_text('{"here":"${file_dir}"}', encoding="utf-8")
-    for raw in ("./sub/conf.json", "sub/../sub/conf.json"):
-        r = runner.run("__api__", "expand", raw, cwd=str(tmp_path))
-        assert r.returncode == 0, r.stderr
-        assert json.loads(r.stdout)["here"] == str(sub.resolve())
-
-
-def test_api_expand_warns_without_failing(runner, tmp_path):
-    conf = tmp_path / "conf.json"
-    conf.write_text(
-        '{"$var":{"bad-name":"x"},"cmd":"echo ${byk_dir}"}', encoding="utf-8"
-    )
-    r = runner.run("__api__", "expand", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    assert "Warning:" in r.stderr
-    assert "bad-name" in r.stderr
-    payload = json.loads(r.stdout)
-    assert "$var" not in payload
-    assert payload["cmd"] == f"echo {runner.byk_dir}"
-
-
-def test_api_expand_rejects_invalid_json(runner, tmp_path):
-    conf = tmp_path / "bad.json"
-    conf.write_text("{not json", encoding="utf-8")
-    r = runner.run("__api__", "expand", str(conf), cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "invalid JSON in" in r.stderr
-    assert r.stdout == ""
-
-
-def test_api_expand_rejects_directory(runner, tmp_path):
-    r = runner.run("__api__", "expand", str(tmp_path))
-    assert r.returncode == 1
-    assert "refusing to read directory" in r.stderr
-
-
-def test_api_expand_reports_missing_file(runner, tmp_path):
-    r = runner.run("__api__", "expand", str(tmp_path / "nope.json"))
-    assert r.returncode == 1
-    assert "file not found" in r.stderr
-
-
-def test_api_expand_treats_at_prefix_as_path(runner, tmp_path):
-    """work@ 前缀不会被当作文件 key"""
-    r = runner.run("__api__", "expand", "work@ops", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "file not found" in r.stderr
-
-
-def test_api_expand_rejects_missing_or_extra_args(runner, tmp_path):
-    r = runner.run("__api__", "expand")
-    assert r.returncode == 1
-    assert "missing <path>" in r.stderr
-
-    r = runner.run("__api__", "expand", "--no-builtins")
-    assert r.returncode == 1
-    assert "missing <path>" in r.stderr
-
-    r = runner.run("__api__", "expand", "a.json", "b.json", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "too many arguments" in r.stderr
-
-    r = runner.run(
-        "__api__", "expand", "--no-builtins", "a.json", "b.json", cwd=str(tmp_path)
-    )
-    assert r.returncode == 1
-    assert "too many arguments" in r.stderr
 
 
 def test_api_paths_single_value_is_bare(runner, tmp_path):
     """paths <name> 只输出裸字符串：无引号、无转义、结尾一个换行，可直接进 $()"""
-    r = runner.run("__api__", "paths", "root")
+    r = runner.run("print", "paths", "root")
     assert r.returncode == 0, r.stderr
     assert r.stdout == f"{runner.byk_dir}\n"
 
-    r = runner.run("__api__", "paths", "alias")
+    r = runner.run("print", "paths", "alias")
     assert r.returncode == 0, r.stderr
     assert r.stdout == f"{runner.byk_dir / 'alias'}\n"
 
-    r = runner.run("__api__", "paths", "workdir", cwd=str(tmp_path))
+    r = runner.run("print", "paths", "workdir", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert r.stdout == f"{tmp_path.resolve()}\n"
 
 
 def test_api_paths_does_not_create_dirs(runner):
     """paths 只回答位置，不顺手创建目录"""
-    r = runner.run("__api__", "paths")
+    r = runner.run("print", "paths", "--json")
     assert r.returncode == 0, r.stderr
     assert not runner.byk_dir.exists()
 
 
 def test_api_paths_rejects_unknown_name(runner):
-    r = runner.run("__api__", "paths", "bin")
+    r = runner.run("print", "paths", "bin")
     assert r.returncode == 1
     assert 'unknown name "bin"' in r.stderr
-    assert "root, alias, workdir" in r.stderr
+    assert "root, alias, workdir, config" in r.stderr
     assert r.stdout == ""
 
 
 def test_api_paths_rejects_extra_args(runner):
-    r = runner.run("__api__", "paths", "root", "alias")
+    r = runner.run("print", "paths", "root", "alias")
     assert r.returncode == 1
     assert "too many arguments" in r.stderr
 
@@ -546,7 +238,7 @@ def test_api_paths_rejects_extra_args(runner):
 def test_api_complete_lists_aliases(runner):
     """complete 输出候选，一行一个；首词只有别名与内置命令，没有文件地址"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
-    r = runner.run("__api__", "complete", "")
+    r = runner.run("print", "candidates", "")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.split("\n")
     assert "alpha" in lines
@@ -557,7 +249,7 @@ def test_api_complete_lists_aliases(runner):
 
 
 def test_api_complete_default_has_no_descriptions(runner):
-    r = runner.run("__api__", "complete", "-")
+    r = runner.run("print", "candidates", "-")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     assert "--help" in lines
@@ -565,16 +257,16 @@ def test_api_complete_default_has_no_descriptions(runner):
 
 
 def test_api_complete_with_descriptions_flags(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "-")
+    r = runner.run("print", "candidates", "--with-descriptions", "-")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     assert "--help\tPrint help" in lines
     assert "--version\tPrint version" in lines
-    assert "--paths\tPrint CLI paths and file locations" in lines
+    assert "--scope\tRun aliases from one file only" in lines
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "")
+    r = runner.run("print", "candidates", "--with-descriptions", "file", "alias@ops", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "init\tCreate this alias file",
@@ -594,7 +286,7 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):
     """合并空间顶层叶子别名补全附带命令描述"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("__api__", "complete", "--with-descriptions", "", cwd=str(tmp_path))
+    r = runner.run("print", "candidates", "--with-descriptions", "", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "alpha\techo a" in r.stdout.splitlines()
 
@@ -605,7 +297,7 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
         "r",
         {"dev": {"build": "echo b", "test": "echo t"}},
     )
-    r = runner.run("__api__", "complete", "--with-descriptions", "", cwd=str(tmp_path))
+    r = runner.run("print", "candidates", "--with-descriptions", "", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "dev\tAlias group #2" in r.stdout.splitlines()
 
@@ -613,16 +305,16 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 def test_api_complete_scoped_keys(runner):
     """`--scope` 之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("__api__", "complete", "--after-space", "--scope", "alias@ops")
+    r = runner.run("print", "candidates", "--after-space", "--scope", "alias@ops")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
 
-    nested = runner.run("__api__", "complete", "--after-space", "--scope", "alias@ops", "dev")
+    nested = runner.run("print", "candidates", "--after-space", "--scope", "alias@ops", "dev")
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout.splitlines() == ["start"]
 
 def test_api_completion_script_zsh_uses_descriptions(runner):
-    r = runner.run("__api__", "completion", "zsh")
+    r = runner.run("print", "completion", "zsh")
     assert r.returncode == 0, r.stderr
     assert "--with-descriptions" in r.stdout
     assert "_describe 'byk' items" in r.stdout
@@ -631,7 +323,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 def test_api_complete_at_prefix(runner):
     """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("__api__", "complete", "file", "alias@")
+    r = runner.run("print", "candidates", "file", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
     assert lines, "expected at least one alias@ candidate"
@@ -641,7 +333,7 @@ def test_api_complete_at_prefix(runner):
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@")
+    r = runner.run("print", "candidates", "--with-descriptions", "file", "alias@")
     assert r.returncode == 0, r.stderr
     assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
@@ -652,32 +344,32 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "work@p", cwd=str(tmp_path)
+        "print", "candidates", "--with-descriptions", "file", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
     assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
 
 
 def test_api_completion_script_zsh(runner):
-    r = runner.run("__api__", "completion", "zsh")
+    r = runner.run("print", "completion", "zsh")
     assert r.returncode == 0, r.stderr
     assert "byk" in r.stdout
 
 
 def test_api_completion_script_powershell(runner):
-    r = runner.run("__api__", "completion", "powershell")
+    r = runner.run("print", "completion", "powershell")
     assert r.returncode == 0, r.stderr
     assert "Register-ArgumentCompleter" in r.stdout
     assert "--with-descriptions" in r.stdout
     assert "CompletionResult" in r.stdout
     # pwsh 与 Windows PowerShell 共用一份脚本
-    r = runner.run("__api__", "completion", "pwsh")
+    r = runner.run("print", "completion", "pwsh")
     assert r.returncode == 0, r.stderr
     assert "Register-ArgumentCompleter" in r.stdout
 
 
 def test_api_completion_rejects_unknown_shell(runner):
-    r = runner.run("__api__", "completion", "nushell")
+    r = runner.run("print", "completion", "nushell")
     assert r.returncode == 1
     assert "Unsupported shell" in r.stderr
     assert "powershell" in r.stderr
@@ -686,7 +378,7 @@ def test_api_completion_rejects_unknown_shell(runner):
 def test_api_complete_after_space_flag(runner):
     """`--after-space` 等价于末尾空词：5.1 传不了空参数，由调用方声明光标位置"""
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "--after-space", "file", "config"
+        "print", "candidates", "--with-descriptions", "--after-space", "file", "config"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -699,7 +391,7 @@ def test_api_complete_after_space_flag(runner):
 
     # 别名只补第一个词：空词位置本来就没有候选
     runner.prepare_alias_json("demo", {"hello": "echo hi"})
-    r = runner.run("__api__", "complete", "--after-space", "hello")
+    r = runner.run("print", "candidates", "--after-space", "hello")
     assert r.returncode == 0, r.stderr
     assert r.stdout == ""
 
@@ -707,7 +399,7 @@ def test_api_complete_after_space_flag(runner):
 def test_api_complete_builtin_verbs(runner):
     """`file config` 补动词，说明由目标自己提供"""
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "config", ""
+        "print", "candidates", "--with-descriptions", "file", "config", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -720,7 +412,7 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "fi")
+    r = runner.run("print", "candidates", "--with-descriptions", "fi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "file\tmanage alias files, settings and your shell"
@@ -729,11 +421,11 @@ def test_api_complete_builtin_names_have_descriptions(runner):
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     """帮助开关在文件 token 后与动词后都是开关"""
-    r = runner.run("__api__", "complete", "file", "config", "-")
+    r = runner.run("print", "candidates", "file", "config", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
-    r = runner.run("__api__", "complete", "file", "shell", "add", "-")
+    r = runner.run("print", "candidates", "file", "shell", "add", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
@@ -741,7 +433,7 @@ def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
 def test_api_complete_system_settings(runner):
     """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "config", "set", ""
+        "print", "candidates", "--with-descriptions", "file", "config", "set", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -750,26 +442,53 @@ def test_api_complete_system_settings(runner):
     ]
 
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "config", "set", "net."
+        "print", "candidates", "--with-descriptions", "file", "config", "set", "net."
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "net.github\tHow byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
     ]
 
-    r = runner.run("__api__", "complete", "file", "config", "set", "net.github", "")
+    r = runner.run("print", "candidates", "file", "config", "set", "net.github", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["direct", "ghproxy"]
 
 
 
 def test_api_completion_requires_shell_arg(runner):
-    r = runner.run("__api__", "completion")
+    r = runner.run("print", "completion")
     assert r.returncode == 1
     assert "missing" in r.stderr.lower()
 
 
 def test_api_rejects_unknown_request(runner):
-    r = runner.run("__api__", "nope")
+    r = runner.run("print", "nope")
     assert r.returncode == 1
     assert "unknown request" in r.stderr
+
+def test_api_print_json_must_follow_the_request(runner):
+    """--json 属于子命令，写在前面直接报错"""
+    r = runner.run("print", "--json", "paths")
+    assert r.returncode == 1
+    assert "must follow the request" in r.stderr
+    assert r.stdout == ""
+
+
+def test_api_paths_value_rejects_json(runner):
+    """paths <name> 是裸值，没有 JSON 形态"""
+    r = runner.run("print", "paths", "root", "--json")
+    assert r.returncode == 1
+    assert "--json does not apply" in r.stderr
+    assert r.stdout == ""
+
+
+def test_api_direct_requests_reject_json(runner):
+    r = runner.run("print", "completion", "zsh", "--json")
+    assert r.returncode == 1
+    assert "--json does not apply" in r.stderr
+    assert r.stdout == ""
+
+    # candidates 的每个词都是正在补的候选，`--json` 在这里只是一个词
+    r = runner.run("print", "candidates", "--json")
+    assert r.returncode == 0
+    assert r.stdout == ""

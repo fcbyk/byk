@@ -1,6 +1,6 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
-mod at_prefix;
+pub(crate) mod at_prefix;
 mod file_args;
 
 use std::collections::HashMap;
@@ -31,7 +31,7 @@ pub fn generate(shell: &str) {
 /// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
 /// 分组摘要（与帮助里的别名列表一致）。
 pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
-    // `file` 在 set 的 `--paths` 与全局 `--paths` 之间要选前者：同名不同义。
+    // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
     let prefer_file_option = args.len() >= 3
         && args.first().map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
@@ -75,11 +75,7 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if args
-        .first()
-        .and_then(|token| builtin::parse_name(token))
-        .is_some()
-    {
+    if let Some(command) = args.first().and_then(|token| builtin::parse_name(token)) {
         // 命令名与正在补的那个词都不算上下文
         let context = if args.len() > 1 {
             &args[1..args.len() - 1]
@@ -87,7 +83,7 @@ fn dynamic_descriptions(
             &[][..]
         };
         for candidate in candidates {
-            if let Some(description) = builtin::describe(context, candidate) {
+            if let Some(description) = builtin::describe(command, context, candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -144,8 +140,6 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
     match candidate {
         "--help" | "-h" => Some("Print help"),
         "--version" | "-v" => Some("Print version"),
-        "--paths" => Some("Print CLI paths and file locations"),
-        "--check" => Some("Check alias files for problems"),
         "--scope" => Some("Run aliases from one file only"),
         _ => {
             builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
@@ -188,11 +182,8 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     }
 
     // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
-    if prev
-        .first()
-        .and_then(|token| builtin::parse_name(token))
-        .is_some()
-        && let Some(candidates) = file_args::complete(&prev[1..], partial, layout)
+    if let Some(command) = prev.first().and_then(|token| builtin::parse_name(token))
+        && let Some(candidates) = builtin_candidates(command, &prev[1..], partial, layout)
     {
         return ResolvedCompletion {
             candidates,
@@ -208,6 +199,20 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+    }
+}
+
+/// 内置命令的候选由各命令自己定；没给出候选的名字返回 `None`，调用方按别名补。
+fn builtin_candidates(
+    command: &str,
+    args: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Option<Vec<String>> {
+    match command {
+        "file" => file_args::complete(args, partial, layout),
+        "print" => builtin::print::complete(args, partial),
+        _ => None,
     }
 }
 
@@ -290,15 +295,7 @@ fn empty() -> ResolvedCompletion {
     }
 }
 
-const GLOBAL_FLAGS: &[&str] = &[
-    "--version",
-    "-v",
-    "--help",
-    "-h",
-    "--paths",
-    "--check",
-    "--scope",
-];
+const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--scope"];
 
 /// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 内置命令。
 ///
@@ -405,7 +402,7 @@ fn print_zsh() {
         else
             items+=("$value")
         fi
-    done < <(byk __api__ complete --with-descriptions "${{words[@]:1}}" 2>/dev/null)
+    done < <(byk print candidates --with-descriptions "${{words[@]:1}}" 2>/dev/null)
 
     if (( ${{#items}} )); then
         _describe 'byk' items
@@ -453,7 +450,7 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk __api__ complete "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=($(compgen -W "$(byk print candidates "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -478,7 +475,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk __api__ complete "$words" 2>/dev/null
+    byk print candidates "$words" 2>/dev/null
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -503,7 +500,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('__api__', 'complete', '--with-descriptions')
+            $arguments = @('print', 'candidates', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }
@@ -934,14 +931,15 @@ mod tests {
     }
 
     #[test]
-    fn get_completions_includes_paths_flag() {
+    fn get_completions_offer_only_live_global_flags() {
         let env = TestEnv::new();
-        let result = get_completions("--p", &env.layout);
-        assert_eq!(result, vec!["--paths".to_string()]);
         assert_eq!(
-            get_completions("--c", &env.layout),
-            vec!["--check".to_string()]
+            get_completions("--s", &env.layout),
+            vec!["--scope".to_string()]
         );
+        // `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
+        assert!(get_completions("--p", &env.layout).is_empty());
+        assert!(get_completions("--c", &env.layout).is_empty());
     }
 
     #[test]
@@ -1284,9 +1282,10 @@ mod tests {
         // 动词说明来自 `file` 的上下文，不在这张静态表里
         assert_eq!(format_candidate("init", true, false, None), "init");
         assert_eq!(
-            format_candidate("--paths", true, false, None),
-            "--paths\tPrint CLI paths and file locations"
+            format_candidate("--scope", true, false, None),
+            "--scope\tRun aliases from one file only"
         );
+        // 同名不同义：`file set --paths` 要拿到 `file` 自己的说明
         assert_eq!(
             format_candidate("--paths", true, true, None),
             "--paths\tPrepend directories to PATH (omit key)"

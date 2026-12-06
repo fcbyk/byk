@@ -1,42 +1,24 @@
-//! 组合根：全局选项、__api__、那一页与别名调用的路由。
+//! 组合根：全局选项、那一页与别名调用的路由。
 
 use crate::alias::{self, RunOutcome};
-use crate::api;
 use crate::builtin;
-use crate::cli::{Cli, Commands, ScopeArg};
+use crate::cli::{Cli, ScopeArg};
 use crate::model::PathLayout;
 use crate::options;
 use crate::overview;
 use crate::resolve;
 
 pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
-    if let Some(Commands::Api { request }) = &cli.command {
-        api::dispatch(request, layout);
-        return 0;
-    }
-
     dispatch(cli, layout)
 }
 
 fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
-    // 四个早退选项都不吃参数：多写的词报错，而不是静默忽略。
+    // 两个早退选项都不吃参数：多写的词报错，而不是静默忽略。
     if cli.help {
         if let Some(code) = extra_args(cli, "help") {
             return code;
         }
         return overview::run(layout);
-    }
-    if cli.check {
-        if let Some(code) = extra_args(cli, "check") {
-            return code;
-        }
-        return options::check::run(layout);
-    }
-    if cli.paths {
-        if let Some(code) = extra_args(cli, "paths") {
-            return code;
-        }
-        return options::paths::run(layout);
     }
     if cli.version {
         if let Some(code) = extra_args(cli, "version") {

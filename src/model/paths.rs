@@ -16,7 +16,7 @@ pub struct PathLayout {
     pub root_dir: PathBuf,
     config: Config,
     domains: Domains,
-    /// `byk.config.json` 里被跳过的域条目；由 `--check` 负责显示。
+    /// `byk.config.json` 里被跳过的域条目；由 `print check` 负责显示。
     domain_warnings: Vec<String>,
 }
 

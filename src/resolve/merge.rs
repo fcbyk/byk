@@ -217,15 +217,15 @@ pub fn load_merged(layout: &PathLayout) -> MergedConfig {
     load_merged_aliases_report(layout).merged
 }
 
-/// 同 [`load_merged`]，但保留扫描诊断供 banner 与 `--check` 使用。
+/// 同 [`load_merged`]，但保留扫描诊断供 banner 与 `print check` 使用。
 pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     load_report_at(layout, &cwd)
 }
 
-/// 只扫描不合并：`--check` 与文件作用域补全只需要文件与诊断。
+/// 只扫描不合并：`print check` 与文件作用域补全只需要文件与诊断。
 ///
-/// 这里连不参与合并的域一起扫——`--check` 要能发现那些文件写错了，
+/// 这里连不参与合并的域一起扫——`print check` 要能发现那些文件写错了，
 /// 哪怕它们只能通过 `work@file.key` 调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));

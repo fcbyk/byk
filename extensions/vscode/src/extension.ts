@@ -22,7 +22,7 @@ function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
  * Filename suffix used by editor event filters.
  *
  * This is deliberately not validation: whether a name is a usable alias
- * file is decided by `byk __api__ file --list`, so invalid names still
+ * file is decided by `byk file <address> path`, so invalid names still
  * reach `check` and show up in the Problems panel.
  */
 function hasBykFileSuffix(filename: string): boolean {
@@ -770,7 +770,7 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk __api__ check` scans the working directory and the alias
+// `byk print check --json` scans the working directory and the alias
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
 // and merged by file: two directories that both scan the alias dir
@@ -799,7 +799,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk __api__ check` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk print check --json` in `root` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -811,7 +811,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['__api__', 'check'], {
+      child = spawn('byk', ['print', 'check', '--json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -972,11 +972,11 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/** Call `byk __api__ resolve` and parse the JSON. Returns null on any failure. */
+/** Call `byk print resolve --json` and parse the JSON. Returns null on any failure. */
 function callResolve(key: string, cwd: string): ResolveResult | null {
   let stdout: string;
   try {
-    const result = spawnSync('byk', ['__api__', 'resolve', key], {
+    const result = spawnSync('byk', ['print', 'resolve', '--json', key], {
       cwd,
       env: { ...process.env, [pathEnvKey()]: buildPath() },
       encoding: 'utf-8',
@@ -1039,7 +1039,7 @@ function validateStem(stem: string): boolean {
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
- * names through `__api__ check`. Here the same rule only decides whether the
+ * names through `print check --json`. Here the same rule only decides whether the
  * editor can address the file at all.
  */
 function aliasFileKey(uri: vscode.Uri): string | null {
@@ -1116,7 +1116,7 @@ function executeDirectCommand(command: string, cwd: string, paths: string[], tas
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk __api__ resolve` (read-only, exits immediately) to get the
+ * Calls `byk print resolve --json` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.

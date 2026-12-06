@@ -373,7 +373,7 @@ def test_set_rejects_empty_path(runner):
 
 
 def test_set_is_completed_with_description(runner):
-    result = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "se")
+    result = runner.run("print", "candidates", "--with-descriptions", "file", "alias@ops", "se")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -383,7 +383,7 @@ def test_set_is_completed_with_description(runner):
 
 def test_set_options_are_completed_with_descriptions(runner):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "alias@ops", "set", "--"
+        "print", "candidates", "--with-descriptions", "file", "alias@ops", "set", "--"
     )
 
     assert result.returncode == 0
@@ -403,7 +403,7 @@ def test_set_options_are_completed_with_descriptions(runner):
 
 
 def test_set_options_are_completed_after_key(runner):
-    result = runner.run("__api__", "complete", "file", "alias@ops", "set", "build", "--")
+    result = runner.run("print", "candidates", "file", "alias@ops", "set", "build", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -423,7 +423,7 @@ def test_set_options_are_completed_after_key(runner):
 
 def test_set_options_are_completed_after_key_with_descriptions(runner):
     result = runner.run(
-        "__api__", "complete", "--with-descriptions", "file", "alias@ops", "set", "build", "--c"
+        "print", "candidates", "--with-descriptions", "file", "alias@ops", "set", "build", "--c"
     )
 
     assert result.returncode == 0
@@ -434,7 +434,7 @@ def test_set_options_are_completed_after_key_with_descriptions(runner):
 
 
 def test_resolve_rejects_set(runner):
-    result = runner.run("__api__", "resolve", "file", "alias@ops", "set")
+    result = runner.run("print", "resolve", "file", "alias@ops", "set")
 
     assert result.returncode == 1
     assert "built-in command" in result.stderr

@@ -151,7 +151,7 @@ def test_invalid_var_name_warns(runner):
     assert r.stderr == ""
     assert "ok" in r.stdout
 
-    check = runner.run("--check")
+    check = runner.run("print", "check")
     assert check.returncode == 1
     assert "9bad" in check.stdout
 
@@ -276,7 +276,7 @@ def test_retired_builtin_names_are_not_checked(runner):
     assert r.returncode == 0, r.stderr
     assert "/x" in r.stdout
 
-    check = runner.run("--check")
+    check = runner.run("print", "check")
     assert check.returncode == 0
     assert "no longer a built-in" not in check.stdout
 

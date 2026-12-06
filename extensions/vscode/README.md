@@ -30,7 +30,7 @@ Alternatively, **right-click → Alias List** to search all aliases in the file 
 
 The extension activates automatically when the workspace contains any `*.byk.json`.
 
-Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is saved, created, changed, or deleted. They come from `byk __api__ check`, so this is the same report `byk --check` prints in a terminal.
+Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is saved, created, changed, or deleted. They come from `byk print check --json`, so this is the same data `byk print check` prints in a terminal.
 
 ### Supported filenames
 
@@ -42,7 +42,7 @@ Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is 
 
 The `work@file.key` form calls the alias in that exact file, so a project file works even though it does not take part in the merged alias merging.
 
-The file key is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk __api__ check` in the Problems panel.
+The file key is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk print check --json` in the Problems panel.
 
 ## Settings
 
@@ -141,7 +141,7 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 工作区里存在任何 `*.byk.json` 时，插件会自动激活。
 
-扫描问题会出现在**问题**面板，并在 `*.byk.json` 保存、新建、改动或删除后刷新。数据来自 `byk __api__ check`，与终端里 `byk --check` 的报告是同一份。
+扫描问题会出现在**问题**面板，并在 `*.byk.json` 保存、新建、改动或删除后刷新。数据来自 `byk print check --json`，与终端里 `byk print check` 的报告是同一份。
 
 ### 支持的文件名
 
@@ -153,7 +153,7 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 `work@文件.key` 形式只调用该文件里的别名，所以项目内的文件即使不参与全局别名合并也能用。
 
-文件 key 由文件名推导（规则与 CLI 一致），无需启动 byk 进程，所以「独立运行别名」在不安装 byk 时也能用。文件名非法时由 `byk __api__ check` 在问题面板中报告。
+文件 key 由文件名推导（规则与 CLI 一致），无需启动 byk 进程，所以「独立运行别名」在不安装 byk 时也能用。文件名非法时由 `byk print check --json` 在问题面板中报告。
 
 ## 设置
 

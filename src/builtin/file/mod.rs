@@ -29,7 +29,7 @@ pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static s
     }
 }
 
-/// 补全说明：某个选项在 `file` 里的意思（`--paths` 与全局 `--paths` 同名不同义）。
+/// 补全说明：某个选项在 `file` 里的意思（`--paths` 在别处也出现过，含义不同）。
 pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
     spec::describe_option(candidate)
 }

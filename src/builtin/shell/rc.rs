@@ -75,10 +75,10 @@ pub(crate) fn snippet(shell: &str) -> String {
     // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk __api__ completion {shell} | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk print completion {shell} | Out-String | Invoke-Expression }}"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion {shell}); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk print completion {shell}); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -282,7 +282,10 @@ fn is_legacy(line: &str) -> bool {
     if text.is_empty() || [BEGIN, END].contains(&text) {
         return false;
     }
-    text.contains("byk") && (text.contains("__api__ completion") || text.contains("byk completion"))
+    text.contains("byk")
+        && (text.contains("__api__ completion")
+            || text.contains("print completion")
+            || text.contains("byk completion"))
 }
 
 fn temp_path(path: &Path) -> PathBuf {
@@ -296,7 +299,7 @@ mod tests {
     use super::*;
 
     const ZSH: &str =
-        "if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi";
+        "if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi";
     const ZSH_LEGACY: &str =
         "if command -v byk >/dev/null 2>&1; then source <(byk completion zsh); fi";
 
@@ -354,7 +357,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion zsh); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi\n\
              # End of byk cli completions"
         );
     }
@@ -364,7 +367,7 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk __api__ completion pwsh | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion pwsh | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
@@ -379,7 +382,7 @@ mod tests {
         assert_eq!(state, State::Legacy { line: 2 });
         assert_eq!(state.label(), "installed (line 2, no markers)");
 
-        // 老版本 install.sh 写的是不带 __api__ 的形式
+        // 更老的 install.sh 写的是不带 `__api__` 的形式；两代都还能认出来
         assert_eq!(
             inspect(&format!("{ZSH_LEGACY}\n")),
             State::Legacy { line: 1 }

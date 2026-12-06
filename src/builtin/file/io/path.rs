@@ -4,15 +4,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::model::{PathLayout, Scope};
-use crate::resolve::validate_filename;
-
-use crate::builtin::file::spec::invalid_stem_message;
-
-/// `__api__ file` 的返回内容：key 对应的域与目标文件路径。
-pub(crate) struct FileAddress {
-    pub scope: Scope,
-    pub path: PathBuf,
-}
 
 /// 目标文件名：`<stem>.byk.json`，空 stem 为 `.byk.json`。
 pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
@@ -33,44 +24,6 @@ pub(crate) fn resolve_target(
         .root_of(scope)
         .ok_or_else(|| format!("Unknown domain: {}", scope.name()))?;
     Ok(target_path(&root, stem))
-}
-
-/// 解析文件 key（`work@name` / `alias@name` / `work@` / `alias@`）为目标地址。
-///
-/// 与 `path` 共用文件名校验和域选择；不读取文件，也不要求文件存在。
-pub(crate) fn address_for_key(key: &str, layout: &PathLayout) -> Result<FileAddress, String> {
-    let Some((scope, stem)) = layout.domains().parse(key) else {
-        return Err(format!(
-            "Invalid file key: {:?}\nHint: expected {}",
-            key,
-            key_forms(layout)
-        ));
-    };
-    if !validate_filename(stem) {
-        return Err(invalid_stem_message(stem));
-    }
-    let path = resolve_target(&scope, stem, layout)?;
-    Ok(FileAddress { scope, path })
-}
-
-/// 带 `<name>` 的 key 写法；顺序与域名列表一致。
-fn stem_forms(layout: &PathLayout) -> String {
-    let mut forms = vec!["work@<name>".to_string()];
-    forms.extend(
-        layout
-            .domains()
-            .names()
-            .map(|name| format!("{}@<name>", name)),
-    );
-    forms.join(" or ")
-}
-
-fn key_forms(layout: &PathLayout) -> String {
-    let mut forms = vec![stem_forms(layout)];
-    let mut anonymous = vec!["work@".to_string()];
-    anonymous.extend(layout.domains().names().map(|name| format!("{}@", name)));
-    forms.push(anonymous.join(" or "));
-    forms.join(", ")
 }
 
 /// 目标不存在时的错误；别的域有同名文件时给出切换提示。

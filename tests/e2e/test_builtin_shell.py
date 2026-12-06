@@ -14,17 +14,17 @@ import pytest
 BASH_PROFILE = "export PATH=/usr/local/bin:$PATH\n"
 
 BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk __api__ completion {shell}); fi
+if command -v byk >/dev/null 2>&1; then source <(byk print completion {shell}); fi
 # End of byk cli completions
 """
 
 LEGACY = (
     "if command -v byk >/dev/null 2>&1; "
-    "then source <(byk __api__ completion zsh); fi\n"
+    "then source <(byk print completion zsh); fi\n"
 )
 
 PWSH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk __api__ completion pwsh | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion pwsh | Out-String | Invoke-Expression }
 # End of byk cli completions
 """
 
@@ -373,7 +373,7 @@ def test_modifying_without_a_startup_file_fails(runner):
 
 def test_no_shell_argument_completes_to_nothing(runner):
     def complete(*words):
-        return runner.run("__api__", "complete", *words).stdout.split()
+        return runner.run("print", "candidates", *words).stdout.split()
 
     assert complete("file", "shell", "") == ["add", "remove"]
     assert complete("file", "shell", "a") == ["add"]

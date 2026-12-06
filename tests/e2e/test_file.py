@@ -141,7 +141,7 @@ def test_help_flag_after_verb_shows_verb_help(runner):
 def test_complete_offers_verbs_after_file_token(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
-    verbs = runner.run("__api__", "complete", "file", "alias@ops", "")
+    verbs = runner.run("print", "candidates", "file", "alias@ops", "")
 
     assert verbs.returncode == 0
     assert "init" in verbs.stdout.splitlines()
@@ -149,7 +149,7 @@ def test_complete_offers_verbs_after_file_token(runner):
 
 
 def test_resolve_rejects_the_file_command_without_creating_file(runner):
-    result = runner.run("__api__", "resolve", "file", "alias@ops", "init")
+    result = runner.run("print", "resolve", "file", "alias@ops", "init")
 
     assert result.returncode == 1
     assert "built-in command" in result.stderr

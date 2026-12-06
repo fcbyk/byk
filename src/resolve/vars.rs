@@ -315,7 +315,7 @@ pub fn expand_document(
 ///
 /// `${byk_dir}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
 /// `$var` 里显式声明同名变量仍按普通声明生效。`$var` 展开后同样被移除。
-pub fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
+fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
     expand_with(value, &VarTable::new())
 }
 

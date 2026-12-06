@@ -55,9 +55,9 @@ Five invocation forms:
 - `byk <path...> [args...]` — walk the merged alias space by space-separated words
 - `byk --scope domain@file path...` — look aliases up in one file only
 - `byk file work@file|alias@file|config|shell command` — edit one file: an alias file (`init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `destroy`, `clear`), the settings, or your shell's startup file; `byk file -h` lists the targets
-- `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
+- `byk print` — read-only reports for scripts, shell completion and editor plugins: `paths`, `check`, `resolve`, `completion`, `candidates`
 
-Options: `--scope` runs aliases from one file only, `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File](https://cli.fcbyk.com/cli/file) and [Built-in Command](https://cli.fcbyk.com/cli/builtin).
+Options: `--scope` runs aliases from one file only, `-h` prints the help page, `-v` prints the version. `byk print paths` lists the alias files byk scans and `byk print check` validates them. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File](https://cli.fcbyk.com/cli/file) and [Built-in Command](https://cli.fcbyk.com/cli/builtin).
 
 ## Installation
 

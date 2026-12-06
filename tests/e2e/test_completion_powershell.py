@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 # 用成员枚举代替 ForEach-Object，模板里就不必跟 PowerShell 的 `{}` 打交道
-SCRIPT = """byk __api__ completion powershell | Out-String | Invoke-Expression
+SCRIPT = """byk print completion powershell | Out-String | Invoke-Expression
 $line = '__LINE__'
 $result = TabExpansion2 $line $line.Length
 ($result.CompletionMatches.__FIELD__ -join "`n")
@@ -55,7 +55,7 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    assert complete(runner, "byk ") == ["deploy", "destroy", "file", "hello"]
+    assert complete(runner, "byk ") == ["deploy", "destroy", "file", "hello", "print"]
 
 
 def test_stops_after_the_first_word(runner):
@@ -77,8 +77,10 @@ def test_completes_group_children_after_space(runner):
 
 
 def test_completes_alias_options(runner):
-    assert complete(runner, "byk --c") == ["--check"]
-    assert complete(runner, "byk --p") == ["--paths"]
+    assert complete(runner, "byk --s") == ["--scope"]
+    # `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
+    assert complete(runner, "byk --c") == []
+    assert complete(runner, "byk --p") == []
 
 
 def test_descriptions_land_in_tooltips(runner):

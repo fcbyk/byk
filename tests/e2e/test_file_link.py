@@ -247,7 +247,7 @@ def test_link_requires_exactly_one_target(runner):
 
 
 def test_init_link_option_is_completed_with_description(runner):
-    result = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "init", "--")
+    result = runner.run("print", "candidates", "--with-descriptions", "file", "alias@ops", "init", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -257,7 +257,7 @@ def test_init_link_option_is_completed_with_description(runner):
 
 
 def test_link_is_completed_with_description(runner):
-    result = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "l")
+    result = runner.run("print", "candidates", "--with-descriptions", "file", "alias@ops", "l")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -266,7 +266,7 @@ def test_link_is_completed_with_description(runner):
 
 
 def test_resolve_rejects_link(runner):
-    result = runner.run("__api__", "resolve", "file", "alias@tools", "link")
+    result = runner.run("print", "resolve", "file", "alias@tools", "link")
 
     assert result.returncode == 1
     assert "built-in command" in result.stderr

@@ -55,14 +55,14 @@ def test_path_rejects_arguments(runner):
 
 
 def test_path_is_completed_with_description(runner):
-    result = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "p")
+    result = runner.run("print", "candidates", "--with-descriptions", "file", "alias@ops", "p")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
 
 
 def test_resolve_rejects_path(runner):
-    result = runner.run("__api__", "resolve", "file", "alias@ops", "path")
+    result = runner.run("print", "resolve", "file", "alias@ops", "path")
 
     assert result.returncode == 1
     assert "built-in command" in result.stderr

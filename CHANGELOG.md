@@ -2,10 +2,12 @@
 
 ### Breaking Changes
 
+- **`__api__` / `--paths` / `--check` → `print`**: the hidden interface is gone; `byk print` is a first-class built-in command with `paths`, `check`, `resolve`, `completion` and `candidates`. `byk --paths` → `byk print paths`, `byk --check` → `byk print check`, `byk __api__ check` → `byk print check --json`, `byk __api__ resolve` → `byk print resolve --json`, `byk __api__ complete` → `byk print candidates`, `byk __api__ completion` → `byk print completion`. No compatibility shim: re-run `byk file shell add completion` once after upgrading, otherwise the line in your shell startup file stops working silently. `--json` now belongs to the request and must follow its name; on `paths <name>`, `completion` and `candidates` it is an error instead of being ignored.
+
 - **alias addressing**: `byk work@file.key` / `byk alias@file.key` → `byk --scope work@file key` — the dotted exact form is gone; `--scope` swaps the lookup root and keeps the merged space's space addressing, so the file's path is written as words
 - **file commands**: `byk work@file <command>` / `byk alias@file <command>` → `byk file work@file <command>` — `file` is a built-in command now, and a dotless `work@file` / `alias@file` is only an address: running it on its own reports `Unrecognized command or alias`
 - **`special@`**: removed — `byk special@config` and `byk special@shell` are gone, and `s@config` no longer resolves
-- **`file` targets**: `byk config` / `byk shell` → `byk file config` / `byk file shell` — `file` is the only built-in command now, and the word after it is the target: an alias file address, `config` or `shell`; an alias named `config` or `shell` runs again, since neither is a command anymore
+- **`file` targets**: `byk config` / `byk shell` → `byk file config` / `byk file shell` — `file` is a built-in command now, and the word after it is the target: an alias file address, `config` or `shell`; an alias named `config` or `shell` runs again, since neither is a command anymore
 - **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/` and the tap VS Code schema are gone; clone from a source path, URL or `github:` / `gitee:` shorthand instead
 - **`$deps` / `add`**: removed — alias files no longer declare dependencies; `$deps`, `.byk_deps/`, the `deps` and `add` file commands, `clone --deps`, and `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` are gone; keep scripts and packages outside the alias file and manage them yourself
 - **`$priority`**: removed — every merged file now has equal standing; `$priority`, `domains.<name>.priority` and `set --priority` are gone, and an existing `$priority` is ignored
@@ -13,6 +15,7 @@
 - **`config`**: the `ui` group is gone — `ui.banner` / `ui.domains` no longer exist; bare `byk` and `byk -h` print the same page, with the banner always on and the alias list never truncated
 
 ### Features
+- **`print`**: read-only reports for scripts and plugins. `paths` and `check` render the same data as text or `--json`; `resolve` reports what an alias would run. `print check` exits 1 on problems like the old `--check`, while `print check --json` always exits 0 so an editor can separate "request failed" from "byk found problems"; the format decides what counts as failure. `print paths <name>` prints a bare value for `$(...)`. `print` appears in `-h`, completes like `file`, and has its own `-h` pages. `file` and `expand` requests are not duplicated: `file <address> path` and `file <address> json --expand` already cover them.
 
 - **`--scope`**: `byk --scope work@ops deploy prod` runs aliases from one file only, with the same space addressing as the merged space; no path lists the file's aliases, and `--scope` on its own prints the domains it accepts
 - **help page**: the `Domains:` section moved out of `byk -h` into `byk --scope` — domains are only that option's values now, and `-h` lists `--scope` with the other options
