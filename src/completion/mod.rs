@@ -2,20 +2,18 @@
 
 mod at_prefix;
 mod builtin_args;
-mod filecmd_args;
+mod file_args;
 
 use at_prefix::complete_at_prefix;
 
 use std::collections::HashMap;
 
 use crate::builtin;
-use crate::filecmd::spec as file_spec;
 use crate::model::{MergedNode, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::path::display_path;
 
 use self::builtin_args as builtin_complete;
-use self::filecmd_args as file_complete;
 
 pub fn generate(shell: &str) {
     match shell {
@@ -34,14 +32,13 @@ pub fn generate(shell: &str) {
 
 /// 输出补全候选，一行一个。
 ///
-/// `with_descriptions` 为 true 时，内置选项、文件命令动词和文件 key 在候选后
+/// `with_descriptions` 为 true 时，内置选项、`file` 的动词和文件 key 在候选后
 /// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
 /// 分组摘要（与帮助里的别名列表一致）。
 pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
-    let prefer_file_option = args.len() >= 2
-        && args
-            .first()
-            .is_some_and(|token| file_spec::is_file_head(layout, token))
+    // `file` 在 set 的 `--paths` 与全局 `--paths` 之间要选前者：同名不同义。
+    let prefer_file_option = args.len() >= 3
+        && args.first().map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
     let resolved = resolve_completion(args, layout);
@@ -135,7 +132,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
 
 /// 内置选项的静态描述；动态候选不在这里。
 fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str> {
-    if prefer_file_option && let Some(description) = file_spec::describe_option(candidate) {
+    if prefer_file_option && let Some(description) = builtin::file::describe(candidate) {
         return Some(description);
     }
 
@@ -144,9 +141,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--version" | "-v" => Some("Print version"),
         "--paths" => Some("Print CLI paths and file locations"),
         "--check" => Some("Check alias files for problems"),
-        _ => file_spec::describe_option(candidate)
-            .or_else(|| file_spec::describe_verb(candidate))
-            .or_else(|| builtin::describe_name(candidate)),
+        _ => builtin::file::describe(candidate).or_else(|| builtin::describe_name(candidate)),
     }
 }
 
@@ -168,7 +163,7 @@ fn format_candidate(
 
 /// 解析补全：产出候选与别名摘要描述，合并树只加载一次。
 ///
-/// 第一个词是别名时只在第一词位置补；文件命令按 `work@file <verb>` 的位置补。
+/// 第一个词是别名时只在第一词位置补；内置命令（含 `file`）按各自的语法补。
 fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, prev)) = args.split_last() else {
         // 无参数：焦点在第一个词
@@ -184,12 +179,6 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
-        };
-    }
-    if let Some(result) = file_complete::complete_full(prev, partial, layout) {
-        return ResolvedCompletion {
-            candidates: result.candidates,
-            descriptions: result.descriptions,
         };
     }
     if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
@@ -293,7 +282,7 @@ fn add_domain_tokens(partial: &str, layout: &PathLayout, result: &mut ResolvedCo
 
 /// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 只列合并树里的顶层可执行别名；文件 key（`work@<file>`）仍属于文件命令语法，
+/// 只列合并树里的顶层可执行别名；文件地址（`work@<file>`）由 `file` 的补全负责，
 /// 留给第二次 TAB 的 `complete_at_prefix`，不混进这张菜单。
 fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
@@ -527,7 +516,7 @@ mod tests {
             &json!({"deploy": "echo deploy", "build": "echo build"}),
         );
         let completions = get_top_level_completions("", &env.layout);
-        // 文件 key 属于文件命令语法，只在 @ 前缀下出现
+        // 文件 key 属于 `file` 的地址语法，只在 @ 前缀下出现
         assert!(!completions.iter().any(|c| c.starts_with('@')));
         // merge 树中的顶 key 仍然列出
         assert!(completions.contains(&"deploy".to_string()));
@@ -706,8 +695,8 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_double_dot_is_not_a_file_command() {
-        // `..` 只是普通文件名片段，不是文件命令分隔符。
+    fn at_prefix_double_dot_is_not_a_file_separator() {
+        // `..` 只是普通文件名片段，不是 `file` 的分隔符。
         let env = TestEnv::new();
         assert!(complete_at_prefix("alias@anything..", &env.layout).is_empty());
         assert!(complete_at_prefix("work@..i", &env.layout).is_empty());
@@ -912,14 +901,14 @@ mod tests {
     }
 
     #[test]
-    fn candidates_file_command_verbs_after_file_token() {
+    fn candidates_file_verbs_after_the_file() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["alias@ops", "i"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "i"]), &env.layout),
             vec!["init".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", ""]), &env.layout),
+            candidates(&words(&["file", "alias@ops", ""]), &env.layout),
             vec![
                 "init".to_string(),
                 "destroy".to_string(),
@@ -935,14 +924,14 @@ mod tests {
             ]
         );
         // 点号形式不产生文件内 key 候选。
-        assert!(candidates(&words(&["alias@ops.init", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["file", "alias@ops.init", ""]), &env.layout).is_empty());
     }
 
     #[test]
-    fn candidates_file_command_options() {
+    fn candidates_file_options() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["alias@ops", "json", "--"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "json", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--expand".to_string(),
@@ -950,37 +939,46 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "json", "--n"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "json", "--n"]), &env.layout),
             vec!["--no-check".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "destroy", "--"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "destroy", "--"]), &env.layout),
             vec!["--help".to_string(), "--yes".to_string()]
         );
-        assert!(candidates(&words(&["alias@ops", "json", ""]), &env.layout).is_empty());
-        assert!(candidates(&words(&["alias@ops", "json", "--expand", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["file", "alias@ops", "json", ""]), &env.layout).is_empty());
+        assert!(
+            candidates(
+                &words(&["file", "alias@ops", "json", "--expand", ""]),
+                &env.layout
+            )
+            .is_empty()
+        );
         assert!(candidates(&words(&["hello", "--"]), &env.layout).is_empty());
     }
 
     #[test]
-    fn candidates_file_command_help_flags() {
+    fn candidates_file_help_flags() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["alias@ops", "--"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "--"]), &env.layout),
             vec!["--help".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "-"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "-"]), &env.layout),
             vec!["--help".to_string(), "-h".to_string()]
         );
-        assert!(candidates(&words(&["alias@ops", "help", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["file", "alias@ops", "help", ""]), &env.layout).is_empty());
     }
 
     #[test]
-    fn candidates_file_command_options_after_positional() {
+    fn candidates_file_options_after_positional() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["alias@ops", "set", "build", "--"]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "set", "build", "--"]),
+                &env.layout
+            ),
             vec![
                 "--help".to_string(),
                 "--cmd".to_string(),
@@ -996,7 +994,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "set", "build", "--c"]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "set", "build", "--c"]),
+                &env.layout
+            ),
             vec!["--cmd".to_string(), "--cwd".to_string()]
         );
     }
@@ -1010,7 +1011,7 @@ mod tests {
         );
 
         assert_eq!(
-            candidates(&words(&["alias@ops", "remove", ""]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "remove", ""]), &env.layout),
             vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -1018,10 +1019,19 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "remove", "web."]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "remove", "web."]),
+                &env.layout
+            ),
             vec!["web.deploy".to_string()]
         );
-        assert!(candidates(&words(&["alias@ops", "remove", "build", ""]), &env.layout).is_empty());
+        assert!(
+            candidates(
+                &words(&["file", "alias@ops", "remove", "build", ""]),
+                &env.layout
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -1030,10 +1040,13 @@ mod tests {
         env.add_alias_file("src", &json!({"build": "echo hi"}));
 
         assert_eq!(
-            candidates(&words(&["alias@ops", "clone", "alias@"]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "clone", "alias@"]),
+                &env.layout
+            ),
             vec!["alias@src".to_string()]
         );
-        assert!(candidates(&words(&["alias@ops", "clone", "./x"]), &env.layout).is_empty());
+        assert!(candidates(&words(&["file", "alias@ops", "clone", "./x"]), &env.layout).is_empty());
     }
 
     #[test]
@@ -1044,7 +1057,7 @@ mod tests {
         // 源已给之后仍能补其余选项
         assert_eq!(
             candidates(
-                &words(&["alias@ops", "clone", "alias@src", "-"]),
+                &words(&["file", "alias@ops", "clone", "alias@src", "-"]),
                 &env.layout
             ),
             vec!["--help".to_string(), "-h".to_string()]
@@ -1052,7 +1065,7 @@ mod tests {
         // 第二个源不补
         assert!(
             candidates(
-                &words(&["alias@ops", "clone", "alias@src", "work@"]),
+                &words(&["file", "alias@ops", "clone", "alias@src", "work@"]),
                 &env.layout
             )
             .is_empty()
@@ -1064,17 +1077,20 @@ mod tests {
         let env = TestEnv::new();
 
         assert_eq!(
-            candidates(&words(&["alias@ops", "clone", "git"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "clone", "git"]), &env.layout),
             vec!["github:".to_string(), "gitee:".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "clone", "gitee"]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "clone", "gitee"]),
+                &env.layout
+            ),
             vec!["gitee:".to_string()]
         );
         // 来源已给：不再补前缀
         assert!(
             candidates(
-                &words(&["alias@ops", "clone", "github:a/b", "j"]),
+                &words(&["file", "alias@ops", "clone", "github:a/b", "j"]),
                 &env.layout
             )
             .is_empty()
@@ -1090,7 +1106,7 @@ mod tests {
         );
 
         assert_eq!(
-            candidates(&words(&["alias@ops", "set", ""]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "set", ""]), &env.layout),
             vec![
                 "build".to_string(),
                 "web".to_string(),
@@ -1098,12 +1114,15 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["alias@ops", "set", "web."]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "set", "web."]), &env.layout),
             vec!["web.deploy".to_string()]
         );
         // key 之后还能补选项
         assert_eq!(
-            candidates(&words(&["alias@ops", "set", "build", "--"]), &env.layout),
+            candidates(
+                &words(&["file", "alias@ops", "set", "build", "--"]),
+                &env.layout
+            ),
             vec![
                 "--help".to_string(),
                 "--cmd".to_string(),

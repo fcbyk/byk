@@ -11,8 +11,8 @@
   },
   {
     "type": "file",
-    "name": "file-commands",
-    "label": "文件命令"
+    "name": "file",
+    "label": "文件"
   },
   {
     "type": "file",

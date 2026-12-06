@@ -60,6 +60,7 @@ def test_completes_the_first_word(runner):
         "config",
         "deploy",
         "destroy",
+        "file",
         "hello",
         "shell",
         "work@",
@@ -93,11 +94,12 @@ def test_descriptions_land_in_tooltips(runner):
     assert complete(runner, "byk --h", field="ToolTip") == ["Print help"]
 
 
-def test_completes_file_commands_after_the_key(runner):
-    """`byk alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+def test_completes_file_verbs_after_the_key(runner):
+    """`byk file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk alias@ops ") == [
+    assert complete(runner, "byk file ") == ["work@", "alias@"]
+    assert complete(runner, "byk file alias@ops ") == [
         "init",
         "destroy",
         "clear",
@@ -110,8 +112,8 @@ def test_completes_file_commands_after_the_key(runner):
         "merge",
         "link",
     ]
-    assert complete(runner, "byk alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk alias@ops set ")
+    assert complete(runner, "byk file alias@ops r") == ["remove", "rename"]
+    assert "build" in complete(runner, "byk file alias@ops set ")
 
 
 def test_completes_builtin_command_verbs_after_the_name(runner):

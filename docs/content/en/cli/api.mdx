@@ -18,7 +18,7 @@ Three rules apply to every request:
 | Request | Output |
 |---------|--------|
 | `__api__ completion <shell>` | Shell registration script (zsh / bash / fish / powershell) |
-| `__api__ complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for built-in options, file-command verbs, and file keys (their alias file path) |
+| `__api__ complete [--with-descriptions] <words...>` | Completion candidates, one per line; the flag appends a tab-separated description for built-in options, `file` commands, and file keys (their alias file path) |
 | `__api__ resolve <key> [args...]` | Resolved alias, JSON |
 | `__api__ paths` | CLI directories, working directory, and alias file list, JSON |
 | `__api__ paths <name>` | A single bare path (`root` / `alias` / `workdir`) |
@@ -102,13 +102,13 @@ work@ops.dev.test
 
 The empty word at the end marks a cursor that sits after a space: `complete grp ''` (Tab after `byk grp `) returns `grp`'s children, because the merged space is walked by words. `--after-space` appends that empty word for you: `complete grp --after-space` is `complete grp ''`, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
 
-File commands have their own grammar: their arguments are interpreted by byk itself, so `remove` completes existing keys in the file, `clone` / `link` / `init --link` complete source files, and a command completes its own options including `--help` / `-h`. The list lives in [File Commands - Completion](/cli/file-commands#completion).
+`byk file` has its own grammar: its arguments are interpreted by byk itself, so `remove` completes existing keys in the file, `clone` / `link` / `init --link` complete source files, and a command completes its own options including `--help` / `-h`. The list lives in [File - Completion](/cli/file#completion).
 
 Each call is a read-only scan, and scan-time warnings about alias files (an invalid variable name, say) still go to stderr — stdout holds candidates only, which is why the completion script can wrap it in `$(...)`.
 
 ## resolve `<key> [args...]`
 
-Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. A key with a file scope (`work@run.build`, `alias@ops.deploy`) is resolved against that file; any other dotted key (`dep`, `dev.build`) is resolved against the merged space. File commands are not aliases: a bare `work@file` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata).
+Resolves an alias without running it: final command, working directory, PATH prefixes and execution mode. A key with a file scope (`work@run.build`, `alias@ops.deploy`) is resolved against that file; any other dotted key (`dep`, `dev.build`) is resolved against the merged space. Built-in commands are not aliases: the key `file`, `config` or `shell` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata). A bare `work@file` is simply not an alias and reports `alias not found`.
 
 ```bash
 byk __api__ resolve work@run.build --env staging
@@ -210,7 +210,7 @@ byk __api__ file work@run
 }
 ```
 
-It accepts the same key forms as file commands: `work@name` (working directory), `alias@name` (alias directory), `work@` / `alias@` (the anonymous `.byk.json`). `path` matches an entry in `paths.aliasFiles`; `key`, `scope` (the domain name), and `dir` come on top.
+It accepts the same key forms as `byk file`: `work@name` (working directory), `alias@name` (alias directory), `work@` / `alias@` (the anonymous `.byk.json`). `path` matches an entry in `paths.aliasFiles`; `key`, `scope` (the domain name), and `dir` come on top.
 
 - **No existence check**: it answers "where would this land under byk's rules", the same path `work@run path` prints, plus `scope` (the domain name) and `dir`.
 - **Address only, not content**: to learn which file an alias came from and what it finally runs, use `resolve`.

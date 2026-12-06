@@ -1,6 +1,6 @@
 ---
 title: Built-in Commands
-description: Two commands that are not aliases — byk config for settings and byk shell for the completion block in your shell's startup file
+description: Three commands that are not aliases — byk file for alias files, byk config for settings and byk shell for the completion block in your shell's startup file
 ---
 
 # Built-in Commands
@@ -8,11 +8,11 @@ description: Two commands that are not aliases — byk config for settings and b
 `work@` and `alias@` are the two file domains: the current directory (it does
 not search upward) and the alias directory. A first word that is neither a
 domain token nor an alias can still be one of byk's own commands — today
-`config` and `shell`.
+`file`, `config` and `shell`.
 
 They are **matched by name before alias lookup**, so a first word with that name
 never reaches an alias: an alias called `config` is shadowed. They never take
-part in alias lookup and have no `clone` / `link`; each owns its own verbs.
+part in alias lookup; each owns its own commands.
 `config` is byk's configuration inside the CLI home (`~/.byk/`), and `shell` is
 the user's shell startup file — neither is an alias file or an
 operating-system "system file".
@@ -24,10 +24,11 @@ are `*.byk.json`; the two never match each other.
 byk <command> [verb] [args...]
 ```
 
-Two commands exist today:
+Three commands exist today:
 
 | Form | Target |
 |------|--------|
+| `byk file <file>` | One alias file — `<file>` is `work@name` / `alias@name`; see [File](/cli/file) |
 | `byk config` | `~/.byk/byk.config.json` |
 | `byk shell` | Your shell's startup file, e.g. `~/.zshrc` |
 

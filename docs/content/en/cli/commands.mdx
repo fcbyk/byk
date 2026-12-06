@@ -1,11 +1,11 @@
 ---
 title: Options & Commands
-description: The full command-line surface of byk — four options, merged and file-scoped execution, file commands, one hidden program interface and a short list of reserved words
+description: The full command-line surface of byk — four options, merged and file-scoped execution, the file command, one hidden program interface and a short list of reserved words
 ---
 
 # Options & Commands
 
-byk's command line has only four layers: **options**, **aliases**, **file commands**, and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like. Run `byk` with no arguments and you get the [dashboard](#dashboard).
+byk's command line has only four layers: **options**, **aliases**, the built-in commands (`file` · `config` · `shell`), and the **program interface**. Apart from the words in [Reserved Words](#reserved-words), every word is treated as an alias to look up — so you can name aliases whatever you like. Run `byk` with no arguments and you get the [dashboard](#dashboard).
 
 ```
 Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
@@ -155,13 +155,13 @@ The exact syntax is pure file routing with no fallback:
 
 All of them exit with code 1. A `$`-prefixed segment is a reserved field or custom metadata and is never executed as an alias. If the key lands on a group, byk lists its sub-aliases — `byk dev` and `byk dev -h` are equivalent; passing other arguments with that group call is an error.
 
-Every alias file also has a set of reserved **file commands**: `work@file command` / `alias@file command` create, edit, clone, install dependencies for, and inspect the file itself. They never execute an alias — that is what `work@file.key` is for. See [File Commands](/cli/file-commands).
+`byk file <file> <command>` manages one alias file: `init`, `set`, `remove`, `clone`, `merge`, `link`, `json`, `path`, `rename`, `destroy`, `clear`. It never executes an alias — that is what `work@file.key` is for. A dotless `work@file` / `alias@file` is only an address, so running it as a command reports `Unrecognized command or alias`. See [File](/cli/file).
 
 The two file domains are named: `work@` is the current directory (it does not search upward) and `alias@` is the alias directory. Only a domain may be abbreviated, to a unique prefix — `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; file names and alias keys are never abbreviated. A bare `work@` addresses the anonymous `.byk.json` in the current directory.
 
-Plain first words are the other half: **built-in commands** that are not aliases and own no file domain — today `config` (`~/.byk/byk.config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`) and `shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). They are matched by name before alias lookup and are never abbreviated. See [Built-in Commands](/cli/builtin).
+Plain first words are the other half: **built-in commands** that are not aliases and own no file domain — today `file` (alias files, whose commands are listed in [File](/cli/file)), `config` (`~/.byk/byk.config.json`, read and written with `list` / `get` / `set` / `unset` / `edit`) and `shell` (your shell's startup file, whose completion block is managed with `add` / `remove`). They are matched by name before alias lookup and are never abbreviated. See [Built-in Commands](/cli/builtin).
 
-Completion follows the same split: a bare first word offers the built-in commands, the domain tokens (`work@`, `alias@`, and every registered domain) and the aliases together; the `@` then switches to file names, and a dot switches to the keys inside one file.
+Completion follows the same split: a bare first word offers the built-in commands, the domain tokens (`work@`, `alias@`, and every registered domain) and the aliases together; after `file ` the domain tokens come back, and the `@` then switches to file names, while a dot switches to the keys inside one file.
 
 ## The `__api__` Program Interface
 
@@ -185,18 +185,18 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `--paths` | Option |
 | `--check` | Option |
 | `__api__` | Hidden interface |
-| `config` / `shell` | Built-in commands |
+| `file` / `config` / `shell` | Built-in commands |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `config` or `shell` is allowed but unreachable: the built-in command takes the name.
+Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file`, `config` or `shell` is allowed but unreachable: the built-in command takes the name.
 
 ## Match Order
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
 1. The `__api__` hidden interface or a global option — only in the first token
-2. A file command: dotless `work@file` / `alias@file` followed by a verb
-3. A built-in command: `config` / `shell`, by exact name
-4. A dotted `work@file.key` / `alias@file.key` exact alias
-5. Aliases in the merged space, walked by space-separated words
+2. A built-in command: `file` / `config` / `shell`, by exact name
+3. A dotted `work@file.key` / `alias@file.key` exact alias
+4. Aliases in the merged space, walked by space-separated words
+5. A dotless `work@file` / `alias@file` left on its own is not a command: it reports `Unrecognized command or alias`
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.

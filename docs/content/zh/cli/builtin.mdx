@@ -1,13 +1,13 @@
 ---
 title: 内置命令
-description: 两条不是别名的命令——byk config 管设置，byk shell 管 shell 启动文件里的补全块
+description: 三条不是别名的命令——byk file 管别名文件，byk config 管设置，byk shell 管 shell 启动文件里的补全块
 ---
 
 # 内置命令
 
-`work@` 与 `alias@` 是两个文件域：当前目录（不向上查找）与 `alias` 目录。既不是域 token、也不是别名的第一个词，仍可能是 byk 自己的一条命令——目前是 `config` 与 `shell`。
+`work@` 与 `alias@` 是两个文件域：当前目录（不向上查找）与 `alias` 目录。既不是域 token、也不是别名的第一个词，仍可能是 byk 自己的一条命令——目前是 `file`、`config` 与 `shell`。
 
-它们在**别名查找之前按名字命中**，所以同名的第一个词永远走不到别名：叫 `config` 的别名会被遮蔽。它们不参与别名查找，也没有 `clone` / `link`，各自带专属动词。`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`shell` 是用户自己的 shell 启动文件——既不是别名文件，也不是操作系统层面的「系统文件」。
+它们在**别名查找之前按名字命中**，所以同名的第一个词永远走不到别名：叫 `config` 的别名会被遮蔽。它们不参与别名查找，各自带专属动词。`config` 是 CLI Home（`~/.byk/`）里属于 byk 自己的配置，`shell` 是用户自己的 shell 启动文件——既不是别名文件，也不是操作系统层面的「系统文件」。
 
 设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。
 
@@ -15,10 +15,11 @@ description: 两条不是别名的命令——byk config 管设置，byk shell �
 byk <命令> [动词] [参数...]
 ```
 
-目前有两条命令：
+目前有三条命令：
 
 | 写法 | 目标 |
 |------|------|
+| `byk file <文件>` | 一个别名文件；`<文件>` 是 `work@name` / `alias@name`，见[文件](/cli/file) |
 | `byk config` | `~/.byk/byk.config.json` |
 | `byk shell` | 当前 shell 的启动文件，如 `~/.zshrc` |
 
@@ -225,9 +226,9 @@ byk shell add completion
 
 ## 补全
 
-每条内置命令的语法归自己定，所以候选也向命令本身要，不套文件命令那张动词表：
+每条内置命令的语法归自己定，所以候选也向命令本身要，不共用一张动词表：
 
-- 第一个词就列出 `config` 与 `shell`，和别名排在一起，各带一句说明；
+- 第一个词就列出 `file`、`config` 与 `shell`，和别名排在一起，各带一句说明；
 - 敲完 `config` / `shell` 补动词；`-` 开头补 `--help` / `-h`——它只在动词位，`config set -h` 里的 `-h` 是 `set` 的参数；
 - `get` / `set` / `unset` 补设置名，`set <设置名>` 补齐该键的候选值（如 `net.github` → `direct` / `ghproxy`）；
 - `add` / `remove` 的第一位补 `completion`，之后什么都不补——目标 shell 由运行环境决定，补一个 `bash` 出来就是教用户去做一件会被拒绝的事。

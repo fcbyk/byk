@@ -1,21 +1,23 @@
-//! 内置命令路由：`byk config` / `byk shell`。
+//! 内置命令路由：`byk file` / `byk config` / `byk shell`。
 //!
-//! 它们不是别名，也不对应任何别名文件——命中名字就在别名查找之前拦下，
-//! 没有第二种解释。名字之后有没有动词、`-h` 算什么，归各命令自己的模块定。
+//! 它们不是别名——命中名字就在别名查找之前拦下，没有第二种解释。`file` 管一个别名
+//! 文件，另外两个管 byk 自己的设置与 shell 启动文件。名字之后有没有动词、`-h`
+//! 算什么，归各命令自己的模块定。
 
 pub(crate) mod config;
+pub(crate) mod file;
 pub(crate) mod shell;
 
 use colored::Colorize;
 
-use crate::filecmd::spec::is_help_flag;
+use crate::builtin::file::spec::is_help_flag;
 use crate::model::PathLayout;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
 /// 一个内置命令动词：名字、描述与位置参数片段。
 ///
-/// `usage` 只写参数部分，渲染时自动补上 `[OPTIONS]`，和 filecmd 的帮助同形。
+/// `usage` 只写参数部分，渲染时自动补上 `[OPTIONS]`，和 `file` 的帮助同形。
 pub(crate) struct VerbInfo {
     pub(crate) name: &'static str,
     pub(crate) description: &'static str,
@@ -78,7 +80,11 @@ pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> St
 ///
 /// 表而不是裸 `match`：帮助页、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
-const COMMANDS: &[(&str, &str)] = &[("config", "byk settings"), ("shell", "shell startup file")];
+const COMMANDS: &[(&str, &str)] = &[
+    ("config", "byk settings"),
+    ("file", "manage alias files"),
+    ("shell", "shell startup file"),
+];
 
 /// 帮助页 `Command or Aliases:` 段的内容：命令名与一句话说明。
 pub(crate) fn commands() -> &'static [(&'static str, &'static str)] {
@@ -95,6 +101,7 @@ pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
 /// 某个内置命令的动词表。
 ///
 /// 补全向这里要名单而不是另抄一份：动词是各命令自己定的，抄一份迟早会漏。
+/// `file` 不在这张表里——它的第一个词是目标文件，语法由 [`file::run`] 自己解释。
 pub(crate) fn verbs(name: &str) -> &'static [VerbInfo] {
     match name {
         "config" => config::VERBS,
@@ -120,6 +127,7 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 pub(crate) fn describe(name: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match name {
         "config" => config::describe(context, candidate),
+        "file" => file::describe(candidate),
         "shell" => shell::describe(candidate),
         _ => None,
     }
@@ -141,6 +149,11 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> Option<i3
 }
 
 fn dispatch(name: &str, args: &[String], layout: &PathLayout) -> Result<(), String> {
+    // `file` 的第一个词是目标文件而不是动词：帮助与动词都交给它自己解释
+    if name == "file" {
+        return file::run(args, layout);
+    }
+
     // 动词后的帮助开关在这里统一拦，各命令不必各写一遍
     if let Some(info) = requested_verb_help(name, args) {
         return write_stdout(render_verb_help(name, info, layout).as_bytes());
@@ -156,7 +169,7 @@ fn dispatch(name: &str, args: &[String], layout: &PathLayout) -> Result<(), Stri
 /// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
 ///
 /// 只认注册过的动词：`byk config bogus -h` 仍交给分发层报 `Unknown command`，
-/// 与 filecmd 先校验动词、再看帮助开关的顺序一致。
+/// 与 `file` 先校验动词、再看帮助开关的顺序一致。
 fn requested_verb_help(name: &str, args: &[String]) -> Option<&'static VerbInfo> {
     let (verb, rest) = args.split_first()?;
     let info = verbs(name).iter().find(|info| info.name == verb.as_str())?;
@@ -182,13 +195,14 @@ mod tests {
     #[test]
     fn registered_names_are_resolved() {
         assert_eq!(parse_name("config"), Some("config"));
+        assert_eq!(parse_name("file"), Some("file"));
         assert_eq!(parse_name("shell"), Some("shell"));
         assert_eq!(parse_name("sprout"), None);
     }
 
     #[test]
     fn help_after_a_registered_verb_is_intercepted() {
-        // 任意位置都认，和 filecmd 一致
+        // 任意位置都认，和 `file` 一致
         assert_eq!(
             requested_verb_help("config", &args(&["set", "banner", "--help"]))
                 .unwrap()

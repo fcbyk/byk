@@ -2,6 +2,7 @@
 
 ### Breaking Changes
 
+- **file commands**: `byk work@file <command>` / `byk alias@file <command>` → `byk file work@file <command>` — `file` is a built-in command now, and a dotless `work@file` / `alias@file` is only an address: running it on its own reports `Unrecognized command or alias`
 - **`special@`**: removed — `config` and `shell` are plain top-level commands now; `byk special@config` → `byk config`, `byk special@shell` → `byk shell`, and `s@config` no longer resolves
 - **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/` and the tap VS Code schema are gone; clone from a source path, URL or `github:` / `gitee:` shorthand instead
 - **`$deps` / `add`**: removed — alias files no longer declare dependencies; `$deps`, `.byk_deps/`, the `deps` and `add` file commands, `clone --deps`, and `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` are gone; keep scripts and packages outside the alias file and manage them yourself
@@ -11,7 +12,7 @@
 
 ### Features
 
-- **built-in commands**: `config` and `shell` are dispatched by name before alias lookup, so an alias of the same name is shadowed; `-h` lists them with the aliases in one sorted `Command or Aliases:` table, and completion offers them as first words
+- **built-in commands**: `file`, `config` and `shell` are dispatched by name before alias lookup, so an alias of the same name is shadowed; `-h` lists them with the aliases in one sorted `Command or Aliases:` table, and completion offers them as first words
 - **`byk -h`**: the same page as bare `byk` — banner, usage, options, domains, commands and aliases; `Domains:` lists every registered domain with its root directory and marks the ones outside the merged space as `(file-scoped)`
 - **`config`**: `-h` shows how to register a domain (`set --new domains.<name>.path <path>`)
 

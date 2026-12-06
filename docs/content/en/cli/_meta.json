@@ -11,8 +11,8 @@
   },
   {
     "type": "file",
-    "name": "file-commands",
-    "label": "File Commands"
+    "name": "file",
+    "label": "File"
   },
   {
     "type": "file",

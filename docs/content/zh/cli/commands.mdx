@@ -1,11 +1,11 @@
 ---
 title: 选项与命令
-description: byk 的全部命令行表面：四个选项、合并空间与文件作用域执行、文件命令、一个隐藏的程序接口与保留字
+description: byk 的全部命令行表面：四个选项、合并空间与文件作用域执行、file 命令、一个隐藏的程序接口与保留字
 ---
 
 # 选项与命令
 
-byk 的命令行只有四层：**选项**、**别名**、**文件命令**、**程序接口**。除了[保留字](#保留字)里的几个词，其余任何一个词都会被当作别名去查找——所以想到什么名字都能用。不带参数运行 `byk` 则是[仪表盘](#仪表盘)。
+byk 的命令行只有四层：**选项**、**别名**、内置命令（`file` · `config` · `shell`）、**程序接口**。除了[保留字](#保留字)里的几个词，其余任何一个词都会被当作别名去查找——所以想到什么名字都能用。不带参数运行 `byk` 则是[仪表盘](#仪表盘)。
 
 ```
 Usage: byk [OPTIONS] [DOMAIN@NAME | ALIAS] [ARGS]...
@@ -155,13 +155,13 @@ byk alias@work.deploy # ~/.byk/alias/work.byk.json 的 deploy
 
 以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。落到分组的 key 会列出子别名——`byk dev` 与 `byk dev -h` 等价；在分组调用后继续带其他参数会报错。
 
-每个别名文件还带一组保留的**文件命令**：用 `work@文件 命令` / `alias@文件 命令` 创建、编辑、克隆、安装依赖和查看文件本身。文件命令不执行别名——执行别名用 `work@文件.key`。完整列表见 [文件命令](/cli/file-commands)。
+`byk file <文件> <命令>` 管一个别名文件：`init`、`set`、`remove`、`clone`、`merge`、`link`、`json`、`path`、`rename`、`destroy`、`clear`。它不执行别名——执行别名用 `work@文件.key`。不带点的 `work@文件` / `alias@文件` 只是地址，当成命令执行会报 `Unrecognized command or alias`。见 [文件](/cli/file)。
 
 两个文件域都有名字：`work@` 是当前目录（不向上查找），`alias@` 是 `alias` 目录。只有域可以缩写成唯一前缀——`work@` 可写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与别名 key 永远不缩写。只写 `work@` 指向当前目录的匿名 `.byk.json`。
 
-裸词是另一半：**内置命令**——既不是别名，也不占文件域，目前是 `config`（`~/.byk/byk.config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）与 `shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。它们在别名查找之前按名字命中，也从不缩写。见 [内置命令](/cli/builtin)。
+裸词是另一半：**内置命令**——既不是别名，也不占文件域，目前是 `file`（别名文件，命令清单见[文件](/cli/file)）、`config`（`~/.byk/byk.config.json`，用 `list` / `get` / `set` / `unset` / `edit` 读写）与 `shell`（当前 shell 的启动文件，用 `add` / `remove` 管理其中的补全块）。它们在别名查找之前按名字命中，也从不缩写。见 [内置命令](/cli/builtin)。
 
-补全遵循同一套分层：第一个词时，内置命令、域 token（`work@`、`alias@` 以及登记的每个域）和别名一起出现；敲下 `@` 后补文件名，点号之后补该文件内的 key。
+补全遵循同一套分层：第一个词时，内置命令、域 token（`work@`、`alias@` 以及登记的每个域）和别名一起出现；`file ` 之后又是域 token，敲下 `@` 后补文件名，点号之后补该文件内的 key。
 
 ## 程序接口 `__api__`
 
@@ -185,17 +185,17 @@ byk __api__ paths root # 免解析地拿一个目录
 | `--paths` | 选项 |
 | `--check` | 选项 |
 | `__api__` | 隐藏接口 |
-| `config` / `shell` | 内置命令 |
+| `file` / `config` / `shell` | 内置命令 |
 
-除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `config` 或 `shell` 的别名允许存在，但永远调不到：名字归内置命令。
+除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `file`、`config` 或 `shell` 的别名允许存在，但永远调不到：名字归内置命令。
 
 ## 匹配顺序
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
 1. `__api__` 隐藏接口或全局选项——只看第一个 token
-2. 文件命令：不带点的 `work@文件` / `alias@文件` 后面跟动词
-3. 内置命令：`config` / `shell`，只认全名
-4. 带点的 `work@文件.key` / `alias@文件.key` 精确别名
-5. 合并空间里的别名，按空格逐词下钻
+2. 内置命令：`file` / `config` / `shell`，只认全名
+3. 带点的 `work@文件.key` / `alias@文件.key` 精确别名
+4. 合并空间里的别名，按空格逐词下钻
+5. 不带点的 `work@文件` / `alias@文件` 单独出现时不是命令，报 `Unrecognized command or alias`
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。

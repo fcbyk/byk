@@ -1,0 +1,319 @@
+---
+title: 文件
+description: file 命令：创建、修改、克隆、合并、链接与查看一个别名文件
+---
+
+# 文件
+
+`byk file` 管一个别名文件：建它、改它、复制它、查看它。它不执行别名——执行别名用 `work@文件.key`，或走合并空间：
+
+```bash
+byk file work@文件 命令 [参数...]  # 当前目录
+byk file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
+```
+
+`file` 和 `config`、`shell` 一样是内置命令：按名字在别名查找之前拦下，命令由它自己解释。它后面第一个词是目标文件，第二个才是命令。
+
+```bash
+byk file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
+byk file alias@ops set build --cmd "go build -o bin/api ./cmd/api" # 写入 build 别名
+byk file alias@ops json                         # 查看文件内容
+byk file alias@ops -h                           # 列出全部命令
+```
+
+## 寻址
+
+| 写法 | 目标文件 |
+|------|----------|
+| `file work@ops` | 当前目录 `./ops.byk.json` |
+| `file alias@ops` | `alias` 目录 `~/.byk/alias/ops.byk.json` |
+| `file work@` | 当前目录匿名文件 `./.byk.json` |
+| `file alias@` | `alias` 匿名文件 `~/.byk/alias/.byk.json` |
+
+- `work@` 与 `alias@` 是两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`。`config`、`shell`、`file` 都不是域，按名字寻址——见 [内置命令](/cli/builtin)。
+- 文件名不能包含 `.`、`@`、`/` 或空格；支持字母、数字、`-`、`_` 与中文。
+- 不是文件地址的写法——`byk file ops`、`byk file alias@ops.build`——一律报 `Not an alias file`。
+- 省略命令、或写 `-h` / `--help`，都会显示该文件的命令帮助；`byk file` 不带文件时列出可用地址与同一份命令清单。
+- 改写类命令只写被寻址的这个文件；`clone`、`merge`、`link`、`init --link` 的来源只读。
+- `set` 与 `remove` 拒绝改写链接文件（单元素数组）；要改内容请直接编辑链接目标。`clear` 清空的是链接文件自身。
+- 需要文件存在的命令在目标缺失时，如果另一侧（当前目录 / `alias` 目录）有同名文件，会提示换用 `work@` 或 `alias@`；`path` 不要求文件存在。
+- 修改类命令的提示写 stderr；`json`、`path` 与帮助输出写 stdout，方便管道和 `$(...)`。
+
+## 命令一览
+
+| 命令 | 作用 |
+|------|------|
+| `init` | 创建空别名文件或链接文件 |
+| `destroy` | 删除别名文件 |
+| `clear` | 重置为空对象 `{}` |
+| `set` | 创建或修改别名、文件级元数据 |
+| `remove` | 删除别名或整个分组 |
+| `json` | 输出文件内容 |
+| `path` | 输出文件绝对路径 |
+| `rename` | 重命名别名文件 |
+| `clone` | 从本地或远程复制一份别名文件 |
+| `merge` | 把另一个别名文件的顶层别名并入当前文件 |
+| `link` | 把当前文件改为指向另一个文件的链接 |
+
+## 创建与删除
+
+### `init`
+
+```bash
+byk file alias@ops init                   # 创建空文件 {}
+byk file work@ops init --link work@shared # 创建指向 ./shared.byk.json 的链接
+```
+
+- 内容固定为 `{}` 加一个结尾换行；不会覆盖已存在的文件。
+- `--link <source>` 创建**链接文件**（单元素数组），保存来源文件的规范化绝对路径。
+- 来源可以是 `work@name`（当前目录）、`alias@name`（`alias` 目录）或路径（`~` 展开，相对路径按当前目录解析）。来源必须是已存在的对象别名文件；指向链接文件时会被拒绝，链接只支持一层。
+- 本地裸名先读字面文件，缺失时再补 `.byk.json`；`.`、`..`、结尾 `/` 与目录名读取目录里的 `.byk.json`——与 `clone` 的本地规则相同。
+- 创建 `alias` 域的文件时，`~/.byk/alias/` 不存在会自动创建。
+
+### `destroy`
+
+```bash
+byk file alias@ops destroy       # 交互确认
+byk file alias@ops destroy --yes # 跳过确认
+```
+
+- 删除被寻址的文件。交互确认要求输入文件名；非 TTY 环境必须带 `--yes`。
+- 符号链接只删除链接本身，不碰目标；目录会被拒绝。
+
+### `clear`
+
+```bash
+byk file alias@ops clear --yes
+```
+
+- 把文件重置为 `{}`。已经为空时只提示 `Already empty`，不写盘。
+- 链接文件清空的是链接文件自身，目标内容不动。
+- 拒绝清空符号链接，需要删除链接时用 `destroy`。
+- 与 `destroy` 一样，非 TTY 环境需要 `--yes`。
+
+## 编辑别名
+
+### `set`
+
+```bash
+byk file alias@ops set <key> [选项...] # 编辑某个别名
+byk file alias@ops set [选项...]       # 编辑文件级元数据
+```
+
+第一个不以 `-` 开头的参数是别名 key；带点号表示分组路径，不存在的中间分组会自动创建。
+
+```bash
+byk file alias@ops set build --cmd "go build -o bin/api ./cmd/api"
+byk file alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
+byk file alias@ops set build --unset mode
+```
+
+别名级选项：
+
+| 选项 | 说明 |
+|------|------|
+| `--cmd <command>` | 设置命令；新建别名时必填 |
+| `--cwd <path>` | 工作目录 |
+| `--mode <mode>` | `normal` / `interactive` / `silent` |
+| `--desc <text>` | 仪表盘描述 |
+| `--recursive` / `--no-recursive` | 放行 / 取消调用链上的重复进入 |
+| `--private` / `--no-private` | 移出 / 重新放回合并空间 |
+| `--unset <fields>` | 删除元数据，可组合 `cwd,mode,desc,recursive` |
+
+文件根选项（不写 key）：
+
+| 选项 | 说明 |
+|------|------|
+| `--paths <dir>` | 前置到 PATH 的目录；可重复，**整体覆盖**旧的 `$paths` |
+| `--cwd <path>` | 文件级工作目录 |
+| `--mode <mode>` | 文件级执行方式 |
+| `--private` / `--no-private` | 整个文件移出 / 重新放回合并空间 |
+| `--unset <fields>` | 删除元数据，可组合 `paths,cwd,mode` |
+
+```bash
+byk file alias@ops set --paths ./bin --paths ~/tools/bin --private
+```
+
+- 给字符串别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回字符串。
+- `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/cli/alias/config#可见性)。
+- key 不能以 `$` 开头；元数据字段请用上面的选项，不要直接写进 key。
+
+### `remove`
+
+```bash
+byk file alias@ops remove build
+byk file alias@ops remove web.deploy
+```
+
+- 按点号路径删除别名或整个子树。
+- 删除后只剩 `$` 元数据的空分组会一并剪掉。
+- key 不存在会报错，不会静默成功。
+- 删除单个元数据字段用 `set <key> --unset <fields>`。
+
+## 查看
+
+### `json`
+
+```bash
+byk file alias@ops json            # 校验后原样输出
+byk file alias@ops json --no-check # 不校验，原样输出
+byk file alias@ops json --expand   # 展开变量并格式化
+```
+
+- 默认只校验 JSON，输出**精确的原始字节**：不重排、不补换行。
+- `--no-check` 连校验都跳过，非法 JSON 也原样输出。
+- `--expand` 展开内置变量和文件 `$var`，删除 `$var` 后缩进输出；变量问题写 stderr。
+- `--expand` 与 `--no-check` 不能同时使用。
+- 链接文件输出数组本身，不跟随目标。
+
+### `path`
+
+```bash
+byk file alias@ops path
+# /Users/me/.byk/alias/ops.byk.json
+```
+
+输出绝对路径，不要求文件存在，也不接受参数。
+
+### `rename`
+
+```bash
+byk file alias@ops rename tools
+```
+
+- 在同一个域内改名（`work@` 只改当前目录，`alias@` 只改 `alias` 目录）。
+- 新名字遵循同样的文件名规则；目标已存在时拒绝。
+- 链接文件改的是链接文件本身，目标不动。
+
+### `--help` / `-h`
+
+```bash
+byk file alias@ops -h           # 命令列表
+byk file alias@ops set -h       # set 的用法与选项
+byk file alias@ops set build -h # 同样是 set 的帮助
+```
+
+命令列表会先说明这是工作目录还是 `alias` 域的别名文件，并提示用 `<command> -h` 查看单个命令；随后是 `FilePath`（绝对路径，未创建时标注 `(not created yet)`，链接文件标注 `(link)`）、Usage、Options、Commands。单个命令的帮助依次给出描述、`FilePath`、Usage 与 Options。未知命令会列出全部可用命令。
+
+## 克隆、合并与链接
+
+### `clone <source>`
+
+```bash
+byk file alias@ops clone work@shared
+byk file alias@ops clone ~/src/tool.byk.json
+byk file alias@ops clone ~/src/tool      # 自动补成 tool.byk.json
+byk file alias@ops clone ./tools/release # 子目录里的 release.byk.json
+byk file alias@ops clone ./tools/        # tools/.byk.json
+byk file alias@ops clone .               # 当前目录的 .byk.json
+byk file alias@ops clone https://example.com/tool.byk.json
+byk file alias@ops clone github:user/repo                     # 仓库根的 .byk.json
+byk file alias@ops clone github:user/repo@main/tools/release.byk.json
+byk file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
+byk file alias@ops clone gitee:user/repo       # 从 Gitee 读取
+byk file alias@ops clone -t user/repo@v1/build
+```
+
+来源可以是：
+
+| 来源 | 说明 |
+|------|------|
+| `work@name` / `alias@name` | 当前目录 / `alias` 目录里的别名文件 |
+| 路径 | 支持 `~`；相对路径按当前目录解析；裸名字自动补 `.byk.json` |
+| `http://` / `https://` | 通过外部 `curl` 下载 |
+| `github:<spec>` | GitHub raw；`<spec>` 见下面的「仓库简写」 |
+| `gitee:<spec>` | Gitee raw |
+
+前缀只决定平台，拼出来的永远是规范上游地址：
+
+| 前缀 | 读取地址 |
+|------|------|
+| `github:` | `raw.githubusercontent.com` |
+| `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
+
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk config set net.github ghproxy`。它作用于 `clone`；`gitee:` 和其它 host 不受影响，详见[内置命令](/zh/cli/builtin)。
+- 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
+- 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；位置参数之外不再有选项。
+
+仓库简写的格式：
+
+```
+<user>/<repo>[@<ref>][#<path>]
+```
+
+- `@<ref>` 可省略，默认 `HEAD`。
+- `<path>` 可省略：省略就是仓库根的 `.byk.json`，所以 `user/repo` 与 `user/repo/` 等价。
+- 不写 `#` 时路径跟在 ref 后面（`@<ref>/<path>`），ref 里不能有 `/`；旧写法完全不变。
+- 写了 `#` 时 `#` 右边整段是路径，ref 因此可以含 `/`：`github:user/repo@feature/x#tools/`。这时 `#` 左边只能是 `<user>/<repo>[@<ref>]`。
+- `<path>` 指向目录时以 `/` 结尾，表示读取该目录的 `.byk.json`。
+- 最后一段是文件名；`.byk.json` 后缀可写可不写。
+- 「省略 `<path>`」这一层糖只对整条路径生效：`user/repo/ss` 仍然读 `ss.byk.json`，不会被猜成 `ss/` 目录。
+- 别带主机名。`github:github.com/user/repo` 会把首段当成 `user` 去下载，所以直接报错并提示写成 `github:user/repo`。
+
+| 简写 | 结果 |
+|------|------|
+| `github:user/repo` | 仓库根 `.byk.json` |
+| `github:user/repo@v1` | `v1` 上的仓库根 `.byk.json` |
+| `github:user/repo@v1/tools/release` | `tools/release.byk.json` |
+| `github:user/repo@v1/tools/` | `tools/.byk.json` |
+| `github:user/repo@v1/` | 仓库根 `.byk.json` |
+| `github:user/repo#tools/release` | HEAD 上的 `tools/release.byk.json` |
+| `github:user/repo@release/1.2#tools/release` | `release/1.2` 上的 `tools/release.byk.json` |
+
+本地路径的解析顺序：
+
+| 写法 | 读取 |
+|------|------|
+| `./tools/release.byk.json` | 原样 |
+| `./tools/release` | 先读字面 `release`；没有则补 `release.byk.json` |
+| `./tools/`、`.`、`..` | 该目录的 `.byk.json`（匿名文件） |
+| `./config.json`、`./hello.txt` | 原样；其他扩展名不补 |
+
+- 裸名字字面优先：`./tool` 先读 `tool`，不存在再回退 `tool.byk.json`。这样 `tool` 与 `tool.byk.json` 同时存在时两个都可达——显式写 `./tool.byk.json` 永远能命中后者。
+- 只有能构成合法别名文件名的裸名字才补后缀：`hello.txt`、`my tool` 这类保持字面，不会去找 `hello.txt.byk.json`——它本来就不是合法的别名文件名。
+- 裸名字最后落到一个目录时读该目录的 `.byk.json`，所以 `./tools`、`./tools/`、`.` 都能指向匿名文件。
+- `link` 与 `init --link` 的来源解析与这里完全一致。
+- 都找不到时错误会列出尝试过的候选：`Source not found: …` 与 `Also tried: …`。
+
+- 目标文件必须不存在，`clone` 不会覆盖。
+- 本地来源会先校验：必须是 JSON 对象；链接文件（数组）会被拒绝。
+- 内容是独立副本，与来源不再有关系。想要实时引用请用 `link`。
+- 标了 `$clone: false` 的别名和分组不会进入副本；分组里写 `$clone: true` 的子级仍会保留，标记本身不会出现在结果里。如果剔除后什么都不剩，clone 会在落盘前失败。含标记或发生过剔除的副本会重新序列化（键按字典序）。`$private` 不影响 clone。
+- 远程来源依赖 `curl`；缺少时会提示先安装。服务器返回 404 时报 `Remote source not found: <url>` 并提示检查仓库、ref 与路径——目录路径忘了以 `/` 结尾也归到这里。
+
+### `merge <source>`
+
+```bash
+byk file alias@ops merge work@shared
+byk file alias@ops merge ./tools/release
+```
+
+- 把来源的**顶层别名**并入被寻址的文件。这是文件层面的合并，与运行时的「合并空间」无关。目标必须已存在且是对象别名文件：缺失时提示 `init`，链接文件直接拒绝。
+- 来源接受 `clone` 的全部写法（路径、`work@名称` / `alias@名称`、URL、`github:` / `gitee:`)，并同样做 `$clone` 过滤与凭证校验；标了 `$clone: false` 的别名不会搬过来。
+- 浅合并：只搬顶层 key，目标已有同名 key 就跳过，绝不覆盖；分组整体搬过去，组内的 key 不做合并。
+- 文件级 `$cwd` / `$mode` / `$paths` / `$private` 会下沉到每个搬过来的节点，否则节点会反过来继承目标文件的设置。目标声明了、来源没声明时，节点补上显式中性值（`${work_dir}`、`normal`、`[]`、`false`），保证行为不变；节点自己写过的值永远优先。
+- 相对 `$cwd` / `$paths`（包括被搬子树里的）会按本地来源目录绝对化；`~` 与 `${...}` 原样保留。远程来源没有本地目录，相对值仍按目标文件目录解析，并打印一行提示。
+- 来源的 `$var` 用它自己的 `file_dir` 展开；`${work_dir}` 保持符号，继续表示未来的调用目录。`$var` 表本身不会搬进目标。
+- 什么都没加进来时输出 `Nothing to merge`，不重写文件。
+
+### `link <target>`
+
+```bash
+byk file alias@ops link work@shared
+```
+
+- 把被寻址的文件改写为单元素数组，指向目标文件的规范化绝对路径。
+- 只能作用于空对象 `{}` 或已经是链接的文件；有内容的普通别名文件会被拒绝。
+- 目标必须是本地的对象别名文件，且文件名以 `.byk.json` 结尾、名字合法（字母、数字、`-`、`_` 或中日韩汉字）；URL 会被拒绝并提示改用 `clone`。本地名称遵循与 `clone` 相同的规则：先读字面文件，再补 `.byk.json`，目录名则读取目录里的 `.byk.json`。
+- 拒绝指向自己，也拒绝改写符号链接。
+- 被寻址文件不存在时，会提示用 `init --link` 创建。
+- 链接后的行为、路径基准与身份归属见 [单链接](/cli/alias/config#单链接)。
+
+## 补全
+
+`byk file` 的补全覆盖：
+
+- `work@` / `alias@` 后的文件名；敲完文件地址和空格后补命令；
+- 命令后的选项（如 `set --`），以及 `--help` / `-h`；
+- `remove` 后面的已有 key 路径（读目标文件，链接文件不补）；
+- `clone`、`link`、`init --link` 的来源参数（以 `work@` 开头的别名文件）。

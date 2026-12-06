@@ -303,7 +303,7 @@ def test_api_file_matches_filecmd_path(runner, tmp_path):
     """file 的 path 与 work@ path 输出的绝对路径一致"""
     r = runner.run("__api__", "file", "work@ops", cwd=str(tmp_path))
     api_path = json.loads(r.stdout)["path"]
-    r = runner.run("work@ops", "path", cwd=str(tmp_path))
+    r = runner.run("file", "work@ops", "path", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert r.stdout == f"{api_path}\n"
 
@@ -576,7 +576,7 @@ def test_api_complete_with_descriptions_flags(runner):
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("__api__", "complete", "--with-descriptions", "alias@ops", "")
+    r = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@ops", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "init\tCreate this alias file",
@@ -633,7 +633,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 def test_api_complete_at_prefix(runner):
     """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("__api__", "complete", "alias@")
+    r = runner.run("__api__", "complete", "file", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
     assert lines, "expected at least one alias@ candidate"
@@ -643,7 +643,7 @@ def test_api_complete_at_prefix(runner):
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("__api__", "complete", "--with-descriptions", "alias@")
+    r = runner.run("__api__", "complete", "--with-descriptions", "file", "alias@")
     assert r.returncode == 0, r.stderr
     assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
@@ -654,7 +654,7 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "__api__", "complete", "--with-descriptions", "work@p", cwd=str(tmp_path)
+        "__api__", "complete", "--with-descriptions", "file", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
     assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()

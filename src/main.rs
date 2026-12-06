@@ -6,7 +6,6 @@ mod builtin;
 mod cli;
 mod completion;
 mod execution;
-mod filecmd;
 mod model;
 mod net;
 mod options;

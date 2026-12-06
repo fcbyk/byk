@@ -168,9 +168,9 @@ def test_resolve_unknown_alias_fails(runner):
 
 
 def test_resolve_rejects_file_command(runner):
-    r = runner.run("__api__", "resolve", "alias@r", "init")
+    r = runner.run("__api__", "resolve", "file", "alias@r", "init")
     assert r.returncode == 1
-    assert "file command" in r.stderr
+    assert "built-in command" in r.stderr
 
 
 def test_resolve_requires_key(runner):

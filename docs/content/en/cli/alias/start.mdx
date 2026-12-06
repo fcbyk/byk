@@ -52,7 +52,7 @@ byk work@run.dev # exact invocation — the only way to call it
 ### Make It Available in Your Home Directory
 
 ```bash
-byk alias@run clone work@run     # copy ./run.byk.json into ~/.byk/alias/
+byk file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
 byk dev
 ```
 
@@ -63,7 +63,7 @@ A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` a
 - [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, exact execution
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`
-- [File Commands](/cli/file-commands) — the built-in commands that edit an alias file itself
+- [File](/cli/file) — `byk file <file> <command>`: the built-in commands that edit an alias file itself
 - [Program Interface](/cli/api) — `byk __api__`, for scripts and plugins
 
 </Steps>

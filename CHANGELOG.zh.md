@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **文件命令**: `byk work@文件 命令` / `byk alias@文件 命令` → `byk file work@文件 命令`——`file` 成为内置命令，不带点的 `work@文件` / `alias@文件` 只剩地址作用，单独执行报 `Unrecognized command or alias`
 - **`special@`**: 移除——`config` 与 `shell` 改为一级命令：`byk special@config` → `byk config`，`byk special@shell` → `byk shell`，`s@config` 不再解析
 - **tap**: 移除——`special@tap`、`clone` / `merge --tap`、`byk.tap.json`、`~/.byk/tap/` 与 tap 的 VS Code schema 全部删去；改用路径、URL 或 `github:` / `gitee:` 简写克隆
 - **`$deps` / `add`**: 移除——别名文件不再声明依赖；`$deps`、`.byk_deps/`、`deps` 与 `add` 文件命令、`clone --deps` 及 `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` 全部删去；脚本和包改由别名文件之外自行管理
@@ -11,7 +12,7 @@
 
 ### 新功能
 
-- **内置命令**: `config` 与 `shell` 在别名查找之前按名字分发，同名别名被遮蔽；`-h` 把它们和别名排进同一张按名字排序的 `Command or Aliases:` 表，补全也在第一词给出这两个名字
+- **内置命令**: `file`、`config` 与 `shell` 在别名查找之前按名字分发，同名别名被遮蔽；`-h` 把它们和别名排进同一张按名字排序的 `Command or Aliases:` 表，补全也在第一词给出这三个名字
 - **`byk -h`**: 与裸 `byk` 同一页——banner、用法、选项、域清单、命令与别名清单；`Domains:` 逐条列出注册域并写根目录，不合并的标 `(file-scoped)`
 - **`config`**: `-h` 提示注册域的写法（`set --new domains.<名字>.path <路径>`）
 

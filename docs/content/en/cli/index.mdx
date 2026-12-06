@@ -31,7 +31,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk alias@hello init` creates the file, then `byk alias@hello set hello --cmd "echo hello world"` adds the entry. See [File Commands](/cli/file-commands).
+The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk file alias@hello init` creates the file, then `byk file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/cli/file).
 
 Run it:
 
@@ -52,8 +52,8 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 ## How a Command Runs
 
 1. `byk` reads global options and the hidden `__api__` interface from the first token only
-2. A dotless `work@file` / `alias@file` followed by a verb is a file command
-3. `config` / `shell` are built-in commands, matched by name before alias lookup
+2. `file` / `config` / `shell` are built-in commands, matched by name before alias lookup
+3. A dotless `work@file` / `alias@file` is only an address — running it as a command reports `Unrecognized command or alias`
 4. A dotted `work@file.key` is an exact file-scoped alias; the remaining tokens are its arguments
 5. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 6. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
@@ -62,7 +62,7 @@ Nested aliases are addressed with spaces in the merged space — `byk dev build`
 ## Where to Read Next
 
 - [Options & Commands](/cli/commands) — `-h` / `-v` / `--paths` / `--check`, execution forms, and the reserved words
-- [File Commands](/cli/file-commands) — the built-in `init` / `set` / `clone` that edit an alias file itself
+- [File](/cli/file) — `byk file <file> <command>`: the built-in `init` / `set` / `clone` that edit an alias file itself
 - [Built-in Commands](/cli/builtin) — the settings behind `config` and the shell completion `shell` maintains
 - [Program Interface](/cli/api) — the hidden `byk __api__`: the page to read when writing a script or a plugin
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes

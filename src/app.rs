@@ -4,7 +4,6 @@ use crate::alias::{self, RunOutcome};
 use crate::api;
 use crate::builtin;
 use crate::cli::{Cli, Commands};
-use crate::filecmd;
 use crate::model::PathLayout;
 use crate::options;
 use crate::overview;
@@ -42,11 +41,6 @@ fn dispatch(cli: &Cli, layout: &PathLayout) -> i32 {
 
     let command_name = &cli.trailing[0];
     let command_args = &cli.trailing[1..];
-
-    // 文件命令优先；未命中再走别名查找与执行（别名吃完整 trailing 做空格寻址）。
-    if let Some(code) = filecmd::run(command_name, command_args, layout) {
-        return code;
-    }
 
     // 内置命令排在别名之前：同名的别名被遮蔽，不会两边都跑。
     if let Some(code) = builtin::run(command_name, command_args, layout) {

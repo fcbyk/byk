@@ -4,14 +4,14 @@
 Rules:
 - model / utils / cli / net are leaves: no crate:: imports.
 - resolve may use model, utils, resolve.
-- alias and filecmd must not depend on each other.
-- builtin is the built-in command layer: `config` / `shell`, dispatched before
-  alias lookup. It uses filecmd only for the shared help-flag predicate, and
-  resolve to count alias files per domain in `config list`.
+- alias and builtin must not depend on each other.
+- builtin is the built-in command layer: `file` / `config` / `shell`, dispatched
+  before alias lookup. `file` edits alias files, so it also reaches net for
+  `clone`; `config` uses resolve to count alias files per domain.
 - options / completion / api / app follow the layering enforced below.
 - overview is the page both `byk` and `-h` print: it may read settings and scan
-  aliases, so it sits above resolve like options, and reaches filecmd only for
-  settings. Its banner is a submodule of it, not a top-level module.
+  aliases, so it sits above resolve like options. Its banner is a submodule of
+  it, not a top-level module.
 - the old ops container must not return.
 """
 
@@ -31,21 +31,19 @@ ALLOWED = {
         "builtin",
         "cli",
         "overview",
-        "filecmd",
         "model",
         "options",
         "utils",
     },
-    "builtin": {"builtin", "filecmd", "model", "resolve", "utils"},
+    "builtin": {"builtin", "model", "net", "resolve", "utils"},
     "cli": set(),
     "options": {"cli", "model", "options", "resolve", "utils"},
-    "overview": {"alias_list", "builtin", "filecmd", "model", "resolve", "utils"},
+    "overview": {"alias_list", "builtin", "model", "resolve", "utils"},
     "alias_list": {"model", "resolve", "utils"},
-    "api": {"api", "completion", "execution", "filecmd", "model", "resolve", "utils"},
-    "completion": {"builtin", "completion", "filecmd", "model", "resolve", "utils"},
+    "api": {"api", "builtin", "completion", "execution", "model", "resolve", "utils"},
+    "completion": {"builtin", "completion", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "model", "resolve", "utils"},
     "execution": {"execution", "model", "utils"},
-    "filecmd": {"filecmd", "model", "net", "resolve", "utils"},
     "resolve": {"model", "resolve", "utils"},
     "net": set(),
     "model": set(),

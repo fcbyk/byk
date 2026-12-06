@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::builtin;
+use crate::builtin::file::io::path as file_path;
 use crate::completion;
 use crate::execution;
-use crate::filecmd::io::path as file_path;
-use crate::filecmd::spec as file_spec;
 use crate::model::{Mode, PathLayout, Scope};
 use crate::resolve;
 use crate::resolve::{Level, describe_issue, expand_document, expand_document_without_builtins};
@@ -242,9 +242,12 @@ pub fn dispatch(args: &[String], layout: &PathLayout) {
             };
             let command_args = &args[2..];
 
-            // 文件命令不是别名：只读接口绝不能执行或创建文件
-            if file_spec::claims(layout, key, command_args) {
-                fail("resolve", &format!("not an alias (file command): {}", key));
+            // 内置命令不是别名：只读接口绝不能执行或创建文件
+            if builtin::parse_name(key).is_some() {
+                fail(
+                    "resolve",
+                    &format!("not an alias (built-in command): {}", key),
+                );
             }
 
             let resolved =

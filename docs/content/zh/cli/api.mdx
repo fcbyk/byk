@@ -18,7 +18,7 @@ description: 隐藏的 byk __api__：给 shell 脚本与编辑器插件的只读
 | 请求 | 输出 |
 |------|------|
 | `__api__ completion <shell>` | 补全注册脚本（zsh / bash / fish / powershell） |
-| `__api__ complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、文件命令动词和文件 key（别名文件路径）附带 tab 分隔的描述 |
+| `__api__ complete [--with-descriptions] <words...>` | 补全候选，一行一个；带 flag 时内置选项、`file` 的命令和文件 key（别名文件路径）附带 tab 分隔的描述 |
 | `__api__ resolve <key> [args...]` | 别名的解析结果，JSON |
 | `__api__ paths` | CLI 目录、工作目录与别名文件清单，JSON |
 | `__api__ paths <name>` | 单个目录的裸路径（`root` / `alias` / `workdir`） |
@@ -89,7 +89,7 @@ Unsupported shell: nushell
 
 ## complete `[--with-descriptions] <words...>`
 
-把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件前缀后跟点号时补该文件的点号 key 路径。带 `--with-descriptions` 时，内置选项、文件命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+把命令行上已经敲下的词原样传进去，返回候选，一行一个。空输入只列合并别名——文件 key 要等词以 `work@` / `alias@` 开头才出现。合并空间的分组前缀按空格补子项；文件前缀后跟点号时补该文件的点号 key 路径。带 `--with-descriptions` 时，内置选项、`file` 的命令与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
 $ byk __api__ complete grp ''
@@ -102,13 +102,13 @@ work@ops.dev.test
 
 末尾的空词表示光标在空格后：`complete grp ''`（`byk grp ` 后按 Tab）返回 `grp` 的子项，因为合并空间是按词下钻的。`--after-space` 替你补上这个空词：`complete grp --after-space` 等价于 `complete grp ''`，给传不了空参数的 shell（Windows PowerShell 5.1）用。
 
-文件命令有自己的语法：它的参数由 byk 自己解释，所以 `remove` 后补文件里已有的 key、`clone` / `link` / `init --link` 后补来源文件、命令后补该命令的选项（含 `--help` / `-h`）。清单见[文件命令 - 补全](/cli/file-commands#补全)。
+`byk file` 有自己的语法：它的参数由 byk 自己解释，所以 `remove` 后补文件里已有的 key、`clone` / `link` / `init --link` 后补来源文件、命令后补该命令的选项（含 `--help` / `-h`）。清单见[文件 - 补全](/cli/file#补全)。
 
 它做的是一次只读扫描，扫描期对别名文件的告警（例如非法变量名）仍然走 stderr——stdout 上只有候选，补全脚本因此可以直接 `$(...)`。
 
 ## resolve `<key> [args...]`
 
-解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。带文件作用域的 key（`work@run.build`、`alias@ops.deploy`）按目标文件解析；其余点号 key（`dep`、`dev.build`）按合并空间解析。文件命令不是别名，裸 `work@文件` 会被拒绝并以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。
+解析一个别名但不执行：返回最终命令、工作目录、PATH 前缀和执行方式。带文件作用域的 key（`work@run.build`、`alias@ops.deploy`）按目标文件解析；其余点号 key（`dep`、`dev.build`）按合并空间解析。内置命令不是别名，key 写成 `file`、`config` 或 `shell` 会以退出码 1 结束；路径段以 `$` 开头的保留字段或自定义元数据同样不是别名。裸 `work@文件` 只是查不到这条别名，报 `alias not found`。
 
 ```bash
 byk __api__ resolve work@run.build --env staging
@@ -210,7 +210,7 @@ byk __api__ file work@run
 }
 ```
 
-接受与文件命令相同的 key 形式：`work@name`（工作目录）、`alias@name`（`alias` 目录）、`work@` / `alias@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope`（域名）与 `dir`。
+接受与 `byk file` 相同的 key 形式：`work@name`（工作目录）、`alias@name`（`alias` 目录）、`work@` / `alias@`（匿名文件 `.byk.json`）。`path` 与 `paths.aliasFiles` 中的一项相同，另外附带 `key`、`scope`（域名）与 `dir`。
 
 - **不要求文件存在**：它回答的是"按 byk 的规则会落在哪里"，与 `work@run path` 的输出路径相同，另外附带 `scope`（域名）与 `dir`。
 - **只解析地址，不解析内容**：想知道某个别名来自哪个文件、最终命令是什么，用 `resolve`。

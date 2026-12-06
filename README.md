@@ -40,12 +40,12 @@ byk deploy # asks for {env}, confirms, then runs
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
-byk alias@ops init                          # create ~/.byk/alias/ops.byk.json
-byk alias@ops set clean --cmd "go clean -cache" # add one entry
-byk alias@ops json                          # look at what is there now
+byk file alias@ops init                          # create ~/.byk/alias/ops.byk.json
+byk file alias@ops set clean --cmd "go clean -cache" # add one entry
+byk file alias@ops json                          # look at what is there now
 ```
 
-Already have one in a project? `byk alias@run clone work@run` copies it over.
+Already have one in a project? `byk file alias@run clone work@run` copies it over.
 
 ## CLI
 
@@ -54,11 +54,11 @@ Six invocation forms:
 - `byk` / `byk -h` — one page: usage, domains, aliases, and any scan problems
 - `byk <path...> [args...]` — walk the merged alias space by space-separated words
 - `byk work@file.key` / `alias@file.key` — route straight to one exact file
-- `byk work@file command` — file commands: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `destroy`, `clear`; `byk work@file -h` lists them all
+- `byk file work@file|alias@file command` — manage one alias file: `init`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `destroy`, `clear`; `byk file -h` lists them all
 - `byk config|shell command` — built-in commands: the settings and your shell's startup file; `byk config -h` lists what they do
 - `byk __api__` — read-only interface for shell completion and editor plugins (hidden)
 
-Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File Commands](https://cli.fcbyk.com/cli/file-commands) and [Built-in Commands](https://cli.fcbyk.com/cli/builtin).
+Options: `--paths` lists the alias files byk scans, `--check` validates them, `-h` prints that same page, `-v` prints the version. Downloads follow `BYK_USE_PROXY` / `BYK_PROXY`, existing proxy variables, and the Windows system proxy. Full descriptions live in [Options & Commands](https://cli.fcbyk.com/cli/commands), [File](https://cli.fcbyk.com/cli/file) and [Built-in Commands](https://cli.fcbyk.com/cli/builtin).
 
 ## Installation
 
@@ -82,7 +82,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [Overview](https://cli.fcbyk.com/cli)
 - [Options and commands](https://cli.fcbyk.com/cli/commands)
-- [File commands](https://cli.fcbyk.com/cli/file-commands)
+- [File](https://cli.fcbyk.com/cli/file)
 - [Alias configuration](https://cli.fcbyk.com/cli/alias/config)
 - [Placeholders](https://cli.fcbyk.com/cli/alias/placeholders)
 

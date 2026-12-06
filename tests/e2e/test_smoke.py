@@ -49,7 +49,7 @@ def test_help_short_matches_long(runner):
 
 
 def test_command_section_lists_commands_and_aliases(runner, tmp_path):
-    """命令段把内置命令与别名排在同一张表里，别名不掺文件命令"""
+    """命令段把内置命令与别名排在同一张表里，`file` 也在其中"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
     r = runner.run(cwd=str(tmp_path))
@@ -57,8 +57,9 @@ def test_command_section_lists_commands_and_aliases(runner, tmp_path):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = first_line_starting_with(lines, "Command or Aliases:")
-    assert lines[idx + 1 : idx + 4] == [
+    assert lines[idx + 1 : idx + 5] == [
         "  config  byk settings",
+        "  file    manage alias files",
         "  hello   echo hello",
         "  shell   shell startup file",
     ]

@@ -1,18 +1,24 @@
-//! 内置命令（`byk config` / `byk shell`）的补全候选：动词、帮助开关与参数。
+//! 内置命令（`byk file` / `byk config` / `byk shell`）的补全候选：动词、帮助开关与参数。
 //!
-//! 与 `filecmd_args` 平行：文件命令的语法由 `filecmd::spec` 定义，内置命令的
+//! 与 `file_args` 平行：`file` 的语法由 `builtin::file::spec` 定义，内置命令的
 //! 语法归各自的模块，所以候选也向它们要，不在这里另写一份名单。
 
 use crate::builtin;
+use crate::completion::file_args;
 use crate::model::PathLayout;
 use crate::model::config::schema;
 
-/// 补全 `config <verb> ...` / `shell <verb> ...`。
+/// 补全 `file <file> <verb> ...` / `config <verb> ...` / `shell <verb> ...`。
 ///
 /// `prev` 是光标前的完整词，`partial` 是当前词。返回 `None` 表示第一个词不是
-/// 已注册的内置命令，调用方继续按文件命令与别名补全。
+/// 已注册的内置命令，调用方继续按别名补全。
 pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
     let name = builtin::parse_name(prev.first()?)?;
+
+    // `file` 的第一个词是目标文件，动词在它之后
+    if name == "file" {
+        return file_args::complete(&prev[1..], partial, layout);
+    }
 
     // 刚敲完命令名：`-` 开头补帮助开关，否则补动词
     if prev.len() == 1 {
@@ -25,7 +31,7 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     let verb = prev[1].as_str();
     let args = &prev[2..];
 
-    // 动词之后的 `-h` / `--help` 也是开关，和 filecmd 的补全一致
+    // 动词之后的 `-h` / `--help` 也是开关，和 `file` 的补全一致
     // `config` 自带 `--new` / `--json`，开关交给它自己的候选表
     if partial.starts_with('-')
         && name != "config"
@@ -41,7 +47,7 @@ pub(crate) fn complete(prev: &[String], partial: &str, layout: &PathLayout) -> O
     }
 }
 
-/// `-h` / `--help` 在文件 token 后与动词后都是开关；和 filecmd 保持一致。
+/// `-h` / `--help` 在文件地址后与动词后都是开关；和 `file` 保持一致。
 fn help_flags(partial: &str) -> Vec<String> {
     ["--help", "-h"]
         .iter()
@@ -147,7 +153,7 @@ mod tests {
             complete(&words(&["shell"]), "--", &layout),
             Some(vec!["--help".to_string()])
         );
-        // 动词之后也认，和 filecmd 一致
+        // 动词之后也认，和 `file` 一致
         assert_eq!(
             complete(&words(&["shell", "add"]), "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
@@ -295,6 +301,20 @@ mod tests {
         assert_eq!(
             complete(&words(&["shell", "add", "path"]), "", &layout),
             Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn delegates_file_arguments_to_the_file_command() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["file"]), "", &layout),
+            Some(vec!["work@".to_string(), "alias@".to_string()])
+        );
+        assert_eq!(
+            complete(&words(&["file", "alias@ops"]), "i", &layout),
+            Some(vec!["init".to_string()])
         );
     }
 

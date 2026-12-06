@@ -312,6 +312,7 @@ mod tests {
             vec![
                 "Command or Aliases:",
                 "  config  byk settings",
+                "  file    manage alias files",
                 "  shell   shell startup file",
             ]
         );
@@ -411,8 +412,8 @@ mod tests {
 
         let lines = plain(&command_lines(&merged));
 
-        // 标题 + 两条内置命令 + 三条别名
-        assert_eq!(lines.len(), 6);
+        // 标题 + 三条内置命令 + 三条别名
+        assert_eq!(lines.len(), 7);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
     }
 
@@ -425,6 +426,7 @@ mod tests {
             vec![
                 "Command or Aliases:",
                 "  config  byk settings",
+                "  file    manage alias files",
                 "  shell   shell startup file",
                 "  sprout  echo hi",
             ]

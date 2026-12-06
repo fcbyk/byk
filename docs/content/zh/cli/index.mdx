@@ -31,7 +31,7 @@ curl -fsSL https://cli.fcbyk.com/install.sh | bash
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk alias@hello init` 建文件，`byk alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件命令](/cli/file-commands)。
+项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk file alias@hello init` 建文件，`byk file alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件](/cli/file)。
 
 执行：
 
@@ -52,8 +52,8 @@ byk work@hello.hello
 ## 一个命令是怎么执行的
 
 1. `byk` 只从第一个 token 识别全局选项与隐藏接口 `__api__`
-2. 不带点的 `work@文件` / `alias@文件` 后面跟动词 → 文件命令
-3. `config` / `shell` 是内置命令，在别名查找之前按名字命中
+2. `file` / `config` / `shell` 是内置命令，在别名查找之前按名字命中
+3. 不带点的 `work@文件` / `alias@文件` 只是地址——当成命令执行会报 `Unrecognized command or alias`
 4. 带点的 `work@文件.key` 是文件作用域精确别名，后面的 token 是它的参数
 5. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 6. 替换变量（`${byk_dir}` / `${file_dir}` 与 `$var`），解析参数占位符
@@ -62,7 +62,7 @@ byk work@hello.hello
 ## 接下来的阅读顺序
 
 - [选项与命令](/cli/commands) — `-h` / `-v` / `--paths` / `--check`、执行形式与保留字
-- [文件命令](/cli/file-commands) — 每个别名文件自带的 `init` / `set` / `clone`，改文件本身用它
+- [文件](/cli/file) — `byk file <文件> <命令>`：每个别名文件自带的 `init` / `set` / `clone`，改文件本身用它
 - [内置命令](/cli/builtin) — `config` 里的设置与 `shell` 维护的 shell 补全
 - [程序接口](/cli/api) — 隐藏的 `byk __api__`：写脚本、写插件时读这页
 - [快速开始](/cli/alias/start) — 三分钟写出第一个别名文件
