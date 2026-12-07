@@ -9,7 +9,7 @@ description: byk file tap —— 安装、更新、列出和删除发布 byk.tap
 
 ```bash
 byk file tap                                                   # 已安装的仓库（同 list）
-byk file tap add aaa/bb                                        # 默认 GitHub，ref 默认 HEAD
+byk file tap add aaa/bb                                        # GitHub: aaa/byk-bb；ref 默认 HEAD
 byk file tap add aaa/bb@v1                                     # 固定到某个 ref
 byk file tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
 byk file tap update                                            # 更新账本里的全部仓库
@@ -26,6 +26,8 @@ byk file tap remove aaa/bb                                     # 取消记录并
 
 `<user>` 和 `<repo>` 只接受字母、数字、`.`、`-`、`_`：它们就是目录名。
 
+仓库本身在 GitHub 上是 `<user>/byk-<repo>`：`aaa/bb` 克隆的是 `aaa/byk-bb`，与 `brew tap user/repo` 期待 `user/homebrew-repo` 一样。自己写上前缀（`aaa/byk-bb`）是同一个 tap——前缀在拼目录和账本 key 之前就被去掉。
+
 tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库里的 `byk.tap.json`，把 key 解析成别名文件。见 [Clone - Tap 索引](/zh/cli/file#tap-索引)。
 
 ## 自定义来源
@@ -33,14 +35,14 @@ tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库
 第二个值会原样交给 `git clone`：`https://`、`ssh://`、`git@host:path`、`file://` 和普通本地路径都可用。这里没有协议白名单——`ext::` 之类会把 URL 变成命令的形式，git 自己就会拒绝。
 
 ```bash
-byk file tap add my/tools                         # https://github.com/my/tools.git
+byk file tap add my/tools                         # https://github.com/my/byk-tools.git
 byk file tap add my/tools git@git.example.com:tools/tap.git
 byk file tap add local/scratch ~/src/tap          # 本地仓库，origin 记为 local
 ```
 
 - **`<user>/<repo>` 只是本地名字**：它决定目录和账本 key，与代码来自哪里无关，也不会和 URL 校验——与 `brew tap user/repo URL` 相同。
 - 唯一的要求是它看起来不像选项：不能以 `-` 开头、不能含空白，否则 git 会把它当成 flag 而不是地址。
-- 不给 URL 时来源是 `https://github.com/<user>/<repo>.git`。
+- 不给 URL 时来源是 `https://github.com/<user>/byk-<repo>.git`。不叫 `byk-*` 的仓库需要把地址作为第二个值传进来。
 - 私有仓库走你自己的 ssh key 或 credential helper；byk 禁用了交互式提示，登录失败会直接报错，而不是停在密码提示上。
 
 ## 更新（`update`）

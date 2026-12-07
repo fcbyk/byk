@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge};
+use crate::builtin::file::tap::{with_prefix, without_prefix};
 use crate::deps::Origin;
 use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};
@@ -32,10 +33,11 @@ pub(super) struct Spec {
 
 impl Spec {
     /// 仓库根目录的索引地址；`HEAD` 与 `-gh` 的默认 ref 一致。
+    /// 仓库在 GitHub 上带 `byk-` 前缀，本地名字不带。
     pub(super) fn index_url(&self) -> String {
         Forge::Github.raw_url(
             &source::encode_segment(&self.user),
-            &source::encode_segment(&self.repo),
+            &source::encode_segment(&with_prefix(&self.repo)),
             &source::encode_ref(&self.reference),
             INDEX_FILE,
         )
@@ -118,6 +120,11 @@ fn parse_spec(spec: &str) -> Result<Spec, String> {
         }
         None => (repo_ref, "HEAD", false),
     };
+    // 仓库名在 GitHub 上带 `byk-` 前缀，本地一律只认不带前缀的那个名字
+    let repo = without_prefix(repo);
+    if repo.is_empty() || repo == "." || repo == ".." {
+        return Err(shape_error());
+    }
     // 有 `#` 时 repo 只占一段；含 `/` 说明 key 被写在了 `#` 左边。
     if repo.contains('/') {
         return Err(shape_error());
@@ -564,7 +571,7 @@ pub(super) fn target_url(spec: &Spec, value: &str) -> Result<String, String> {
         .join("/");
     let url = Forge::Github.raw_url(
         &source::encode_segment(&spec.user),
-        &source::encode_segment(&spec.repo),
+        &source::encode_segment(&with_prefix(&spec.repo)),
         &source::encode_ref(&spec.reference),
         &encoded,
     );
@@ -656,12 +663,22 @@ mod tests {
 
         assert_eq!(
             parsed.index_url(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/byk.tap.json"
+            "https://raw.githubusercontent.com/aaa/byk-bb/HEAD/byk.tap.json"
         );
         assert_eq!(
             spec().index_url(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/byk.tap.json"
+            "https://raw.githubusercontent.com/aaa/byk-bb/v1/byk.tap.json"
         );
+    }
+
+    #[test]
+    fn treats_a_prefixed_repository_name_as_the_same_tap() {
+        // GitHub 上的仓库名带 `byk-`；写不写前缀本地都只认 `bb`
+        let plain = parse_spec("aaa/bb/build").unwrap();
+        let prefixed = parse_spec("aaa/byk-bb/build").unwrap();
+
+        assert_eq!(prefixed.repo, "bb");
+        assert_eq!(prefixed, plain);
     }
 
     #[test]
@@ -692,7 +709,7 @@ mod tests {
         assert_eq!(parsed.key, "build");
         assert_eq!(
             parsed.index_url(),
-            "https://raw.githubusercontent.com/aaa/bb/feature/x/byk.tap.json"
+            "https://raw.githubusercontent.com/aaa/byk-bb/feature/x/byk.tap.json"
         );
 
         let parsed = parse_spec("aaa/bb#build").unwrap();
@@ -794,13 +811,13 @@ mod tests {
     #[test]
     fn resolves_relative_targets_from_the_repository_root() {
         let spec = spec();
-        let want = "https://raw.githubusercontent.com/aaa/bb/v1/aliases/build.byk.json";
+        let want = "https://raw.githubusercontent.com/aaa/byk-bb/v1/aliases/build.byk.json";
 
         assert_eq!(target_url(&spec, "aliases/build.byk.json").unwrap(), want);
         assert_eq!(target_url(&spec, "./aliases/build.byk.json").unwrap(), want);
         assert_eq!(
             target_url(&spec, "dir name/中文.byk.json").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/dir%20name/%E4%B8%AD%E6%96%87.byk.json"
+            "https://raw.githubusercontent.com/aaa/byk-bb/v1/dir%20name/%E4%B8%AD%E6%96%87.byk.json"
         );
     }
 

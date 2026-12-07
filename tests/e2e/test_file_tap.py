@@ -94,7 +94,20 @@ def test_add_uses_a_shallow_git_clone(runner, tmp_path):
     args = log.read_text(encoding="utf-8").splitlines()
     assert args[0] == "clone"
     assert "--depth" in args and args[args.index("--depth") + 1] == "1"
-    assert args[-2] == "https://github.com/aaa/bb.git"
+    assert args[-2] == "https://github.com/aaa/byk-bb.git"
+
+
+def test_add_accepts_a_prefixed_repository_name(runner, tmp_path):
+    """`aaa/byk-bb` 与 `aaa/bb` 是同一个 tap：前缀只存在于 GitHub 上。"""
+    env, log = fake_git(tmp_path, files=TAP_REPO)
+
+    result = runner.run("file", "tap", "add", "aaa/byk-bb", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert (runner.byk_dir / "tap" / "aaa" / "bb" / "byk.tap.json").is_file()
+    assert read_index(runner) == {"aaa/bb": {"origin": "github", "ref": "HEAD"}}
+    args = log.read_text(encoding="utf-8").splitlines()
+    assert args[-2] == "https://github.com/aaa/byk-bb.git", "前缀只加一次"
 
 
 def test_add_accepts_any_git_url(runner, tmp_path):
@@ -317,6 +330,25 @@ def test_added_repository_feeds_clone_tap(runner, tmp_path):
     ) == '{"build": "echo hi"}'
 
 
+def test_clone_tap_accepts_the_prefixed_repository_name(runner, tmp_path):
+    """`--tap aaa/byk-bb/build` 读的是 `tap/aaa/bb`，两种写法指向同一份索引。"""
+    env, _ = fake_git(
+        tmp_path,
+        files={
+            "byk.tap.json": '{"build": "aliases/build.byk.json"}',
+            "aliases/build.byk.json": '{"build": "echo hi"}',
+        },
+    )
+    assert runner.run("file", "tap", "add", "aaa/bb", env=env).returncode == 0
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "aaa/byk-bb/build")
+
+    assert result.returncode == 0, result.stderr
+    assert (runner.byk_dir / "alias" / "ops.byk.json").read_text(
+        encoding="utf-8"
+    ) == '{"build": "echo hi"}'
+
+
 def test_add_rejects_a_bad_spec_without_network(runner, tmp_path):
     env, log = fake_git(tmp_path, files=TAP_REPO)
 
@@ -356,7 +388,7 @@ def test_help_after_a_verb_shows_its_usage(runner):
     )
     assert "Sources:" in result.stdout
     assert "git@host:path" in result.stdout
-    assert "https://github.com/<user>/<repo>.git" in result.stdout
+    assert "https://github.com/<user>/byk-<repo>.git" in result.stdout
 
 
 def test_help_after_an_unknown_verb_still_fails(runner):

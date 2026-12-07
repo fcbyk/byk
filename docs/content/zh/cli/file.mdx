@@ -295,7 +295,7 @@ byk file alias@ops clone -t user/repo@v1/build
 一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。想一步把其中一个条目装进别名域（连带依赖），见[添加与删除](/cli/add)。
 
 ```bash
-git clone https://github.com/user/repo ~/.byk/tap/user/repo   # 或：byk file tap add user/repo
+git clone https://github.com/user/byk-repo ~/.byk/tap/user/repo   # 或：byk file tap add user/repo
 byk file alias@ops clone --tap user/repo/build
 byk file alias@ops clone --tap build                      # 搜索所有本地 tap 索引
 byk file alias@ops clone -t user/repo@v1/build
@@ -315,6 +315,7 @@ byk file alias@ops clone -t user/repo@v1/build
 ```
 
 - Tap 来源格式：`<user>/<repo>[@<ref>][#<key>]`。`<ref>` 默认 `HEAD`；`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 开头。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）；不写 `#` 时 key 仍是最后一段。
+- **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 完整形式从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引，本地索引仍是 `~/.byk/tap/<user>/<repo>/byk.tap.json`；自己写上前缀（`user/byk-repo`）指向同一个 tap。用显式 URL 装进来的仓库只有本地索引能路由：远程回退找的是 `byk-<repo>`。
 - `--tap` 只支持 GitHub，本身就是一种来源形式：不能和位置来源同时出现（`clone takes exactly one source`）。
 - **本地索引优先（完整形式）。** 没写 `@<ref>` 时，byk 先读 `~/.byk/tap/<user>/<repo>/byk.tap.json`。这个文件存在时它就是权威：解析错误、key 缺失、条目既不是字符串也不是对象、目标缺失，全部失败；只有索引文件不存在才回退到 GitHub。显式写 `@<ref>` 时永远读远程索引。
 - **单 key 简写。** `--tap <key>` 不含 `/` 时，会搜索每个合法的 `~/.byk/tap/<user>/<repo>/byk.tap.json`，不请求网络索引。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；多个仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时直接失败，不回退远程。

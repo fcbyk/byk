@@ -6,6 +6,7 @@
 - **`file add`**: 移除——`byk file alias@ops add ./hello.py` → 用 `set` 登记别名，并在 `$deps.files` 里自行声明副本
 - **`clone`**: 移除 `-d` / `--deps`——`byk file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
+- **`file tap`**: tap 仓库在 GitHub 上改为 `<user>/byk-<repo>`——`byk file tap add aaa/bb` 克隆的是 `aaa/byk-bb`，写成 `aaa/byk-bb` 是同一个 tap。不叫 `byk-*` 的仓库要给出地址：`byk file tap add aaa/bb <git-url>`
 
 ### 新功能
 

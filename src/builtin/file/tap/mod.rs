@@ -52,6 +52,23 @@ const USAGE: &str = "byk file tap [OPTIONS] [COMMAND] [ARGS]...";
 /// 没写来源地址时的默认源，也是 `github.com` 在账本里的写法。
 const ORIGIN: &str = "github";
 
+/// GitHub 上的 tap 仓库名统一带前缀：`user/hello` 请求的是 `user/byk-hello`。
+///
+/// 本地名字仍是不带前缀的 `hello`——目录、账本键与 `--tap` 都只认它。
+const REPO_PREFIX: &str = "byk-";
+
+/// 本地名字 → GitHub 仓库名。
+pub(crate) fn with_prefix(name: &str) -> String {
+    format!("{REPO_PREFIX}{name}")
+}
+
+/// GitHub 仓库名 → 本地名字；已经写过前缀的与不写是同一个 tap。
+pub(crate) fn without_prefix(name: &str) -> &str {
+    name.strip_prefix(REPO_PREFIX)
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(name)
+}
+
 /// 默认 ref，与 `clone --tap` 一致。
 const DEFAULT_REF: &str = "HEAD";
 
@@ -112,6 +129,8 @@ fn parse_repo(spec: &str, url: Option<&str>) -> Result<Repo, String> {
     let Some((user, repo)) = name.split_once('/') else {
         return Err(shape_error());
     };
+    // 仓库名在 GitHub 上带 `byk-` 前缀，本地一律只认不带前缀的那个名字
+    let repo = without_prefix(repo);
     if !valid_component(user) {
         return Err(invalid_component("user", user));
     }
@@ -523,7 +542,7 @@ pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
         output.push('\n');
         output.push_str(&table::section("Sources:", &add_sources()));
         output.push_str(
-            "  Omitting it uses `https://github.com/<user>/<repo>.git`; `<ref>` defaults\n  to HEAD and may contain `/`.\n",
+            "  Omitting it uses `https://github.com/<user>/byk-<repo>.git`; `<ref>` defaults\n  to HEAD and may contain `/`.\n",
         );
     }
     output.push('\n');
@@ -709,6 +728,18 @@ mod tests {
             parse_repo("aaa/bb@feature/x", None).unwrap().reference,
             "feature/x"
         );
+    }
+
+    #[test]
+    fn treats_a_prefixed_repository_name_as_the_same_tap() {
+        // GitHub 上的仓库名带 `byk-`；写不写前缀，目录与账本键都是 `aaa/bb`
+        let plain = parse_repo("aaa/bb", None).unwrap();
+        let prefixed = parse_repo("aaa/byk-bb", None).unwrap();
+
+        assert_eq!(prefixed.key, "aaa/bb");
+        assert_eq!(prefixed.user, "aaa");
+        assert_eq!(prefixed.repo, "bb");
+        assert_eq!(prefixed.reference, plain.reference);
     }
 
     #[test]
@@ -1018,7 +1049,7 @@ mod tests {
         );
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("Passed to `git clone` verbatim"));
-        assert!(text.contains("Omitting it uses `https://github.com/<user>/<repo>.git`"));
+        assert!(text.contains("Omitting it uses `https://github.com/<user>/byk-<repo>.git`"));
         assert!(text.contains("<ref>` defaults"));
     }
 

@@ -239,13 +239,13 @@ fn short(sha: &str) -> &str {
     &sha[..sha.len().min(7)]
 }
 
-/// 自定义来源原样使用；没写 URL 时默认 GitHub。
+/// 自定义来源原样使用；没写 URL 时默认 GitHub，仓库名带 `byk-` 前缀。
 fn git_url(repo: &Repo) -> String {
     repo.url.clone().unwrap_or_else(|| {
         format!(
             "https://github.com/{}/{}.git",
             encode_segment(&repo.user),
-            encode_segment(&repo.repo)
+            encode_segment(&super::with_prefix(&repo.repo))
         )
     })
 }
@@ -316,8 +316,8 @@ mod tests {
     }
 
     #[test]
-    fn builds_the_default_github_url() {
-        assert_eq!(git_url(&repo("HEAD")), "https://github.com/aaa/bb.git");
+    fn builds_the_default_github_url_with_the_byk_prefix() {
+        assert_eq!(git_url(&repo("HEAD")), "https://github.com/aaa/byk-bb.git");
     }
 
     #[test]
