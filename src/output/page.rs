@@ -292,7 +292,8 @@ mod tests {
             tmp.path(),
             &format!(
                 r#"{{"domains": {{"proj": {{"path": "{}"}}}}}}"#,
-                proj.display()
+                // 正斜杠才是落盘形态：Windows 反斜杠会在 JSON 里被当成转义符
+                display_path(&proj)
             ),
         );
 
@@ -315,7 +316,7 @@ mod tests {
             tmp.path(),
             &format!(
                 r#"{{"domains": {{"alias": {{"path": "{}"}}}}}}"#,
-                moved.display()
+                display_path(&moved)
             ),
         );
 
@@ -515,8 +516,8 @@ mod tests {
             tmp.path(),
             &format!(
                 r#"{{"domains": {{"loose": "{}", "joined": {{"path": "{}", "merge": true}}}}}}"#,
-                loose.display(),
-                joined.display()
+                display_path(&loose),
+                display_path(&joined)
             ),
         );
 
