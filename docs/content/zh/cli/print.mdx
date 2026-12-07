@@ -213,7 +213,7 @@ byk print resolve dev build --env staging
 
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是调用它。
 
-空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。`byk file` 与 `byk print` 有自己的语法：`remove` 后补文件里已有的 key，`clone` / `link` / `init --link` 后补来源文件，`print` 补请求名与取值。
+空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。`byk file` 与 `byk print` 有自己的语法：`remove` 后补文件里已有的 key，`clone` / `link` / `init --link` 后补来源文件，`deps` 后补子命令，`print` 补请求名与取值。
 
 带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 

@@ -5,9 +5,7 @@
 - **`print`**: `__api__`, `--paths`, and `--check` are removed — `byk --paths` → `byk print paths`, `byk --check` → `byk print check`, `byk __api__ <request>` → `byk print <request>`. `print` adds `resolve` and the completion requests; `--json` now follows the request. Re-run `byk file shell add completion` after upgrading.
 - **file scope**: `byk work@file.key` / `byk alias@file.key` → `byk --scope work@file key`
 - **`file`**: `byk work@file <command>` / `byk alias@file <command>` → `byk file work@file <command>`; `byk config` / `byk shell` → `byk file config` / `byk file shell`. A bare `work@file` is only an address now.
-- **`special@`**: removed — settings and the startup file are `file` targets, and `special@tap` and the `s@` prefix are gone.
-- **tap**: removed — `special@tap`, `clone` / `merge --tap`, `byk.tap.json`, `~/.byk/tap/`, and the tap VS Code schema are gone; clone from a path, URL, or `github:` / `gitee:` shorthand.
-- **`$deps` / `add`**: removed — `$deps`, `.byk_deps/`, the `add` and `deps` file commands, `clone --deps`, and the `deps_*` variables are gone; manage scripts and packages outside alias files.
+- **`special@`**: removed — settings, tap repositories, and the startup file are `file` targets; `byk special@tap` → `byk file tap`, and the `s@` prefix is gone.
 - **`$priority` / merged space**: `$priority`, `domains.<name>.priority`, `set --priority`, `merge.deep`, and the `merge` settings group are removed. All files have equal standing: groups are unioned, and a leaf defined twice becomes `multiple sources #clash`, refused for bare calls and picked with `--scope`.
 - **`config`**: the `ui` group is gone (`ui.banner`, `ui.domains`); bare `byk` and `byk -h` print the same page with the banner always on.
 
@@ -16,7 +14,7 @@
 - **`print`**: read-only reports for scripts and editors; `check` exits 1 on problems, and `check --json` always exits 0.
 - **`print alias`**: list every alias in the merged space; `-h` caps its alias list at 20 and points there for the rest.
 - **`--scope`**: run or list aliases from one file with the merged space's space addressing.
-- **`file`**: a built-in command for alias files, settings, and the startup file; `-h` lists it with the aliases.
+- **`file`**: a built-in command for alias files, settings, tap repositories, and the startup file; `-h` lists it with the aliases.
 - **help**: bare `byk` and `byk -h` share one page, with commands and aliases in one sorted list; `Domains:` moved to `--scope`.
 - **completion**: after `file`, targets and their commands; after `--scope`, the file address and only that file's keys; after `print`, requests and values.
 

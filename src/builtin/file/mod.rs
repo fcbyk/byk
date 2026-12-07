@@ -10,6 +10,7 @@ pub(crate) mod prompt;
 pub(crate) mod shell;
 pub(crate) mod source;
 pub(crate) mod spec;
+pub(crate) mod tap;
 mod verbs;
 
 use crate::builtin::file::spec::{Invocation, Special, Verb, is_help_flag, parse, special};
@@ -17,7 +18,9 @@ use crate::model::PathLayout;
 use crate::output::help::VerbInfo;
 use crate::utils::io::write_stdout;
 
-use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
+use verbs::{
+    add, clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
+};
 
 /// 补全说明：本命令的目标、动词或选项。
 pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
@@ -27,8 +30,15 @@ pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static s
 
     match special(target) {
         Some(Special::Config) => config::describe(&context[1..], candidate),
+        Some(Special::Tap) => tap::describe(candidate),
         Some(Special::Shell) => shell::describe(candidate),
-        None => spec::describe_verb(candidate).or_else(|| spec::describe_option(candidate)),
+        None => {
+            if context.get(1).map(String::as_str) == Some("deps") {
+                spec::describe_subcommand(candidate)
+            } else {
+                spec::describe_verb(candidate).or_else(|| spec::describe_option(candidate))
+            }
+        }
     }
 }
 
@@ -53,6 +63,12 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
                 return write_stdout(config::render_verb_help(info, layout).as_bytes());
             }
             config::run(rest, layout)
+        }
+        Some(Special::Tap) => {
+            if let Some(info) = requested_verb_help(tap::VERBS, rest) {
+                return write_stdout(tap::render_verb_help(info, layout).as_bytes());
+            }
+            tap::run(rest, layout)
         }
         Some(Special::Shell) => {
             if let Some(info) = requested_verb_help(shell::VERBS, rest) {
@@ -87,7 +103,15 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
             init::run(scope, stem, args, layout).map(|path| eprintln!("Created {}", path.display()))
         }
         Verb::Destroy => destroy::run(scope, stem, args, layout).map(|outcome| match outcome {
-            destroy::Outcome::Removed { path, symlink } => {
+            destroy::Outcome::Removed {
+                path,
+                symlink,
+                link,
+            } => {
+                // 符号链接与单链接文件删的都只是入口，目标的依赖目录不能跟着没
+                if !symlink && !link {
+                    deps::remove_dir(&path);
+                }
                 if symlink {
                     eprintln!("Removed symlink {}", path.display());
                 } else {
@@ -113,6 +137,8 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
             Some(key) => eprintln!("Set {} in {}", key, path.display()),
             None => eprintln!("Set file metadata in {}", path.display()),
         }),
+        Verb::Add => add::run(scope, stem, args, layout)
+            .map(|(path, key)| eprintln!("Added {} to {}", key, path.display())),
         Verb::Remove => remove::run(scope, stem, args, layout)
             .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
         Verb::Json => {
@@ -121,13 +147,38 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
         Verb::Path => {
             path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
-        Verb::Rename => rename::run(scope, stem, args, layout)
-            .map(|(from, to)| eprintln!("Renamed {} to {}", from.display(), to.display())),
+        Verb::Rename => {
+            let new_stem = args.first().cloned();
+            rename::run(scope, stem, args, layout).map(|(from, to, link)| {
+                if new_stem.is_some() && !link {
+                    deps::rename_dir(&from, &to);
+                }
+                eprintln!("Renamed {} to {}", from.display(), to.display());
+            })
+        }
         Verb::Clone => clone::run(scope, stem, args, layout),
         Verb::Merge => merge::run(scope, stem, args, layout),
         Verb::Link => link::run(scope, stem, args, layout).map(|(path, target)| {
             eprintln!("Linked {} to {}", path.display(), target.display());
         }),
+        Verb::Deps => match deps::run(scope, stem, args, layout) {
+            // 安装过程自己打完输出，这里不用再报一遍
+            Ok(deps::Outcome::Installed) => Ok(()),
+            Ok(deps::Outcome::Removed { dir }) => {
+                eprintln!("Removed {}", dir.display());
+                Ok(())
+            }
+            Ok(deps::Outcome::Status(text)) => write_stdout(text.as_bytes()),
+            Ok(deps::Outcome::Cancelled) => {
+                eprintln!("Cancelled.");
+                Ok(())
+            }
+            Ok(deps::Outcome::Mismatch) => {
+                eprintln!("Confirmation does not match. Cancelled.");
+                Ok(())
+            }
+            Err(message) => Err(message),
+        },
         Verb::Help => {
             help::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }

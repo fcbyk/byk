@@ -72,7 +72,7 @@ installed at /opt/homebrew/bin/byk
 
 - 目标与命令之间用空格，不是点号：`byk file config.set` 报 `Unknown target`；`byk config.set` 才会当成别名查找。
 - `-h` 在命令前后都能用：`byk file -h` 列目标，`byk file config -h` 列该目标的命令，`byk file config set -h` 显示该命令的用法。`print` 的分层一样。
-- `config` 与 `shell` 不再是一级命令，只在 `file` 之后表示目标；叫这两个名字的别名照样能跑。
+- `config`、`tap` 与 `shell` 不再是一级命令，只在 `file` 之后表示目标；叫这些名字的别名照样能跑。
 - 补全遵循同一套分层：第一个词时 `file`、`print` 与合并别名一起出现；`file ` 之后补目标，选定后只补该目标自己的语法。
 
 ## 执行别名
@@ -182,7 +182,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `file` | 内置命令 |
 | `print` | 内置命令 |
 
-除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `file` / `print` 的别名允许存在，但永远调不到：名字归内置命令。`config` 与 `shell` 不是保留字，它们在 `file` 之后才表示目标，所以叫 `config` 的别名照样能跑。
+除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `file` / `print` 的别名允许存在，但永远调不到：名字归内置命令。`config`、`tap` 与 `shell` 不是保留字，它们在 `file` 之后才表示目标，所以叫 `config` 的别名照样能跑。
 
 ## 匹配顺序
 
@@ -202,7 +202,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 - 第一个词时列出 `file`、`print` 与合并别名；
 - `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
-- `file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`shell`），再往后补该目标自己的命令；
+- `file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`tap`、`shell`），再往后补该目标自己的命令；
 - `print ` 之后补请求名，再往后补该请求的取值或开关。
 
 生成的脚本在 Tab 时调用 `byk print candidates`。注册方式与输出契约见[输出](/cli/print#completion)，`file` 的语法见[文件 - 补全](/cli/file#补全)。

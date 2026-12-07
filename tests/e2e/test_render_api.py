@@ -273,6 +273,7 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "destroy\tDelete this alias file",
         "clear\tReset this alias file to an empty object",
         "set\tCreate or update an alias",
+        "add\tAdd a Python or Node.js script as an alias",
         "remove\tRemove an alias or group",
         "json\tShow this alias file's JSON",
         "path\tPrint this alias file's absolute path",
@@ -280,6 +281,7 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "clone\tCopy a local or remote alias file into this file",
         "merge\tMerge another alias file's top-level aliases into this file",
         "link\tPoint this file at another alias file",
+        "deps\tInstall, uninstall, or inspect this file's dependencies",
     ]
 
 

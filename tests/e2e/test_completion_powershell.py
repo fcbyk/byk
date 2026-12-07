@@ -91,12 +91,13 @@ def test_completes_file_verbs_after_the_key(runner):
     """`byk file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk file ") == ["work@", "alias@", "config", "shell"]
+    assert complete(runner, "byk file ") == ["work@", "alias@", "config", "tap", "shell"]
     assert complete(runner, "byk file alias@ops ") == [
         "init",
         "destroy",
         "clear",
         "set",
+        "add",
         "remove",
         "json",
         "path",
@@ -104,6 +105,7 @@ def test_completes_file_verbs_after_the_key(runner):
         "clone",
         "merge",
         "link",
+        "deps",
     ]
     assert complete(runner, "byk file alias@ops r") == ["remove", "rename"]
     assert "build" in complete(runner, "byk file alias@ops set ")

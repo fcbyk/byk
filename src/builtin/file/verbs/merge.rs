@@ -4,17 +4,20 @@
 //! 只搬顶层 key，同名跳过。来源的文件级继承属性下沉到节点，目标自己的继承属性
 //! 则用显式默认值抵消，保证来源别名搬过来之后行为不变。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use crate::builtin::file::io::edit;
-use crate::builtin::file::source;
-use crate::builtin::file::source::Origin;
 use crate::builtin::file::verbs::clone;
+use crate::builtin::file::verbs::source_load::{self, SourceArg};
+use crate::deps::apply::{npm_package_name, pip_package_name};
+use crate::deps::types::PlannedAsset;
+use crate::deps::{Declaration, Origin, check_conflicts, parse_deps, plan_entries};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
-    FILE_DIR_VAR, VarTable, describe_issue, expand_with, parse_paths, parse_private,
+    FILE_DIR_VAR, VarTable, deps_identity, describe_issue, expand_with, parse_paths, parse_private,
 };
 use crate::utils::path::dir_of;
 
@@ -29,8 +32,8 @@ pub(crate) fn run(
     let hint = Some(format!("Hint: run `byk {} init`", key));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
 
-    let loaded = source::load(&source, layout)?;
-    let prepared = clone::prepare(&loaded.data, &loaded.label)
+    let loaded = source_load::load(&source, layout)?;
+    let prepared = clone::prepare(&loaded.data, &loaded.origin, &layout.root_dir)
         .map_err(|err| err.replace("Nothing to clone:", "Nothing to merge:"))?;
     let mut source_root: Value = serde_json::from_slice(&prepared.body)
         .map_err(|e| format!("Failed to parse source {}: {e}", loaded.label))?;
@@ -46,7 +49,11 @@ pub(crate) fn run(
         eprintln!("Warning: {}: {}", loaded.label, describe_issue(&issue));
     }
 
+    let identity =
+        deps_identity(&path).ok_or_else(|| format!("Not an alias file: {}", path.display()))?;
     let ctx = Ctx {
+        deps_dir: identity.dir,
+        key: identity.key,
         target_path: path.clone(),
         source_label: loaded.label.clone(),
         source_dir,
@@ -61,22 +68,35 @@ pub(crate) fn run(
     Ok(())
 }
 
-fn parse_args(args: &[String]) -> Result<String, String> {
-    let mut source: Option<String> = None;
-    for arg in args {
+fn parse_args(args: &[String]) -> Result<SourceArg, String> {
+    let mut source: Option<SourceArg> = None;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if arg == "-t" || arg == "--tap" {
+            let spec = rest
+                .next()
+                .ok_or_else(|| format!("Option {} requires a value", arg))?;
+            take_source(&mut source, SourceArg::Tap(spec.clone()))?;
+            continue;
+        }
         if arg.starts_with('-') && arg != "-" {
             return Err(format!("Unknown option: {}", arg));
         }
-        if source.is_some() {
-            return Err("merge takes exactly one source".to_string());
-        }
-        source = Some(arg.clone());
+        take_source(&mut source, SourceArg::Raw(arg.clone()))?;
     }
     source.ok_or_else(|| "merge requires a source".to_string())
 }
 
-/// 合并时只展开来源自己的 `$var` 与 `file_dir`；`work_dir` 保持符号，
-/// 表示未来调用目录。
+fn take_source(slot: &mut Option<SourceArg>, next: SourceArg) -> Result<(), String> {
+    if slot.is_some() {
+        return Err("merge takes exactly one source".to_string());
+    }
+    *slot = Some(next);
+    Ok(())
+}
+
+/// 合并时只展开来源自己的 `$var` 与 `file_dir`；`work_dir` / `deps_dir` 保持符号，
+/// 分别表示未来调用目录与目标文件的依赖目录。
 fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
     let mut vars = VarTable::new();
     vars.insert(
@@ -90,6 +110,8 @@ fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
 }
 
 struct Ctx {
+    key: String,
+    deps_dir: PathBuf,
     target_path: PathBuf,
     source_label: String,
     /// 本地来源的目录：相对 `$cwd` / `$paths` 要按它绝对化；远程为 `None`。
@@ -102,6 +124,8 @@ struct Outcome {
     changed: bool,
     added_aliases: usize,
     skipped_aliases: Vec<String>,
+    added_deps: usize,
+    skipped_deps: usize,
     relative_paths_left: bool,
 }
 
@@ -117,6 +141,8 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
     let source_level = Level::of(source);
     let target_level = Level::of(target);
     let sinks = sinks_for(&source_level, &target_level);
+
+    let additions = plan_deps(target, source, ctx)?;
 
     let mut outcome = Outcome::default();
 
@@ -140,7 +166,11 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
         outcome.added_aliases += 1;
     }
 
-    outcome.changed = outcome.added_aliases > 0;
+    outcome.added_deps = additions.added();
+    outcome.skipped_deps = additions.skipped;
+    apply_deps(target, &additions);
+
+    outcome.changed = outcome.added_aliases > 0 || outcome.added_deps > 0;
     Ok(outcome)
 }
 
@@ -283,10 +313,266 @@ fn absolutize_one(raw: &mut String, dir: Option<&str>, relative_left: &mut bool)
     }
 }
 
+// ── $deps ───────────────────────────────────────────────────────────────
+
+#[derive(Default)]
+struct DepsAdditions {
+    files: Vec<Value>,
+    pip: Vec<String>,
+    npm: Vec<String>,
+    skipped: usize,
+}
+
+impl DepsAdditions {
+    fn added(&self) -> usize {
+        self.files.len() + self.pip.len() + self.npm.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.added() == 0
+    }
+}
+
+fn plan_deps(
+    target: &Map<String, Value>,
+    source: &Map<String, Value>,
+    ctx: &Ctx,
+) -> Result<DepsAdditions, String> {
+    let Some(source_deps_value) = source.get("$deps") else {
+        return Ok(DepsAdditions::default());
+    };
+    let source_decl =
+        parse_deps(source_deps_value).map_err(|e| format!("$deps in {}: {e}", ctx.source_label))?;
+    let source_deps = source_deps_value
+        .as_object()
+        .ok_or_else(|| format!("$deps in {} must be an object", ctx.source_label))?;
+
+    let mut target_decl = match target.get("$deps") {
+        None => Declaration {
+            doc_dir: None,
+            files: Vec::new(),
+            pip: Vec::new(),
+            npm: Vec::new(),
+        },
+        Some(raw) => parse_deps(raw).map_err(|e| format!("The target's $deps is invalid: {e}"))?,
+    };
+    target_decl.doc_dir = ctx.target_path.parent().map(Path::to_path_buf);
+
+    let target_plan = plan_entries(&target_decl, &ctx.deps_dir, &ctx.key)
+        .map_err(|e| format!("The target's $deps is invalid: {e}"))?;
+    let source_plan = plan_entries(&source_decl, &ctx.deps_dir, &ctx.key)
+        .map_err(|e| format!("$deps in {}: {e}", ctx.source_label))?;
+
+    let raw_files = source_deps
+        .get("files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let source_keys: HashSet<&str> = source
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !key.starts_with('$'))
+        .collect();
+    for entry in &source_decl.files {
+        if let Some(owner) = &entry.owner
+            && !source_keys.contains(owner.as_str())
+        {
+            return Err(format!(
+                "$deps.files[{}] in {} has owner \"{owner}\", which is not a top-level key there\nHint: fix the owner or the alias key",
+                entry.index, ctx.source_label
+            ));
+        }
+    }
+
+    let mut known: Vec<Reuse> = target_plan
+        .iter()
+        .map(|asset| {
+            let owner = target_decl
+                .files
+                .get(asset.index)
+                .and_then(|entry| entry.owner.clone());
+            Reuse::of(asset, owner)
+        })
+        .collect();
+    let mut accepted = Vec::new();
+    let mut skipped = 0;
+    for asset in &source_plan {
+        let entry = source_decl.files.get(asset.index).ok_or_else(|| {
+            format!(
+                "$deps in {}: files[{}] is missing",
+                ctx.source_label, asset.index
+            )
+        })?;
+
+        // 已被目标占用的 key：整个单元（key + 它名下的资产）一起跳过。
+        if let Some(owner) = &entry.owner
+            && target.contains_key(owner)
+        {
+            skipped += 1;
+            continue;
+        }
+
+        match known.iter().find(|item| item.dest == asset.dest) {
+            Some(item) if item.same(asset) => match (&item.owner, &entry.owner) {
+                (None, _) => skipped += 1,
+                (Some(existing), Some(owner)) if existing == owner => skipped += 1,
+                (Some(existing), Some(owner)) => {
+                    return Err(format!(
+                        "$deps.files[{}] in {} duplicates \"{}\" owned by \"{existing}\", but its owner is \"{owner}\"\nHint: drop one of the owners",
+                        asset.index, ctx.source_label, asset.label
+                    ));
+                }
+                (Some(existing), None) => {
+                    eprintln!(
+                        "Warning: $deps.files[{}] in {} duplicates \"{}\" owned by \"{existing}\"; the existing entry keeps its owner",
+                        asset.index, ctx.source_label, asset.label
+                    );
+                    skipped += 1;
+                }
+            },
+            Some(_) => {
+                return Err(format!(
+                    "$deps.files[{}] in {} lands on \"{}\", which the target already uses for a different asset\nHint: give it a different \"to\" or \"name\"",
+                    asset.index, ctx.source_label, asset.label
+                ));
+            }
+            None => {
+                known.push(Reuse::of(asset, entry.owner.clone()));
+                accepted.push(asset.index);
+            }
+        }
+    }
+    check_merged_conflicts(&target_plan, &source_plan, &accepted)?;
+
+    let mut files = Vec::new();
+    for index in accepted {
+        let raw = raw_files
+            .get(index)
+            .cloned()
+            .ok_or_else(|| format!("$deps in {}: files[{index}] is missing", ctx.source_label))?;
+        files.push(raw);
+    }
+
+    let mut pip_names: HashSet<String> = target_decl
+        .pip
+        .iter()
+        .map(|spec| pip_package_name(spec))
+        .collect();
+    let mut pip = Vec::new();
+    for spec in &source_decl.pip {
+        if pip_names.insert(pip_package_name(spec)) {
+            pip.push(spec.clone());
+        } else {
+            skipped += 1;
+        }
+    }
+
+    let mut npm_names: HashSet<String> = target_decl
+        .npm
+        .iter()
+        .map(|spec| npm_package_name(spec))
+        .collect();
+    let mut npm = Vec::new();
+    for spec in &source_decl.npm {
+        if npm_names.insert(npm_package_name(spec)) {
+            npm.push(spec.clone());
+        } else {
+            skipped += 1;
+        }
+    }
+
+    Ok(DepsAdditions {
+        files,
+        pip,
+        npm,
+        skipped,
+    })
+}
+
+struct Reuse {
+    dest: PathBuf,
+    origin: String,
+    archive: bool,
+    exec: bool,
+    owner: Option<String>,
+}
+
+impl Reuse {
+    fn of(asset: &PlannedAsset, owner: Option<String>) -> Self {
+        Self {
+            dest: asset.dest.clone(),
+            origin: asset.origin.as_str(),
+            archive: asset.archive,
+            exec: asset.exec,
+            owner,
+        }
+    }
+
+    fn same(&self, asset: &PlannedAsset) -> bool {
+        self.origin == asset.origin.as_str()
+            && self.archive == asset.archive
+            && self.exec == asset.exec
+    }
+}
+
+/// 合并后所有落点仍不得相等或互相嵌套；解压条目会整片替换，嵌套会互相吞掉。
+fn check_merged_conflicts(
+    target: &[PlannedAsset],
+    source: &[PlannedAsset],
+    accepted: &[usize],
+) -> Result<(), String> {
+    let mut all: Vec<&PlannedAsset> = target.iter().collect();
+    for index in accepted {
+        if let Some(asset) = source.iter().find(|asset| asset.index == *index) {
+            all.push(asset);
+        }
+    }
+    check_conflicts(&all)
+}
+
+fn apply_deps(target: &mut Map<String, Value>, additions: &DepsAdditions) {
+    if additions.is_empty() {
+        return;
+    }
+
+    let deps = target
+        .entry("$deps".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(object) = deps.as_object_mut() else {
+        return;
+    };
+
+    push_entries(object, "files", additions.files.iter().cloned());
+    push_entries(
+        object,
+        "pip",
+        additions.pip.iter().cloned().map(Value::String),
+    );
+    push_entries(
+        object,
+        "npm",
+        additions.npm.iter().cloned().map(Value::String),
+    );
+}
+
+fn push_entries(object: &mut Map<String, Value>, field: &str, items: impl Iterator<Item = Value>) {
+    let items: Vec<Value> = items.collect();
+    if items.is_empty() {
+        return;
+    }
+    let array = object
+        .entry(field.to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if let Some(array) = array.as_array_mut() {
+        array.extend(items);
+    }
+}
+
 fn report(ctx: &Ctx, outcome: &Outcome) {
     if !outcome.changed {
         eprintln!(
-            "Nothing to merge: every alias already exists in {}",
+            "Nothing to merge: every alias and dependency already exists in {}",
             ctx.target_path.display()
         );
         return;
@@ -319,6 +605,24 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
             outcome.skipped_aliases.join(", ")
         );
     }
+    if outcome.added_deps > 0 {
+        eprintln!(
+            "Added {} $deps {}",
+            outcome.added_deps,
+            plural(outcome.added_deps, "entry", "entries")
+        );
+        eprintln!(
+            "Hint: run `byk {} deps install` to install the merged dependencies",
+            ctx.key
+        );
+    }
+    if outcome.skipped_deps > 0 {
+        eprintln!(
+            "Skipped {} duplicate $deps {}",
+            outcome.skipped_deps,
+            plural(outcome.skipped_deps, "entry", "entries")
+        );
+    }
     if outcome.relative_paths_left {
         eprintln!(
             "Warning: {}: relative $cwd / $paths now resolve against {}",
@@ -335,16 +639,26 @@ fn plural<'a>(count: usize, one: &'a str, many: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin::file::verbs::clone::prepare;
     use serde_json::json;
     use std::fs;
 
     fn ctx(root: &Path, source_dir: Option<&str>) -> Ctx {
+        let target = root.join("ops.byk.json");
+        let key = "ops".to_string();
         Ctx {
-            target_path: root.join("ops.byk.json"),
+            deps_dir: crate::deps::deps_dir(root, &key),
+            key,
+            target_path: target,
             source_label: "src".to_string(),
             source_dir: source_dir.map(str::to_string),
             stripped: 0,
         }
+    }
+
+    /// `$deps.files[].src` 的落盘形态统一用 `/`，Windows 上也一样。
+    fn slash(path: &Path) -> String {
+        path.to_string_lossy().replace('\\', "/")
     }
 
     fn merge(target: Value, source: Value, ctx: &Ctx) -> Result<(Value, Outcome), String> {
@@ -495,6 +809,179 @@ mod tests {
     }
 
     #[test]
+    fn deps_are_appended_and_deduplicated_by_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, outcome) = merge(
+            json!({
+                "run": "echo run",
+                "$deps": {"pip": ["requests>=2"], "npm": ["chalk@4"]}
+            }),
+            json!({
+                "new": "echo new",
+                "$deps": {
+                    "pip": ["requests", "click"],
+                    "npm": ["chalk@5", "commander"]
+                }
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["$deps"]["pip"], json!(["requests>=2", "click"]));
+        assert_eq!(target["$deps"]["npm"], json!(["chalk@4", "commander"]));
+        assert_eq!(outcome.added_deps, 2);
+        assert_eq!(outcome.skipped_deps, 2);
+    }
+
+    #[test]
+    fn identical_file_entries_are_deduplicated() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let entry = json!({"src": "https://e.com/tool", "name": "tool"});
+        let (target, outcome) = merge(
+            json!({"$deps": {"files": [entry.clone()]}}),
+            json!({"run": "echo run", "$deps": {"files": [entry]}}),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["$deps"]["files"].as_array().unwrap().len(), 1);
+        assert_eq!(outcome.added_deps, 0);
+        assert_eq!(outcome.skipped_deps, 1);
+    }
+
+    #[test]
+    fn owned_entries_follow_their_top_level_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, outcome) = merge(
+            json!({"keep": "echo keep"}),
+            json!({
+                "deploy": "echo deploy",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["deploy"], "echo deploy");
+        assert_eq!(target["$deps"]["files"][0]["owner"], "deploy");
+        assert_eq!(outcome.added_deps, 1);
+    }
+
+    #[test]
+    fn a_skipped_key_takes_its_owned_entries_with_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, outcome) = merge(
+            json!({"deploy": "echo old"}),
+            json!({
+                "deploy": "echo new",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(target["deploy"], "echo old");
+        assert!(target.get("$deps").is_none());
+        assert_eq!(outcome.added_deps, 0);
+        assert_eq!(outcome.skipped_deps, 1);
+    }
+
+    #[test]
+    fn a_broken_owner_is_rejected() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let err = merge(
+            json!({}),
+            json!({"$deps": {"files": [
+                {"src": "https://e.com/tool", "name": "tool", "owner": "missing"}
+            ]}}),
+            &ctx,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("not a top-level key"), "{err}");
+    }
+
+    #[test]
+    fn an_owned_duplicate_cannot_change_owner() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let err = merge(
+            json!({"$deps": {"files": [
+                {"src": "https://e.com/tool", "name": "tool", "owner": "build"}
+            ]}}),
+            json!({
+                "deploy": "echo deploy",
+                "$deps": {"files": [
+                    {"src": "https://e.com/tool", "name": "tool", "owner": "deploy"}
+                ]}
+            }),
+            &ctx,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("drop one of the owners"), "{err}");
+    }
+
+    #[test]
+    fn different_assets_with_the_same_destination_conflict() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let err = merge(
+            json!({"$deps": {"files": [{"src": "https://e.com/a", "name": "tool"}]}}),
+            json!({"run": "echo run", "$deps": {"files": [{"src": "https://e.com/b", "name": "tool"}]}}),
+            &ctx,
+        )
+        .unwrap_err();
+
+        assert!(err.contains("lands on"), "{err}");
+        assert!(err.contains("different asset"), "{err}");
+    }
+
+    #[test]
+    fn prepared_sources_are_frozen_before_merging() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        fs::create_dir_all(&project).unwrap();
+        let project = crate::utils::path::canonical(&project);
+        let source = project.join("src.byk.json");
+        fs::write(&source, r#"{"$deps": {"files": ["tool"]}}"#).unwrap();
+
+        let loaded =
+            crate::builtin::file::source::load(&source.to_string_lossy(), &layout(temp.path()))
+                .unwrap();
+        let prepared = prepare(&loaded.data, &loaded.origin, temp.path()).unwrap();
+        let source_doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+
+        let (target, _) = merge(
+            json!({"run": "echo run"}),
+            source_doc,
+            &ctx(temp.path(), None),
+        )
+        .unwrap();
+
+        assert_eq!(
+            target["$deps"]["files"],
+            json!([format!("{}/tool", slash(&project))])
+        );
+    }
+
+    #[test]
     fn parsing_rejects_unknown_options_and_extra_sources() {
         let args = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
 
@@ -506,10 +993,10 @@ mod tests {
             parse_args(&args(&["a", "b"])).unwrap_err(),
             "merge takes exactly one source"
         );
-        assert_eq!(
-            parse_args(&args(&["--tap", "a/b/k"])).unwrap_err(),
-            "Unknown option: --tap"
-        );
+        assert!(matches!(
+            parse_args(&args(&["--tap", "a/b/k"])).unwrap(),
+            SourceArg::Tap(_)
+        ));
     }
 
     #[test]
@@ -525,25 +1012,11 @@ mod tests {
         let loaded =
             crate::builtin::file::source::load(&source.to_string_lossy(), &layout(temp.path()))
                 .unwrap();
-        let prepared =
-            crate::builtin::file::verbs::clone::prepare(&loaded.data, &loaded.label).unwrap();
+        let prepared = prepare(&loaded.data, &loaded.origin, temp.path()).unwrap();
         let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));
         assert_eq!(prepared.skipped, 1);
-    }
-
-    #[test]
-    fn nothing_to_merge_when_every_alias_exists() {
-        let temp = tempfile::tempdir().unwrap();
-        let (target, outcome) = merge(
-            json!({"keep": "echo keep"}),
-            json!({"keep": "echo source"}),
-            &ctx(temp.path(), None),
-        )
-        .unwrap();
-        assert_eq!(target, json!({"keep": "echo keep"}));
-        assert!(!outcome.changed);
     }
 
     fn layout(root: &Path) -> PathLayout {

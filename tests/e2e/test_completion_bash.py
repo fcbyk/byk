@@ -55,7 +55,7 @@ run intact_group_children 'byk web ' byk 'web' ''
 run intact_domain_token 'byk --scope work' byk --scope 'work'
 """
 
-VERBS = "init destroy clear set remove json path rename clone merge link"
+VERBS = "init destroy clear set add remove json path rename clone merge link deps"
 
 
 def run_cases(runner, tmp_path):
@@ -94,7 +94,7 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     # readline 从 @ 开始替换，候选里的 `work` / `s` 前缀要摘掉
     assert cases["split_key"] == "@demo"
     assert cases["split_key_no_empty"] == "@demo"
-    assert cases["split_file_tokens"] == "work@ alias@ config shell"
+    assert cases["split_file_tokens"] == "work@ alias@ config tap shell"
     assert cases["split_verbs"] == VERBS
     assert cases["split_verb_prefix"] == "set"
     assert cases["split_set_keys"] == "build web web.deploy"

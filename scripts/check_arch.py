@@ -3,16 +3,17 @@
 
 Rules:
 - model / net / utils are leaves: no crate:: imports.
-- resolve may use model, utils, resolve.
+- deps is a leaf below resolve: it may only reference deps and net.
+- resolve may use deps, model, utils, resolve.
 - outcome is the command result type; it only needs resolve::GroupView.
 - execution may use model, utils.
 - alias is the default route: lookup and execute, so it reaches execution and resolve.
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
-- builtin is the built-in command layer: `file` (alias files / config / shell)
+- builtin is the built-in command layer: `file` (alias files / config / tap / shell)
   and `print`. It reaches output for help primitives, completion for the
   `print completion` and `print candidates` requests, execution for
-  `print resolve`, and net for `clone`.
+  `print resolve`, net for `clone`, and deps for `add` / `deps` / `$deps`.
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (print requests) and `completion -> builtin`
   (command names/descriptions) is a known two-way edge; it is listed here
@@ -39,6 +40,7 @@ ALLOWED = {
     "builtin": {
         "builtin",
         "completion",
+        "deps",
         "execution",
         "model",
         "net",
@@ -52,7 +54,8 @@ ALLOWED = {
     "alias": {"alias", "execution", "model", "outcome", "resolve"},
     "outcome": {"resolve"},
     "execution": {"execution", "model", "utils"},
-    "resolve": {"model", "resolve", "utils"},
+    "resolve": {"deps", "model", "resolve", "utils"},
+    "deps": {"deps", "net"},
     "net": set(),
     "model": set(),
     "utils": set(),

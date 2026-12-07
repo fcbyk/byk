@@ -1,0 +1,104 @@
+---
+title: Tap
+description: byk file tap —— 安装、更新、列出和删除发布 byk.tap.json 索引的仓库
+---
+
+# Tap
+
+`byk file tap` 把 tap 仓库装进 `~/.byk/tap/<user>/<repo>`，并把它更新到上游最新——两边都不用你手写 `git clone` / `git pull`。它是 `byk file` 的四个目标之一，另外三个是别名文件、`config` 与 shell 启动文件。
+
+```bash
+byk file tap                                                   # 已安装的仓库（同 list）
+byk file tap add aaa/bb                                        # 默认 GitHub，ref 默认 HEAD
+byk file tap add aaa/bb@v1                                     # 固定到某个 ref
+byk file tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
+byk file tap update                                            # 更新账本里的全部仓库
+byk file tap update aaa/bb                                     # 只更新这一个
+byk file tap remove aaa/bb                                     # 取消记录并删除目录
+```
+
+| 命令 | 作用 |
+|------|------|
+| `list` | 列出账本里的仓库（无命令时相同） |
+| `add <user>/<repo>[@<ref>] [<git-url>]` | 克隆、校验、移动到目标位置，然后记账 |
+| `update [<user>/<repo>]` | `fetch` 上游，再 `reset --hard`；不写仓库名时更新全部 |
+| `remove <user>/<repo>` | 取消记录，然后删除目录 |
+
+`<user>` 和 `<repo>` 只接受字母、数字、`.`、`-`、`_`：它们就是目录名。
+
+tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库里的 `byk.tap.json`，把 key 解析成别名文件。见 [Clone - Tap 索引](/zh/cli/file#tap-索引)。
+
+## 自定义来源
+
+第二个值会原样交给 `git clone`：`https://`、`ssh://`、`git@host:path`、`file://` 和普通本地路径都可用。这里没有协议白名单——`ext::` 之类会把 URL 变成命令的形式，git 自己就会拒绝。
+
+```bash
+byk file tap add my/tools                         # https://github.com/my/tools.git
+byk file tap add my/tools git@git.example.com:tools/tap.git
+byk file tap add local/scratch ~/src/tap          # 本地仓库，origin 记为 local
+```
+
+- **`<user>/<repo>` 只是本地名字**：它决定目录和账本 key，与代码来自哪里无关，也不会和 URL 校验——与 `brew tap user/repo URL` 相同。
+- 唯一的要求是它看起来不像选项：不能以 `-` 开头、不能含空白，否则 git 会把它当成 flag 而不是地址。
+- 不给 URL 时来源是 `https://github.com/<user>/<repo>.git`。
+- 私有仓库走你自己的 ssh key 或 credential helper；byk 禁用了交互式提示，登录失败会直接报错，而不是停在密码提示上。
+
+## 更新（`update`）
+
+底层就是“让克隆出来的 checkout 和上游一致”——`git fetch` 加 `git reset --hard`，有意不用 `git pull`：
+
+- tap 是只读镜像，没有本地提交要合并，merge/rebase 语义没有收益；
+- 被 force-push 的分支和被移动的 tag 也能跟上（`fetch --force`）；
+- 浅克隆保持浅克隆，不会悄悄变成完整历史。
+
+```bash
+byk file tap update        # 账本里的全部仓库
+byk file tap update aaa/bb # 只更新一个
+# Updated aaa/bb (1a2b3c4 → 5d6e7f8)
+# ccc/dd is already up to date
+```
+
+- **`update` 跟随账本里的 `ref`**：`update aaa/bb` 不会因为你没写 `@v1` 就跳回默认分支。固定到 tag 时，tag 没动就意味着无事可做。
+- **`update` 从不写账本**：装了什么、固定到哪个 ref 都没变，变的只是 checkout 里的提交。`list` 前后输出一致。
+- **有本地改动的 checkout 不动**：`reset --hard` 会丢掉这些修改，所以它报告 `has local changes`，让你自己决定（提交、挪走，或 `remove` + `add`）。
+- **索引丢了会回滚**：如果上游删掉了 `byk.tap.json`，更新会退回上一个提交，而不是留下一个 `--tap` 用不了的 checkout。
+- 不带参数时，**一个失败不会中断其余仓库**：每个仓库都会报告，最后用一条 `Failed to update 1 of 2 tap repositories: …` 以退出码 1 结束。
+- 它只碰账本：`update` 不会看你手动 `git clone` 的目录，目录被删时报告 `Tap repository is missing`。
+
+## 目录与索引
+
+账本是 `~/.byk/tap/index.json`，只有 `byk file tap` 读写它：
+
+```json
+{
+  "aaa/bb": { "origin": "github", "ref": "HEAD" },
+  "my/tools": {
+    "origin": "git.example.com",
+    "ref": "HEAD",
+    "url": "ssh://git@git.example.com/my/tools.git"
+  },
+  "local/scratch": { "origin": "local", "ref": "HEAD", "url": "/Users/coke/src/tap" }
+}
+```
+
+- key 是 `<user>/<repo>`，目录由它推导，所以账本里不存绝对路径——换机器或换 home 都不会让账本说谎。
+- `origin` 是来源主机（`github.com` 写作 `github`，没有主机的本地来源是 `local`）；`ref` 是安装时用的 ref，也是之后 `update` 跟随的目标。
+- `url` 只在给了第二个值时才出现：默认来源的地址可以推导，存下来只是多一份副本。
+- **账本丢了不影响 `clone --tap`**：它扫描目录，从不读这个文件。丢的是列表，不是功能。
+- 读不懂的条目仍会列出来（`origin` / `ref` 显示 `?`），否则既看不到也删不掉。
+- 写入是原子的，与 `byk.config.json` 共用同一套路径处理。
+
+## 行为规则
+
+- `add` **从不覆盖**已存在的目录；换版本先 `remove`。
+- 仓库根目录必须有可解析的 `byk.tap.json`，否则安装会在落盘后立刻回滚，什么都不留下——本地索引一旦存在就是权威的，坏掉的索引会让该仓库的每个 key 都失败。
+- `add` 只运行 `git clone --depth 1`，落盘的是真仓库，之后可以用 `git -C ~/.byk/tap/<user>/<repo> pull`。没有 curl + tar 回退：两条路径产出的东西不同，语义要解释两遍，失败面也翻倍。
+- **`add` 和 `update` 需要 git**。`list` 和 `remove` 不需要——它们只读账本、删目录，没有 git 也能用。没有 git 又确实需要仓库就位，就手动放到 `~/.byk/tap/<user>/<repo>`。
+- `remove` 只认账本里的 key。你手动 `git clone` 的仓库不在账本里，`remove` 会报告 `not installed`，不会删它。
+- 浅克隆没有历史，但 `pull` 可用，`update` 也保持浅拉取；换 ref 一律 `remove` + `add`。
+- 下载遵循 `BYK_PROXY` 等代理设置，并翻译成 git 的 `-c http.proxy`。写账本不触网。
+- 安装第三方 tap 意味着信任它附带的别名文件。`add` 只是搬数据，风险在之后 `clone --tap` 读取并运行那些别名时才出现。
+
+## 补全
+
+`byk file tap` 补全四个命令；`remove` / `update` 补全 `~/.byk/tap/index.json` 里记录的仓库 key。`add` 的来源在远端，没有本地候选。

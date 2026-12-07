@@ -12,7 +12,7 @@ use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{
     OPTIONS, SPECIAL, Special, VERBS, Verb, VerbInfo, special, unknown_verb_message,
 };
-use crate::builtin::file::{config, shell};
+use crate::builtin::file::{config, shell, tap};
 use crate::model::{PathLayout, Scope, domain_description};
 use crate::output::help::{VerbInfo as CommandVerb, help_options};
 use crate::output::table;
@@ -39,7 +39,9 @@ pub(crate) fn page(layout: &PathLayout) -> String {
         .collect();
 
     let mut output = String::from("\n");
-    output.push_str("Manage byk's files: alias files, settings and your shell's startup file.\n\n");
+    output.push_str(
+        "Manage byk's files: alias files, settings, tap repositories and your shell's startup file.\n\n",
+    );
     output.push_str(&format!(
         "{} byk file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
         "Usage:".green().bold()
@@ -76,7 +78,7 @@ fn file_rows(layout: &PathLayout) -> Vec<(String, String)> {
     rows
 }
 
-/// `config` / `shell` 那两行：文件是什么，加上各自的动词——不写动词，读者只能去猜 `-h`。
+/// `config` / `tap` / `shell` 那几行：文件是什么，加上各自的动词——不写动词，读者只能去猜 `-h`。
 fn special_rows(layout: &PathLayout) -> Vec<(String, String)> {
     SPECIAL
         .iter()
@@ -85,6 +87,10 @@ fn special_rows(layout: &PathLayout) -> Vec<(String, String)> {
                 Some(Special::Config) => (
                     format!("byk settings, {}", display_path(&layout.config_path())),
                     verb_names(config::VERBS),
+                ),
+                Some(Special::Tap) => (
+                    format!("tap repositories, {}", display_path(&layout.tap_dir())),
+                    verb_names(tap::VERBS),
                 ),
                 _ => (
                     "the startup file of the shell running byk".to_string(),
@@ -466,7 +472,9 @@ mod tests {
         // 已移除的选项不出现在帮助里
         assert!(!text.contains("-gh"));
         assert!(!text.contains("--gitee"));
-        assert!(!text.contains("--tap"));
+        // index 路由与依赖安装仍是选项
+        assert!(text.contains("--tap"));
+        assert!(text.contains("--deps"));
     }
 
     #[test]
@@ -484,7 +492,7 @@ mod tests {
         assert!(text.contains("Usage: byk file alias@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
-        assert!(!text.contains("--tap"));
+        assert!(text.contains("--tap"));
     }
 
     #[test]
@@ -527,7 +535,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+            "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
         ));
         assert!(!err.contains(", help"));
     }

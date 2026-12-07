@@ -1,6 +1,6 @@
 ---
 title: File
-description: The file command's alias-file target — create, edit, clone, merge, link, and inspect one alias file
+description: The file command's alias-file target — create, edit, add scripts, install dependencies, clone, merge, link, and inspect one alias file
 ---
 
 # File
@@ -12,7 +12,7 @@ byk file work@file command [args...]  # current directory
 byk file alias@file command [args...] # alias directory ~/.byk/alias/
 ```
 
-`file` is one of byk's two built-in commands: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, `config` for [byk's settings](/cli/config), or `shell` for [your shell's startup file](/cli/shell) — and the second is the command.
+`file` is one of byk's two built-in commands: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, `config` for [byk's settings](/cli/config), `tap` for [tap repositories](/cli/tap), or `shell` for [your shell's startup file](/cli/shell) — and the second is the command.
 
 ```bash
 byk file alias@ops init                         # create ~/.byk/alias/ops.byk.json
@@ -30,11 +30,11 @@ byk file alias@ops -h                           # list all commands
 | `file work@` | anonymous file `./.byk.json` |
 | `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config` and `shell` are not domains: they are the two non-alias targets — see [Config](/cli/config) and [Shell](/cli/shell).
+- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config`, `tap`, and `shell` are not domains: they are the three non-alias targets — see [Config](/cli/config), [Tap](/cli/tap), and [Shell](/cli/shell).
 - A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
 - Anything but a file address — `byk file ops`, `byk file alias@ops.build` — is refused with `Unknown target`.
 - A missing command, `-h`, or `--help` prints this file's command help; `byk file` without a target lists the targets and the alias-file commands.
-- Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
+- Mutating commands only write the addressed file and, for `add` / `deps`, that file's dependency directory; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (single-element array); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
 - Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
@@ -47,6 +47,7 @@ byk file alias@ops -h                           # list all commands
 | `destroy` | Delete the alias file |
 | `clear` | Reset the file to `{}` |
 | `set` | Create or edit an alias, or file-level metadata |
+| `add` | Add a Python or Node.js script as an alias |
 | `remove` | Delete an alias or a whole group |
 | `json` | Print the file contents |
 | `path` | Print the absolute file path |
@@ -54,6 +55,7 @@ byk file alias@ops -h                           # list all commands
 | `clone` | Copy a local or remote alias file |
 | `merge` | Merge another alias file's top-level aliases into this file |
 | `link` | Turn the current file into a link to another file |
+| `deps` | Install, uninstall, or inspect this file's dependencies |
 
 ## Creating and Deleting
 
@@ -138,6 +140,65 @@ byk file alias@ops set --paths ./bin --paths ~/tools/bin --private
 - `--private` is inheritable; `--no-private` writes `false` on a child to re-expose it inside a private group. See [Visibility](/cli/alias/config#visibility).
 - A key cannot start with `$`; use the options above for metadata instead of writing it into the key.
 
+### `add`
+
+```bash
+byk file alias@ops add ./hello.py                                 # key becomes hello
+byk file alias@ops add ./tool.py --as run --desc "Run it"
+```
+
+`add` copies a Python or Node.js script from a local path, an `http(s)` URL, or a `github:` / `gitee:` prefix into the file's dependency directory and declares a `$deps.files` entry; the alias runs the copy from there:
+
+```json
+{
+  "$deps": {
+    "files": [
+      { "src": "/abs/path/tool.py", "to": "add/run", "name": "tool.py", "owner": "run" }
+    ]
+  },
+  "run": {
+    "$cmd": "${python} '${deps_dir}/add/run/tool.py' ${...args}",
+    "$mode": "silent",
+    "$desc": "Run it"
+  }
+}
+```
+
+- The source is an existing local `.py` / `.js` / `.mjs` / `.cjs` file, an `http://` / `https://` URL, or a `github:` / `gitee:` prefix; a URL's last path segment must end with one of those extensions, and dot segments are normalized before writing `src`. Any other extension (including `.ts`) is rejected. URLs carrying userinfo or a query string are rejected so credentials never enter the document.
+- Prefixes look like clone's: `github:user/repo@v1/tool.py`, `github:user/repo@feature/x#bin/tool.py`. The path is kept literal — no `.byk.json` suffix, so it must name a file and must not end with `/`; ghproxy is chosen by `net.github` at install time, and `src` stores only the canonical upstream URL.
+- A script can start with a `byk-alias` block containing only `name`, `desc`, `pip`, and `npm`; strings are double-quoted and `pip` / `npm` are arrays of strings. Python uses `#` line comments:
+
+  ```python
+  # /// byk-alias
+  # name = "hello"
+  # desc = "A simple hello world program"
+  # pip = ["requests<3", "rich"]
+  # ///
+  ```
+
+  JavaScript uses a block comment, so inner lines need no `//` prefix (`//` line comments, a JSDoc `*` prefix, and a leading `#` are also accepted):
+
+  ```js
+  /* /// byk-alias
+  name = "hello"
+  desc = "A simple hello world program"
+  npm = ["chalk@^5", "commander"]
+  /// */
+  ```
+
+  `--as` / `--desc` win over the block; when neither exists the key comes from the file name and no `$desc` is written. `pip` / `npm` are deduplicated into `$deps.pip` / `$deps.npm`, and `add` installs only the packages listed there; the same package with a different requirement / spec fails before anything is written. An install failure does not roll back — the declaration is already saved, so rerun `deps install`.
+- When the file or script declares `$deps.pip`, the node gets `$paths: ["${deps_pip_bin}"]`: `${python}` resolves to the venv interpreter first, and the venv's `bin` / `Scripts` also enters the child process PATH.
+- Node scripts run with `node`: `.js` is CommonJS, `.mjs` is ESM, and `.cjs` is CommonJS. `$deps.npm` is installed into `<deps_dir>/node_modules`, and Node finds it by walking up from `add/<key>/`, so no `$paths` entry is needed.
+- Local relative paths resolve from the current directory, `~` expands, and `src` is frozen to an absolute path with `/` separators.
+- `--as` falls back to the block's `name`, then to the file stem (local) or the URL's last segment (remote) without its extension; it accepts letters, digits, `-`, `_`, and CJK only — no `.`, `@`, spaces, path separators, or Windows reserved names such as `CON` / `NUL` / `COM1`.
+- The script lands at `<deps_dir>/add/<key>/<file name>`; a `.byk_deps/.gitignore` is written so the copy never enters the repository.
+- The command uses `${deps_dir}`, so the alias keeps working when the file moves; `${python}` expands per platform, and `${...args}` forwards `byk --scope work@ops run a b` to the script.
+- `--desc` wins over the block's `desc`; when neither exists no `$desc` is written.
+- The alias defaults to `$mode: "silent"`: even on a terminal it does not echo `> work@...` / `> python ...`, leaving only the script's own output; use `set run --mode normal` to restore the echo.
+- The `$deps.files` entry records the original local path or URL with `owner` pointing at the new alias. `remove` deletes the alias together with the entry and the copied script; the alias still runs after the original is deleted, but `deps install` then fails to read the missing local `src` (a remote URL is downloaded again).
+- A path or URL containing `{` or `}` is rejected because it would be parsed as placeholder syntax.
+- An existing key, a missing local file, a link file, an unsupported scheme, an unsupported script extension, an existing file at the dependency destination, or a malformed `$deps` is an error.
+
 ### `remove`
 
 ```bash
@@ -211,7 +272,9 @@ byk file alias@ops clone github:user/repo                     # the repository r
 byk file alias@ops clone github:user/repo@main/tools/release.byk.json
 byk file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
 byk file alias@ops clone gitee:user/repo       # read from Gitee
-byk file alias@ops clone -t user/repo@v1/build
+byk file alias@ops clone github:user/repo -d   # install $deps in the same go
+byk file alias@ops clone --tap user/repo/build # resolve `build` from byk.tap.json
+byk file alias@ops clone -t user/repo@v1/build -d
 ```
 
 Sources:
@@ -223,6 +286,8 @@ Sources:
 | `http://` / `https://` | Fetched through external `curl` |
 | `github:<spec>` | GitHub raw; `<spec>` is the repository shorthand below |
 | `gitee:<spec>` | Gitee raw |
+| `-t` / `--tap` | Resolve a key from a local or GitHub `byk.tap.json` |
+| `-d` / `--deps` | Also install the cloned file's `$deps` |
 
 The prefix decides the platform only; the URL is always the canonical upstream:
 
@@ -231,9 +296,10 @@ The prefix decides the platform only; the URL is always the canonical upstream:
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk file config set net.github ghproxy`. It covers `clone`; `gitee:` and every other host are left alone. See [Config](/cli/config).
+- **The transport is not part of the syntax.** To reach GitHub through a mirror, configure it once: `byk file config set net.github ghproxy`. It covers `clone`, the `--tap` remote index, and `$deps` downloads; `gitee:` and every other host are left alone. See [Config](/cli/config).
+- An address that carries credentials (`?token=…`, or `user:pass@host`) always goes direct: the mirror never sees it. Such a source may not declare `$deps` — otherwise the credentials would either be written into the document or silently 404 the assets.
 - An unknown prefix fails outright and lists the choices: `Unknown source prefix: fastgit:`. A local file whose name contains a colon still works when written with `./` (`./notes:2024`).
-- The prefix is already "one positional value", so there is no `-gh` / `-ge` option any more; there are no source-options left.
+- The prefix is already "one positional value", so there is no `-gh` / `-ge` option any more; only `--tap` and `--deps` remain.
 
 Repository shorthand shape:
 
@@ -279,22 +345,82 @@ Local path resolution:
 - A local source is validated first: it must be a JSON object, and a link file (array) is rejected.
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
 - Aliases and groups marked `$clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `$clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted. `$private` does not affect cloning.
+- Clone freezes every relative `$deps.files[].src` into an absolute address and reports `Froze N $deps sources`. The form follows the source: **remote** writes an absolute http(s) URL, **local** writes a local absolute path. Absolute URLs are kept as-is.
+- A remote source rejects an absolute local `src` or `~`, which is why **an alias file taken from the network cannot read local files**; a local source keeps absolute paths and URLs alike.
+- Variables in `src` are expanded at clone time with the source's `$var` plus `${byk_dir}` and, for a local source, `${file_dir}`. `${work_dir}`, `${deps_dir}` and undefined names fail: they only make sense relative to a future invocation or another file, so they are never baked into the document. A `$var` platform map resolves for the machine doing the clone.
+- Writing frozen sources back re-serialises the whole document (keys sorted); files with neither `$deps` nor `$clone` stay byte-for-byte copies, and a document whose sources are already absolute is not rewritten.
 - Remote sources require `curl`; without it you get an install hint. A 404 reports `Remote source not found: <url>` with a hint to check the repository, ref, and path — a directory path missing its trailing `/` lands here too.
+- Options may come before or after the source: `github:user/repo@v1/tool -d` equals `-d github:…`.
+
+#### Tap index
+
+A repository can publish many alias files without keeping them all at the root: `--tap` reads a routing table named `byk.tap.json` from the repository root.
+
+```bash
+git clone https://github.com/user/repo ~/.byk/tap/user/repo   # or: byk file tap add user/repo
+byk file alias@ops clone --tap user/repo/build
+byk file alias@ops clone --tap build                      # search every local tap index
+byk file alias@ops clone -t user/repo@v1/build -d
+```
+
+The index is a flat JSON object. A non-`$` value is either a pointer string or an inline alias-file object; keys starting with `$` are reserved for metadata and never match:
+
+```json
+{
+  "$desc": "small tooling tap",
+  "build": {
+    "build": "go build -o bin/api ./cmd/api",
+    "release": "go build -trimpath -o bin/release ./cmd/api"
+  },
+  "fmt": "aliases/fmt.byk.json"
+}
+```
+
+- Tap source shape: `<user>/<repo>[@<ref>][#<key>]`. `<ref>` defaults to `HEAD`; `<key>` is exactly one path segment and cannot contain `/`, be `.` or `..`, or start with `$`. When the ref contains `/`, put `#` before the key (`user/repo@feature/x#build`); without `#` the key is still the last segment.
+- `--tap` is GitHub-only and is itself a source form: it cannot be combined with a positional source (`clone takes exactly one source`).
+- **Local index first (full form).** Byk reads `~/.byk/tap/<user>/<repo>/byk.tap.json` when the spec has no `@<ref>`. When that file exists it is authoritative: parse errors, a missing key, an entry that is neither a string nor an object, or a missing target all fail; only a missing index file falls back to GitHub. An explicit `@<ref>` always uses the remote index.
+- **Single-key shorthand.** `--tap <key>` with no `/` searches every valid `~/.byk/tap/<user>/<repo>/byk.tap.json` without fetching an index from the network. A unique match is cloned from that local index (a URL value still uses the remote clone path); when several repositories contain the key, the command lists the full forms `user/repo/key` and asks you to pick one; when none contain it, the command fails without any remote fallback.
+- The shorthand reads exactly two levels: `tap/<user>/<repo>/byk.tap.json`. Directory names must be valid GitHub usernames / repository names; invalid names and directories without an index are skipped. Unreadable or invalid indexes are reported as warnings and skipped, so uniqueness only covers readable indexes.
+- The shorthand has no `work@ref`; use the full form to pin a ref, which reads the remote index.
+- Only `byk file tap` writes to `~/.byk/tap/`: `clone --tap` reads it and never creates, updates, or deletes anything there. Install repositories with `byk file tap add <user>/<repo>`, which touches just `tap/<user>/<repo>` and the ledger `tap/index.json`.
+- A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
+  - Local index: a relative value resolves from the index's directory; absolute paths and `~` are local files; `http(s)` URLs still use the remote clone path.
+  - Remote index: a relative value resolves from the repository root; only `http(s)` URLs and repository-relative paths are allowed, never local paths.
+- An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$deps`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
+- Inline values are cloned like pointer targets: `$clone` filtering, `src` freezing, and `-d` all run unchanged.
+- Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
+- Relative `src` is anchored on the target's location: a pointer target uses the target file's directory, an inline object uses the index file itself (the repository root). The value is then frozen to an absolute URL or path, so moving the file later does not change it. `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
+- A missing index reports `Tap index not found: …` with a hint to add `byk.tap.json`; a missing key lists the available keys.
+- Byk prints which index it used before routing: `Tap index: local <path>` or `Tap index: remote <url>`, followed by `Tap <key> -> <target>`. An inline target is shown as `<index>#<key>`.
+
+#### Clone and install dependencies (`-d`)
+
+```bash
+byk file alias@hello clone https://example.com/hello.byk.json -d
+```
+
+- After the file lands, byk reads the new file's `$deps`: if present it runs the same sync as `deps i` (a fresh key has no manifest, so it is a first install); if absent it is skipped rather than treated as an error.
+- `-d` works for local files too: dependencies land in `.byk_deps/<file-name>/` beside the file, exactly like `deps i`.
+- The install step never asks twice and needs no `--yes`: clone-to-assets-fetched is a single command, which suits scripts and non-interactive shells.
+- A failed install does **not** roll back the clone: the file is already valid, so rerun `byk file alias@<file> deps i` as suggested; assets already in place are never downloaded twice.
 
 ### `merge <source>`
 
 ```bash
 byk file alias@ops merge work@shared
 byk file alias@ops merge ./tools/release
+byk file alias@ops merge --tap user/repo/build
 ```
 
 - Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
-- The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`) and goes through the same `$clone` filtering and credential check; aliases marked `$clone: false` never arrive.
+- The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`, `-t` / `--tap`) and goes through the same `$clone` filtering and credential check; aliases marked `$clone: false` never arrive.
 - Shallow: only top-level keys are copied, and an existing key is skipped, never overwritten. Groups move as a whole — keys inside them are not merged.
 - File-level `$cwd` / `$mode` / `$paths` / `$private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
 - Relative `$cwd` / `$paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
-- The source's `$var` is expanded with its own `file_dir`; `${work_dir}` stays symbolic, so it keeps following the invocation directory. The `$var` table itself is not copied.
-- A merge that adds nothing reports `Nothing to merge` and does not rewrite the file.
+- The source's `$var` is expanded with its own `file_dir`; `${work_dir}` and `${deps_dir}` stay symbolic, so they keep following the invocation directory and the destination's dependency directory. The `$var` table itself is not copied.
+- `$clone` is not merged. The source goes through the same clone preparation, so every `$deps.files[].src` is already absolute by the time it is copied.
+- `$deps`: `pip` / `npm` are appended by package name, keeping the destination's declaration on a collision. `files` entries are appended unless an identical asset is already there (same landing point, source, and flags — rerunning is a no-op); the same landing point with a different asset is an error.
+- A merge that adds nothing reports `Nothing to merge` and does not rewrite the file. New dependencies print a hint to run `deps install`; there is no `-d`.
 
 ### `link <target>`
 
@@ -309,6 +435,96 @@ byk file alias@ops link work@shared
 - When the addressed file is missing, the error suggests `init --link`.
 - For link behaviour, path resolution, and identity rules, see [Single Link](/cli/alias/config#single-link).
 
+### `deps [COMMAND]`
+
+| Subcommand | Purpose |
+|------------|---------|
+| `install` | Install the declared files, pip packages, and npm packages |
+| `uninstall` | Remove this file's dependency directory |
+| `status` | Show what is declared, installed, or stale |
+
+```bash
+byk file alias@tool deps                 # current state: declared, present, missing, outdated, stale, unknown
+byk file alias@tool deps install         # sync files and install declared packages
+byk file alias@tool deps i               # same, via an unambiguous prefix
+byk file alias@tool deps i --force       # ignore the manifest and re-download file entries
+byk file alias@tool deps uninstall       # delete the whole dependency directory (interactive confirmation)
+byk file alias@tool deps u               # same; u / un / uni all work
+byk file alias@tool deps uninstall --yes # skip the uninstall confirmation
+```
+
+The subcommand is one of `install` / `uninstall` / `status`, and unambiguous prefixes are accepted; no subcommand means `status`.
+
+**install syncs, it does not append.** `$deps.files` is the desired state, and installing converges the directory to it:
+
+| Situation | Action |
+|-----------|--------|
+| Declared, missing on disk | `add` |
+| Declared, recorded, source changed | `update` (re-download and swap atomically) |
+| Recorded but the file is gone | `repair` |
+| Only `exec` differs | `chmod`, no fetch |
+| Declared, not recorded, file already present | `adopt`: take over the existing file, no fetch |
+| Recorded but no longer declared | `remove` (plus empty parent directories) |
+| Identical | `keep`, skipped |
+
+```bash
+$ byk file alias@tool deps i
+Syncing 2 declared entries in ~/.byk/alias/.byk_deps/tool:
+  update  tool/bin/tool <- https://example.com/v2/tool
+  keep    tool/etc/cfg.json
+Downloaded 1 file into ~/.byk/alias/.byk_deps/tool
+```
+
+When no file entry changed and no packages are declared, it is a no-op and never touches the network:
+
+```bash
+$ byk file alias@tool deps i
+tool: 2 declared, 2 present — up to date
+```
+
+- A relative `src` is resolved against the file's own directory. An absolute `http(s)` URL is downloaded; an absolute local path is copied; `~` is rejected. `clone` freezes relative sources to absolute form so a moved file keeps pointing at the same assets.
+- Local entries are compared by source mtime: a newer source is reinstalled, a missing one fails with `cannot read` and its path instead of being skipped.
+- One rule for alias-domain and local files: dependencies land in `.byk_deps/<file-name>/` beside the file (anonymous files use `.byk_deps/@/`), with a self-ignoring `.gitignore` (`*`). Dependencies follow the **target file**, so a link file has no dedicated directory of its own.
+- The install manifest lives at `<dedicated directory>/.byk-deps.json` and records the last declaration plus where each asset landed. Deleting it just restarts the bookkeeping; the next install adopts whatever is already there.
+- Only paths byk installed are ever removed: anything else in the directory is left alone with a warning.
+- The install step never asks twice and needs no `--yes`; `--force` is the only option, for cases the manifest cannot detect (assets corrupted from outside).
+- The transport never lands in the document: frozen sources are always canonical upstream URLs, and the mirror applies at request time.
+- On a terminal each file shows curl's native progress bar on stderr; non-TTY environments stay quiet so error text remains stable.
+- Downloads check `BYK_USE_PROXY` first (`false` forces a direct connection), then `BYK_PROXY`, then existing proxy environment variables, with a fallback to the static Windows system proxy; see the proxy section in [Options & Commands](/cli/commands) for the full order.
+- Absolute addresses are fetched with the system `curl`, local paths are copied with `fs::copy` (same temp-file-then-rename dance); extraction is delegated to the system `tar` on both paths, and a missing tool errors with an install hint. The summary says `Downloaded` either way and counts the local ones in parentheses (`Downloaded 3 files into … (1 local)`); a run with nothing local has no parentheses. `$deps.files` only fetches files; `$deps.pip` and `$deps.npm` are handed to pip / npm themselves and are not part of the file manifest.
+- `$deps.pip` installs Python packages into `.venv` inside the dedicated directory: the venv is created with `python3` (`python` on Windows) when missing, then `pip install` runs. Reference the venv's `bin` / `Scripts` with `${deps_pip_bin}`; a missing Python fails with an install hint.
+- `$deps.npm` installs npm packages into the dedicated directory: a minimal `package.json` (`byk-deps`, `private`) is written when absent, then `npm install` runs. Reference `node_modules/.bin` with `${deps_npm_bin}`; a missing npm fails with an install hint.
+- Packages install on every run and are not tracked by `.byk-deps.json` — pip / npm decide what is current. `--force` only affects file entries, and removing a spec from the declaration does not uninstall it; `deps uninstall` clears the whole directory. `files` is optional, so a declaration may contain only packages.
+- Everything lands inside the target file's own dependency directory (`.byk_deps/<file-name>/` beside the file). See [Dependencies](/cli/alias/config#dependencies) for the field reference.
+- An `extract` entry unpacks into its own `<to>/<name>` directory and is marked `(extract)`; reinstalling replaces the whole directory, so files dropped from a newer archive never linger. A single top-level directory in the archive is stripped. An emptied directory still counts as installed — use `--force` to rebuild it:
+
+```
+Downloading 2 files into ~/.byk/alias/.byk_deps/tool:
+  add     tool/bin/tool <- https://example.com/cli-linux
+  add     tool/dist <- https://example.com/tool-1.4.tar.gz (extract)
+Downloaded 2 files into ~/.byk/alias/.byk_deps/tool
+```
+
+- A mid-run failure does not roll back finished entries; the error lists what already landed this run, and the manifest is written to match, so rerunning continues where it stopped.
+- uninstall deletes the whole dependency directory; a missing directory is an error. status is read-only and writes to stdout, so it pipes well:
+
+```
+tool: 6 declared, 2 present, 1 stale
+  ok        tool/bin/tool
+  missing   tool/etc/cfg.json
+  outdated  tool/dist
+  stale     tool/bin/old-tool
+  ok        pip:click>=8.0
+  unknown   pip:git+https://example.com/tool.git
+  missing   npm:chalk
+Deps directory: /home/u/.byk/alias/.byk_deps/tool
+Hint: run `byk file alias@tool deps install` to install the missing assets
+```
+
+`unknown` marks a pip direct reference (URL / VCS): its package name cannot be determined locally, so byk reports it instead of guessing. Unknown entries count as neither present nor missing.
+
+`print check` only validates the declaration itself: whether it parses, whether two entries collide on one target, and whether package entries are non-empty strings. A relative `src` resolves against the file's own directory. It never looks at what is installed — missing or outdated assets are runtime state, reported by `deps status`.
+
 ## Completion
 
 Completion for `byk file` covers:
@@ -316,4 +532,5 @@ Completion for `byk file` covers:
 - file names after `work@` / `alias@`, and commands after the file address and a space;
 - options after a command (for example `set --`), including `--help` / `-h`;
 - existing key paths after `remove` (read from the target file; link files are not completed);
-- source arguments for `clone`, `link`, and `init --link` (alias files starting with `work@`).
+- source arguments for `clone`, `link`, and `init --link` (alias files starting with `work@`);
+- subcommands after `deps` (`install` / `uninstall` / `status`).

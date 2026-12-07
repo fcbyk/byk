@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::builtin::file::{config, shell};
+use crate::builtin::file::{config, shell, tap};
 use crate::model::PathLayout;
 use crate::model::Scope;
 use crate::model::config::schema;
@@ -15,6 +15,7 @@ use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{
     HELP_FLAGS, OPTION_ALIASES, OPTIONS, SPECIAL, Special, VERBS, Verb, special, split_head,
+    subcommand_names,
 };
 use crate::completion::address::complete_address;
 
@@ -54,6 +55,13 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
 
     let candidates = match verb {
         Verb::Help => Vec::new(),
+        Verb::Deps => {
+            if arg_index == 0 && !partial.starts_with('-') {
+                subcommand_candidates(partial)
+            } else {
+                options(verb, partial).unwrap_or_default()
+            }
+        }
         Verb::Remove | Verb::Set => {
             if arg_index == 0 && !partial.starts_with('-') {
                 existing_keys(&scope, stem, partial, layout)
@@ -61,7 +69,7 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
                 options(verb, partial).unwrap_or_default()
             }
         }
-        Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
+        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
             if let Some(prefixes) = source_prefix(verb, verb_args, partial, layout) {
                 prefixes
             } else if let Some(sources) = source_args(verb, verb_args, partial, layout) {
@@ -93,6 +101,13 @@ fn verb_candidates(partial: &str) -> Vec<String> {
     VERBS
         .iter()
         .map(|info| info.name)
+        .filter(|name| name.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+fn subcommand_candidates(partial: &str) -> Vec<String> {
+    subcommand_names()
         .filter(|name| name.starts_with(partial))
         .map(str::to_string)
         .collect()
@@ -147,7 +162,7 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Clone | Verb::Merge | Verb::Link => {
+        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link => {
             if !args.is_empty() {
                 // 源已给：交给 options 看还有没有选项；link 无选项，落下去只会得到空列表。
                 return None;
@@ -180,7 +195,7 @@ fn source_prefix(
     partial: &str,
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
-    if !matches!(verb, Verb::Clone | Verb::Merge)
+    if !matches!(verb, Verb::Add | Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
         || layout.domains().parse(partial).is_some()
@@ -283,8 +298,36 @@ fn special_args(
 ) -> Vec<String> {
     match special {
         Special::Config => config_args(args, partial, layout),
+        Special::Tap => tap_args(args, partial, layout),
         Special::Shell => shell_args(args, partial),
     }
+}
+
+/// `remove` / `update` 认账本里的仓库；`add` 的来源在远端，没有候选。
+fn tap_args(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        return if partial.starts_with('-') {
+            help_flags(partial)
+        } else {
+            target_verbs(tap::VERBS, partial)
+        };
+    };
+    if !matches!(verb, "list" | "add" | "update" | "remove") {
+        return Vec::new();
+    }
+    if partial.starts_with('-') {
+        return help_flags(partial);
+    }
+    if !args[1..].is_empty() {
+        return Vec::new();
+    }
+    if matches!(verb, "remove" | "update") {
+        return tap::installed_repo_keys(layout)
+            .into_iter()
+            .filter(|key| key.starts_with(partial))
+            .collect();
+    }
+    Vec::new()
 }
 
 /// `get` / `set` / `unset` 认设置地址；`set` 的第二位认该地址的候选值。
@@ -380,6 +423,7 @@ mod tests {
                 "work@".to_string(),
                 "alias@".to_string(),
                 "config".to_string(),
+                "tap".to_string(),
                 "shell".to_string()
             ])
         );
@@ -391,7 +435,7 @@ mod tests {
             complete(&words(&[]), "a", &layout),
             Some(vec!["alias@".to_string()])
         );
-        // `config` / `shell` 只认全名，不补缩写
+        // `config` / `tap` / `shell` 只认全名，不补缩写
         assert_eq!(
             complete(&words(&[]), "c", &layout),
             Some(vec!["config".to_string()])
@@ -424,13 +468,15 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
+                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string()
+                "link".to_string(),
+                "deps".to_string()
             ])
         );
         assert_eq!(
@@ -439,7 +485,7 @@ mod tests {
         );
         assert_eq!(
             complete(&words(&["alias@ops"]), "d", &layout),
-            Some(vec!["destroy".to_string()])
+            Some(vec!["destroy".to_string(), "deps".to_string()])
         );
         assert_eq!(
             complete(&words(&["work@"]), "i", &layout),
@@ -519,11 +565,25 @@ mod tests {
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(
             opts("clone", "-"),
-            Some(vec!["--help".to_string(), "-h".to_string()])
+            Some(vec![
+                "--help".to_string(),
+                "-h".to_string(),
+                "-t".to_string(),
+                "--tap".to_string(),
+                "-d".to_string(),
+                "--deps".to_string()
+            ])
         );
-        assert_eq!(opts("clone", "--"), Some(vec!["--help".to_string()]));
+        assert_eq!(
+            opts("clone", "--"),
+            Some(vec![
+                "--help".to_string(),
+                "--tap".to_string(),
+                "--deps".to_string()
+            ])
+        );
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
-        assert_eq!(opts("clone", "-t"), Some(Vec::new()));
+        assert_eq!(opts("clone", "-t"), Some(vec!["-t".to_string()]));
         assert_eq!(opts("json", ""), Some(Vec::new()));
         assert_eq!(opts("json", "x"), Some(Vec::new()));
     }

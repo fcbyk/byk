@@ -39,14 +39,54 @@
           "default": "normal"
         },
         "$paths": {
-          "description": "文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；分组或别名写自己的 $paths 会整体覆盖继承值（空数组表示清空），不合并。支持 ~ 和相对路径，相对路径以配置文件所在目录为基准。byk 不会自动前置任何目录：工作目录下的 node_modules/.bin 用 ${cwd_node_bin} 显式写进来。示例：[\"./scripts\", \"~/tools/bin\", \"${cwd_node_bin}\"]",
+          "description": "文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；分组或别名写自己的 $paths 会整体覆盖继承值（空数组表示清空），不合并。支持 ~ 和相对路径，相对路径以配置文件所在目录为基准。byk 不会自动前置任何目录：依赖目录与工作目录下的 node_modules/.bin 用 ${deps_pip_bin} / ${deps_npm_bin} / ${cwd_node_bin} 显式写进来。示例：[\"./scripts\", \"~/tools/bin\", \"${cwd_node_bin}\"]",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
+        "$deps": {
+          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk file <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\", \"name\": \"cli\"}]}",
+          "type": "object",
+          "properties": {
+            "files": {
+              "description": "要下载的文件列表。字符串简写等于 {\"src\": \"...\"}。",
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "来源：http(s) URL、绝对本地路径（/opt/tool、C:/tool），或以 ${...} 变量开头，或相对文件所在目录的路径（./tool、../hhh.js、bin/tool）。文件名从地址末段推导，可用 name 覆盖",
+                    "pattern": "^(?:(?:https?://|\\$\\{)[^\\\\]*|(?:[A-Za-z]:)?/[^\\\\]*|(?!~)(?![A-Za-z]:)[^\\\\:]+(?:/[^\\\\:]*)*)$"
+                  },
+                  {
+                    "$ref": "#/$defs/DepFileEntry"
+                  }
+                ]
+              }
+            },
+            "pip": {
+              "description": "要装进专属目录虚拟环境（.venv）的 Python 包列表，条目是 PEP 508 规格字符串（如 \"requests\"、\"click>=8.0\"）。装好后用 ${deps_pip_bin} 引用 venv 的 bin/Scripts 目录，它不会自动进 PATH。",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "npm": {
+              "description": "要装进专属目录 node_modules 的 npm 包列表，条目是包名加可选版本约束（如 \"chalk\"、\"commander@^12\"、\"@scope/pkg\"）。无需虚拟环境，包直接装进专属目录；用 ${deps_npm_bin} 引用 node_modules/.bin，它不会自动进 PATH。",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        },
         "$var": {
-          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${python}（跨平台 Python 命令名：Unix 为 python3，Windows 为 python）与 ${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）也在这张表里，同名声明覆盖它们。目录类变量展开为绝对路径，${python} 展开为命令名。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
+          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${python}（跨平台 Python 命令名：Unix 为 python3，Windows 为 python）、${deps_dir}（该文件的依赖目录：文件所在目录的 .byk_deps/<文件名>，匿名文件是 .byk_deps/@）、${deps_pip_bin}（该文件 venv 的 bin 目录）、${deps_npm_bin}（该文件专属目录里的 node_modules/.bin）与 ${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）也在这张表里，同名声明覆盖它们。目录类变量展开为绝对路径，${python} 展开为命令名。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
           "type": "object",
           "additionalProperties": {
             "oneOf": [
@@ -79,7 +119,7 @@
     },
     "LinkFile": {
       "title": "单链接（数组模式）",
-      "description": "根是只含一个路径的数组：本文件是链接文件，放弃自己的别名，内容与一切声明都来自目标文件，相对路径以目标文件所在目录为基准。key 与默认优先级仍留在本文件上，目标文件的 $private 照常生效。只支持一层，目标文件不能再是数组。",
+      "description": "根是只含一个路径的数组：本文件是链接文件，放弃自己的别名，内容与一切声明都来自目标文件，相对路径以目标文件所在目录为基准。key 与默认优先级仍留在本文件上，目标文件的 $private 照常生效。只支持一层，目标文件不能再是数组。依赖跟着目标文件走：目标文件里的 $deps 会安装到目标自己的依赖目录，链接文件不再单独拥有依赖目录。",
       "type": "array",
       "items": {
         "type": "string",
@@ -147,6 +187,43 @@
           }
         ]
       }
+    },
+    "DepFileEntry": {
+      "title": "依赖文件条目",
+      "description": "$deps.files 的对象写法。落盘位置始终在本文件的专属目录内，落点是 `<to>/<name>`；to 是相对它的子目录，拒绝 .. 、绝对路径与反斜杠。src 可以是绝对 URL、绝对本地路径，或相对文件所在目录的路径。",
+      "type": "object",
+      "properties": {
+        "src": {
+          "description": "来源：http(s) URL、绝对本地路径（/opt/tool、C:/tool）、${...} 变量开头的地址，或相对文件所在目录的路径（先做变量替换再校验）。",
+          "type": "string",
+          "pattern": "^(?:(?:https?://|\\$\\{)[^\\\\]*|(?:[A-Za-z]:)?/[^\\\\]*|(?!~)(?![A-Za-z]:)[^\\\\:]+(?:/[^\\\\:]*)*)$"
+        },
+        "to": {
+          "description": "相对专属目录的子目录（用 / 分隔，默认根）。示例：\"bin\"、\"etc/\"",
+          "type": "string"
+        },
+        "name": {
+          "description": "保存的文件名，默认从 URL 末段推导。extract 条目必须写，用它命名解压出的目录。示例：\"bin\"、\"tool\"",
+          "type": "string"
+        },
+        "extract": {
+          "description": "为 true 时按 tar 系压缩包解压（tar.gz / tar.xz / tar.bz2，自动检测压缩），条目路径越界会拒绝安装。必须同时写 name：解压结果落进 `<to>/<name>` 目录，单层顶层目录会被当作根。落点与其它条目不得相等或互相嵌套。与 exec 互斥。",
+          "type": "boolean"
+        },
+        "exec": {
+          "description": "为 true 时给下载的文件加可执行位。与 extract 互斥。",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "这条资产归属的顶层别名 key。删除该别名或分组时，这条资产一起从声明与本地删除；clone 剪掉该 key 时一并剪掉；merge 把它和 key 当成一个整体搬运。只能写单段 key（不含 `.` / `@` / 空格，也不以 `$` 开头）。多个别名共用的资产不要写：没有 owner 的条目永远不会被自动删除。",
+          "type": "string",
+          "pattern": "^[^$@.\\s][^@.\\s]*$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "src"
+      ]
     },
     "PlatformMap": {
       "title": "平台映射",

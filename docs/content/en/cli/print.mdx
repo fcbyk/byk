@@ -213,7 +213,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 
 Hand it the words already typed on the command line and it returns candidates, one per line. This is what the generated completion scripts call.
 
-An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk file` and `byk print` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `print` completes request names and values.
+An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk file` and `byk print` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `deps` completes its subcommands, `print` completes request names and values.
 
 With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 

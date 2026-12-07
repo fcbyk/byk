@@ -31,12 +31,13 @@ type AliasFileJSON =
       $clone?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进  clone 的副本
       $paths?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
       $var?: Record<string, string | Record<string, string>>;  // 文件级变量
+      $deps?: Dependencies;    // 文件级依赖声明，装到 .byk_deps/<文件名>/
       [key: string]: string | AliasObject | number | boolean | undefined;
     }
   | [string];  // 单链接：只含一个路径的数组
 ```
 
-文件级只解释这七个 `$` 开头的键；其余 `$xxx` 不会被当作别名，也不参与合并，保留给其他工具存放配置。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
+文件级只解释这八个 `$` 开头的键；其余 `$xxx` 不会被当作别名，也不参与合并，保留给其他工具存放配置。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
 
 ## 别名对象
 
@@ -309,8 +310,92 @@ Aliases:
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
 - **不存在的目录静默跳过**，不会出现在子进程的 `PATH` 里
 - `$paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
-- byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来（见[变量](#变量)）
+- byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来，文件自己的依赖 bin 用 `${deps_pip_bin}` / `${deps_npm_bin}`（见[变量](#变量)）
 - 因此空数组 `[]` 表示不给子进程额外加任何目录
+
+### 依赖
+
+`$deps` 声明别名文件需要什么——资源文件，外加可选的 pip / npm 包——byk 把它们装进该文件的专属目录：
+
+| 文件 | 专属目录 |
+|------|----------|
+| 全局 `~/.byk/alias/hello.byk.json` | `~/.byk/alias/.byk_deps/hello/` |
+| 本地 `./hello.byk.json` | `./.byk_deps/hello/` |
+
+一条规则：依赖住在文件**旁边**的 `.byk_deps/<文件名>/`，匿名文件用 `.byk_deps/@/`。对 `alias` 域的文件，“旁边”就是 `~/.byk/alias/`；对本地文件就是项目目录（删掉项目就删掉了它的依赖）。安装会写入内容为 `*` 的 `.byk_deps/.gitignore`，下载的资源不会出现在 `git status` 里。
+
+声明本身从不触网——安装是一个显式动词：
+
+```bash
+byk file alias@tool deps install      # 抓文件并安装声明的包
+byk file alias@tool deps status       # 已声明、已安装、缺失、过期
+byk file alias@tool deps uninstall    # 删除整个专属目录
+byk file alias@tool clone <source> -d # 或克隆后立刻安装
+```
+
+```json title="~/.byk/alias/tool.byk.json"
+{
+  "$deps": {
+    "files": [
+      "https://example.com/releases/v1/tool-1.4.tar.gz",
+      { "src": "https://example.com/releases/v1/cli-linux", "to": "bin", "exec": true },
+      { "src": "../shared/config.json", "name": "tool.cfg", "to": "etc" },
+      "https://cdn.example.com/elsewhere.bin"
+    ],
+    "pip": ["requests", "click>=8.0"],
+    "npm": ["chalk", "@scope/pkg@^1.2"]
+  },
+  "$paths": ["${deps_dir}/bin"],
+  "run": { "$cmd": "tool --version" }
+}
+```
+
+| 规则 | 说明 |
+|------|------|
+| 字符串简写 | 等价于 `{ "src": "..." }`；文件名从地址最后一段推导 |
+| `src` | 绝对 http(s) URL、绝对本地路径（`/opt/tool`、`C:/tool`），或相对文件所在目录的路径（`./x`、`../x`、`bin/tool`）。先展开变量再校验，所以 `${url}` 这类值也可以。URL 用系统 `curl` 抓取，本地路径直接复制，缺少 `curl` 会报错并提示安装 |
+| `to` | 相对专属目录的子目录（默认根）；只用 `/` 分隔，拒绝 `..`、绝对路径与反斜杠 |
+| `name` | 保存的文件名，覆盖从地址推导的值；`extract` 必须写，用它命名解压出的目录 |
+| `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2`，自动检测压缩），交给系统 `tar`；内容落进 `<to>/<name>`，单层顶层目录会被剥掉，日志行标记 `(extract)`。必须写 `name`。归档条目越界会中止安装，落点与其它条目不得相等或互相嵌套。与 `exec` 互斥 |
+| `exec` | 给下载的文件加可执行位（Windows 上是 no-op） |
+| `owner` | 这条资源归属的**顶层**别名 key（单段：不含 `.`、`@`、空格，也不以 `$` 开头）。`remove` 删除该 key 时一并删掉条目和本地文件；`clone` 连同 key 一起丢弃；`merge` 把 key 与条目当成一个整体搬运。多个别名共用的资源不要写——没有 `owner` 的条目永远不会被自动删除 |
+| `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 是 `python`）创建。用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；它不会自动进 `PATH`。需要 Python 3 |
+| `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。用 `${deps_npm_bin}` 引用 `node_modules/.bin`；它不会自动进 `PATH`。需要 Node.js / npm |
+| 同步（`files`） | 声明就是期望状态：缺的装、变的重下、声明里移除的删；`.byk-deps.json` 清单保证没变的资源不会重复下载 |
+| 定向删除 | 只删除清单里记录、且已不再声明的路径；其他东西原样保留并给警告 |
+| 确认 | install 不会二次确认：逐条打印文件 / pip / npm 动作后直接执行；`uninstall` 仍然确认 |
+| 联动 | `rename` / `destroy` 只动文件自己的专属目录；链接文件永远不碰目标的依赖 |
+
+**包与文件条目一起安装。** `$deps.pip` 与 `$deps.npm` 每次 `deps install` 都执行——是否最新由 pip / npm 决定——所以 `--force` 只影响文件条目。两者都不记进 `.byk-deps.json`：从声明里删掉规格不会卸载，`deps uninstall` 才会清空整个目录。`deps status` 把每个包列为 `pip:<spec>` / `npm:<spec>`；pip 直接引用（URL 或 VCS）显示为 `unknown`，因为本地没有包名可查。`files` 可省略，所以声明可以只含包。
+
+**`$deps.files[].src` 是 clone 唯一改写的字段。** 落盘的别名文件可能在 `~/.byk/alias/`，与来源文档旁边的资源分离，所以 `clone` 会在那一刻冻结每个相对 `src`：
+
+| clone 来源 | 落盘的 `src` | 资源如何获取 |
+|---|---|---|
+| 远程（URL 或 `github:` / `gitee:` 前缀） | 绝对 http(s) URL | `curl` |
+| 本地（`alias@名称`、`work@名称`、路径） | 本地绝对路径 | 直接复制 |
+
+绝对 URL 原样保留。远程来源**拒绝**绝对本地路径（`/opt/tool`、`C:/tool`）或 `~`，所以从网络拿到的别名文件不能读取本地文件；本地来源则同时保留绝对路径与 URL。
+
+`src` 里的变量在 clone 时用来源的 `$var` 加 `${byk_dir}` 展开，本地来源还加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义名称会失败：它们只相对于未来的某次调用或另一个文件才有意义。`$var` 的平台映射按执行 clone 的机器取值。
+
+**通道永不写进 `src`。** 写下的永远是规范上游 URL（`https://raw.githubusercontent.com/…`）；是否走镜像由 `byk file config` 里的 `net.github` 在请求时决定，所以同一份文件换机器不用改写。
+
+写回冻结来源会让 clone 重新序列化文档（键排序）。既没有 `$deps` 也没有 `$clone` 的文件不动，保持逐字节副本；`src` 本来就全是绝对地址时也不重写，所以 clone 两次不会产生 diff。
+
+本地绝对 `src` 不可移植：它指向这台机器上的路径，换机器没有意义。本地依赖是本地开发辅助——不要指望共享的别名文件一直可用。
+
+Windows 还有一条规则：`/sub` 这种路径没有盘符，Windows 会按当前盘解析。只接受相对路径与带盘符的绝对路径（`C:/share/`）；`/sub` 会报错。
+
+**本地条目按来源文件的 mtime 比较**：来源比已安装副本新就重装，所以改完本地构建产物再跑 `deps i` 会生效（要无条件重建用 `--force`）。URL 条目没有这个概念——同一地址就是同一内容，`keep` 永远安全。来源文件缺失时会带上路径报错，而不是安静地说“已是最新”。
+
+用 `${deps_dir}` 引用专属目录。这个目录归 byk 管：安装会按声明同步文件条目，所以不要在里面放必须熬过安装的东西。
+
+`print check` 只校验声明本身（能否解析、两个条目是否落点冲突、包条目是否非空字符串）；相对 `src` 按文件自己的目录解析，`owner` 指向不存在的 key 会警告。缺什么、过期什么，是 `deps status` 的职责。
+
+`$var`、`$paths` 与 `$deps` 本身都先经过变量替换，所以 `${version}` 这类自定义变量可以拼 URL。
+
+本地文件想要依赖：先在 `alias` 域建一个链接，用 `init --link`。声明与安装位置都跟着**目标文件**——`<目标目录>/.byk_deps/<目标文件名>/`。链接文件没有自己的专属目录，所以一个文件无论从哪个入口用，都只有一个依赖目录。见[单链接](#单链接)。
 
 ### 变量
 
@@ -318,7 +403,7 @@ Aliases:
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python` |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。

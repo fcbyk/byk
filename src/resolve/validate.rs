@@ -1,10 +1,13 @@
-//! 扫描期校验：字段类型与 `$mode` 取值。
+//! 扫描期校验：字段类型、`$mode` 取值与 `$deps` 声明。
 //!
-//! 校验只产出诊断，不改动别名数据。
+//! 校验只产出诊断，不改动别名数据；依赖装没装属于 `deps status`，
+//! 不属于配置检查。
 
+use std::collections::HashSet;
 use std::path::Path;
 
-use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
+use crate::deps;
+use crate::resolve::{Diagnostic, Level, deps_identity, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
 pub(super) fn push_doc_diagnostic(
@@ -24,6 +27,62 @@ pub(super) fn push_doc_diagnostic(
         path: owner.to_path_buf(),
         message,
     });
+}
+
+/// `$deps` 的扫描期校验：声明本身能不能解析、落点是否冲突。只报告，不改动别名数据，
+/// 也不看装没装：依赖装没装是运行时状态，属于 `deps status`，不属于配置检查。
+pub(super) fn validate_deps_declaration(
+    value: serde_json::Value,
+    top_level: &HashSet<String>,
+    doc: &Path,
+    owner: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut declaration = match deps::parse_deps(&value) {
+        Ok(decl) => decl,
+        Err(message) => {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Warning,
+                owner,
+                doc,
+                format!("$deps ignored: {message}"),
+            );
+            return;
+        }
+    };
+    for entry in &declaration.files {
+        let Some(entry_owner) = &entry.owner else {
+            continue;
+        };
+        if !top_level.contains(entry_owner) {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Warning,
+                owner,
+                doc,
+                format!(
+                    "$deps.files[{}]: owner \"{}\" is not a top-level alias in this file",
+                    entry.index, entry_owner
+                ),
+            );
+        }
+    }
+    // 相对 src 以文档自己的目录为基准，不算配置错误
+    declaration.doc_dir = doc.parent().map(Path::to_path_buf);
+
+    let Some(identity) = deps_identity(doc) else {
+        return;
+    };
+    if let Err(message) = deps::plan_entries(&declaration, &identity.dir, &identity.key) {
+        push_doc_diagnostic(
+            diagnostics,
+            Level::Warning,
+            owner,
+            doc,
+            format!("$deps ignored: {message}"),
+        );
+    }
 }
 
 /// 校验别名树里的字段类型；这些错误会被后续解析静默丢弃，所以必须在这里报告。

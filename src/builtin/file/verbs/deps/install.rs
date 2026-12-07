@@ -1,0 +1,30 @@
+//! `deps install` 的命令适配：计算位置后交给 `deps::apply`。
+
+use std::path::Path;
+
+use super::{deps_command, identity_of};
+use crate::deps::Declaration;
+use crate::deps::apply;
+use crate::model::PathLayout;
+use crate::model::Scope;
+
+pub(crate) fn install(
+    scope: &Scope,
+    stem: &str,
+    target: &Path,
+    layout: &PathLayout,
+    decl: &Declaration,
+    force: bool,
+) -> Result<(), String> {
+    let identity = identity_of(target)?;
+    let retry_hint = deps_command(scope, stem);
+    let channel = crate::builtin::file::source::channel(layout);
+    apply::install_declaration(
+        &identity.dir,
+        &identity.key,
+        decl,
+        force,
+        channel,
+        &retry_hint,
+    )
+}

@@ -28,28 +28,39 @@ pub type VarTable = BTreeMap<String, String>;
 /// 而这个值逐文件不同，由扫描阶段克隆一份局部表再注入。
 pub const FILE_DIR_VAR: &str = "file_dir";
 
+/// 别名文件专属依赖目录的变量名（`<文件所在目录>/.byk_deps/<stem>`）。
+///
+/// 与 `file_dir` 同类：逐文件不同，由加载阶段按文件位置注入；非别名文件的
+/// `${deps_dir}` 按未命中规则原样保留。
+pub const DEPS_DIR_VAR: &str = "deps_dir";
+
+/// `$deps.pip` 专属 venv 的 bin 目录变量名。
+///
+/// 与 `deps_dir` 同类，由扫描阶段按文件注入；引用它才会进 `PATH`。
+pub const DEPS_PIP_BIN_VAR: &str = "deps_pip_bin";
+
+/// `$deps.npm` 专属 node_modules 的 `.bin` 目录变量名。
+pub const DEPS_NPM_BIN_VAR: &str = "deps_npm_bin";
+
 /// 跨平台 Python 命令名：Unix 是 `python3`，Windows 是 `python`。
 ///
-/// 只给 `$cmd` 之类的字符串用；它是命令名，不是绝对路径。
+/// 和 `$deps.pip` 选同一个解释器，只给 `$cmd` 之类的字符串用；它是命令名，
+/// 不是绝对路径。
 pub const PYTHON_VAR: &str = "python";
-
-/// `${python}` 的取值：创建 venv 用的系统解释器。
-fn system_python() -> &'static str {
-    #[cfg(windows)]
-    {
-        "python"
-    }
-    #[cfg(not(windows))]
-    {
-        "python3"
-    }
-}
 
 /// 允许被 `$var` 覆盖的内置变量名。
 ///
-/// 内置变量绝大多数是目录，名字以 `_dir` 结尾、值是绝对路径；
+/// 内置变量绝大多数是目录，名字以 `_dir` / `_bin` 结尾、值是绝对路径；
 /// `python` 是例外，值是跨平台的命令名。
-pub const BUILTIN_NAMES: &[&str] = &["byk_dir", "work_dir", FILE_DIR_VAR, PYTHON_VAR];
+pub const BUILTIN_NAMES: &[&str] = &[
+    "byk_dir",
+    "work_dir",
+    FILE_DIR_VAR,
+    DEPS_DIR_VAR,
+    DEPS_PIP_BIN_VAR,
+    DEPS_NPM_BIN_VAR,
+    PYTHON_VAR,
+];
 
 /// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
 pub const RESERVED_DECL_NAMES: &[&str] = &["args"];
@@ -97,7 +108,7 @@ pub fn is_valid_var_name(name: &str) -> bool {
 ///
 /// 放与文件无关的内置变量：`byk_dir`（byk 的资源根，`~/.byk`，不是二进制目录）
 /// 与 `work_dir`（调用 byk 时的进程工作目录，不受别名 `$cwd` 影响）；
-/// `file_dir` 由扫描阶段按文件注入。
+/// `file_dir` 与 `deps_dir` 由扫描阶段按文件注入。
 pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     let mut table = VarTable::new();
     table.insert(
@@ -108,7 +119,10 @@ pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
         "work_dir".to_string(),
         work_dir.to_string_lossy().into_owned(),
     );
-    table.insert(PYTHON_VAR.to_string(), system_python().to_string());
+    table.insert(
+        PYTHON_VAR.to_string(),
+        crate::deps::system_python().to_string(),
+    );
     table
 }
 
@@ -281,6 +295,14 @@ fn resolve_table(
     (table, issues)
 }
 
+/// 只解析出变量表，不改动文档：clone 用它展开 `$deps.files[].src`。
+pub(crate) fn resolve_table_for(root: &Value, builtin: &VarTable) -> (VarTable, Vec<VarIssue>) {
+    match root.as_object() {
+        Some(object) => resolve_table(builtin, &collect_declared(object)),
+        None => (builtin.clone(), Vec::new()),
+    }
+}
+
 /// 扫描期入口：合并内置变量与 `$var`，对整个文件的字符串值做替换（原地修改）。
 ///
 /// 返回被拒绝或冻结的声明，供调用方提示。
@@ -297,23 +319,42 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     issues
 }
 
-/// 文档级展开：内置变量加 `file_dir`，随后移除顶层 `$var`。
+/// 文档级展开：内置变量加 `file_dir` / 可选 `deps_dir` 及两个 deps bin 目录，
+/// 随后移除顶层 `$var`。
 ///
-/// `file_dir` 由调用方按被处理文件的位置给出。返回值是声明问题，供调用方提示。
+/// `file_dir` 与 `deps_dir` 都由调用方按被处理文件的位置给出；`deps_dir` 为 `None`
+/// 表示目标不是别名文件。返回值是声明问题，供调用方提示。
 pub fn expand_document(
     value: &mut Value,
     byk_root: &Path,
     work_dir: &Path,
     file_dir: &str,
+    deps_dir: Option<&str>,
 ) -> Vec<VarIssue> {
     let mut vars = build_builtin_table(byk_root, work_dir);
     vars.insert(FILE_DIR_VAR.to_string(), file_dir.to_string());
+    if let Some(deps_dir) = deps_dir {
+        vars.insert(DEPS_DIR_VAR.to_string(), deps_dir.to_string());
+        let deps_dir = Path::new(deps_dir);
+        vars.insert(
+            DEPS_PIP_BIN_VAR.to_string(),
+            crate::deps::venv_bin(deps_dir)
+                .to_string_lossy()
+                .into_owned(),
+        );
+        vars.insert(
+            DEPS_NPM_BIN_VAR.to_string(),
+            crate::deps::node_modules_bin(deps_dir)
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
     expand_with(value, &vars)
 }
 
 /// 文档级展开：只认顶层 `$var`，不注入任何内置变量。
 ///
-/// `${byk_dir}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
+/// `${byk_dir}` / `${work_dir}` / `${file_dir}` / `${deps_dir}` 没有值时原样保留；
 /// `$var` 里显式声明同名变量仍按普通声明生效。`$var` 展开后同样被移除。
 #[cfg(test)]
 fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
@@ -355,6 +396,7 @@ mod tests {
             Path::new("/home/u/.byk"),
             Path::new("/home/u/invoke"),
             "/home/u/proj/conf",
+            None,
         );
         (v, issues)
     }
@@ -651,7 +693,7 @@ mod tests {
         let t = build_builtin_table(&PathBuf::from("/r/.byk"), &PathBuf::from("/r/proj"));
         assert_eq!(t["byk_dir"], "/r/.byk");
         assert_eq!(t["work_dir"], "/r/proj");
-        assert_eq!(t[PYTHON_VAR], system_python());
+        assert_eq!(t[PYTHON_VAR], crate::deps::system_python());
         // file_dir 逐文件不同，不能出现在共享表里
         assert_eq!(t.len(), 3);
         assert!(!t.contains_key("file_dir"));
@@ -671,7 +713,10 @@ mod tests {
     fn python_var_expands_to_platform_command() {
         let (v, issues) = expand_doc(json!({"run": "echo ${python}"}));
         assert!(issues.is_empty());
-        assert_eq!(v, json!({"run": format!("echo {}", system_python())}));
+        assert_eq!(
+            v,
+            json!({"run": format!("echo {}", crate::deps::system_python())})
+        );
     }
 
     #[test]

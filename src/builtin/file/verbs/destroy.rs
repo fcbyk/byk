@@ -39,7 +39,12 @@ mod imp {
 
     #[derive(Debug)]
     pub(crate) enum Outcome {
-        Removed { path: PathBuf, symlink: bool },
+        Removed {
+            path: PathBuf,
+            symlink: bool,
+            /// 根是数组的单链接文件：依赖属于目标，不能跟着删。
+            link: bool,
+        },
         Cancelled,
         Mismatch,
     }
@@ -68,6 +73,7 @@ mod imp {
         }
 
         let symlink = metadata.file_type().is_symlink();
+        let link = matches!(summary::summarize(&target), ContentSummary::Link);
 
         if !yes {
             prompt::require_tty(&target, "remove")?;
@@ -101,6 +107,7 @@ mod imp {
         Ok(Outcome::Removed {
             path: target,
             symlink,
+            link,
         })
     }
 

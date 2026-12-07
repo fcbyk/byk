@@ -8,18 +8,10 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::target_path;
 use crate::builtin::file::spec::invalid_stem_message;
+pub(crate) use crate::deps::Origin;
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
-
-/// 一个来源的绝对地址：远程 URL，或本机文件。
-///
-/// 展示与清单共用的字面量统一用 `/` 分隔，Windows 也一样。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Origin {
-    Url(String),
-    File(PathBuf),
-}
 
 /// 已读取并校验的来源内容。
 #[derive(Debug)]
@@ -27,6 +19,9 @@ pub(crate) struct Loaded {
     pub(crate) label: String,
     pub(crate) data: Vec<u8>,
     /// 来源的绝对地址：远程是 URL，本地是规范化后的路径。
+    ///
+    /// `clone` 靠它把 `$deps.files[].src` 冻结成绝对地址——一旦落盘，这份文件
+    /// 就再也没有自己的位置信息了。形态还决定冻结成 URL 还是本机路径。
     pub(crate) origin: Origin,
 }
 
@@ -46,9 +41,7 @@ pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String
 /// 传输通道（直连 / gh-proxy）从配置读一次，远程请求共用同一个判定：
 /// URL 与冻结后的 `src` 里永远只出现规范上游地址。
 pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
-    // 设置文件坏了由 `byk file config` 自己提示，下载不该被一行警告打断
-    let channel =
-        crate::net::Channel::parse(&layout.config().text("net.github").unwrap_or_default());
+    let channel = crate::builtin::file::source::channel(layout);
 
     match classify(spec)? {
         SourceKind::Url(url) => remote(url, channel),
@@ -66,15 +59,31 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
 
 /// 下载并校验一个远程别名文件。
 ///
-/// 标签取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进日志。
+/// 标签与 `origin` 都取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进
+/// 日志，也不会被冻结进 `$deps.files[].src`。
 fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
-    let data = fetch(url, channel)?;
+    let data = fetch(url, FetchKind::Source, channel)?;
     let display = crate::net::mirror::display_url(url);
     validate(&data, &display)?;
     Ok(Loaded {
         label: display,
         data,
+        // origin 保留原地址：`$deps.files[].src` 的冻结规则需要看见完整形态，
+        // 而"带凭证的来源不许声明 $deps"由 clone 在落盘前挡住。
         origin: Origin::Url(url.to_string()),
+    })
+}
+
+/// 直接按路径读取别名文件。
+///
+/// 与 [`load`] 的区别是跳过 `work@` / `alias@` 与裸名补全：tap 索引里的值
+/// 是精确指针，`@foo` 也必须当普通文件名，不能被解释成作用域。
+pub(crate) fn load_file(path: &Path) -> Result<Loaded, String> {
+    let (path, data) = read_source(path.to_path_buf())?;
+    Ok(Loaded {
+        label: path.display().to_string(),
+        data,
+        origin: Origin::File(path),
     })
 }
 
@@ -186,7 +195,8 @@ struct ForgeParts<'a> {
 
 /// 解析前缀糖的公共形状，不碰路径后缀。
 ///
-/// 有 `#` 时 ref 可以含 `/`；没有 `#` 时第三段起才是路径。
+/// 有 `#` 时 ref 可以含 `/`；没有 `#` 时第三段起才是路径。两条规则与
+/// [`forge_url`] / [`forge_script_url`] 共用，避免一个支持、一个不支持。
 fn parse_forge<'a>(forge: Forge, spec: &'a str) -> Result<ForgeParts<'a>, String> {
     let (head, explicit_path) = match spec.split_once('#') {
         Some((head, path)) => (head, Some(path)),
@@ -245,6 +255,15 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     Ok(forge_file_url(forge, &parts, &dirs, &file))
 }
 
+/// `add` 用的前缀糖：路径原样保留，不补 `.byk.json`，也不接受仓库根。
+///
+/// 展开后仍是规范上游地址；`net.github` 选不选 ghproxy 由请求通道决定。
+pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
+    let parts = parse_forge(forge, spec)?;
+    let (dirs, file) = split_script_path(forge, parts.path)?;
+    Ok(forge_file_url(forge, &parts, &dirs, file))
+}
+
 fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -> String {
     let mut segments = Vec::with_capacity(dirs.len() + 4);
     segments.push(encode_segment(parts.user));
@@ -259,6 +278,37 @@ fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -
         &segments[2],
         &segments[3..].join("/"),
     )
+}
+
+/// `add` 的路径规则：必须写到文件，段里不能有 `.` / `..` / 空段。
+fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
+    if path.is_empty() {
+        return Err(format!(
+            "{} script source must name a file after the repository\nHint: write <user>/<repo>[@<ref>]/<path>, e.g. {}:user/repo/tool.py",
+            forge.name(),
+            forge.name().to_ascii_lowercase()
+        ));
+    }
+    if path.ends_with('/') {
+        return Err(format!(
+            "{} script source must name a file, not a directory: {:?}",
+            forge.name(),
+            path
+        ));
+    }
+
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let file = parts.pop().unwrap_or_default();
+    for segment in parts.iter().copied().chain(std::iter::once(file)) {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(format!(
+                "Invalid {} script path segment: {:?}",
+                forge.name(),
+                segment
+            ));
+        }
+    }
+    Ok((parts, file))
 }
 
 fn shape_error(forge: Forge) -> String {
@@ -485,6 +535,11 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(text)
 }
 
+/// 下载通道：从设置读一次，clone / merge / tap / add 共用。
+pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
+    crate::net::Channel::parse(&layout.config().text("net.github").unwrap_or_default())
+}
+
 pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
     match serde_json::from_slice::<Value>(data) {
         Ok(Value::Object(_)) => Ok(()),
@@ -492,6 +547,31 @@ pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
         Ok(_) => Err(format!("Source must be a JSON object: {}", label)),
         Err(e) => Err(format!("Failed to parse source {}: {}", label, e)),
     }
+}
+
+/// 索引和普通来源共用同一次下载，但 404 的措辞与提示不同。
+#[derive(Clone, Copy)]
+enum FetchKind {
+    Source,
+    TapIndex,
+    Script,
+}
+
+/// 下载 `byk.tap.json`；404 时提示在仓库根目录补索引，而不是检查路径。
+///
+/// 与普通来源共用同一个通道：远程索引同样受 `net.github` 约束。
+pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    let channel = crate::builtin::file::source::channel(layout);
+    fetch(url, FetchKind::TapIndex, channel)
+}
+
+/// 下载远程脚本内容：`add` 要先读 `byk-alias` 注释再决定落点。
+///
+/// 和 clone 共用 curl、通道与镜像提示，但内容只留在内存里；检查不通过时
+/// 随函数返回一并丢弃。
+pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    let channel = crate::builtin::file::source::channel(layout);
+    fetch(url, FetchKind::Script, channel)
 }
 
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。
@@ -514,7 +594,7 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
     }
 }
 
-fn fetch(url: &str, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
+fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
     // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错与冻结 src。
     let routed = channel.route(url);
     let hint = failure_hint(&routed, url);
@@ -546,13 +626,25 @@ fn fetch(url: &str, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
         // 有一个不对。裸 `curl failed (exit 22)` 只会让人去查网络。
         let shown = crate::net::mirror::display_url(&target);
         if code == 22 {
-            let mut message = format!("Remote source not found: {shown}");
+            let mut message = match kind {
+                FetchKind::Source => format!("Remote source not found: {shown}"),
+                FetchKind::TapIndex => format!("Tap index not found: {shown}"),
+                FetchKind::Script => format!("Remote script not found: {shown}"),
+            };
             if !reason.is_empty() {
                 message.push_str(&format!("\nServer said: {}", reason));
             }
-            message.push_str(
-                "\nHint: check the repository, ref, and path; a directory path must end with `/`",
-            );
+            message.push_str(match kind {
+                FetchKind::Source => {
+                    "\nHint: check the repository, ref, and path; a directory path must end with `/`"
+                }
+                FetchKind::TapIndex => {
+                    "\nHint: add byk.tap.json at the repository root"
+                }
+                FetchKind::Script => {
+                    "\nHint: check the repository, ref, and path; the source must name a file"
+                }
+            });
             return Err(message);
         }
         let mut message = if reason.is_empty() {
@@ -1009,6 +1101,46 @@ mod tests {
             build("gitee:aaa/bb@v1/x"),
             "https://gitee.com/aaa/bb/raw/v1/x.byk.json"
         );
+    }
+
+    #[test]
+    fn forge_script_url_keeps_the_path_literal() {
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb@v1/dir/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/v1/dir/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Github, "aaa/bb@feature/x#dir/tool.py").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/feature/x/dir/tool.py"
+        );
+        assert_eq!(
+            forge_script_url(Forge::Gitee, "aaa/bb@v1/tool.sh").unwrap(),
+            "https://gitee.com/aaa/bb/raw/v1/tool.sh"
+        );
+        // 路径原样编码，不补任何后缀
+        assert_eq!(
+            forge_script_url(Forge::Github, "aa a/bb@v 1/dir name/xy.sh").unwrap(),
+            "https://raw.githubusercontent.com/aa%20a/bb/v%201/dir%20name/xy.sh"
+        );
+    }
+
+    #[test]
+    fn forge_script_url_requires_a_file_path() {
+        for spec in [
+            "aaa/bb",
+            "aaa/bb/",
+            "aaa/bb/dir/",
+            "aaa/bb/../x.py",
+            "aaa/bb/dir//x.py",
+        ] {
+            assert!(forge_script_url(Forge::Github, spec).is_err(), "{spec}");
+        }
+        let err = forge_script_url(Forge::Github, "github.com/aaa/bb").unwrap_err();
+        assert!(err.contains("must not include a host"), "{err}");
     }
 
     #[test]

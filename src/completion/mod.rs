@@ -980,13 +980,15 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
+                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string()
+                "link".to_string(),
+                "deps".to_string()
             ]
         );
         // 点号形式不产生文件内 key 候选。
@@ -1126,7 +1128,14 @@ mod tests {
                 &words(&["file", "alias@ops", "clone", "alias@src", "-"]),
                 &env.layout
             ),
-            vec!["--help".to_string(), "-h".to_string()]
+            vec![
+                "--help".to_string(),
+                "-h".to_string(),
+                "-t".to_string(),
+                "--tap".to_string(),
+                "-d".to_string(),
+                "--deps".to_string()
+            ]
         );
         // 第二个源不补
         assert!(

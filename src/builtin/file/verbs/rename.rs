@@ -11,7 +11,7 @@ pub(crate) fn run(
     stem: &str,
     args: &[String],
     layout: &PathLayout,
-) -> Result<(PathBuf, PathBuf), String> {
+) -> Result<(PathBuf, PathBuf, bool), String> {
     imp::apply(scope, stem, parse_args(args)?, layout)
 }
 
@@ -33,16 +33,17 @@ mod imp {
     use std::path::PathBuf;
 
     use crate::builtin::file::io::path::{not_found_message, resolve_target};
+    use crate::builtin::file::io::summary::{self, ContentSummary};
     use crate::model::PathLayout;
     use crate::model::Scope;
 
-    /// 返回 `(旧路径, 新路径)`。
+    /// 返回 `(旧路径, 新路径, 是否是单链接文件)`；链接文件的依赖属于目标，不跟着搬。
     pub(crate) fn apply(
         scope: &Scope,
         stem: &str,
         new_stem: &str,
         layout: &PathLayout,
-    ) -> Result<(PathBuf, PathBuf), String> {
+    ) -> Result<(PathBuf, PathBuf, bool), String> {
         let from = resolve_target(scope, stem, layout)?;
         let metadata = match fs::symlink_metadata(&from) {
             Ok(metadata) => metadata,
@@ -66,6 +67,7 @@ mod imp {
             return Err(format!("Target already exists: {}", to.display()));
         }
 
+        let link = matches!(summary::summarize(&from), ContentSummary::Link);
         fs::rename(&from, &to).map_err(|e| {
             format!(
                 "Failed to rename {} to {}: {}",
@@ -75,7 +77,7 @@ mod imp {
             )
         })?;
 
-        Ok((from, to))
+        Ok((from, to, link))
     }
 
     #[cfg(test)]
@@ -102,9 +104,10 @@ mod imp {
             let layout = test_layout(&temp);
             let from = prepare(&layout, "ops");
 
-            let (renamed_from, renamed_to) =
+            let (renamed_from, renamed_to, link) =
                 apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
 
+            assert!(!link);
             assert_eq!(renamed_from, from);
             assert_eq!(renamed_to, layout.alias_dir().join("new.byk.json"));
             assert!(fs::symlink_metadata(&from).is_err());
@@ -117,7 +120,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let (_, to) = apply(&Scope::Named("alias".into()), "ops", "", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "", &layout).unwrap();
 
             assert_eq!(to, layout.alias_dir().join(".byk.json"));
             assert!(to.exists());
@@ -184,7 +187,7 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let (_, to) = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
 
             assert!(fs::symlink_metadata(&link).is_err());
             assert!(fs::symlink_metadata(&to).unwrap().file_type().is_symlink());

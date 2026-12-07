@@ -72,7 +72,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 - The target and the command are separated by spaces: `byk file config.set` reports `Unknown target`; `byk config.set` is looked up as an alias.
 - `-h` works before or after a command: `byk file -h` lists targets, `byk file config -h` lists that target's commands, and `byk file config set -h` shows that command's usage. The same layering applies to `print`.
-- `config` and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config` or `shell` still runs.
+- `config`, `tap`, and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config`, `tap`, or `shell` still runs.
 - completion follows the same split: a bare first word offers `file`, `print`, and the merged aliases; after `file` comes the target, and after that the target's own grammar.
 
 ## Running Aliases
@@ -182,7 +182,7 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `file` | Built-in command |
 | `print` | Built-in command |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file` or `print` is allowed but unreachable: the built-in command takes the name. `config` and `shell` are not reserved — they only mean something as `file` targets — so aliases with those names still run.
+Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file` or `print` is allowed but unreachable: the built-in command takes the name. `config`, `tap`, and `shell` are not reserved — they only mean something as `file` targets — so aliases with those names still run.
 
 ## Match Order
 
@@ -202,7 +202,7 @@ Completion follows the same three layers:
 
 - a bare first word offers `file`, `print`, and the merged aliases;
 - after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
-- after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `shell`), then that target's commands;
+- after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), then that target's commands;
 - after `print` it offers the requests, and then each request's own values or flags.
 
 The generated scripts call `byk print candidates` on Tab. See [Print - completion](/cli/print#completion) for registration and [File - Completion](/cli/file#completion) for the file grammar.

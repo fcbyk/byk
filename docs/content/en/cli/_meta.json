@@ -26,6 +26,11 @@
   },
   {
     "type": "file",
+    "name": "tap",
+    "label": "Tap"
+  },
+  {
+    "type": "file",
     "name": "shell",
     "label": "Shell"
   },

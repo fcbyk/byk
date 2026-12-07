@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has three parts and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk file` — edits byk's files
+- `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
 - `byk print` — prints byk's info
 
 Options: `-h` help, `-v` version, `--scope` one alias file only. One binary, one config format.
