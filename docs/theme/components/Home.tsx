@@ -288,7 +288,7 @@ export function BykHome() {
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile2Label')}</span>
-            <p className="b-tile__cmd">byk -v</p>
+            <p className="b-tile__cmd">byk -V</p>
             <p className="b-tile__desc">{t('homeTile2Desc')}</p>
           </div>
           <div className="b-tile">

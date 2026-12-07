@@ -9,7 +9,7 @@ byk's command line has three layers:
 
 | Layer | What it is |
 |-------|------------|
-| **Options** | `-h` / `--help`, `-v` / `--version`, `--scope <DOMAIN@NAME>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>` |
 | **Built-in commands** | `add` / `remove` (install or remove a tap alias file), `file` (edits byk's files), `print` (prints byk's info) |
 | **Aliases** | Every other word, looked up in the merged space |
 
@@ -24,12 +24,12 @@ Options and built-in command names are recognized in the first token only; after
 | Option | Description |
 |--------|-------------|
 | `-h, --help` | Help: the same page as bare `byk` |
-| `-v, --version` | Version, build info, and install path |
+| `-V, --version` | Version, build info, and install path |
 | `--scope <DOMAIN@NAME>` | Run aliases from one file only |
 
-`-h` and `-v` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` is the only option with a value; that value counts as the second token, and everything after it is an alias path or argument. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` is the only option with a value; that value counts as the second token, and everything after it is an alias path or argument. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
 
-`-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases (capped at 20; see `byk print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-v` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -v | head -1`.
+`-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases (capped at 20; see `byk print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
 ```bash title="byk"
 -----------------------------
@@ -40,7 +40,7 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -v          Print version
+  --version, -V          Print version
   --help, -h             Print help
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
@@ -55,8 +55,8 @@ Command or Aliases:
 
 The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `add`, `remove`, `file`, or `print` never shows up. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands carry a `#cmd` tail, so they stand apart from aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
 
-```bash title="-v"
-$ byk -v
+```bash title="-V"
+$ byk -V
 byk 0.10.0 (a1b2c3d4e 2026-12-06) [darwin-arm64]
 installed at /opt/homebrew/bin/byk
 ```
@@ -180,7 +180,7 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | Reserved | Why |
 |----------|-----|
 | `-h` / `--help` | Option |
-| `-v` / `--version` | Option |
+| `-V` / `--version` | Option |
 | `--scope` | Option |
 | `add` | Built-in command |
 | `remove` | Built-in command |

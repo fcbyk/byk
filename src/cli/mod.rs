@@ -10,7 +10,7 @@ use crate::builtin;
 pub(crate) enum Route {
     /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
     Help { extra: Vec<String> },
-    /// `byk -v`；`extra` 同上。
+    /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
     /// `byk --scope` 没跟文件：打域清单与这个选项的用法。
     ScopeUsage,
@@ -38,7 +38,7 @@ impl Cli {
     fn parse_from(args: &[String]) -> Self {
         let route = match args.first().map(String::as_str) {
             None => Route::Help { extra: Vec::new() },
-            Some("-v" | "--version") => Route::Version {
+            Some("-V" | "--version") => Route::Version {
                 extra: args[1..].to_vec(),
             },
             Some("-h" | "--help") => Route::Help {
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn version_flags() {
-        for arg in ["-v", "--version"] {
+        for arg in ["-V", "--version"] {
             assert_eq!(parse(&[arg]), Route::Version { extra: vec![] });
         }
     }
@@ -180,9 +180,9 @@ mod tests {
     #[test]
     fn first_positional_stops_option_parsing() {
         assert_eq!(
-            parse(&["hello", "-v"]),
+            parse(&["hello", "-V"]),
             Route::Alias {
-                words: vec!["hello".into(), "-v".into()]
+                words: vec!["hello".into(), "-V".into()]
             }
         );
     }
@@ -200,9 +200,9 @@ mod tests {
     #[test]
     fn no_combined_short_flags() {
         assert_eq!(
-            parse(&["-vh"]),
+            parse(&["-Vh"]),
             Route::Alias {
-                words: vec!["-vh".into()]
+                words: vec!["-Vh".into()]
             }
         );
     }

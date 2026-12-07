@@ -17,7 +17,7 @@ byk has five parts and nothing else:
 - `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
 - `byk print` — prints byk's info
 
-Options: `-h` help, `-v` version, `--scope` one alias file only. One binary, one config format.
+Options: `-h` help, `-V` version, `--scope` one alias file only. One binary, one config format.
 
 ## Quick Start
 

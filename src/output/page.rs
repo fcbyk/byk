@@ -89,7 +89,7 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
 
 fn option_rows() -> Vec<(String, String)> {
     [
-        ("--version, -v", "Print version"),
+        ("--version, -V", "Print version"),
         ("--help, -h", "Print help"),
         ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
     ]

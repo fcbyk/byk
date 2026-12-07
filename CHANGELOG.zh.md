@@ -7,6 +7,7 @@
 - **`clone`**: 移除 `-d` / `--deps`——`byk file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
 - **`file tap`**: tap 仓库在 GitHub 上改为 `<user>/byk-<repo>`——`byk file tap add aaa/bb` 克隆的是 `aaa/byk-bb`，写成 `aaa/byk-bb` 是同一个 tap。不叫 `byk-*` 的仓库要给出地址：`byk file tap add aaa/bb <git-url>`
+- **`-V` / `--version`**: 版本简写改大写——`byk -v` → `byk -V`
 
 ### 新功能
 

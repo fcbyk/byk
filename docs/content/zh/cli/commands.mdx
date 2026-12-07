@@ -9,7 +9,7 @@ byk 的命令行只有三层：
 
 | 层 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-v` / `--version`、`--scope <域名@文件>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>` |
 | **内置命令** | `add` / `remove`（装或删一个 tap 别名文件）、`file`（改 byk 的文件）、`print`（输出 byk 的信息） |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
@@ -24,12 +24,12 @@ Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 | 选项 | 说明 |
 |------|------|
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
-| `-v, --version` | 版本、构建信息与安装路径 |
+| `-V, --version` | 版本、构建信息与安装路径 |
 | `--scope <域名@文件>` | 只在一个别名文件里执行 |
 
-`-h` 与 `-v` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 是唯一带值的选项；它的值算第二个 token，其后的词才是别名路径与参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
+`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 是唯一带值的选项；它的值算第二个 token，其后的词才是别名路径与参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
-`-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与顶层别名清单（别名最多 20 条，其余见 `byk print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-v` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -v | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与顶层别名清单（别名最多 20 条，其余见 `byk print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
@@ -40,7 +40,7 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -v          Print version
+  --version, -V          Print version
   --help, -h             Print help
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
@@ -55,8 +55,8 @@ Command or Aliases:
 
 `Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `add` / `remove` / `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令带 `#cmd` 后缀，与别名区分开。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
 
-```bash title="-v"
-$ byk -v
+```bash title="-V"
+$ byk -V
 byk 0.10.0 (a1b2c3d4e 2026-12-06) [darwin-arm64]
 installed at /opt/homebrew/bin/byk
 ```
@@ -180,7 +180,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | 保留 | 原因 |
 |------|------|
 | `-h` / `--help` | 选项 |
-| `-v` / `--version` | 选项 |
+| `-V` / `--version` | 选项 |
 | `--scope` | 选项 |
 | `add` | 内置命令 |
 | `remove` | 内置命令 |

@@ -138,7 +138,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
 
     match candidate {
         "--help" | "-h" => Some("Print help"),
-        "--version" | "-v" => Some("Print version"),
+        "--version" | "-V" => Some("Print version"),
         "--scope" => Some("Run aliases from one file only"),
         _ => {
             builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
@@ -295,7 +295,7 @@ fn empty() -> ResolvedCompletion {
     }
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-v", "--help", "-h", "--scope"];
+const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope"];
 
 /// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 内置命令。
 ///

@@ -1,4 +1,4 @@
-"""E2E 冒烟测试 —— `-h` 与裸 `byk` 是同一页，`-v` 打印版本"""
+"""E2E 冒烟测试 —— `-h` 与裸 `byk` 是同一页，`-V` 打印版本"""
 
 SECTIONS = ("Usage:", "Options:", "Command or Aliases:")
 
@@ -16,8 +16,8 @@ def test_version(runner):
 
 
 def test_version_short(runner):
-    """-v 与 --version 等价"""
-    r = runner.run("-v")
+    """-V 与 --version 等价"""
+    r = runner.run("-V")
     assert r.returncode == 0
     assert "byk" in r.stdout
 

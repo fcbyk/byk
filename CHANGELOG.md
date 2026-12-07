@@ -7,6 +7,7 @@
 - **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
 - **`file tap`**: a tap repository is now `<user>/byk-<repo>` on GitHub — `byk file tap add aaa/bb` clones `aaa/byk-bb`, and `aaa/byk-bb` is the same tap. A repository not named `byk-*` needs its URL: `byk file tap add aaa/bb <git-url>`
+- **`-V` / `--version`**: the version short flag is uppercase now — `byk -v` → `byk -V`
 
 ### Features
 
