@@ -8,7 +8,7 @@ description: byk add installs one alias file from a tap index, or turns a script
 `byk add` installs one tool: it picks a stable file name, clones a tap entry, installs the dependencies the file declares, and records what it did. `add --scripts` writes an existing script into an alias file instead. `byk remove` undoes either. Neither route brings new machinery — the tap route is `clone --tap` and `file destroy` with a ledger in front, and the script route just writes the script and its dependencies into one `$deps` and hands it to `deps install`.
 
 ```bash
-byk add hello               # one key, found in exactly one local tap index
+byk add hello               # one key: the default repository first, then local indexes
 byk add user/repo/build     # full form; local index first, remote index as fallback
 byk add --scripts ./tool.py # turn a script into scripts_tool.byk.json
 byk add                     # what is installed (same as `byk add`)
@@ -86,7 +86,7 @@ Remove with the full name `scripts/<key>`; a bare key works too, but collides wi
 
 ## What `add` does, in order
 
-1. Resolve the source with the `--tap` rules: a single key searches local indexes only, the full form prefers the local index and falls back to the remote `byk.tap.json`.
+1. Resolve the source with the `--tap` rules: a single key asks the default repository first and falls back to the local indexes, the full form prefers the local index and falls back to the remote `byk.tap.json`.
 2. Refuse when the source is already recorded (`Already installed`), when a different source already owns that file name, or when the file exists but the ledger does not know it.
 3. Clone it with the usual `$clone` filtering and `$deps.files` freezing.
 4. Record the entry (atomic write).

@@ -7,6 +7,7 @@
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -223,6 +224,7 @@ def test_list_shows_installed_repositories(runner, tmp_path):
     assert listed.returncode == 0
     assert "aaa/bb" in listed.stdout
     assert "github" in listed.stdout
+    assert "Default: fcbyk/tap" in listed.stdout
     assert "HEAD" in listed.stdout
     assert "ok" in listed.stdout
 
@@ -374,6 +376,7 @@ def test_help_lists_the_verbs(runner):
 
     assert result.returncode == 0
     assert "Usage: byk file tap" in result.stdout
+    assert "Default: fcbyk/tap" in result.stdout
     for verb in ("list", "add", "update", "remove"):
         assert verb in result.stdout
 
@@ -605,3 +608,142 @@ def test_update_takes_at_most_one_repository(runner):
 
     assert result.returncode == 1
     assert "update takes one repository, or none" in result.stderr
+
+
+# ---------- 单 key 与默认仓库 ----------
+
+DEFAULT_INDEX = b'{"build": {"run": "echo default"}}'
+
+
+def install_fake_curl(tmp_path, payload=DEFAULT_INDEX, exit_code=0, stderr=""):
+    """造一个假 curl，返回 (env, args)；args 不存在说明 curl 没被调用。"""
+    bin_dir = tmp_path / "curl-bin"
+    bin_dir.mkdir()
+    args_path = tmp_path / "curl-args"
+    lines = ["#!/bin/sh", f"printf '%s\\n' \"$@\" > {shlex.quote(str(args_path))}"]
+    if payload is not None:
+        payload_path = tmp_path / "curl-payload"
+        payload_path.write_bytes(payload)
+        lines.append(f"cat {shlex.quote(str(payload_path))}")
+    if stderr:
+        lines.append(f"printf '%s\\n' {shlex.quote(stderr)} >&2")
+    if exit_code:
+        lines.append(f"exit {exit_code}")
+    script = bin_dir / "curl"
+    script.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    script.chmod(0o755)
+    return {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, args_path
+
+
+def write_local_index(runner, key, body):
+    """在 ~/.byk/tap/<key> 摆一份本地索引，返回它的目录。"""
+    repo = tap_path(runner, key)
+    repo.mkdir(parents=True, exist_ok=True)
+    (repo / "byk.tap.json").write_text(body, encoding="utf-8")
+    return repo
+
+
+def cloned(runner, stem="ops"):
+    path = runner.byk_dir / "alias" / f"{stem}.byk.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_single_key_asks_the_default_repository_over_curl(runner, tmp_path):
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert (
+        "https://raw.githubusercontent.com/fcbyk/byk-tap/HEAD/byk.tap.json"
+        in args_path.read_text(encoding="utf-8")
+    )
+    assert cloned(runner) == {"run": "echo default"}
+
+
+def test_an_installed_default_repository_skips_the_network(runner, tmp_path):
+    write_local_index(runner, "fcbyk/tap", '{"build": {"run": "echo local"}}')
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert not args_path.exists(), "本地装了默认仓库就不该走网络"
+    assert "Tap index: local" in result.stderr
+    assert cloned(runner) == {"run": "echo local"}
+
+
+def test_the_default_repository_wins_over_other_local_indexes(runner, tmp_path):
+    write_local_index(runner, "aaa/bb", '{"build": {"run": "echo other"}}')
+    env, _ = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert cloned(runner) == {"run": "echo default"}
+
+
+def test_a_local_default_repository_without_the_key_falls_back_to_others(runner, tmp_path):
+    write_local_index(runner, "fcbyk/tap", "{}")
+    write_local_index(runner, "aaa/bb", '{"build": {"run": "echo other"}}')
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert not args_path.exists(), "本地有默认仓库时不该再去网络找一个没装的仓库"
+    assert cloned(runner) == {"run": "echo other"}
+
+
+def test_single_key_falls_back_to_local_indexes_when_the_network_fails(runner, tmp_path):
+    write_local_index(runner, "aaa/bb", '{"build": {"run": "echo local"}}')
+    env, _ = install_fake_curl(
+        tmp_path,
+        payload=None,
+        exit_code=35,
+        stderr="curl: (35) Recv failure: Connection reset by peer",
+    )
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert cloned(runner) == {"run": "echo local"}
+
+
+def test_the_default_repository_can_be_changed(runner, tmp_path):
+    runner.set_config({"tap": {"default": "my/byk-tools"}})
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert (
+        "https://raw.githubusercontent.com/my/byk-tools/HEAD/byk.tap.json"
+        in args_path.read_text(encoding="utf-8")
+    )
+
+
+def test_single_key_reports_ambiguity_only_among_other_repositories(runner, tmp_path):
+    write_local_index(runner, "aaa/bb", '{"build": {"run": "echo a"}}')
+    write_local_index(runner, "ccc/dd", '{"build": {"run": "echo c"}}')
+    env, _ = install_fake_curl(tmp_path, payload=b"{}")
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 1
+    assert "exists in multiple local repositories" in result.stderr
+    assert "aaa/bb/build" in result.stderr
+    assert "ccc/dd/build" in result.stderr
+    assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
+
+
+def test_single_key_says_where_it_looked(runner, tmp_path):
+    env, _ = install_fake_curl(tmp_path, payload=b"{}")
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 1
+    assert 'Tap key "build" is not in the default repository fcbyk/tap' in result.stderr
+    assert "No other local tap repositories exist" in result.stderr
+    assert "tap.default" in result.stderr
+    assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()

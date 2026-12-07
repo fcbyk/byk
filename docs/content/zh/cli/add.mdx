@@ -8,7 +8,7 @@ description: byk add 从 tap 索引装一个别名文件，或用 --scripts 把�
 `byk add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`add --scripts` 则把一份现成脚本直接写成别名文件。`byk remove` 撤销这两者。tap 那条路没有新的底层逻辑——它就是 `clone --tap` 与 `file destroy` 前面加了一本账；脚本那条路也只是把脚本与依赖写成一份 `$deps`，再交给 `deps install`。
 
 ```bash
-byk add hello               # 单 key，只在唯一一个本地 tap 索引里命中
+byk add hello               # 单 key：先问默认仓库，再搜本地索引
 byk add user/repo/build     # 完整写法；本地索引优先，远程索引兜底
 byk add --scripts ./tool.py # 把脚本写成 scripts_tool.byk.json
 byk add                     # 现在装了什么（与 `byk add` 相同）
@@ -86,7 +86,7 @@ byk add --scripts github:user/repo/bin/tool.py    # 或 github: / gitee: 前缀
 
 ## `add` 的执行顺序
 
-1. 按 `--tap` 的规则解析来源：单 key 只搜本地索引，完整写法本地索引优先、缺失才回退远程 `byk.tap.json`。
+1. 按 `--tap` 的规则解析来源：单 key 先问默认仓库、答不上来再搜本地索引，完整写法本地索引优先、缺失才回退远程 `byk.tap.json`。
 2. 以下情况直接拒绝：这个来源已经记过账（`Already installed`）、另一个来源已经占了同一个文件名、文件存在但账本不认识它。
 3. 按常规的 `$clone` 过滤与 `$deps.files` 冻结落盘。
 4. 记账（原子写）。

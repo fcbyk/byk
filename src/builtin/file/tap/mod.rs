@@ -75,6 +75,60 @@ const DEFAULT_REF: &str = "HEAD";
 /// 没有 host 的来源（`file://`、本地路径）在账本里的记法。
 const LOCAL_ORIGIN: &str = "local";
 
+/// 默认 tap 仓库的设置地址；单 key 的 `--tap` 先问它。
+const DEFAULT_REPO_SETTING: &str = "tap.default";
+
+/// 内置默认仓库，与 `tap.default` 在设置树里的默认值一致。
+///
+/// 只在设置层读不出值时兜底；正常情况下 [`default_repo`] 拿到的是设置树里的值。
+const DEFAULT_REPO: &str = "fcbyk/tap";
+
+/// 单 key 的 `--tap` 先问的那个仓库。
+///
+/// 它不必装进本地：没装就每次走 curl，装了就读那份本地索引。名字与
+/// `<user>/<repo>` 同一套写法，GitHub 上的 `byk-` 前缀在这里就被去掉，
+/// 所以 `fcbyk/byk-tap` 与 `fcbyk/tap` 是同一个仓库。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DefaultRepo {
+    user: String,
+    repo: String,
+}
+
+impl DefaultRepo {
+    pub(super) fn parse(value: &str) -> Option<Self> {
+        let (user, repo) = value.split_once('/')?;
+        let repo = without_prefix(repo);
+        (valid_component(user) && valid_component(repo)).then(|| Self {
+            user: user.to_string(),
+            repo: repo.to_string(),
+        })
+    }
+
+    pub(crate) fn user(&self) -> &str {
+        &self.user
+    }
+
+    pub(crate) fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    /// `fcbyk/tap`；报错与 `list` 都只写这一种形式。
+    pub(crate) fn name(&self) -> String {
+        format!("{}/{}", self.user, self.repo)
+    }
+}
+
+/// `tap.default` 的当前值；读不懂（手写坏了）就用内置的那一个。
+pub(crate) fn default_repo(layout: &PathLayout) -> DefaultRepo {
+    layout
+        .config()
+        .text(DEFAULT_REPO_SETTING)
+        .as_deref()
+        .and_then(DefaultRepo::parse)
+        .or_else(|| DefaultRepo::parse(DEFAULT_REPO))
+        .expect("the built-in default tap repository is a valid name")
+}
+
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((verb, rest)) = args.split_first() else {
         // 裸调用看账本：对仓库清单来说「现在装了什么」才是高频动作，
@@ -452,16 +506,8 @@ fn list(layout: &PathLayout) -> Result<(), String> {
 
 fn render_list(entries: &[index::Entry], layout: &PathLayout) -> String {
     let mut output = String::from("\n");
-    output.push_str(&format!(
-        "{} {}\n",
-        "Tap:".green().bold(),
-        layout.tap_dir().display()
-    ));
-    output.push_str(&format!(
-        "{} {}\n\n",
-        "Index:".green().bold(),
-        layout.tap_index_path().display()
-    ));
+    output.push_str(&header(layout));
+    output.push('\n');
 
     if entries.is_empty() {
         output.push_str(&format!(
@@ -510,16 +556,7 @@ fn render_help(layout: &PathLayout) -> String {
         .collect();
 
     let mut output = String::from("\n");
-    output.push_str(&format!(
-        "{} {}\n",
-        "Tap:".green().bold(),
-        layout.tap_dir().display()
-    ));
-    output.push_str(&format!(
-        "{} {}\n",
-        "Index:".green().bold(),
-        layout.tap_index_path().display()
-    ));
+    output.push_str(&header(layout));
     output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
     output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
@@ -528,16 +565,22 @@ fn render_help(layout: &PathLayout) -> String {
     output
 }
 
-/// 单个动词的帮助页；`add` 额外列出第二个参数能接受的地址形态。
-pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
-    let context = format!(
-        "{} {}\n{} {}\n",
+/// 三页共用的头：仓库目录、账本，以及单 key 先问哪个仓库。
+fn header(layout: &PathLayout) -> String {
+    format!(
+        "{} {}\n{} {}\n{} {}\n",
         "Tap:".green().bold(),
         layout.tap_dir().display(),
         "Index:".green().bold(),
-        layout.tap_index_path().display()
-    );
-    let mut output = render_verb_page(BASE, info, &context);
+        layout.tap_index_path().display(),
+        "Default:".green().bold(),
+        default_repo(layout).name()
+    )
+}
+
+/// 单个动词的帮助页；`add` 额外列出第二个参数能接受的地址形态。
+pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
+    let mut output = render_verb_page(BASE, info, &header(layout));
     if info.name == "add" {
         output.push('\n');
         output.push_str(&table::section("Sources:", &add_sources()));
@@ -1027,6 +1070,7 @@ mod tests {
 
         let text = strip_ansi(&render_help(&layout));
         assert!(text.contains("Usage: byk file tap [OPTIONS] [COMMAND] [ARGS]..."));
+        assert!(text.contains("Default: fcbyk/tap"), "{text}");
         assert!(text.contains("  list    Show every installed repository"));
         assert!(text.contains("  add     Install a repository"), "{text}");
         assert!(
@@ -1095,5 +1139,44 @@ mod tests {
             unknown_command("delete"),
             "Unknown command: \"delete\"\nAvailable: list, add, update, remove"
         );
+    }
+
+    #[test]
+    fn the_default_repository_is_fcbyk_tap_until_configured_otherwise() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert_eq!(default_repo(&layout).name(), "fcbyk/tap");
+    }
+
+    #[test]
+    fn the_default_repository_follows_the_setting() {
+        let temp = tempfile::tempdir().unwrap();
+        // GitHub 上的仓库名带 `byk-`，去掉前缀才是本地名字
+        fs::write(
+            temp.path().join("byk.config.json"),
+            r#"{"tap": {"default": "my/byk-tools"}}"#,
+        )
+        .unwrap();
+        let layout = layout(&temp);
+
+        let repo = default_repo(&layout);
+
+        assert_eq!(repo.name(), "my/tools");
+        assert_eq!(repo.user(), "my");
+        assert_eq!(repo.repo(), "tools");
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_a_repository_falls_back_to_the_built_in_one() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(
+            temp.path().join("byk.config.json"),
+            r#"{"tap": {"default": "not a repository"}}"#,
+        )
+        .unwrap();
+        let layout = layout(&temp);
+
+        assert_eq!(default_repo(&layout).name(), "fcbyk/tap");
     }
 }

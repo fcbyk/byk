@@ -45,6 +45,34 @@ pub(crate) enum Kind {
     Enum(&'static [&'static str]),
     Bool,
     Path,
+    /// `<user>/<repo>`：一个 tap 仓库，两段都是 GitHub 上合法的名字。
+    Repo,
+}
+
+/// `<user>/<repo>` 的形态：两段，各自是合法的 GitHub 用户名 / 仓库名。
+///
+/// 与 `byk file tap` 解析仓库时的规则一致——那里管命令行输入，这里管设置文件，
+/// 两边都不该放进一个拼不成目录的名字。
+fn split_repo(value: &str) -> Option<(&str, &str)> {
+    let (user, repo) = value.split_once('/')?;
+    if repo.contains('/') {
+        return None;
+    }
+
+    let user_ok = (1..=39).contains(&user.len())
+        && !user.starts_with('-')
+        && !user.ends_with('-')
+        && user
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    let repo_ok = (1..=100).contains(&repo.len())
+        && repo != "."
+        && repo != ".."
+        && repo
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+
+    (user_ok && repo_ok).then_some((user, repo))
 }
 
 /// `domains.<名字>.*` 的字段表。
@@ -75,6 +103,20 @@ pub(crate) const ROOT: Node = Node::Group {
                         kind: Kind::Enum(&["direct", "ghproxy"]),
                         default: "direct",
                         description: "How byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
+                    }),
+                )],
+            },
+        ),
+        (
+            "tap",
+            Node::Group {
+                description: "Tap repositories",
+                children: &[(
+                    "default",
+                    Node::Leaf(Leaf {
+                        kind: Kind::Repo,
+                        default: "fcbyk/tap",
+                        description: "Repository a single-key --tap lookup asks first",
                     }),
                 )],
             },
@@ -496,12 +538,16 @@ fn invalid(path: &str) -> String {
     )
 }
 
+fn repo_expected() -> String {
+    "Expected: <user>/<repo>, e.g. fcbyk/tap".to_string()
+}
+
 impl Kind {
     pub(crate) fn choices(self) -> &'static [&'static str] {
         match self {
             Self::Enum(values) => values,
             Self::Bool => &["true", "false"],
-            Self::Path => &[],
+            Self::Path | Self::Repo => &[],
         }
     }
 
@@ -522,6 +568,10 @@ impl Kind {
                 }
                 Ok(Value::String(path.to_string_lossy().into_owned()))
             }
+            Self::Repo => match split_repo(raw) {
+                Some((user, repo)) => Ok(Value::String(format!("{user}/{repo}"))),
+                None => Err(repo_expected()),
+            },
         }
     }
 
@@ -542,6 +592,12 @@ impl Kind {
             Self::Path => match stored {
                 Value::String(text) if !text.is_empty() => Ok(Value::String(text.clone())),
                 _ => Err("Expected: an absolute path".to_string()),
+            },
+            Self::Repo => match stored {
+                Value::String(text) if split_repo(text).is_some() => {
+                    Ok(Value::String(text.clone()))
+                }
+                _ => Err(repo_expected()),
             },
         }
     }
@@ -669,21 +725,23 @@ mod tests {
         assert!(error.contains("did you mean net.github?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: net, domains"), "{error}");
+        assert!(error.contains("Available: net, tap, domains"), "{error}");
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["net.github"]);
+        assert_eq!(paths, vec!["net.github", "tap.default"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["net.", "domains."]);
+        assert_eq!(candidates("", &domains()), vec!["net.", "tap.", "domains."]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
         assert_eq!(candidates("net.g", &domains()), vec!["net.github"]);
         assert!(candidates("net.github.", &domains()).is_empty());
+        assert_eq!(candidates("tap.", &domains()), vec!["tap.default"]);
+        assert_eq!(candidates("ta", &domains()), vec!["tap."]);
     }
 
     #[test]
@@ -721,12 +779,57 @@ mod tests {
             describe("net.github"),
             Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
         );
+        assert_eq!(describe("tap."), Some("Tap repositories"));
+        assert_eq!(
+            describe("tap.default"),
+            Some("Repository a single-key --tap lookup asks first")
+        );
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(
             describe("domains.proj.path"),
             Some("Root directory; must already exist")
         );
         assert_eq!(describe("nope"), None);
+    }
+
+    #[test]
+    fn the_default_tap_repository_is_a_user_and_repo_pair() {
+        let target = resolve("tap.default", &domains(), Intent::Read).unwrap();
+        assert_eq!(target.path(), "tap.default");
+
+        assert_eq!(
+            Kind::Repo.parse("fcbyk/tap").unwrap(),
+            Value::String("fcbyk/tap".to_string())
+        );
+        // GitHub 上的仓库名可以带 `byk-`；去掉前缀是 tap 层的事，这里只认形态
+        assert_eq!(
+            Kind::Repo.parse("fcbyk/byk-tap").unwrap(),
+            Value::String("fcbyk/byk-tap".to_string())
+        );
+        assert_eq!(
+            Kind::Repo.read(&serde_json::json!("fcbyk/tap")).unwrap(),
+            Value::String("fcbyk/tap".to_string())
+        );
+    }
+
+    #[test]
+    fn rejects_values_that_are_not_a_repository() {
+        for bad in [
+            "",
+            "tap",
+            "fcbyk/",
+            "/tap",
+            "fcbyk/tap/x",
+            "-fcbyk/tap",
+            "fc byk/tap",
+            "fc.byk/tap",
+            "fcbyk/ta p",
+        ] {
+            let error = Kind::Repo.parse(bad).unwrap_err();
+            assert_eq!(error, "Expected: <user>/<repo>, e.g. fcbyk/tap", "{bad}");
+        }
+
+        assert!(Kind::Repo.read(&serde_json::json!(1)).is_err());
     }
 
     #[test]

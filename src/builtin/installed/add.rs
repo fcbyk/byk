@@ -106,8 +106,19 @@ mod tests {
 
     type Ledger = serde_json::Map<String, Value>;
 
+    /// 单 key 的查找先问默认仓库；把它装成本地的一份空索引，测试就不碰网络。
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
-        PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
+        let root = temp.path();
+        let default = root.join("tap").join("local").join("default");
+        fs::create_dir_all(&default).unwrap();
+        fs::write(default.join("byk.tap.json"), "{}").unwrap();
+        fs::write(
+            root.join("byk.config.json"),
+            r#"{"tap": {"default": "local/default"}}"#,
+        )
+        .unwrap();
+
+        PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
     }
 
     /// 本地 tap 仓库：索引内联一个 `hello`，不经过网络。
@@ -142,6 +153,30 @@ mod tests {
             serde_json::json!({"run": "echo hi"})
         );
         assert_eq!(ledger_of(&layout)["aaa/bb/hello"], "aaa_bb_hello");
+    }
+
+    #[test]
+    fn the_default_repository_answers_before_any_other_local_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        write_tap(
+            &layout,
+            "local",
+            "default",
+            r#"{"hello": {"run": "echo hi"}}"#,
+        );
+        write_tap(&layout, "aaa", "bb", r#"{"hello": {"run": "echo other"}}"#);
+
+        run("hello", &layout).unwrap();
+
+        assert_eq!(
+            ledger_of(&layout)["local/default/hello"],
+            "local_default_hello"
+        );
+        assert!(
+            !alias_path(&layout, "aaa_bb_hello").exists(),
+            "默认仓库命中就不该再看别人"
+        );
     }
 
     #[test]

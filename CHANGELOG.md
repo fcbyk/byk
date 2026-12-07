@@ -8,11 +8,13 @@
 - **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
 - **`file tap`**: a tap repository is now `<user>/byk-<repo>` on GitHub — `byk file tap add aaa/bb` clones `aaa/byk-bb`, and `aaa/byk-bb` is the same tap. A repository not named `byk-*` needs its URL: `byk file tap add aaa/bb <git-url>`
 - **`-V` / `--version`**: the version short flag is uppercase now — `byk -v` → `byk -V`
+- **`--tap <key>`**: a single key asks the default repository first and stops there on a hit — address another repository with the full `--tap <user>/<repo>/<key>`
 
 ### Features
 
 - **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included
 - **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk remove scripts/<key>` undoes it
+- **`tap.default`**: the default tap repository is a setting — a single key reads `fcbyk/tap` over curl without cloning it, an installed `fcbyk/tap` answers instead, and a failure falls back to the other local indexes; `byk file tap list` and `-h` name it on a `Default:` line
 
 ### Bug Fixes
 

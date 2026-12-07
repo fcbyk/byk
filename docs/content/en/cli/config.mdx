@@ -49,10 +49,13 @@ Hint: did you mean net.github?
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
+| `tap.default` | `<user>/<repo>` | `fcbyk/tap` | The repository a single-key `--tap` asks first |
 
 `net.github` only affects **requests that read or write GitHub files**: the `clone` source. It never rewrites the URL you wrote, and never touches a frozen `src` — what lands on disk is always the canonical upstream address; the mirror is applied at request time, so the same file needs no rewriting on another machine.
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
+
+`tap.default` only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk file tap add`, where GitHub's `byk-` prefix is optional (`my/byk-tools` and `my/tools` are the same repository). It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
 
 ## The file
 

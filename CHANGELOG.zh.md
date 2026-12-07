@@ -8,11 +8,13 @@
 - **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
 - **`file tap`**: tap 仓库在 GitHub 上改为 `<user>/byk-<repo>`——`byk file tap add aaa/bb` 克隆的是 `aaa/byk-bb`，写成 `aaa/byk-bb` 是同一个 tap。不叫 `byk-*` 的仓库要给出地址：`byk file tap add aaa/bb <git-url>`
 - **`-V` / `--version`**: 版本简写改大写——`byk -v` → `byk -V`
+- **`--tap <key>`**: 单 key 先问默认仓库，命中就到此为止——换别的仓库请写完整形式 `--tap <user>/<repo>/<key>`
 
 ### 新功能
 
 - **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录
 - **`add --scripts`**: 把脚本写成 `scripts_<key>.byk.json`——脚本本体、`files` 与 pip/npm 包都进 `$deps` 并当场装好；`byk remove scripts/<key>` 与之对称
+- **`tap.default`**: 默认 tap 仓库变成设置项——单 key 经 curl 读 `fcbyk/tap` 而不克隆它，本地装了 `fcbyk/tap` 就改用它作答，取不到才回退其余本地索引；`byk file tap list` 与 `-h` 用一行 `Default:` 标出来
 
 ### 问题修复
 

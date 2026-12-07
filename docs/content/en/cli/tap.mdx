@@ -30,6 +30,21 @@ The repository itself is `<user>/byk-<repo>` on GitHub: `aaa/bb` clones `aaa/byk
 
 A tap repository is useful through `clone --tap` / `merge --tap`: both read the repository's `byk.tap.json` and resolve a key to an alias file. See [Clone - Tap index](/cli/file#tap-index).
 
+## Default repository
+
+`--tap <key>` with a single key asks one repository before anything else: `fcbyk/tap` on GitHub is `fcbyk/byk-tap`, and it is the one every shorthand lookup starts with.
+
+- **It stays out of `~/.byk/tap/`.** A shorthand lookup fetches the index from `https://raw.githubusercontent.com/fcbyk/byk-tap/HEAD/byk.tap.json` through curl each time, so the key is the current one and nothing needs `update`. `byk file tap list` names it on its `Default:` line.
+- **Install it and the network goes away.** `byk file tap add fcbyk/tap` puts a normal checkout in place; from then on the local index answers and no request is made. The reverse also holds: a repository installed from an explicit URL is not the default repository, even when it is named `fcbyk/tap`.
+- **A default repository hit wins.** If it has the key, no local index is read — only the full form `--tap <user>/<repo>/<key>` addresses another repository's copy.
+- **A miss is not an error.** No such key, or a network that cannot reach GitHub, both mean "not from the default repository": the shorthand falls back to scanning the local indexes. Ambiguity therefore only happens between two repositories that are not the default one.
+- **Change it with a setting.** `byk file config set tap.default <user>/<repo>` — the same `<user>/<repo>` names as `add`, so `my/byk-tools` and `my/tools` are the same repository. `unset` puts `fcbyk/tap` back.
+
+```bash
+byk file config get tap.default              # fcbyk/tap
+byk file config set tap.default my/tools     # https://github.com/my/byk-tools
+```
+
 ## Custom sources
 
 The second value is handed to `git clone` verbatim: `https://`, `ssh://`, `git@host:path`, `file://`, and plain local paths all work. There is no protocol allowlist — git itself already refuses `ext::` and friends, where a URL turns into a command.

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge};
-use crate::builtin::file::tap::{with_prefix, without_prefix};
+use crate::builtin::file::tap::{DefaultRepo, with_prefix, without_prefix};
 use crate::deps::Origin;
 use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};
@@ -152,6 +152,19 @@ fn parse_spec(spec: &str) -> Result<Spec, String> {
 pub(super) enum SourceSpec {
     Full(Spec),
     Key(String),
+}
+
+/// 默认仓库的一份索引身份：ref 固定 `HEAD`，key 就是请求的那个。
+///
+/// 单 key 的查找先问它，所以这里没有 `@<ref>`——默认仓库只跟默认分支。
+pub(super) fn default_spec(default: &DefaultRepo, key: &str) -> Spec {
+    Spec {
+        user: default.user().to_string(),
+        repo: default.repo().to_string(),
+        reference: "HEAD".to_string(),
+        explicit_ref: false,
+        key: key.to_string(),
+    }
 }
 
 pub(super) fn parse_source(raw: &str) -> Result<SourceSpec, String> {
@@ -340,12 +353,16 @@ pub(super) struct SearchOutcome {
     pub(super) tap_root_exists: bool,
 }
 
-/// 扫描所有本地 tap 仓库找 `key`。
+/// 扫描所有本地 tap 仓库找 `key`；`skip` 是已经问过的仓库（默认仓库），不再重复读。
 ///
 /// 只认 `<root>/tap/<user>/<repo>/byk.tap.json` 两层结构；非法用户名 / 仓库名
 /// 直接忽略，没有索引的目录跳过。坏索引只警告并跳过——缓存完全由用户维护，
 /// 一个坏仓库不该让其余仓库不可用。
-pub(super) fn search_local(root: &Path, key: &str) -> Result<SearchOutcome, String> {
+pub(super) fn search_local(
+    root: &Path,
+    key: &str,
+    skip: Option<&str>,
+) -> Result<SearchOutcome, String> {
     let tap_root = root.join("tap");
     let mut outcome = SearchOutcome::default();
 
@@ -422,6 +439,9 @@ pub(super) fn search_local(root: &Path, key: &str) -> Result<SearchOutcome, Stri
             if !valid_repo(repo) {
                 continue;
             }
+            if skip == Some(format!("{user}/{repo}").as_str()) {
+                continue;
+            }
             match fs::metadata(&repo_path) {
                 Ok(meta) if meta.is_dir() => {}
                 Ok(_) => continue,
@@ -473,7 +493,7 @@ pub(super) fn search_local(root: &Path, key: &str) -> Result<SearchOutcome, Stri
 }
 
 /// 只取请求的 key，不关心其他条目；返回 `None` 表示索引里没有这个 key。
-fn find_key(data: &[u8], key: &str) -> Result<Option<Entry>, String> {
+pub(super) fn find_key(data: &[u8], key: &str) -> Result<Option<Entry>, String> {
     let root: Value = serde_json::from_slice(data).map_err(|e| format!("invalid JSON: {e}"))?;
     let Some(object) = root.as_object() else {
         return Err("index must be a JSON object".to_string());
@@ -1077,6 +1097,22 @@ mod tests {
     }
 
     #[test]
+    fn a_default_repository_spec_reads_its_own_index() {
+        let repo = DefaultRepo::parse("fcbyk/byk-tap").unwrap();
+        let spec = default_spec(&repo, "build");
+
+        assert_eq!(
+            spec.index_url(),
+            "https://raw.githubusercontent.com/fcbyk/byk-tap/HEAD/byk.tap.json"
+        );
+        assert_eq!(
+            spec.local_index_path(Path::new("/root")).unwrap(),
+            PathBuf::from("/root/tap/fcbyk/tap/byk.tap.json")
+        );
+        assert_eq!(spec.name().triple(), "fcbyk/tap/build");
+    }
+
+    #[test]
     fn validates_github_components() {
         assert!(valid_user("aaa"));
         assert!(valid_user("a-b"));
@@ -1105,7 +1141,7 @@ mod tests {
         write_index(temp.path(), "ccc/dd", r#"{"deploy": "deploy.byk.json"}"#);
         fs::create_dir_all(temp.path().join("tap/eee/ff")).unwrap();
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert!(outcome.tap_root_exists);
         assert!(outcome.warnings.is_empty());
@@ -1126,7 +1162,7 @@ mod tests {
         write_index(temp.path(), "ccc/dd", r#"{"build": "c.byk.json"}"#);
         write_index(temp.path(), "aaa/bb", r#"{"build": "a.byk.json"}"#);
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         let repos: Vec<&str> = outcome
             .matches
@@ -1137,12 +1173,29 @@ mod tests {
     }
 
     #[test]
+    fn skips_the_repository_the_caller_already_asked() {
+        let temp = tempfile::tempdir().unwrap();
+        write_index(temp.path(), "aaa/bb", r#"{"build": "a.byk.json"}"#);
+        write_index(temp.path(), "ccc/dd", r#"{"build": "c.byk.json"}"#);
+
+        let outcome = search_local(temp.path(), "build", Some("aaa/bb")).unwrap();
+
+        let repos: Vec<&str> = outcome
+            .matches
+            .iter()
+            .map(|item| item.repo.as_str())
+            .collect();
+        assert_eq!(repos, ["ccc/dd"]);
+        assert_eq!(outcome.searched, 1, "问过的仓库不该再被读一遍");
+    }
+
+    #[test]
     fn warns_and_skips_bad_indexes() {
         let temp = tempfile::tempdir().unwrap();
         write_index(temp.path(), "aaa/bb", "{not json");
         write_index(temp.path(), "ccc/dd", r#"{"build": "ok.byk.json"}"#);
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert_eq!(outcome.matches.len(), 1);
         assert_eq!(outcome.matches[0].repo, "ccc/dd");
@@ -1163,7 +1216,7 @@ mod tests {
         fs::create_dir_all(&user).unwrap();
         fs::write(user.join(INDEX_FILE), r#"{"build": "x.byk.json"}"#).unwrap();
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert!(outcome.tap_root_exists);
         assert!(outcome.matches.is_empty());
@@ -1178,7 +1231,7 @@ mod tests {
         write_index(temp.path(), ".git/repo", r#"{"build": "x.byk.json"}"#);
         write_index(temp.path(), "aaa/b b", r#"{"build": "y.byk.json"}"#);
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert!(outcome.matches.is_empty());
         assert_eq!(outcome.searched, 0);
@@ -1190,7 +1243,7 @@ mod tests {
     fn reports_a_missing_tap_root() {
         let temp = tempfile::tempdir().unwrap();
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert!(!outcome.tap_root_exists);
         assert!(outcome.matches.is_empty());
@@ -1205,7 +1258,7 @@ mod tests {
         write_index(temp.path(), "aaa/bb", r#"{"build": 1}"#);
         write_index(temp.path(), "ccc/dd", r#"{"build": "ok.byk.json"}"#);
 
-        let outcome = search_local(temp.path(), "build").unwrap();
+        let outcome = search_local(temp.path(), "build", None).unwrap();
 
         assert_eq!(outcome.matches.len(), 1);
         assert_eq!(outcome.matches[0].repo, "ccc/dd");

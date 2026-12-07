@@ -777,7 +777,11 @@ mod tests {
 
         assert_eq!(
             complete(&words(&["config", "get"]), "", &layout),
-            Some(vec!["net.".to_string(), "domains.".to_string()])
+            Some(vec![
+                "net.".to_string(),
+                "tap.".to_string(),
+                "domains.".to_string()
+            ])
         );
         assert_eq!(
             complete(&words(&["config", "set"]), "net.", &layout),
@@ -786,7 +790,11 @@ mod tests {
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
             complete(&words(&["config", "set", "--new"]), "", &layout),
-            Some(vec!["net.".to_string(), "domains.".to_string()])
+            Some(vec![
+                "net.".to_string(),
+                "tap.".to_string(),
+                "domains.".to_string()
+            ])
         );
     }
 

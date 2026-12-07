@@ -13,11 +13,15 @@ STEM = "aaa_bb_hello"
 
 
 def install_tap(runner, index=BY_TAP_INDEX, alias_body=HELLO_FILE, user="aaa", repo="bb"):
-    """在 ~/.byk/tap/<user>/<repo> 摆一份本地 tap 仓库。"""
+    """在 ~/.byk/tap/<user>/<repo> 摆一份本地 tap 仓库，并让它当默认仓库。
+
+    单 key 的查找先问默认仓库；把默认仓库指到这份本地仓库，测试就不碰网络。
+    """
     repo_dir = runner.byk_dir / "tap" / user / repo
     (repo_dir / "aliases").mkdir(parents=True, exist_ok=True)
     (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
     (repo_dir / "aliases" / "hello.byk.json").write_text(alias_body, encoding="utf-8")
+    runner.set_config({"tap": {"default": f"{user}/{repo}"}})
     return repo_dir
 
 

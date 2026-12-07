@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use crate::builtin::file::source;
+use crate::builtin::file::tap::{DefaultRepo, default_repo};
 use crate::builtin::file::verbs::tap;
 use crate::model::PathLayout;
 use crate::utils::path::canonical;
@@ -25,7 +26,7 @@ pub(crate) fn load(arg: &SourceArg, layout: &PathLayout) -> Result<source::Loade
     }
 }
 
-/// `--tap`：完整写法先找本地索引、缺失才回退远程；单 key 只搜本地。
+/// `--tap`：完整写法先找本地索引、缺失才回退远程；单 key 先问默认仓库，再搜本地。
 ///
 /// 返回值多带一个 [`tap::TapName`]：`add` 要用它拼文件名与账本键，`clone` / `merge`
 /// 不看它。身份是路由自己知道的，事后再从标签里反推只会出错。
@@ -70,15 +71,33 @@ fn load_tap_full(spec: &tap::Spec, layout: &PathLayout) -> Result<source::Loaded
     load_target(&spec.key, target, layout, None)
 }
 
-/// 单 key：扫描所有本地 tap 索引；坏索引只警告并跳过，绝不回退远程。
+/// 单 key：先问默认仓库，再回头搜其余本地仓库。
+///
+/// 默认仓库答得上来就到此为止——只有显式的三段写法才能绕过它。答不上来（索引里
+/// 没有这个 key、本地没装且 curl 失败）才轮到本地搜索，所以歧义只会发生在默认
+/// 仓库以外的两个仓库之间。
 fn load_tap_key(key: &str, layout: &PathLayout) -> Result<(source::Loaded, tap::TapName), String> {
-    let outcome = tap::search_local(&layout.root_dir, key)?;
+    let default = default_repo(layout);
+    let spec = tap::default_spec(&default, key);
+
+    let miss = match load_tap_default(&spec, layout)? {
+        DefaultAnswer::Hit(loaded, name) => return Ok((loaded, name)),
+        DefaultAnswer::Miss(miss) => miss,
+    };
+
+    let outcome = tap::search_local(&layout.root_dir, key, Some(&default.name()))?;
     for warning in &outcome.warnings {
         eprintln!("{warning}");
     }
 
     match outcome.matches.as_slice() {
-        [] => Err(tap_key_not_found(key, &outcome, &layout.root_dir)),
+        [] => Err(tap_key_not_found(
+            key,
+            &default,
+            &miss,
+            &outcome,
+            &layout.root_dir,
+        )),
         [matched] => {
             eprintln!("Tap index: local {}", matched.index_path.display());
             // 身份先算：目标加载失败时报错里也能看出它属于哪个仓库
@@ -89,6 +108,57 @@ fn load_tap_key(key: &str, layout: &PathLayout) -> Result<(source::Loaded, tap::
         }
         many => Err(tap_key_ambiguous(key, many)),
     }
+}
+
+/// 默认仓库的回答：给出这个 key，或者说明它为什么没给。
+enum DefaultAnswer {
+    Hit(source::Loaded, tap::TapName),
+    /// 没给出 key 的原因，进「哪儿都没找到」的报错里。
+    Miss(String),
+}
+
+/// 问默认仓库要一个 key。
+///
+/// 本地装了它就读本地索引——那份 checkout 与远程是同一个仓库，不必每次等网络；
+/// 没装就每次走 curl（不 clone）。远程读不到不是错误：回退由调用方接着搜本地。
+fn load_tap_default(spec: &tap::Spec, layout: &PathLayout) -> Result<DefaultAnswer, String> {
+    let local_path = spec.local_index_path(&layout.root_dir);
+    let local_data = match &local_path {
+        Some(path) => tap::read_local_index(path)?,
+        None => None,
+    };
+
+    if let (Some(path), Some(data)) = (local_path, local_data) {
+        let index = canonical(&path);
+        eprintln!("Tap index: local {}", index.display());
+        let label = index.display().to_string();
+        let entry = tap::find_key(&data, &spec.key).map_err(|err| local_index_hint(err, &index))?;
+        let Some(entry) = entry else {
+            return Ok(DefaultAnswer::Miss(format!("no such key in {label}")));
+        };
+        let target = tap::local_target(&index, &spec.key, &entry)
+            .map_err(|err| local_index_hint(err, &index))?;
+        let loaded = load_target(&spec.key, target, layout, Some(&index))?;
+        return Ok(DefaultAnswer::Hit(loaded, spec.name()));
+    }
+
+    let url = spec.index_url();
+    eprintln!("Tap index: remote {}", url);
+    let data = match source::fetch_tap_index(&url, layout) {
+        Ok(data) => data,
+        Err(err) => return Ok(DefaultAnswer::Miss(reason_of(&err).to_string())),
+    };
+
+    let entry = match tap::find_key(&data, &spec.key) {
+        Ok(entry) => entry,
+        Err(err) => return Ok(DefaultAnswer::Miss(format!("{err} in {url}"))),
+    };
+    let Some(entry) = entry else {
+        return Ok(DefaultAnswer::Miss(format!("no such key in {url}")));
+    };
+    let target = tap::remote_target(spec, &entry)?;
+    let loaded = load_target(&spec.key, target, layout, None)?;
+    Ok(DefaultAnswer::Hit(loaded, spec.name()))
 }
 
 /// 单 key 命中的仓库标识是 `<user>/<repo>`；拼回身份时它必须还是两段。
@@ -103,34 +173,51 @@ fn tapped_name(repo: &str, key: &str) -> Result<tap::TapName, String> {
     })
 }
 
-fn tap_key_not_found(key: &str, outcome: &tap::SearchOutcome, root: &Path) -> String {
+/// 汇总进「哪儿都没找到」时只留第一行：后面的 Hint 属于造成它的那一步，
+/// 叠在汇总里会变成两条互相打架的建议。
+fn reason_of(message: &str) -> &str {
+    message.lines().next().unwrap_or(message)
+}
+
+/// 哪儿都没有这个 key：默认仓库的结论在前，本地搜索的结论在后。
+fn tap_key_not_found(
+    key: &str,
+    default: &DefaultRepo,
+    miss: &str,
+    outcome: &tap::SearchOutcome,
+    root: &Path,
+) -> String {
     let tap_root = root.join("tap");
-    if !outcome.tap_root_exists {
-        return format!(
-            "No local tap repositories found at {}\nHint: clone a repository to {}/<user>/<repo>",
-            tap_root.display(),
-            tap_root.display()
-        );
-    }
-
-    let total = outcome.searched + outcome.skipped;
-    if total == 0 {
-        return format!(
-            "No local tap indexes found under {}\nHint: a tap repository needs byk.tap.json at its root",
-            tap_root.display()
-        );
-    }
-
-    let noun = if total == 1 { "index" } else { "indexes" };
     let mut message = format!(
-        "Tap key {:?} was not found in {} local tap {}",
-        key, total, noun
+        "Tap key {:?} is not in the default repository {}: {miss}",
+        key,
+        default.name()
     );
-    if outcome.skipped > 0 {
-        message.push_str(&format!(" ({} skipped)", outcome.skipped));
+    let total = outcome.searched + outcome.skipped;
+
+    if !outcome.tap_root_exists {
+        message.push_str(&format!(
+            "\nNo other local tap repositories exist at {}",
+            tap_root.display()
+        ));
+    } else if total > 0 {
+        let noun = if total == 1 { "index" } else { "indexes" };
+        message.push_str(&format!(
+            "\nTap key {:?} is not in the {} other local tap {}",
+            key, total, noun
+        ));
+        if outcome.skipped > 0 {
+            message.push_str(&format!(" ({} skipped)", outcome.skipped));
+        }
+    } else {
+        message.push_str(&format!(
+            "\nNo other local tap indexes exist under {}",
+            tap_root.display()
+        ));
     }
+
     message.push_str(
-        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository or its remote index",
+        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or change the default with `byk file config set tap.default <user>/<repo>`",
     );
     message
 }

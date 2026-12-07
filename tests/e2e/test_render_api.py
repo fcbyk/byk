@@ -441,6 +441,7 @@ def test_api_complete_system_settings(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "net.\tHow byk reaches the network",
+        "tap.\tTap repositories",
         "domains.\tExtra file domains",
     ]
 
