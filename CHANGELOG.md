@@ -12,6 +12,10 @@
 - **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included
 - **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk remove scripts/<key>` undoes it
 
+### Bug Fixes
+
+- **`deps`**: retry hints print `byk file alias@<file> deps install`, the form that actually runs
+
 ## v0.11.0 (2026-12-07)
 
 ### Breaking Changes

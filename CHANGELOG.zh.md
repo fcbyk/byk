@@ -12,6 +12,10 @@
 - **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录
 - **`add --scripts`**: 把脚本写成 `scripts_<key>.byk.json`——脚本本体、`files` 与 pip/npm 包都进 `$deps` 并当场装好；`byk remove scripts/<key>` 与之对称
 
+### 问题修复
+
+- **`deps`**: 重试提示改成可执行的 `byk file alias@<文件> deps install`
+
 ## v0.11.0 (2026-12-07)
 
 ### 破坏性变更

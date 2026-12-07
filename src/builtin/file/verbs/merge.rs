@@ -54,6 +54,7 @@ pub(crate) fn run(
     let ctx = Ctx {
         deps_dir: identity.dir,
         key: identity.key,
+        file_key: key,
         target_path: path.clone(),
         source_label: loaded.label.clone(),
         source_dir,
@@ -111,6 +112,8 @@ fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
 
 struct Ctx {
     key: String,
+    /// 目标文件的地址（`alias@stem`）：提示里可以直接拼成可执行的 `file` 调用。
+    file_key: String,
     deps_dir: PathBuf,
     target_path: PathBuf,
     source_label: String,
@@ -561,8 +564,8 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
             plural(outcome.added_deps, "entry", "entries")
         );
         eprintln!(
-            "Hint: run `byk {} deps install` to install the merged dependencies",
-            ctx.key
+            "Hint: run `byk file {} deps install` to install the merged dependencies",
+            ctx.file_key
         );
     }
     if outcome.skipped_deps > 0 {
@@ -597,6 +600,7 @@ mod tests {
         let key = "ops".to_string();
         Ctx {
             deps_dir: crate::deps::deps_dir(root, &key),
+            file_key: format!("alias@{key}"),
             key,
             target_path: target,
             source_label: "src".to_string(),

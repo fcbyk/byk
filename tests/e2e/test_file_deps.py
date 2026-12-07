@@ -326,7 +326,7 @@ def test_partial_failure_keeps_what_landed(runner, tmp_path):
 
     assert result.returncode == 1
     assert "already written in this run" in result.stderr
-    assert "byk alias@tool deps install" in result.stderr
+    assert "byk file alias@tool deps install" in result.stderr
     # 清单只记真正落盘的那条，下一次安装接着做
     assert [entry["dest"] for entry in manifest_of(runner)["entries"]] == ["tool"]
 
@@ -761,7 +761,7 @@ def test_status_reports_four_states(runner):
         "  outdated tool/cfg/c.json",
         "  stale    tool/old.bin",
         f"Deps directory: {deps_dir(runner)}",
-        "Hint: run `byk alias@tool deps install` to install the missing assets",
+        "Hint: run `byk file alias@tool deps install` to install the missing assets",
     ]
 
 
