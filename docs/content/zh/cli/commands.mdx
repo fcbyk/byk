@@ -45,12 +45,12 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  add     install an alias file from a tap #cmd
+  add     add an alias from a tap or a script #cmd
   dev     Alias group #10
   file    edit byk's files #cmd
   git     Alias group #4
   print   print what byk knows #cmd
-  remove  remove an alias file installed by add #cmd
+  remove  remove an alias that add installed #cmd
 ```
 
 `Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `add` / `remove` / `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令带 `#cmd` 后缀，与别名区分开。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
@@ -69,7 +69,7 @@ installed at /opt/homebrew/bin/byk
 
 | 命令 | 作用 |
 |------|------|
-| `byk add <来源>` / `byk remove <目标>` | 从 tap 索引装一个别名文件（连带依赖），再按账本删掉——见[添加与删除](/cli/add) |
+| `byk add <来源>` / `byk remove <目标>` | 从 tap 索引装一个别名文件，或用 `--scripts` 把脚本写成别名文件（连带依赖），再按账本删掉——见[添加与删除](/cli/add) |
 | `byk file <目标> <命令>` | 改 byk 的文件——见[文件](/cli/file) |
 | `byk print <请求>` | 输出 byk 的信息——见[输出](/cli/print) |
 

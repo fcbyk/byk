@@ -12,7 +12,7 @@
 byk 只有五部分：
 
 - `byk <别名...>` —— 执行别名
-- `byk add <来源>` —— 从 tap 装一个别名文件，连带依赖
+- `byk add <来源>` —— 从 tap 装一个别名文件，或把脚本写成别名，连带依赖
 - `byk remove <目标>` —— 删掉 `add` 装进来的那一个
 - `byk file` —— 改 byk 的文件：别名文件、配置、tap 仓库、shell 启动文件
 - `byk print` —— 输出 byk 的信息

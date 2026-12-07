@@ -1,26 +1,29 @@
 ---
 title: 添加与删除
-description: byk add 从 tap 索引装一个别名文件（连带依赖），byk remove 只删 add 装过的东西
+description: byk add 从 tap 索引装一个别名文件，或用 --scripts 把脚本写成别名；byk remove 只删 add 装过的东西
 ---
 
 # 添加与删除
 
-`byk add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`byk remove` 就是把它撤销。两者都没有新的底层逻辑——它们是 `clone --tap` 与 `file destroy` 前面加了一本账。
+`byk add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`add --scripts` 则把一份现成脚本直接写成别名文件。`byk remove` 撤销这两者。tap 那条路没有新的底层逻辑——它就是 `clone --tap` 与 `file destroy` 前面加了一本账；脚本那条路也只是把脚本与依赖写成一份 `$deps`，再交给 `deps install`。
 
 ```bash
 byk add hello               # 单 key，只在唯一一个本地 tap 索引里命中
 byk add user/repo/build     # 完整写法；本地索引优先，远程索引兜底
+byk add --scripts ./tool.py # 把脚本写成 scripts_tool.byk.json
 byk add                     # 现在装了什么（与 `byk add` 相同）
 byk remove hello            # 一个已安装的 key
 byk remove user/repo/build  # 账本里精确的那一条
+byk remove scripts/tool     # 脚本别名的完整写法
 ```
 
 | 命令 | 做什么 |
 |------|--------|
 | `add <来源>` | 自动命名、从 tap 索引 clone、`deps install`、记账 |
+| `add --scripts <脚本>` | 把脚本写成 `scripts_<key>.byk.json`，依赖一起声明并安装 |
 | `remove <目标>` | 查账本、`destroy`（连带清依赖）、清账本 |
 
-`<来源>` 的语法与 `clone --tap` 完全一致，见 [文件 - Tap 索引](/cli/file#tap-索引)。文件统一落到别名域 `~/.byk/alias/`，因此它按自己声明的 key 参与裸调用，不需要改任何设置。
+不带 `--scripts` 时，`<来源>` 的语法与 `clone --tap` 完全一致，见 [文件 - Tap 索引](/cli/file#tap-索引)。文件统一落到别名域 `~/.byk/alias/`，因此它按自己声明的 key 参与裸调用，不需要改任何设置。
 
 ## 文件名与账本
 
@@ -35,6 +38,51 @@ user/repo/key  →  ~/.byk/alias/user_repo_key.byk.json
 - 账本是 `~/.byk/add.json`，形态 `{ "<user>/<repo>/<key>": "<stem>" }`。它只存文件 stem，不存绝对路径，所以用 `config` 把别名域挪走后账本依然指向新根下的同名文件。
 - 不同来源的同名 key 可以共存（`a/x/hello` 与 `b/y/hello` 分别落到 `a_x_hello.byk.json` 与 `b_y_hello.byk.json`）。它们文件内部的同名 key 仍会在合并空间里冲突——那是另一套机制，不是安装冲突。
 - 账本读不出来就报错，绝不回退成空账本：byk 不会覆盖一本自己看不懂的账本。
+
+## 脚本别名
+
+`add --scripts` 把一份现成脚本变成别名，文件按脚本命名：
+
+```bash
+byk add --scripts ./tool.py                       # 本机脚本
+byk add --scripts https://e.com/tool.py           # 远程脚本
+byk add --scripts github:user/repo/bin/tool.py    # 或 github: / gitee: 前缀
+```
+
+落盘的是 `~/.byk/alias/scripts_<key>.byk.json`，一个文件说清全部依赖：
+
+```json title="~/.byk/alias/scripts_tool.byk.json"
+{
+  "$deps": {
+    "files": [{ "src": "/work/tool.py", "name": "tool.py" }],
+    "pip": ["requests<3"]
+  },
+  "tool": {
+    "$cmd": "${python} '${deps_dir}/tool.py' ${...args}",
+    "$mode": "silent",
+    "$paths": ["${deps_pip_bin}"]
+  }
+}
+```
+
+- 脚本本体也是 `$deps.files` 的一项：落盘时只写地址，`deps install` 才把它复制进 `.byk_deps/scripts_<key>/`。远程来源写规范化后的 URL，安装时再用 `curl` 下一次。
+- pip 包进专属 `.venv`，npm 包进 `node_modules`；别名的 `$paths` 自动加上 `${deps_pip_bin}` / `${deps_npm_bin}`。`.py` 用 `${python}` 跑，`.js` / `.mjs` / `.cjs` 用 `node`。
+- key 取脚本头部的 `name`，没写就取文件名；`my.tool.py` 这类文件名推不出合法 key，补一个 `name` 或改文件名。
+- 依赖装失败不回滚：文件和账本都已落盘，重跑 `byk file alias@scripts_<key> deps install` 即可。
+
+脚本头部的 `byk-alias` 块可选，字段是 `name` / `desc` / `files` / `pip` / `npm`：
+
+```python
+# /// byk-alias
+# desc = "fetch the report"
+# pip = ["requests<3"]
+# files = ["data.txt"]
+# ///
+```
+
+`files` 里的相对路径按**脚本所在目录**解析——脚本按 `__file__` 读旁边的文件，安装后仍然成立。远程脚本则拼成同一目录下的 URL。
+
+删除用完整写法 `scripts/<key>`；只写 key 也能删，只是和 tap 装来的同名 key 撞上时会列出全部完整写法。
 
 ## `add` 的执行顺序
 
@@ -54,7 +102,7 @@ Installed aaa/bb/hello to ~/.byk/alias/aaa_bb_hello.byk.json
 
 ## `remove` 的执行顺序
 
-1. 在账本里找目标：完整三元组精确匹配；单个 key 按每个条目的末段匹配，多条命中时列全名让你写清楚。
+1. 在账本里找目标：完整写法（`user/repo/key` 或 `scripts/key`）精确匹配；单个 key 按每个条目的末段匹配，多条命中时列全名让你写清楚。
 2. 文件还在 → 执行 `byk file alias@<stem> destroy --yes`，依赖目录 `.byk_deps/<stem>/` 一并删除。
 3. 文件已经不在了（你手工删过）→ 只清账本条目并给一行警告，别的什么都不动。
 4. 清掉账本条目。

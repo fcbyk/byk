@@ -1,12 +1,14 @@
-//! `byk add` / `byk remove`：从 tap 装一个别名文件到默认域，并记账到 `~/.byk/add.json`。
+//! `byk add` / `byk remove`：往别名域加一个别名，再按账本删掉它。
 //!
-//! 两个命令都没有新的底层逻辑：`add` 是「自动命名 + `clone --tap` + `deps install` +
-//! 记账」，`remove` 是「查账本 + `destroy`（连带清依赖）+ 清账本」。账本是「是否由 add
-//! 产生」的唯一权威——alias 里手工建的文件、别的来源的文件，账本没有就一律不碰。
+//! `add` 有两条路：装一个 tap 别名文件（自动命名 + `clone --tap` + `deps install` +
+//! 记账），或把脚本写成 `scripts_<key>.byk.json`（`--scripts`）。`remove` 只认账本，
+//! 查账 + `destroy`（连带清依赖）+ 清账本。账本是「是否由 add 产生」的唯一权威——
+//! alias 里手工建的文件、别的来源的文件，账本没有就一律不碰。
 
 mod add;
 mod ledger;
 mod remove;
+mod script;
 
 use colored::Colorize;
 
@@ -16,25 +18,42 @@ use crate::output::table;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
-const ADD_USAGE: &str = "byk add [OPTIONS] <source>";
+const ADD_USAGE: &str = "byk add [--scripts] <source>";
 
 const REMOVE_USAGE: &str = "byk remove [OPTIONS] <target>";
 
+/// `add` 的脚本模式；`add <source>` 保持 tap 语义。
+const SCRIPTS_FLAG: &str = "--scripts";
+
 pub(crate) fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
-    let Some((source, rest)) = args.split_first() else {
+    let Some((first, rest)) = args.split_first() else {
         return list(layout);
     };
-    if is_help_flag(source) {
+    if is_help_flag(first) {
         return no_extra(rest).and_then(|()| write_stdout(add_page(layout).as_bytes()));
+    }
+    if first == SCRIPTS_FLAG {
+        return match rest {
+            [source] if !source.starts_with('-') => script::run(source, layout),
+            [] => Err(format!(
+                "{SCRIPTS_FLAG} requires a script\nHint: e.g. `byk add {SCRIPTS_FLAG} ./tool.py`"
+            )),
+            [extra, ..] if extra.starts_with('-') => Err(format!("Unknown option: {extra}")),
+            _ => Err(one_argument(
+                "add --scripts",
+                "script",
+                "`byk add --scripts ./tool.py`",
+            )),
+        };
     }
     if !rest.is_empty() {
         return Err(one_argument("add", "source", "`byk add aaa/bb/hello`"));
     }
-    if source.starts_with('-') {
-        return Err(format!("Unknown option: {}", source));
+    if first.starts_with('-') {
+        return Err(format!("Unknown option: {}", first));
     }
 
-    add::run(source, layout)
+    add::run(first, layout)
 }
 
 pub(crate) fn remove(args: &[String], layout: &PathLayout) -> Result<(), String> {
@@ -146,13 +165,13 @@ fn add_page(layout: &PathLayout) -> String {
     ];
 
     let mut output = page_header(
-        "Install an alias file from a tap index into the alias domain",
+        "Add an alias to the alias domain: a tap file, or a script with --scripts",
         layout,
         ADD_USAGE,
     );
     output.push_str(&table::section("Sources:", &sources));
     output.push('\n');
-    output.push_str(&table::section("Options:", &help_options()));
+    output.push_str(&table::section("Options:", &add_options()));
     output.push('\n');
     output
 }
@@ -162,6 +181,10 @@ fn remove_page(layout: &PathLayout) -> String {
         (
             "<user>/<repo>/<key>".to_string(),
             "The exact entry in the add ledger",
+        ),
+        (
+            "scripts/<key>".to_string(),
+            "A script installed with `add --scripts`",
         ),
         (
             "<key>".to_string(),
@@ -199,6 +222,16 @@ fn page_header(description: &str, layout: &PathLayout, usage: &str) -> String {
     output
 }
 
+fn add_options() -> Vec<(String, &'static str)> {
+    vec![
+        (
+            "--scripts <source>".to_string(),
+            "Turn a .py/.js script into a scripts_<key>.byk.json alias, dependencies included",
+        ),
+        ("--help, -h".to_string(), "Show this help"),
+    ]
+}
+
 fn help_options() -> Vec<(String, &'static str)> {
     vec![("--help, -h".to_string(), "Show this help")]
 }
@@ -219,9 +252,12 @@ fn pad(text: &str, width: usize) -> String {
     )
 }
 
-/// 补全说明：两个命令的候选只有帮助开关。
+/// 补全说明：两个命令的候选只有帮助开关，`add` 多一个 `--scripts`。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    HELP_FLAGS.contains(&candidate).then_some("Print help")
+    match candidate {
+        SCRIPTS_FLAG => Some("Add a script as an alias"),
+        _ => HELP_FLAGS.contains(&candidate).then_some("Print help"),
+    }
 }
 
 /// 补全候选：`add` 的来源在远端，补不出来；`remove` 补账本里的三元组。
@@ -234,8 +270,12 @@ pub(crate) fn complete(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     if partial.starts_with('-') {
+        let flags: &[&str] = match command {
+            "add" => &[SCRIPTS_FLAG, "--help", "-h"],
+            _ => &HELP_FLAGS,
+        };
         return Some(
-            HELP_FLAGS
+            flags
                 .iter()
                 .filter(|flag| flag.starts_with(partial))
                 .map(|flag| (*flag).to_string())
@@ -351,6 +391,25 @@ mod tests {
     }
 
     #[test]
+    fn scripts_mode_takes_exactly_one_script() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert_eq!(
+            add(&words(&["--scripts"]), &layout).unwrap_err(),
+            "--scripts requires a script\nHint: e.g. `byk add --scripts ./tool.py`"
+        );
+        assert_eq!(
+            add(&words(&["--scripts", "a.py", "b.py"]), &layout).unwrap_err(),
+            "add --scripts takes one script\nHint: e.g. `byk add --scripts ./tool.py`"
+        );
+        assert_eq!(
+            add(&words(&["--scripts", "--bad"]), &layout).unwrap_err(),
+            "Unknown option: --bad"
+        );
+    }
+
+    #[test]
     fn remove_takes_exactly_one_target() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
@@ -370,10 +429,12 @@ mod tests {
         assert!(add.contains(ADD_USAGE), "{add}");
         assert!(add.contains("Ledger: "), "{add}");
         assert!(add.contains("<user>/<repo>[@<ref>]/<key>"), "{add}");
+        assert!(add.contains("--scripts <source>"), "{add}");
 
         let remove = strip_ansi(&remove_page(&layout));
         assert!(remove.contains(REMOVE_USAGE), "{remove}");
         assert!(remove.contains("<user>/<repo>/<key>"), "{remove}");
+        assert!(remove.contains("scripts/<key>"), "{remove}");
     }
 
     #[test]
@@ -394,14 +455,23 @@ mod tests {
         assert_eq!(complete("remove", &[], "ccc", &layout), Some(Vec::new()));
         assert_eq!(complete("add", &[], "", &layout), Some(Vec::new()));
         assert_eq!(
+            complete("add", &[], "-", &layout),
+            Some(vec![
+                "--scripts".to_string(),
+                "--help".to_string(),
+                "-h".to_string()
+            ])
+        );
+        assert_eq!(
             complete("remove", &[], "-", &layout),
             Some(vec!["--help".to_string(), "-h".to_string()])
         );
     }
 
     #[test]
-    fn describe_only_knows_the_help_flags() {
+    fn describe_knows_the_help_flags_and_scripts() {
         assert_eq!(describe("--help"), Some("Print help"));
+        assert_eq!(describe("--scripts"), Some("Add a script as an alias"));
         assert_eq!(describe("aaa/bb/hello"), None);
     }
 }

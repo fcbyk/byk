@@ -45,12 +45,12 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  add     install an alias file from a tap #cmd
+  add     add an alias from a tap or a script #cmd
   dev     Alias group #10
   file    edit byk's files #cmd
   git     Alias group #4
   print   print what byk knows #cmd
-  remove  remove an alias file installed by add #cmd
+  remove  remove an alias that add installed #cmd
 ```
 
 The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `add`, `remove`, `file`, or `print` never shows up. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands carry a `#cmd` tail, so they stand apart from aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
@@ -69,7 +69,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 | Command | What it does |
 |---------|--------------|
-| `byk add <source>` / `byk remove <target>` | Installs one alias file from a tap index, dependencies included, and removes it again — see [Add & Remove](/cli/add) |
+| `byk add <source>` / `byk remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again — see [Add & Remove](/cli/add) |
 | `byk file <target> <command>` | Edits byk's files — see [File](/cli/file) |
 | `byk print <request>` | Prints byk's info — see [Print](/cli/print) |
 

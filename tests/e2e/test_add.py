@@ -1,8 +1,8 @@
-"""`byk add` / `byk remove`：从本地 tap 装一个别名文件，再按账本删掉。
+"""`byk add` / `byk remove`：从本地 tap 装一个别名文件，或用 --scripts 把脚本写成别名，再按账本删掉。
 
-两个命令都是组合：add = 自动命名 + clone --tap + deps install + 记账，remove = 查账本
-+ destroy + 清账本。这里用本地 tap 仓库跑全流程（不碰网络），验证落点、账本、
-依赖目录的联动，以及「账本没有的文件一律不碰」这条边界。
+add = 自动命名 + clone --tap + deps install + 记账（脚本模式换成写别名文件 + deps
+install），remove = 查账本 + destroy + 清账本。这里用本地 tap 仓库和本机脚本跑全流程
+（不碰网络），验证落点、账本、依赖目录的联动，以及「账本没有的文件一律不碰」这条边界。
 """
 
 import json
@@ -194,3 +194,89 @@ def test_a_broken_ledger_is_never_overwritten(runner):
     assert "Failed to parse" in result.stderr
     assert path.read_text(encoding="utf-8") == "{not json"
     assert not alias_file(runner).exists(), "账本读不出来就什么都不装"
+
+
+SCRIPT = """\
+# /// byk-alias
+# desc = "say hello"
+# files = ["data.txt"]
+# ///
+import pathlib
+import sys
+
+data = pathlib.Path(__file__).parent / "data.txt"
+print("hello", data.read_text().strip(), *sys.argv[1:])
+"""
+
+
+def script_home(runner):
+    """脚本放在隔离 HOME 里，不碰 pytest 的 tmp_path。"""
+    path = runner.home / "scripts"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def real(path):
+    return str(path.resolve())
+
+
+def test_add_scripts_turns_a_script_into_an_alias(runner):
+    source = script_home(runner) / "hello.py"
+    source.write_text(SCRIPT, encoding="utf-8")
+    (source.parent / "data.txt").write_text("payload", encoding="utf-8")
+
+    result = runner.run("add", "--scripts", str(source))
+
+    assert result.returncode == 0, result.stderr
+    assert "Installed scripts/hello" in result.stderr
+    document = json.loads(
+        (runner.byk_dir / "alias" / "scripts_hello.byk.json").read_text(encoding="utf-8")
+    )
+    assert document["hello"]["$desc"] == "say hello"
+    assert document["$deps"]["files"][0]["name"] == "hello.py"
+    assert document["$deps"]["files"][0]["src"] == real(source)
+    assert document["$deps"]["files"][1] == real(source.parent / "data.txt")
+    assert ledger(runner) == {"scripts/hello": "scripts_hello"}
+
+    run = runner.run("hello", "there")
+
+    assert run.returncode == 0, run.stderr
+    assert "hello payload there" in run.stdout
+
+
+def test_remove_accepts_the_scripts_full_name(runner):
+    source = script_home(runner) / "hello.py"
+    source.write_text(SCRIPT, encoding="utf-8")
+    runner.run("add", "--scripts", str(source))
+
+    result = runner.run("remove", "scripts/hello")
+
+    assert result.returncode == 0, result.stderr
+    assert not (runner.byk_dir / "alias" / "scripts_hello.byk.json").exists()
+    assert ledger(runner) == {}
+
+
+def test_remove_reports_an_ambiguous_script_key(runner):
+    install_tap(runner)
+    runner.run("add", "hello")
+    source = script_home(runner) / "hello.py"
+    source.write_text(SCRIPT, encoding="utf-8")
+    runner.run("add", "--scripts", str(source))
+
+    result = runner.run("remove", "hello")
+
+    assert result.returncode == 1
+    assert "  aaa/bb/hello" in result.stderr
+    assert "  scripts/hello" in result.stderr
+    assert len(ledger(runner)) == 2
+
+
+def test_add_scripts_refuses_a_second_install(runner):
+    source = script_home(runner) / "hello.py"
+    source.write_text(SCRIPT, encoding="utf-8")
+    runner.run("add", "--scripts", str(source))
+
+    result = runner.run("add", "--scripts", str(source))
+
+    assert result.returncode == 1
+    assert "Already installed: scripts/hello" in result.stderr

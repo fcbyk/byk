@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has five parts and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk add <source>` — installs one alias file from a tap, dependencies included
+- `byk add <source>` — adds an alias from a tap or a script, dependencies included
 - `byk remove <target>` — removes one that `add` installed
 - `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
 - `byk print` — prints byk's info

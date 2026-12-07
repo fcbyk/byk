@@ -1,8 +1,8 @@
 //! `~/.byk/add.json`：`add` 装过什么、装到哪个文件。
 //!
-//! 形态是 `{ "<user>/<repo>/<key>": "<stem>" }`：键是来源三元组，值是落到默认域的
-//! 文件 stem。只存 stem 不存绝对路径——默认域的根被 `config` 改走后，账本仍然指向
-//! 新根下的同名文件，与 tap 账本不记绝对路径同理。
+//! 形态是 `{ "<user>/<repo>/<key>": "<stem>" }`，脚本条目是 `{ "scripts/<key>": "scripts_<key>" }`。
+//! 只存 stem 不存绝对路径——默认域的根被 `config` 改走后，账本仍然指向新根下的同名
+//! 文件，与 tap 账本不记绝对路径同理。
 //!
 //! 读不出来就报错，绝不回退成空账本：空账本会让 `remove` 认为「什么都没装」，
 //! 而一次写入就会把用户手写的条目全部抹掉。
@@ -12,6 +12,9 @@ use std::io;
 use std::path::Path;
 
 use serde_json::{Map, Value};
+
+/// `add --scripts` 的账本前缀：完整写法是 `scripts/<key>`。
+pub(super) const SCRIPT_SCOPE: &str = "scripts";
 
 /// 读账本：缺文件是空的，读不懂是错误。
 pub(super) fn read(path: &Path) -> Result<Map<String, Value>, String> {
@@ -61,15 +64,15 @@ pub(super) fn entries(object: &Map<String, Value>) -> Vec<(String, String)> {
     entries
 }
 
-/// 目标对应的三元组：完整写法精确查，单 key 按三元组末段匹配。
+/// 目标对应的条目：完整写法精确查，单 key 按条目末段匹配。
 pub(super) fn select(object: &Map<String, Value>, target: &str) -> Result<String, String> {
     if target.contains('/') {
-        if !is_triple(target) {
-            return Err(shape_error(target));
+        if object.contains_key(target) {
+            return Ok(target.to_string());
         }
-        return match object.contains_key(target) {
-            true => Ok(target.to_string()),
-            false => Err(not_installed(target, object)),
+        return match is_full_form(target) {
+            true => Err(not_installed(target, object)),
+            false => Err(shape_error(target)),
         };
     }
 
@@ -80,10 +83,17 @@ pub(super) fn select(object: &Map<String, Value>, target: &str) -> Result<String
     }
 }
 
-/// 三元组恰好三段：`user/repo/key` 里的 key 不能含 `/`。
-fn is_triple(target: &str) -> bool {
+/// 完整写法有两种：tap 的 `user/repo/key`，或脚本的 `scripts/key`。
+fn is_full_form(target: &str) -> bool {
     let parts: Vec<&str> = target.split('/').collect();
-    parts.len() == 3 && parts.iter().all(|part| !part.is_empty())
+    if parts.iter().any(|part| part.is_empty()) {
+        return false;
+    }
+    match parts.len() {
+        3 => true,
+        2 => parts[0] == SCRIPT_SCOPE,
+        _ => false,
+    }
 }
 
 /// 单 key 的候选：末段同名即可，`_` 不会再让两个来源混成一个。
@@ -148,7 +158,7 @@ fn ambiguous(target: &str, matches: &[&str]) -> String {
 
 fn shape_error(target: &str) -> String {
     format!(
-        "Target must be <user>/<repo>/<key>: {:?}\nHint: e.g. `byk remove aaa/bb/hello`",
+        "Target must be <user>/<repo>/<key> or scripts/<key>: {:?}\nHint: e.g. `byk remove aaa/bb/hello` or `byk remove scripts/hello`",
         target
     )
 }
@@ -219,9 +229,42 @@ mod tests {
         let err = select(&ledger(), "aaa/bb").unwrap_err();
 
         assert!(
-            err.starts_with("Target must be <user>/<repo>/<key>:"),
+            err.starts_with("Target must be <user>/<repo>/<key> or scripts/<key>:"),
             "{err}"
         );
+        assert!(
+            select(&ledger(), "other/hello")
+                .unwrap_err()
+                .starts_with("Target must be"),
+        );
+    }
+
+    #[test]
+    fn scripts_key_is_a_full_form() {
+        let ledger = object(json!({"scripts/hello": "scripts_hello"}));
+
+        assert_eq!(select(&ledger, "scripts/hello").unwrap(), "scripts/hello");
+        assert!(
+            select(&ledger, "scripts/gone")
+                .unwrap_err()
+                .starts_with("Not installed by add:")
+        );
+        assert_eq!(select(&ledger, "hello").unwrap(), "scripts/hello");
+    }
+
+    #[test]
+    fn a_script_key_can_be_ambiguous_with_a_tap_key() {
+        let mut ledger = ledger();
+        ledger.insert(
+            "scripts/hello".to_string(),
+            Value::String("scripts_hello".to_string()),
+        );
+
+        let err = select(&ledger, "hello").unwrap_err();
+
+        assert!(err.contains("matches multiple entries"), "{err}");
+        assert!(err.contains("  scripts/hello"), "{err}");
+        assert!(err.contains("  aaa/bb/hello"), "{err}");
     }
 
     #[test]

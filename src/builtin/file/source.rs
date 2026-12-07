@@ -254,6 +254,37 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     Ok(forge_file_url(forge, &parts, &dirs, &file))
 }
 
+/// `add --scripts` 的前缀糖：路径原样保留，不补 `.byk.json`。
+pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
+    let parts = parse_forge(forge, spec)?;
+    let (dirs, file) = split_script_path(forge, parts.path)?;
+    Ok(forge_file_url(forge, &parts, &dirs, file))
+}
+
+/// 脚本路径必须写到文件：不能是仓库根，也不能是带结尾 `/` 的目录。
+fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
+    if path.is_empty() || path.ends_with('/') {
+        return Err(format!(
+            "{} script source must name a file after the repository\nHint: e.g. {}:user/repo/tool.py",
+            forge.name(),
+            forge.name().to_ascii_lowercase()
+        ));
+    }
+
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let file = parts.pop().unwrap_or_default();
+    for segment in parts.iter().copied().chain(std::iter::once(file)) {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(format!(
+                "Invalid {} script path segment: {:?}",
+                forge.name(),
+                segment
+            ));
+        }
+    }
+    Ok((parts, file))
+}
+
 fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -> String {
     let mut segments = Vec::with_capacity(dirs.len() + 4);
     segments.push(encode_segment(parts.user));
@@ -521,6 +552,12 @@ enum FetchKind {
 pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
     let channel = crate::builtin::file::source::channel(layout);
     fetch(url, FetchKind::TapIndex, channel)
+}
+
+/// `add --scripts` 用：下载脚本，不做别名文件的 JSON 校验。
+pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    let channel = channel(layout);
+    fetch(url, FetchKind::Source, channel)
 }
 
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。

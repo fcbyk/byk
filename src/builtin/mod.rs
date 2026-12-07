@@ -17,10 +17,10 @@ use crate::outcome::{CommandResult, Outcome};
 /// 表而不是裸 `match`：帮助页、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, &str)] = &[
-    ("add", "install an alias file from a tap"),
+    ("add", "add an alias from a tap or a script"),
     ("file", "edit byk's files"),
     ("print", "print what byk knows"),
-    ("remove", "remove an alias file installed by add"),
+    ("remove", "remove an alias that add installed"),
 ];
 
 /// 帮助页 `Command or Aliases:` 段的内容：命令名与一句话说明。
@@ -90,7 +90,7 @@ mod tests {
     fn descriptions_come_from_the_same_table() {
         assert_eq!(
             describe_name("add"),
-            Some("install an alias file from a tap")
+            Some("add an alias from a tap or a script")
         );
         assert_eq!(describe_name("file"), Some("edit byk's files"));
         assert_eq!(describe_name("config"), None);
