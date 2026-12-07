@@ -12,7 +12,7 @@ byk file work@文件 命令 [参数...]  # 当前目录
 byk file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 两个内置命令之一：按名字在别名查找之前拦下，命令由它自己解释。它后面第一个词是目标——这里是一个别名文件，`config` 是 [byk 的设置](/cli/config)，`tap` 是 [tap 仓库](/cli/tap)，`shell` 是 [当前 shell 的启动文件](/cli/shell)——第二个才是命令。
+`file` 是 byk 的内置命令之一：按名字在别名查找之前拦下，命令由它自己解释。它后面第一个词是目标——这里是一个别名文件，`config` 是 [byk 的设置](/cli/config)，`tap` 是 [tap 仓库](/cli/tap)，`shell` 是 [当前 shell 的启动文件](/cli/shell)——第二个才是命令。
 
 ```bash
 byk file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
@@ -292,7 +292,7 @@ byk file alias@ops clone -t user/repo@v1/build
 
 #### Tap 索引
 
-一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。
+一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。想一步把其中一个条目装进别名域（连带依赖），见[添加与删除](/cli/add)。
 
 ```bash
 git clone https://github.com/user/repo ~/.byk/tap/user/repo   # 或：byk file tap add user/repo

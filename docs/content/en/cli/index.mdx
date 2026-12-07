@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-Its command line has only three layers — **aliases**, **two built-in commands** (`file`, `print`), and **three options**. Everything that is not reserved is an alias name.
+Its command line has only three layers — **aliases**, **four built-in commands** (`add`, `remove`, `file`, `print`), and **three options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -61,7 +61,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-v` / `--scope`, otherwise the built-in names `file` and `print`, otherwise an alias path
+1. byk looks at the first token only: `-h` / `-v` / `--scope`, otherwise the built-in names `add`, `remove`, `file`, and `print`, otherwise an alias path
 2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
 3. Built-in commands are matched by name before alias lookup; an alias with the same name is shadowed
 4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
@@ -71,6 +71,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 ## Where to Read Next
 
 - [Command Line](/cli/commands) — options, alias lookup, `--scope`, reserved words, and match order
+- [Add & Remove](/cli/add) — `byk add` / `byk remove`: install one alias file from a tap
 - [File](/cli/file) — `byk file <target> <command>`: edit byk's files
 - [Print](/cli/print) — `byk print <request>`: byk's info
 - [Config](/cli/config) — `byk file config`: settings and extra file domains

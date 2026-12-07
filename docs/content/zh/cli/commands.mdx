@@ -10,7 +10,7 @@ byk 的命令行只有三层：
 | 层 | 是什么 |
 |----|--------|
 | **选项** | `-h` / `--help`、`-v` / `--version`、`--scope <域名@文件>` |
-| **内置命令** | `file`（改 byk 的文件）与 `print`（输出 byk 的信息） |
+| **内置命令** | `add` / `remove`（装或删一个 tap 别名文件）、`file`（改 byk 的文件）、`print`（输出 byk 的信息） |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
@@ -45,13 +45,15 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  dev    Alias group #10
-  file   edit byk's files #cmd
-  git    Alias group #4
-  print  print what byk knows #cmd
+  add     install an alias file from a tap #cmd
+  dev     Alias group #10
+  file    edit byk's files #cmd
+  git     Alias group #4
+  print   print what byk knows #cmd
+  remove  remove an alias file installed by add #cmd
 ```
 
-`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令带 `#cmd` 后缀，与别名区分开。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
+`Command or Aliases:` 下面按名字把两类混排：内置命令先占住名字，所以叫 `add` / `remove` / `file` / `print` 的别名不会出现；其余是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令带 `#cmd` 后缀，与别名区分开。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk print alias` 看全量清单。
 
 ```bash title="-v"
 $ byk -v
@@ -63,17 +65,18 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`file` 与 `print` 在**别名查找之前按名字命中**，所以同名别名永远走不到。它们不是别名，也不参与别名查找，各自解释自己的语法。
+`add`、`remove`、`file` 与 `print` 在**别名查找之前按名字命中**，所以同名别名永远走不到。它们不是别名，也不参与别名查找，各自解释自己的语法。
 
 | 命令 | 作用 |
 |------|------|
+| `byk add <来源>` / `byk remove <目标>` | 从 tap 索引装一个别名文件（连带依赖），再按账本删掉——见[添加与删除](/cli/add) |
 | `byk file <目标> <命令>` | 改 byk 的文件——见[文件](/cli/file) |
 | `byk print <请求>` | 输出 byk 的信息——见[输出](/cli/print) |
 
 - 目标与命令之间用空格，不是点号：`byk file config.set` 报 `Unknown target`；`byk config.set` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk file -h` 列目标，`byk file config -h` 列该目标的命令，`byk file config set -h` 显示该命令的用法。`print` 的分层一样。
+- `-h` 在命令前后都能用：`byk file -h` 列目标，`byk file config -h` 列该目标的命令，`byk file config set -h` 显示该命令的用法。`print` 的分层一样；`byk add -h` 与 `byk remove -h` 各有一页。
 - `config`、`tap` 与 `shell` 不再是一级命令，只在 `file` 之后表示目标；叫这些名字的别名照样能跑。
-- 补全遵循同一套分层：第一个词时 `file`、`print` 与合并别名一起出现；`file ` 之后补目标，选定后只补该目标自己的语法。
+- 补全遵循同一套分层：第一个词时 `add`、`remove`、`file`、`print` 与合并别名一起出现；`file ` 之后补目标，选定后只补该目标自己的语法；`remove ` 之后补账本里的条目。
 
 ## 执行别名
 
@@ -179,10 +182,12 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `-h` / `--help` | 选项 |
 | `-v` / `--version` | 选项 |
 | `--scope` | 选项 |
+| `add` | 内置命令 |
+| `remove` | 内置命令 |
 | `file` | 内置命令 |
 | `print` | 内置命令 |
 
-除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `file` / `print` 的别名允许存在，但永远调不到：名字归内置命令。`config`、`tap` 与 `shell` 不是保留字，它们在 `file` 之后才表示目标，所以叫 `config` 的别名照样能跑。
+除此之外都是自由的——连 `version`、`paths` 这样的词也能当别名，只要不带前导 `-`。叫 `add` / `remove` / `file` / `print` 的别名允许存在，但永远调不到：名字归内置命令。`config`、`tap` 与 `shell` 不是保留字，它们在 `file` 之后才表示目标，所以叫 `config` 的别名照样能跑。
 
 ## 匹配顺序
 
@@ -190,7 +195,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 1. 全局选项——只看第一个 token；`--scope` 连它的值一起吃掉
 2. `--scope` 之后：只在这个文件里按空格逐词下钻
-3. 内置命令（`file` / `print`），只认全名
+3. 内置命令（`add` / `remove` / `file` / `print`），只认全名
 4. 合并空间里的别名，按空格逐词下钻
 5. 第一词是文件地址（`work@文件`）时不是命令，报 `Unrecognized command or alias`，并提示 `--scope`
 
@@ -200,7 +205,8 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 补全也按这三层走：
 
-- 第一个词时列出 `file`、`print` 与合并别名；
+- 第一个词时列出 `add`、`remove`、`file`、`print` 与合并别名；
+- `remove ` 之后补账本里的条目（`user/repo/key`）；
 - `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
 - `file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`tap`、`shell`），再往后补该目标自己的命令；
 - `print ` 之后补请求名，再往后补该请求的取值或开关。

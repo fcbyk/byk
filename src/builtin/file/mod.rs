@@ -11,7 +11,7 @@ pub(crate) mod shell;
 pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod tap;
-mod verbs;
+pub(crate) mod verbs;
 
 use crate::builtin::file::spec::{Invocation, Special, Verb, is_help_flag, parse, special};
 use crate::model::PathLayout;
@@ -103,15 +103,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
             init::run(scope, stem, args, layout).map(|path| eprintln!("Created {}", path.display()))
         }
         Verb::Destroy => destroy::run(scope, stem, args, layout).map(|outcome| match outcome {
-            destroy::Outcome::Removed {
-                path,
-                symlink,
-                link,
-            } => {
-                // 符号链接与单链接文件删的都只是入口，目标的依赖目录不能跟着没
-                if !symlink && !link {
-                    deps::remove_dir(&path);
-                }
+            destroy::Outcome::Removed { path, symlink } => {
                 if symlink {
                     eprintln!("Removed symlink {}", path.display());
                 } else {

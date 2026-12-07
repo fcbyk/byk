@@ -209,6 +209,7 @@ fn builtin_candidates(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match command {
+        "add" | "remove" => builtin::installed::complete(command, args, partial, layout),
         "file" => crate::builtin::file::complete::complete(args, partial, layout),
         "print" => builtin::print::complete(args, partial),
         _ => None,
@@ -922,10 +923,11 @@ mod tests {
         let env = TestEnv::new();
         env.add_alias_file("demo", &json!({"hello": "echo hi"}));
         let result = get_completions("", &env.layout);
-        // 内置命令已清空：顶级只剩别名，文件作用域不在空输入里出现
+        // 内置命令与别名同表；文件作用域不在空输入里出现
         assert!(result.contains(&"hello".to_string()));
         assert!(!result.iter().any(|c| c.starts_with('@')));
-        assert!(!result.contains(&"add".to_string()));
+        assert!(result.contains(&"add".to_string()));
+        assert!(result.contains(&"remove".to_string()));
         assert!(!result.contains(&"show".to_string()));
     }
 

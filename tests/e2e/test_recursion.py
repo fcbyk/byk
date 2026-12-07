@@ -12,13 +12,13 @@ def test_self_reference_is_rejected(runner, byk_binary):
         "rec",
         {
             "$mode": "silent",
-            "add": {"$cmd": f"{byk_binary} add"},
+            "loop": {"$cmd": f"{byk_binary} loop"},
         },
     )
-    r = runner.run("add")
+    r = runner.run("loop")
     assert r.returncode == 1
     assert "alias recursion detected" in r.stderr
-    assert "alias@rec.add -> alias@rec.add" in r.stderr
+    assert "alias@rec.loop -> alias@rec.loop" in r.stderr
 
 
 def test_mutual_recursion_is_rejected(runner, byk_binary):
@@ -41,9 +41,9 @@ def test_error_is_not_suppressed_by_silent_mode(runner, byk_binary):
     """$mode=silent 只压提示行，压不住这条错误——它正是用来说明卡住的"""
     runner.prepare_alias_json(
         "rec",
-        {"add": {"$cmd": f"{byk_binary} add", "$mode": "silent"}},
+        {"loop": {"$cmd": f"{byk_binary} loop", "$mode": "silent"}},
     )
-    r = runner.run("add")
+    r = runner.run("loop")
     assert r.returncode == 1
     assert "alias recursion detected" in r.stderr
 

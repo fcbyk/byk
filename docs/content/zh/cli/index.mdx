@@ -7,7 +7,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
 
-它的命令行只有三层——**别名**、**两个内置命令**（`file`、`print`）和**三个选项**。除了保留字，任何一个词都可以是别名。
+它的命令行只有三层——**别名**、**四个内置命令**（`add`、`remove`、`file`、`print`）和**三个选项**。除了保留字，任何一个词都可以是别名。
 
 ## 安装
 
@@ -71,6 +71,7 @@ byk --scope work@hello hello
 ## 接下来的阅读顺序
 
 - [命令行](/cli/commands) —— 选项、别名查找、`--scope`、保留字与匹配顺序
+- [添加与删除](/cli/add) —— `byk add` / `byk remove`：从 tap 装一个别名文件
 - [文件](/cli/file) —— `byk file <目标> <命令>`：改 byk 的文件
 - [输出](/cli/print) —— `byk print <请求>`：byk 的信息
 - [设置](/cli/config) —— `byk file config`：设置项与额外的文件域

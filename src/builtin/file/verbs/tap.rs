@@ -53,6 +53,33 @@ impl Spec {
                 .join(INDEX_FILE),
         )
     }
+
+    /// 路由出来的身份；`@<ref>` 只决定取哪份内容，不进名字。
+    pub(super) fn name(&self) -> TapName {
+        TapName {
+            user: self.user.clone(),
+            repo: self.repo.clone(),
+            key: self.key.clone(),
+        }
+    }
+}
+
+/// 一次 tap 路由的来源身份：`<user>/<repo>/<key>`。
+///
+/// `byk add` 拿它拼文件名与账本键，所以 ref 不在里面——同一来源换 ref 仍是同一个
+/// 身份，想换版本得先 `remove`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TapName {
+    pub(super) user: String,
+    pub(super) repo: String,
+    pub(super) key: String,
+}
+
+impl TapName {
+    /// 完整三元组：账本键与 `remove` 的目标都是它。
+    pub(crate) fn triple(&self) -> String {
+        format!("{}/{}/{}", self.user, self.repo, self.key)
+    }
 }
 
 fn parse_spec(spec: &str) -> Result<Spec, String> {

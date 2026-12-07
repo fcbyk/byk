@@ -2,9 +2,14 @@
 
 ### Breaking Changes
 
+- **`add` / `remove`**: now built-in commands — an alias with either name is shadowed; run it with `byk --scope alias@<file> add`
 - **`file add`**: removed — `byk file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
 - **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
+
+### Features
+
+- **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included
 
 ## v0.11.0 (2026-12-07)
 

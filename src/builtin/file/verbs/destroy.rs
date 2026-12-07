@@ -34,17 +34,13 @@ mod imp {
     use crate::builtin::file::io::summary::ContentSummary;
     use crate::builtin::file::prompt;
     use crate::builtin::file::prompt::Confirmation;
+    use crate::builtin::file::verbs::deps;
     use crate::model::PathLayout;
     use crate::model::Scope;
 
     #[derive(Debug)]
     pub(crate) enum Outcome {
-        Removed {
-            path: PathBuf,
-            symlink: bool,
-            /// 根是数组的单链接文件：依赖属于目标，不能跟着删。
-            link: bool,
-        },
+        Removed { path: PathBuf, symlink: bool },
         Cancelled,
         Mismatch,
     }
@@ -104,10 +100,14 @@ mod imp {
         fs::remove_file(&target)
             .map_err(|e| format!("Failed to remove {}: {}", target.display(), e))?;
 
+        // 符号链接与单链接文件只删入口：依赖目录属于它们指向的那份文件。
+        if !symlink && !link {
+            deps::remove_dir(&target);
+        }
+
         Ok(Outcome::Removed {
             path: target,
             symlink,
-            link,
         })
     }
 

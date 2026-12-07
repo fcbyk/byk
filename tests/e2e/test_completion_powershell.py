@@ -55,7 +55,15 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    assert complete(runner, "byk ") == ["deploy", "destroy", "file", "hello", "print"]
+    assert complete(runner, "byk ") == [
+        "add",
+        "deploy",
+        "destroy",
+        "file",
+        "hello",
+        "print",
+        "remove",
+    ]
 
 
 def test_stops_after_the_first_word(runner):

@@ -9,9 +9,11 @@
 
 > 一个别名执行器。命令写进 `*.byk.json`，用短名字调用它们。
 
-byk 只有三部分：
+byk 只有五部分：
 
 - `byk <别名...>` —— 执行别名
+- `byk add <来源>` —— 从 tap 装一个别名文件，连带依赖
+- `byk remove <目标>` —— 删掉 `add` 装进来的那一个
 - `byk file` —— 改 byk 的文件：别名文件、配置、tap 仓库、shell 启动文件
 - `byk print` —— 输出 byk 的信息
 
@@ -75,6 +77,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [概述](https://cli.fcbyk.com/zh/cli)
 - [命令行](https://cli.fcbyk.com/zh/cli/commands)
+- [添加与删除](https://cli.fcbyk.com/zh/cli/add)
 - [文件](https://cli.fcbyk.com/zh/cli/file)
 - [输出](https://cli.fcbyk.com/zh/cli/print)
 - [别名配置](https://cli.fcbyk.com/zh/cli/alias/config)

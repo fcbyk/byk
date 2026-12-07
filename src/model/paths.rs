@@ -115,6 +115,14 @@ impl PathLayout {
     pub fn tap_index_path(&self) -> PathBuf {
         self.tap_dir().join("index.json")
     }
+
+    /// `byk add` 的账本：CLI Home 根部的 `add.json`。
+    ///
+    /// 放在 alias 目录之外：那里只看 `*.byk.json`，但账本混进去早晚会被
+    /// 当成一个别名文件扫到。
+    pub fn add_ledger_path(&self) -> PathBuf {
+        self.root_dir.join("add.json")
+    }
 }
 
 /// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
@@ -176,5 +184,17 @@ mod tests {
             layout.default_scope(),
             Scope::Named(DEFAULT_DOMAIN.to_string())
         );
+    }
+
+    #[test]
+    fn the_add_ledger_sits_outside_the_alias_directory() {
+        let layout = PathLayout::with_name("fcbyk_test_paths6");
+        let home = dirs::home_dir().unwrap();
+
+        assert_eq!(
+            layout.add_ledger_path(),
+            home.join(".fcbyk_test_paths6").join("add.json")
+        );
+        assert!(!layout.add_ledger_path().starts_with(layout.alias_dir()));
     }
 }

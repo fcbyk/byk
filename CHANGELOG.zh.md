@@ -2,9 +2,14 @@
 
 ### 破坏性变更
 
+- **`add` / `remove`**: 改为内置命令——叫这两个名字的别名被遮蔽，要用它请写 `byk --scope alias@<文件> add`
 - **`file add`**: 移除——`byk file alias@ops add ./hello.py` → 用 `set` 登记别名，并在 `$deps.files` 里自行声明副本
 - **`clone`**: 移除 `-d` / `--deps`——`byk file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
+
+### 新功能
+
+- **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录
 
 ## v0.11.0 (2026-12-07)
 

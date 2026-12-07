@@ -1,7 +1,7 @@
-//! `clone` 与 `merge` 共用的来源加载：位置参数形态与 `--tap` 索引路由。
+//! `clone`、`merge` 与 `add` 共用的来源加载：位置参数形态与 `--tap` 索引路由。
 //!
-//! 两者只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
-//! clone 落成新文件，merge 并入现有文件。
+//! 三者都只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
+//! clone 落成新文件，merge 并入现有文件，add 先按 [`tap::TapName`] 命名再落盘。
 
 use std::path::Path;
 
@@ -21,14 +21,24 @@ pub(crate) enum SourceArg {
 pub(crate) fn load(arg: &SourceArg, layout: &PathLayout) -> Result<source::Loaded, String> {
     match arg {
         SourceArg::Raw(spec) => source::load(spec, layout),
-        SourceArg::Tap(spec) => load_tap(spec, layout),
+        SourceArg::Tap(spec) => load_tap(spec, layout).map(|(loaded, _)| loaded),
     }
 }
 
 /// `--tap`：完整写法先找本地索引、缺失才回退远程；单 key 只搜本地。
-fn load_tap(source: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
+///
+/// 返回值多带一个 [`tap::TapName`]：`add` 要用它拼文件名与账本键，`clone` / `merge`
+/// 不看它。身份是路由自己知道的，事后再从标签里反推只会出错。
+pub(crate) fn load_tap(
+    source: &str,
+    layout: &PathLayout,
+) -> Result<(source::Loaded, tap::TapName), String> {
     match tap::parse_source(source)? {
-        tap::SourceSpec::Full(spec) => load_tap_full(&spec, layout),
+        tap::SourceSpec::Full(spec) => {
+            let name = spec.name();
+            let loaded = load_tap_full(&spec, layout)?;
+            Ok((loaded, name))
+        }
         tap::SourceSpec::Key(key) => load_tap_key(&key, layout),
     }
 }
@@ -61,7 +71,7 @@ fn load_tap_full(spec: &tap::Spec, layout: &PathLayout) -> Result<source::Loaded
 }
 
 /// 单 key：扫描所有本地 tap 索引；坏索引只警告并跳过，绝不回退远程。
-fn load_tap_key(key: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
+fn load_tap_key(key: &str, layout: &PathLayout) -> Result<(source::Loaded, tap::TapName), String> {
     let outcome = tap::search_local(&layout.root_dir, key)?;
     for warning in &outcome.warnings {
         eprintln!("{warning}");
@@ -71,11 +81,26 @@ fn load_tap_key(key: &str, layout: &PathLayout) -> Result<source::Loaded, String
         [] => Err(tap_key_not_found(key, &outcome, &layout.root_dir)),
         [matched] => {
             eprintln!("Tap index: local {}", matched.index_path.display());
+            // 身份先算：目标加载失败时报错里也能看出它属于哪个仓库
+            let name = tapped_name(&matched.repo, key)?;
             let target = tap::local_target(&matched.index_path, key, &matched.value)?;
-            load_target(key, target, layout, None)
+            let loaded = load_target(key, target, layout, None)?;
+            Ok((loaded, name))
         }
         many => Err(tap_key_ambiguous(key, many)),
     }
+}
+
+/// 单 key 命中的仓库标识是 `<user>/<repo>`；拼回身份时它必须还是两段。
+fn tapped_name(repo: &str, key: &str) -> Result<tap::TapName, String> {
+    let Some((user, repo)) = repo.split_once('/') else {
+        return Err(format!("Invalid local tap repository key: {:?}", repo));
+    };
+    Ok(tap::TapName {
+        user: user.to_string(),
+        repo: repo.to_string(),
+        key: key.to_string(),
+    })
 }
 
 fn tap_key_not_found(key: &str, outcome: &tap::SearchOutcome, root: &Path) -> String {

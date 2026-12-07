@@ -1,0 +1,74 @@
+---
+title: 添加与删除
+description: byk add 从 tap 索引装一个别名文件（连带依赖），byk remove 只删 add 装过的东西
+---
+
+# 添加与删除
+
+`byk add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`byk remove` 就是把它撤销。两者都没有新的底层逻辑——它们是 `clone --tap` 与 `file destroy` 前面加了一本账。
+
+```bash
+byk add hello               # 单 key，只在唯一一个本地 tap 索引里命中
+byk add user/repo/build     # 完整写法；本地索引优先，远程索引兜底
+byk add                     # 现在装了什么（与 `byk add` 相同）
+byk remove hello            # 一个已安装的 key
+byk remove user/repo/build  # 账本里精确的那一条
+```
+
+| 命令 | 做什么 |
+|------|--------|
+| `add <来源>` | 自动命名、从 tap 索引 clone、`deps install`、记账 |
+| `remove <目标>` | 查账本、`destroy`（连带清依赖）、清账本 |
+
+`<来源>` 的语法与 `clone --tap` 完全一致，见 [文件 - Tap 索引](/cli/file#tap-索引)。文件统一落到别名域 `~/.byk/alias/`，因此它按自己声明的 key 参与裸调用，不需要改任何设置。
+
+## 文件名与账本
+
+文件名由来源三元组拼成，`/` 换成 `_`：
+
+```
+user/repo/key  →  ~/.byk/alias/user_repo_key.byk.json
+```
+
+- **`@<ref>` 不进文件名。** `user/repo@v1/key` 与 `user/repo/key` 落到同一个文件；ref 只决定取哪份内容。想换 ref 就先 `remove` 再 `add`。
+- **文件名只做身份，不做归属。** 同名文件也可能是手工建的。只有账本说它是 `add` 装的，`remove` 才会删。
+- 账本是 `~/.byk/add.json`，形态 `{ "<user>/<repo>/<key>": "<stem>" }`。它只存文件 stem，不存绝对路径，所以用 `config` 把别名域挪走后账本依然指向新根下的同名文件。
+- 不同来源的同名 key 可以共存（`a/x/hello` 与 `b/y/hello` 分别落到 `a_x_hello.byk.json` 与 `b_y_hello.byk.json`）。它们文件内部的同名 key 仍会在合并空间里冲突——那是另一套机制，不是安装冲突。
+- 账本读不出来就报错，绝不回退成空账本：byk 不会覆盖一本自己看不懂的账本。
+
+## `add` 的执行顺序
+
+1. 按 `--tap` 的规则解析来源：单 key 只搜本地索引，完整写法本地索引优先、缺失才回退远程 `byk.tap.json`。
+2. 以下情况直接拒绝：这个来源已经记过账（`Already installed`）、另一个来源已经占了同一个文件名、文件存在但账本不认识它。
+3. 按常规的 `$clone` 过滤与 `$deps.files` 冻结落盘。
+4. 记账（原子写）。
+5. 执行 `deps install`。没有 `$deps` 就是没东西要装；装依赖失败不回滚文件与账本，重跑 `deps install` 即可。
+
+```bash
+$ byk add hello
+Tap index: local ~/.byk/tap/aaa/bb/byk.tap.json
+Tap hello -> ~/.byk/tap/aaa/bb/aliases/hello.byk.json
+Cloned ~/.byk/tap/aaa/bb/aliases/hello.byk.json to ~/.byk/alias/aaa_bb_hello.byk.json
+Installed aaa/bb/hello to ~/.byk/alias/aaa_bb_hello.byk.json
+```
+
+## `remove` 的执行顺序
+
+1. 在账本里找目标：完整三元组精确匹配；单个 key 按每个条目的末段匹配，多条命中时列全名让你写清楚。
+2. 文件还在 → 执行 `byk file alias@<stem> destroy --yes`，依赖目录 `.byk_deps/<stem>/` 一并删除。
+3. 文件已经不在了（你手工删过）→ 只清账本条目并给一行警告，别的什么都不动。
+4. 清掉账本条目。
+
+```bash
+$ byk remove aaa/bb/hello
+Removed ~/.byk/alias/.byk_deps/aaa_bb_hello
+Removed ~/.byk/alias/aaa_bb_hello.byk.json
+```
+
+账本里没有的目标报 `Not installed by add`，不删任何文件：手工建的 `alias@` 同名文件、别的工具装进来的文件都是安全的。两个命令不带参数时都列账本。
+
+## 相关
+
+- [文件 - Tap 索引](/cli/file#tap-索引) —— `clone --tap` 与 `byk.tap.json`
+- [Tap](/cli/tap) —— 安装 tap 仓库本身
+- [别名配置](/cli/alias/config) —— `$deps` 与 `$clone`

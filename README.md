@@ -9,9 +9,11 @@ conventions for README, CHANGELOG, code comments and commit messages.
 
 > An alias runner. Commands live in `*.byk.json`, you call them by short names.
 
-byk has three parts and nothing else:
+byk has five parts and nothing else:
 
 - `byk <alias...>` — runs an alias
+- `byk add <source>` — installs one alias file from a tap, dependencies included
+- `byk remove <target>` — removes one that `add` installed
 - `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
 - `byk print` — prints byk's info
 
@@ -75,6 +77,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [Overview](https://cli.fcbyk.com/cli)
 - [Command line](https://cli.fcbyk.com/cli/commands)
+- [Add & Remove](https://cli.fcbyk.com/cli/add)
 - [File](https://cli.fcbyk.com/cli/file)
 - [Print](https://cli.fcbyk.com/cli/print)
 - [Alias configuration](https://cli.fcbyk.com/cli/alias/config)

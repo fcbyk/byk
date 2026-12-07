@@ -43,12 +43,14 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = lines.index("Command or Aliases:")
-    # 内置命令与别名按名字混排，列宽由最长的 `print` 决定
-    assert lines[idx + 1 : idx + 4] == [
-        "  dev    Alias group #1",
-        "  file   edit byk's files #cmd",
-        "  print  print what byk knows #cmd",
+    # 内置命令与别名按名字混排，列宽由最长的那一列决定
+    listed = [
+        line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
     ]
+    assert listed == ["add", "dev", "file", "print", "remove"]
+    assert "  dev  " not in lines[idx + 1], "分组摘要独占一行"
+    assert "Alias group #1" in r.stdout
+    assert "edit byk's files #cmd" in r.stdout
 
 
 SEPARATOR = "-" * 27

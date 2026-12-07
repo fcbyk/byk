@@ -12,7 +12,7 @@ byk file work@file command [args...]  # current directory
 byk file alias@file command [args...] # alias directory ~/.byk/alias/
 ```
 
-`file` is one of byk's two built-in commands: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, `config` for [byk's settings](/cli/config), `tap` for [tap repositories](/cli/tap), or `shell` for [your shell's startup file](/cli/shell) — and the second is the command.
+`file` is one of byk's built-in commands: it is matched by name before alias lookup and takes its own commands. The first word after it is the target — an alias file here, `config` for [byk's settings](/cli/config), `tap` for [tap repositories](/cli/tap), or `shell` for [your shell's startup file](/cli/shell) — and the second is the command.
 
 ```bash
 byk file alias@ops init                         # create ~/.byk/alias/ops.byk.json
@@ -292,7 +292,7 @@ Local path resolution:
 
 #### Tap index
 
-A repository can publish many alias files without keeping them all at the root: `--tap` reads a routing table named `byk.tap.json` from the repository root.
+A repository can publish many alias files without keeping them all at the root: `--tap` reads a routing table named `byk.tap.json` from the repository root. To install one entry into the alias domain in one step, with its dependencies, see [Add & Remove](/cli/add).
 
 ```bash
 git clone https://github.com/user/repo ~/.byk/tap/user/repo   # or: byk file tap add user/repo

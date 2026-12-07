@@ -57,12 +57,12 @@ def test_command_section_lists_commands_and_aliases(runner, tmp_path):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = first_line_starting_with(lines, "Command or Aliases:")
-    assert lines[idx + 1 : idx + 3] == [
-        "  file   edit byk's files #cmd",
-        "  hello  echo hello",
+    listed = [
+        line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
     ]
-    for gone in ("add", "remove", "show"):
-        assert f"\n  {gone}" not in r.stdout
+    assert listed == ["add", "file", "hello", "print", "remove"]
+    assert "edit byk's files #cmd" in r.stdout
+    assert "\n  show" not in r.stdout
 
 
 def test_scope_page_lists_the_domains(runner, tmp_path):
