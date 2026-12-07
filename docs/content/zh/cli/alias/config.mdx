@@ -330,7 +330,6 @@ Aliases:
 byk file alias@tool deps install      # 抓文件并安装声明的包
 byk file alias@tool deps status       # 已声明、已安装、缺失、过期
 byk file alias@tool deps uninstall    # 删除整个专属目录
-byk file alias@tool clone <source> -d # 或克隆后立刻安装
 ```
 
 ```json title="~/.byk/alias/tool.byk.json"
@@ -358,7 +357,6 @@ byk file alias@tool clone <source> -d # 或克隆后立刻安装
 | `name` | 保存的文件名，覆盖从地址推导的值；`extract` 必须写，用它命名解压出的目录 |
 | `extract` | 按 tar 系压缩包解压（`tar.gz` / `tar.xz` / `tar.bz2`，自动检测压缩），交给系统 `tar`；内容落进 `<to>/<name>`，单层顶层目录会被剥掉，日志行标记 `(extract)`。必须写 `name`。归档条目越界会中止安装，落点与其它条目不得相等或互相嵌套。与 `exec` 互斥 |
 | `exec` | 给下载的文件加可执行位（Windows 上是 no-op） |
-| `owner` | 这条资源归属的**顶层**别名 key（单段：不含 `.`、`@`、空格，也不以 `$` 开头）。`remove` 删除该 key 时一并删掉条目和本地文件；`clone` 连同 key 一起丢弃；`merge` 把 key 与条目当成一个整体搬运。多个别名共用的资源不要写——没有 `owner` 的条目永远不会被自动删除 |
 | `pip` | Python 包规格（PEP 508，如 `requests`、`click>=8.0`）；装进专属目录里的 `.venv`，缺失时用 `python3`（Windows 是 `python`）创建。用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；它不会自动进 `PATH`。需要 Python 3 |
 | `npm` | npm 包规格（`chalk`、`commander@^12`、`@scope/pkg`）；装进专属目录的 `node_modules`，缺失时写一个最小 `package.json`（`byk-deps`、`private`）。用 `${deps_npm_bin}` 引用 `node_modules/.bin`；它不会自动进 `PATH`。需要 Node.js / npm |
 | 同步（`files`） | 声明就是期望状态：缺的装、变的重下、声明里移除的删；`.byk-deps.json` 清单保证没变的资源不会重复下载 |
@@ -391,7 +389,7 @@ Windows 还有一条规则：`/sub` 这种路径没有盘符，Windows 会按当
 
 用 `${deps_dir}` 引用专属目录。这个目录归 byk 管：安装会按声明同步文件条目，所以不要在里面放必须熬过安装的东西。
 
-`print check` 只校验声明本身（能否解析、两个条目是否落点冲突、包条目是否非空字符串）；相对 `src` 按文件自己的目录解析，`owner` 指向不存在的 key 会警告。缺什么、过期什么，是 `deps status` 的职责。
+`print check` 只校验声明本身（能否解析、两个条目是否落点冲突、包条目是否非空字符串）；相对 `src` 按文件自己的目录解析。缺什么、过期什么，是 `deps status` 的职责。
 
 `$var`、`$paths` 与 `$deps` 本身都先经过变量替换，所以 `${version}` 这类自定义变量可以拼 URL。
 

@@ -826,7 +826,6 @@ mod tests {
             name: Some("tool".to_string()),
             extract: false,
             exec: true,
-            owner: None,
         };
         let asset = PlannedAsset {
             index: 0,

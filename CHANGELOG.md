@@ -1,3 +1,11 @@
+## Unreleased
+
+### Breaking Changes
+
+- **`file add`**: removed — `byk file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
+- **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk file alias@ops deps install`
+- **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
+
 ## v0.11.0 (2026-12-07)
 
 ### Breaking Changes

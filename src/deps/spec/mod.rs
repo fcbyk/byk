@@ -8,6 +8,6 @@ mod path;
 mod plan;
 
 pub(crate) use layout::{GITIGNORE, NODE_MODULES, VENV_DIR, deps_dir, node_modules_bin, venv_bin};
-pub(crate) use parse::{is_windows_reserved, parse_deps};
-pub(crate) use path::{freeze_src, last_segment, normalize_url, pending_var};
+pub(crate) use parse::parse_deps;
+pub(crate) use path::{freeze_src, pending_var};
 pub(crate) use plan::{check_conflicts, plan_entries};

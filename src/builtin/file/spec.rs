@@ -149,7 +149,6 @@ pub(crate) enum Verb {
     Destroy,
     Clear,
     Set,
-    Add,
     Remove,
     Json,
     Path,
@@ -194,12 +193,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         verb: Verb::Set,
         description: "Create or update an alias",
         usage: "[key]",
-    },
-    VerbInfo {
-        name: "add",
-        verb: Verb::Add,
-        description: "Add a Python or Node.js script as an alias",
-        usage: "<source>",
     },
     VerbInfo {
         name: "remove",
@@ -358,28 +351,10 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         description: "Prepend directories to PATH (omit key)",
     },
     OptionInfo {
-        verb: Verb::Add,
-        flag: "--as",
-        syntax: "--as <key>",
-        description: "Set the alias key; defaults to the file name",
-    },
-    OptionInfo {
-        verb: Verb::Add,
-        flag: "--desc",
-        syntax: "--desc <text>",
-        description: "Set the description",
-    },
-    OptionInfo {
         verb: Verb::Clone,
         flag: "--tap",
         syntax: "-t, --tap <spec>",
         description: "Resolve a key from a local or GitHub byk.tap.json index",
-    },
-    OptionInfo {
-        verb: Verb::Clone,
-        flag: "--deps",
-        syntax: "-d, --deps",
-        description: "Also install the cloned file's dependencies",
     },
     OptionInfo {
         verb: Verb::Merge,
@@ -402,7 +377,7 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
 ];
 
 /// 选项别名：短写 → 完整 flag；帮助里的展示由 `syntax` 负责。
-pub(crate) const OPTION_ALIASES: &[(&str, &str)] = &[("-t", "--tap"), ("-d", "--deps")];
+pub(crate) const OPTION_ALIASES: &[(&str, &str)] = &[("-t", "--tap")];
 
 impl Verb {
     pub(crate) fn parse(raw: &str) -> Option<Self> {

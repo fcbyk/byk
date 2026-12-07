@@ -2,7 +2,7 @@
 //!
 //! 来源只占一个位置参数：`@name` / `alias@name`、本地路径、`https://…`，以及
 //! `github:` / `gitee:` / `jsdelivr:` / `ghproxy:` 前缀——平台与传输通道都写在
-//! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由，`-d` 顺带装依赖。
+//! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由。
 
 use crate::builtin::file::verbs::source_load::SourceArg;
 use crate::model::PathLayout;
@@ -22,14 +22,9 @@ pub(crate) fn run(
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
     let mut source: Option<SourceArg> = None;
-    let mut install_deps = false;
 
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
-        if arg == "-d" || arg == "--deps" {
-            install_deps = true;
-            continue;
-        }
         if arg == "-t" || arg == "--tap" {
             let spec = rest
                 .next()
@@ -44,10 +39,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     }
 
     let source = source.ok_or_else(|| "clone requires a source".to_string())?;
-    Ok(Options {
-        source,
-        install_deps,
-    })
+    Ok(Options { source })
 }
 
 /// 三种来源写法共用同一条「只接受一个」的规则。
@@ -62,23 +54,19 @@ fn take_source(slot: &mut Option<SourceArg>, next: SourceArg) -> Result<(), Stri
 mod imp {
     //! `clone`：把另一个别名文件复制为当前文件。
     //!
-    //! `-d` 在同一次调用里接着装 `$deps`：克隆先落盘再读声明，装依赖失败不回滚。
     //! `$deps.files[].src` 在这里冻结成绝对地址——落盘之后，文件没有自己的位置
     //! 信息，这是相对来源唯一一次能被解释的时刻。
 
-    use std::collections::HashSet;
     use std::path::Path;
 
     use serde_json::{Map, Value};
 
     use crate::builtin::file::io::create;
     use crate::builtin::file::io::path::resolve_target;
-    use crate::builtin::file::verbs::deps;
     use crate::builtin::file::verbs::source_load::{self, SourceArg};
     use crate::deps::{Origin, freeze_src, parse_deps, pending_var};
     use crate::model::PathLayout;
     use crate::model::Scope;
-    use crate::model::build_file_key;
     use crate::resolve::{
         FILE_DIR_VAR, VarTable, expand, is_alias_value, is_meta_object, is_meta_only, parse_clone,
         resolve_table_for,
@@ -100,7 +88,6 @@ mod imp {
         let path = create::destination(scope, stem, layout)?;
         let prepared = prepare(&loaded.data, &loaded.origin, &layout.root_dir)?;
         create::create(&path, &prepared.body)?;
-        // 先报落盘结果：后面的装依赖可能失败，但这行必须已经出现过。
         eprintln!("Cloned {} to {}", loaded.label, path.display());
         if prepared.skipped > 0 {
             eprintln!(
@@ -124,35 +111,7 @@ mod imp {
                 }
             );
         }
-
-        if options.install_deps {
-            install_deps(scope, stem, layout)?;
-        }
         Ok(())
-    }
-
-    /// 克隆成功后再装依赖。
-    ///
-    /// 安装不二次确认，进度直接打出来；失败不回滚，提示重跑 `deps install` 比删掉更安全。
-    fn install_deps(scope: &Scope, stem: &str, layout: &PathLayout) -> Result<(), String> {
-        let hint = format!("byk {} deps install", build_file_key(stem, scope));
-        let fail = |err: String| {
-            format!("Failed to install dependencies: {err}\nHint: run `{hint}` to retry")
-        };
-
-        let (target, declared) = deps::declaration(scope, stem, layout).map_err(fail)?;
-        let Some(decl) = declared else {
-            eprintln!("Cloned file declares no $deps; nothing to install");
-            return Ok(());
-        };
-        if decl.files.is_empty() && decl.pip.is_empty() && decl.npm.is_empty() {
-            eprintln!(
-                "Cloned file declares no assets ($deps.files, $deps.pip and $deps.npm are empty)"
-            );
-            return Ok(());
-        }
-
-        deps::install(scope, stem, &target, layout, &decl, false).map_err(fail)
     }
 
     /// clone 的写回：剔除 `$clone: false` 的子树，并把每条 `$deps.files[].src`
@@ -177,11 +136,9 @@ mod imp {
         })?;
         guard_credentials(origin, &root)?;
 
-        let before = top_level_keys(&root);
         let strip = strip_clone_disabled(&mut root)?;
-        let pruned = prune_owned_deps(&mut root, &before)?;
         let frozen = freeze_sources(&mut root, origin, byk_root)?;
-        let changed = strip.changed || frozen > 0 || pruned > 0;
+        let changed = strip.changed || frozen > 0;
 
         let body = if changed {
             encode(&root)?
@@ -194,65 +151,6 @@ mod imp {
             frozen,
             skipped: strip.skipped,
         })
-    }
-
-    /// 本文件的顶层别名 key；`$` 开头的元数据不算。
-    fn top_level_keys(root: &Value) -> HashSet<String> {
-        root.as_object()
-            .map(|object| {
-                object
-                    .keys()
-                    .filter(|key| !key.starts_with('$'))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// 剪掉被 clone 剔除的顶层 key 后，连带删掉 `owner == key` 的依赖条目。
-    ///
-    /// 只处理本次真的被剪掉的 key：本来就不存在的 owner 保持原样，交给 `--check` 报警。
-    fn prune_owned_deps(root: &mut Value, before: &HashSet<String>) -> Result<usize, String> {
-        let after = top_level_keys(root);
-        let removed: HashSet<&str> = before
-            .iter()
-            .filter(|key| !after.contains(*key))
-            .map(String::as_str)
-            .collect();
-        if removed.is_empty() {
-            return Ok(0);
-        }
-
-        let Some(deps) = root.get_mut("$deps").and_then(Value::as_object_mut) else {
-            return Ok(0);
-        };
-        let Some(files) = deps.get_mut("files").and_then(Value::as_array_mut) else {
-            return Ok(0);
-        };
-
-        let mut pruned = 0;
-        files.retain(|item| {
-            let keep = item
-                .get("owner")
-                .and_then(Value::as_str)
-                .is_none_or(|owner| !removed.contains(owner));
-            if !keep {
-                pruned += 1;
-            }
-            keep
-        });
-        if pruned == 0 {
-            return Ok(0);
-        }
-
-        if files.is_empty() {
-            deps.remove("files");
-        }
-        let deps_empty = deps.is_empty();
-        if deps_empty && let Some(root) = root.as_object_mut() {
-            root.remove("$deps");
-        }
-        Ok(pruned)
     }
 
     /// 把 `$deps.files[].src` 展开变量后冻结；相对地址的基准是来源本身。
@@ -433,7 +331,6 @@ mod imp {
     #[derive(Debug)]
     pub(crate) struct Options {
         pub(crate) source: SourceArg,
-        pub(crate) install_deps: bool,
     }
 }
 
@@ -611,7 +508,6 @@ mod tests {
         assert_eq!(raw(&["jsdelivr:a/b@v1/x"]), "jsdelivr:a/b@v1/x");
         assert_eq!(raw(&["ghproxy:a/b"]), "ghproxy:a/b");
         assert_eq!(raw(&["-"]), "-");
-        assert_eq!(raw(&["a/b/c", "-d"]), "a/b/c");
     }
 
     #[test]
@@ -646,48 +542,6 @@ mod tests {
             parse_args(&args(&["--tap", "a/b/k", "github:c/d"])).unwrap_err(),
             "clone takes exactly one source"
         );
-        assert!(
-            parse_args(&args(&["-t", "a/b/k", "-d"]))
-                .unwrap()
-                .install_deps
-        );
-    }
-
-    #[test]
-    fn parses_install_deps_in_any_position() {
-        assert!(parse_args(&args(&["a/b/c", "-d"])).unwrap().install_deps);
-        assert!(
-            parse_args(&args(&["--deps", "a/b/c"]))
-                .unwrap()
-                .install_deps
-        );
-        assert!(!parse_args(&args(&["a/b/c"])).unwrap().install_deps);
-
-        let mixed = parse_args(&args(&["github:a/b/c", "-d"])).unwrap();
-        assert!(mixed.install_deps);
-        assert!(matches!(mixed.source, SourceArg::Raw(_)));
-
-        assert_eq!(
-            parse_args(&args(&["-d"])).unwrap_err(),
-            "clone requires a source"
-        );
-    }
-
-    #[test]
-    fn install_deps_skips_without_declaration() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", "{\"a\": \"echo a\"}");
-
-        run(
-            &Scope::Named("alias".into()),
-            "ops",
-            &args(&[source.to_str().unwrap(), "-d"]),
-            &layout,
-        )
-        .unwrap();
-
-        assert!(layout.alias_dir().join("ops.byk.json").is_file());
     }
 
     #[test]
@@ -909,46 +763,6 @@ mod tests {
 
         assert_eq!(doc, json!({"group": {"shared": {"run": "echo run"}}}));
         assert_eq!(prepared.skipped, 2);
-    }
-
-    #[test]
-    fn prepare_drops_owned_deps_with_the_stripped_key() {
-        let prepared = strip(
-            r#"{
-                "keep": "echo keep",
-                "mine": {"$clone": false, "$cmd": "echo mine"},
-                "$deps": {"files": [
-                    {"src": "https://e.com/a", "name": "a", "owner": "mine"},
-                    {"src": "https://e.com/b", "name": "b", "owner": "keep"},
-                    {"src": "https://e.com/c", "name": "c"}
-                ]}
-            }"#,
-        );
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
-
-        assert_eq!(
-            doc["$deps"]["files"],
-            json!([
-                {"src": "https://e.com/b", "name": "b", "owner": "keep"},
-                {"src": "https://e.com/c", "name": "c"}
-            ])
-        );
-    }
-
-    #[test]
-    fn prepare_drops_deps_that_become_empty() {
-        let prepared = strip(
-            r#"{
-                "keep": "echo keep",
-                "mine": {"$clone": false, "$cmd": "echo mine"},
-                "$deps": {"files": [
-                    {"src": "https://e.com/a", "name": "a", "owner": "mine"}
-                ]}
-            }"#,
-        );
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
-
-        assert!(doc.get("$deps").is_none(), "{doc}");
     }
 
     #[test]

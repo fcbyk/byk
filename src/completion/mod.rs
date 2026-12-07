@@ -980,7 +980,6 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
-                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
@@ -1132,9 +1131,7 @@ mod tests {
                 "--help".to_string(),
                 "-h".to_string(),
                 "-t".to_string(),
-                "--tap".to_string(),
-                "-d".to_string(),
-                "--deps".to_string()
+                "--tap".to_string()
             ]
         );
         // 第二个源不补

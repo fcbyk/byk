@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::deps::spec::plan_entries;
-use crate::deps::types::{Declaration, DepEntry, Origin, PlannedAsset, path_to_slash};
+use crate::deps::types::{Declaration, Origin, PlannedAsset};
 use crate::net::{Channel, Route};
 
 use super::count_files;
@@ -56,93 +56,6 @@ pub(crate) fn install_file(
         grant_exec(index, &asset.dest)?;
     }
     Ok(())
-}
-
-/// 把一条资产装进专属目录并记进清单：`add` 用，不触碰声明里的其他条目。
-///
-/// 内容已经在内存里（本地读取或远程下载），这里只负责落盘与记账；与
-/// `deps install` 共用清单格式，下一次增量安装会直接 `keep`。
-pub(crate) fn install_asset_bytes(
-    deps_dir: &Path,
-    key: &str,
-    entry: &DepEntry,
-    bytes: &[u8],
-) -> Result<(), String> {
-    ensure_gitignore(deps_dir)?;
-    let decl = Declaration {
-        doc_dir: None,
-        files: vec![entry.clone()],
-        pip: Vec::new(),
-        npm: Vec::new(),
-    };
-    let assets = plan_entries(&decl, deps_dir, key)?;
-    let asset = assets
-        .first()
-        .ok_or_else(|| "internal error: no asset planned".to_string())?;
-
-    if asset.dest.symlink_metadata().is_ok() {
-        return Err(exists_message(asset.index, &asset.label, &asset.dest));
-    }
-    let parent = asset.dest.parent().ok_or_else(|| {
-        format!(
-            "files[{}]: \"{}\" has no parent",
-            asset.index,
-            asset.dest.display()
-        )
-    })?;
-    fs::create_dir_all(parent).map_err(|e| {
-        format!(
-            "files[{}]: cannot create {}: {e}",
-            asset.index,
-            parent.display()
-        )
-    })?;
-
-    let scratch = scratch_path(&asset.dest);
-    if let Err(e) = fs::write(&scratch, bytes) {
-        let _ = fs::remove_file(&scratch);
-        return Err(format!(
-            "files[{}]: cannot write {}: {e}",
-            asset.index,
-            asset.dest.display()
-        ));
-    }
-    if let Err(e) = commit(&scratch, &asset.dest) {
-        let _ = fs::remove_file(&scratch);
-        return Err(format!(
-            "files[{}]: cannot write {}: {e}",
-            asset.index,
-            asset.dest.display()
-        ));
-    }
-    if asset.exec {
-        grant_exec(asset.index, &asset.dest)?;
-    }
-    record_asset(deps_dir, entry, asset)
-}
-
-/// 清单只补这一条：同落点的旧记录被替换，其他记录原样保留。
-fn record_asset(deps_dir: &Path, entry: &DepEntry, asset: &PlannedAsset) -> Result<(), String> {
-    let dest = asset.dest.strip_prefix(deps_dir).map_err(|_| {
-        format!(
-            "internal error: {} is outside {}",
-            asset.dest.display(),
-            deps_dir.display()
-        )
-    })?;
-    let desired = sync::entry_for(entry, asset, path_to_slash(dest));
-
-    let mut entries = match sync::load(deps_dir) {
-        sync::State::Present(manifest) => manifest.entries,
-        sync::State::Missing => Vec::new(),
-        sync::State::Unusable(why) => {
-            eprintln!("Warning: ignoring {}: {why}", sync::MANIFEST_NAME);
-            Vec::new()
-        }
-    };
-    entries.retain(|have| have.dest != desired.dest);
-    entries.push(desired);
-    sync::save(deps_dir, &entries, byk_version())
 }
 
 /// 解压一条资产。整目录替换：先解到同级的临时目录，再两跳 rename 换上去。
@@ -695,73 +608,6 @@ fn sync_files(
     }
     warn_unknown(&inspection.diff.unknown, deps_dir);
 
-    Ok(())
-}
-
-/// `remove` 删掉顶层别名后的清理第一步：读清单、算差集，不改任何东西。
-///
-/// 清单缺失或读不懂时返回 `None` 并告警：没有记账就分不清哪些是 byk 装的。
-pub(crate) fn plan_removals(
-    deps_dir: &Path,
-    key: &str,
-    decl: &Declaration,
-) -> Result<Option<sync::Inspection>, String> {
-    match sync::load(deps_dir) {
-        sync::State::Present(_) => {}
-        sync::State::Missing => {
-            eprintln!(
-                "Warning: {} is missing in {}; skipped the local cleanup",
-                sync::MANIFEST_NAME,
-                deps_dir.display()
-            );
-            return Ok(None);
-        }
-        sync::State::Unusable(why) => {
-            eprintln!(
-                "Warning: ignoring {}: {why}; skipped the local cleanup",
-                sync::MANIFEST_NAME
-            );
-            return Ok(None);
-        }
-    }
-
-    let assets = plan_entries(decl, deps_dir, key)?;
-    let inspection = sync::inspect(&decl.files, &assets, deps_dir, false)?;
-    Ok(Some(inspection))
-}
-
-/// `remove` 的清理第二步：只执行删除，并更新清单；不下载、不碰 pip / npm。
-pub(crate) fn apply_removals(
-    deps_dir: &Path,
-    key: &str,
-    inspection: &sync::Inspection,
-) -> Result<(), String> {
-    let mut next: BTreeMap<String, sync::ManifestEntry> = inspection
-        .installed
-        .iter()
-        .map(|entry| (entry.dest.clone(), entry.clone()))
-        .collect();
-
-    let mut removed = 0usize;
-    for entry in &inspection.diff.removed {
-        let path = deps_dir.join(&entry.dest);
-        eprintln!("  remove  {}", label_of(key, &entry.dest));
-        remove_installed(&path)?;
-        prune_empty_parents(deps_dir, &path);
-        next.remove(&entry.dest);
-        removed += 1;
-    }
-
-    next.retain(|dest, _| inspection.desired.iter().any(|want| &want.dest == dest));
-    sync::save(deps_dir, &ordered(&next), byk_version())?;
-
-    if removed > 0 {
-        eprintln!(
-            "Removed {} from {}",
-            count_files(removed),
-            deps_dir.display()
-        );
-    }
     Ok(())
 }
 

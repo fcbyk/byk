@@ -125,7 +125,7 @@ def test_help_is_not_a_command(runner):
     assert result.returncode == 1
     assert 'Unknown command: "help"' in result.stderr
     assert (
-        "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
+        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
         in result.stderr
     )
     assert "help" not in result.stderr.split("Available:", 1)[1].split("Hint:", 1)[0]
@@ -137,7 +137,7 @@ def test_unknown_command_lists_available_commands(runner):
     assert result.returncode == 1
     assert 'Unknown command: "bogus"' in result.stderr
     assert (
-        "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
+        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
         in result.stderr
     )
 

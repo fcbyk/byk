@@ -9,7 +9,7 @@ use crate::deps::types::{Declaration, DepEntry};
 const DEP_FIELDS: [&str; 3] = ["files", "pip", "npm"];
 
 /// `$deps.files` 条目允许的字段；报错时按这个顺序列出。
-const ENTRY_FIELDS: [&str; 6] = ["src", "to", "name", "extract", "exec", "owner"];
+const ENTRY_FIELDS: [&str; 5] = ["src", "to", "name", "extract", "exec"];
 
 /// Windows 保留设备名；作为落盘文件名的主名（首段）时拒绝。
 const WINDOWS_RESERVED: [&str; 22] = [
@@ -158,7 +158,6 @@ where
 
     let extract = parse_flag(index, "extract", &read)?;
     let exec = parse_flag(index, "exec", &read)?;
-    let owner = parse_owner(index, string_field("owner")?)?;
 
     // 解压条目落点是 `<to>/<name>`：`name` 就是目录名，不能从归档文件名推导
     if extract && name.is_none() {
@@ -179,30 +178,7 @@ where
         name,
         extract,
         exec,
-        owner,
     })
-}
-
-/// `owner` 只认本文件的顶层别名 key：单段、非空，不带 `$`、`.`、`@` 或空格。
-fn parse_owner(index: usize, raw: Option<String>) -> Result<Option<String>, String> {
-    let Some(owner) = raw else {
-        return Ok(None);
-    };
-    let reject = |why: &str| format!("files[{index}]: \"owner\" {why}");
-
-    if owner.is_empty() {
-        return Err(reject("must not be empty"));
-    }
-    if owner.starts_with('$') {
-        return Err(reject("must name an alias, not a metadata field"));
-    }
-    if owner.contains('.') {
-        return Err(reject("must be a top-level key, not a dotted path"));
-    }
-    if owner.contains('@') || owner.contains(' ') {
-        return Err(reject("must not contain `@` or a space"));
-    }
-    Ok(Some(owner))
 }
 
 fn parse_flag<F>(index: usize, field: &'static str, read: &F) -> Result<bool, String>
@@ -265,9 +241,7 @@ fn parse_relative_dir(index: usize, raw: &str) -> Result<Vec<String>, String> {
 }
 
 /// 主名是否是 Windows 保留设备名（`CON`、`NUL`、`COM1`……）。
-///
-/// 文件名与 `add` 拿别名 key 当目录名时共用这一条规则。
-pub(crate) fn is_windows_reserved(raw: &str) -> bool {
+fn is_windows_reserved(raw: &str) -> bool {
     let stem = raw
         .split('.')
         .next()
@@ -351,21 +325,6 @@ mod tests {
         assert_eq!(entry.to, vec!["bin", "sub"]);
         assert_eq!(entry.name.as_deref(), Some("t"));
         assert!(entry.exec);
-    }
-
-    #[test]
-    fn owner_accepts_a_single_top_level_key() {
-        let parsed = entry(json!([{"src": "https://e.com/t", "owner": "deploy"}]), 0);
-        assert_eq!(parsed.owner.as_deref(), Some("deploy"));
-        assert_eq!(entry(json!(["https://e.com/t"]), 0).owner, None);
-    }
-
-    #[test]
-    fn owner_rejects_dotted_metadata_and_padded_keys() {
-        for bad in ["", "$deps", "web.deploy", "a@b", "a b"] {
-            let err = parse(json!([{"src": "https://e.com/t", "owner": bad}])).unwrap_err();
-            assert!(err.contains("\"owner\""), "{bad}: {err}");
-        }
     }
 
     #[test]

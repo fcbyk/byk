@@ -472,9 +472,9 @@ mod tests {
         // 已移除的选项不出现在帮助里
         assert!(!text.contains("-gh"));
         assert!(!text.contains("--gitee"));
-        // index 路由与依赖安装仍是选项
+        // index 路由仍是选项；顺带装依赖的 `--deps` 已移除
         assert!(text.contains("--tap"));
-        assert!(text.contains("--deps"));
+        assert!(!text.contains("--deps"));
     }
 
     #[test]
@@ -535,7 +535,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, add, remove, json, path, rename, clone, merge, link, deps"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
         ));
         assert!(!err.contains(", help"));
     }

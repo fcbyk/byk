@@ -779,14 +779,12 @@ def test_clone_source_prefixes_are_completed(runner):
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
     assert short.stdout.splitlines() == []
-    assert long.stdout.splitlines() == ["--help", "--tap", "--deps"]
+    assert long.stdout.splitlines() == ["--help", "--tap"]
     assert both.stdout.splitlines() == [
         "--help\tPrint help",
         "-h\tPrint help",
         "-t\tResolve a key from a local or GitHub byk.tap.json index",
         "--tap\tResolve a key from a local or GitHub byk.tap.json index",
-        "-d\tAlso install the cloned file's dependencies",
-        "--deps\tAlso install the cloned file's dependencies",
     ]
 
 def test_clone_rejects_unknown_option(runner):

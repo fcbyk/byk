@@ -33,10 +33,6 @@ pub(crate) struct DepEntry {
     pub(crate) extract: bool,
     /// 非 Windows 补 `chmod 755`。
     pub(crate) exec: bool,
-    /// 顶层别名 key：删除该 key 时顺带删掉这条资产。
-    ///
-    /// 不参与安装与清单；多个别名共用的资产不写这个字段。
-    pub(crate) owner: Option<String>,
 }
 
 /// 计划层产物：绝对落点已确定。

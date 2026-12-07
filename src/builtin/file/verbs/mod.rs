@@ -1,6 +1,5 @@
 //! `file` 的动词。
 
-pub(super) mod add;
 pub(super) mod clear;
 pub(super) mod clone;
 pub(super) mod deps;

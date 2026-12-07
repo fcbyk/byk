@@ -1,3 +1,11 @@
+## 未发布
+
+### 破坏性变更
+
+- **`file add`**: 移除——`byk file alias@ops add ./hello.py` → 用 `set` 登记别名，并在 `$deps.files` 里自行声明副本
+- **`clone`**: 移除 `-d` / `--deps`——`byk file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk file alias@ops deps install`
+- **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
+
 ## v0.11.0 (2026-12-07)
 
 ### 破坏性变更

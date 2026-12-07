@@ -195,8 +195,7 @@ struct ForgeParts<'a> {
 
 /// 解析前缀糖的公共形状，不碰路径后缀。
 ///
-/// 有 `#` 时 ref 可以含 `/`；没有 `#` 时第三段起才是路径。两条规则与
-/// [`forge_url`] / [`forge_script_url`] 共用，避免一个支持、一个不支持。
+/// 有 `#` 时 ref 可以含 `/`；没有 `#` 时第三段起才是路径。
 fn parse_forge<'a>(forge: Forge, spec: &'a str) -> Result<ForgeParts<'a>, String> {
     let (head, explicit_path) = match spec.split_once('#') {
         Some((head, path)) => (head, Some(path)),
@@ -255,15 +254,6 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     Ok(forge_file_url(forge, &parts, &dirs, &file))
 }
 
-/// `add` 用的前缀糖：路径原样保留，不补 `.byk.json`，也不接受仓库根。
-///
-/// 展开后仍是规范上游地址；`net.github` 选不选 ghproxy 由请求通道决定。
-pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
-    let parts = parse_forge(forge, spec)?;
-    let (dirs, file) = split_script_path(forge, parts.path)?;
-    Ok(forge_file_url(forge, &parts, &dirs, file))
-}
-
 fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -> String {
     let mut segments = Vec::with_capacity(dirs.len() + 4);
     segments.push(encode_segment(parts.user));
@@ -278,37 +268,6 @@ fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -
         &segments[2],
         &segments[3..].join("/"),
     )
-}
-
-/// `add` 的路径规则：必须写到文件，段里不能有 `.` / `..` / 空段。
-fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
-    if path.is_empty() {
-        return Err(format!(
-            "{} script source must name a file after the repository\nHint: write <user>/<repo>[@<ref>]/<path>, e.g. {}:user/repo/tool.py",
-            forge.name(),
-            forge.name().to_ascii_lowercase()
-        ));
-    }
-    if path.ends_with('/') {
-        return Err(format!(
-            "{} script source must name a file, not a directory: {:?}",
-            forge.name(),
-            path
-        ));
-    }
-
-    let mut parts: Vec<&str> = path.split('/').collect();
-    let file = parts.pop().unwrap_or_default();
-    for segment in parts.iter().copied().chain(std::iter::once(file)) {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err(format!(
-                "Invalid {} script path segment: {:?}",
-                forge.name(),
-                segment
-            ));
-        }
-    }
-    Ok((parts, file))
 }
 
 fn shape_error(forge: Forge) -> String {
@@ -554,7 +513,6 @@ pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
 enum FetchKind {
     Source,
     TapIndex,
-    Script,
 }
 
 /// 下载 `byk.tap.json`；404 时提示在仓库根目录补索引，而不是检查路径。
@@ -563,15 +521,6 @@ enum FetchKind {
 pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
     let channel = crate::builtin::file::source::channel(layout);
     fetch(url, FetchKind::TapIndex, channel)
-}
-
-/// 下载远程脚本内容：`add` 要先读 `byk-alias` 注释再决定落点。
-///
-/// 和 clone 共用 curl、通道与镜像提示，但内容只留在内存里；检查不通过时
-/// 随函数返回一并丢弃。
-pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
-    let channel = crate::builtin::file::source::channel(layout);
-    fetch(url, FetchKind::Script, channel)
 }
 
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。
@@ -629,7 +578,6 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
             let mut message = match kind {
                 FetchKind::Source => format!("Remote source not found: {shown}"),
                 FetchKind::TapIndex => format!("Tap index not found: {shown}"),
-                FetchKind::Script => format!("Remote script not found: {shown}"),
             };
             if !reason.is_empty() {
                 message.push_str(&format!("\nServer said: {}", reason));
@@ -640,9 +588,6 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
                 }
                 FetchKind::TapIndex => {
                     "\nHint: add byk.tap.json at the repository root"
-                }
-                FetchKind::Script => {
-                    "\nHint: check the repository, ref, and path; the source must name a file"
                 }
             });
             return Err(message);
@@ -1101,46 +1046,6 @@ mod tests {
             build("gitee:aaa/bb@v1/x"),
             "https://gitee.com/aaa/bb/raw/v1/x.byk.json"
         );
-    }
-
-    #[test]
-    fn forge_script_url_keeps_the_path_literal() {
-        assert_eq!(
-            forge_script_url(Forge::Github, "aaa/bb/tool.py").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/tool.py"
-        );
-        assert_eq!(
-            forge_script_url(Forge::Github, "aaa/bb@v1/dir/tool.py").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/dir/tool.py"
-        );
-        assert_eq!(
-            forge_script_url(Forge::Github, "aaa/bb@feature/x#dir/tool.py").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/feature/x/dir/tool.py"
-        );
-        assert_eq!(
-            forge_script_url(Forge::Gitee, "aaa/bb@v1/tool.sh").unwrap(),
-            "https://gitee.com/aaa/bb/raw/v1/tool.sh"
-        );
-        // 路径原样编码，不补任何后缀
-        assert_eq!(
-            forge_script_url(Forge::Github, "aa a/bb@v 1/dir name/xy.sh").unwrap(),
-            "https://raw.githubusercontent.com/aa%20a/bb/v%201/dir%20name/xy.sh"
-        );
-    }
-
-    #[test]
-    fn forge_script_url_requires_a_file_path() {
-        for spec in [
-            "aaa/bb",
-            "aaa/bb/",
-            "aaa/bb/dir/",
-            "aaa/bb/../x.py",
-            "aaa/bb/dir//x.py",
-        ] {
-            assert!(forge_script_url(Forge::Github, spec).is_err(), "{spec}");
-        }
-        let err = forge_script_url(Forge::Github, "github.com/aaa/bb").unwrap_err();
-        assert!(err.contains("must not include a host"), "{err}");
     }
 
     #[test]

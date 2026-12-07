@@ -1,6 +1,6 @@
 ---
 title: 文件
-description: file 命令的别名文件目标：创建、修改、添加脚本、安装依赖、克隆、合并、链接与查看一个别名文件
+description: file 命令的别名文件目标：创建、修改、安装依赖、克隆、合并、链接与查看一个别名文件
 ---
 
 # 文件
@@ -34,7 +34,7 @@ byk file alias@ops -h                           # 列出全部命令
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持字母、数字、`-`、`_` 与中文。
 - 不是文件地址的写法——`byk file ops`、`byk file alias@ops.build`——一律报 `Unknown target`。
 - 省略命令、或写 `-h` / `--help`，都会显示该文件的命令帮助；`byk file` 不带目标时列出可用目标与别名文件的命令清单。
-- 改写类命令只写被寻址的这个文件，以及 `add` / `deps` 对应的依赖目录；`clone`、`merge`、`link`、`init --link` 的来源只读。
+- 改写类命令只写被寻址的这个文件，以及 `deps` 对应的依赖目录；`clone`、`merge`、`link`、`init --link` 的来源只读。
 - `set` 与 `remove` 拒绝改写链接文件（单元素数组）；要改内容请直接编辑链接目标。`clear` 清空的是链接文件自身。
 - 需要文件存在的命令在目标缺失时，如果另一侧（当前目录 / `alias` 目录）有同名文件，会提示换用 `work@` 或 `alias@`；`path` 不要求文件存在。
 - 修改类命令的提示写 stderr；`json`、`path` 与帮助输出写 stdout，方便管道和 `$(...)`。
@@ -47,7 +47,6 @@ byk file alias@ops -h                           # 列出全部命令
 | `destroy` | 删除别名文件 |
 | `clear` | 重置为空对象 `{}` |
 | `set` | 创建或修改别名、文件级元数据 |
-| `add` | 把 Python 或 Node.js 脚本注册为别名 |
 | `remove` | 删除别名或整个分组 |
 | `json` | 输出文件内容 |
 | `path` | 输出文件绝对路径 |
@@ -140,65 +139,6 @@ byk file alias@ops set --paths ./bin --paths ~/tools/bin --private
 - `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/cli/alias/config#可见性)。
 - key 不能以 `$` 开头；元数据字段请用上面的选项，不要直接写进 key。
 
-### `add`
-
-```bash
-byk file alias@ops add ./hello.py                                 # key 取 hello
-byk file alias@ops add ./tool.py --as run --desc "Run it"
-```
-
-`add` 把本地路径、`http(s)` URL 或 `github:` / `gitee:` 前缀里的 Python / Node.js 脚本复制进该文件的依赖目录，并声明一条 `$deps.files`；别名从那里运行副本：
-
-```json
-{
-  "$deps": {
-    "files": [
-      { "src": "/abs/path/tool.py", "to": "add/run", "name": "tool.py", "owner": "run" }
-    ]
-  },
-  "run": {
-    "$cmd": "${python} '${deps_dir}/add/run/tool.py' ${...args}",
-    "$mode": "silent",
-    "$desc": "Run it"
-  }
-}
-```
-
-- 来源是已存在的本地 `.py` / `.js` / `.mjs` / `.cjs` 文件、`http://` / `https://` URL，或 `github:` / `gitee:` 前缀；URL 最后一段必须以上述扩展名结尾，写入 `src` 前会规范化 `.` / `..` 段。其他扩展名（包括 `.ts`）一律拒绝。带 userinfo 或查询串的 URL 会被拒绝，凭证不会进入文档。
-- 前缀写法与 clone 一致：`github:user/repo@v1/tool.py`、`github:user/repo@feature/x#bin/tool.py`。路径按字面保留——不补 `.byk.json`，所以必须指向文件且不能以 `/` 结尾；ghproxy 在安装时按 `net.github` 选择，`src` 只存规范的上游地址。
-- 脚本开头可以带一个 `byk-alias` 块，只允许 `name`、`desc`、`pip`、`npm`；字符串用双引号，`pip` / `npm` 是字符串数组。Python 用 `#` 行注释：
-
-  ```python
-  # /// byk-alias
-  # name = "hello"
-  # desc = "A simple hello world program"
-  # pip = ["requests<3", "rich"]
-  # ///
-  ```
-
-  JavaScript 用块注释，内部各行不需要 `//` 前缀（也接受 `//` 行注释、JSDoc 的 `*` 前缀和行首 `#`）：
-
-  ```js
-  /* /// byk-alias
-  name = "hello"
-  desc = "A simple hello world program"
-  npm = ["chalk@^5", "commander"]
-  /// */
-  ```
-
-  `--as` / `--desc` 优先于脚本块；两者都没有时 key 取文件名，且不写 `$desc`。`pip` / `npm` 会去重写入 `$deps.pip` / `$deps.npm`，`add` 只安装这里列出的包；同一个包写了不同的版本约束会在写入前失败。安装失败不会回滚——声明已经保存，重跑 `deps install` 即可。
-- 当文件或脚本声明了 `$deps.pip`，节点会得到 `$paths: ["${deps_pip_bin}"]`：`${python}` 优先解析到 venv 解释器，venv 的 `bin` / `Scripts` 也会进入子进程 PATH。
-- Node 脚本用 `node` 运行：`.js` 是 CommonJS，`.mjs` 是 ESM，`.cjs` 是 CommonJS。`$deps.npm` 装进 `<deps_dir>/node_modules`，Node 会从 `add/<key>/` 向上查找，所以不需要 `$paths`。
-- 本地相对路径按当前目录解析，`~` 展开，`src` 冻结为用 `/` 分隔的绝对路径。
-- `--as` 依次回退到脚本块的 `name`、本地文件名主干或 URL 最后一段去掉扩展名；只接受字母、数字、`-`、`_` 与中文——不能有 `.`、`@`、空格、路径分隔符或 `CON` / `NUL` / `COM1` 这类 Windows 保留名。
-- 脚本落在 `<deps_dir>/add/<key>/<文件名>`；会写入 `.byk_deps/.gitignore`，副本不会进仓库。
-- 命令用 `${deps_dir}` 引用副本，文件移动后别名仍然可用；`${python}` 按平台展开，`${...args}` 把 `byk --scope work@ops run a b` 转发给脚本。
-- `--desc` 优先于脚本块的 `desc`；两者都没有时不写 `$desc`。
-- 别名默认 `$mode: "silent"`：即使在终端也不回显 `> work@...` / `> python ...`，只留下脚本自己的输出；用 `set run --mode normal` 恢复回显。
-- `$deps.files` 条目记录原始本地路径或 URL，`owner` 指向新别名。`remove` 删除别名时会一并删掉条目和脚本副本；原始文件删掉后别名仍能运行，但 `deps install` 会读不到本地 `src`（远程 URL 会重新下载）。
-- 路径或 URL 含 `{` / `}` 会被拒绝，因为它会被当成占位符语法。
-- key 已存在、本地文件缺失、链接文件、不支持的协议、不支持的脚本扩展名、依赖落点已存在文件、`$deps` 格式错误，都会报错。
-
 ### `remove`
 
 ```bash
@@ -272,9 +212,8 @@ byk file alias@ops clone github:user/repo                     # 仓库根的 .by
 byk file alias@ops clone github:user/repo@main/tools/release.byk.json
 byk file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
 byk file alias@ops clone gitee:user/repo       # 从 Gitee 读取
-byk file alias@ops clone github:user/repo -d   # 顺便安装 $deps
 byk file alias@ops clone --tap user/repo/build # 从 byk.tap.json 解析 `build`
-byk file alias@ops clone -t user/repo@v1/build -d
+byk file alias@ops clone -t user/repo@v1/build
 ```
 
 来源可以是：
@@ -287,7 +226,6 @@ byk file alias@ops clone -t user/repo@v1/build -d
 | `github:<spec>` | GitHub raw；`<spec>` 见下面的「仓库简写」 |
 | `gitee:<spec>` | Gitee raw |
 | `-t` / `--tap` | 从本地或 GitHub 的 `byk.tap.json` 解析一个 key |
-| `-d` / `--deps` | 克隆后顺便安装该文件的 `$deps` |
 
 前缀只决定平台，拼出来的永远是规范上游地址：
 
@@ -299,7 +237,7 @@ byk file alias@ops clone -t user/repo@v1/build -d
 - **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk file config set net.github ghproxy`。它作用于 `clone`、`--tap` 远程索引与 `$deps` 下载；`gitee:` 和其它 host 不受影响，详见[设置](/cli/config)。
 - 带凭证的地址（`?token=…` 或 `user:pass@host`）永远直连：镜像看不到它。这类来源不能声明 `$deps`，否则凭证要么被写进文档，要么让资源静默 404。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
-- 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；只剩 `--tap` 与 `--deps`。
+- 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；只剩 `--tap`。
 
 仓库简写的格式：
 
@@ -350,7 +288,7 @@ byk file alias@ops clone -t user/repo@v1/build -d
 - `src` 里的变量在 clone 时用来源的 `$var` 加 `${byk_dir}` 展开，本地来源还加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义名称会失败：它们只相对于未来的某次调用或另一个文件才有意义，不能固化进文档。`$var` 的平台映射按执行 clone 的机器取值。
 - 冻结后需要写回来源时会重新序列化整份文档（键排序）；既没有 `$deps` 也没有 `$clone` 的文件保持逐字节副本，`src` 本来就全是绝对地址时也不重写。
 - 远程来源依赖 `curl`；缺少时会提示先安装。服务器返回 404 时报 `Remote source not found: <url>` 并提示检查仓库、ref 与路径——目录路径忘了以 `/` 结尾也归到这里。
-- 选项可以写在来源前或后：`github:user/repo@v1/tool -d` 等价于 `-d github:…`。
+- 选项可以写在来源前或后：`github:user/repo@v1/tool --tap user/repo/build` 等价于 `--tap user/repo/build github:…`。
 
 #### Tap 索引
 
@@ -360,7 +298,7 @@ byk file alias@ops clone -t user/repo@v1/build -d
 git clone https://github.com/user/repo ~/.byk/tap/user/repo   # 或：byk file tap add user/repo
 byk file alias@ops clone --tap user/repo/build
 byk file alias@ops clone --tap build                      # 搜索所有本地 tap 索引
-byk file alias@ops clone -t user/repo@v1/build -d
+byk file alias@ops clone -t user/repo@v1/build
 ```
 
 索引是一个扁平 JSON 对象。非 `$` 值要么是指针字符串，要么是内联的别名文件对象；以 `$` 开头的键是元数据，永远不参与匹配：
@@ -387,22 +325,11 @@ byk file alias@ops clone -t user/repo@v1/build -d
   - 本地索引：相对值按索引所在目录解析；绝对路径与 `~` 是本地文件；`http(s)` URL 仍走远程克隆路径。
   - 远程索引：相对值按仓库根解析；只允许 `http(s)` URL 与仓库内相对路径，绝不接受本地路径。
 - 对象值是别名文件的**顶层对象**，内联展开。它的 `$` 键属于别名文件（`$deps` 等），不属于 tap 索引；tap 索引自己的 `$` 键仍在上层。内联对象不能是链接文件数组——链接文件请用指针。
-- 内联值按指针目标的方式克隆：`$clone` 过滤、`src` 冻结与 `-d` 都照常执行。
+- 内联值按指针目标的方式克隆：`$clone` 过滤与 `src` 冻结都照常执行。
 - 只路由一层。指针目标必须是别名文件，不能是另一个 tap 索引：最后一段是 `byk.tap.json` 的目标会被拒绝，解析出的文件也不会被当成第二层路由。
 - 相对 `src` 以目标位置为基准：指针目标用目标文件所在目录，内联对象用索引文件本身（仓库根）。随后冻结为绝对 URL 或路径，之后移动文件也不再变。`$cwd` / `$paths` 不在 clone 时冻结，仍按落盘文件（`~/.byk/alias/`）解析。
 - 索引缺失时报 `Tap index not found: …` 并提示添加 `byk.tap.json`；key 缺失时列出可用 key。
 - 路由前会打印用了哪个索引：`Tap index: local <path>` 或 `Tap index: remote <url>`，随后是 `Tap <key> -> <target>`。内联目标显示为 `<index>#<key>`。
-
-#### 克隆后安装依赖（`-d`）
-
-```bash
-byk file alias@hello clone https://example.com/hello.byk.json -d
-```
-
-- 文件落盘后读取新文件的 `$deps`：有就执行与 `deps i` 相同的同步（新 key 没有清单，所以是首次安装）；没有就跳过，不视为错误。
-- `-d` 对本地文件同样有效：依赖落在文件旁的 `.byk_deps/<文件名>/`，与 `deps i` 完全一致。
-- 安装过程不会二次确认，也不需要 `--yes`：克隆到依赖就位是一条命令，适合脚本和非交互 shell。
-- 安装失败**不会回滚** clone：文件已经可用，按提示重跑 `byk file alias@<file> deps i` 即可；已经就位的资源不会重复下载。
 
 ### `merge <source>`
 
@@ -420,7 +347,7 @@ byk file alias@ops merge --tap user/repo/build
 - 来源的 `$var` 用它自己的 `file_dir` 展开；`${work_dir}` 与 `${deps_dir}` 保持符号，继续表示未来的调用目录与目标文件的依赖目录。`$var` 表本身不会搬进目标。
 - `$clone` 不参与合并。来源会先经过同一套 clone 预处理，所以搬过来的每个 `$deps.files[].src` 都已是绝对地址。
 - `$deps`：`pip` / `npm` 按包名追加，冲突时保留目标文件的声明。`files` 条目除非已有完全相同的资源（落点、来源、标志都一致；重跑是 no-op），否则追加；同一落点对应不同资源会报错。
-- 什么都没加进来时输出 `Nothing to merge`，不重写文件。新增依赖会提示运行 `deps install`；没有 `-d`。
+- 什么都没加进来时输出 `Nothing to merge`，不重写文件。新增依赖会提示运行 `deps install`。
 
 ### `link <target>`
 

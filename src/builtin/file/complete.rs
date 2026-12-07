@@ -69,7 +69,7 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
                 options(verb, partial).unwrap_or_default()
             }
         }
-        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
+        Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
             if let Some(prefixes) = source_prefix(verb, verb_args, partial, layout) {
                 prefixes
             } else if let Some(sources) = source_args(verb, verb_args, partial, layout) {
@@ -162,7 +162,7 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Add | Verb::Clone | Verb::Merge | Verb::Link => {
+        Verb::Clone | Verb::Merge | Verb::Link => {
             if !args.is_empty() {
                 // 源已给：交给 options 看还有没有选项；link 无选项，落下去只会得到空列表。
                 return None;
@@ -195,7 +195,7 @@ fn source_prefix(
     partial: &str,
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
-    if !matches!(verb, Verb::Add | Verb::Clone | Verb::Merge)
+    if !matches!(verb, Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
         || layout.domains().parse(partial).is_some()
@@ -468,7 +468,6 @@ mod tests {
                 "destroy".to_string(),
                 "clear".to_string(),
                 "set".to_string(),
-                "add".to_string(),
                 "remove".to_string(),
                 "json".to_string(),
                 "path".to_string(),
@@ -570,17 +569,11 @@ mod tests {
                 "-h".to_string(),
                 "-t".to_string(),
                 "--tap".to_string(),
-                "-d".to_string(),
-                "--deps".to_string()
             ])
         );
         assert_eq!(
             opts("clone", "--"),
-            Some(vec![
-                "--help".to_string(),
-                "--tap".to_string(),
-                "--deps".to_string()
-            ])
+            Some(vec!["--help".to_string(), "--tap".to_string()])
         );
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
         assert_eq!(opts("clone", "-t"), Some(vec!["-t".to_string()]));

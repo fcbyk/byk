@@ -19,7 +19,7 @@ use crate::output::help::VerbInfo;
 use crate::utils::io::write_stdout;
 
 use verbs::{
-    add, clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
+    clear, clone, deps, destroy, help, init, json, link, merge, path, remove, rename, set,
 };
 
 /// 补全说明：本命令的目标、动词或选项。
@@ -137,8 +137,6 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
             Some(key) => eprintln!("Set {} in {}", key, path.display()),
             None => eprintln!("Set file metadata in {}", path.display()),
         }),
-        Verb::Add => add::run(scope, stem, args, layout)
-            .map(|(path, key)| eprintln!("Added {} to {}", key, path.display())),
         Verb::Remove => remove::run(scope, stem, args, layout)
             .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
         Verb::Json => {
