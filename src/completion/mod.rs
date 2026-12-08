@@ -546,7 +546,13 @@ const ZSH: &str = r##"_byk() {
     fi
 }
 
-compdef _byk byk
+# compdef 属于 compsys，只有 compinit 跑过才存在；macOS 默认没有，就地初始化一次
+if (( $+functions[compdef] )); then
+    compdef _byk byk
+else
+    autoload -Uz compinit && compinit -C
+    compdef _byk byk
+fi
 "##;
 
 fn print_zsh() {
@@ -1605,6 +1611,13 @@ mod tests {
         assert!(ZSH.contains("--delegate"));
         assert!(ZSH.contains("_normal"));
         assert!(ZSH.contains("\\x01"));
+    }
+
+    #[test]
+    fn zsh_script_guards_compdef() {
+        // compdef 只在 compinit 之后才存在；没有就自己初始化，不能无条件调用
+        assert!(ZSH.contains("$+functions[compdef]"));
+        assert!(ZSH.contains("autoload -Uz compinit"));
     }
 
     #[test]

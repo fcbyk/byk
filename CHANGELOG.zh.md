@@ -20,6 +20,7 @@
 ### 问题修复
 
 - **`deps`**: 重试提示改成可执行的 `byk file alias@<文件> deps install`
+- **补全**: zsh 在启动文件没跑过 `compinit` 时自己初始化补全系统，不再每次开终端都报 `command not found: compdef` 且补全失效
 
 ## v0.11.0 (2026-12-07)
 

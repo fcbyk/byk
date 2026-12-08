@@ -20,6 +20,7 @@
 ### Bug Fixes
 
 - **`deps`**: retry hints print `byk file alias@<file> deps install`, the form that actually runs
+- **Completion**: zsh initializes the completion system when the startup file never ran `compinit`, instead of failing with `command not found: compdef` on every new terminal
 
 ## v0.11.0 (2026-12-07)
 
