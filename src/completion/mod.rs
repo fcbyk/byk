@@ -5,7 +5,7 @@ pub(crate) mod address;
 use std::collections::HashMap;
 
 use crate::builtin;
-use crate::model::{MergedNode, PathLayout};
+use crate::model::{MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::display_path;
 
@@ -29,13 +29,28 @@ pub fn generate(shell: &str) {
 /// `with_descriptions` 为 true 时，内置选项、`file` 的动词和文件 key 在候选后
 /// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
 /// 分组摘要（与帮助里的别名列表一致）。
-pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool) {
+///
+/// `delegate`（只有 zsh 传）：命中末尾透传叶子时输出目标命令词表，而不是候选。
+pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, delegate: bool) {
     // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
     let prefer_file_option = args.len() >= 3
         && args.first().map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
     let resolved = resolve_completion(args, layout);
+
+    // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
+    if delegate
+        && resolved.candidates.is_empty()
+        && let Some(target) = delegation_target(args, layout)
+    {
+        println!("\x01delegate");
+        for word in &target {
+            println!("{}", word);
+        }
+        return;
+    }
+
     let descriptions = if with_descriptions {
         let mut descriptions = dynamic_descriptions(args, &resolved.candidates, layout);
         descriptions.extend(resolved.descriptions);
@@ -295,6 +310,101 @@ fn empty() -> ResolvedCompletion {
     }
 }
 
+/// 末尾透传推断：返回目标词表（字面前缀 + 光标前参数）；其他占位符位置不固定，不委派。
+fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>> {
+    let (_, prev) = args.split_last()?;
+    if prev.is_empty() {
+        return None;
+    }
+
+    let (tokens, scoped) = if prev.first().map(String::as_str) == Some("--scope") {
+        let file_key = prev.get(1)?;
+        (prev.get(2..)?, Some(file_key.as_str()))
+    } else {
+        (prev, None)
+    };
+    // 内置命令排在别名之前，命令行不会执行同名别名
+    if tokens.is_empty() || builtin::parse_name(&tokens[0]).is_some() {
+        return None;
+    }
+
+    let hit = match scoped {
+        Some(file_key) => resolve::lookup_scoped(layout, file_key, tokens).ok()?,
+        None => resolve::lookup(layout, tokens).ok()?,
+    };
+
+    if hit.resolved.definition.mode == Mode::Interactive {
+        return None;
+    }
+
+    // zsh 的 `_normal` 在 shell 当前目录里跑；`$cwd` 不同就会补到别的仓库
+    let prepared = crate::execution::prepare(&hit.resolved, &[]);
+    if !same_dir(&prepared.cwd) {
+        return None;
+    }
+
+    let mut target = passthrough_prefix(&hit.resolved.definition.command)?;
+    target.extend(hit.remaining.iter().cloned());
+    if target.first().map(String::as_str) == Some("byk") {
+        return None;
+    }
+    Some(target)
+}
+
+/// 命令末尾是独立的 `${args}` / `${...args}` 时，返回它前面的字面词。
+fn passthrough_prefix(command: &str) -> Option<Vec<String>> {
+    let mut words: Vec<&str> = command.split_whitespace().collect();
+    let last = words.pop()?;
+    if !matches!(last, "${args}" | "${...args}") {
+        return None;
+    }
+    if words.is_empty() || !words.iter().all(|word| is_literal_command_word(word)) {
+        return None;
+    }
+    // `FOO=1 cmd` 的前置赋值在 `_normal` 里派发不到命令
+    if words[0].contains('=') {
+        return None;
+    }
+    Some(words.into_iter().map(str::to_string).collect())
+}
+
+/// 补全目标里的字面词：引号、变量、重定向、通配符都视为动态内容，不委派。
+fn is_literal_command_word(word: &str) -> bool {
+    !word.is_empty()
+        && !word.chars().any(|c| {
+            matches!(
+                c,
+                '\\' | '\''
+                    | '"'
+                    | '`'
+                    | '$'
+                    | '{'
+                    | '}'
+                    | '|'
+                    | '&'
+                    | ';'
+                    | '<'
+                    | '>'
+                    | '('
+                    | ')'
+                    | '*'
+                    | '?'
+                    | '['
+                    | ']'
+                    | '~'
+            )
+        })
+}
+
+fn same_dir(dir: &std::path::Path) -> bool {
+    let Ok(cwd) = std::env::current_dir() else {
+        return false;
+    };
+    let canonical =
+        |path: &std::path::Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    canonical(dir) == canonical(&cwd)
+}
+
 const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope"];
 
 /// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 内置命令。
@@ -390,28 +500,42 @@ fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> 
     merged_top_level_completion(partial, layout).candidates
 }
 
-fn print_zsh() {
-    print!(
-        r##"_byk() {{
-    local -a items
-    local value desc
-    while IFS=$'\t' read -r value desc; do
-        [[ -z "$value" ]] && continue
-        if [[ -n "$desc" ]]; then
-            items+=("${{value//:/\\:}}:$desc")
-        else
-            items+=("$value")
-        fi
-    done < <(byk print candidates --with-descriptions "${{words[@]:1}}" 2>/dev/null)
+/// zsh 脚本。单独放常量，免得 `print!` 的格式串把每个 `{}` 都当占位符。
+const ZSH: &str = r##"_byk() {
+    local -a lines target items
+    local line value desc tab=$'\t'
 
-    if (( ${{#items}} )); then
+    lines=( ${(f)"$(byk print candidates --delegate --with-descriptions "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
+
+    if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
+        target=( "${(@)lines[2,-1]}" )
+        words=( "${(@)target}" "${(@)words[CURRENT,-1]}" )
+        (( CURRENT = ${#target} + 1 ))
+        _normal
+        return
+    fi
+
+    for line in "${lines[@]}"; do
+        [[ -z ${line} ]] && continue
+        value=${line%%${tab}*}
+        if [[ ${line} == *${tab}* ]]; then
+            desc=${line#*${tab}}
+            items+=("${value//:/\\:}:${desc}")
+        else
+            items+=("${value}")
+        fi
+    done
+
+    if (( ${#items} )); then
         _describe 'byk' items
     fi
-}}
+}
 
 compdef _byk byk
-"##
-    );
+"##;
+
+fn print_zsh() {
+    print!("{}", ZSH);
 }
 
 fn print_bash() {
@@ -1336,6 +1460,103 @@ mod tests {
         // PowerShell 5.1 按控制台代码页解码外部命令的 stdout；936 下非 ASCII
         // 注释会变乱码，连大括号配对都能被拆散，脚本当场语法错误
         assert!(POWERSHELL.is_ascii());
+    }
+
+    #[test]
+    fn delegate_needs_trailing_passthrough() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({
+                "hello": "git branch ${args}",
+                "rest": "git branch ${...args}",
+                "plain": "git branch",
+                "idx": "tool -n ${0}",
+                "named": "tool -n {0}",
+                "shell": "tool ${HOME} ${args}",
+                "loop": "byk ${args}",
+                "ask": {"$cmd": "tool ${args}", "$mode": "interactive"},
+                "here": {"$cmd": "tool ${args}", "$cwd": "/"}
+            }),
+        );
+
+        assert_eq!(
+            delegation_target(&words(&["hello", ""]), &env.layout),
+            Some(words(&["git", "branch"]))
+        );
+        assert_eq!(
+            delegation_target(&words(&["hello", "foo", ""]), &env.layout),
+            Some(words(&["git", "branch", "foo"]))
+        );
+        assert_eq!(
+            delegation_target(&words(&["rest", ""]), &env.layout),
+            Some(words(&["git", "branch"]))
+        );
+
+        for key in ["plain", "idx", "named", "shell", "loop", "ask", "here"] {
+            assert_eq!(
+                delegation_target(&words(&[key, ""]), &env.layout),
+                None,
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn delegate_expands_variables_first() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({
+                "$var": {"TOOL": "tool --flag"},
+                "v": "${TOOL} ${args}",
+                "py": "${python} ${args}"
+            }),
+        );
+
+        assert_eq!(
+            delegation_target(&words(&["v", ""]), &env.layout),
+            Some(words(&["tool", "--flag"]))
+        );
+        // 内置变量在扫描期已展开，补全看到的是字面命令名
+        assert_eq!(
+            delegation_target(&words(&["py", ""]), &env.layout),
+            Some(vec![crate::deps::system_python().to_string()])
+        );
+    }
+
+    #[test]
+    fn delegate_skips_groups_unknowns_and_scope_without_key() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"grp": {"sub": "echo hi"}}));
+
+        assert_eq!(delegation_target(&words(&["grp", ""]), &env.layout), None);
+        assert_eq!(delegation_target(&words(&["nope", ""]), &env.layout), None);
+        assert_eq!(
+            delegation_target(&words(&["--scope", "alias@tools"]), &env.layout),
+            None
+        );
+    }
+
+    #[test]
+    fn delegate_works_with_scope() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"hello": "git branch ${args}"}));
+
+        assert_eq!(
+            delegation_target(
+                &words(&["--scope", "alias@tools", "hello", ""]),
+                &env.layout
+            ),
+            Some(words(&["git", "branch"]))
+        );
+    }
+
+    #[test]
+    fn zsh_script_requests_delegation() {
+        assert!(ZSH.contains("--delegate"));
+        assert!(ZSH.contains("_normal"));
+        assert!(ZSH.contains("\\x01"));
     }
 
     #[test]

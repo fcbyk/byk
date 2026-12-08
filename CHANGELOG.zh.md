@@ -15,6 +15,7 @@
 - **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录
 - **`add --scripts`**: 把脚本写成 `scripts_<key>.byk.json`——脚本本体、`files` 与 pip/npm 包都进 `$deps` 并当场装好；`byk remove scripts/<key>` 与之对称
 - **`tap.default`**: 默认 tap 仓库变成设置项——单 key 经 curl 读 `fcbyk/tap` 而不克隆它，本地装了 `fcbyk/tap` 就改用它作答，取不到才回退其余本地索引；`byk file tap list` 与 `-h` 用一行 `Default:` 标出来
+- **补全**: zsh 下，叶子命令以 `${args}` / `${...args}` 结尾时按目标命令补——`byk hello <TAB>` 等同 `git branch <TAB>`；其他 shell 不变
 
 ### 问题修复
 

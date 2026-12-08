@@ -20,11 +20,13 @@ pub(super) fn completion(args: &[String]) -> Result<i32, String> {
 pub(super) fn candidates(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let mut with_descriptions = false;
     let mut after_space = false;
+    let mut delegate = false;
     let mut words = args;
     while let Some((flag, rest)) = words.split_first() {
         match flag.as_str() {
             "--with-descriptions" => with_descriptions = true,
             "--after-space" => after_space = true,
+            "--delegate" => delegate = true,
             _ => break,
         }
         words = rest;
@@ -34,9 +36,9 @@ pub(super) fn candidates(args: &[String], layout: &PathLayout) -> Result<i32, St
         // 末尾补空词 = 光标在空格后；5.1 传不了空参数，只能由调用方声明
         let mut words = words.to_vec();
         words.push(String::new());
-        completion::complete(&words, layout, with_descriptions);
+        completion::complete(&words, layout, with_descriptions, delegate);
     } else {
-        completion::complete(words, layout, with_descriptions);
+        completion::complete(words, layout, with_descriptions, delegate);
     }
     Ok(0)
 }

@@ -119,6 +119,10 @@ pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
                 "--after-space".to_string(),
                 "Treat the cursor as sitting after a space",
             ));
+            options.push((
+                "--delegate".to_string(),
+                "Hand a trailing-passthrough alias to the target command (zsh)",
+            ));
         }
         _ => {}
     }

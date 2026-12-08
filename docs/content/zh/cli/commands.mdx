@@ -211,4 +211,6 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 - `file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`tap`、`shell`），再往后补该目标自己的命令；
 - `print ` 之后补请求名，再往后补该请求的取值或开关。
 
+zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；其他 shell 暂不委派。
+
 生成的脚本在 Tab 时调用 `byk print candidates`。注册方式与输出契约见[输出](/cli/print#completion)，`file` 的语法见[文件 - 补全](/cli/file#补全)。

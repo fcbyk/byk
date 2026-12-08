@@ -15,6 +15,7 @@
 - **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included
 - **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk remove scripts/<key>` undoes it
 - **`tap.default`**: the default tap repository is a setting — a single key reads `fcbyk/tap` over curl without cloning it, an installed `fcbyk/tap` answers instead, and a failure falls back to the other local indexes; `byk file tap list` and `-h` name it on a `Default:` line
+- **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`; other shells are unchanged
 
 ### Bug Fixes
 

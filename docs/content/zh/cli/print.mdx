@@ -31,7 +31,7 @@ byk print resolve    # 别名会执行什么
 | `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
 | `print check` | 扫描诊断；文本形态有问题就退出 1 |
 | `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
-| `print candidates [--with-descriptions] [--after-space] <词...>` | 补全候选，一行一个 |
+| `print candidates [--with-descriptions] [--after-space] [--delegate] <词...>` | 补全候选，一行一个 |
 | `print completion <shell>` | shell 补全注册脚本（`zsh` / `bash` / `fish` / `powershell`） |
 
 `paths`、`check` 与 `resolve` 是**报告**：默认文本，`--json` 输出同一份数据。`alias`、`candidates` 与 `completion` 是**直出**：只有一种形态，没有 `--json`。
@@ -209,7 +209,7 @@ byk print resolve dev build --env staging
 
 ## candidates
 
-`candidates [--with-descriptions] [--after-space] <词...>`
+`candidates [--with-descriptions] [--after-space] [--delegate] <词...>`
 
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是调用它。
 
@@ -227,6 +227,8 @@ test
 ```
 
 末尾的空词表示光标在空格后：`candidates grp ''`（`byk grp ` 后按 Tab）返回 `grp` 的子项，因为合并空间是按词下钻的。`--after-space` 替你补上这个空词，给传不了空参数的 shell（Windows PowerShell 5.1）用。
+
+`--delegate` 只有 zsh 脚本会传。命中的叶子命令以 `${args}` / `${...args}` 结尾时，它不返回候选，而是先打一行 `\x01delegate`，之后每行一个目标命令词；脚本把 `byk` 与别名路径换成这些词，再交给 zsh 自己的补全。`{name}`、`${N}` 这类占位符按名字或下标取值，位置不固定，不委派。
 
 它做的是一次只读扫描，扫描期对别名文件的告警仍然走 stderr——stdout 上只有候选，补全脚本因此可以直接 `$(...)`。
 
