@@ -32,27 +32,32 @@ pub fn generate(shell: &str) {
 ///
 /// `delegate`（只有 zsh 传）：命中末尾透传叶子时输出目标命令词表，而不是候选。
 pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, delegate: bool) {
+    let mut args = args.to_vec();
+    let mut resolved = resolve_completion(&args, layout);
+
+    // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
+    if resolved.candidates.is_empty()
+        && let Some(target) = delegation_target(&args, layout)
+    {
+        if let Some(inner) = byk_target_words(&target, &args) {
+            args = inner;
+            resolved = resolve_completion(&args, layout);
+        } else if delegate {
+            println!("\x01delegate");
+            for word in &target {
+                println!("{}", word);
+            }
+            return;
+        }
+    }
+
     // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
     let prefer_file_option = args.len() >= 3
         && args.first().map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
-    let resolved = resolve_completion(args, layout);
-
-    // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
-    if delegate
-        && resolved.candidates.is_empty()
-        && let Some(target) = delegation_target(args, layout)
-    {
-        println!("\x01delegate");
-        for word in &target {
-            println!("{}", word);
-        }
-        return;
-    }
-
     let descriptions = if with_descriptions {
-        let mut descriptions = dynamic_descriptions(args, &resolved.candidates, layout);
+        let mut descriptions = dynamic_descriptions(&args, &resolved.candidates, layout);
         descriptions.extend(resolved.descriptions);
         descriptions
     } else {
@@ -345,10 +350,20 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
 
     let mut target = passthrough_prefix(&hit.resolved.definition.command)?;
     target.extend(hit.remaining.iter().cloned());
-    if target.first().map(String::as_str) == Some("byk") {
+    Some(target)
+}
+
+/// 目标是 byk 自己的命令行时，返回 byk 之后接上待补词的那串词。
+///
+/// 这条命令行不能交给 shell：`_normal` 还会派发回 `_byk`，只能原地再解析一次。
+fn byk_target_words(target: &[String], args: &[String]) -> Option<Vec<String>> {
+    if target.first().map(String::as_str) != Some("byk") {
         return None;
     }
-    Some(target)
+
+    let mut words = target[1..].to_vec();
+    words.push(args.last()?.clone());
+    Some(words)
 }
 
 /// 命令末尾是独立的 `${args}` / `${...args}` 时，返回它前面的字面词。
@@ -1493,13 +1508,46 @@ mod tests {
             Some(words(&["git", "branch"]))
         );
 
-        for key in ["plain", "idx", "named", "shell", "loop", "ask", "here"] {
+        for key in ["plain", "idx", "named", "shell", "ask", "here"] {
             assert_eq!(
                 delegation_target(&words(&[key, ""]), &env.layout),
                 None,
                 "{key}"
             );
         }
+        // 目标是 byk 自己：照样算出来，只是不交给 shell
+        assert_eq!(
+            delegation_target(&words(&["loop", ""]), &env.layout),
+            Some(words(&["byk"]))
+        );
+    }
+
+    #[test]
+    fn delegate_to_byk_resolves_inside() {
+        // `byk csh <TAB>` 等同 `byk file shell <TAB>`：byk 的命令行只能原地补
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"csh": "byk file shell ${...args}"}));
+
+        let args = words(&["csh", ""]);
+        let target = delegation_target(&args, &env.layout).expect("target");
+        assert_eq!(target, words(&["byk", "file", "shell"]));
+        let inner = byk_target_words(&target, &args).expect("inner words");
+        assert_eq!(inner, words(&["file", "shell", ""]));
+        assert_eq!(candidates(&inner, &env.layout), words(&["add", "remove"]));
+    }
+
+    #[test]
+    fn byk_target_words_keep_the_partial() {
+        // `byk ${args}`：byk 之后没有字面词，只剩正在补的那个
+        assert_eq!(
+            byk_target_words(&words(&["byk"]), &words(&["x", "fi"])),
+            Some(words(&["fi"]))
+        );
+        // 不是 byk 的命令行还是交给 shell
+        assert_eq!(
+            byk_target_words(&words(&["git", "branch"]), &words(&["x", ""])),
+            None
+        );
     }
 
     #[test]

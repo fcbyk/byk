@@ -211,6 +211,6 @@ Completion follows the same three layers:
 - after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), then that target's commands;
 - after `print` it offers the requests, and then each request's own values or flags.
 
-zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated; other shells are not delegated yet.
+zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"shell": "byk file shell ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only.
 
 The generated scripts call `byk print candidates` on Tab. See [Print - completion](/cli/print#completion) for registration and [File - Completion](/cli/file#completion) for the file grammar.

@@ -228,7 +228,7 @@ test
 
 The empty word at the end marks a cursor that sits after a space: `candidates grp ''` (Tab after `byk grp `) returns `grp`'s children, because the merged space is walked by words. `--after-space` appends that empty word for you, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
 
-`--delegate` is only passed by the zsh script. When the matched leaf ends with `${args}` or `${...args}`, it returns no candidates: it prints `\x01delegate` on the first line, then one target word per line; the script swaps `byk` and the alias path for those words and hands the line to zsh's own completion. Placeholders like `{name}` and `${N}` take values by name or index, so their position is not fixed and they are never delegated.
+`--delegate` is only passed by the zsh script. When the matched leaf ends with `${args}` or `${...args}`, it returns no candidates: it prints `\x01delegate` on the first line, then one target word per line; the script swaps `byk` and the alias path for those words and hands the line to zsh's own completion. Placeholders like `{name}` and `${N}` take values by name or index, so their position is not fixed and they are never delegated. A target that is byk's own command line gets no marker: the words after `byk` are completed as candidates here, with or without `--delegate`.
 
 Each call is a read-only scan, and scan-time warnings about alias files still go to stderr — stdout holds candidates only, which is why the completion script can wrap it in `$(...)`.
 
