@@ -239,7 +239,7 @@ pub(crate) fn load_merged_aliases_at(
     cwd: &Path,
 ) -> (MergedConfig, Vec<AliasFile>) {
     let scanned = scan_at(layout, cwd, false);
-    let merged = merge_at(layout, cwd, &scanned.files);
+    let merged = merge_at(&scanned.files);
     (merged, scanned.files)
 }
 
@@ -296,13 +296,12 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
 fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     let scanned = scan_at(layout, cwd, false);
     LoadedAliases {
-        merged: merge_at(layout, cwd, &scanned.files),
+        merged: merge_at(&scanned.files),
         report: scanned.report,
     }
 }
 
-// 某个命名域的根恰好就是 cwd 时，同一份文件会被扫两次（`work@f` 与 `domain@f`）。
-// 两个身份都保留——都能通过 `--scope work@file key` 调用；但合并只做一次，并统一保留 `work` 身份。
+// `all` 为真时连不参与合并的域一起扫（检查路径），为假时只扫参与合并的域（执行路径）。
 fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
     if all {
         layout.domains().iter().collect()
@@ -311,36 +310,34 @@ fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain>
     }
 }
 
-fn merge_at(layout: &PathLayout, cwd: &Path, files: &[AliasFile]) -> MergedConfig {
-    let overlaps = layout
-        .domains()
-        .merge_domains()
-        .any(|domain| same_dir(cwd, &domain.root));
-    if !overlaps {
-        return build_merged_aliases(files);
-    }
+/// 合并入口：一份内容可能以多个身份被扫到（cwd 就是域根，或链接文件指向 cwd 里的文件），
+/// 合并只做一次，否则同一条别名会被误判成「多个文件定义」。
+fn merge_at(files: &[AliasFile]) -> MergedConfig {
+    build_merged_aliases(&dedupe_by_source(files))
+}
 
-    let work_paths: HashSet<PathBuf> = files
+/// `AliasFile.path` 已是链接目标，规范化后相同即同一份内容；身份优先保留 `work`，
+/// 其余按 key 顺序取第一个（扫描结果已按 key 排好）。
+fn dedupe_by_source(files: &[AliasFile]) -> Vec<AliasFile> {
+    let work_sources: HashSet<PathBuf> = files
         .iter()
         .filter(|file| matches!(file.scope, Scope::Work))
         .map(|file| canonical(&file.path))
         .collect();
-    let kept: Vec<AliasFile> = files
+
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    files
         .iter()
         .filter(|file| {
-            matches!(file.scope, Scope::Work) || !work_paths.contains(&canonical(&file.path))
+            let source = canonical(&file.path);
+            // 同源的 work 身份已占位：这个别名只留给 `--scope`，不参与合并。
+            if !matches!(file.scope, Scope::Work) && work_sources.contains(&source) {
+                return false;
+            }
+            seen.insert(source)
         })
         .cloned()
-        .collect();
-    build_merged_aliases(&kept)
-}
-
-/// 两个路径是否指向同一目录（规范化后比较，符号链接也视作相同）。
-fn same_dir(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(pa), Ok(pb)) => pa == pb,
-        _ => a == b,
-    }
+        .collect()
 }
 
 /// 收集合并配置中所有可执行别名路径（空格分隔，供补全与建议使用）。
@@ -1148,5 +1145,69 @@ mod tests {
         // 合并只发生一次，统一保留 work 身份
         let resolved = resolved(&merged, &["hi"]).unwrap();
         assert_eq!(resolved.source, "work@f");
+    }
+
+    #[test]
+    fn a_link_file_and_its_target_merge_once() {
+        let (_tmp, layout, cwd) = project();
+        // cwd 的匿名文件是 work@；域里的链接文件指向它，内容只有一份。
+        let target = cwd.join(".byk.json");
+        fs::write(&target, r#"{"sprout": "echo sprout"}"#).unwrap();
+        fs::write(
+            layout.alias_dir().join("sprout.byk.json"),
+            format!("[\"{}\"]", target.display()),
+        )
+        .unwrap();
+
+        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
+
+        // 两个身份都在，`--scope alias@sprout sprout` 依然可达
+        assert_eq!(files.len(), 2);
+        assert!(files.iter().any(|f| f.key == "alias@sprout"));
+        assert!(files.iter().any(|f| f.key == "work@"));
+
+        // 但同一份内容不参与两次合并，因此不构成冲突
+        let resolved = resolved(&merged, &["sprout"]).expect("同一份内容不应冲突");
+        assert_eq!(resolved.source, "work@");
+    }
+
+    #[test]
+    fn alias_dir_as_cwd_with_a_link_inside_merges_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let alias_dir = tmp.path().to_path_buf();
+        let target = alias_dir.join("target.byk.json");
+        fs::write(&target, r#"{"hi": "echo hi"}"#).unwrap();
+        fs::write(
+            alias_dir.join("link.byk.json"),
+            format!("[\"{}\"]", target.display()),
+        )
+        .unwrap();
+
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
+        let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
+
+        // 一份内容扫出四个身份（work@ / alias@ × target / link），合并只做一次；
+        // 同源的多个 work 身份按 key 顺序取第一个。
+        assert_eq!(files.len(), 4);
+        let resolved = resolved(&merged, &["hi"]).expect("同一份内容不应冲突");
+        assert_eq!(resolved.source, "work@link");
+    }
+
+    #[test]
+    fn two_links_to_the_same_target_merge_once() {
+        let (tmp, layout, cwd) = project();
+        let target = tmp.path().join("shared.byk.json");
+        fs::write(&target, r#"{"build": "echo build"}"#).unwrap();
+        for name in ["a", "b"] {
+            fs::write(
+                layout.alias_dir().join(format!("{}.byk.json", name)),
+                format!("[\"{}\"]", target.display()),
+            )
+            .unwrap();
+        }
+
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        let resolved = resolved(&merged, &["build"]).expect("同一目标的两个链接不应冲突");
+        assert_eq!(resolved.source, "alias@a");
     }
 }

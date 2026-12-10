@@ -60,11 +60,10 @@ def test_init_link_works_in_local_scope(runner, tmp_path):
     assert runner.run("--scope", "work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
     assert runner.run("--scope", "work@tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
 
-    # 链接和目标文件都在当前目录：两者都定义 hello，裸调用冲突
+    # 链接和目标文件都在当前目录：同一份内容只合并一次，裸调用照常可用
     bare = runner.run("hello", cwd=str(tmp_path))
-    assert bare.returncode == 1
-    assert "byk --scope work@tool hello" in bare.stderr
-    assert "byk --scope work@tools hello" in bare.stderr
+    assert bare.returncode == 0
+    assert bare.stdout.strip() == "hi"
 
 
 def test_init_link_accepts_anonymous_alias_target(runner, tmp_path):

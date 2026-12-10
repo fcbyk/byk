@@ -21,6 +21,7 @@
 ### 问题修复
 
 - **`deps`**: 重试提示改成可执行的 `byk file alias@<文件> deps install`
+- **合并空间**: 同一份文件被扫成多个身份时只合并一次——cwd 就是 `alias` 目录，或链接文件指向 cwd 里的文件——不再对同一份内容报 `multiple sources #clash`
 - **补全**: zsh 在启动文件没跑过 `compinit` 时自己初始化补全系统，不再每次开终端都报 `command not found: compdef` 且补全失效
 
 ## v0.11.0 (2026-12-07)

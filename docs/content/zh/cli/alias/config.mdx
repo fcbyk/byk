@@ -601,7 +601,7 @@ byk --scope alias@ops build # 走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `alias` 身份参与一次合并**，不会被合并两遍。
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
 :::
 
 ### 可见性

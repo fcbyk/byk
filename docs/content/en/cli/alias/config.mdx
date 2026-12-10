@@ -606,7 +606,7 @@ A group's `$desc` survives only while the group comes from a single file. As soo
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the alias role** — they are never merged twice.
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
 :::
 
 ### Visibility

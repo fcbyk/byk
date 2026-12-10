@@ -21,6 +21,7 @@
 ### Bug Fixes
 
 - **`deps`**: retry hints print `byk file alias@<file> deps install`, the form that actually runs
+- **Merge**: a file scanned under several identities — cwd is the `alias` directory, or a link file points at a file in cwd — merges once instead of reporting `multiple sources #clash` for the same copy
 - **Completion**: zsh initializes the completion system when the startup file never ran `compinit`, instead of failing with `command not found: compdef` on every new terminal
 
 ## v0.11.0 (2026-12-07)
