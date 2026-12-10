@@ -8,7 +8,8 @@
 mod add;
 mod ledger;
 mod remove;
-mod script;
+/// 脚本 → 别名文件的解析。`file --tap` 读到的脚本条目也要走同一套。
+pub(crate) mod script;
 
 use colored::Colorize;
 

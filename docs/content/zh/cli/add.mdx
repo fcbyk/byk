@@ -82,6 +82,22 @@ byk add --scripts github:user/repo/bin/tool.py    # 或 github: / gitee: 前缀
 
 `files` 里的相对路径按**脚本所在目录**解析——脚本按 `__file__` 读旁边的文件，安装后仍然成立。远程脚本则拼成同一目录下的 URL。
 
+tap 索引里的条目也可以是脚本：值是 `scripts/hello.py` 这样的指针时，`add` 按上面同一套解析生成别名文件，文件落成 `user_repo_key.byk.json`，依赖一起装：
+
+```json title="~/.byk/tap/aaa/bb/byk.tap.json"
+{
+  "hello": "scripts/hello.py",
+  "fmt": "tools/fmt.mjs"
+}
+```
+
+```bash
+byk add hello   # aaa/bb/hello → ~/.byk/alias/aaa_bb_hello.byk.json
+```
+
+- **key 就是别名名**：`byk hello` 能调，与脚本头部的 `name` 无关；那个字段只在 `add --scripts` 时生效，两者不一致时安装会打印一行提醒。
+- 支持的脚本后缀是 `.py` / `.js` / `.mjs` / `.cjs`，和 `--scripts` 完全一致；其余后缀仍按别名文件读取。
+
 删除用完整写法 `scripts/<key>`；只写 key 也能删，只是和 tap 装来的同名 key 撞上时会列出全部完整写法。
 
 ## `add` 的执行顺序

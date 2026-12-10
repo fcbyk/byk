@@ -326,6 +326,10 @@ byk file alias@ops clone -t user/repo@v1/build
 - 字符串值是指针字面量：不补 `.byk.json`，也不跟随目录。以 `work@` 或 `alias@` 开头的目标只是字面文件名，不是别名引用。
   - 本地索引：相对值按索引所在目录解析；绝对路径与 `~` 是本地文件；`http(s)` URL 仍走远程克隆路径。
   - 远程索引：相对值按仓库根解析；只允许 `http(s)` URL 与仓库内相对路径，绝不接受本地路径。
+- 字符串值以脚本后缀（`.py` / `.js` / `.mjs` / `.cjs`）结尾时不是别名文件，而是**脚本条目**：按 [`add --scripts`](/zh/cli/add#脚本别名) 的同一套解析生成别名文件——脚本本体与 `files` 进 `$deps.files`，`pip` / `npm` 进 `$deps`，`$cmd` 用 `${python}` 或 `node` 跑脚本，`desc` 原样带过去。`clone --tap`、`merge --tap` 与 `byk add` 拿到的都是这份生成好的别名文件。
+  - **key 就是这个别名的名字**：`byk add user/repo/hello` 之后用 `byk hello` 调。脚本头部的 `byk-alias` `name` 只在 `--scripts` 时生效，与 key 不一致时安装会打印一行提醒，仍按 key 落盘。
+  - 生成的 `$deps.files` 已是绝对地址：本地索引指向 `~/.byk/tap/<user>/<repo>/` 里的脚本，远程索引写成规范化后的 URL，再由 `deps install` 复制（或下载）进依赖目录。
+  - 后缀只认最后一段，`?` 之后不算文件名；`byk.tap.json` 自己仍然只能路由一层。
 - 对象值是别名文件的**顶层对象**，内联展开。它的 `$` 键属于别名文件（`$deps` 等），不属于 tap 索引；tap 索引自己的 `$` 键仍在上层。内联对象不能是链接文件数组——链接文件请用指针。
 - 内联值按指针目标的方式克隆：`$clone` 过滤与 `src` 冻结都照常执行。
 - 只路由一层。指针目标必须是别名文件，不能是另一个 tap 索引：最后一段是 `byk.tap.json` 的目标会被拒绝，解析出的文件也不会被当成第二层路由。

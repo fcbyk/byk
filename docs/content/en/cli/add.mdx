@@ -82,6 +82,22 @@ The optional `byk-alias` block in the script header takes `name` / `desc` / `fil
 
 A relative `files` entry resolves against the **script's directory**, so a script reading a sibling via `__file__` keeps working after installation. For a remote script the same entry becomes a URL under the script's directory.
 
+A tap index entry can be a script too: when the value is a pointer like `scripts/hello.py`, `add` builds the alias file with the same parsing as above, lands it as `user_repo_key.byk.json`, and installs its dependencies:
+
+```json title="~/.byk/tap/aaa/bb/byk.tap.json"
+{
+  "hello": "scripts/hello.py",
+  "fmt": "tools/fmt.mjs"
+}
+```
+
+```bash
+byk add hello   # aaa/bb/hello → ~/.byk/alias/aaa_bb_hello.byk.json
+```
+
+- **The key names the alias**: `byk hello` works, whatever the script header says. `name` only applies to `add --scripts`; when the two disagree the install prints one warning line.
+- The accepted suffixes are `.py` / `.js` / `.mjs` / `.cjs`, exactly as with `--scripts`; anything else is still read as an alias file.
+
 Remove with the full name `scripts/<key>`; a bare key works too, but collides with a tap key of the same name and then reports every full form.
 
 ## What `add` does, in order

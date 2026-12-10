@@ -3,6 +3,10 @@
 //! 别名文件是唯一的事实来源：脚本本体、额外文件与 pip/npm 包都写进 `$deps`，
 //! 落盘后再跑 `deps install`。脚本头的 `byk-alias` 块提供 name / desc / files /
 //! pip / npm；没写 name 时 key 取文件名。
+//!
+//! `byk.tap.json` 里以脚本后缀结尾的字符串条目走同一套解析（[`tap_entry`]），
+//! 区别只在 key：索引的 key 就是这个别名的名字，脚本头部的 `name` 只属于
+//! `--scripts`。
 
 use std::collections::HashSet;
 use std::fs;
@@ -23,7 +27,7 @@ use crate::utils::quote::quote;
 use super::ledger;
 
 pub(super) fn run(source: &str, layout: &PathLayout) -> Result<(), String> {
-    let plan = plan(source, layout)?;
+    let plan = plan(source, None, layout)?;
     check_available(&plan, layout)?;
 
     let path = write_alias_file(&plan, layout)?;
@@ -34,6 +38,23 @@ pub(super) fn run(source: &str, layout: &PathLayout) -> Result<(), String> {
     eprintln!("Installed {} to {}", plan.triple(), path.display());
 
     install_deps(&plan.stem, layout)
+}
+
+/// tap 索引里的脚本条目：key 由索引给出，其余解析与 `--scripts` 完全一致。
+///
+/// 返回的是生成好的别名文件正文——它与 `add --scripts` 落盘的样子一模一样，
+/// 调用方只管把它当成一份普通来源。
+pub(crate) fn tap_entry(raw: &str, key: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
+    let plan = plan(raw, Some(key), layout)?;
+    let document = Value::Object(alias_document(&plan));
+    crate::utils::json::pretty_line(&document).map(String::into_bytes)
+}
+
+/// 指针最后一段带脚本后缀就是脚本条目；查询串与片段不算文件名。
+pub(crate) fn is_script_target(target: &str) -> bool {
+    let path = target.split(['?', '#']).next().unwrap_or(target);
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    Kind::from_name(name).is_some()
 }
 
 fn install_deps(stem: &str, layout: &PathLayout) -> Result<(), String> {
@@ -67,7 +88,8 @@ impl Plan {
     }
 }
 
-fn plan(raw: &str, layout: &PathLayout) -> Result<Plan, String> {
+/// `key` 是按索引来的名字：给了就压过脚本头部的 `name`，两者不一致时提醒一次。
+fn plan(raw: &str, key: Option<&str>, layout: &PathLayout) -> Result<Plan, String> {
     let source = resolve_source(raw)?;
     let name = script_name(&source)?;
     let label = source.label();
@@ -80,11 +102,17 @@ fn plan(raw: &str, layout: &PathLayout) -> Result<Plan, String> {
         std::str::from_utf8(&content).map_err(|_| format!("Script is not valid UTF-8: {label}"))?;
     let meta = parse_meta(text, kind)?.unwrap_or_default();
 
-    let key = match meta.name.as_deref().map(str::trim) {
-        Some(name) if !name.is_empty() => name.to_string(),
-        _ => derive_key(&name)?,
+    let (key, fix) = match key {
+        Some(key) => (index_key(key, meta.name.as_deref()), INDEX_HINT),
+        None => (
+            match meta.name.as_deref().map(str::trim) {
+                Some(name) if !name.is_empty() => name.to_string(),
+                _ => derive_key(&name)?,
+            },
+            SCRIPT_HINT,
+        ),
     };
-    validate_key(&key)?;
+    validate_key(&key, fix)?;
 
     if kind == Kind::Node && !meta.pip.is_empty() {
         return Err("\"pip\" only applies to Python scripts".to_string());
@@ -273,18 +301,36 @@ fn derive_key(name: &str) -> Result<String, String> {
     Ok(stem.to_string())
 }
 
-fn validate_key(key: &str) -> Result<(), String> {
+/// 键不合法时该改哪儿：两种来源的修法不同，`--scripts` 改脚本头，索引条目改 key。
+const SCRIPT_HINT: &str = "set `name` in the byk-alias block to another key";
+const INDEX_HINT: &str = "rename the key in byk.tap.json";
+
+fn validate_key(key: &str, fix: &str) -> Result<(), String> {
     if key.is_empty() || key.starts_with('-') || !validate_filename(key) {
         return Err(format!(
-            "Invalid alias key: {key:?}\nHint: keys allow letters, digits, '-' and '_'"
+            "Invalid alias key: {key:?}\nHint: keys allow letters, digits, '-' and '_'; {fix}"
         ));
     }
     if crate::builtin::parse_name(key).is_some() {
         return Err(format!(
-            "Invalid alias key: {key:?} is a built-in command name\nHint: set `name` in the byk-alias block to another key"
+            "Invalid alias key: {key:?} is a built-in command name\nHint: {fix}"
         ));
     }
     Ok(())
+}
+
+/// 索引的 key 就是这个别名的名字：`add` / `remove` 拿它寻址，换个名字就再也对不上。
+///
+/// 脚本头部的 `name` 因此只属于 `--scripts`；两者不一致时提醒一句，仍按 key 落盘。
+fn index_key(key: &str, declared: Option<&str>) -> String {
+    let declared = declared.map(str::trim).filter(|name| !name.is_empty());
+    if let Some(declared) = declared.filter(|name| *name != key) {
+        eprintln!(
+            "Warning: byk-alias name {:?} is ignored; the tap key {:?} names the alias",
+            declared, key
+        );
+    }
+    key.to_string()
 }
 
 /// 脚本头部的 `byk-alias` 块；只认 name / desc / files / pip / npm。
@@ -647,7 +693,12 @@ mod tests {
 
     /// 只组装文档，不装依赖：pip/npm 的断言不该真的跑一次包管理器。
     fn document(raw: &str, layout: &PathLayout) -> Value {
-        Value::Object(alias_document(&plan(raw, layout).unwrap()))
+        Value::Object(alias_document(&plan(raw, None, layout).unwrap()))
+    }
+
+    /// 索引条目：key 来自 tap，正文与 `--scripts` 生成的完全一致。
+    fn entry(raw: &str, key: &str, layout: &PathLayout) -> Result<Value, String> {
+        tap_entry(raw, key, layout).map(|data| serde_json::from_slice(&data).unwrap())
     }
 
     #[test]
@@ -910,5 +961,75 @@ mod tests {
                 .unwrap_err()
                 .contains("must not be empty")
         );
+    }
+
+    // ---------- tap 索引里的脚本条目 ----------
+
+    #[test]
+    fn a_tap_entry_names_the_alias_after_its_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let source = script(
+            &temp,
+            "tool.py",
+            "# /// byk-alias\n# name = \"other\"\n# pip = [\"rich\"]\n# ///\nprint('hi')\n",
+        );
+
+        let value = entry(source.to_str().unwrap(), "tool", &layout).unwrap();
+
+        assert!(value["tool"].get("$desc").is_none(), "没写 desc 就没有字段");
+        assert_eq!(value["$deps"]["pip"], json!(["rich"]));
+        assert_eq!(value["$deps"]["files"][0]["name"], json!("tool.py"));
+        assert!(
+            value.get("other").is_none(),
+            "索引的 key 压过脚本头部的 name"
+        );
+    }
+
+    #[test]
+    fn a_tap_entry_runs_node_scripts_with_node() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let source = script(&temp, "hello.mjs", "console.log('hi')\n");
+
+        let value = entry(source.to_str().unwrap(), "hello", &layout).unwrap();
+
+        let command = format!("node {} ${{...args}}", quote("${deps_dir}/hello.mjs"));
+        assert_eq!(value["hello"]["$cmd"], json!(command));
+    }
+
+    #[test]
+    fn a_tap_entry_refuses_a_key_it_cannot_be_addressed_by() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let source = script(&temp, "hello.py", "print('hi')\n");
+
+        let err = entry(source.to_str().unwrap(), "file", &layout).unwrap_err();
+        assert!(err.contains("is a built-in command name"), "{err}");
+        assert!(err.contains("rename the key in byk.tap.json"), "{err}");
+
+        let err = entry(source.to_str().unwrap(), "my.tool", &layout).unwrap_err();
+        assert!(err.contains("Invalid alias key:"), "{err}");
+    }
+
+    #[test]
+    fn recognises_script_targets_by_their_last_segment() {
+        for target in [
+            "scripts/hello.py",
+            "hello.js",
+            "https://e.com/bin/hello.mjs",
+            "https://e.com/hello.cjs?raw=1",
+            "scripts/tool.PY",
+        ] {
+            assert!(is_script_target(target), "{target}");
+        }
+        for target in [
+            "hello.byk.json",
+            "scripts/hello.txt",
+            "hello",
+            "https://e.com/",
+        ] {
+            assert!(!is_script_target(target), "{target}");
+        }
     }
 }

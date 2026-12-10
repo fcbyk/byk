@@ -2,12 +2,14 @@
 //!
 //! 三者都只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
 //! clone 落成新文件，merge 并入现有文件，add 先按 [`tap::TapName`] 命名再落盘。
+//! `--tap` 的脚本条目也在这里变成别名文件正文——三个动词都照着同一份来源干活。
 
 use std::path::Path;
 
 use crate::builtin::file::source;
 use crate::builtin::file::tap::{DefaultRepo, default_repo};
 use crate::builtin::file::verbs::tap;
+use crate::builtin::installed::script;
 use crate::model::PathLayout;
 use crate::utils::path::canonical;
 
@@ -235,6 +237,8 @@ fn tap_key_ambiguous(key: &str, matches: &[tap::Match]) -> String {
 }
 
 /// 打印路由结果并加载目标；目标形态决定走本地还是远程。
+///
+/// 以脚本后缀结尾的目标不是别名文件，而是按 `add --scripts` 生成的别名文件。
 fn load_target(
     key: &str,
     target: tap::Target,
@@ -250,15 +254,37 @@ fn load_target(
     eprintln!("Tap {} -> {}", key, label);
 
     match target {
-        tap::Target::Local(path) => source::load_file(&path).map_err(|err| match local_index {
-            Some(index) => format!(
-                "{err}\nHint: the local tap index is authoritative; {} routes {:?} here. Update it or remove it to fall back to the remote index",
-                index.display(),
-                key
-            ),
-            None => err,
-        }),
-        tap::Target::Remote(url) => source::load(&url, layout),
+        tap::Target::Local(path) => {
+            let target = path.to_string_lossy().into_owned();
+            let outcome = if script::is_script_target(&target) {
+                script::tap_entry(&target, key, layout).map(|data| source::Loaded {
+                    label,
+                    data,
+                    origin: source::Origin::File(path.clone()),
+                })
+            } else {
+                source::load_file(&path)
+            };
+            outcome.map_err(|err| match local_index {
+                Some(index) => format!(
+                    "{err}\nHint: the local tap index is authoritative; {} routes {:?} here. Update it or remove it to fall back to the remote index",
+                    index.display(),
+                    key
+                ),
+                None => err,
+            })
+        }
+        tap::Target::Remote(url) => {
+            if script::is_script_target(&url) {
+                let data = script::tap_entry(&url, key, layout)?;
+                return Ok(source::Loaded {
+                    label,
+                    data,
+                    origin: source::Origin::Url(url),
+                });
+            }
+            source::load(&url, layout)
+        }
         tap::Target::Inline {
             label,
             origin,
@@ -279,4 +305,84 @@ fn local_index_hint(err: String, index: &Path) -> String {
         "{err}\nHint: the local tap index is authoritative; update {} or remove it to fall back to the remote index",
         index.display()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::fs;
+
+    use serde_json::{Value, json};
+
+    fn layout(temp: &tempfile::TempDir) -> PathLayout {
+        PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
+    }
+
+    /// 本地 tap 仓库：`tap/aaa/bb/` 下的索引与脚本，不碰网络。
+    fn repo(temp: &tempfile::TempDir, index: &str) -> std::path::PathBuf {
+        let dir = temp.path().join("tap").join("aaa").join("bb");
+        fs::create_dir_all(dir.join("scripts")).unwrap();
+        fs::write(dir.join("byk.tap.json"), index).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_script_entry_loads_as_the_alias_file_it_generates() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = repo(&temp, r#"{"hello": "scripts/hello.py"}"#);
+        let script = dir.join("scripts").join("hello.py");
+        fs::write(
+            &script,
+            "# /// byk-alias\n# pip = [\"rich\"]\n# ///\nprint('hi')\n",
+        )
+        .unwrap();
+
+        let (loaded, name) = load_tap("aaa/bb/hello", &layout(&temp)).unwrap();
+
+        assert_eq!(name.triple(), "aaa/bb/hello");
+        let document: Value = serde_json::from_slice(&loaded.data).unwrap();
+        assert_eq!(document["$deps"]["pip"], json!(["rich"]));
+        assert_eq!(document["$deps"]["files"][0]["name"], json!("hello.py"));
+        assert_eq!(
+            document["$deps"]["files"][0]["src"],
+            json!(source::Origin::File(canonical(&script)).as_str())
+        );
+        assert!(
+            document["hello"]["$cmd"]
+                .as_str()
+                .unwrap()
+                .starts_with("${python}"),
+            "{}",
+            document["hello"]["$cmd"]
+        );
+    }
+
+    #[test]
+    fn an_alias_entry_is_still_read_as_json() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = repo(&temp, r#"{"hello": "aliases/hello.byk.json"}"#);
+        fs::create_dir_all(dir.join("aliases")).unwrap();
+        let file = dir.join("aliases").join("hello.byk.json");
+        fs::write(&file, r#"{"hello": "echo hi"}"#).unwrap();
+
+        let (loaded, _) = load_tap("aaa/bb/hello", &layout(&temp)).unwrap();
+
+        assert_eq!(loaded.origin, source::Origin::File(canonical(&file)));
+        assert_eq!(loaded.data, fs::read(&file).unwrap(), "别名文件原样加载");
+    }
+
+    #[test]
+    fn a_missing_script_still_names_the_local_index() {
+        let temp = tempfile::tempdir().unwrap();
+        repo(&temp, r#"{"hello": "scripts/missing.py"}"#);
+
+        let err = load_tap("aaa/bb/hello", &layout(&temp)).unwrap_err();
+
+        assert!(err.starts_with("Script not found:"), "{err}");
+        assert!(
+            err.contains("the local tap index is authoritative"),
+            "{err}"
+        );
+    }
 }

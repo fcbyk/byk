@@ -284,3 +284,70 @@ def test_add_scripts_refuses_a_second_install(runner):
 
     assert result.returncode == 1
     assert "Already installed: scripts/hello" in result.stderr
+
+
+def install_tap_script(runner, index='{"hello": "scripts/hello.py"}'):
+    """本地 tap 仓库里放一份脚本，索引直接指向它。"""
+    repo_dir = runner.byk_dir / "tap" / "aaa" / "bb"
+    (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+    (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
+    (repo_dir / "scripts" / "hello.py").write_text(SCRIPT, encoding="utf-8")
+    (repo_dir / "scripts" / "data.txt").write_text("payload", encoding="utf-8")
+    runner.set_config({"tap": {"default": "aaa/bb"}})
+    return repo_dir
+
+
+def test_a_tap_script_entry_installs_like_add_scripts(runner):
+    repo_dir = install_tap_script(runner)
+
+    result = runner.run("add", "hello")
+
+    assert result.returncode == 0, result.stderr
+    assert "Installed aaa/bb/hello" in result.stderr
+    document = json.loads(alias_file(runner).read_text(encoding="utf-8"))
+    assert document["hello"]["$desc"] == "say hello"
+    assert document["$deps"]["files"][0]["src"] == real(repo_dir / "scripts" / "hello.py")
+    assert document["$deps"]["files"][1] == real(repo_dir / "scripts" / "data.txt")
+    assert ledger(runner) == {"aaa/bb/hello": STEM}
+
+    run = runner.run("hello", "there")
+
+    assert run.returncode == 0, run.stderr
+    assert "hello payload there" in run.stdout
+
+
+def test_the_tap_key_names_the_alias(runner):
+    """索引的 key 就是别名名：脚本头部的 name 只属于 `add --scripts`。"""
+    install_tap_script(
+        runner,
+        index='{"greet": "scripts/hello.py"}',
+    )
+    repo_dir = runner.byk_dir / "tap" / "aaa" / "bb"
+    body = SCRIPT.replace(
+        '# /// byk-alias\n', '# /// byk-alias\n# name = "mine"\n', 1
+    )
+    (repo_dir / "scripts" / "hello.py").write_text(body, encoding="utf-8")
+
+    result = runner.run("add", "greet")
+
+    assert result.returncode == 0, result.stderr
+    assert "is ignored; the tap key" in result.stderr
+    document = json.loads(alias_file(runner, "aaa_bb_greet").read_text(encoding="utf-8"))
+    assert "greet" in document
+    assert "mine" not in document
+
+    run = runner.run("greet", "there")
+
+    assert run.returncode == 0, run.stderr
+    assert "hello payload there" in run.stdout
+
+
+def test_add_refuses_a_script_entry_key_it_cannot_address(runner):
+    install_tap_script(runner, index='{"file": "scripts/hello.py"}')
+
+    result = runner.run("add", "file")
+
+    assert result.returncode == 1
+    assert "is a built-in command name" in result.stderr
+    assert "rename the key in byk.tap.json" in result.stderr
+    assert ledger(runner) == {}

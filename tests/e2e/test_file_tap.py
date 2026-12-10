@@ -351,6 +351,28 @@ def test_clone_tap_accepts_the_prefixed_repository_name(runner, tmp_path):
     ) == '{"build": "echo hi"}'
 
 
+def test_a_script_entry_clones_as_the_alias_file_it_generates(runner, tmp_path):
+    """值以 .py 结尾时不再是别名文件，而是按 `add --scripts` 解析出来的别名。"""
+    env, _ = fake_git(
+        tmp_path,
+        files={
+            "byk.tap.json": '{"hello": "scripts/hello.py"}',
+            "scripts/hello.py": "print('hi')\n",
+        },
+    )
+    assert runner.run("file", "tap", "add", "aaa/bb", env=env).returncode == 0
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "aaa/bb/hello")
+
+    assert result.returncode == 0, result.stderr
+    document = json.loads(
+        (runner.byk_dir / "alias" / "ops.byk.json").read_text(encoding="utf-8")
+    )
+    assert list(document) == ["$deps", "hello"]
+    assert document["$deps"]["files"][0]["name"] == "hello.py"
+    assert document["hello"]["$mode"] == "silent"
+
+
 def test_add_rejects_a_bad_spec_without_network(runner, tmp_path):
     env, log = fake_git(tmp_path, files=TAP_REPO)
 
