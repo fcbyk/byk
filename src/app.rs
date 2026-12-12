@@ -33,6 +33,14 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             }
         },
 
+        // `-c` 是内置命令的显式入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
+        Route::CommandUsage => output::page::render_command_usage(builtin::all()),
+        Route::Command { name, args } => finish(builtin::run_explicit(name, args, layout)),
+        Route::Conflict => {
+            eprintln!("--scope and --command cannot be combined");
+            1
+        }
+
         // 内置命令排在别名之前：同名的别名被遮蔽，不会两边都跑。
         // 关着的 `add` / `remove` 不注册，名字回到别名查找。
         Route::Builtin { name, args } => match builtin::run(name, args, layout) {

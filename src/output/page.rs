@@ -87,11 +87,46 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
     lines
 }
 
+/// `byk -c` 没跟命令名：这个选项的用法，加上内置命令表。
+///
+/// 与 `--scope` 那页同构，但没给名字不是错误——这一页是来找「有什么」的，退出码 0。
+/// 命令表由调用方传进来，output 不认识 builtin。
+pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
+    for line in command_page(commands) {
+        println!("{line}");
+    }
+    0
+}
+
+fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
+    let rows: Vec<(String, String)> = commands
+        .iter()
+        .map(|(name, description)| (name.to_string(), description.to_string()))
+        .collect();
+    let label_width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
+    let terminal_width = display::get_terminal_width() as usize;
+
+    let mut lines = vec![String::new()];
+    lines.extend(table::usage_lines(
+        "byk -c [COMMAND [ARGS]...]",
+        terminal_width,
+    ));
+    lines.push(String::new());
+    lines.push("Commands:".green().bold().to_string());
+    lines.extend(table::two_column(&rows, label_width, terminal_width));
+    lines.push(String::new());
+    lines.push("Each command explains its own arguments: byk -c <COMMAND> -h".into());
+    lines.push(String::new());
+
+    lines
+}
+
 fn option_rows() -> Vec<(String, String)> {
     [
         ("--version, -V", "Print version"),
         ("--help, -h", "Print help"),
         ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
+        ("--command, -c <BUILTIN>", "Run a builtin command"),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
@@ -258,6 +293,29 @@ mod tests {
         assert!(position(&lines, "Domains:") > 1);
         assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
         assert!(lines.iter().any(|line| line.starts_with("  alias@<name>")));
+    }
+
+    #[test]
+    fn command_page_lists_every_builtin_even_when_it_is_off() {
+        // 这页回答「有哪些、怎么打开」，不按设置过滤：`add` / `remove` 关着也要出现
+        const TEST_BUILTINS: &[(&str, &str)] = &[
+            ("add", "add an alias from a tap or a script"),
+            ("file", "edit byk's files"),
+            ("print", "print what byk knows"),
+            ("remove", "remove an alias that add installed"),
+        ];
+        let lines = plain(&command_page(TEST_BUILTINS));
+
+        assert_eq!(lines[0], "");
+        assert!(lines[1].starts_with("Usage: byk -c [COMMAND [ARGS]...]"));
+        assert!(position(&lines, "Commands:") > 1);
+        for name in ["add", "file", "print", "remove"] {
+            assert!(
+                lines
+                    .iter()
+                    .any(|line| line.starts_with(&format!("  {name} ")))
+            );
+        }
     }
 
     #[test]

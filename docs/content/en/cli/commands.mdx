@@ -9,7 +9,7 @@ byk's command line has three layers:
 
 | Layer | What it is |
 |-------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c` / `--command <BUILTIN>` |
 | **Built-in commands** | `add` / `remove` (install or remove a tap alias file), `file` (edits byk's files), `print` (prints byk's info) |
 | **Aliases** | Every other word, looked up in the merged space |
 
@@ -26,8 +26,11 @@ Options and built-in command names are recognized in the first token only; after
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
 | `--scope <DOMAIN@NAME>` | Run aliases from one file only |
+| `-c, --command <BUILTIN>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` is the only option with a value; that value counts as the second token, and everything after it is an alias path or argument. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
+
+`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and --command cannot be combined`. All four global options are recognized in the first token only.
 
 `-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases (capped at 20; see `byk print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
@@ -40,9 +43,10 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V          Print version
-  --help, -h             Print help
-  --scope <DOMAIN@NAME>  Run aliases from one file only
+  --version, -V            Print version
+  --help, -h               Print help
+  --scope <DOMAIN@NAME>    Run aliases from one file only
+  --command, -c <BUILTIN>  Run a builtin command
 
 Command or Aliases:
   dev     Alias group #10
@@ -83,6 +87,33 @@ byk file config unset command.add                   # back to off
 - `-h` works before or after a command: `byk file -h` lists targets, `byk file config -h` lists that target's commands, and `byk file config set -h` shows that command's usage. The same layering applies to `print`; `byk add -h` and `byk remove -h` show their own pages.
 - `config`, `tap`, and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config`, `tap`, or `shell` still runs.
 - completion follows the same split: a bare first word offers the registered commands (`file`, `print`, plus `add` / `remove` once enabled) and the merged aliases; after `file` comes the target, and after that the target's own grammar; after `remove` come the ledger entries.
+
+### Naming a builtin explicitly with `-c`
+
+`-c` / `--command` names a built-in command: `byk -c print paths` is `byk print paths`.
+
+The difference shows only when the name misses — it never falls back to an alias lookup, reporting `Unknown builtin: <name>` and pointing at the list; a disabled `add` / `remove` reports the setting to turn on:
+
+```bash
+$ byk -c add
+Builtin add is off: byk file config set command.add true
+```
+
+Bare `byk -c` lists the built-in commands. Disabled ones are listed too: that page answers "what exists and how do I open it", not "what can I type right now".
+
+```bash
+$ byk -c
+
+Usage: byk -c [COMMAND [ARGS]...]
+
+Commands:
+  add     add an alias from a tap or a script
+  file    edit byk's files
+  print   print what byk knows
+  remove  remove an alias that add installed
+
+Each command explains its own arguments: byk -c <COMMAND> -h
+```
 
 ## Running Aliases
 
@@ -188,6 +219,7 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `-h` / `--help` | Option |
 | `-V` / `--version` | Option |
 | `--scope` | Option |
+| `-c` / `--command` | Option |
 | `add` | Built-in command, once `command.add` is true |
 | `remove` | Built-in command, once `command.remove` is true |
 | `file` | Built-in command |
@@ -199,7 +231,7 @@ Everything else is free — even words like `version` or `paths` work as aliases
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
-1. A global option — only in the first token; `--scope` consumes its value too
+1. A global option — only in the first token; `--scope` and `-c` consume their value too
 2. After `--scope`: walk that one file by space-separated words
 3. A registered built-in command (`file` / `print`, plus `add` / `remove` once enabled), by exact name
 4. Aliases in the merged space, walked by space-separated words
@@ -214,6 +246,7 @@ Completion follows the same three layers:
 - a bare first word offers `file`, `print`, and the merged aliases — `add` / `remove` join once enabled;
 - after `remove` it offers the ledger entries (`user/repo/key`);
 - after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
+- after `-c` it offers the builtin names, then that command's own grammar;
 - after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), then that target's commands;
 - after `print` it offers the requests, and then each request's own values or flags.
 

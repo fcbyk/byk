@@ -17,7 +17,7 @@ byk has five parts and nothing else:
 - `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
 - `byk print` — prints byk's info
 
-Options: `-h` help, `-V` version, `--scope` one alias file only. One binary, one config format.
+Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin command. One binary, one config format.
 
 `add` and `remove` are off until you enable them: `byk file config set command.add true` (`command.remove` likewise).
 

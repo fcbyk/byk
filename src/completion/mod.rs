@@ -52,8 +52,13 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     }
 
     // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
-    let prefer_file_option = args.len() >= 3
-        && args.first().map(String::as_str) == Some("file")
+    // `-c file set --paths` 是同一套语法，命令名前多一个 `-c`，索引整体后移一位。
+    let offset = usize::from(matches!(
+        args.first().map(String::as_str),
+        Some("-c" | "--command")
+    ));
+    let prefer_file_option = args.len() >= 3 + offset
+        && args.get(offset).map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
 
     let descriptions = if with_descriptions {
@@ -163,6 +168,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--help" | "-h" => Some("Print help"),
         "--version" | "-V" => Some("Print version"),
         "--scope" => Some("Run aliases from one file only"),
+        "--command" | "-c" => Some("Run a builtin command"),
         _ => {
             builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
         }
@@ -203,6 +209,11 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return scope_completion(prev, partial, layout);
     }
 
+    // `-c` 之后：先补命令名，选定后按那个命令自己的语法补
+    if matches!(prev.first().map(String::as_str), Some("-c" | "--command")) {
+        return command_completion(prev, partial, layout);
+    }
+
     // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
     if let Some(command) = prev
         .first()
@@ -223,6 +234,33 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+    }
+}
+
+/// `-c` 的补全：第一层是命令名，之后是那个命令自己的语法。
+///
+/// 名字这一层不按设置过滤，与 `byk -c` 的清单一致；关着的命令在这里没有下一层，
+/// 因为它一条都跑不了。
+fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
+    let Some(name) = prev.get(1) else {
+        return ResolvedCompletion {
+            candidates: builtin::all()
+                .iter()
+                .map(|(name, _)| (*name).to_string())
+                .filter(|name| name.starts_with(partial))
+                .collect(),
+            descriptions: HashMap::new(),
+        };
+    };
+
+    match builtin::active(name, layout)
+        .and_then(|command| builtin_candidates(command, &prev[2..], partial, layout))
+    {
+        Some(candidates) => ResolvedCompletion {
+            candidates,
+            descriptions: HashMap::new(),
+        },
+        None => empty(),
     }
 }
 
@@ -425,7 +463,15 @@ fn same_dir(dir: &std::path::Path) -> bool {
     canonical(dir) == canonical(&cwd)
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope"];
+const GLOBAL_FLAGS: &[&str] = &[
+    "--version",
+    "-V",
+    "--help",
+    "-h",
+    "--scope",
+    "--command",
+    "-c",
+];
 
 /// 顶层补全：全局开关 / 顶级命令（合并树 key）/ 内置命令。
 ///
@@ -775,6 +821,33 @@ mod tests {
     }
 
     #[test]
+    fn command_option_completes_builtin_names() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
+
+        assert!(resolved.candidates.contains(&"file".to_string()));
+        // 关着的命令也出现：与 `byk -c` 那份清单同源
+        assert!(resolved.candidates.contains(&"add".to_string()));
+        assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
+    }
+
+    #[test]
+    fn command_option_hands_the_rest_to_the_named_builtin() {
+        let env = TestEnv::new();
+        let completions = candidates(&words(&["-c", "file", ""]), &env.layout);
+
+        // `file` 之后是它自己的目标语法，不回到别名查找
+        assert!(completions.contains(&"config".to_string()));
+        assert!(completions.iter().any(|c| c.starts_with("alias@")));
+    }
+
+    #[test]
+    fn command_option_has_no_second_layer_for_a_disabled_builtin() {
+        let env = TestEnv::new();
+        assert!(candidates(&words(&["-c", "add", ""]), &env.layout).is_empty());
+    }
+
+    #[test]
     fn top_level_completion_describes_leaves_and_groups() {
         let env = TestEnv::new();
         env.add_alias_file(
@@ -1092,7 +1165,10 @@ mod tests {
         );
         // `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
-        assert!(get_completions("--c", &env.layout).is_empty());
+        assert_eq!(
+            get_completions("--c", &env.layout),
+            vec!["--command".to_string()]
+        );
     }
 
     #[test]

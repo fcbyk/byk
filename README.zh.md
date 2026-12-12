@@ -17,7 +17,7 @@ byk 只有五部分：
 - `byk file` —— 改 byk 的文件：别名文件、配置、tap 仓库、shell 启动文件
 - `byk print` —— 输出 byk 的信息
 
-选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件。一个二进制，一套配置格式。
+选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
 
 `add` 与 `remove` 默认关着，要自己打开：`byk file config set command.add true`（`command.remove` 同理）。
 

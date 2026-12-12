@@ -61,8 +61,8 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `--scope`, otherwise a registered built-in name (`file`, `print`, and `add` / `remove` once their setting is on), otherwise an alias path
-2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
+1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise a registered built-in name (`file`, `print`, and `add` / `remove` once their setting is on), otherwise an alias path
+2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file — `-c` likewise, and what follows it belongs to that built-in command
 3. Built-in commands are matched by name before alias lookup; an alias with the same name is shadowed
 4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 5. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved

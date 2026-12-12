@@ -47,6 +47,12 @@ pub(crate) fn commands(layout: &PathLayout) -> Vec<(&'static str, &'static str)>
         .collect()
 }
 
+/// 表里全部命令，不按设置过滤：`byk -c` 的清单回答的是「有哪些、怎么打开」，
+/// 不是「现在能敲哪个」——关着的命令照样列出来，用到时再报设置名。
+pub(crate) fn all() -> &'static [(&'static str, &'static str)] {
+    COMMANDS
+}
+
 /// 名字在不在表里：只认表，不看设置。路由层要用它决定「这个词是不是命令」。
 pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
     COMMANDS
@@ -90,13 +96,43 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
 /// 过了名字这一关就不再回退：错误已经是一条可直接打印的完整文案，交给调用方输出。
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> Option<CommandResult> {
     let command = active(name, layout)?;
-    Some(match command {
+    Some(dispatch(command, args, layout))
+}
+
+/// `-c` 点名的调用：只在表里找，找不到或没开启都报错，不交给别名。
+///
+/// 与 [`run`] 的差别只有这一点——用户已经明说要内置命令，回落到别名就是在替他改主意。
+pub(crate) fn run_explicit(name: &str, args: &[String], layout: &PathLayout) -> CommandResult {
+    let Some(command) = parse_name(name) else {
+        return Err(format!(
+            "Unknown builtin: {name} (run `byk -c` to list them)"
+        ));
+    };
+
+    match (enabled(command, layout), setting_of(command)) {
+        (false, Some(key)) => Err(format!(
+            "Builtin {command} is off: byk file config set {key} true"
+        )),
+        _ => dispatch(command, args, layout),
+    }
+}
+
+/// 装包类命令对应的设置键；其余命令没有开关。
+fn setting_of(name: &str) -> Option<&'static str> {
+    OPT_IN
+        .iter()
+        .find(|(command, _)| *command == name)
+        .map(|(_, setting)| *setting)
+}
+
+fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
+    match command {
         "add" => installed::add(args, layout).map(|()| Outcome::Done),
         "remove" => installed::remove(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "print" => print::run(args, layout).map(Outcome::from_code),
         other => unreachable!("unregistered built-in command: {other}"),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -154,6 +190,35 @@ mod tests {
         assert_eq!(active("add", &layout), Some("add"));
         assert_eq!(active("remove", &layout), None);
         assert_eq!(names(&layout), vec!["add", "file", "print"]);
+    }
+
+    #[test]
+    fn explicit_names_never_fall_back_and_name_the_setting_that_is_off() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        // 名字不在表里：报未知，而不是交给别名
+        let Err(error) = run_explicit("nope", &[], &layout) else {
+            panic!("an unknown name must not run");
+        };
+        assert!(error.starts_with("Unknown builtin: nope"));
+
+        // 在表里但关着：报设置名，别让用户以为拼错了
+        let Err(error) = run_explicit("add", &[], &layout) else {
+            panic!("a disabled command must not run");
+        };
+        assert_eq!(
+            error,
+            "Builtin add is off: byk file config set command.add true"
+        );
+    }
+
+    #[test]
+    fn explicit_names_run_what_the_table_has() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert!(run_explicit("print", &["paths".into()], &layout).is_ok());
     }
 
     #[test]

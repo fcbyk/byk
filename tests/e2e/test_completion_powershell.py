@@ -85,8 +85,8 @@ def test_completes_group_children_after_space(runner):
 
 def test_completes_alias_options(runner):
     assert complete(runner, "byk --s") == ["--scope"]
+    assert complete(runner, "byk --c") == ["--command"]
     # `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
-    assert complete(runner, "byk --c") == []
     assert complete(runner, "byk --p") == []
 
 

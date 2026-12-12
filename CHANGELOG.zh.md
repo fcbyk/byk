@@ -15,6 +15,7 @@
 - **`tap.default`**: 默认 tap 仓库变成设置项，且没有内置默认值——配好之后，单 key 经 curl 读那份索引而不克隆仓库，本地装了就用它作答，取不到才回退其余本地索引；`byk file tap list` 与 `-h` 用一行 `Default:` 标出来（没配时写 `none`）
 - **`byk.tap.json`**: 字符串值以 `.py` / `.js` / `.mjs` / `.cjs` 结尾时是脚本条目——按 `add --scripts` 的同一套解析生成别名文件（`$deps` 与 `$cmd` 一起），`clone --tap` / `merge --tap` / `byk add` 都认；key 就是这个别名的名字
 - **补全**: zsh 下，叶子命令以 `${args}` / `${...args}` 结尾时按目标命令补——`byk hello <TAB>` 等同 `git branch <TAB>`；目标本身是 byk 的命令行时由 byk 自己补，四个 shell 一致
+- **`-c` / `--command`**: 显式运行一个内置命令——`byk -c print paths` 等同 `byk print paths`，`byk -c` 列出内置命令表；名字不命中时报 `Unknown builtin` 而不回落到别名，与 `--scope` 互斥
 
 ### 问题修复
 

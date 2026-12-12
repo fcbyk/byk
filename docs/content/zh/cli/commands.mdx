@@ -9,7 +9,7 @@ byk 的命令行只有三层：
 
 | 层 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>`、`-c` / `--command <内置命令>` |
 | **内置命令** | `file`（改 byk 的文件）、`print`（输出 byk 的信息），以及默认关着、要用设置打开的 `add` / `remove`（装或删一个 tap 别名文件） |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
@@ -26,8 +26,11 @@ Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
 | `-V, --version` | 版本、构建信息与安装路径 |
 | `--scope <域名@文件>` | 只在一个别名文件里执行 |
+| `-c, --command <内置命令>` | 运行一个内置命令 |
 
-`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 是唯一带值的选项；它的值算第二个 token，其后的词才是别名路径与参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
+`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
+
+`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and --command cannot be combined`。四个全局选项都只在第一个 token 识别。
 
 `-h` 与裸 `byk` 是同一页：banner、用法、选项、命令与顶层别名清单（别名最多 20 条，其余见 `byk print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
@@ -40,9 +43,10 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V          Print version
-  --help, -h             Print help
-  --scope <DOMAIN@NAME>  Run aliases from one file only
+  --version, -V            Print version
+  --help, -h               Print help
+  --scope <DOMAIN@NAME>    Run aliases from one file only
+  --command, -c <BUILTIN>  Run a builtin command
 
 Command or Aliases:
   dev     Alias group #10
@@ -83,6 +87,33 @@ byk file config unset command.add                   # 关回去
 - `-h` 在命令前后都能用：`byk file -h` 列目标，`byk file config -h` 列该目标的命令，`byk file config set -h` 显示该命令的用法。`print` 的分层一样；`byk add -h` 与 `byk remove -h` 各有一页。
 - `config`、`tap` 与 `shell` 不再是一级命令，只在 `file` 之后表示目标；叫这些名字的别名照样能跑。
 - 补全遵循同一套分层：第一个词时注册了的命令（`file`、`print`，打开设置后的 `add` / `remove`）与合并别名一起出现；`file ` 之后补目标，选定后只补该目标自己的语法；`remove ` 之后补账本里的条目。
+
+### 显式调用 `-c`
+
+`-c` / `--command` 点名要一个内置命令：`byk -c print paths` 与 `byk print paths` 等价。
+
+差别只在名字不命中时——它不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单；关着的 `add` / `remove` 经由它报出该改哪个设置键：
+
+```bash
+$ byk -c add
+Builtin add is off: byk file config set command.add true
+```
+
+单独 `byk -c` 列出内置命令表。关着的命令也列出来：这一页回答的是「有哪些、怎么打开」，不是「现在能敲哪个」。
+
+```bash
+$ byk -c
+
+Usage: byk -c [COMMAND [ARGS]...]
+
+Commands:
+  add     add an alias from a tap or a script
+  file    edit byk's files
+  print   print what byk knows
+  remove  remove an alias that add installed
+
+Each command explains its own arguments: byk -c <COMMAND> -h
+```
 
 ## 执行别名
 
@@ -188,6 +219,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `-h` / `--help` | 选项 |
 | `-V` / `--version` | 选项 |
 | `--scope` | 选项 |
+| `-c` / `--command` | 选项 |
 | `add` | 内置命令，`command.add` 为真时才算 |
 | `remove` | 内置命令，`command.remove` 为真时才算 |
 | `file` | 内置命令 |
@@ -199,7 +231,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
-1. 全局选项——只看第一个 token；`--scope` 连它的值一起吃掉
+1. 全局选项——只看第一个 token；`--scope` 与 `-c` 连它们的值一起吃掉
 2. `--scope` 之后：只在这个文件里按空格逐词下钻
 3. 内置命令（`add` / `remove` / `file` / `print`），只认全名
 4. 合并空间里的别名，按空格逐词下钻
@@ -214,6 +246,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 - 第一个词时列出 `add`、`remove`、`file`、`print` 与合并别名；
 - `remove ` 之后补账本里的条目（`user/repo/key`）；
 - `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
+- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补；
 - `file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`tap`、`shell`），再往后补该目标自己的命令；
 - `print ` 之后补请求名，再往后补该请求的取值或开关。
 
