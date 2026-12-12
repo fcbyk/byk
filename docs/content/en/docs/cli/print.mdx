@@ -243,7 +243,7 @@ Unsupported shell: nushell
   Supported: zsh, bash, fish, powershell
 ```
 
-You do not need to call this by hand: `byk -c shell add completion` writes it into your startup file. See [Shell](/cli/shell).
+You do not need to call this by hand: `byk -c shell add completion` writes it into your startup file. See [Shell](/docs/cli/shell).
 
 ## How completion hooks up
 
@@ -275,7 +275,7 @@ In PowerShell the completion covers the global options and byk's own arguments â
 5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.
 :::
 
-`byk -c shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/cli/shell).
+`byk -c shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/docs/cli/shell).
 
 ## Versions and compatibility
 

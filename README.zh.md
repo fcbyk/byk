@@ -40,7 +40,7 @@ byk test
 byk deploy
 ```
 
-`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`$mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/cli/alias/config)。
+`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`$mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 
@@ -72,12 +72,12 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 ## 文档
 
-- [概述](https://cli.fcbyk.com/zh/cli)
-- [命令行](https://cli.fcbyk.com/zh/cli/commands)
-- [添加与删除](https://cli.fcbyk.com/zh/cli/add)
-- [文件](https://cli.fcbyk.com/zh/cli/file)
-- [输出](https://cli.fcbyk.com/zh/cli/print)
-- [别名配置](https://cli.fcbyk.com/zh/cli/alias/config)
+- [概述](https://cli.fcbyk.com/zh/docs)
+- [命令行](https://cli.fcbyk.com/zh/docs/cli/commands)
+- [添加与删除](https://cli.fcbyk.com/zh/docs/cli/add)
+- [文件](https://cli.fcbyk.com/zh/docs/cli/file)
+- [输出](https://cli.fcbyk.com/zh/docs/cli/print)
+- [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)
 
 ## 许可证
 

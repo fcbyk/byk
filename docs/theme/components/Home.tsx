@@ -110,7 +110,7 @@ export function BykHome() {
             </button>
           </div>
           <div className="b-links">
-            <Link href={`${langPrefix}/cli/index`} className="b-link">
+            <Link href={`${langPrefix}/docs`} className="b-link">
               {t('homeViewDocs')}
               <Arrow />
             </Link>
@@ -167,7 +167,7 @@ export function BykHome() {
         </div>
 
         <div className="b-features">
-          <Link href={`${langPrefix}/cli/alias/config`} className="b-feature">
+          <Link href={`${langPrefix}/docs/alias/config`} className="b-feature">
             <span className="b-feature__mark">run.byk.json</span>
             <h3 className="b-feature__title">{t('homeFeat1Title')}</h3>
             <p className="b-feature__desc">
@@ -185,15 +185,16 @@ export function BykHome() {
             </span>
           </Link>
 
-          <Link href={`${langPrefix}/cli/file`} className="b-feature">
-            <span className="b-feature__mark">byk -c file work@run set</span>
+          <Link
+            href={`${langPrefix}/docs/alias/config#dependencies`}
+            className="b-feature"
+          >
+            <span className="b-feature__mark">byk -c add aaa/tools/fmt</span>
             <h3 className="b-feature__title">{t('homeFeat2Title')}</h3>
             <p className="b-feature__desc">
               {t('homeFeat2DescA')}{' '}
-              <span className="b-ic">{t('homeFeat2Token')}</span>{' '}
-              {t('homeFeat2DescB')}{' '}
-              <span className="b-ic">{t('homeFeat2Token2')}</span>{' '}
-              {t('homeFeat2DescC')}
+              <span className="b-ic">{t('homeFeat2Token')}</span>
+              {t('homeFeat2DescB')}
             </p>
             <span className="b-feature__more">
               {t('homeFeat2More')} <Arrow />
@@ -272,48 +273,6 @@ export function BykHome() {
         </div>
       </section>
 
-      {/* ============ CLI surface ============ */}
-      <section className="b-shell b-section b-reveal">
-        <div className="b-head">
-          <span className="b-head__label">{t('homeCliLabel')}</span>
-          <h2 className="b-head__title">{t('homeCliTitle')}</h2>
-          <p className="b-head__sub">{t('homeCliSub')}</p>
-        </div>
-
-        <div className="b-tiles">
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile1Label')}</span>
-            <p className="b-tile__cmd">byk -h</p>
-            <p className="b-tile__desc">{t('homeTile1Desc')}</p>
-          </div>
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile2Label')}</span>
-            <p className="b-tile__cmd">byk -V</p>
-            <p className="b-tile__desc">{t('homeTile2Desc')}</p>
-          </div>
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile3Label')}</span>
-            <p className="b-tile__cmd">byk -c print paths</p>
-            <p className="b-tile__desc">{t('homeTile3Desc')}</p>
-          </div>
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile5Label')}</span>
-            <p className="b-tile__cmd">byk -c print check</p>
-            <p className="b-tile__desc">{t('homeTile5Desc')}</p>
-          </div>
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile6Label')}</span>
-            <p className="b-tile__cmd">byk -c file alias@ops -h</p>
-            <p className="b-tile__desc">{t('homeTile6Desc')}</p>
-          </div>
-          <div className="b-tile">
-            <span className="b-tile__label">{t('homeTile4Label')}</span>
-            <p className="b-tile__cmd">byk -c print -h</p>
-            <p className="b-tile__desc">{t('homeTile4Desc')}</p>
-          </div>
-        </div>
-      </section>
-
       {/* ============ Why byk ============ */}
       <section className="b-shell b-section b-reveal">
         <div className="b-head">
@@ -329,7 +288,7 @@ export function BykHome() {
             </div>
             <p>
               {t('homeWhy1BodyA')}{' '}
-              <span className="b-ic">byk &lt;alias&gt;</span>{' '}
+              <span className="b-ic">~/.byk/alias/</span>
               {t('homeWhy1BodyB')}
             </p>
           </div>
@@ -372,7 +331,7 @@ export function BykHome() {
         </div>
         <p className="b-close__sub">{t('homeCloseSub')}</p>
         <div className="b-close__actions">
-          <Link href={`${langPrefix}/cli/index`} className="b-btn b-btn--solid">
+          <Link href={`${langPrefix}/docs`} className="b-btn b-btn--solid">
             {t('homeCloseCta')}
             <Arrow />
           </Link>

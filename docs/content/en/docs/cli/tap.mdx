@@ -5,7 +5,7 @@ description: byk -c tap — install, update, list, and remove repositories that 
 
 # Tap
 
-`byk -c tap` puts a tap repository into `~/.byk/tap/<user>/byk-<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of byk's built-in commands, reached through `-c` only; the others are [`config`](/cli/config), [`file`](/cli/file), [`shell`](/cli/shell), `print`, and `add` / `remove`.
+`byk -c tap` puts a tap repository into `~/.byk/tap/<user>/byk-<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of byk's built-in commands, reached through `-c` only; the others are [`config`](/docs/cli/config), [`file`](/docs/cli/file), [`shell`](/docs/cli/shell), `print`, and `add` / `remove`.
 
 ```bash
 byk -c tap                                                   # what is installed (same as list)
@@ -31,7 +31,7 @@ A name has two layers, like Homebrew: the **logical name** is the `<user>/<repo>
 - The prefix is added once, only when building the address and the directory, and it is never read back: `aaa/bb` clones `aaa/byk-bb`, while `aaa/byk-bb` clones `aaa/byk-byk-bb` — two repositories, not one.
 - Display (`list`, errors, completion) always uses the logical name `aaa/bb`; the checkout lives at `~/.byk/tap/aaa/byk-bb`, and a directory being there *is* the install. A prefix you write stays in the logical name: `aaa/byk-bb` is `~/.byk/tap/aaa/byk-byk-bb`.
 
-A tap repository is useful through `clone --tap` / `merge --tap`: both read the repository's `byk.tap.json` and resolve a key to an alias file. See [Clone - Tap index](/cli/file#tap-index).
+A tap repository is useful through `clone --tap` / `merge --tap`: both read the repository's `byk.tap.json` and resolve a key to an alias file. See [Clone - Tap index](/docs/cli/file#tap-index).
 
 ## Default repository
 

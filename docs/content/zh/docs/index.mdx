@@ -41,7 +41,7 @@ byk -c shell add completion
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk -c file alias@hello init` 建文件，`byk -c file alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件](/cli/file)。
+项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk -c file alias@hello init` 建文件，`byk -c file alias@hello set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
 
 执行：
 
@@ -57,7 +57,7 @@ byk hello
 byk --scope work@hello hello
 ```
 
-`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk --scope` 不带文件则列出全部域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"$private": true`。详见 [别名配置 - 可见性](/cli/alias/config#可见性)。
+`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk --scope` 不带文件则列出全部域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"$private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
 
 ## 一个命令是怎么执行的
 
@@ -69,13 +69,13 @@ byk --scope work@hello hello
 
 ## 接下来的阅读顺序
 
-- [命令行](/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
-- [添加与删除](/cli/add) —— `byk -c add` / `byk -c remove`：从 tap 装一个别名文件
-- [文件](/cli/file) —— `byk -c file <目标> <命令>`：改一个别名文件
-- [输出](/cli/print) —— `byk -c print <请求>`：byk 的信息
-- [设置](/cli/config) —— `byk -c config`：设置项与额外的文件域
-- [Tap](/cli/tap) —— `byk -c tap`：安装、更新与删除 tap 仓库
-- [Shell](/cli/shell) —— `byk -c shell`：启动文件里的补全块
-- [快速开始](/cli/alias/start) —— 三分钟写出第一个别名文件
-- [别名配置](/cli/alias/config) —— 字段、继承、冲突、文件作用域
-- [参数处理](/cli/alias/placeholders) —— 占位符与参数消耗规则
+- [概述](/docs/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
+- [Add & Remove](/docs/cli/add) —— `byk -c add` / `byk -c remove`：从 tap 装一个别名文件
+- [File](/docs/cli/file) —— `byk -c file <目标> <命令>`：改一个别名文件
+- [Print](/docs/cli/print) —— `byk -c print <请求>`：byk 的信息
+- [Config](/docs/cli/config) —— `byk -c config`：设置项与额外的文件域
+- [Tap](/docs/cli/tap) —— `byk -c tap`：安装、更新与删除 tap 仓库
+- [Shell](/docs/cli/shell) —— `byk -c shell`：启动文件里的补全块
+- [快速开始](/docs/alias/start) —— 三分钟写出第一个别名文件
+- [别名配置](/docs/alias/config) —— 字段、继承、冲突、文件作用域
+- [参数处理](/docs/alias/placeholders) —— 占位符与参数消耗规则

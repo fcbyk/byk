@@ -1,11 +1,11 @@
 ---
-title: 设置
+title: Config
 description: byk -c config —— byk 的设置文件、点号地址与额外的文件域
 ---
 
-# 设置
+# Config
 
-`byk -c config` 改 byk 自己的设置文件 `~/.byk/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`file`](/cli/file)、[`tap`](/cli/tap)、[`shell`](/cli/shell)、`print` 与 `add` / `remove`。
+`byk -c config` 改 byk 自己的设置文件 `~/.byk/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`file`](/docs/cli/file)、[`tap`](/docs/cli/tap)、[`shell`](/docs/cli/shell)、`print` 与 `add` / `remove`。
 
 ```bash
 byk -c config                         # 看全部设置
@@ -55,7 +55,7 @@ Hint: did you mean net.github?
 
 一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
 
-`tap.default` **没有默认值**：没配置之前，单 key 的 `--tap <key>` 只读本地索引，「先问谁」这条优先级根本不存在。配置之后它只影响单 key 的 `--tap <key>`：先问这个仓库，命中了就不再搜本地。值写成与 `byk -c tap add` 一样的 `<user>/<repo>`，也按同一套规则加前缀：`my/tools` 读的是 GitHub 上的 `my/byk-tools`；自己写上前缀就是 `my/byk-byk-tools`，不会读回。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。`unset` 它（或设成空串）这条优先级就又消失了。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/cli/tap#默认仓库)。
+`tap.default` **没有默认值**：没配置之前，单 key 的 `--tap <key>` 只读本地索引，「先问谁」这条优先级根本不存在。配置之后它只影响单 key 的 `--tap <key>`：先问这个仓库，命中了就不再搜本地。值写成与 `byk -c tap add` 一样的 `<user>/<repo>`，也按同一套规则加前缀：`my/tools` 读的是 GitHub 上的 `my/byk-tools`；自己写上前缀就是 `my/byk-byk-tools`，不会读回。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。`unset` 它（或设成空串）这条优先级就又消失了。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/docs/cli/tap#默认仓库)。
 
 ## 文件
 

@@ -103,7 +103,7 @@ Packaging also cross-checks the repository's `Cargo.toml`, which is the source o
 ## Learn more
 
 - [byk CLI docs](https://cli.fcbyk.com)
-- [Alias syntax](https://cli.fcbyk.com/cli/alias/start) — nested groups, `$cwd`, `$mode`, placeholders, etc.
+- [Alias syntax](https://cli.fcbyk.com/docs/alias/start) — nested groups, `$cwd`, `$mode`, placeholders, etc.
 
 ---
 
@@ -208,4 +208,4 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 ## 了解更多
 
 - [byk CLI 文档](https://cli.fcbyk.com/zh)
-- [别名语法](https://cli.fcbyk.com/zh/cli/alias/start) —— 嵌套分组、`$cwd`、`$mode`、占位符等
+- [别名语法](https://cli.fcbyk.com/zh/docs/alias/start) —— 嵌套分组、`$cwd`、`$mode`、占位符等

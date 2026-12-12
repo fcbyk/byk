@@ -65,32 +65,24 @@ export const i18nSource = {
     en: 'Alias Configuration',
   },
   homeFeat2Title: {
-    zh: '文件命令与只读输出',
-    en: 'File commands & read-only print',
+    zh: '依赖跟着别名走',
+    en: 'Dependencies travel with the alias',
   },
   homeFeat2DescA: {
-    zh: '要指定具体文件时用',
-    en: 'Use',
+    zh: '$deps 里写文件、pip 包与 npm 包，装进这个文件自己的目录；装现成的就',
+    en: 'Files, pip packages, and npm packages go into $deps and install into that file\'s own directory; for a published one, ',
   },
   homeFeat2Token: {
-    zh: '--scope work@文件 key',
-    en: '--scope work@file key',
+    zh: 'byk -c add user/repo/key',
+    en: 'byk -c add user/repo/key',
   },
   homeFeat2DescB: {
-    zh: '绕过合并直接路由过去；要改文件本身用',
-    en: 'to bypass merging and go straight to a file; to edit the file itself use',
-  },
-  homeFeat2Token2: {
-    zh: 'byk -c file work@文件 命令',
-    en: 'byk -c file work@file command',
-  },
-  homeFeat2DescC: {
-    zh: '——init、set、clone、link 这些，不必手写 JSON。',
-    en: '— init, set, clone, link — no hand-written JSON.',
+    zh: '，依赖与安装记录一次做完。',
+    en: ' brings its dependencies and install record in one step.',
   },
   homeFeat2More: {
-    zh: '文件命令',
-    en: 'File Commands',
+    zh: '安装与依赖',
+    en: 'Install & Dependencies',
   },
   homeShowLabel: {
     zh: '命令别名',
@@ -101,124 +93,64 @@ export const i18nSource = {
     en: 'The home copy, without an editor',
   },
   homeShowSub: {
-    zh: '项目里的别名文件，手写最直接；家目录那份 ~/.byk/alias/ 用文件命令改，四条命令就写完。',
-    en: 'In a project the file is easiest to write by hand; for ~/.byk/alias/, file commands finish it in four lines.',
+    zh: '项目里的别名文件手写最直接；家目录那份 ~/.byk/alias/ 用文件命令改，不必开编辑器。',
+    en: 'In a project the file is easiest to write by hand; for ~/.byk/alias/, file commands do it without an editor.',
   },
   homeShowCommands: {
-    zh: '四条命令写出一个文件',
-    en: 'a file in four commands',
-  },
-  homeCliLabel: {
-    zh: '命令行',
-    en: 'CLI Surface',
-  },
-  homeCliTitle: {
-    zh: '两条内置命令，三个选项',
-    en: 'Two built-in commands, three options',
-  },
-  homeCliSub: {
-    zh: '除了别名，byk 只有这些。',
-    en: 'Besides aliases, this is all byk has.',
-  },
-  homeTile1Label: {
-    zh: '帮助',
-    en: 'Help',
-  },
-  homeTile1Desc: {
-    zh: 'banner、用法、选项和全部别名一览；不带参数等价',
-    en: 'Banner, usage, options, and every alias at a glance; running bare is equivalent',
-  },
-  homeTile2Label: {
-    zh: '版本',
-    en: 'Version',
-  },
-  homeTile2Desc: {
-    zh: '版本、commit、构建日期、平台与安装位置',
-    en: 'Version, commit, build date, platform, and install location',
-  },
-  homeTile3Label: {
-    zh: '路径',
-    en: 'Paths',
-  },
-  homeTile3Desc: {
-    zh: 'CLI 家目录、alias 目录、设置文件、工作目录与别名文件清单',
-    en: 'CLI home, alias directory, settings file, working directory, and alias files',
-  },
-  homeTile5Label: {
-    zh: '体检',
-    en: 'Check',
-  },
-  homeTile5Desc: {
-    zh: '扫一遍别名文件，按文件汇总读取、JSON、元数据与链接问题',
-    en: 'Scan every alias file and report read, JSON, metadata, and link problems per file',
-  },
-  homeTile6Label: {
-    zh: '文件命令',
-    en: 'File Commands',
-  },
-  homeTile6Desc: {
-    zh: '改别名文件、设置或启动文件：init、set、remove、clone、link、json、path',
-    en: 'Edit an alias file, settings, or your startup file: init, set, remove, clone, link, json, path',
-  },
-  homeTile4Label: {
-    zh: '输出',
-    en: 'Print',
-  },
-  homeTile4Desc: {
-    zh: '只读、不写盘：给 shell 补全和编辑器插件取数据',
-    en: 'Read-only and never writes to disk: feeds shell completion and editor plugins',
+    zh: '改文件不用手写 JSON',
+    en: 'edit without hand-written JSON',
   },
   homeWhyLabel: {
     zh: '为什么选 byk',
     en: 'Why byk',
   },
   homeWhyTitle: {
-    zh: '命令只收进一个入口',
-    en: 'One entry point for every command',
+    zh: '少记一点，少猜一点',
+    en: 'Less to memorize, less to guess',
   },
   homeWhy1Term: {
-    zh: '来源可预期',
-    en: 'Predictable sources',
+    zh: '目录即空间',
+    en: 'The directory is the namespace',
   },
   homeWhy1BodyA: {
-    zh: '选项 → 内置命令 →',
-    en: 'Options → built-in commands →',
+    zh: '当前目录与',
+    en: 'The current directory and',
   },
   homeWhy1BodyB: {
-    zh: '，第一个命中即执行；未命中时列出候选并退出 1。',
-    en: '— first match wins; on a miss, candidates are listed and it exits 1.',
+    zh: '地位平等：进项目就能敲项目里的短名字，离开后家目录那份照常可用。',
+    en: 'have equal standing: project aliases work as soon as you cd in, and the home copy works anywhere.',
   },
   homeWhy2Term: {
-    zh: '域划分清晰',
-    en: 'Clear domains',
+    zh: '冲突不猜',
+    en: 'No guessing conflicts',
   },
   homeWhy2BodyA: {
-    zh: '当前目录与 alias 域地位平等：进目录就能用短名字；同一个叶子被多个文件定义时报告冲突，用',
-    en: 'The current directory and the alias domain have equal standing: short names work as soon as you cd in; a leaf defined twice is a conflict, and',
+    zh: '同一个叶子被两个文件定义时不会替你挑一个——列出全部来源并拒绝执行，要指定就加',
+    en: 'A leaf defined by two files is never picked for you — every source is listed and the call is refused; to choose one, add',
   },
   homeWhy2BodyB: {
-    zh: '指定其中一份。',
-    en: 'picks one file.',
+    zh: '。',
+    en: '.',
   },
   homeWhy3Term: {
-    zh: '跨平台',
-    en: 'Cross-platform',
+    zh: '一个二进制',
+    en: 'One binary',
   },
   homeWhy3Body: {
-    zh: 'Rust 编译的单个二进制，原生支持 macOS / Linux / Windows（x86_64 / arm64）。',
-    en: 'A single Rust binary with native support for macOS / Linux / Windows (x86_64 / arm64).',
+    zh: 'Rust 编译的单个文件，macOS / Linux / Windows（x86_64 / arm64）原生运行，安装只是把它放进 PATH。',
+    en: 'A single Rust-compiled file that runs natively on macOS / Linux / Windows (x86_64 / arm64); installing just puts it on PATH.',
   },
   homeWhy4Term: {
-    zh: '编辑器直连',
-    en: 'Editor integration',
+    zh: '编辑器与补全',
+    en: 'Editors and completion',
   },
   homeWhy4BodyA: {
-    zh: '装上 byk 的 VS Code 插件，在',
-    en: 'Install the byk VS Code extension to run the alias under your cursor inside',
+    zh: '装好 VS Code 插件，在',
+    en: 'With the VS Code extension, right-click inside',
   },
   homeWhy4BodyB: {
-    zh: '里右键就能运行光标处的别名，体验与 package.json scripts 一致；也能在命令面板里检索全部别名。',
-    en: 'with a right-click — same experience as package.json scripts — and search all aliases from the command palette.',
+    zh: '里右键就能跑光标处的别名，也能从命令面板检索全部；zsh、bash、fish 与 PowerShell 的补全读同一个只读接口。',
+    en: 'to run the alias under your cursor, and search every alias from the command palette; zsh, bash, fish, and PowerShell completion all read the same read-only interface.',
   },
   homeCloseSub: {
     zh: '几秒钟安装，把常用命令收成短名字',

@@ -2,30 +2,28 @@
 
 ### Breaking Changes
 
-- **`file add`**: removed — `byk -c file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
-- **`clone`**: `-d` / `--deps` removed — `byk -c file alias@ops clone <source> -d` → `clone <source>` then `byk -c file alias@ops deps install`
-- **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
-- **`tap`**: a tap name now has two layers — `aaa/bb` is `aaa/byk-bb` on GitHub and lands at `~/.byk/tap/aaa/byk-bb`, while display and completion keep `aaa/bb`; the prefix is added, never read back, so `aaa/byk-bb` means `aaa/byk-byk-bb`. The ledger `tap/index.json` is gone: what is installed is whatever the `byk-*` scan finds, `add` / `remove` just clone or delete that directory, and a pinned ref lives in the checkout's `.git/config` (`byk.ref`). A repository not named `byk-*` needs its URL: `byk -c tap add aaa/bb <git-url>`
-- **`-V` / `--version`**: the version short flag is uppercase now — `byk -v` → `byk -V`
-- **`file` targets split**: settings, tap repositories, and the shell startup file are builtins of their own — `byk -c file config` → `byk -c config`, `byk -c file tap ...` → `byk -c tap ...`, `byk -c file shell ...` → `byk -c shell ...`; `byk -c file` edits alias files only
-- **Global routing**: built-in commands no longer claim the first word — the only way in is `-c`: `byk file ...` → `byk -c file ...`, `byk print ...` → `byk -c print ...`, `byk add ...` → `byk -c add ...`, `byk remove ...` → `byk -c remove ...`. The help page's `Command or Aliases:` becomes `Aliases:` (aliases only), and the `command.add` / `command.remove` settings are gone — `add` / `remove` need no enabling. Re-run `byk -c shell add completion` after upgrading
+- **`file add`**: removed — `byk file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
+- **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk -c file alias@ops deps install`
+- **`$deps.files[].owner`**: removed — drop the field; entries no longer follow an alias key or `merge`
+- **`tap`**: `aaa/bb` is now GitHub `aaa/byk-bb` at `~/.byk/tap/aaa/byk-bb`, still shown as `aaa/bb`; the ledger is gone — the `byk-*` scan is the install list, a pinned ref lives in the checkout's `byk.ref` — and a repository not named `byk-*` needs its URL: `byk -c tap add aaa/bb <git-url>`
+- **`-V` / `--version`**: the short flag is uppercase — `byk -v` → `byk -V`
+- **`file` targets split**: `byk file config` → `byk -c config`, `byk file tap ...` → `byk -c tap ...`, `byk file shell ...` → `byk -c shell ...`; `byk -c file` edits alias files only
+- **Global routing**: built-in commands are reached through `-c` only — `byk file ...` → `byk -c file ...`, `byk print ...` → `byk -c print ...`, `byk add ...` → `byk -c add ...`, `byk remove ...` → `byk -c remove ...`; the help page's `Command or Aliases:` becomes `Aliases:`, and completion must be re-added with `byk -c shell add completion`
 
 ### Features
 
-- **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included. Both are reached through `-c` only and claim no alias name
-- **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk -c remove scripts/<key>` undoes it
-- **`tap.default`**: the default tap repository is a setting with no built-in value — once it names one, a single key reads that index over curl without cloning the repository, an installed copy answers instead, and a failure falls back to the other local indexes; `byk -c tap list` and `-h` name it on a `Default:` line (`none` until set)
-- **`byk.tap.json`**: a string value ending in `.py` / `.js` / `.mjs` / `.cjs` is a script entry — it becomes the alias file `add --scripts` would write (`$deps` and `$cmd` included), read the same by `clone --tap`, `merge --tap` and `byk add`; the key names the alias
-- **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`; a target with no completion function of its own is left alone instead of falling back to the current directory's files, and a `$cmd` that is byk's own command line completes by byk itself in every shell
-- **`-c`**: run one builtin explicitly — `byk -c print paths` is `byk -c print paths`, and bare `byk -c` lists the builtins; a name that misses reports `Unknown builtin` instead of falling back to an alias, and it is mutually exclusive with `--scope`
-- **`-h` / `print alias`**: an empty merged space no longer prints a bare `Aliases:` heading — the help page stops after the options, and `print alias` prints just `none`
+- **`add` / `remove`**: install or undo one tap alias file in a step — `byk -c add` writes `user_repo_key.byk.json` into the alias domain, clones the index entry, runs `deps install` and records it in `~/.byk/add.json`; `byk -c remove` deletes only what that ledger records, dependencies included
+- **`add --scripts`**: turn a script into `scripts_<key>.byk.json`, its `files` and pip/npm packages installed right away; `byk -c remove scripts/<key>` undoes it
+- **`tap.default`**: the default tap repository is a setting with no built-in value — a single key reads its index over curl, an installed copy answers instead, and a failure falls back to the local indexes
+- **`byk.tap.json`**: a string value ending in `.py` / `.js` / `.mjs` / `.cjs` is a script entry, written as the alias file `add --scripts` would make and read by `clone --tap`, `merge --tap` and `byk -c add`
+- **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`
+- **`-c`**: run one builtin explicitly — `byk -c print paths`; bare `byk -c` lists the builtins, and an unknown name reports `Unknown builtin` instead of falling back to an alias
+- **`-h` / `print alias`**: an empty merged space no longer prints the aliases table — the help page stops after the options
 
 ### Bug Fixes
 
-- **`deps`**: retry hints print `byk -c file alias@<file> deps install`, the form that actually runs
-- **Merge**: a file scanned under several identities — cwd is the `alias` directory, or a link file points at a file in cwd — merges once instead of reporting `multiple sources #clash` for the same copy
-- **Completion**: zsh initializes the completion system when the startup file never ran `compinit`, instead of failing with `command not found: compdef` on every new terminal
-- **Hints**: `print`'s unknown-request message, the install script, and the leftover docs and comments name the `-c` form, so every command they print runs
+- **Merge**: a file scanned under several identities merges once instead of reporting `multiple sources #clash`
+- **Completion**: zsh initializes the completion system when the startup file never ran `compinit`
 
 ## v0.11.0 (2026-12-07)
 

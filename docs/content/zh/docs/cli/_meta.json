@@ -1,13 +1,8 @@
 [
   {
     "type": "file",
-    "name": "index",
-    "label": "Overview"
-  },
-  {
-    "type": "file",
     "name": "commands",
-    "label": "Command Line"
+    "label": "概述"
   },
   {
     "type": "file",
@@ -38,11 +33,5 @@
     "type": "file",
     "name": "shell",
     "label": "Shell"
-  },
-  {
-    "type": "dir",
-    "name": "alias",
-    "label": "Command Aliases",
-    "collapsible": false
   }
 ]

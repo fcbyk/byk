@@ -5,7 +5,7 @@ description: byk -c tap —— 安装、更新、列出和删除发布 byk.tap.j
 
 # Tap
 
-`byk -c tap` 把 tap 仓库装进 `~/.byk/tap/<user>/byk-<repo>`，并把它更新到上游最新——两边都不用你手写 `git clone` / `git pull`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`config`](/cli/config)、[`file`](/cli/file)、[`shell`](/cli/shell)、`print` 与 `add` / `remove`。
+`byk -c tap` 把 tap 仓库装进 `~/.byk/tap/<user>/byk-<repo>`，并把它更新到上游最新——两边都不用你手写 `git clone` / `git pull`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`config`](/docs/cli/config)、[`file`](/docs/cli/file)、[`shell`](/docs/cli/shell)、`print` 与 `add` / `remove`。
 
 ```bash
 byk -c tap                                                   # 已安装的仓库（同 list）
@@ -31,7 +31,7 @@ byk -c tap remove aaa/bb                                     # 取消记录并�
 - 前缀只在拼地址和目录时加一次，从不读回：`aaa/bb` 拉 `aaa/byk-bb`，`aaa/byk-bb` 拉 `aaa/byk-byk-bb`——它们是两个仓库，不是同一个。
 - 显示（`list`、报错、补全）一律写逻辑名字 `aaa/bb`；落盘目录是 `~/.byk/tap/aaa/byk-bb`，目录在就是装了。自己写了前缀，逻辑名字里就带着它：`aaa/byk-bb` 对应 `~/.byk/tap/aaa/byk-byk-bb`。
 
-tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库里的 `byk.tap.json`，把 key 解析成别名文件。见 [Clone - Tap 索引](/zh/cli/file#tap-索引)。
+tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库里的 `byk.tap.json`，把 key 解析成别名文件。见 [Clone - Tap 索引](/zh/docs/cli/file#tap-索引)。
 
 ## 默认仓库
 

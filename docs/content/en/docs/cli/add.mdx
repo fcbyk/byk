@@ -25,7 +25,7 @@ byk -c remove scripts/tool     # the full name of a script alias
 | `add --scripts <script>` | Write the script into `scripts_<key>.byk.json` with its dependencies, then install them |
 | `remove <target>` | Look up the ledger, `destroy` the file with its dependencies, then unrecord |
 
-Without `--scripts`, the `<source>` grammar is exactly what `clone --tap` takes, so see [File - Tap index](/cli/file#tap-index). Everything lands in the alias domain `~/.byk/alias/`, which means the file joins bare lookups by the keys it defines itself — no config change needed.
+Without `--scripts`, the `<source>` grammar is exactly what `clone --tap` takes, so see [File - Tap index](/docs/cli/file#tap-index). Everything lands in the alias domain `~/.byk/alias/`, which means the file joins bare lookups by the keys it defines itself — no config change needed.
 
 ## Names and the ledger
 
@@ -135,6 +135,6 @@ A target the ledger does not know reports `Not installed by add` and deletes not
 
 ## See also
 
-- [File - Tap index](/cli/file#tap-index) — `clone --tap` and `byk.tap.json`
-- [Tap](/cli/tap) — install the repositories themselves
-- [Alias configuration](/cli/alias/config) — `$deps` and `$clone`
+- [File - Tap index](/docs/cli/file#tap-index) — `clone --tap` and `byk.tap.json`
+- [Tap](/docs/cli/tap) — install the repositories themselves
+- [Alias configuration](/docs/alias/config) — `$deps` and `$clone`

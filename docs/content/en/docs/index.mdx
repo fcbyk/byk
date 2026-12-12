@@ -41,7 +41,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk -c file alias@hello init` creates the file, then `byk -c file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/cli/file).
+The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk -c file alias@hello init` creates the file, then `byk -c file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/docs/cli/file).
 
 Run it:
 
@@ -57,7 +57,7 @@ To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the
 byk --scope work@hello hello
 ```
 
-The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/cli/alias/config#visibility).
+The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
 
 ## How a Command Runs
 
@@ -69,13 +69,13 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## Where to Read Next
 
-- [Command Line](/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
-- [Add & Remove](/cli/add) — `byk -c add` / `byk -c remove`: install one alias file from a tap
-- [File](/cli/file) — `byk -c file <target> <command>`: edit one alias file
-- [Print](/cli/print) — `byk -c print <request>`: byk's info
-- [Config](/cli/config) — `byk -c config`: settings and extra file domains
-- [Tap](/cli/tap) — `byk -c tap`: install, update, and remove tap repositories
-- [Shell](/cli/shell) — `byk -c shell`: the completion block in your startup file
-- [Quick Start](/cli/alias/start) — write your first alias file in three minutes
-- [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope
-- [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules
+- [Overview](/docs/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
+- [Add & Remove](/docs/cli/add) — `byk -c add` / `byk -c remove`: install one alias file from a tap
+- [File](/docs/cli/file) — `byk -c file <target> <command>`: edit one alias file
+- [Print](/docs/cli/print) — `byk -c print <request>`: byk's info
+- [Config](/docs/cli/config) — `byk -c config`: settings and extra file domains
+- [Tap](/docs/cli/tap) — `byk -c tap`: install, update, and remove tap repositories
+- [Shell](/docs/cli/shell) — `byk -c shell`: the completion block in your startup file
+- [Quick Start](/docs/alias/start) — write your first alias file in three minutes
+- [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file scope
+- [Placeholders](/docs/alias/placeholders) — placeholder syntax and argument consumption rules

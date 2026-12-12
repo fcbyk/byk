@@ -1,33 +1,28 @@
 [
   {
     "type": "file",
-    "name": "index",
-    "label": "概述"
-  },
-  {
-    "type": "file",
     "name": "commands",
-    "label": "命令行"
+    "label": "Overview"
   },
   {
     "type": "file",
     "name": "add",
-    "label": "添加与删除"
+    "label": "Add & Remove"
   },
   {
     "type": "file",
     "name": "file",
-    "label": "文件"
+    "label": "File"
   },
   {
     "type": "file",
     "name": "print",
-    "label": "输出"
+    "label": "Print"
   },
   {
     "type": "file",
     "name": "config",
-    "label": "设置"
+    "label": "Config"
   },
   {
     "type": "file",
@@ -38,11 +33,5 @@
     "type": "file",
     "name": "shell",
     "label": "Shell"
-  },
-  {
-    "type": "dir",
-    "name": "alias",
-    "label": "命令别名",
-    "collapsible": false
   }
 ]

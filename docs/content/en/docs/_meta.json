@@ -1,0 +1,21 @@
+[
+  {
+    "type": "file",
+    "name": "index",
+    "label": "Overview"
+  },
+  {
+    "type": "dir",
+    "name": "cli",
+    "label": "Command Line",
+    "collapsible": true,
+    "collapsed": false
+  },
+  {
+    "type": "dir",
+    "name": "alias",
+    "label": "Command Aliases",
+    "collapsible": true,
+    "collapsed": false
+  }
+]

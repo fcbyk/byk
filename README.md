@@ -40,7 +40,7 @@ byk test
 byk deploy
 ```
 
-`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/cli/alias/config).
+`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
@@ -72,12 +72,12 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 ## Docs
 
-- [Overview](https://cli.fcbyk.com/cli)
-- [Command line](https://cli.fcbyk.com/cli/commands)
-- [Add & Remove](https://cli.fcbyk.com/cli/add)
-- [File](https://cli.fcbyk.com/cli/file)
-- [Print](https://cli.fcbyk.com/cli/print)
-- [Alias configuration](https://cli.fcbyk.com/cli/alias/config)
+- [Overview](https://cli.fcbyk.com/docs)
+- [Command line](https://cli.fcbyk.com/docs/cli/commands)
+- [Add & Remove](https://cli.fcbyk.com/docs/cli/add)
+- [File](https://cli.fcbyk.com/docs/cli/file)
+- [Print](https://cli.fcbyk.com/docs/cli/print)
+- [Alias configuration](https://cli.fcbyk.com/docs/alias/config)
 
 ## License
 

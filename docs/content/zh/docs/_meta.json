@@ -1,0 +1,21 @@
+[
+  {
+    "type": "file",
+    "name": "index",
+    "label": "概述"
+  },
+  {
+    "type": "dir",
+    "name": "cli",
+    "label": "命令行",
+    "collapsible": true,
+    "collapsed": false
+  },
+  {
+    "type": "dir",
+    "name": "alias",
+    "label": "命令别名",
+    "collapsible": true,
+    "collapsed": false
+  }
+]

@@ -575,57 +575,6 @@
   color: var(--b-accent-ink);
 }
 
-/* ============ tile grid ============ */
-
-.b-tiles {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-.b-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 22px 24px;
-  background: var(--b-card);
-  border: 1px solid var(--b-rule);
-  border-radius: var(--b-radius);
-  transition: border-color var(--b-ease), transform var(--b-ease);
-  min-width: 0;
-}
-.b-tile:hover {
-  border-color: color-mix(in srgb, var(--b-accent) 35%, transparent);
-  transform: translateY(-2px);
-}
-.b-tile__label {
-  font-family: var(--b-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--b-accent);
-}
-.b-tile__cmd {
-  margin: 0;
-  padding: 0;
-  font-family: var(--b-mono);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--b-ink);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.b-tile__cmd::before {
-  content: '$ ';
-  color: var(--b-accent);
-}
-.b-tile__desc {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--b-dim);
-}
-
 /* ============ why byk ============ */
 
 .b-why {
@@ -805,7 +754,7 @@ html.dark .b-ic {
   .b-duo {
     grid-template-columns: 1fr;
   }
-  .b-tiles {
+  .b-why {
     grid-template-columns: 1fr;
   }
   .b-why {
@@ -831,7 +780,6 @@ html.dark .b-ic {
   }
   .b-btn,
   .b-feature,
-  .b-tile,
   .b-link,
   .b-copy {
     transition: none;

@@ -1,9 +1,9 @@
 ---
-title: 文件
+title: File
 description: byk -c file —— 创建、修改、安装依赖、克隆、合并、链接与查看一个别名文件
 ---
 
-# 文件
+# File
 
 `byk -c file` 管一个别名文件：建它、改它、复制它、查看它。它不执行别名——执行别名用 `byk --scope 文件地址 <key>`，或走合并空间：
 
@@ -12,7 +12,7 @@ byk -c file work@文件 命令 [参数...]  # 当前目录
 byk -c file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、tap 仓库与当前 shell 的启动文件各自是一个命令：[设置](/cli/config)、[Tap](/cli/tap) 与 [Shell](/cli/shell)。
+`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、tap 仓库与当前 shell 的启动文件各自是一个命令：[Config](/docs/cli/config)、[Tap](/docs/cli/tap) 与 [Shell](/docs/cli/shell)。
 
 ```bash
 byk -c file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
@@ -136,7 +136,7 @@ byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
 - 给字符串别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回字符串。
-- `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/cli/alias/config#可见性)。
+- `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/docs/alias/config#可见性)。
 - key 不能以 `$` 开头；元数据字段请用上面的选项，不要直接写进 key。
 
 ### `remove`
@@ -234,7 +234,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk -c config set net.github ghproxy`。它作用于 `clone`、`--tap` 远程索引与 `$deps` 下载；`gitee:` 和其它 host 不受影响，详见[设置](/cli/config)。
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk -c config set net.github ghproxy`。它作用于 `clone`、`--tap` 远程索引与 `$deps` 下载；`gitee:` 和其它 host 不受影响，详见 [Config](/docs/cli/config)。
 - 带凭证的地址（`?token=…` 或 `user:pass@host`）永远直连：镜像看不到它。这类来源不能声明 `$deps`，否则凭证要么被写进文档，要么让资源静默 404。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
 - 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；只剩 `--tap`。
@@ -292,7 +292,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 
 #### Tap 索引
 
-一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。想一步把其中一个条目装进别名域（连带依赖），见[添加与删除](/cli/add)。
+一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。想一步把其中一个条目装进别名域（连带依赖），见 [Add & Remove](/docs/cli/add)。
 
 ```bash
 git clone https://github.com/user/byk-repo ~/.byk/tap/user/repo   # 或：byk -c tap add user/repo
@@ -318,7 +318,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 - **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 完整形式从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引，本地索引仍是 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`。名字不读回：`user/byk-repo/key` 指的是 GitHub 上的 `user/byk-byk-repo`，与 `user/repo/key` 是两个仓库。用显式 URL 装进来的仓库只有本地索引能路由：远程回退找的是 `byk-<repo>`。
 - `--tap` 只支持 GitHub，本身就是一种来源形式：不能和位置来源同时出现（`clone takes exactly one source`）。
 - **本地索引优先（完整形式）。** 没写 `@<ref>` 时，byk 先读 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`。这个文件存在时它就是权威：解析错误、key 缺失、条目既不是字符串也不是对象、目标缺失，全部失败；只有索引文件不存在才回退到 GitHub。显式写 `@<ref>` 时永远读远程索引。
-- **单 key 简写。** `--tap <key>` 不含 `/` 时搜本地索引；配了 [`tap.default`](/zh/cli/config) 才先问那个仓库。它命中就是答案，本地索引一个都不读；没命中（或索引取不到）再去搜索其余每个合法的 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`，那一步不触网。没配默认仓库时第一步整个不存在，一个请求都不发。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；两个仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时报错，并说明在哪儿找过。只有三段完整写法才绕过默认仓库。
+- **单 key 简写。** `--tap <key>` 不含 `/` 时搜本地索引；配了 [`tap.default`](/zh/docs/cli/config) 才先问那个仓库。它命中就是答案，本地索引一个都不读；没命中（或索引取不到）再去搜索其余每个合法的 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`，那一步不触网。没配默认仓库时第一步整个不存在，一个请求都不发。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；两个仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时报错，并说明在哪儿找过。只有三段完整写法才绕过默认仓库。
 - **默认仓库每次走 curl，不 clone 到本地。** 本地没有它时，每次查找都经 curl 读 `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json`，拿到的永远是最新的一份；网络失败不算错误——那只是「没从默认仓库拿到」，接着搜本地。`byk -c tap add <user>/<repo>` 装过就改用那份 checkout，不再联网。
 - 简写只读两层：`tap/<user>/byk-<repo>/byk.tap.json`，目录名去掉一次 `byk-` 就是逻辑名字。`<user>` 必须是合法的 GitHub 用户名、剩下那段必须是合法的仓库名；非法目录、不带 `byk-` 的目录与没有索引的目录都会跳过。读不懂或非法的索引会以警告跳过，所以唯一性只覆盖可读的索引。
 - 简写没有 `work@ref`；要固定 ref 请用完整形式，它会读远程索引。
@@ -326,7 +326,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 - 字符串值是指针字面量：不补 `.byk.json`，也不跟随目录。以 `work@` 或 `alias@` 开头的目标只是字面文件名，不是别名引用。
   - 本地索引：相对值按索引所在目录解析；绝对路径与 `~` 是本地文件；`http(s)` URL 仍走远程克隆路径。
   - 远程索引：相对值按仓库根解析；只允许 `http(s)` URL 与仓库内相对路径，绝不接受本地路径。
-- 字符串值以脚本后缀（`.py` / `.js` / `.mjs` / `.cjs`）结尾时不是别名文件，而是**脚本条目**：按 [`add --scripts`](/zh/cli/add#脚本别名) 的同一套解析生成别名文件——脚本本体与 `files` 进 `$deps.files`，`pip` / `npm` 进 `$deps`，`$cmd` 用 `${python}` 或 `node` 跑脚本，`desc` 原样带过去。`clone --tap`、`merge --tap` 与 `byk add` 拿到的都是这份生成好的别名文件。
+- 字符串值以脚本后缀（`.py` / `.js` / `.mjs` / `.cjs`）结尾时不是别名文件，而是**脚本条目**：按 [`add --scripts`](/zh/docs/cli/add#脚本别名) 的同一套解析生成别名文件——脚本本体与 `files` 进 `$deps.files`，`pip` / `npm` 进 `$deps`，`$cmd` 用 `${python}` 或 `node` 跑脚本，`desc` 原样带过去。`clone --tap`、`merge --tap` 与 `byk add` 拿到的都是这份生成好的别名文件。
   - **key 就是这个别名的名字**：`byk -c add user/repo/hello` 之后用 `byk hello` 调。脚本头部的 `byk-alias` `name` 只在 `--scripts` 时生效，与 key 不一致时安装会打印一行提醒，仍按 key 落盘。
   - 生成的 `$deps.files` 已是绝对地址：本地索引指向 `~/.byk/tap/<user>/byk-<repo>/` 里的脚本，远程索引写成规范化后的 URL，再由 `deps install` 复制（或下载）进依赖目录。
   - 后缀只认最后一段，`?` 之后不算文件名；`byk.tap.json` 自己仍然只能路由一层。
@@ -366,7 +366,7 @@ byk -c file alias@ops link work@shared
 - 目标必须是本地的对象别名文件，且文件名以 `.byk.json` 结尾、名字合法（字母、数字、`-`、`_` 或中日韩汉字）；URL 会被拒绝并提示改用 `clone`。本地名称遵循与 `clone` 相同的规则：先读字面文件，再补 `.byk.json`，目录名则读取目录里的 `.byk.json`。
 - 拒绝指向自己，也拒绝改写符号链接。
 - 被寻址文件不存在时，会提示用 `init --link` 创建。
-- 链接后的行为、路径基准与身份归属见 [单链接](/cli/alias/config#单链接)。
+- 链接后的行为、路径基准与身份归属见 [单链接](/docs/alias/config#单链接)。
 
 ### `deps [COMMAND]`
 
@@ -423,12 +423,12 @@ tool: 2 declared, 2 present — up to date
 - 安装过程不会二次确认，也不需要 `--yes`；`--force` 是唯一选项，用于清单检测不到的情况（比如资源被外部改坏）。
 - 通道永不写进文档：冻结来源永远是规范上游 URL，镜像在请求时应用。
 - 在终端里每个文件会在 stderr 显示 curl 原生进度条；非 TTY 环境保持安静，错误文本稳定。
-- 下载先看 `BYK_USE_PROXY`（`false` 强制直连），再看 `BYK_PROXY`，再看现有代理环境变量，最后回退到 Windows 的静态系统代理；完整顺序见[命令行 - 代理](/cli/commands)。
+- 下载先看 `BYK_USE_PROXY`（`false` 强制直连），再看 `BYK_PROXY`，再看现有代理环境变量，最后回退到 Windows 的静态系统代理；完整顺序见[概述 - 代理](/docs/cli/commands)。
 - 绝对地址用系统 `curl` 抓取，本地路径用 `fs::copy` 复制（同样是临时文件再改名）；两条路径的解压都交给系统 `tar`，缺少工具会报错并提示安装。汇总一律写 `Downloaded`，本地条目在括号里计数（`Downloaded 3 files into … (1 local)`）；没有本地条目就没有括号。`$deps.files` 只负责文件；`$deps.pip` 与 `$deps.npm` 交给 pip / npm，不进文件清单。
 - `$deps.pip` 把 Python 包装进专属目录里的 `.venv`：缺失时用 `python3`（Windows 是 `python`）建 venv，然后执行 `pip install`。用 `${deps_pip_bin}` 引用 venv 的 `bin` / `Scripts`；缺少 Python 会报错并提示安装。
 - `$deps.npm` 把 npm 包装进专属目录：缺失时写一个最小 `package.json`（`byk-deps`、`private`），然后执行 `npm install`。用 `${deps_npm_bin}` 引用 `node_modules/.bin`；缺少 npm 会报错并提示安装。
 - 每次安装都会执行包安装，且不受 `.byk-deps.json` 跟踪——是否最新由 pip / npm 决定。`--force` 只影响文件条目；从声明里删掉包不会卸载它，`deps uninstall` 会清空整个目录。`files` 可省略，所以声明可以只含包。
-- 一切都落在目标文件自己的依赖目录（文件旁的 `.byk_deps/<文件名>/`）。字段参考见[依赖](/cli/alias/config#依赖)。
+- 一切都落在目标文件自己的依赖目录（文件旁的 `.byk_deps/<文件名>/`）。字段参考见[依赖](/docs/alias/config#依赖)。
 - `extract` 条目解压到自己的 `<to>/<name>` 目录，并在行尾标记 `(extract)`；重装会替换整个目录，所以新归档里删掉的文件不会残留。归档里唯一的顶层目录会被剥掉。空目录也算已安装——要重建请用 `--force`：
 
 ```

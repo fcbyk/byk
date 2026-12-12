@@ -1,9 +1,9 @@
 ---
-title: 添加与删除
+title: Add & Remove
 description: byk -c add 从 tap 索引装一个别名文件，或用 --scripts 把脚本写成别名；byk -c remove 只删 add 装过的东西
 ---
 
-# 添加与删除
+# Add & Remove
 
 两个命令都是内置的，只从 `-c` 进——`byk add` 是一次普通的别名查找。
 
@@ -25,7 +25,7 @@ byk -c remove scripts/tool     # 脚本别名的完整写法
 | `add --scripts <脚本>` | 把脚本写成 `scripts_<key>.byk.json`，依赖一起声明并安装 |
 | `remove <目标>` | 查账本、`destroy`（连带清依赖）、清账本 |
 
-不带 `--scripts` 时，`<来源>` 的语法与 `clone --tap` 完全一致，见 [文件 - Tap 索引](/cli/file#tap-索引)。文件统一落到别名域 `~/.byk/alias/`，因此它按自己声明的 key 参与裸调用，不需要改任何设置。
+不带 `--scripts` 时，`<来源>` 的语法与 `clone --tap` 完全一致，见 [File - Tap 索引](/docs/cli/file#tap-索引)。文件统一落到别名域 `~/.byk/alias/`，因此它按自己声明的 key 参与裸调用，不需要改任何设置。
 
 ## 文件名与账本
 
@@ -135,6 +135,6 @@ Removed ~/.byk/alias/aaa_bb_hello.byk.json
 
 ## 相关
 
-- [文件 - Tap 索引](/cli/file#tap-索引) —— `clone --tap` 与 `byk.tap.json`
-- [Tap](/cli/tap) —— 安装 tap 仓库本身
-- [别名配置](/cli/alias/config) —— `$deps` 与 `$clone`
+- [File - Tap 索引](/docs/cli/file#tap-索引) —— `clone --tap` 与 `byk.tap.json`
+- [Tap](/docs/cli/tap) —— 安装 tap 仓库本身
+- [别名配置](/docs/alias/config) —— `$deps` 与 `$clone`
