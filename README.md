@@ -23,7 +23,6 @@ byk reads every `*.byk.json` in the **current directory** and in `~/.byk/alias/`
 Write a `run.byk.json` in your project:
 
 ```json
-// run.byk.json
 {
   "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
   "test": "go test ./... -race",

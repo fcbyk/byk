@@ -23,7 +23,6 @@ byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.json`，文件
 项目里写一个 `run.byk.json`：
 
 ```json
-// run.byk.json
 {
   "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
   "test": "go test ./... -race",
