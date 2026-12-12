@@ -126,7 +126,7 @@ fn option_rows() -> Vec<(String, String)> {
         ("--version, -V", "Print version"),
         ("--help, -h", "Print help"),
         ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
-        ("--command, -c <BUILTIN>", "Run a builtin command"),
+        ("-c <COMMAND>", "Run a builtin command"),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))

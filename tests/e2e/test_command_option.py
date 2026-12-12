@@ -1,11 +1,18 @@
-"""E2E —— 全局选项 `-c` / `--command` 显式运行内置命令"""
+"""E2E —— 全局选项 `-c` 显式运行内置命令"""
 
 
 def test_command_option_runs_a_builtin(runner):
-    for flag in ("-c", "--command"):
-        r = runner.run(flag, "print", "paths")
-        assert r.returncode == 0, r.stderr
-        assert "CLI Home:" in r.stdout
+    r = runner.run("-c", "print", "paths")
+    assert r.returncode == 0, r.stderr
+    assert "CLI Home:" in r.stdout
+
+
+def test_long_command_option_is_not_an_option(runner):
+    # 只剩 `-c`：`--command` 回到普通词，不再有第二种形态
+    r = runner.run("--command", "print", "paths")
+
+    assert r.returncode == 1
+    assert "Unrecognized command, alias, or option" in r.stderr
 
 
 def test_command_option_passes_arguments_through(runner):
@@ -47,4 +54,4 @@ def test_command_option_and_scope_are_mutually_exclusive(runner):
     r = runner.run("--scope", "alias@ops", "-c", "print")
 
     assert r.returncode == 1
-    assert "--scope and --command cannot be combined" in r.stderr
+    assert "--scope and -c cannot be combined" in r.stderr

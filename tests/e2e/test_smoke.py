@@ -76,7 +76,7 @@ def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
 
     assert r.returncode == 0
     assert listed_commands(r.stdout) == ["hello"]
-    assert "--command, -c <BUILTIN>" in r.stdout
+    assert "-c <COMMAND>" in r.stdout
 
 
 def test_scope_page_lists_the_domains(runner, tmp_path):

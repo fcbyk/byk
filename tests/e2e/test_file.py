@@ -161,6 +161,6 @@ def test_main_help_offers_the_command_option_not_a_command_section(runner):
 
     assert result.returncode == 0
     assert "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout
-    assert "--command, -c <BUILTIN>" in result.stdout
+    assert "-c <COMMAND>" in result.stdout
     aliases = result.stdout.split("Aliases:", 1)[1]
     assert not any(line.startswith("  file ") for line in aliases.splitlines())

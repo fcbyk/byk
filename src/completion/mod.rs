@@ -53,10 +53,7 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
 
     // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
     // `-c file set --paths` 是同一套语法，命令名前多一个 `-c`，索引整体后移一位。
-    let offset = usize::from(matches!(
-        args.first().map(String::as_str),
-        Some("-c" | "--command")
-    ));
+    let offset = usize::from(matches!(args.first().map(String::as_str), Some("-c")));
     let prefer_file_option = args.len() >= 3 + offset
         && args.get(offset).map(String::as_str) == Some("file")
         && args.last().is_some_and(|partial| partial.starts_with('-'));
@@ -167,7 +164,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
         "--help" | "-h" => Some("Print help"),
         "--version" | "-V" => Some("Print version"),
         "--scope" => Some("Run aliases from one file only"),
-        "--command" | "-c" => Some("Run a builtin command"),
+        "-c" => Some("Run a builtin command"),
         _ => {
             builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
         }
@@ -228,7 +225,7 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
 /// `-c` 之后的词；第一词不是 `-c` 时返回 `None`。
 fn command_words(args: &[String]) -> Option<&[String]> {
     match args.first().map(String::as_str) {
-        Some("-c" | "--command") => Some(&args[1..]),
+        Some("-c") => Some(&args[1..]),
         _ => None,
     }
 }
@@ -460,15 +457,7 @@ fn same_dir(dir: &std::path::Path) -> bool {
     canonical(dir) == canonical(&cwd)
 }
 
-const GLOBAL_FLAGS: &[&str] = &[
-    "--version",
-    "-V",
-    "--help",
-    "-h",
-    "--scope",
-    "--command",
-    "-c",
-];
+const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope", "-c"];
 
 /// 顶层补全：全局开关与顶级别名（合并树 key）。内置命令只从 `-c` 之后补。
 ///
@@ -1154,10 +1143,9 @@ mod tests {
         );
         // `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
-        assert_eq!(
-            get_completions("--c", &env.layout),
-            vec!["--command".to_string()]
-        );
+        // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
+        assert!(get_completions("--c", &env.layout).is_empty());
+        assert!(get_completions("--co", &env.layout).is_empty());
     }
 
     #[test]

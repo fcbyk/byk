@@ -37,7 +37,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         Route::CommandUsage => output::page::render_command_usage(builtin::all()),
         Route::Command { name, args } => finish(builtin::run(name, args, layout)),
         Route::Conflict => {
-            eprintln!("--scope and --command cannot be combined");
+            eprintln!("--scope and -c cannot be combined");
             1
         }
 

@@ -9,7 +9,7 @@ byk's command line has two paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c` / `--command <BUILTIN>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c <COMMAND>` |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
@@ -25,11 +25,11 @@ Options are recognized in the first token only; every other first word is an ali
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
 | `--scope <DOMAIN@NAME>` | Run aliases from one file only |
-| `-c, --command <BUILTIN>` | Run a builtin command |
+| `-c <COMMAND>` | Run a builtin command |
 
 `-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
 
-`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and --command cannot be combined`. All four global options are recognized in the first token only.
+`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`. All four global options are recognized in the first token only.
 
 `-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk -c print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
@@ -42,10 +42,10 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V            Print version
-  --help, -h               Print help
-  --scope <DOMAIN@NAME>    Run aliases from one file only
-  --command, -c <BUILTIN>  Run a builtin command
+  --version, -V          Print version
+  --help, -h             Print help
+  --scope <DOMAIN@NAME>  Run aliases from one file only
+  -c <COMMAND>           Run a builtin command
 
 Aliases:
   dev     Alias group #10
@@ -65,7 +65,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`file`, `print`, `add`, and `remove` are not aliases and claim no names: the only way in is `-c` / `--command`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+`file`, `print`, `add`, and `remove` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
 
 | Command | What it does |
 |---------|--------------|
@@ -80,7 +80,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ### Running a builtin with `-c`
 
-`-c` / `--command` takes the command name, and every word after it belongs to that command: `byk -c print paths`, `byk -c file alias@ops set build --cmd "echo hi"`.
+`-c` takes the command name, and every word after it belongs to that command: `byk -c print paths`, `byk -c file alias@ops set build --cmd "echo hi"`.
 
 A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
 
@@ -209,7 +209,7 @@ The first word after `byk` is treated as an alias, with only the four global opt
 | `-h` / `--help` | Option |
 | `-V` / `--version` | Option |
 | `--scope` | Option |
-| `-c` / `--command` | Option |
+| `-c` | Option |
 
 Everything else is free — even words like `version`, `paths`, `file`, or `print` work as aliases, as long as they do not start with `-`. Built-in commands claim no name, so an alias called `file` and `-c file` are two different things.
 

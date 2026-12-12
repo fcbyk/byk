@@ -9,7 +9,7 @@ byk 的命令行只有两条路：
 
 | 路 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>`、`-c` / `--command <内置命令>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>`、`-c <命令>` |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
@@ -25,11 +25,11 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
 | `-V, --version` | 版本、构建信息与安装路径 |
 | `--scope <域名@文件>` | 只在一个别名文件里执行 |
-| `-c, --command <内置命令>` | 运行一个内置命令 |
+| `-c <命令>` | 运行一个内置命令 |
 
 `-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
-`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and --command cannot be combined`。四个全局选项都只在第一个 token 识别。
+`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`。四个全局选项都只在第一个 token 识别。
 
 `-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk -c print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
@@ -42,10 +42,10 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V            Print version
-  --help, -h               Print help
-  --scope <DOMAIN@NAME>    Run aliases from one file only
-  --command, -c <BUILTIN>  Run a builtin command
+  --version, -V          Print version
+  --help, -h             Print help
+  --scope <DOMAIN@NAME>  Run aliases from one file only
+  -c <COMMAND>           Run a builtin command
 
 Aliases:
   dev     Alias group #10
@@ -65,7 +65,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`file`、`print`、`add`、`remove` 不是别名，也不占名字：唯一的入口是 `-c` / `--command`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`file`、`print`、`add`、`remove` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
@@ -80,7 +80,7 @@ installed at /opt/homebrew/bin/byk
 
 ### 运行内置命令 `-c`
 
-`-c` / `--command` 后面跟命令名，其余词归那个命令自己解释：`byk -c print paths`、`byk -c file alias@ops set build --cmd "echo hi"`。
+`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c print paths`、`byk -c file alias@ops set build --cmd "echo hi"`。
 
 名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
@@ -209,7 +209,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `-h` / `--help` | 选项 |
 | `-V` / `--version` | 选项 |
 | `--scope` | 选项 |
-| `-c` / `--command` | 选项 |
+| `-c` | 选项 |
 
 除此之外都是自由的——连 `version`、`paths`、`file`、`print` 这样的词也能当别名，只要不带前导 `-`。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。
 

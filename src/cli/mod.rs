@@ -3,9 +3,9 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--command`、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`-c`、别名。
 ///
-/// 第一个词没有命令这一档：内置命令只经 `--command` 进入，其余一律是别名。
+/// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余一律是别名。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Route {
     /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
@@ -49,7 +49,7 @@ impl Cli {
             // 免得 `byk --scope --help` 变成一条查文件的错误。
             Some("--scope") => match args.get(1) {
                 Some(value) if !value.starts_with('-') => match args.get(2).map(String::as_str) {
-                    Some("-c" | "--command") => Route::Conflict,
+                    Some("-c") => Route::Conflict,
                     _ => Route::Scope {
                         file: value.clone(),
                         args: args[2..].to_vec(),
@@ -58,7 +58,7 @@ impl Cli {
                 _ => Route::ScopeUsage,
             },
             // 和 `--scope` 同一套取值规矩：以 `-` 开头的不是命令名，按没给处理。
-            Some("-c" | "--command") => match args.get(1).map(String::as_str) {
+            Some("-c") => match args.get(1).map(String::as_str) {
                 Some("--scope") => Route::Conflict,
                 Some(name) if !name.starts_with('-') => Route::Command {
                     name: name.to_string(),
@@ -205,15 +205,24 @@ mod tests {
 
     #[test]
     fn command_option_names_a_builtin_explicitly() {
-        for flag in ["-c", "--command"] {
-            assert_eq!(
-                parse(&[flag, "print", "paths"]),
-                Route::Command {
-                    name: "print".into(),
-                    args: vec!["paths".into()],
-                }
-            );
-        }
+        assert_eq!(
+            parse(&["-c", "print", "paths"]),
+            Route::Command {
+                name: "print".into(),
+                args: vec!["paths".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn long_command_option_is_a_plain_word_now() {
+        // 只剩 `-c`：`--command` 回到普通词，与 `--paths` 一样不再有第二种形态
+        assert_eq!(
+            parse(&["--command", "print", "paths"]),
+            Route::Alias {
+                words: vec!["--command".into(), "print".into(), "paths".into()]
+            }
+        );
     }
 
     #[test]
@@ -221,7 +230,6 @@ mod tests {
         assert_eq!(parse(&["-c"]), Route::CommandUsage);
         // 值以 `-` 开头按没给处理，与 `--scope --help` 同一套规矩
         assert_eq!(parse(&["-c", "--help"]), Route::CommandUsage);
-        assert_eq!(parse(&["--command", "-V"]), Route::CommandUsage);
         assert_eq!(parse(&["-c", "-c"]), Route::CommandUsage);
     }
 
