@@ -53,7 +53,7 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c print alias` for the full list.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c print alias` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
 
 ```bash title="-V"
 $ byk -V

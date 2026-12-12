@@ -18,6 +18,7 @@
 - **`byk.tap.json`**: 字符串值以 `.py` / `.js` / `.mjs` / `.cjs` 结尾时是脚本条目——按 `add --scripts` 的同一套解析生成别名文件（`$deps` 与 `$cmd` 一起），`clone --tap` / `merge --tap` / `byk add` 都认；key 就是这个别名的名字
 - **补全**: zsh 下，叶子命令以 `${args}` / `${...args}` 结尾时按目标命令补——`byk hello <TAB>` 等同 `git branch <TAB>`；目标自己没有补全函数时不再接手，否则 zsh 会补出当前目录的文件；目标本身是 byk 的命令行时由 byk 自己补，四个 shell 一致
 - **`-c`**: 显式运行一个内置命令——`byk -c print paths` 等同 `byk -c print paths`，`byk -c` 列出内置命令表；名字不命中时报 `Unknown builtin` 而不回落到别名，与 `--scope` 互斥
+- **`-h` / `print alias`**: 合并空间为空时不再打一个空标题——帮助页停在选项，`print alias` 只打印 `none`
 
 ### 问题修复
 

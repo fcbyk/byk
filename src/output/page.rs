@@ -45,9 +45,12 @@ fn page(layout: &PathLayout) -> Vec<String> {
     lines.push(String::new());
     lines.push("Options:".green().bold().to_string());
     lines.extend(table::two_column(&options, label_width, terminal_width));
-    lines.push(String::new());
 
-    lines.extend(alias_lines(&loaded.merged));
+    let aliases = alias_lines(&loaded.merged);
+    if !aliases.is_empty() {
+        lines.push(String::new());
+        lines.extend(aliases);
+    }
     lines.push(String::new());
 
     lines
@@ -172,12 +175,12 @@ const HELP_ALIAS_LIMIT: usize = 20;
 
 /// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk -c`。
 ///
-/// 空态收成一行，不留空块。
+/// 空态整段不出：没有别名时连标题都不打，页面只剩 banner、用法与选项三块。
 fn alias_lines(merged: &MergedConfig) -> Vec<String> {
     let (items, truncated) = list::render_lines_with_limit(merged, HELP_ALIAS_LIMIT);
 
     if items.is_empty() {
-        return vec![format!("{} {}", "Aliases:".green().bold(), "none".dimmed())];
+        return Vec::new();
     }
 
     let mut lines = vec!["Aliases:".green().bold().to_string()];
@@ -266,12 +269,32 @@ mod tests {
     fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
+        std::fs::create_dir_all(layout.alias_dir()).unwrap();
+        std::fs::write(
+            layout.alias_dir().join("demo.byk.json"),
+            r#"{"hello": "echo hi"}"#,
+        )
+        .unwrap();
+
         let lines = plain(&page(&layout));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
         // 域清单搬到了 `--scope` 那一页，帮助页里不该再出现
         assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
+    }
+
+    #[test]
+    fn a_page_without_aliases_stops_after_the_options() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = layout_at(tmp.path());
+
+        let lines = plain(&page(&layout));
+
+        assert!(!lines.iter().any(|line| line.starts_with("Aliases:")));
+        assert!(lines[lines.len() - 2].contains("Run a builtin command"));
+        // 末尾仍留一个空行：提示符不贴着最后一条选项
+        assert_eq!(lines.last().unwrap(), "");
     }
 
     #[test]
@@ -377,10 +400,10 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_space_says_none() {
+    fn an_empty_space_drops_the_whole_block() {
         // 内置命令不在这页，所以空态真的会出现
         let merged: MergedConfig = std::collections::HashMap::new();
-        assert_eq!(plain(&alias_lines(&merged)), vec!["Aliases: none"]);
+        assert!(alias_lines(&merged).is_empty());
     }
 
     #[test]

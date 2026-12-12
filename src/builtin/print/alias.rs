@@ -21,6 +21,10 @@ pub(super) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let loaded = resolve::load_merged_aliases_report(layout);
     let lines = list::render_lines(&loaded.merged);
 
+    if lines.is_empty() {
+        return out(&format!("{}\n", "none".dimmed()));
+    }
+
     let mut output = String::from("\n");
     output.push_str(&format!("{}\n", "Aliases in MergeSpace:".green().bold()));
     for line in &lines {

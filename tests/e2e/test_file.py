@@ -162,5 +162,5 @@ def test_main_help_offers_the_command_option_not_a_command_section(runner):
     assert result.returncode == 0
     assert "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout
     assert "-c <COMMAND>" in result.stdout
-    aliases = result.stdout.split("Aliases:", 1)[1]
-    assert not any(line.startswith("  file ") for line in aliases.splitlines())
+    # 空合并空间整段不出：内置命令只出现在选项里，占不到别名段
+    assert "Aliases:" not in result.stdout

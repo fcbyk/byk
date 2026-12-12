@@ -23,7 +23,8 @@ def test_version_short(runner):
 
 
 def test_page_lists_every_section_in_order(runner, tmp_path):
-    """帮助是一整页：用法、选项、域、命令与别名，顺序固定"""
+    """帮助是一整页：用法、选项、别名，顺序固定"""
+    runner.prepare_alias_json("demo", {"hello": "echo hello"})
     r = runner.run("--help", cwd=str(tmp_path))
 
     assert r.returncode == 0
@@ -149,10 +150,11 @@ def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
     assert row.endswith("~/dotfiles")
 
 
-def test_without_aliases(runner, tmp_path):
-    """一条别名都没有：别名段收成一行 `none`，不留空块"""
+def test_without_aliases_the_block_is_absent(runner, tmp_path):
+    """一条别名都没有：别名段整段不出现，页面停在选项，末尾留一个空行"""
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    assert "Aliases: none" in r.stdout
+    assert "Aliases:" not in r.stdout
+    assert r.stdout.endswith("Run a builtin command\n\n")
 

@@ -23,6 +23,13 @@ def test_command_option_passes_arguments_through(runner):
     assert r.stdout == plain.stdout
 
 
+def test_print_alias_says_none_when_the_space_is_empty(runner):
+    r = runner.run("-c", "print", "alias")
+
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "none\n"
+
+
 def test_bare_command_option_lists_the_builtins(runner):
     r = runner.run("-c")
 

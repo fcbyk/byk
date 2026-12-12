@@ -18,6 +18,7 @@
 - **`byk.tap.json`**: a string value ending in `.py` / `.js` / `.mjs` / `.cjs` is a script entry — it becomes the alias file `add --scripts` would write (`$deps` and `$cmd` included), read the same by `clone --tap`, `merge --tap` and `byk add`; the key names the alias
 - **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`; a target with no completion function of its own is left alone instead of falling back to the current directory's files, and a `$cmd` that is byk's own command line completes by byk itself in every shell
 - **`-c`**: run one builtin explicitly — `byk -c print paths` is `byk -c print paths`, and bare `byk -c` lists the builtins; a name that misses reports `Unknown builtin` instead of falling back to an alias, and it is mutually exclusive with `--scope`
+- **`-h` / `print alias`**: an empty merged space no longer prints a bare `Aliases:` heading — the help page stops after the options, and `print alias` prints just `none`
 
 ### Bug Fixes
 
