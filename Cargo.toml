@@ -6,7 +6,7 @@ description = "A minimal alias runner for *.byk.json files"
 license = "MIT"
 exclude = [
     "docs", ".github", ".vscode",
-    "dist", "netlify.toml", "extensions", "tests", "scripts"
+    "dist", "extensions", "tests", "scripts"
 ]
 documentation = "https://cli.fcbyk.com"
 repository = "https://github.com/fcbyk/byk"

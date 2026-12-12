@@ -7,7 +7,7 @@
     "predev": "pnpm run gen:assets",
     "dev": "rspress dev --host 0.0.0.0",
     "prebuild": "pnpm run gen:assets",
-    "build": "rspress build && cp ../scripts/install.sh doc_build/install.sh && cp ../scripts/install.ps1 doc_build/install.ps1",
+    "build": "rspress build && cp ../scripts/install.sh doc_build/install.sh && cp ../scripts/install.ps1 doc_build/install.ps1 && node scripts/postbuild.mjs",
     "preview": "rspress preview"
   },
   "devDependencies": {

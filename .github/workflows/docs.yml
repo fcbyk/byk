@@ -1,0 +1,64 @@
+# 文档站发布。只在打 tag 与手动触发时构建，推到 GitHub Pages。
+#
+# 为什么不在 push main 时发：文档站对外是「版本对应的文档」，跟着主干跑
+# 会让线上内容领先于用户手里的二进制；手动触发留作打 tag 前的预演。
+
+name: Docs
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  # 发布不能被打断，宁可排队。
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: docs/package.json
+
+      # docs/pnpm-lock.yaml 不进版本库，没有可冻结的锁文件。
+      - run: pnpm install --no-frozen-lockfile
+
+      # build 会顺带把 install.sh / install.ps1 拷进产物，并写好 CNAME。
+      - run: pnpm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/doc_build
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-22.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
