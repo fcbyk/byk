@@ -1,0 +1,73 @@
+name: Bug report
+description: Something behaves differently from what the docs say
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: check the [docs](https://cli.fcbyk.com/docs) and search existing issues.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The actual behavior, including any error output.
+      placeholder: Running `byk deploy` skipped the `{env}` prompt and ran with the literal placeholder.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest `.byk.json` and command sequence that triggers it.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: byk version
+      description: Output of `byk -V`.
+      placeholder: byk 0.12.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it was installed
+      options:
+        - pip install byk
+        - install.sh
+        - install.ps1
+        - built from source
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS and shell
+      placeholder: macOS 15.2 / zsh
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: This is not a feature request.
+          required: true

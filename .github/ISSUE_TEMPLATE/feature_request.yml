@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new command, flag or alias file field
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        byk stays small on purpose: two things, aliases and builtins. Ideas that add a
+        second way to do the same thing are likely to be declined — describe the problem
+        first, not the syntax.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that byk makes awkward today?
+      placeholder: Every deploy alias repeats the same three preflight commands.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you would like to write, and what it should do.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: How you work around it now, or what else could solve it.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and the docs for this.
+          required: true

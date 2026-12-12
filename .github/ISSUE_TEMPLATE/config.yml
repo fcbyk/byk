@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://cli.fcbyk.com/docs
+    about: Command reference, alias file fields and builtins.
