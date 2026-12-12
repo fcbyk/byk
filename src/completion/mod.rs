@@ -545,6 +545,11 @@ const ZSH: &str = r##"_byk() {
 
     if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
         target=( "${(@)lines[2,-1]}" )
+        # 目标自己都没有补全函数时别接手：`_normal` 只会退回拿本目录的文件来补
+        if [[ -z ${_comps[${target[1]:t}]-} ]]; then
+            _comp_mesg=yes
+            return
+        fi
         words=( "${(@)target}" "${(@)words[CURRENT,-1]}" )
         (( CURRENT = ${#target} + 1 ))
         _normal
@@ -564,6 +569,9 @@ const ZSH: &str = r##"_byk() {
 
     if (( ${#items} )); then
         _describe 'byk' items
+    else
+        # 没有候选就是没有：不置这个标记，comp 会接着拿当前目录的文件来补
+        _comp_mesg=yes
     fi
 }
 

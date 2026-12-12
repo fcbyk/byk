@@ -15,7 +15,7 @@
 - **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk -c remove scripts/<key>` undoes it
 - **`tap.default`**: the default tap repository is a setting with no built-in value — once it names one, a single key reads that index over curl without cloning the repository, an installed copy answers instead, and a failure falls back to the other local indexes; `byk -c file tap list` and `-h` name it on a `Default:` line (`none` until set)
 - **`byk.tap.json`**: a string value ending in `.py` / `.js` / `.mjs` / `.cjs` is a script entry — it becomes the alias file `add --scripts` would write (`$deps` and `$cmd` included), read the same by `clone --tap`, `merge --tap` and `byk add`; the key names the alias
-- **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`, while a `$cmd` that is byk's own command line completes by byk itself in every shell
+- **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`; a target with no completion function of its own is left alone instead of falling back to the current directory's files, and a `$cmd` that is byk's own command line completes by byk itself in every shell
 - **`-c`**: run one builtin explicitly — `byk -c print paths` is `byk -c print paths`, and bare `byk -c` lists the builtins; a name that misses reports `Unknown builtin` instead of falling back to an alias, and it is mutually exclusive with `--scope`
 
 ### Bug Fixes
