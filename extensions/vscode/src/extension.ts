@@ -367,6 +367,15 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
 
 const BUILTIN_NAMES = new Set(BUILTIN_VARIABLES.map((variable) => variable.name));
 
+/** Alias argument placeholders — fixed meaning, not declarable through `$var`. */
+const ARGUMENT_PLACEHOLDERS: ReadonlyArray<{ name: string; description: string }> = [
+  { name: 'args', description: '所有原始参数；不消耗参数位置' },
+  {
+    name: '...args',
+    description: '剩余参数：去掉已被其他占位符消耗的位置；不消耗参数位置',
+  },
+];
+
 /** Names the CLI refuses to declare in `$var`; they would shadow placeholders. */
 const RESERVED_VARIABLE_NAMES = new Set(['args']);
 
@@ -531,8 +540,9 @@ function isInsideJsonString(line: string, character: number): boolean {
  * Complete `${...}` names after the user types `$` or `${`.
  *
  * Candidates are the file's `$var` declarations (custom first, shadowing
- * built-ins of the same name) plus the built-in directory variables. Shell
- * variables like `$HOME` simply filter down to no items.
+ * built-ins of the same name), the built-in directory variables, and the
+ * `${args}` / `${...args}` argument placeholders. Shell variables like
+ * `$HOME` simply filter down to no items.
  */
 function resolveVariableCompletions(
   document: vscode.TextDocument,
@@ -542,7 +552,8 @@ function resolveVariableCompletions(
   if (!isInsideJsonString(line, position.character)) return undefined;
 
   const before = line.substring(0, position.character);
-  const match = /\$(\{?)([A-Za-z0-9_]*)$/.exec(before);
+  // Dots are allowed so a partially typed `${...args}` keeps matching.
+  const match = /\$(\{?)([A-Za-z0-9_.]*)$/.exec(before);
   if (!match) return undefined;
 
   const dollar = position.character - match[0].length;
@@ -576,6 +587,12 @@ function resolveVariableCompletions(
         rank: '1',
       }),
     ),
+    ...ARGUMENT_PLACEHOLDERS.map((placeholder) => ({
+      name: placeholder.name,
+      detail: 'byk 别名占位符',
+      description: placeholder.description,
+      rank: '2',
+    })),
   ];
 
   const items = candidates
