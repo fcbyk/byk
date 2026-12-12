@@ -358,9 +358,9 @@ mod tests {
         PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
     }
 
-    /// 本地 tap 仓库：`tap/aaa/bb/` 下的索引与脚本，不碰网络。
+    /// 本地 tap 仓库：`tap/aaa/byk-bb/` 下的索引与脚本，不碰网络。
     fn repo(temp: &tempfile::TempDir, index: &str) -> std::path::PathBuf {
-        let dir = temp.path().join("tap").join("aaa").join("bb");
+        let dir = temp.path().join("tap").join("aaa").join("byk-bb");
         fs::create_dir_all(dir.join("scripts")).unwrap();
         fs::write(dir.join("byk.tap.json"), index).unwrap();
         dir
@@ -430,7 +430,7 @@ mod tests {
     fn a_single_key_answers_from_the_local_indexes_when_no_default_is_set() {
         let temp = tempfile::tempdir().unwrap();
         repo(&temp, r#"{"hello": "aliases/hello.byk.json"}"#);
-        let dir = temp.path().join("tap").join("aaa").join("bb");
+        let dir = temp.path().join("tap").join("aaa").join("byk-bb");
         fs::create_dir_all(dir.join("aliases")).unwrap();
         fs::write(
             dir.join("aliases").join("hello.byk.json"),

@@ -23,16 +23,28 @@ with open({spec!r}, encoding="utf-8") as handle:
     spec = json.load(handle)
 
 args = sys.argv[1:]
-with open({log!r}, "w", encoding="utf-8") as handle:
-    handle.write("\\n".join(args) + "\\n")
 
 if spec["exit"]:
     sys.stderr.write(spec["stderr"])
     sys.exit(spec["exit"])
 
+# `git -C <dir> config <key> <value>`：byk 用它把安装时的 ref 记进 checkout
+if args[0] == "-C":
+    directory, _, key, value = args[1], args[2], args[3], args[4]
+    with open(os.path.join(directory, ".git", "config"), "a", encoding="utf-8") as handle:
+        handle.write("[%s]\\n\\t%s = %s\\n" % (key.split(".", 1)[0], key.split(".", 1)[1], value))
+    sys.exit(0)
+
+# 只有 clone 进日志：其余断言都读盘，不看调用记录
+with open({log!r}, "w", encoding="utf-8") as handle:
+    handle.write("\\n".join(args) + "\\n")
+
 dest = args[-1]
 os.makedirs(dest, exist_ok=True)
-os.makedirs(os.path.join(dest, ".git"), exist_ok=True)
+git = os.path.join(dest, ".git")
+os.makedirs(git, exist_ok=True)
+with open(os.path.join(git, "config"), "w", encoding="utf-8") as handle:
+    handle.write('[core]\\n\\tbare = false\\n[remote "origin"]\\n\\turl = %s\\n' % args[-2])
 for name, text in spec["files"].items():
     path = os.path.join(dest, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -66,9 +78,19 @@ def fake_git(tmp_path, *, files=None, exit_code=0, stderr=""):
 TAP_REPO = {"byk.tap.json": '{"build": "aliases/build.byk.json"}'}
 
 
-def read_index(runner):
-    path = runner.byk_dir / "tap" / "index.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+def checkout_config(runner, key):
+    """checkout 的 `.git/config`：来源与 ref 都存在这里，没有账本。"""
+    user, repo = key.split("/", 1)
+    path = runner.byk_dir / "tap" / user / f"byk-{repo}" / ".git" / "config"
+    return path.read_text(encoding="utf-8")
+
+
+def checkout_ref(runner, key):
+    """`byk.ref` 那一行；默认 HEAD 不写。"""
+    for line in checkout_config(runner, key).splitlines():
+        if line.strip().startswith("ref ="):
+            return line.split("=", 1)[1].strip()
+    return "HEAD"
 
 
 def tap_entries(runner):
@@ -87,10 +109,11 @@ def test_add_uses_a_shallow_git_clone(runner, tmp_path):
     result, log = add_via_git(runner, tmp_path)
 
     assert result.returncode == 0, result.stderr
-    repo = runner.byk_dir / "tap" / "aaa" / "bb"
+    repo = runner.byk_dir / "tap" / "aaa" / "byk-bb"
     assert (repo / "byk.tap.json").is_file()
     assert (repo / ".git").is_dir(), "装进来的是真仓库"
-    assert read_index(runner) == {"aaa/bb": {"origin": "github", "ref": "HEAD"}}
+    assert "url = https://github.com/aaa/byk-bb.git" in checkout_config(runner, "aaa/bb")
+    assert checkout_ref(runner, "aaa/bb") == "HEAD", "默认 ref 不写进 config"
 
     args = log.read_text(encoding="utf-8").splitlines()
     assert args[0] == "clone"
@@ -98,17 +121,19 @@ def test_add_uses_a_shallow_git_clone(runner, tmp_path):
     assert args[-2] == "https://github.com/aaa/byk-bb.git"
 
 
-def test_add_accepts_a_prefixed_repository_name(runner, tmp_path):
-    """`aaa/byk-bb` 与 `aaa/bb` 是同一个 tap：前缀只存在于 GitHub 上。"""
+def test_add_adds_the_prefix_once(runner, tmp_path):
+    """名字原样当逻辑名字：`aaa/byk-bb` 拉的是 `aaa/byk-byk-bb`。"""
     env, log = fake_git(tmp_path, files=TAP_REPO)
 
     result = runner.run("file", "tap", "add", "aaa/byk-bb", env=env)
 
     assert result.returncode == 0, result.stderr
-    assert (runner.byk_dir / "tap" / "aaa" / "bb" / "byk.tap.json").is_file()
-    assert read_index(runner) == {"aaa/bb": {"origin": "github", "ref": "HEAD"}}
+    assert (runner.byk_dir / "tap" / "aaa" / "byk-byk-bb" / "byk.tap.json").is_file()
+    assert "url = https://github.com/aaa/byk-byk-bb.git" in checkout_config(
+        runner, "aaa/byk-bb"
+    )
     args = log.read_text(encoding="utf-8").splitlines()
-    assert args[-2] == "https://github.com/aaa/byk-bb.git", "前缀只加一次"
+    assert args[-2] == "https://github.com/aaa/byk-byk-bb.git", "前缀只加一次"
 
 
 def test_add_accepts_any_git_url(runner, tmp_path):
@@ -122,13 +147,9 @@ def test_add_accepts_any_git_url(runner, tmp_path):
     assert args[-2] == "ssh://git@git.example.com/my/tools.git", "URL 原样交给 git"
     assert "--" in args, "URL 必须落在 `--` 之后，不能被当成选项"
     assert "https://github.com/my/tools.git" not in args, "有自定义地址就不该再拼 GitHub"
-    assert read_index(runner) == {
-        "my/tools": {
-            "origin": "git.example.com",
-            "ref": "HEAD",
-            "url": "ssh://git@git.example.com/my/tools.git",
-        }
-    }
+    config = checkout_config(runner, "my/tools")
+    assert "url = ssh://git@git.example.com/my/tools.git" in config, "来源记在 checkout 里"
+    assert checkout_ref(runner, "my/tools") == "HEAD"
 
 
 def test_add_clones_a_local_git_repository(runner, tmp_path):
@@ -159,12 +180,10 @@ def test_add_clones_a_local_git_repository(runner, tmp_path):
     result = runner.run("file", "tap", "add", "local/scratch", str(source))
 
     assert result.returncode == 0, result.stderr
-    repo = runner.byk_dir / "tap" / "local" / "scratch"
+    repo = runner.byk_dir / "tap" / "local" / "byk-scratch"
     assert (repo / "byk.tap.json").is_file()
     assert (repo / ".git").is_dir()
-    index = read_index(runner)
-    assert index["local/scratch"]["origin"] == "local"
-    assert index["local/scratch"]["url"] == str(source)
+    assert f"url = {source}" in checkout_config(runner, "local/scratch")
 
 
 def test_add_passes_the_pinned_ref_to_git(runner, tmp_path):
@@ -175,7 +194,7 @@ def test_add_passes_the_pinned_ref_to_git(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     args = log.read_text(encoding="utf-8").splitlines()
     assert "--branch" in args and args[args.index("--branch") + 1] == "v1"
-    assert read_index(runner) == {"aaa/bb": {"origin": "github", "ref": "v1"}}
+    assert checkout_ref(runner, "aaa/bb") == "v1", "钉住的 ref 记进 checkout"
 
 
 def test_add_requires_git(runner, tmp_path):
@@ -240,15 +259,25 @@ def test_bare_call_equals_list(runner, tmp_path):
     assert bare.stdout == listed.stdout
 
 
-def test_list_marks_a_hand_deleted_directory(runner, tmp_path):
+def test_list_forgets_a_hand_deleted_directory(runner, tmp_path):
+    """目录就是安装记录：删掉之后 `list` 里什么都不剩。"""
     result, _ = add_via_git(runner, tmp_path)
     assert result.returncode == 0
-    shutil.rmtree(runner.byk_dir / "tap" / "aaa" / "bb")
+    shutil.rmtree(runner.byk_dir / "tap" / "aaa" / "byk-bb")
+
+    listed = runner.run("file", "tap", "list")
+
+    assert "No repositories installed" in listed.stdout
+    assert "  aaa/bb" not in listed.stdout, "没有表格行，只剩安装提示"
+
+
+def test_list_marks_a_directory_without_an_index(runner):
+    (runner.byk_dir / "tap" / "aaa" / "byk-bb").mkdir(parents=True)
 
     listed = runner.run("file", "tap", "list")
 
     assert "aaa/bb" in listed.stdout
-    assert "missing" in listed.stdout
+    assert "no index" in listed.stdout
 
 
 def test_remove_deletes_the_directory_and_the_entry(runner, tmp_path):
@@ -259,7 +288,6 @@ def test_remove_deletes_the_directory_and_the_entry(runner, tmp_path):
 
     assert removed.returncode == 0, removed.stderr
     assert not (runner.byk_dir / "tap" / "aaa").exists()
-    assert read_index(runner) == {}
 
 
 def test_list_and_remove_work_without_git(runner, tmp_path):
@@ -279,21 +307,31 @@ def test_list_and_remove_work_without_git(runner, tmp_path):
     assert not (runner.byk_dir / "tap" / "aaa").exists()
 
 
-def test_remove_refuses_a_repository_outside_the_index(runner):
-    manual = runner.byk_dir / "tap" / "aaa" / "bb"
+def test_remove_deletes_a_directory_byk_did_not_create(runner):
+    """`remove` 只认目录：`tap/` 下的 `byk-*` 都是它管的范围。"""
+    manual = runner.byk_dir / "tap" / "aaa" / "byk-bb"
     manual.mkdir(parents=True)
 
     result = runner.run("file", "tap", "remove", "aaa/bb")
 
+    assert result.returncode == 0, result.stderr
+    assert not manual.exists()
+
+
+def test_remove_says_what_is_installed_when_the_name_is_free(runner, tmp_path):
+    result, _ = add_via_git(runner, tmp_path)
+    assert result.returncode == 0
+
+    result = runner.run("file", "tap", "remove", "ccc/dd")
+
     assert result.returncode == 1
     assert "Tap repository is not installed" in result.stderr
-    assert "Installed: (none)" in result.stderr
-    assert manual.is_dir()
+    assert "Installed: aaa/bb" in result.stderr
 
 
 def test_add_refuses_to_overwrite_an_existing_directory(runner, tmp_path):
     env, log = fake_git(tmp_path, files=TAP_REPO)
-    (runner.byk_dir / "tap" / "aaa" / "bb").mkdir(parents=True)
+    (runner.byk_dir / "tap" / "aaa" / "byk-bb").mkdir(parents=True)
 
     result = runner.run("file", "tap", "add", "aaa/bb", env=env)
 
@@ -332,8 +370,8 @@ def test_added_repository_feeds_clone_tap(runner, tmp_path):
     ) == '{"build": "echo hi"}'
 
 
-def test_clone_tap_accepts_the_prefixed_repository_name(runner, tmp_path):
-    """`--tap aaa/byk-bb/build` 读的是 `tap/aaa/bb`，两种写法指向同一份索引。"""
+def test_clone_tap_reads_the_prefixed_repository_it_was_given(runner, tmp_path):
+    """`--tap aaa/byk-bb/build` 读的是 `tap/aaa/byk-byk-bb`：名字不读回。"""
     env, _ = fake_git(
         tmp_path,
         files={
@@ -341,7 +379,7 @@ def test_clone_tap_accepts_the_prefixed_repository_name(runner, tmp_path):
             "aliases/build.byk.json": '{"build": "echo hi"}',
         },
     )
-    assert runner.run("file", "tap", "add", "aaa/bb", env=env).returncode == 0
+    assert runner.run("file", "tap", "add", "aaa/byk-bb", env=env).returncode == 0
 
     result = runner.run("file", "alias@ops", "clone", "--tap", "aaa/byk-bb/build")
 
@@ -349,6 +387,18 @@ def test_clone_tap_accepts_the_prefixed_repository_name(runner, tmp_path):
     assert (runner.byk_dir / "alias" / "ops.byk.json").read_text(
         encoding="utf-8"
     ) == '{"build": "echo hi"}'
+
+
+def test_a_prefixed_name_is_a_different_repository(runner, tmp_path):
+    """装了 `aaa/bb` 不会让 `aaa/byk-bb` 也「已安装」：名字不读回。"""
+    env, _ = fake_git(tmp_path, files=TAP_REPO)
+    assert runner.run("file", "tap", "add", "aaa/bb", env=env).returncode == 0
+
+    result = runner.run("file", "tap", "remove", "aaa/byk-bb")
+
+    assert result.returncode == 1, "带前缀的写法是另一个仓库"
+    assert "Tap repository is not installed" in result.stderr, result.stderr
+    assert (runner.byk_dir / "tap" / "aaa" / "byk-bb").is_dir(), "原来的仓库不能被删"
 
 
 def test_a_script_entry_clones_as_the_alias_file_it_generates(runner, tmp_path):
@@ -468,7 +518,9 @@ def install(runner, tmp_path, key="local/scratch", name="upstream", files=None):
 
 
 def tap_path(runner, key="local/scratch"):
-    return runner.byk_dir / "tap" / key
+    """逻辑名字 → 落盘目录：目录带 `byk-` 前缀，账本与显示不带。"""
+    user, repo = key.split("/", 1)
+    return runner.byk_dir / "tap" / user / f"byk-{repo}"
 
 
 @requires_git
@@ -481,7 +533,7 @@ def test_update_pulls_new_commits(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert "Updated local/scratch" in result.stderr
     assert (tap_path(runner) / "later.byk.json").is_file(), "checkout 要跟上上游"
-    assert read_index(runner)["local/scratch"]["ref"] == "HEAD", "更新不改账本"
+    assert checkout_ref(runner, "local/scratch") == "HEAD", "更新不改 checkout 的 ref"
 
 
 @requires_git
@@ -509,8 +561,8 @@ def test_update_follows_a_file_removed_upstream(runner, tmp_path):
 
 
 @requires_git
-def test_update_follows_the_ref_the_index_recorded(runner, tmp_path):
-    """命令行没写 `@v1` 也不会跑回默认分支：账本才是真相。"""
+def test_update_follows_the_ref_the_checkout_recorded(runner, tmp_path):
+    """命令行没写 `@v1` 也不会跑回默认分支：ref 在 checkout 里。"""
     source = make_upstream(tmp_path)
     git("tag", "v1", cwd=source)
     assert runner.run("file", "tap", "add", "local/scratch@v1", str(source)).returncode == 0
@@ -520,12 +572,12 @@ def test_update_follows_the_ref_the_index_recorded(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "already up to date" in result.stderr
-    assert read_index(runner)["local/scratch"]["ref"] == "v1"
+    assert checkout_ref(runner, "local/scratch") == "v1"
     assert not (tap_path(runner) / "later.byk.json").exists()
 
 
 @requires_git
-def test_update_all_walks_the_whole_index(runner, tmp_path):
+def test_update_all_walks_the_whole_directory(runner, tmp_path):
     first = install(runner, tmp_path, key="local/one", name="one")
     second = install(runner, tmp_path, key="local/two", name="two")
     commit(first, {"a.byk.json": "{}"})
@@ -581,23 +633,20 @@ def test_update_refuses_a_checkout_with_local_changes(runner, tmp_path):
 
 
 @requires_git
-def test_update_reports_a_missing_checkout(runner, tmp_path):
+def test_update_reports_a_checkout_that_is_gone(runner, tmp_path):
     install(runner, tmp_path)
     shutil.rmtree(tap_path(runner))
 
     result = runner.run("file", "tap", "update", "local/scratch")
 
     assert result.returncode == 1
-    assert "Tap repository is missing" in result.stderr
+    assert "Tap repository is not installed" in result.stderr
 
 
 def test_update_requires_git(runner, tmp_path):
     repo = tap_path(runner, "aaa/bb")
     (repo / ".git").mkdir(parents=True)
     (repo / "byk.tap.json").write_text(TAP_REPO["byk.tap.json"], encoding="utf-8")
-    (runner.byk_dir / "tap" / "index.json").write_text(
-        json.dumps({"aaa/bb": {"origin": "github", "ref": "HEAD"}}), encoding="utf-8"
-    )
     empty = tmp_path / "empty"
     empty.mkdir()
 
@@ -607,9 +656,7 @@ def test_update_requires_git(runner, tmp_path):
     assert "Updating a tap repository requires git" in result.stderr
 
 
-def test_update_refuses_a_repository_outside_the_index(runner):
-    tap_path(runner, "aaa/bb").mkdir(parents=True)
-
+def test_update_refuses_a_name_without_a_directory(runner):
     result = runner.run("file", "tap", "update", "aaa/bb")
 
     assert result.returncode == 1
@@ -666,7 +713,7 @@ def write_local_index(runner, key, body):
 
 
 def use_default_repository(runner, key="fcbyk/tap"):
-    """单 key 的默认仓库要手动配置；这一组用例显式指回 fcbyk/tap。"""
+    """单 key 的默认仓库要手动配置；`fcbyk/tap` 在 GitHub 上是 `fcbyk/byk-tap`。"""
     runner.set_config({"tap": {"default": key}})
 
 
@@ -743,7 +790,7 @@ def test_single_key_falls_back_to_local_indexes_when_the_network_fails(runner, t
 
 
 def test_the_default_repository_can_be_changed(runner, tmp_path):
-    runner.set_config({"tap": {"default": "my/byk-tools"}})
+    runner.set_config({"tap": {"default": "my/tools"}})
     env, args_path = install_fake_curl(tmp_path)
 
     result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
@@ -751,6 +798,20 @@ def test_the_default_repository_can_be_changed(runner, tmp_path):
     assert result.returncode == 0, result.stderr
     assert (
         "https://raw.githubusercontent.com/my/byk-tools/HEAD/byk.tap.json"
+        in args_path.read_text(encoding="utf-8")
+    )
+
+
+def test_the_default_setting_does_not_strip_a_written_prefix(runner, tmp_path):
+    """`my/byk-tools` 指的就是 `my/byk-byk-tools`：设置值也原样当逻辑名字。"""
+    runner.set_config({"tap": {"default": "my/byk-tools"}})
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert (
+        "https://raw.githubusercontent.com/my/byk-byk-tools/HEAD/byk.tap.json"
         in args_path.read_text(encoding="utf-8")
     )
 

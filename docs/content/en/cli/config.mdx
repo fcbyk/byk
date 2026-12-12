@@ -59,7 +59,7 @@ Hint: did you mean net.github?
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
-`tap.default` has **no default**: until it is set, a single-key `--tap <key>` only reads the local indexes, and there is no "asked first" repository at all. Once set, it only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk file tap add`, where GitHub's `byk-` prefix is optional (`my/byk-tools` and `my/tools` are the same repository). It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. `unset` it (or set it to an empty string) and the priority rule disappears again. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
+`tap.default` has **no default**: until it is set, a single-key `--tap <key>` only reads the local indexes, and there is no "asked first" repository at all. Once set, it only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk file tap add`, and the prefix is added the same way: `my/tools` reads `my/byk-tools` on GitHub, while a prefix you write (`my/byk-tools`) is kept — `my/byk-byk-tools`. It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. `unset` it (or set it to an empty string) and the priority rule disappears again. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
 
 ## The file
 

@@ -5,7 +5,7 @@
 - **`file add`**: removed — `byk file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
 - **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
-- **`file tap`**: a tap repository is now `<user>/byk-<repo>` on GitHub — `byk file tap add aaa/bb` clones `aaa/byk-bb`, and `aaa/byk-bb` is the same tap. A repository not named `byk-*` needs its URL: `byk file tap add aaa/bb <git-url>`
+- **`file tap`**: a tap name now has two layers — `aaa/bb` is `aaa/byk-bb` on GitHub and lands at `~/.byk/tap/aaa/byk-bb`, while display and completion keep `aaa/bb`; the prefix is added, never read back, so `aaa/byk-bb` means `aaa/byk-byk-bb`. The ledger `tap/index.json` is gone: what is installed is whatever the `byk-*` scan finds, `add` / `remove` just clone or delete that directory, and a pinned ref lives in the checkout's `.git/config` (`byk.ref`). A repository not named `byk-*` needs its URL: `byk file tap add aaa/bb <git-url>`
 - **`-V` / `--version`**: the version short flag is uppercase now — `byk -v` → `byk -V`
 
 ### Features

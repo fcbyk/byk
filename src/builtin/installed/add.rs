@@ -104,12 +104,14 @@ mod tests {
 
     use std::path::PathBuf;
 
+    use crate::builtin::file::tap;
+
     type Ledger = serde_json::Map<String, Value>;
 
     /// 单 key 的查找先问默认仓库；把它装成本地的一份空索引，测试就不碰网络。
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
         let root = temp.path();
-        let default = root.join("tap").join("local").join("default");
+        let default = root.join("tap").join("local").join("byk-default");
         fs::create_dir_all(&default).unwrap();
         fs::write(default.join("byk.tap.json"), "{}").unwrap();
         fs::write(
@@ -127,7 +129,7 @@ mod tests {
     }
 
     fn write_tap(layout: &PathLayout, user: &str, repo: &str, index: &str) {
-        let dir = layout.tap_dir().join(user).join(repo);
+        let dir = layout.tap_dir().join(user).join(tap::with_prefix(repo));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("byk.tap.json"), index).unwrap();
     }

@@ -59,7 +59,7 @@ Hint: did you mean net.github?
 
 一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
 
-`tap.default` **没有默认值**：没配置之前，单 key 的 `--tap <key>` 只读本地索引，「先问谁」这条优先级根本不存在。配置之后它只影响单 key 的 `--tap <key>`：先问这个仓库，命中了就不再搜本地。值写成与 `byk file tap add` 一样的 `<user>/<repo>`，GitHub 的 `byk-` 前缀可写可不写（`my/byk-tools` 与 `my/tools` 是同一个仓库）。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。`unset` 它（或设成空串）这条优先级就又消失了。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/cli/tap#默认仓库)。
+`tap.default` **没有默认值**：没配置之前，单 key 的 `--tap <key>` 只读本地索引，「先问谁」这条优先级根本不存在。配置之后它只影响单 key 的 `--tap <key>`：先问这个仓库，命中了就不再搜本地。值写成与 `byk file tap add` 一样的 `<user>/<repo>`，也按同一套规则加前缀：`my/tools` 读的是 GitHub 上的 `my/byk-tools`；自己写上前缀就是 `my/byk-byk-tools`，不会读回。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。`unset` 它（或设成空串）这条优先级就又消失了。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/cli/tap#默认仓库)。
 
 ## 文件
 

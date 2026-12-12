@@ -35,43 +35,6 @@ pub fn write_value<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     write_text(path, &pretty_line(value)?)
 }
 
-/// 读顶层对象：缺文件是正常状态，读不懂退回空对象并给一行警告。
-pub(crate) fn read_object(path: &Path) -> (Map<String, Value>, Option<String>) {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Map::new(), None),
-        Err(e) => {
-            return (
-                Map::new(),
-                Some(format!(
-                    "Warning: failed to read {}: {}; using defaults",
-                    path.display(),
-                    e
-                )),
-            );
-        }
-    };
-
-    match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(object)) => (object, None),
-        Ok(_) => (
-            Map::new(),
-            Some(format!(
-                "Warning: {} is not a JSON object; using defaults",
-                path.display()
-            )),
-        ),
-        Err(e) => (
-            Map::new(),
-            Some(format!(
-                "Warning: failed to parse {}: {}; using defaults",
-                path.display(),
-                e
-            )),
-        ),
-    }
-}
-
 /// 原子写入：先写临时文件再改名，中途失败不会留下半截 JSON。
 pub(crate) fn write_object(path: &Path, object: &Map<String, Value>) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {

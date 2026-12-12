@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge};
-use crate::builtin::file::tap::{DefaultRepo, with_prefix, without_prefix};
+use crate::builtin::file::tap::{self, DefaultRepo, with_prefix};
 use crate::deps::Origin;
 use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};
@@ -33,7 +33,7 @@ pub(super) struct Spec {
 
 impl Spec {
     /// 仓库根目录的索引地址；`HEAD` 与 `-gh` 的默认 ref 一致。
-    /// 仓库在 GitHub 上带 `byk-` 前缀，本地名字不带。
+    /// 仓库在 GitHub 上带 `byk-` 前缀，逻辑名字不带。
     pub(super) fn index_url(&self) -> String {
         Forge::Github.raw_url(
             &source::encode_segment(&self.user),
@@ -44,6 +44,8 @@ impl Spec {
     }
 
     /// 本地只读索引的路径；带 `@<ref>` 时不使用本地缓存。
+    ///
+    /// 目录带前缀、逻辑名字不带——`user/hello` 读的是 `tap/user/byk-hello/`。
     pub(super) fn local_index_path(&self, root: &Path) -> Option<PathBuf> {
         if self.explicit_ref {
             return None;
@@ -51,7 +53,7 @@ impl Spec {
         Some(
             root.join("tap")
                 .join(&self.user)
-                .join(&self.repo)
+                .join(with_prefix(&self.repo))
                 .join(INDEX_FILE),
         )
     }
@@ -120,8 +122,7 @@ fn parse_spec(spec: &str) -> Result<Spec, String> {
         }
         None => (repo_ref, "HEAD", false),
     };
-    // 仓库名在 GitHub 上带 `byk-` 前缀，本地一律只认不带前缀的那个名字
-    let repo = without_prefix(repo);
+    // 名字原样就是逻辑名字：`aaa/byk-bb` 是 `aaa/byk-byk-bb`，只加一次前缀
     if repo.is_empty() || repo == "." || repo == ".." {
         return Err(shape_error());
     }
@@ -355,136 +356,63 @@ pub(super) struct SearchOutcome {
 
 /// 扫描所有本地 tap 仓库找 `key`；`skip` 是已经问过的仓库（默认仓库），不再重复读。
 ///
-/// 只认 `<root>/tap/<user>/<repo>/byk.tap.json` 两层结构；非法用户名 / 仓库名
-/// 直接忽略，没有索引的目录跳过。坏索引只警告并跳过——缓存完全由用户维护，
-/// 一个坏仓库不该让其余仓库不可用。
+/// 目录由 [`tap::scan`] 给出（只认 `tap/<user>/byk-<repo>`）；这里只看每个目录里的
+/// `byk.tap.json`：没有索引就跳过，坏索引只警告并跳过——缓存完全由用户维护，一个
+/// 坏仓库不该让其余仓库不可用。
 pub(super) fn search_local(
     root: &Path,
     key: &str,
     skip: Option<&str>,
 ) -> Result<SearchOutcome, String> {
-    let tap_root = root.join("tap");
-    let mut outcome = SearchOutcome::default();
-
-    let users = match fs::read_dir(&tap_root) {
-        Ok(entries) => {
-            outcome.tap_root_exists = true;
-            entries
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(outcome),
-        Err(e) => {
-            return Err(format!(
-                "Failed to read local tap directory {}: {e}",
-                tap_root.display()
-            ));
-        }
+    let scanned = tap::scan(&root.join("tap"));
+    let mut outcome = SearchOutcome {
+        warnings: scanned.warnings,
+        tap_root_exists: scanned.root_exists,
+        ..SearchOutcome::default()
     };
 
-    let mut user_paths = Vec::new();
-    for entry in users {
-        match entry {
-            Ok(entry) => user_paths.push(entry.path()),
-            Err(e) => outcome.warnings.push(format!(
-                "Warning: failed to read an entry in {}: {e}",
-                tap_root.display()
-            )),
-        }
-    }
-    user_paths.sort();
-
-    for user_path in user_paths {
-        let Some(user) = user_path.file_name().and_then(|name| name.to_str()) else {
+    for found in scanned.found {
+        let Some((user, repo)) = found.key.split_once('/') else {
             continue;
         };
-        if !valid_user(user) {
+        // 目录名路径合法不代表是合法的 GitHub 名字：`_ops` 之类的仓库补全也补不出来
+        if !valid_user(user) || !valid_repo(repo) {
             continue;
         }
-        match fs::metadata(&user_path) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => continue,
-            Err(e) => {
-                outcome
-                    .warnings
-                    .push(format!("Warning: skipped local tap user {:?}: {e}", user));
-                continue;
-            }
+        if skip == Some(found.key.as_str()) {
+            continue;
         }
 
-        let repos = match fs::read_dir(&user_path) {
-            Ok(entries) => entries,
+        let index_path = found.dir.join(INDEX_FILE);
+        let data = match read_local_index(&index_path) {
+            Ok(Some(data)) => data,
+            Ok(None) => continue,
             Err(e) => {
-                outcome
-                    .warnings
-                    .push(format!("Warning: skipped local tap user {:?}: {e}", user));
+                outcome.skipped += 1;
+                outcome.warnings.push(format!(
+                    "Warning: skipped local tap index {}/{}: {e}",
+                    user, repo
+                ));
                 continue;
             }
         };
 
-        let mut repo_paths = Vec::new();
-        for entry in repos {
-            match entry {
-                Ok(entry) => repo_paths.push(entry.path()),
-                Err(e) => outcome.warnings.push(format!(
-                    "Warning: failed to read an entry in {}: {e}",
-                    user_path.display()
-                )),
+        match find_key(&data, key) {
+            Ok(Some(value)) => {
+                outcome.searched += 1;
+                outcome.matches.push(Match {
+                    repo: found.key,
+                    index_path: canonical(&index_path),
+                    value,
+                });
             }
-        }
-        repo_paths.sort();
-
-        for repo_path in repo_paths {
-            let Some(repo) = repo_path.file_name().and_then(|name| name.to_str()) else {
-                continue;
-            };
-            if !valid_repo(repo) {
-                continue;
-            }
-            if skip == Some(format!("{user}/{repo}").as_str()) {
-                continue;
-            }
-            match fs::metadata(&repo_path) {
-                Ok(meta) if meta.is_dir() => {}
-                Ok(_) => continue,
-                Err(e) => {
-                    outcome.warnings.push(format!(
-                        "Warning: skipped local tap repository {:?}: {e}",
-                        format!("{user}/{repo}")
-                    ));
-                    continue;
-                }
-            }
-
-            let index_path = repo_path.join(INDEX_FILE);
-            let data = match read_local_index(&index_path) {
-                Ok(Some(data)) => data,
-                Ok(None) => continue,
-                Err(e) => {
-                    outcome.skipped += 1;
-                    outcome.warnings.push(format!(
-                        "Warning: skipped local tap index {}/{}: {e}",
-                        user, repo
-                    ));
-                    continue;
-                }
-            };
-
-            match find_key(&data, key) {
-                Ok(Some(value)) => {
-                    outcome.searched += 1;
-                    outcome.matches.push(Match {
-                        repo: format!("{user}/{repo}"),
-                        index_path: canonical(&index_path),
-                        value,
-                    });
-                }
-                Ok(None) => outcome.searched += 1,
-                Err(e) => {
-                    outcome.skipped += 1;
-                    outcome.warnings.push(format!(
-                        "Warning: skipped local tap index {}/{}: {e}",
-                        user, repo
-                    ));
-                }
+            Ok(None) => outcome.searched += 1,
+            Err(e) => {
+                outcome.skipped += 1;
+                outcome.warnings.push(format!(
+                    "Warning: skipped local tap index {}/{}: {e}",
+                    user, repo
+                ));
             }
         }
     }
@@ -692,13 +620,18 @@ mod tests {
     }
 
     #[test]
-    fn treats_a_prefixed_repository_name_as_the_same_tap() {
-        // GitHub 上的仓库名带 `byk-`；写不写前缀本地都只认 `bb`
+    fn adds_the_prefix_once_instead_of_stripping_it() {
+        // 前缀只加不回读：`aaa/byk-bb` 找的是 GitHub 上的 `aaa/byk-byk-bb`
         let plain = parse_spec("aaa/bb/build").unwrap();
         let prefixed = parse_spec("aaa/byk-bb/build").unwrap();
 
-        assert_eq!(prefixed.repo, "bb");
-        assert_eq!(prefixed, plain);
+        assert_eq!(plain.repo, "bb");
+        assert_eq!(prefixed.repo, "byk-bb");
+        assert_eq!(
+            prefixed.index_url(),
+            "https://raw.githubusercontent.com/aaa/byk-byk-bb/HEAD/byk.tap.json"
+        );
+        assert_ne!(prefixed, plain);
     }
 
     #[test]
@@ -894,7 +827,7 @@ mod tests {
         assert!(!plain.explicit_ref);
         assert_eq!(
             plain.local_index_path(root).unwrap(),
-            PathBuf::from("/root/tap/aaa/bb/byk.tap.json")
+            PathBuf::from("/root/tap/aaa/byk-bb/byk.tap.json")
         );
 
         let pinned = parse_spec("aaa/bb@v1/build").unwrap();
@@ -1074,7 +1007,8 @@ mod tests {
     // ---------- 单 key 搜索 ----------
 
     fn write_index(root: &Path, repo: &str, body: &str) -> PathBuf {
-        let dir = root.join("tap").join(repo);
+        let (user, name) = repo.split_once('/').unwrap();
+        let dir = root.join("tap").join(user).join(with_prefix(name));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(INDEX_FILE);
         fs::write(&path, body).unwrap();
@@ -1098,7 +1032,8 @@ mod tests {
 
     #[test]
     fn a_default_repository_spec_reads_its_own_index() {
-        let repo = DefaultRepo::parse("fcbyk/byk-tap").unwrap();
+        // 设置值原样当逻辑名字：`fcbyk/tap` 读 GitHub 上的 `fcbyk/byk-tap`
+        let repo = DefaultRepo::parse("fcbyk/tap").unwrap();
         let spec = default_spec(&repo, "build");
 
         assert_eq!(
@@ -1107,7 +1042,7 @@ mod tests {
         );
         assert_eq!(
             spec.local_index_path(Path::new("/root")).unwrap(),
-            PathBuf::from("/root/tap/fcbyk/tap/byk.tap.json")
+            PathBuf::from("/root/tap/fcbyk/byk-tap/byk.tap.json")
         );
         assert_eq!(spec.name().triple(), "fcbyk/tap/build");
     }
@@ -1139,7 +1074,7 @@ mod tests {
             r#"{"build": "aliases/build.byk.json"}"#,
         );
         write_index(temp.path(), "ccc/dd", r#"{"deploy": "deploy.byk.json"}"#);
-        fs::create_dir_all(temp.path().join("tap/eee/ff")).unwrap();
+        fs::create_dir_all(temp.path().join("tap/eee/byk-ff")).unwrap();
 
         let outcome = search_local(temp.path(), "build", None).unwrap();
 
@@ -1237,6 +1172,23 @@ mod tests {
         assert_eq!(outcome.searched, 0);
         assert_eq!(outcome.skipped, 0);
         assert!(outcome.warnings.is_empty());
+    }
+
+    #[test]
+    fn ignores_repository_directories_without_the_prefix() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("tap/aaa/bb");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(INDEX_FILE), r#"{"build": "x.byk.json"}"#).unwrap();
+
+        let outcome = search_local(temp.path(), "build", None).unwrap();
+
+        assert!(
+            outcome.matches.is_empty(),
+            "不带 `byk-` 的目录不是这个布局：{:?}",
+            outcome.matches
+        );
+        assert_eq!(outcome.searched, 0);
     }
 
     #[test]

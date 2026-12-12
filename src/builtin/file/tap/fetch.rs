@@ -6,20 +6,20 @@
 //! 落盘后一定要确认仓库根有 `byk.tap.json`：本地索引一旦存在就是权威，
 //! 装一个坏索引会让该仓库所有 key 的 `--tap` 直接失败，byk 不能自己制造这种状态。
 //! 更新同理——上游把索引删了，这次更新就退回去，不让 checkout 停在坏状态。
+//!
+//! 安装时钉住的 ref 写进 checkout 自己的 `.git/config`（`byk.ref`）：没有账本，
+//! `update` 只能问仓库；默认 HEAD 不写。
 
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use super::DEFAULT_REF;
 use super::Repo;
+use super::{DEFAULT_REF, INDEX_FILE};
 
 use crate::builtin::file::source::encode_segment;
 use crate::model::PathLayout;
-
-/// 仓库根的索引文件；与 `clone --tap` 用的是同一个名字。
-const INDEX_FILE: &str = "byk.tap.json";
 
 /// 克隆一份仓库；任何一步失败都不留下半个目录。
 pub(super) fn install(repo: &Repo, layout: &PathLayout) -> Result<(), String> {
@@ -27,14 +27,16 @@ pub(super) fn install(repo: &Repo, layout: &PathLayout) -> Result<(), String> {
     fs::create_dir_all(&tap_dir)
         .map_err(|e| format!("Failed to create {}: {}", tap_dir.display(), e))?;
 
-    let dest = tap_dir.join(&repo.user).join(&repo.repo);
+    let dest = super::dir_of(&tap_dir, &repo.user, &repo.repo);
     let Some(parent) = dest.parent() else {
         return Err(format!("Invalid tap directory: {}", dest.display()));
     };
     fs::create_dir_all(parent)
         .map_err(|e| format!("Failed to create {}: {}", parent.display(), e))?;
 
-    let result = clone_with_git(repo, &dest).and_then(|()| validate(&dest));
+    let result = clone_with_git(repo, &dest)
+        .and_then(|()| validate(&dest))
+        .and_then(|()| record_ref(&dest, &repo.reference));
     if result.is_err() {
         // 失败连空的 user 目录一起清掉：`ls tap/` 不该出现装了一半的用户
         let _ = fs::remove_dir_all(&dest);
@@ -63,10 +65,38 @@ fn clone_with_git(repo: &Repo, dest: &Path) -> Result<(), String> {
     } else {
         "\nHint: check the user, repository, and ref"
     };
-    Err(git_failure("clone", repo, &stderr_of(&output), hint))
+    Err(git_failure(
+        "clone",
+        &repo.key,
+        &repo.reference,
+        &stderr_of(&output),
+        hint,
+    ))
+}
+
+/// 把安装时的 ref 记进 checkout：`update` 之后只从这里读，命令行不再提这件事。
+///
+/// 默认 HEAD 不写——没有这个键就是 HEAD，不必在别人的 `.git/config` 里留一行。
+fn record_ref(dir: &Path, reference: &str) -> Result<(), String> {
+    if reference == DEFAULT_REF {
+        return Ok(());
+    }
+
+    let mut command = git_in(dir);
+    command.args(["config", "byk.ref", reference]);
+    let output = run_git("Installing", &mut command)?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "Failed to record the ref in {}\n{}",
+        dir.display(),
+        stderr_of(&output)
+    ))
 }
 
 /// 一次更新的结果：更新前后各一个短提交号，够说明「动没动」。
+#[derive(Debug)]
 pub(super) struct Change {
     pub(super) from: String,
     pub(super) to: String,
@@ -83,12 +113,12 @@ impl Change {
 ///
 /// 用 `fetch` + `reset --hard` 而不是 `pull`：tap 是只读的镜像，不需要合并语义，
 /// 这样上游 force push 过的 ref 也能跟上，浅克隆也不会被悄悄补成完整历史。
-pub(super) fn update(repo: &Repo, dir: &Path) -> Result<Change, String> {
+pub(super) fn update(key: &str, reference: &str, dir: &Path) -> Result<Change, String> {
     if !dir.is_dir() {
         return Err(format!(
             "Tap repository is missing: {}\nHint: install it again with `byk file tap add {}`",
             dir.display(),
-            repo.key
+            key
         ));
     }
     // 手工拷进来的目录没有 `.git`，没有可更新的历史
@@ -96,19 +126,19 @@ pub(super) fn update(repo: &Repo, dir: &Path) -> Result<Change, String> {
         return Err(format!(
             "Not a git repository: {}\nHint: update only works on repositories that `add` cloned; move it aside and run `byk file tap add {}`",
             dir.display(),
-            repo.key
+            key
         ));
     }
     // 本地动过就不碰：`reset --hard` 会把这些改动一起抹掉
     if has_local_changes(dir)? {
         return Err(format!(
             "Tap repository has local changes: {}\nHint: commit or move them aside, or `byk file tap remove {}` and add it again",
-            repo.key, repo.key
+            key, key
         ));
     }
 
     let before = revision(dir)?;
-    fetch_ref(dir, repo)?;
+    fetch_ref(dir, key, reference)?;
     reset_hard(dir, "FETCH_HEAD")?;
     let after = revision(dir)?;
 
@@ -168,10 +198,10 @@ fn revision(dir: &Path) -> Result<String, String> {
 /// `HEAD` 交给远端解析，就是它默认分支的当前提交；固定 ref 直接取那个 ref。
 ///
 /// `--force` 是为了上游 force push 过的分支与移动过的 tag：镜像只跟终点，不留本地历史。
-fn fetch_ref(dir: &Path, repo: &Repo) -> Result<(), String> {
+fn fetch_ref(dir: &Path, key: &str, reference: &str) -> Result<(), String> {
     let mut command = git_in(dir);
     command.args(["fetch", "--depth", "1", "--force", "--quiet", "origin"]);
-    command.arg(&repo.reference);
+    command.arg(reference);
 
     let output = run_git("Updating", &mut command)?;
     if output.status.success() {
@@ -180,9 +210,15 @@ fn fetch_ref(dir: &Path, repo: &Repo) -> Result<(), String> {
 
     let hint = format!(
         "\nHint: if the ref is gone upstream, `byk file tap remove {}` + `add` reinstalls it",
-        repo.key
+        key
     );
-    Err(git_failure("update", repo, &stderr_of(&output), &hint))
+    Err(git_failure(
+        "update",
+        key,
+        reference,
+        &stderr_of(&output),
+        &hint,
+    ))
 }
 
 fn reset_hard(dir: &Path, target: &str) -> Result<(), String> {
@@ -216,8 +252,8 @@ fn run_git(verb: &str, command: &mut Command) -> Result<Output, String> {
 }
 
 /// 失败文案：动作 + 仓库 + git 的原话 + 一条对症的建议。
-fn git_failure(action: &str, repo: &Repo, reason: &str, otherwise: &str) -> String {
-    let mut message = format!("Failed to {action} {}@{}", repo.key, repo.reference);
+fn git_failure(action: &str, key: &str, reference: &str, reason: &str, otherwise: &str) -> String {
+    let mut message = format!("Failed to {action} {}@{}", key, reference);
     if !reason.is_empty() {
         message.push('\n');
         message.push_str(reason);
@@ -372,6 +408,15 @@ mod tests {
     }
 
     #[test]
+    fn update_reports_a_directory_that_is_gone() {
+        let temp = tempfile::tempdir().unwrap();
+
+        let err = update("aaa/bb", "HEAD", &temp.path().join("nope")).unwrap_err();
+
+        assert!(err.starts_with("Tap repository is missing:"), "{err}");
+    }
+
+    #[test]
     fn trims_the_commit_to_seven_characters() {
         assert_eq!(short("1a2b3c4d5e6f"), "1a2b3c4");
         assert_eq!(short("abc"), "abc");
@@ -396,7 +441,8 @@ mod tests {
     fn failure_messages_name_the_action_and_the_repository() {
         let message = git_failure(
             "update",
-            &repo("v1"),
+            "aaa/bb",
+            "v1",
             "fatal: couldn't find remote ref v1",
             "\nHint: check the ref",
         );
@@ -411,7 +457,8 @@ mod tests {
     fn failure_messages_prefer_the_proxy_hint_for_transport_errors() {
         let message = git_failure(
             "update",
-            &repo(DEFAULT_REF),
+            "aaa/bb",
+            DEFAULT_REF,
             "fatal: unable to access 'https://github.com/a/b.git/': CONNECT tunnel failed",
             "\nHint: check the ref",
         );
@@ -422,7 +469,7 @@ mod tests {
 
     #[test]
     fn a_failure_keeps_an_empty_reason_out_of_the_message() {
-        let message = git_failure("clone", &repo(DEFAULT_REF), "", "\nHint: retry");
+        let message = git_failure("clone", "aaa/bb", DEFAULT_REF, "", "\nHint: retry");
 
         assert_eq!(
             message, "Failed to clone aaa/bb@HEAD\nHint: retry",

@@ -102,18 +102,9 @@ impl PathLayout {
 
     /// `byk file tap` 管理的仓库目录：CLI Home 下的 `tap/`。
     ///
-    /// 布局是 `<tap>/<user>/<repo>/`，与 `clone --tap` 扫描本地索引的两层结构一致。
+    /// 布局是 `<tap>/<user>/byk-<repo>/`，没有账本——目录在就是装了。
     pub fn tap_dir(&self) -> PathBuf {
         self.root_dir.join("tap")
-    }
-
-    /// `byk file tap` 的账本：`tap/index.json`。
-    ///
-    /// 只有 `byk file tap` 读写它。放在 `tap/` 根部是安全的：扫描器按
-    /// `<tap>/<user>/<repo>/byk.tap.json` 两层找索引，`index.json` 含点号，
-    /// 不会被当成用户名。
-    pub fn tap_index_path(&self) -> PathBuf {
-        self.tap_dir().join("index.json")
     }
 
     /// `byk add` 的账本：CLI Home 根部的 `add.json`。

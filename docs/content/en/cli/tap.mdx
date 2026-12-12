@@ -5,28 +5,31 @@ description: byk file tap — install, update, list, and remove repositories tha
 
 # Tap
 
-`byk file tap` puts a tap repository into `~/.byk/tap/<user>/<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of the four targets of `byk file`; the others are an alias file, `config`, and your shell's startup file.
+`byk file tap` puts a tap repository into `~/.byk/tap/<user>/byk-<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of the four targets of `byk file`; the others are an alias file, `config`, and your shell's startup file.
 
 ```bash
 byk file tap                                                   # what is installed (same as list)
 byk file tap add aaa/bb                                        # GitHub: aaa/byk-bb; ref HEAD
 byk file tap add aaa/bb@v1                                     # pin a ref
 byk file tap add my/tools https://git.example.com/my/tools.git # any git URL
-byk file tap update                                            # bring every repository in the ledger up to date
+byk file tap update                                            # bring every scanned repository up to date
 byk file tap update aaa/bb                                     # update just that one
 byk file tap remove aaa/bb                                     # unrecord and delete
 ```
 
 | Command | What it does |
 |---------|--------------|
-| `list` | Show the repositories in the ledger (same as no command) |
+| `list` | Scan `~/.byk/tap` and show what is installed (same as no command) |
 | `add <user>/<repo>[@<ref>] [<git-url>]` | Clone, validate, move into place, then record |
 | `update [<user>/<repo>]` | `fetch` upstream, then `reset --hard`; every repository when unnamed |
 | `remove <user>/<repo>` | Unrecord, then delete the directory |
 
-`<user>` and `<repo>` accept letters, digits, `.`, `-`, and `_` only: they are directory names.
+`<user>` and `<repo>` accept letters, digits, `.`, `-`, and `_` only: they are the two halves of the directory name.
 
-The repository itself is `<user>/byk-<repo>` on GitHub: `aaa/bb` clones `aaa/byk-bb`, the same way `brew tap user/repo` expects `user/homebrew-repo`. Writing the prefix yourself (`aaa/byk-bb`) names the same tap — it is stripped before the directory and the ledger key are built.
+A name has two layers, like Homebrew: the **logical name** is the `<user>/<repo>` you write; the directory and the GitHub repository are `byk-<repo>`.
+
+- The prefix is added once, only when building the address and the directory, and it is never read back: `aaa/bb` clones `aaa/byk-bb`, while `aaa/byk-bb` clones `aaa/byk-byk-bb` — two repositories, not one.
+- Display (`list`, errors, completion) always uses the logical name `aaa/bb`; the checkout lives at `~/.byk/tap/aaa/byk-bb`, and a directory being there *is* the install. A prefix you write stays in the logical name: `aaa/byk-bb` is `~/.byk/tap/aaa/byk-byk-bb`.
 
 A tap repository is useful through `clone --tap` / `merge --tap`: both read the repository's `byk.tap.json` and resolve a key to an alias file. See [Clone - Tap index](/cli/file#tap-index).
 
@@ -58,7 +61,7 @@ byk file tap add my/tools git@git.example.com:tools/tap.git
 byk file tap add local/scratch ~/src/tap          # a local repository, origin `local`
 ```
 
-- **`<user>/<repo>` is only the local name**: it decides the directory and the ledger key, says nothing about where the code comes from, and is not checked against the URL — same as `brew tap user/repo URL`.
+- **`<user>/<repo>` is only the logical name**: it decides the name and the directory `tap/<user>/byk-<repo>`, says nothing about where the code comes from, and is not checked against the URL — same as `brew tap user/repo URL`.
 - The only requirement is that it does not look like an option: no leading `-`, no whitespace, or git would read it as a flag instead of an address.
 - Without a URL the source is `https://github.com/<user>/byk-<repo>.git`. A repository not named `byk-*` needs its address as the second value.
 - Private repositories ride on your own ssh keys or credential helper; byk disables interactive prompting, so a failed login errors out instead of waiting for a password.
@@ -72,53 +75,40 @@ Underneath it is just "make the checkout you cloned match upstream" — `git fet
 - the shallow clone stays shallow instead of quietly turning into full history.
 
 ```bash
-byk file tap update        # every repository in the ledger
+byk file tap update        # every scanned repository
 byk file tap update aaa/bb # just one
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
 
-- **`update` follows the ledger's `ref`**: `update aaa/bb` will not jump back to the default branch just because you left `@v1` off the command line. Pinned to a tag, an untouched tag means there is nothing to do.
-- **`update` never writes the ledger**: what is installed and which ref it is pinned to have not changed, only the commits in the checkout. `list` reads the same before and after.
+- **`update` follows the checkout's `byk.ref`**: `add` writes `@<ref>` into that checkout's `.git/config`, so `update aaa/bb` will not jump back to the default branch just because you left `@v1` off the command line. A plain HEAD is not written. Pinned to a tag, an untouched tag means there is nothing to do.
+- **`update` leaves the install record alone**: the pinned ref and the source live in the checkout itself, so only commits move. `list` reads the same before and after.
 - **A checkout with local changes is left alone**: `reset --hard` would throw those edits away, so it reports `has local changes` and lets you decide (commit, move them aside, or `remove` + `add`).
 - **A lost index rolls back**: if upstream deleted `byk.tap.json`, the update returns to the previous commit rather than leaving a checkout that `--tap` cannot use.
 - With no argument, **one failure does not stop the rest**: every repository is reported, then a single `Failed to update 1 of 2 tap repositories: …` closes the run with exit code 1.
-- It only touches the ledger: `update` never looks at a directory you `git clone`d in by hand, and a deleted directory reports `Tap repository is missing`.
+- It scans directories and does not care who made them: a `git clone` you did yourself into `tap/<user>/byk-<repo>` is updated too, and a deleted directory reports `Tap repository is not installed`.
 
-## Directory and index
+## Directory
 
-The ledger is `~/.byk/tap/index.json`, and only `byk file tap` reads or writes it:
+**There is no ledger**: `~/.byk/tap/<user>/byk-<repo>` being there is the install, deleting it is the uninstall. `list` / `update` / `remove` all scan the directory, and `add` does nothing but clone that directory into place — like Homebrew, whose `brew tap` keeps no manifest either.
 
-```json
-{
-  "aaa/bb": { "origin": "github", "ref": "HEAD" },
-  "my/tools": {
-    "origin": "git.example.com",
-    "ref": "HEAD",
-    "url": "ssh://git@git.example.com/my/tools.git"
-  },
-  "local/scratch": { "origin": "local", "ref": "HEAD", "url": "/Users/coke/src/tap" }
-}
-```
-
-- The key is `<user>/<repo>`; the directory follows from it, so no absolute paths are stored — moving machines or your home directory cannot make the ledger lie.
-- `origin` is the source host (`github.com` is written `github`, and sources without a host are `local`); `ref` is the ref used at install time, and the target `update` follows afterwards.
-- `url` only appears when a second value was given: the default source's address is derivable, so storing it would just be a second copy.
-- **Losing the ledger does not affect `clone --tap`**: it scans directories and never reads this file. You lose a list, not the feature.
-- Entries that cannot be read are still listed (`origin` / `ref` show `?`), otherwise you could neither see nor remove them.
-- Writes are atomic, sharing the same path as `byk.config.json`.
+- Only directories carrying the `byk-` prefix count. Anything without it (the old layout, something you dropped in) was not put there by byk and is skipped.
+- The name comes from the path: `tap/aaa/byk-bb` is `aaa/bb`, one prefix removed, never read back.
+- `list` reads `origin` and `ref` from the checkout itself: `remote.origin.url` is written by `git clone`, `byk.ref` by `add` (only when a ref was pinned). Neither lives in the working tree, so `git status` and `reset --hard` never touch them.
+- A directory that is not a git checkout is still listed, with `?` for `origin` / `ref`; one without `byk.tap.json` shows `no index` in the `state` column, since `--tap` cannot use it.
+- To install by hand: `git clone <url> ~/.byk/tap/<user>/byk-<repo>` — the directory name is the whole contract.
 
 ## Rules of behaviour
 
 - `add` **never overwrites** an existing directory; `remove` first to change versions.
 - The repository root must contain a parsable `byk.tap.json`, or the install rolls back right after landing and leaves nothing behind — once a local index exists it is authoritative, and a broken one would keep every key of that repository failing.
-- `add` only ever runs `git clone --depth 1`, so what lands is a real repository you can later pull with `git -C ~/.byk/tap/<user>/<repo> pull`. There is no curl + tar fallback: two paths produce different things, need the semantics explained twice, and double the failure surface.
-- **`add` and `update` require git**. `list` and `remove` do not — they only read the ledger and delete directories, so they keep working without git. If you have no git and still need a repository in place, put it at `~/.byk/tap/<user>/<repo>` by hand.
-- `remove` only knows the keys in the ledger. A repository you `git clone`d in by hand is not in it, so `remove` reports `not installed` and will not delete it.
+- `add` only ever runs `git clone --depth 1`, so what lands is a real repository you can later pull with `git -C ~/.byk/tap/<user>/byk-<repo> pull`. There is no curl + tar fallback: two paths produce different things, need the semantics explained twice, and double the failure surface.
+- **`add` and `update` require git**. `list` and `remove` do not — they only scan and delete directories, so they keep working without git. If you have no git and still need a repository in place, put it at `~/.byk/tap/<user>/byk-<repo>` by hand; a directory without `byk-` is not this layout and `--tap` will not see it.
+- `remove` only knows directory names: every `byk-*` under `tap/` is fair game, including one you cloned by hand — without a ledger there is no "somebody else installed this" distinction.
 - A shallow clone carries no history, but `pull` works, and `update` keeps fetching shallow; switching refs always takes `remove` + `add`.
-- Downloads follow the usual proxy settings such as `BYK_PROXY`, translated to git's `-c http.proxy`. Writing the ledger does not touch the network.
+- Downloads follow the usual proxy settings such as `BYK_PROXY`, translated to git's `-c http.proxy`.
 - Installing a third-party tap means trusting the alias files it ships. `add` only moves data around; the risk shows up later, when `clone --tap` reads those aliases and something runs them.
 
 ## Completion
 
-`byk file tap` completes its four commands, and `remove` / `update` complete the repository keys recorded in `~/.byk/tap/index.json`. `add` takes a remote source, so it has no local candidates.
+`byk file tap` completes its four commands, and `remove` / `update` complete the scanned repository names (`user/repo`). `add` takes a remote source, so it has no local candidates.

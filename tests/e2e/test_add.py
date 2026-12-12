@@ -23,11 +23,11 @@ def _enabled(runner):
 
 
 def install_tap(runner, index=BY_TAP_INDEX, alias_body=HELLO_FILE, user="aaa", repo="bb"):
-    """在 ~/.byk/tap/<user>/<repo> 摆一份本地 tap 仓库，并让它当默认仓库。
+    """在 ~/.byk/tap/<user>/byk-<repo> 摆一份本地 tap 仓库，并让它当默认仓库。
 
     单 key 的查找先问默认仓库；把默认仓库指到这份本地仓库，测试就不碰网络。
     """
-    repo_dir = runner.byk_dir / "tap" / user / repo
+    repo_dir = runner.byk_dir / "tap" / user / f"byk-{repo}"
     (repo_dir / "aliases").mkdir(parents=True, exist_ok=True)
     (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
     (repo_dir / "aliases" / "hello.byk.json").write_text(alias_body, encoding="utf-8")
@@ -89,7 +89,7 @@ def test_add_installs_the_declared_dependencies(runner):
         runner,
         alias_body='{"$deps": {"files": ["../data.txt"]}, "hello": "echo hi"}',
     )
-    (runner.byk_dir / "tap" / "aaa" / "bb" / "data.txt").write_text("payload")
+    (runner.byk_dir / "tap" / "aaa" / "byk-bb" / "data.txt").write_text("payload")
 
     result = runner.run("add", "hello")
 
@@ -114,7 +114,7 @@ def test_remove_takes_the_file_and_the_dependencies(runner):
         runner,
         alias_body='{"$deps": {"files": ["../data.txt"]}, "hello": "echo hi"}',
     )
-    (runner.byk_dir / "tap" / "aaa" / "bb" / "data.txt").write_text("payload")
+    (runner.byk_dir / "tap" / "aaa" / "byk-bb" / "data.txt").write_text("payload")
     runner.run("add", "hello")
     deps = runner.byk_dir / "alias" / ".byk_deps" / STEM
     assert deps.is_dir()
@@ -298,7 +298,7 @@ def test_add_scripts_refuses_a_second_install(runner):
 
 def install_tap_script(runner, index='{"hello": "scripts/hello.py"}'):
     """本地 tap 仓库里放一份脚本，索引直接指向它。"""
-    repo_dir = runner.byk_dir / "tap" / "aaa" / "bb"
+    repo_dir = runner.byk_dir / "tap" / "aaa" / "byk-bb"
     (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
     (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
     (repo_dir / "scripts" / "hello.py").write_text(SCRIPT, encoding="utf-8")
@@ -332,7 +332,7 @@ def test_the_tap_key_names_the_alias(runner):
         runner,
         index='{"greet": "scripts/hello.py"}',
     )
-    repo_dir = runner.byk_dir / "tap" / "aaa" / "bb"
+    repo_dir = runner.byk_dir / "tap" / "aaa" / "byk-bb"
     body = SCRIPT.replace(
         '# /// byk-alias\n', '# /// byk-alias\n# name = "mine"\n', 1
     )
