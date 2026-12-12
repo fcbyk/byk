@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use crate::builtin::file::source;
-use crate::builtin::file::tap::{DefaultRepo, default_repo};
 use crate::builtin::file::verbs::tap;
 use crate::builtin::installed::script;
+use crate::builtin::tap::{DefaultRepo, default_repo};
 use crate::model::PathLayout;
 use crate::utils::path::canonical;
 
@@ -212,7 +212,7 @@ fn tap_key_not_found(
         false => "set a default",
     };
     message.push_str(&format!(
-        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or {default_hint} with `byk -c file config set tap.default <user>/<repo>`"
+        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or {default_hint} with `byk -c config set tap.default <user>/<repo>`"
     ));
     message
 }

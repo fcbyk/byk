@@ -1,20 +1,20 @@
 ---
 title: Config
-description: byk -c file config — byk's settings file, dotted addresses, and extra file domains
+description: byk -c config — byk's settings file, dotted addresses, and extra file domains
 ---
 
 # Config
 
-`byk -c file config` edits byk's own settings file, `~/.byk/byk.config.json`. It is one of the four targets of `byk file`; the others are an alias file, `tap`, and your shell's startup file.
+`byk -c config` edits byk's own settings file, `~/.byk/byk.config.json`. It is one of byk's built-in commands, reached through `-c` only; the others are [`file`](/cli/file), [`tap`](/cli/tap), [`shell`](/cli/shell), `print`, and `add` / `remove`.
 
 ```bash
-byk -c file config                         # print every setting
-byk -c file config get net.github          # one value, bare
-byk -c file config set net.github ghproxy  # change one value
-byk -c file config unset net.github        # back to the default
+byk -c config                         # print every setting
+byk -c config get net.github          # one value, bare
+byk -c config set net.github ghproxy  # change one value
+byk -c config unset net.github        # back to the default
 ```
 
-The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. Only the exact target name counts: `byk -c file conf` is refused instead of quietly reaching `config`, and `work@config` is a file named `config`, not the settings target.
+The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. The command name is exact: `byk -c conf` is an unknown builtin, and `work@config` is an alias file named `config`, not the settings command.
 
 ## Commands
 
@@ -29,17 +29,17 @@ Every setting shares one dotted address — `net.github`, `domains.proj.path` �
 | `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
 
 ```bash
-byk -c file config                         # every setting
-byk -c file config get net.github          # direct
-byk -c file config set net.github ghproxy  # read GitHub files through gh-proxy
-byk -c file config unset net.github        # back to the default
-byk -c file config list --json             # effective values, for scripts
+byk -c config                         # every setting
+byk -c config get net.github          # direct
+byk -c config set net.github ghproxy  # read GitHub files through gh-proxy
+byk -c config unset net.github        # back to the default
+byk -c config list --json             # effective values, for scripts
 ```
 
 `get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr, so pipelines stay clean. A typo gets the nearest candidate, and using a group as a value lists what lives under it:
 
 ```text
-$ byk -c file config get net.githb
+$ byk -c config get net.githb
 Unknown setting: "net.githb"
 Hint: did you mean net.github?
 ```
@@ -55,7 +55,7 @@ Hint: did you mean net.github?
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
-`tap.default` has **no default**: until it is set, a single-key `--tap <key>` only reads the local indexes, and there is no "asked first" repository at all. Once set, it only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk -c file tap add`, and the prefix is added the same way: `my/tools` reads `my/byk-tools` on GitHub, while a prefix you write (`my/byk-tools`) is kept — `my/byk-byk-tools`. It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. `unset` it (or set it to an empty string) and the priority rule disappears again. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
+`tap.default` has **no default**: until it is set, a single-key `--tap <key>` only reads the local indexes, and there is no "asked first" repository at all. Once set, it only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk -c tap add`, and the prefix is added the same way: `my/tools` reads `my/byk-tools` on GitHub, while a prefix you write (`my/byk-tools`) is kept — `my/byk-byk-tools`. It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. `unset` it (or set it to an empty string) and the priority rule disappears again. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
 
 ## The file
 
@@ -81,12 +81,12 @@ One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always
 Besides `work@` and `alias@`, any directory can be registered as a domain and addressed as `<domain>@<file>`:
 
 ```bash
-byk -c file config set --new domains.proj.path ~/work/proj  # the directory must exist
+byk -c config set --new domains.proj.path ~/work/proj  # the directory must exist
 
 byk --scope proj@run dev                     # `dev` from run.byk.json in proj
-byk -c file config set domains.proj.merge true  # also answer bare lookups
-byk -c file config list                         # root, file count, merge
-byk -c file config unset domains.proj           # unregister; files stay on disk
+byk -c config set domains.proj.merge true  # also answer bare lookups
+byk -c config list                         # root, file count, merge
+byk -c config unset domains.proj           # unregister; files stay on disk
 ```
 
 The middle segment is the domain name; the last one is its field: `domains.<name>.path` / `.merge`. A name starts with a lowercase letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. Without `--new` the domain must already be registered — a typo fails right away instead of quietly creating an empty domain.
@@ -101,9 +101,9 @@ Hand-written entries that do not fit (a bad name, a missing `path`, a relative p
 
 ## Completion
 
-`byk -c file config` completes its own grammar:
+`byk -c config` completes its own grammar:
 
-- after `config` a tab offers the verbs (`list`, `get`, `set`, `unset`, `edit`); `-` offers `--help` / `-h`;
+- after `-c config` a tab offers the verbs (`list`, `get`, `set`, `unset`, `edit`); `-` offers `--help` / `-h`;
 - `get`, `set`, and `unset` complete setting names;
 - `set <name>` completes that key's values (`net.github` → `direct` / `ghproxy`);
 - verbs that take no arguments (`list`, `edit`) offer no candidates.

@@ -267,8 +267,11 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "add" | "remove" => builtin::installed::complete(command, args, partial, layout),
-        "file" => crate::builtin::file::complete::complete(args, partial, layout),
+        "config" => Some(builtin::config::complete(args, partial, layout)),
+        "file" => builtin::file::complete::complete(args, partial, layout),
         "print" => builtin::print::complete(args, partial),
+        "shell" => Some(builtin::shell::complete(args, partial, layout)),
+        "tap" => Some(builtin::tap::complete(args, partial, layout)),
         _ => None,
     }
 }
@@ -816,8 +819,11 @@ mod tests {
         let completions = candidates(&words(&["-c", "file", ""]), &env.layout);
 
         // `file` 之后是它自己的目标语法，不回到别名查找
-        assert!(completions.contains(&"config".to_string()));
         assert!(completions.iter().any(|c| c.starts_with("alias@")));
+        // `config` / `tap` / `shell` 与 `file` 平级，不再是它的目标
+        for name in ["config", "tap", "shell"] {
+            assert!(!completions.contains(&name.to_string()), "{name}");
+        }
     }
 
     #[test]
@@ -1439,18 +1445,19 @@ mod tests {
 
     #[test]
     fn builtin_command_names_carry_descriptions() {
-        assert_eq!(describe_in("file", false), Some("edit byk's files"));
+        assert_eq!(describe_in("file", false), Some("edit alias files"));
         assert_eq!(
             format_candidate("file", true, false, None),
-            "file\tedit byk's files"
+            "file\tedit alias files"
         );
+        assert_eq!(describe_in("config", false), Some("edit byk's settings"));
     }
 
     #[test]
     fn candidates_builtin_command_verbs() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["file", "config", ""]), &env.layout),
+            candidates(&words(&["config", ""]), &env.layout),
             vec![
                 "list".to_string(),
                 "get".to_string(),
@@ -1464,11 +1471,7 @@ mod tests {
     #[test]
     fn builtin_descriptions_follow_the_addressed_command() {
         let env = TestEnv::new();
-        let config = dynamic_descriptions(
-            &words(&["file", "config", ""]),
-            &words(&["list"]),
-            &env.layout,
-        );
+        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
@@ -1479,7 +1482,7 @@ mod tests {
     fn builtin_descriptions_cover_setting_paths() {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
-            &words(&["file", "config", "set", ""]),
+            &words(&["config", "set", ""]),
             &words(&["net.github", "domains."]),
             &env.layout,
         );
@@ -1599,15 +1602,15 @@ mod tests {
 
     #[test]
     fn delegate_to_byk_resolves_inside() {
-        // `byk csh <TAB>` 等同 `byk -c file shell <TAB>`：byk 的命令行只能原地补
+        // `byk csh <TAB>` 等同 `byk -c shell <TAB>`：byk 的命令行只能原地补
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"csh": "byk -c file shell ${...args}"}));
+        env.add_alias_file("tools", &json!({"csh": "byk -c shell ${...args}"}));
 
         let args = words(&["csh", ""]);
         let target = delegation_target(&args, &env.layout).expect("target");
-        assert_eq!(target, words(&["byk", "-c", "file", "shell"]));
+        assert_eq!(target, words(&["byk", "-c", "shell"]));
         let inner = byk_target_words(&target, &args).expect("inner words");
-        assert_eq!(inner, words(&["-c", "file", "shell", ""]));
+        assert_eq!(inner, words(&["-c", "shell", ""]));
         assert_eq!(
             candidates(&inner, &env.layout),
             vec!["add".to_string(), "remove".to_string()]

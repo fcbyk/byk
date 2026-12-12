@@ -1,20 +1,20 @@
 ---
 title: Tap
-description: byk -c file tap — install, update, list, and remove repositories that publish a byk.tap.json index
+description: byk -c tap — install, update, list, and remove repositories that publish a byk.tap.json index
 ---
 
 # Tap
 
-`byk -c file tap` puts a tap repository into `~/.byk/tap/<user>/byk-<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of the four targets of `byk file`; the others are an alias file, `config`, and your shell's startup file.
+`byk -c tap` puts a tap repository into `~/.byk/tap/<user>/byk-<repo>` and brings it up to date with upstream — no hand-written `git clone` / `git pull` either way. It is one of byk's built-in commands, reached through `-c` only; the others are [`config`](/cli/config), [`file`](/cli/file), [`shell`](/cli/shell), `print`, and `add` / `remove`.
 
 ```bash
-byk -c file tap                                                   # what is installed (same as list)
-byk -c file tap add aaa/bb                                        # GitHub: aaa/byk-bb; ref HEAD
-byk -c file tap add aaa/bb@v1                                     # pin a ref
-byk -c file tap add my/tools https://git.example.com/my/tools.git # any git URL
-byk -c file tap update                                            # bring every scanned repository up to date
-byk -c file tap update aaa/bb                                     # update just that one
-byk -c file tap remove aaa/bb                                     # unrecord and delete
+byk -c tap                                                   # what is installed (same as list)
+byk -c tap add aaa/bb                                        # GitHub: aaa/byk-bb; ref HEAD
+byk -c tap add aaa/bb@v1                                     # pin a ref
+byk -c tap add my/tools https://git.example.com/my/tools.git # any git URL
+byk -c tap update                                            # bring every scanned repository up to date
+byk -c tap update aaa/bb                                     # update just that one
+byk -c tap remove aaa/bb                                     # unrecord and delete
 ```
 
 | Command | What it does |
@@ -35,20 +35,20 @@ A tap repository is useful through `clone --tap` / `merge --tap`: both read the 
 
 ## Default repository
 
-There is **no default repository** until you set one. `--tap <key>` with a single key then just reads the local indexes; nothing is asked first, and no network request is made. `byk -c file tap list` and `-h` say so on their `Default:` line (`Default: none`).
+There is **no default repository** until you set one. `--tap <key>` with a single key then just reads the local indexes; nothing is asked first, and no network request is made. `byk -c tap list` and `-h` say so on their `Default:` line (`Default: none`).
 
 Once `tap.default` names a repository, that one is asked before anything else:
 
-- **It stays out of `~/.byk/tap/`.** A shorthand lookup fetches `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json` through curl each time, so the key is the current one and nothing needs `update`. `byk -c file tap list` names it on its `Default:` line.
-- **Install it and the network goes away.** `byk -c file tap add <user>/<repo>` puts a normal checkout in place; from then on the local index answers and no request is made. The reverse also holds: a repository installed from an explicit URL is not the default repository, even when it has the same name.
+- **It stays out of `~/.byk/tap/`.** A shorthand lookup fetches `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json` through curl each time, so the key is the current one and nothing needs `update`. `byk -c tap list` names it on its `Default:` line.
+- **Install it and the network goes away.** `byk -c tap add <user>/<repo>` puts a normal checkout in place; from then on the local index answers and no request is made. The reverse also holds: a repository installed from an explicit URL is not the default repository, even when it has the same name.
 - **A default repository hit wins.** If it has the key, no local index is read — only the full form `--tap <user>/<repo>/<key>` addresses another repository's copy.
 - **A miss is not an error.** No such key, or a network that cannot reach GitHub, both mean "not from the default repository": the shorthand falls back to scanning the local indexes. Ambiguity therefore only happens between two repositories that are not the default one.
-- **Set it with a setting.** `byk -c file config set tap.default <user>/<repo>` — the same `<user>/<repo>` names as `add`, so `my/byk-tools` and `my/tools` are the same repository. `unset` (or an empty value) removes the default and the priority rule with it.
+- **Set it with a setting.** `byk -c config set tap.default <user>/<repo>` — the same `<user>/<repo>` names as `add`, so `my/byk-tools` and `my/tools` are the same repository. `unset` (or an empty value) removes the default and the priority rule with it.
 
 ```bash
-byk -c file config get tap.default              # none
-byk -c file config set tap.default my/tools     # https://github.com/my/byk-tools
-byk -c file config unset tap.default            # back to no default
+byk -c config get tap.default              # none
+byk -c config set tap.default my/tools     # https://github.com/my/byk-tools
+byk -c config unset tap.default            # back to no default
 ```
 
 ## Custom sources
@@ -56,9 +56,9 @@ byk -c file config unset tap.default            # back to no default
 The second value is handed to `git clone` verbatim: `https://`, `ssh://`, `git@host:path`, `file://`, and plain local paths all work. There is no protocol allowlist — git itself already refuses `ext::` and friends, where a URL turns into a command.
 
 ```bash
-byk -c file tap add my/tools                         # https://github.com/my/byk-tools.git
-byk -c file tap add my/tools git@git.example.com:tools/tap.git
-byk -c file tap add local/scratch ~/src/tap          # a local repository, origin `local`
+byk -c tap add my/tools                         # https://github.com/my/byk-tools.git
+byk -c tap add my/tools git@git.example.com:tools/tap.git
+byk -c tap add local/scratch ~/src/tap          # a local repository, origin `local`
 ```
 
 - **`<user>/<repo>` is only the logical name**: it decides the name and the directory `tap/<user>/byk-<repo>`, says nothing about where the code comes from, and is not checked against the URL — same as `brew tap user/repo URL`.
@@ -75,8 +75,8 @@ Underneath it is just "make the checkout you cloned match upstream" — `git fet
 - the shallow clone stays shallow instead of quietly turning into full history.
 
 ```bash
-byk -c file tap update        # every scanned repository
-byk -c file tap update aaa/bb # just one
+byk -c tap update        # every scanned repository
+byk -c tap update aaa/bb # just one
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
@@ -111,4 +111,4 @@ byk -c file tap update aaa/bb # just one
 
 ## Completion
 
-`byk -c file tap` completes its four commands, and `remove` / `update` complete the scanned repository names (`user/repo`). `add` takes a remote source, so it has no local candidates.
+`byk -c tap` completes its four commands, and `remove` / `update` complete the scanned repository names (`user/repo`). `add` takes a remote source, so it has no local candidates.

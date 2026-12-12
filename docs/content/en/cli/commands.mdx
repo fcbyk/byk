@@ -16,7 +16,7 @@ byk's command line has two paths:
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only; every other first word is an alias. Built-in commands (`file` edits byk's files, `print` prints byk's info, `add` / `remove` install or remove one tap alias file) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized in the first token only; every other first word is an alias. Built-in commands (`config` edits byk's settings, `file` edits alias files, `tap` manages tap repositories, `shell` manages the completion block, `print` prints byk's info, `add` / `remove` install or remove one tap alias file) are reached only through `-c`, so they claim no name and take no part in alias lookup.
 
 ## Options
 
@@ -65,18 +65,21 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`file`, `print`, `add`, and `remove` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+`config`, `file`, `tap`, `shell`, `print`, `add`, and `remove` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
 
 | Command | What it does |
 |---------|--------------|
 | `byk -c add <source>` / `byk -c remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again; see [Add & Remove](/cli/add) |
-| `byk -c file <target> <command>` | Edits byk's files — see [File](/cli/file) |
+| `byk -c config <command>` | Edits byk's settings — see [Config](/cli/config) |
+| `byk -c file <target> <command>` | Edits one alias file — see [File](/cli/file) |
+| `byk -c tap <command>` | Manages tap repositories — see [Tap](/cli/tap) |
+| `byk -c shell <command>` | Manages the completion block in your startup file — see [Shell](/cli/shell) |
 | `byk -c print <request>` | Prints byk's info — see [Print](/cli/print) |
 
-- The target and the command are separated by spaces: `byk -c file config.set` reports `Unknown target`; `byk config.set` is looked up as an alias.
-- `-h` works before or after a command: `byk -c file -h` lists targets, `byk -c file config -h` lists that target's commands, and `byk -c file config set -h` shows that command's usage. The same layering applies to `print`; `byk -c add -h` and `byk -c remove -h` show their own pages.
-- `config`, `tap`, and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config`, `tap`, or `shell` still runs.
-- completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers targets, `remove ` offers the ledger entries).
+- An address and a command are separated by spaces: `byk -c file alias@ops.init` reports `Unknown target`; `byk alias@ops.init` is looked up as an alias.
+- `-h` works before or after a command: `byk -c file -h` lists the address forms and the commands, `byk -c file alias@ops -h` lists the commands for that one file, `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `tap`, `shell`, and `print` layer the same way; `byk -c add -h` and `byk -c remove -h` show their own pages.
+- Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config`, `tap`, or `shell` still runs.
+- completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers addresses, `remove ` offers the ledger entries).
 
 ### Running a builtin with `-c`
 
@@ -98,9 +101,12 @@ Usage: byk -c [COMMAND [ARGS]...]
 
 Commands:
   add     add an alias from a tap or a script
-  file    edit byk's files
+  config  edit byk's settings
+  file    edit alias files
   print   print what byk knows
   remove  remove an alias that add installed
+  shell   manage shell completion
+  tap     manage tap repositories
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```
@@ -231,8 +237,8 @@ Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
 - after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
-- after `-c` it offers the builtin names, then that command's own grammar: `-c file ` offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), `-c remove ` offers the ledger entries (`user/repo/key`), and `-c print ` offers the requests.
+- after `-c` it offers the builtin names, then that command's own grammar: `-c file ` offers the addresses (`work@`, `alias@`, registered domains), `-c remove ` offers the ledger entries (`user/repo/key`), and `-c print ` offers the requests.
 
-zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"shell": "byk -c file shell ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
+zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"shell": "byk -c shell ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 
 The generated scripts call `byk -c print candidates` on Tab. See [Print - completion](/cli/print#completion) for registration and [File - Completion](/cli/file#completion) for the file grammar.

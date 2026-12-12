@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`file` 改 byk 的文件、`print` 输出 byk 的信息、`add` / `remove` 装或删一个 tap 别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`file` 改别名文件、`tap` 管 tap 仓库、`shell` 管补全块、`print` 输出 byk 的信息、`add` / `remove` 装或删一个 tap 别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -65,18 +65,21 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`file`、`print`、`add`、`remove` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`config`、`file`、`tap`、`shell`、`print`、`add`、`remove` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c add <来源>` / `byk -c remove <目标>` | 从 tap 索引装一个别名文件，或用 `--scripts` 把脚本写成别名文件（连带依赖），再按账本删掉；见[添加与删除](/cli/add) |
-| `byk -c file <目标> <命令>` | 改 byk 的文件——见[文件](/cli/file) |
+| `byk -c config <命令>` | 改 byk 的设置——见[设置](/cli/config) |
+| `byk -c file <目标> <命令>` | 改一个别名文件——见[文件](/cli/file) |
+| `byk -c tap <命令>` | 管 tap 仓库——见 [Tap](/cli/tap) |
+| `byk -c shell <命令>` | 管当前 shell 启动文件里的补全块——见 [Shell](/cli/shell) |
 | `byk -c print <请求>` | 输出 byk 的信息——见[输出](/cli/print) |
 
-- 目标与命令之间用空格，不是点号：`byk -c file config.set` 报 `Unknown target`；`byk config.set` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列目标，`byk -c file config -h` 列该目标的命令，`byk -c file config set -h` 显示该命令的用法。`print` 的分层一样；`byk -c add -h` 与 `byk -c remove -h` 各有一页。
-- `config`、`tap` 与 `shell` 不再是一级命令，只在 `file` 之后表示目标；叫这些名字的别名照样能跑。
-- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是目标，`remove ` 之后是账本里的条目）。
+- 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
+- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`tap`、`shell`、`print` 的分层一样；`byk -c add -h` 与 `byk -c remove -h` 各有一页。
+- 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config`、`tap` 或 `shell` 的别名照样能跑。
+- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址，`remove ` 之后是账本里的条目）。
 
 ### 运行内置命令 `-c`
 
@@ -98,9 +101,12 @@ Usage: byk -c [COMMAND [ARGS]...]
 
 Commands:
   add     add an alias from a tap or a script
-  file    edit byk's files
+  config  edit byk's settings
+  file    edit alias files
   print   print what byk knows
   remove  remove an alias that add installed
+  shell   manage shell completion
+  tap     manage tap repositories
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```
@@ -231,8 +237,8 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 - 第一个词只补合并别名与全局选项；
 - `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
-- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c file ` 之后补目标（`work@`、`alias@`、注册域、`config`、`tap`、`shell`），`-c remove ` 之后补账本里的条目（`user/repo/key`），`-c print ` 之后补请求名。
+- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c file ` 之后补地址（`work@`、`alias@`、注册域），`-c remove ` 之后补账本里的条目（`user/repo/key`），`-c print ` 之后补请求名。
 
-zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"shell": "byk -c file shell ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
+zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"shell": "byk -c shell ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
 
 生成的脚本在 Tab 时调用 `byk -c print candidates`。注册方式与输出契约见[输出](/cli/print#completion)，`file` 的语法见[文件 - 补全](/cli/file#补全)。

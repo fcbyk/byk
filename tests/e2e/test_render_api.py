@@ -383,8 +383,7 @@ def test_api_completion_rejects_unknown_shell(runner):
 def test_api_complete_after_space_flag(runner):
     """`--after-space` 等价于末尾空词：5.1 传不了空参数，由调用方声明光标位置"""
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "--after-space", "-c",
-        "file", "config",
+        "-c", "print", "candidates", "--with-descriptions", "--after-space", "-c", "config"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -403,9 +402,9 @@ def test_api_complete_after_space_flag(runner):
 
 
 def test_api_complete_builtin_verbs(runner):
-    """`file config` 补动词，说明由目标自己提供"""
+    """`-c config` 补动词，说明由命令自己提供"""
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "config", ""
+        "-c", "print", "candidates", "--with-descriptions", "-c", "config", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -421,17 +420,17 @@ def test_api_complete_builtin_names_have_descriptions(runner):
     r = runner.run("-c", "print", "candidates", "--with-descriptions", "-c", "fi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "file\tedit byk's files"
+        "file\tedit alias files"
     ]
 
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     """帮助开关在文件 token 后与动词后都是开关"""
-    r = runner.run("-c", "print", "candidates", "-c", "file", "config", "-")
+    r = runner.run("-c", "print", "candidates", "-c", "config", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
-    r = runner.run("-c", "print", "candidates", "-c", "file", "shell", "add", "-")
+    r = runner.run("-c", "print", "candidates", "-c", "shell", "add", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
@@ -439,7 +438,7 @@ def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
 def test_api_complete_system_settings(runner):
     """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "config", "set", ""
+        "-c", "print", "candidates", "--with-descriptions", "-c", "config", "set", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
@@ -449,14 +448,14 @@ def test_api_complete_system_settings(runner):
     ]
 
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "config", "set", "net."
+        "-c", "print", "candidates", "--with-descriptions", "-c", "config", "set", "net."
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "net.github\tHow byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
     ]
 
-    r = runner.run("-c", "print", "candidates", "-c", "file", "config", "set", "net.github", "")
+    r = runner.run("-c", "print", "candidates", "-c", "config", "set", "net.github", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["direct", "ghproxy"]
 

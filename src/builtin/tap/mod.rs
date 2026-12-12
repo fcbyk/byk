@@ -1,4 +1,4 @@
-//! `byk -c file tap`：把 tap 仓库装进 `~/.byk/tap/`，装的就是那个目录本身。
+//! `byk -c tap`：把 tap 仓库装进 `~/.byk/tap/`，装的就是那个目录本身。
 //!
 //! 没有账本：`tap/<user>/byk-<repo>` 在就是装了，删掉就是没装，所以 `list` /
 //! `update` / `remove` 全走扫盘，`add` 只是克隆出这个目录。安装时的 ref 记在
@@ -13,7 +13,10 @@ use std::path::{Path, PathBuf};
 
 use colored::Colorize;
 
-use crate::output::help::{VerbInfo, help_options, render_verb_page};
+use crate::output::help::{
+    VerbInfo, help_flag_candidates, help_options, render_verb_page, requested_verb_help,
+    verb_candidates,
+};
 use crate::output::table;
 
 use crate::model::PathLayout;
@@ -44,9 +47,9 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     },
 ];
 
-const BASE: &str = "byk -c file tap";
+const BASE: &str = "byk -c tap";
 
-const USAGE: &str = "byk -c file tap [OPTIONS] [COMMAND] [ARGS]...";
+const USAGE: &str = "byk -c tap [OPTIONS] [COMMAND] [ARGS]...";
 
 /// 没写来源地址时的默认源，也是 `github.com` 在 `list` 里的写法。
 const ORIGIN: &str = "github";
@@ -138,6 +141,11 @@ pub(crate) fn default_repo(layout: &PathLayout) -> Option<DefaultRepo> {
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
+    // `tap add -h` 是动词的帮助页，不是一次 `add`
+    if let Some(info) = requested_verb_help(VERBS, args) {
+        return write_stdout(render_verb_help(info, layout).as_bytes());
+    }
+
     let Some((verb, rest)) = args.split_first() else {
         // 裸调用扫盘：对仓库清单来说「现在装了什么」才是高频动作，
         // 「我还能做什么」交给 `-h`。
@@ -306,7 +314,7 @@ fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
         [spec, url] => (spec.as_str(), Some(url.as_str())),
         _ => {
             return Err(
-                "add takes one repository and an optional git URL\nHint: e.g. `byk -c file tap add aaa/bb` or `byk -c file tap add aaa/bb https://git.example.com/aaa/bb.git`"
+                "add takes one repository and an optional git URL\nHint: e.g. `byk -c tap add aaa/bb` or `byk -c tap add aaa/bb https://git.example.com/aaa/bb.git`"
                     .to_string(),
             );
         }
@@ -317,7 +325,7 @@ fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
 
     if dir.exists() {
         return Err(format!(
-            "Tap repository already exists: {}\nHint: remove it first with `byk -c file tap remove {}`",
+            "Tap repository already exists: {}\nHint: remove it first with `byk -c tap remove {}`",
             dir.display(),
             repo.key
         ));
@@ -357,7 +365,7 @@ fn update(args: &[String], layout: &PathLayout) -> Result<(), String> {
             Ok(())
         }
         _ => Err(
-            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c file tap update` or `byk -c file tap update aaa/bb`"
+            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c tap update` or `byk -c tap update aaa/bb`"
                 .to_string(),
         ),
     }
@@ -368,7 +376,7 @@ fn update_all(layout: &PathLayout) -> Result<(), String> {
     let found = scan(&layout.tap_dir()).found;
     if found.is_empty() {
         eprintln!("No repositories installed");
-        eprintln!("Hint: install one with `byk -c file tap add aaa/bb`");
+        eprintln!("Hint: install one with `byk -c tap add aaa/bb`");
         return Ok(());
     }
 
@@ -407,7 +415,7 @@ fn installed_ref(dir: &Path, key: &str) -> Result<String, String> {
         return Ok(reference.to_string());
     }
     Err(format!(
-        "Invalid ref in {}: {:?}\nHint: set it with `git -C {} config byk.ref <ref>`, or `byk -c file tap remove {}` and add it again",
+        "Invalid ref in {}: {:?}\nHint: set it with `git -C {} config byk.ref <ref>`, or `byk -c tap remove {}` and add it again",
         dir.join(".git").join("config").display(),
         reference,
         dir.display(),
@@ -459,7 +467,7 @@ fn render_list(layout: &PathLayout) -> String {
     if found.is_empty() {
         output.push_str(&format!(
             "  No repositories installed\n  {}\n",
-            "Hint: install one with `byk -c file tap add aaa/bb`".dimmed()
+            "Hint: install one with `byk -c tap add aaa/bb`".dimmed()
         ));
         return output;
     }
@@ -783,12 +791,41 @@ pub(crate) fn installed_repo_keys(layout: &PathLayout) -> Vec<String> {
         .collect()
 }
 
-/// 补全说明：本文件的动词。
+/// 补全说明：本命令的动词。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     VERBS
         .iter()
         .find(|info| info.name == candidate)
         .map(|info| info.description)
+}
+
+/// 补全候选：动词，以及 `remove` / `update` 认的已安装仓库。
+///
+/// `add` 的来源在远端，没有候选。
+pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        return if partial.starts_with('-') {
+            help_flag_candidates(partial)
+        } else {
+            verb_candidates(VERBS, partial)
+        };
+    };
+    if !matches!(verb, "list" | "add" | "update" | "remove") {
+        return Vec::new();
+    }
+    if partial.starts_with('-') {
+        return help_flag_candidates(partial);
+    }
+    if !args[1..].is_empty() {
+        return Vec::new();
+    }
+    if matches!(verb, "remove" | "update") {
+        return installed_repo_keys(layout)
+            .into_iter()
+            .filter(|key| key.starts_with(partial))
+            .collect();
+    }
+    Vec::new()
 }
 
 fn unknown_command(command: &str) -> String {
@@ -1049,7 +1086,7 @@ mod tests {
 
         let err = add(&args(&["aaa/bb"]), &layout).unwrap_err();
         assert!(err.starts_with("Tap repository already exists:"), "{err}");
-        assert!(err.contains("byk -c file tap remove aaa/bb"), "{err}");
+        assert!(err.contains("byk -c tap remove aaa/bb"), "{err}");
     }
 
     #[test]
@@ -1137,7 +1174,7 @@ mod tests {
 
         assert!(err.starts_with("Invalid ref in "), "{err}");
         assert!(err.contains("git -C "), "{err}");
-        assert!(err.contains("byk -c file tap remove aaa/bb"), "{err}");
+        assert!(err.contains("byk -c tap remove aaa/bb"), "{err}");
     }
 
     // ---------- list ----------
@@ -1177,7 +1214,7 @@ mod tests {
         let text = strip_ansi(&render_list(&layout));
 
         assert!(text.contains("No repositories installed"), "{text}");
-        assert!(text.contains("byk -c file tap add aaa/bb"), "{text}");
+        assert!(text.contains("byk -c tap add aaa/bb"), "{text}");
     }
 
     #[test]
@@ -1199,7 +1236,7 @@ mod tests {
         let layout = layout(&temp);
 
         let text = strip_ansi(&render_help(&layout));
-        assert!(text.contains("Usage: byk -c file tap [OPTIONS] [COMMAND] [ARGS]..."));
+        assert!(text.contains("Usage: byk -c tap [OPTIONS] [COMMAND] [ARGS]..."));
         assert!(text.contains("Default: none"), "{text}");
         assert!(text.contains("  list    Show every installed repository"));
         assert!(text.contains("  add     Install a repository"), "{text}");
@@ -1218,9 +1255,7 @@ mod tests {
 
         let text = strip_ansi(&render_verb_help(info, &layout));
 
-        assert!(
-            text.contains("Usage: byk -c file tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]")
-        );
+        assert!(text.contains("Usage: byk -c tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("Passed to `git clone` verbatim"));
         assert!(text.contains("Omitting it uses `https://github.com/<user>/byk-<repo>.git`"));
@@ -1235,7 +1270,7 @@ mod tests {
 
         let text = strip_ansi(&render_verb_help(info, &layout));
 
-        assert!(text.contains("Usage: byk -c file tap remove [OPTIONS] <user>/<repo>"));
+        assert!(text.contains("Usage: byk -c tap remove [OPTIONS] <user>/<repo>"));
         assert!(!text.contains("Sources:"), "{text}");
     }
 
@@ -1250,6 +1285,22 @@ mod tests {
     }
 
     #[test]
+    fn completion_lists_verbs_and_installed_repos() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fake_install(&layout, "aaa/bb");
+
+        assert_eq!(
+            complete(&[], "", &layout),
+            ["list", "add", "update", "remove"]
+        );
+        // `remove` / `update` 认已安装的仓库；`add` 的来源在远端
+        assert_eq!(complete(&args(&["remove"]), "", &layout), ["aaa/bb"]);
+        assert!(complete(&args(&["add"]), "a", &layout).is_empty());
+        assert_eq!(complete(&args(&[]), "-", &layout), ["--help", "-h"]);
+    }
+
+    #[test]
     fn rejects_bad_arity_before_touching_anything() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
@@ -1260,11 +1311,11 @@ mod tests {
         );
         assert_eq!(
             run(&args(&["add"]), &layout).unwrap_err(),
-            "add takes one repository and an optional git URL\nHint: e.g. `byk -c file tap add aaa/bb` or `byk -c file tap add aaa/bb https://git.example.com/aaa/bb.git`"
+            "add takes one repository and an optional git URL\nHint: e.g. `byk -c tap add aaa/bb` or `byk -c tap add aaa/bb https://git.example.com/aaa/bb.git`"
         );
         assert_eq!(
             run(&args(&["update", "aaa/bb", "ccc/dd"]), &layout).unwrap_err(),
-            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c file tap update` or `byk -c file tap update aaa/bb`"
+            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c tap update` or `byk -c tap update aaa/bb`"
         );
         assert_eq!(
             run(&args(&["remove"]), &layout).unwrap_err(),

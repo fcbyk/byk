@@ -1,4 +1,4 @@
-//! `byk -c file config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
+//! `byk -c config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
@@ -9,7 +9,7 @@ use serde_json::Map;
 
 use crate::model::config::schema::{self, Intent, resolve};
 use crate::model::{Config, PathLayout};
-use crate::output::help::VerbInfo;
+use crate::output::help::{VerbInfo, help_flag_candidates, requested_verb_help, verb_candidates};
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
@@ -41,8 +41,8 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     },
 ];
 
-/// 补全说明：本文件的动词、选项或设置地址。
-pub(crate) fn describe(_context: &[String], candidate: &str) -> Option<&'static str> {
+/// 补全说明：本命令的动词、选项或设置地址。
+pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     match candidate {
         "--new" => return Some("Register a domain that does not exist yet"),
         "--json" => return Some("Print effective settings as JSON"),
@@ -56,12 +56,58 @@ pub(crate) fn describe(_context: &[String], candidate: &str) -> Option<&'static 
         .or_else(|| schema::describe(candidate))
 }
 
+/// 补全候选：动词、`get` / `set` / `unset` 的设置地址，以及 `set` 之后的值。
+pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        // 刚敲完 `config`：`-` 开头补开关，否则补动词
+        return if partial.starts_with('-') {
+            help_flag_candidates(partial)
+        } else {
+            verb_candidates(VERBS, partial)
+        };
+    };
+    if partial.starts_with('-') {
+        return flags(verb, partial);
+    }
+
+    let positional: Vec<&String> = args[1..]
+        .iter()
+        .filter(|arg| !arg.starts_with('-'))
+        .collect();
+
+    match (verb, positional.len()) {
+        ("get" | "set" | "unset", 0) => schema::candidates(partial, layout.domains()),
+        ("set", 1) => schema::value_candidates(positional[0], partial),
+        _ => Vec::new(),
+    }
+}
+
+/// 本命令自己的开关：`--help` 之外，`set` 认 `--new`、`list` 认 `--json`。
+fn flags(verb: &str, partial: &str) -> Vec<String> {
+    let mut flags = vec!["--help", "-h"];
+    match verb {
+        "set" => flags.push("--new"),
+        "list" => flags.push("--json"),
+        _ => {}
+    }
+    flags
+        .into_iter()
+        .filter(|flag| flag.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
 /// 单个动词的帮助页。
 pub(crate) fn render_verb_help(info: &VerbInfo, layout: &PathLayout) -> String {
     render::verb_help(info, &layout.config_path())
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
+    // `config get -h` 是动词的帮助页，不是一次 `get`
+    if let Some(info) = requested_verb_help(VERBS, args) {
+        return write_stdout(render_verb_help(info, layout).as_bytes());
+    }
+
     let Some((verb, rest)) = args.split_first() else {
         // 裸调用看设置：对设置文件来说「给我看全部」才是高频动作，
         // 「我还能做什么」交给 `-h`。
@@ -131,7 +177,7 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
     let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
     if create && target.field().map(|field| field.name) != Some("path") {
         return Err(
-            "--new needs a path\nHint: `byk -c file config set --new domains.<name>.path <path>`"
+            "--new needs a path\nHint: `byk -c config set --new domains.<name>.path <path>`"
                 .to_string(),
         );
     }
@@ -244,4 +290,79 @@ fn unknown_command(command: &str) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn fixture() -> (tempfile::TempDir, PathLayout) {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        (temp, layout)
+    }
+
+    #[test]
+    fn completes_verbs() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&[]), "", &layout),
+            vec!["list", "get", "set", "unset", "edit"]
+        );
+        assert_eq!(complete(&words(&[]), "s", &layout), vec!["set"]);
+    }
+
+    #[test]
+    fn completes_setting_paths() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["get"]), "", &layout),
+            vec!["net.", "tap.", "domains."]
+        );
+        assert_eq!(
+            complete(&words(&["set"]), "net.", &layout),
+            vec!["net.github"]
+        );
+        // `--new` 在路径之前，不影响后面的候选
+        assert_eq!(
+            complete(&words(&["set", "--new"]), "", &layout),
+            vec!["net.", "tap.", "domains."]
+        );
+    }
+
+    #[test]
+    fn completes_values_after_a_path() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(
+            complete(&words(&["set", "net.github"]), "", &layout),
+            vec!["direct", "ghproxy"]
+        );
+        // 路径与整数没有候选
+        assert!(complete(&words(&["set", "domains.alias.path"]), "", &layout).is_empty());
+        // 值已给：不再补
+        assert!(complete(&words(&["set", "net.github", "direct"]), "", &layout).is_empty());
+    }
+
+    #[test]
+    fn completes_flags() {
+        let (_temp, layout) = fixture();
+
+        assert_eq!(complete(&words(&[]), "-", &layout), vec!["--help", "-h"]);
+        assert_eq!(
+            complete(&words(&["set"]), "--", &layout),
+            vec!["--help", "--new"]
+        );
+        assert_eq!(
+            complete(&words(&["list"]), "--", &layout),
+            vec!["--help", "--json"]
+        );
+        assert!(complete(&words(&["list"]), "", &layout).is_empty());
+    }
 }

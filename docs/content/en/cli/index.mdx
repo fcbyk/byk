@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-Its command line has only three layers — **aliases**, **four built-in commands** (`file`, `print`, and `add` / `remove`, which stay off until enabled), and **three options**. Everything that is not reserved is an alias name.
+Its command line has only three layers — **aliases**, **seven built-in commands** (`config`, `file`, `tap`, `shell`, `print`, and `add` / `remove`), and **four options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 The install script puts the binary on `PATH`. Completion is installed separately, once:
 
 ```bash
-byk -c file shell add completion
+byk -c shell add completion
 ```
 
 ## Quick Start
@@ -71,10 +71,11 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 - [Command Line](/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
 - [Add & Remove](/cli/add) — `byk add` / `byk remove`: install one alias file from a tap
-- [File](/cli/file) — `byk -c file <target> <command>`: edit byk's files
+- [File](/cli/file) — `byk -c file <target> <command>`: edit one alias file
 - [Print](/cli/print) — `byk -c print <request>`: byk's info
-- [Config](/cli/config) — `byk -c file config`: settings and extra file domains
-- [Shell](/cli/shell) — `byk -c file shell`: the completion block in your startup file
+- [Config](/cli/config) — `byk -c config`: settings and extra file domains
+- [Tap](/cli/tap) — `byk -c tap`: install, update, and remove tap repositories
+- [Shell](/cli/shell) — `byk -c shell`: the completion block in your startup file
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

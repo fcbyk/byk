@@ -69,7 +69,7 @@ work@: /Users/you/proj/.byk.json
 work@run: /Users/you/proj/run.byk.json
 ```
 
-`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是 `byk -c file config` 改的设置文件，`Workdir` 是扫描本地文件时使用的当前目录。分隔线下面每个文件域一组，列出该域顶层的别名文件；`alias@` / `work@` 前缀区分域与当前目录。
+`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是 `byk -c config` 改的设置文件，`Workdir` 是扫描本地文件时使用的当前目录。分隔线下面每个文件域一组，列出该域顶层的别名文件；`alias@` / `work@` 前缀区分域与当前目录。
 
 只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `print check` 查。空分组连同分隔线一起不打印。
 
@@ -213,7 +213,7 @@ byk -c print resolve dev build --env staging
 
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是调用它。
 
-空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。`byk file` 与 `byk print` 有自己的语法：`remove` 后补文件里已有的 key，`clone` / `link` / `init --link` 后补来源文件，`deps` 后补子命令，`print` 补请求名与取值。
+空输入只列合并别名与内置命令——文件地址不在第一词的位置，它只跟在 `--scope` 或 `file` 之后。合并空间的分组前缀按空格补子项；`--scope <文件地址>` 之后只补那个文件里的 key。`byk -c file` 与 `byk -c print` 有自己的语法：`remove` 后补文件里已有的 key，`clone` / `link` / `init --link` 后补来源文件，`deps` 后补子命令，`print` 补请求名与取值。
 
 带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
@@ -243,14 +243,14 @@ Unsupported shell: nushell
   Supported: zsh, bash, fish, powershell
 ```
 
-日常不需要手动调用：`byk -c file shell add completion` 会把它写进启动文件。见 [Shell](/cli/shell)。
+日常不需要手动调用：`byk -c shell add completion` 会把它写进启动文件。见 [Shell](/cli/shell)。
 
 ## 补全是怎么接上的
 
 `shell` 把补全装进当前 shell 的启动文件：
 
 ```bash
-byk -c file shell add completion
+byk -c shell add completion
 ```
 
 它写进去的是这样一段带标记的块：
@@ -275,12 +275,12 @@ PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合�
 5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。
 :::
 
-`byk -c file shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。见 [Shell](/cli/shell)。
+`byk -c shell` 会告诉你它打算改哪个文件，`remove completion` 把块摘掉，文件其余内容不动。见 [Shell](/cli/shell)。
 
 ## 版本与兼容
 
 请求可能随版本增加。写集成时：
 
-- 请求名从 `byk print`（或 `byk -c print -h`）读，不要写死在代码里
+- 请求名从 `byk -c print`（或 `byk -c print -h`）读，不要写死在代码里
 - 解析 JSON 时容忍未知字段，字段只会增加
 - 动手前用 `byk -V` 确认版本，旧版本上没有你要的请求会直接以退出码 1 失败

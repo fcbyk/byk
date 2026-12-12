@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in: `file` edits byk's files, `print` prints byk's info, `add` / `remove` install or remove one tap alias file
+- `byk -c <builtin>` — runs a built-in: `config` for byk's settings, `file` for alias files, `tap` for tap repositories, `shell` for completion, `print` for byk's info, `add` / `remove` for installing or removing one tap alias file
 
 Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 

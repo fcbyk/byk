@@ -104,8 +104,8 @@ def test_file_without_a_target_lists_the_addresses(runner):
     assert "Usage: byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]..." in bare.stdout
     assert "  work@<name>" in bare.stdout
     assert "  alias@<name>" in bare.stdout
-    assert "  config " in bare.stdout
-    assert "  shell " in bare.stdout
+    # `config` / `tap` / `shell` 与 `file` 平级，不是它的目标
+    assert "  config " not in bare.stdout
     assert "  init" in bare.stdout
 
 

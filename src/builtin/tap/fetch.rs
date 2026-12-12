@@ -116,7 +116,7 @@ impl Change {
 pub(super) fn update(key: &str, reference: &str, dir: &Path) -> Result<Change, String> {
     if !dir.is_dir() {
         return Err(format!(
-            "Tap repository is missing: {}\nHint: install it again with `byk -c file tap add {}`",
+            "Tap repository is missing: {}\nHint: install it again with `byk -c tap add {}`",
             dir.display(),
             key
         ));
@@ -124,7 +124,7 @@ pub(super) fn update(key: &str, reference: &str, dir: &Path) -> Result<Change, S
     // 手工拷进来的目录没有 `.git`，没有可更新的历史
     if !dir.join(".git").exists() {
         return Err(format!(
-            "Not a git repository: {}\nHint: update only works on repositories that `add` cloned; move it aside and run `byk -c file tap add {}`",
+            "Not a git repository: {}\nHint: update only works on repositories that `add` cloned; move it aside and run `byk -c tap add {}`",
             dir.display(),
             key
         ));
@@ -132,7 +132,7 @@ pub(super) fn update(key: &str, reference: &str, dir: &Path) -> Result<Change, S
     // 本地动过就不碰：`reset --hard` 会把这些改动一起抹掉
     if has_local_changes(dir)? {
         return Err(format!(
-            "Tap repository has local changes: {}\nHint: commit or move them aside, or `byk -c file tap remove {}` and add it again",
+            "Tap repository has local changes: {}\nHint: commit or move them aside, or `byk -c tap remove {}` and add it again",
             key, key
         ));
     }
@@ -209,7 +209,7 @@ fn fetch_ref(dir: &Path, key: &str, reference: &str) -> Result<(), String> {
     }
 
     let hint = format!(
-        "\nHint: if the ref is gone upstream, `byk -c file tap remove {}` + `add` reinstalls it",
+        "\nHint: if the ref is gone upstream, `byk -c tap remove {}` + `add` reinstalls it",
         key
     );
     Err(git_failure(
@@ -243,7 +243,7 @@ fn run_git(verb: &str, command: &mut Command) -> Result<Output, String> {
     command.output().map_err(|e| {
         if e.kind() == io::ErrorKind::NotFound {
             format!(
-                "{verb} a tap repository requires git\nHint: install git and retry; `byk -c file tap list` and `remove` work without git"
+                "{verb} a tap repository requires git\nHint: install git and retry; `byk -c tap list` and `remove` work without git"
             )
         } else {
             format!("Failed to run git: {}", e)

@@ -26,41 +26,6 @@ pub(crate) fn describe_subcommand(name: &str) -> Option<&'static str> {
         .map(|(_, description)| *description)
 }
 
-/// `file` 的两种非别名目标：byk 自己的文件。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Special {
-    Config,
-    Tap,
-    Shell,
-}
-
-/// 特殊目标的名单与一句话说明；顺序即帮助与补全顺序。
-///
-/// 说明只够补全一行用，帮助页那几行由 `help` 自己拼——那里还要带上文件路径与动词。
-pub(crate) const SPECIAL: &[(&str, &str)] = &[
-    ("config", "byk settings"),
-    ("tap", "tap repositories"),
-    ("shell", "your shell's startup file"),
-];
-
-/// 只认全名：`conf` / `sh` 仍是别名查找里的普通词，不是目标缩写。
-pub(crate) fn special(token: &str) -> Option<Special> {
-    match token {
-        "config" => Some(Special::Config),
-        "tap" => Some(Special::Tap),
-        "shell" => Some(Special::Shell),
-        _ => None,
-    }
-}
-
-/// 目标行的说明：`work@<name>` 这类地址没有固定的说明，只有 `config` / `shell` 有。
-pub(crate) fn describe_target(name: &str) -> Option<&'static str> {
-    SPECIAL
-        .iter()
-        .find(|(target, _)| *target == name)
-        .map(|(_, description)| *description)
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Invocation {
     pub(crate) scope: Scope,
@@ -83,7 +48,7 @@ pub(crate) enum UsageError {
         head: String,
         matches: Vec<String>,
     },
-    /// 位置参数既不是文件地址，也不是 `config` / `shell`。
+    /// 位置参数不是文件地址。
     UnknownTarget(String),
 }
 
@@ -113,10 +78,9 @@ impl UsageError {
                 token
             ),
             Self::UnknownTarget(token) => format!(
-                "Unknown target: {:?}\nHint: address it as {} or {}",
+                "Unknown target: {:?}\nHint: address it as {}",
                 token,
-                named_forms(layout),
-                special_forms()
+                named_forms(layout)
             ),
         }
     }
@@ -132,15 +96,6 @@ fn named_forms(layout: &PathLayout) -> String {
             .map(|name| format!("{}@<name>", name)),
     );
     forms.join(" or ")
-}
-
-/// 非别名的两种目标：`config` / `shell`。
-fn special_forms() -> String {
-    SPECIAL
-        .iter()
-        .map(|(name, _)| *name)
-        .collect::<Vec<_>>()
-        .join(" / ")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -418,7 +373,6 @@ pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Sco
 
 /// 解析 `byk -c file <target> [command] [args...]` 的文件地址与动词。
 ///
-/// `config` / `shell` 是另外两种目标，在进这里之前就被路由接走了。
 /// 第一个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
 pub(crate) fn parse(
     layout: &PathLayout,
@@ -549,7 +503,7 @@ mod tests {
         assert_eq!(error, UsageError::UnknownTarget("ops".into()));
         assert_eq!(
             error.render("ops", &layout()),
-            "Unknown target: \"ops\"\nHint: address it as work@<name> or abc@<name> or abcde@<name> or alias@<name> or config / tap / shell"
+            "Unknown target: \"ops\"\nHint: address it as work@<name> or abc@<name> or abcde@<name> or alias@<name>"
         );
     }
 
@@ -561,15 +515,5 @@ mod tests {
             error.render("alias@ops.init", &layout()),
             "Unknown target: \"alias@ops.init\"\nHint: leave off the key to address the file"
         );
-    }
-
-    #[test]
-    fn special_targets_are_recognized_by_exact_name() {
-        assert_eq!(special("config"), Some(Special::Config));
-        assert_eq!(special("shell"), Some(Special::Shell));
-        // 缩写在别名查找里可能是个正常词，不能顺带当成目标
-        assert_eq!(special("conf"), None);
-        assert_eq!(describe_target("config"), Some("byk settings"));
-        assert_eq!(describe_target("work@ops"), None);
     }
 }

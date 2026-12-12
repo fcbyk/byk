@@ -69,7 +69,7 @@ work@: /Users/you/proj/.byk.json
 work@run: /Users/you/proj/run.byk.json
 ```
 
-`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk -c file config`, and `Workdir` is the current directory scanned for local files. Each group below the separator lists the top-level alias files in one file domain; the `alias@` / `work@` key prefix tells the domain from the current directory.
+`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk -c config`, and `Workdir` is the current directory scanned for local files. Each group below the separator lists the top-level alias files in one file domain; the `alias@` / `work@` key prefix tells the domain from the current directory.
 
 File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `print check` to find content problems. Empty groups are omitted, including their separator.
 
@@ -172,7 +172,7 @@ The old dotted spelling is still accepted: the first `.` separates the file key 
 
 `--json` must come before `<key>`: everything after the key belongs to the alias, so in `byk -c print resolve build --env --json` the `--json` is passed to the alias.
 
-Built-in commands are not aliases: a first word of `file` or `print` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata). Landing on a group is not an executable alias and exits 1 too.
+A builtin name is not an alias: a first word of `file` or `print` is rejected with exit code 1 unless an alias of that name exists, and so is a path segment that starts with `$` (a reserved field or custom metadata). Landing on a group is not an executable alias and exits 1 too.
 
 Text output puts the command first, then the other fields; `byk -c print resolve dev | head -1` is a quick way to see what will run.
 
@@ -213,7 +213,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 
 Hand it the words already typed on the command line and it returns candidates, one per line. This is what the generated completion scripts call.
 
-An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk file` and `byk print` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `deps` completes its subcommands, `print` completes request names and values.
+An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk -c file` and `byk -c print` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `deps` completes its subcommands, `print` completes request names and values.
 
 With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
@@ -243,14 +243,14 @@ Unsupported shell: nushell
   Supported: zsh, bash, fish, powershell
 ```
 
-You do not need to call this by hand: `byk -c file shell add completion` writes it into your startup file. See [Shell](/cli/shell).
+You do not need to call this by hand: `byk -c shell add completion` writes it into your startup file. See [Shell](/cli/shell).
 
 ## How completion hooks up
 
 `shell` installs completion into your current shell's startup file:
 
 ```bash
-byk -c file shell add completion
+byk -c shell add completion
 ```
 
 What it writes is a marked block like this:
@@ -275,7 +275,7 @@ In PowerShell the completion covers the global options and byk's own arguments �
 5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.
 :::
 
-`byk -c file shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/cli/shell).
+`byk -c shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/cli/shell).
 
 ## Versions and compatibility
 

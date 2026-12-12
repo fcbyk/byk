@@ -1,4 +1,4 @@
-//! `byk -c file shell`：当前 shell 的启动文件（`~/.zshrc` 之类）。
+//! `byk -c shell`：当前 shell 的启动文件（`~/.zshrc` 之类）。
 //!
 //! 目标按父进程与 `$SHELL` 探测，并且只改它——没有 `switch`，也不接受
 //! `add completion bash` 这样的指名：给 bash 装补全，就在 bash 里跑 byk。
@@ -15,9 +15,12 @@ use colored::Colorize;
 use detect::{Detected, Detection, Shell, Source};
 use rc::State;
 
-use super::super::super::output::help::{VerbInfo, help_options, render_verb_page};
-use super::super::super::output::table;
 use crate::model::PathLayout;
+use crate::output::help::{
+    VerbInfo, help_flag_candidates, help_options, render_verb_page, requested_verb_help,
+    verb_candidates,
+};
+use crate::output::table;
 use crate::utils::io::write_stdout;
 
 /// 已注册的动词；顺序即帮助与错误提示顺序。
@@ -37,12 +40,17 @@ pub(crate) const VERBS: &[VerbInfo] = &[
 /// `add` / `remove` 的对象。v1 只有一个，但位置留着：`path` 迟早要来。
 const ITEMS: &[(&str, &str)] = &[("completion", "Shell completion")];
 
-const BASE: &str = "byk -c file shell";
+const BASE: &str = "byk -c shell";
 
 // shell 由环境决定，多写一个词就会被拒绝，所以用法行照实说。
-const USAGE: &str = "byk -c file shell [OPTIONS] [COMMAND] [ITEM]";
+const USAGE: &str = "byk -c shell [OPTIONS] [COMMAND] [ITEM]";
 
 pub(crate) fn run(args: &[String], _layout: &PathLayout) -> Result<(), String> {
+    // `shell add -h` 是动词的帮助页，不是一次 `add`
+    if let Some(info) = requested_verb_help(VERBS, args) {
+        return write_stdout(render_verb_help(info).as_bytes());
+    }
+
     let Some((verb, rest)) = args.split_first() else {
         // 裸调用 = `-h`：这一域只有两条动词，单开一屏状态反而多敲一次
         return help();
@@ -87,6 +95,35 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
                 .find(|(name, _)| *name == candidate)
                 .map(|(_, description)| *description)
         })
+}
+
+/// 补全候选：动词，以及 `add` / `remove` 之后的对象。
+///
+/// 目标 shell 由运行环境决定，补一个 `bash` 出来等于教用户去做一件会被拒绝的事。
+pub(crate) fn complete(args: &[String], partial: &str, _layout: &PathLayout) -> Vec<String> {
+    let Some(verb) = args.first().map(String::as_str) else {
+        return if partial.starts_with('-') {
+            help_flag_candidates(partial)
+        } else {
+            verb_candidates(VERBS, partial)
+        };
+    };
+    // 拼错的动词不补开关：位置上摆着不会生效的东西，比没有候选更糟
+    if !matches!(verb, "add" | "remove") {
+        return Vec::new();
+    }
+    if partial.starts_with('-') {
+        return help_flag_candidates(partial);
+    }
+    if !args[1..].is_empty() {
+        return Vec::new();
+    }
+
+    items()
+        .into_iter()
+        .filter(|candidate| candidate.starts_with(partial))
+        .map(str::to_string)
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -170,11 +207,11 @@ fn modify(args: &[String], action: Action) -> Result<(), String> {
                 );
                 if state.is_outdated() {
                     eprintln!(
-                        "Hint: `byk -c file shell remove completion` then `add` upgrades it to a marked block"
+                        "Hint: `byk -c shell remove completion` then `add` upgrades it to a marked block"
                     );
                 } else if rc::calls_the_old_form(text) {
                     eprintln!(
-                        "Hint: this block calls `byk print ...`; `byk -c file shell remove completion` then `add` refreshes it"
+                        "Hint: this block calls `byk print ...`; `byk -c shell remove completion` then `add` refreshes it"
                     );
                 }
                 return Ok(());
@@ -444,7 +481,7 @@ fn no_shell_argument(action: Action, given: &str) -> String {
     );
     match Shell::parse(given) {
         Some(shell) => format!(
-            "{base}\nHint: run `byk -c file shell {} completion` from {} to set up {}",
+            "{base}\nHint: run `byk -c shell {} completion` from {} to set up {}",
             action.verb(),
             shell.name(),
             shell.name()
@@ -520,10 +557,7 @@ mod tests {
         ));
 
         assert!(text.contains("Hint:"), "{text}");
-        assert!(
-            text.contains("`byk -c file shell remove completion`"),
-            "{text}"
-        );
+        assert!(text.contains("`byk -c shell remove completion`"), "{text}");
     }
 
     #[test]
@@ -633,7 +667,7 @@ mod tests {
     #[test]
     fn help_lists_verbs_and_items() {
         let text = strip_ansi(&render_help(""));
-        assert!(text.contains("Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]"));
+        assert!(text.contains("Usage: byk -c shell [OPTIONS] [COMMAND] [ITEM]"));
         assert!(text.contains("  add     Enable shell completion"));
         assert!(text.contains("  remove  Disable shell completion"));
         assert!(text.contains("  completion  Shell completion"));
@@ -646,7 +680,7 @@ mod tests {
         let text = strip_ansi(&render_verb_help(info));
 
         assert!(text.starts_with("\nEnable shell completion\n\nUsage: "));
-        assert!(text.contains("Usage: byk -c file shell add [OPTIONS] <item>"));
+        assert!(text.contains("Usage: byk -c shell add [OPTIONS] <item>"));
         assert!(text.contains("\nItems:\n  completion  Shell completion\n"));
         assert!(!text.contains("Shell:"), "{text}");
     }
@@ -670,10 +704,7 @@ mod tests {
         assert_eq!(lines[1], "Shell: zsh (from parent process)");
         assert_eq!(lines[3], "Completion: installed (lines 12-14)");
         assert_eq!(lines[4], "");
-        assert_eq!(
-            lines[5],
-            "Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]"
-        );
+        assert_eq!(lines[5], "Usage: byk -c shell [OPTIONS] [COMMAND] [ITEM]");
     }
 
     #[test]
@@ -724,7 +755,7 @@ mod tests {
             )
             .unwrap_err(),
             "`add` takes no shell argument: it always updates the startup file of the shell \
-             running byk\nHint: run `byk -c file shell add completion` from bash to set up bash"
+             running byk\nHint: run `byk -c shell add completion` from bash to set up bash"
         );
 
         // 认不出来的词给不出「去 bash 里跑」这种建议，就只说多余
@@ -748,5 +779,24 @@ mod tests {
         assert_eq!(describe("add"), Some("Enable shell completion"));
         assert_eq!(describe("completion"), Some("Shell completion"));
         assert_eq!(describe("zsh"), None);
+    }
+
+    #[test]
+    fn completes_verbs_and_items() {
+        let layout = PathLayout::new();
+
+        assert_eq!(complete(&[], "", &layout), vec!["add", "remove"]);
+        assert_eq!(
+            complete(&["add".to_string()], "", &layout),
+            vec!["completion"]
+        );
+        // 对象之后没有候选：目标 shell 由运行环境决定
+        assert!(complete(&["add".to_string(), "completion".to_string()], "b", &layout).is_empty());
+        // 动词后的开关照旧，拼错的动词不给
+        assert_eq!(
+            complete(&["add".to_string()], "-", &layout),
+            vec!["--help", "-h"]
+        );
+        assert!(complete(&["bogus".to_string()], "-", &layout).is_empty());
     }
 }

@@ -29,7 +29,7 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND [ARGS]...]" in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("add", "file", "print", "remove"):
+    for name in ("add", "config", "file", "print", "remove", "shell", "tap"):
         assert name in r.stdout
 
 

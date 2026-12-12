@@ -1,13 +1,16 @@
-//! 内置命令：`add`、`remove`、`file`、`print`。
+//! 内置命令：`add`、`config`、`file`、`print`、`remove`、`shell`、`tap`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`add` / `remove` 从 tap 装一个别名文件进默认域并记账；`file` 改三种文件：
-//! 别名文件、byk 设置、当前 shell 的启动文件；`print` 只读地打印 byk 知道的事。
-//! 名字之后有什么、`-h` 算什么，归各自的模块定。
+//! 去找。`add` / `remove` 从 tap 装一个别名文件进默认域并记账；`file` 只改别名文件；
+//! `config` 改 byk 设置；`tap` 管 tap 仓库；`shell` 管当前 shell 启动文件里的补全块；
+//! `print` 只读地打印 byk 知道的事。名字之后有什么、`-h` 算什么，归各自的模块定。
 
+pub(crate) mod config;
 pub(crate) mod file;
 pub(crate) mod installed;
 pub(crate) mod print;
+pub(crate) mod shell;
+pub(crate) mod tap;
 
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
@@ -18,9 +21,12 @@ use crate::outcome::{CommandResult, Outcome};
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, &str)] = &[
     ("add", "add an alias from a tap or a script"),
-    ("file", "edit byk's files"),
+    ("config", "edit byk's settings"),
+    ("file", "edit alias files"),
     ("print", "print what byk knows"),
     ("remove", "remove an alias that add installed"),
+    ("shell", "manage shell completion"),
+    ("tap", "manage tap repositories"),
 ];
 
 /// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
@@ -51,8 +57,11 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match command {
         "add" | "remove" => installed::describe(candidate),
+        "config" => config::describe(candidate),
         "file" => file::describe(context, candidate),
         "print" => print::describe(context, candidate),
+        "shell" => shell::describe(candidate),
+        "tap" => tap::describe(candidate),
         _ => None,
     }
 }
@@ -72,9 +81,12 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
         "add" => installed::add(args, layout).map(|()| Outcome::Done),
-        "remove" => installed::remove(args, layout).map(|()| Outcome::Done),
+        "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "print" => print::run(args, layout).map(Outcome::from_code),
+        "remove" => installed::remove(args, layout).map(|()| Outcome::Done),
+        "shell" => shell::run(args, layout).map(|()| Outcome::Done),
+        "tap" => tap::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -96,17 +108,10 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-
-        for name in ["add", "file", "print", "remove"] {
+        for name in ["add", "config", "file", "print", "remove", "shell", "tap"] {
             assert_eq!(parse_name(name), Some(name));
         }
-        // 名字不再被占用，`config`/`shell` 是 `file` 的目标
-        let _ = &layout;
-        // `config` 与 `shell` 是 `file` 的目标，不是命令
-        assert_eq!(parse_name("config"), None);
-        assert_eq!(parse_name("shell"), None);
+        // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
         assert_eq!(parse_name("sprout"), None);
     }
 
@@ -117,7 +122,10 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["add", "file", "print", "remove"]);
+        assert_eq!(
+            names,
+            vec!["add", "config", "file", "print", "remove", "shell", "tap"]
+        );
     }
 
     #[test]
@@ -145,7 +153,8 @@ mod tests {
             describe_name("add"),
             Some("add an alias from a tap or a script")
         );
-        assert_eq!(describe_name("file"), Some("edit byk's files"));
-        assert_eq!(describe_name("config"), None);
+        assert_eq!(describe_name("file"), Some("edit alias files"));
+        assert_eq!(describe_name("config"), Some("edit byk's settings"));
+        assert_eq!(describe_name("sprout"), None);
     }
 }

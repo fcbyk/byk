@@ -1,20 +1,20 @@
 ---
 title: Tap
-description: byk -c file tap —— 安装、更新、列出和删除发布 byk.tap.json 索引的仓库
+description: byk -c tap —— 安装、更新、列出和删除发布 byk.tap.json 索引的仓库
 ---
 
 # Tap
 
-`byk -c file tap` 把 tap 仓库装进 `~/.byk/tap/<user>/byk-<repo>`，并把它更新到上游最新——两边都不用你手写 `git clone` / `git pull`。它是 `byk file` 的四个目标之一，另外三个是别名文件、`config` 与 shell 启动文件。
+`byk -c tap` 把 tap 仓库装进 `~/.byk/tap/<user>/byk-<repo>`，并把它更新到上游最新——两边都不用你手写 `git clone` / `git pull`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`config`](/cli/config)、[`file`](/cli/file)、[`shell`](/cli/shell)、`print` 与 `add` / `remove`。
 
 ```bash
-byk -c file tap                                                   # 已安装的仓库（同 list）
-byk -c file tap add aaa/bb                                        # GitHub: aaa/byk-bb；ref 默认 HEAD
-byk -c file tap add aaa/bb@v1                                     # 固定到某个 ref
-byk -c file tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
-byk -c file tap update                                            # 更新扫到的全部仓库
-byk -c file tap update aaa/bb                                     # 只更新这一个
-byk -c file tap remove aaa/bb                                     # 取消记录并删除目录
+byk -c tap                                                   # 已安装的仓库（同 list）
+byk -c tap add aaa/bb                                        # GitHub: aaa/byk-bb；ref 默认 HEAD
+byk -c tap add aaa/bb@v1                                     # 固定到某个 ref
+byk -c tap add my/tools https://git.example.com/my/tools.git # 任意 git 地址
+byk -c tap update                                            # 更新扫到的全部仓库
+byk -c tap update aaa/bb                                     # 只更新这一个
+byk -c tap remove aaa/bb                                     # 取消记录并删除目录
 ```
 
 | 命令 | 作用 |
@@ -35,20 +35,20 @@ tap 仓库通过 `clone --tap` / `merge --tap` 发挥作用：两者读取仓库
 
 ## 默认仓库
 
-**默认仓库要自己配**，没配之前没有这层。单 key 的 `--tap <key>` 那时只读本地索引：不问任何仓库，也不发网络请求。`byk -c file tap list` 与 `-h` 的 `Default:` 行写的也是 `none`。
+**默认仓库要自己配**，没配之前没有这层。单 key 的 `--tap <key>` 那时只读本地索引：不问任何仓库，也不发网络请求。`byk -c tap list` 与 `-h` 的 `Default:` 行写的也是 `none`。
 
 配好 `tap.default` 之后，单 key 的 `--tap <key>` 才先问那个仓库：
 
-- **它不进 `~/.byk/tap/`。** 单 key 查找每次都经 curl 读 `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json`，所以拿到的永远是最新的一份，也不需要 `update`。`byk -c file tap list` 的 `Default:` 一行写的就是它。
-- **装了它就不再联网。** `byk -c file tap add <user>/<repo>` 放下的是一份普通 checkout，之后由那份本地索引作答，一个请求都不发。反过来也成立：用显式 URL 装进来、只是名字相同的仓库不是默认仓库。
+- **它不进 `~/.byk/tap/`。** 单 key 查找每次都经 curl 读 `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json`，所以拿到的永远是最新的一份，也不需要 `update`。`byk -c tap list` 的 `Default:` 一行写的就是它。
+- **装了它就不再联网。** `byk -c tap add <user>/<repo>` 放下的是一份普通 checkout，之后由那份本地索引作答，一个请求都不发。反过来也成立：用显式 URL 装进来、只是名字相同的仓库不是默认仓库。
 - **默认仓库命中就不找本地。** 它有这个 key 就是答案，本地索引一个都不读——要指向别的仓库的同一份，只能写完整形式 `--tap <user>/<repo>/<key>`。
 - **没命中不算错误。** 没有这个 key、或网络到不了 GitHub，都只是「没从默认仓库拿到」：接着扫描本地索引。所以歧义只会发生在两个非默认仓库之间。
-- **配它用设置。** `byk -c file config set tap.default <user>/<repo>`——与 `add` 同一套名字，`my/byk-tools` 与 `my/tools` 是同一个仓库。`unset`（或设成空串）取消默认仓库，这层优先级随之消失。
+- **配它用设置。** `byk -c config set tap.default <user>/<repo>`——与 `add` 同一套名字，`my/byk-tools` 与 `my/tools` 是同一个仓库。`unset`（或设成空串）取消默认仓库，这层优先级随之消失。
 
 ```bash
-byk -c file config get tap.default              # none
-byk -c file config set tap.default my/tools     # https://github.com/my/byk-tools
-byk -c file config unset tap.default            # 回到没有默认仓库
+byk -c config get tap.default              # none
+byk -c config set tap.default my/tools     # https://github.com/my/byk-tools
+byk -c config unset tap.default            # 回到没有默认仓库
 ```
 
 ## 自定义来源
@@ -56,9 +56,9 @@ byk -c file config unset tap.default            # 回到没有默认仓库
 第二个值会原样交给 `git clone`：`https://`、`ssh://`、`git@host:path`、`file://` 和普通本地路径都可用。这里没有协议白名单——`ext::` 之类会把 URL 变成命令的形式，git 自己就会拒绝。
 
 ```bash
-byk -c file tap add my/tools                         # https://github.com/my/byk-tools.git
-byk -c file tap add my/tools git@git.example.com:tools/tap.git
-byk -c file tap add local/scratch ~/src/tap          # 本地仓库，origin 记为 local
+byk -c tap add my/tools                         # https://github.com/my/byk-tools.git
+byk -c tap add my/tools git@git.example.com:tools/tap.git
+byk -c tap add local/scratch ~/src/tap          # 本地仓库，origin 记为 local
 ```
 
 - **`<user>/<repo>` 只是逻辑名字**：它决定名字与目录 `tap/<user>/byk-<repo>`，与代码来自哪里无关，也不会和 URL 校验——与 `brew tap user/repo URL` 相同。
@@ -75,8 +75,8 @@ byk -c file tap add local/scratch ~/src/tap          # 本地仓库，origin 记
 - 浅克隆保持浅克隆，不会悄悄变成完整历史。
 
 ```bash
-byk -c file tap update        # 扫到的全部仓库
-byk -c file tap update aaa/bb # 只更新一个
+byk -c tap update        # 扫到的全部仓库
+byk -c tap update aaa/bb # 只更新一个
 # Updated aaa/bb (1a2b3c4 → 5d6e7f8)
 # ccc/dd is already up to date
 ```
@@ -111,4 +111,4 @@ byk -c file tap update aaa/bb # 只更新一个
 
 ## 补全
 
-`byk -c file tap` 补全四个命令；`remove` / `update` 补全扫到的仓库名（`user/repo`）。`add` 的来源在远端，没有本地候选。
+`byk -c tap` 补全四个命令；`remove` / `update` 补全扫到的仓库名（`user/repo`）。`add` 的来源在远端，没有本地候选。

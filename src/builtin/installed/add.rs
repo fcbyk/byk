@@ -104,7 +104,7 @@ mod tests {
 
     use std::path::PathBuf;
 
-    use crate::builtin::file::tap;
+    use crate::builtin::tap;
 
     type Ledger = serde_json::Map<String, Value>;
 

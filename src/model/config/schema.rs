@@ -51,7 +51,7 @@ pub(crate) enum Kind {
 
 /// `<user>/<repo>` 的形态：两段，各自是合法的 GitHub 用户名 / 仓库名。
 ///
-/// 与 `byk -c file tap` 解析仓库时的规则一致——那里管命令行输入，这里管设置文件，
+/// 与 `byk -c tap` 解析仓库时的规则一致——那里管命令行输入，这里管设置文件，
 /// 两边都不该放进一个拼不成目录的名字。
 fn split_repo(value: &str) -> Option<(&str, &str)> {
     let (user, repo) = value.split_once('/')?;
@@ -201,7 +201,7 @@ pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<T
     match intent {
         Intent::Read if !registered => {
             return Err(format!(
-                "Unknown domain: {name:?}\nHint: `byk -c file config list` shows what is registered"
+                "Unknown domain: {name:?}\nHint: `byk -c config list` shows what is registered"
             ));
         }
         Intent::Write { create: false } if !registered => {

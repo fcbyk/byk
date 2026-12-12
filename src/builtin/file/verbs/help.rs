@@ -1,4 +1,4 @@
-//! `help`：没给目标时列出目标和别名文件的命令；给了目标与命令时显示用法与选项。
+//! `help`：没给目标时列出别名文件地址与命令；给了目标与命令时显示用法与选项。
 //!
 //! 输出格式与 `byk -h` 对齐：Usage / Targets / Options / Commands。
 
@@ -9,14 +9,10 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{
-    OPTIONS, SPECIAL, Special, VERBS, Verb, VerbInfo, special, unknown_verb_message,
-};
-use crate::builtin::file::{config, shell, tap};
+use crate::builtin::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
 use crate::model::{PathLayout, Scope, domain_description};
-use crate::output::help::{VerbInfo as CommandVerb, help_options};
+use crate::output::help::help_options;
 use crate::output::table;
-use crate::utils::path::display_path;
 
 pub(crate) fn run(
     scope: &Scope,
@@ -31,7 +27,7 @@ pub(crate) fn run(
     }
 }
 
-/// 没给目标时的那一页：能改哪些文件，别名文件的命令清单也在这里。
+/// 没给目标时的那一页：怎么寻址一个别名文件，别名文件的命令清单也在这里。
 pub(crate) fn page(layout: &PathLayout) -> String {
     let commands: Vec<(String, String)> = VERBS
         .iter()
@@ -39,27 +35,18 @@ pub(crate) fn page(layout: &PathLayout) -> String {
         .collect();
 
     let mut output = String::from("\n");
-    output.push_str(
-        "Manage byk's files: alias files, settings, tap repositories and your shell's startup file.\n\n",
-    );
+    output.push_str("Manage an alias file: create it, edit what is in it, and inspect it.\n\n");
     output.push_str(&format!(
         "{} byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
         "Usage:".green().bold()
     ));
-    output.push_str(&table::section("Targets:", &target_rows(layout)));
+    output.push_str(&table::section("Targets:", &file_rows(layout)));
     output.push('\n');
     output.push_str(&table::section("Options:", &help_options()));
     output.push('\n');
-    output.push_str(&table::section("Alias file commands:", &commands));
+    output.push_str(&table::section("Commands:", &commands));
     output.push('\n');
     output
-}
-
-/// 目标行：先是文件地址，再是 `config` / `shell`。
-fn target_rows(layout: &PathLayout) -> Vec<(String, String)> {
-    let mut rows = file_rows(layout);
-    rows.extend(special_rows(layout));
-    rows
 }
 
 /// 可用的文件地址：`work` 与每个注册域，说明与帮助的 `Domains:` 段同源。
@@ -76,38 +63,6 @@ fn file_rows(layout: &PathLayout) -> Vec<(String, String)> {
         )
     }));
     rows
-}
-
-/// `config` / `tap` / `shell` 那几行：文件是什么，加上各自的动词——不写动词，读者只能去猜 `-h`。
-fn special_rows(layout: &PathLayout) -> Vec<(String, String)> {
-    SPECIAL
-        .iter()
-        .map(|(name, _)| {
-            let (file, verbs) = match special(name) {
-                Some(Special::Config) => (
-                    format!("byk settings, {}", display_path(&layout.config_path())),
-                    verb_names(config::VERBS),
-                ),
-                Some(Special::Tap) => (
-                    format!("tap repositories, {}", display_path(&layout.tap_dir())),
-                    verb_names(tap::VERBS),
-                ),
-                _ => (
-                    "the startup file of the shell running byk".to_string(),
-                    verb_names(shell::VERBS),
-                ),
-            };
-            ((*name).to_string(), format!("{file}; commands: {verbs}"))
-        })
-        .collect()
-}
-
-fn verb_names(verbs: &[CommandVerb]) -> String {
-    verbs
-        .iter()
-        .map(|info| info.name)
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// 帮助里的目标写法：`byk -c file alias@ops`。

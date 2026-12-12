@@ -28,6 +28,40 @@ pub(crate) fn help_options() -> Vec<(String, &'static str)> {
     vec![("--help, -h".to_string(), "Show this help")]
 }
 
+/// `-h` / `--help` 的补全候选。
+pub(crate) fn help_flag_candidates(partial: &str) -> Vec<String> {
+    ["--help", "-h"]
+        .into_iter()
+        .filter(|flag| flag.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+/// 动词表里前缀匹配的名字。
+pub(crate) fn verb_candidates(verbs: &[VerbInfo], partial: &str) -> Vec<String> {
+    verbs
+        .iter()
+        .map(|info| info.name)
+        .filter(|name| name.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+/// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
+///
+/// 只认注册过的动词：拼错的动词仍交给分发层报 `Unknown command`，
+/// 与先校验动词、再看帮助开关的顺序一致。
+pub(crate) fn requested_verb_help(
+    verbs: &'static [VerbInfo],
+    args: &[String],
+) -> Option<&'static VerbInfo> {
+    let (verb, rest) = args.split_first()?;
+    let info = verbs.iter().find(|info| info.name == verb.as_str())?;
+    rest.iter()
+        .any(|arg| arg == "-h" || arg == "--help")
+        .then_some(info)
+}
+
 /// 逐动词页的公共骨架：描述、命令自己的上下文行、Usage、Options。
 ///
 /// 返回文本停在 Options 段的末尾换行上，调用方还能追加自己的段，最后再补空行。
@@ -57,8 +91,8 @@ mod tests {
             usage: "<setting>",
         };
         assert_eq!(
-            info.usage_line("byk -c file config"),
-            "byk -c file config get [OPTIONS] <setting>"
+            info.usage_line("byk -c config"),
+            "byk -c config get [OPTIONS] <setting>"
         );
 
         let bare = VerbInfo {
@@ -67,8 +101,8 @@ mod tests {
             usage: "",
         };
         assert_eq!(
-            bare.usage_line("byk -c file config"),
-            "byk -c file config list [OPTIONS]"
+            bare.usage_line("byk -c config"),
+            "byk -c config list [OPTIONS]"
         );
     }
 }

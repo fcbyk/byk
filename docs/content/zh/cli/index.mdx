@@ -7,7 +7,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
 
-它的命令行只有三层——**别名**、**四个内置命令**（`file`、`print`，以及要用设置打开的 `add` / `remove`）和**三个选项**。除了保留字，任何一个词都可以是别名。
+它的命令行只有三层——**别名**、**七个内置命令**（`config`、`file`、`tap`、`shell`、`print` 与 `add` / `remove`）和**四个选项**。除了保留字，任何一个词都可以是别名。
 
 ## 安装
 
@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 安装脚本只负责把二进制放进 `PATH`。补全单独装一次：
 
 ```bash
-byk -c file shell add completion
+byk -c shell add completion
 ```
 
 ## 快速开始
@@ -71,10 +71,11 @@ byk --scope work@hello hello
 
 - [命令行](/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
 - [添加与删除](/cli/add) —— `byk add` / `byk remove`：从 tap 装一个别名文件
-- [文件](/cli/file) —— `byk -c file <目标> <命令>`：改 byk 的文件
+- [文件](/cli/file) —— `byk -c file <目标> <命令>`：改一个别名文件
 - [输出](/cli/print) —— `byk -c print <请求>`：byk 的信息
-- [设置](/cli/config) —— `byk -c file config`：设置项与额外的文件域
-- [Shell](/cli/shell) —— `byk -c file shell`：启动文件里的补全块
+- [设置](/cli/config) —— `byk -c config`：设置项与额外的文件域
+- [Tap](/cli/tap) —— `byk -c tap`：安装、更新与删除 tap 仓库
+- [Shell](/cli/shell) —— `byk -c shell`：启动文件里的补全块
 - [快速开始](/cli/alias/start) —— 三分钟写出第一个别名文件
 - [别名配置](/cli/alias/config) —— 字段、继承、冲突、文件作用域
 - [参数处理](/cli/alias/placeholders) —— 占位符与参数消耗规则

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge};
-use crate::builtin::file::tap::{self, DefaultRepo, with_prefix};
+use crate::builtin::tap::{self, DefaultRepo, with_prefix};
 use crate::deps::Origin;
 use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};

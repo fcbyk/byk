@@ -377,7 +377,7 @@ byk -c file alias@tool deps uninstall    # 删除整个专属目录
 
 `src` 里的变量在 clone 时用来源的 `$var` 加 `${byk_dir}` 展开，本地来源还加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义名称会失败：它们只相对于未来的某次调用或另一个文件才有意义。`$var` 的平台映射按执行 clone 的机器取值。
 
-**通道永不写进 `src`。** 写下的永远是规范上游 URL（`https://raw.githubusercontent.com/…`）；是否走镜像由 `byk -c file config` 里的 `net.github` 在请求时决定，所以同一份文件换机器不用改写。
+**通道永不写进 `src`。** 写下的永远是规范上游 URL（`https://raw.githubusercontent.com/…`）；是否走镜像由 `byk -c config` 里的 `net.github` 在请求时决定，所以同一份文件换机器不用改写。
 
 写回冻结来源会让 clone 重新序列化文档（键排序）。既没有 `$deps` 也没有 `$clone` 的文件不动，保持逐字节副本；`src` 本来就全是绝对地址时也不重写，所以 clone 两次不会产生 diff。
 

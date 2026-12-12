@@ -12,7 +12,7 @@
 byk 只有两件事：
 
 - `byk <别名...>` —— 执行别名
-- `byk -c <内置命令>` —— 跑内置命令：`file` 改 byk 的文件，`print` 输出 byk 的信息，`add` / `remove` 装或删一个 tap 别名文件
+- `byk -c <内置命令>` —— 跑内置命令：`config` 管设置，`file` 管别名文件，`tap` 管 tap 仓库，`shell` 管补全，`print` 输出 byk 的信息，`add` / `remove` 装或删一个 tap 别名文件
 
 选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
 
