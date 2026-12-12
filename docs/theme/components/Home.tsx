@@ -137,12 +137,12 @@ export function BykHome() {
             <pre className="b-term__body">
               <code>
                 <span className="t-p">$ </span>
-                <span className="t-c">byk file alias@hi init</span>
+                <span className="t-c">byk -c file alias@hi init</span>
                 {'\n'}
                 <span className="t-x">Created ~/.byk/alias/hi.byk.json</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
-                <span className="t-c">byk file alias@hi set hello</span>{' '}
+                <span className="t-c">byk -c file alias@hi set hello</span>{' '}
                 <span className="t-a">--cmd</span>{' '}
                 <span className="t-v">{'"echo hello world"'}</span>
                 {'\n'}
@@ -186,7 +186,7 @@ export function BykHome() {
           </Link>
 
           <Link href={`${langPrefix}/cli/file`} className="b-feature">
-            <span className="b-feature__mark">byk file work@run set</span>
+            <span className="b-feature__mark">byk -c file work@run set</span>
             <h3 className="b-feature__title">{t('homeFeat2Title')}</h3>
             <p className="b-feature__desc">
               {t('homeFeat2DescA')}{' '}
@@ -225,18 +225,18 @@ export function BykHome() {
               <pre className="b-term__body b-term__body--sm">
                 <code>
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk file alias@ops init</span>
+                  <span className="t-c">byk -c file alias@ops init</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk file alias@ops set clean</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk -c file alias@ops set clean</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"go clean -cache"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk file alias@ops set serve</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk -c file alias@ops set serve</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"go run ./cmd/api"'}</span>
                   {'\n\n'}
                   <span className="t-p">$ </span>
-                  <span className="t-c">byk file alias@ops set deploy</span> <span className="t-a">--cmd</span>{' '}
+                  <span className="t-c">byk -c file alias@ops set deploy</span> <span className="t-a">--cmd</span>{' '}
                   <span className="t-v">{'"deploy --env {env}"'}</span> {'\\'}
                   {'\n'}
                   <span className="t-a">{'    --mode interactive'}</span>
@@ -293,22 +293,22 @@ export function BykHome() {
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile3Label')}</span>
-            <p className="b-tile__cmd">byk print paths</p>
+            <p className="b-tile__cmd">byk -c print paths</p>
             <p className="b-tile__desc">{t('homeTile3Desc')}</p>
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile5Label')}</span>
-            <p className="b-tile__cmd">byk print check</p>
+            <p className="b-tile__cmd">byk -c print check</p>
             <p className="b-tile__desc">{t('homeTile5Desc')}</p>
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile6Label')}</span>
-            <p className="b-tile__cmd">byk file alias@ops -h</p>
+            <p className="b-tile__cmd">byk -c file alias@ops -h</p>
             <p className="b-tile__desc">{t('homeTile6Desc')}</p>
           </div>
           <div className="b-tile">
             <span className="b-tile__label">{t('homeTile4Label')}</span>
-            <p className="b-tile__cmd">byk print -h</p>
+            <p className="b-tile__cmd">byk -c print -h</p>
             <p className="b-tile__desc">{t('homeTile4Desc')}</p>
           </div>
         </div>

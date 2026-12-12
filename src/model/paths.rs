@@ -107,7 +107,7 @@ impl PathLayout {
         self.root_dir.join("tap")
     }
 
-    /// `byk add` 的账本：CLI Home 根部的 `add.json`。
+    /// `byk -c add` 的账本：CLI Home 根部的 `add.json`。
     ///
     /// 放在 alias 目录之外：那里只看 `*.byk.json`，但账本混进去早晚会被
     /// 当成一个别名文件扫到。

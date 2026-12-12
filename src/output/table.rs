@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn usage_wraps_to_the_terminal_width_and_keeps_the_indent() {
-        let text = "byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...";
+        let text = "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...";
         let lines: Vec<String> = usage_lines(text, 30)
             .iter()
             .map(|line| strip_ansi(line))

@@ -1,6 +1,6 @@
 //! `file` 的动词。
 //!
-//! 标 `pub(crate)` 的四个是 `byk add` / `byk remove` 借用的实现，其余只属于 `file`。
+//! 标 `pub(crate)` 的四个是 `byk -c add` / `byk -c remove` 借用的实现，其余只属于 `file`。
 
 pub(super) mod clear;
 pub(crate) mod clone;

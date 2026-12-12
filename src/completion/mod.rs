@@ -1156,7 +1156,7 @@ mod tests {
             get_completions("--s", &env.layout),
             vec!["--scope".to_string()]
         );
-        // `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
+        // `--paths` / `--check` 移到了 `byk -c print`：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
         // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
         assert!(get_completions("--c", &env.layout).is_empty());

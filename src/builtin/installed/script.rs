@@ -591,7 +591,7 @@ fn check_available(plan: &Plan, layout: &PathLayout) -> Result<(), String> {
     let file = alias_path(layout, &plan.stem);
     match fs::symlink_metadata(&file) {
         Ok(_) => Err(format!(
-            "File already exists: {}\nHint: it was not installed by `byk add`; move or remove it first",
+            "File already exists: {}\nHint: it was not installed by `byk -c add`; move or remove it first",
             file.display()
         )),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),

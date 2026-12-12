@@ -1,4 +1,4 @@
-//! `byk add` / `byk remove`：往别名域加一个别名，再按账本删掉它。
+//! `byk -c add` / `byk -c remove`：往别名域加一个别名，再按账本删掉它。
 //!
 //! `add` 有两条路：装一个 tap 别名文件（自动命名 + `clone --tap` + `deps install` +
 //! 记账），或把脚本写成 `scripts_<key>.byk.json`（`--scripts`）。`remove` 只认账本，
@@ -194,7 +194,7 @@ fn remove_page(layout: &PathLayout) -> String {
     ];
 
     let mut output = page_header(
-        "Remove an alias file installed by `byk add`",
+        "Remove an alias file installed by `byk -c add`",
         layout,
         REMOVE_USAGE,
     );

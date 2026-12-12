@@ -45,7 +45,7 @@ Only these eight `$`-prefixed keys are interpreted at file level; any other `$xx
 
 - A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c print check` reports them
 - Chinese key names are supported
-- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
+- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk -c file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
 ```json title="chinese-keys.byk.json"
 {

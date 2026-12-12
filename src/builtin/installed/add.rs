@@ -1,4 +1,4 @@
-//! `byk add`：自动命名 + `clone --tap` + `deps install` + 记账。
+//! `byk -c add`：自动命名 + `clone --tap` + `deps install` + 记账。
 //!
 //! 文件落到默认域，名字是来源三元组拼出来的 `user_repo_key`：带来源让同名 key 能
 //! 共存，裸调用名仍由文件内部定义的 key 决定，两件事互不干扰。
@@ -65,7 +65,7 @@ fn check_available(triple: &str, stem: &str, layout: &PathLayout) -> Result<(), 
     let file = target_path(&layout.alias_dir(), stem);
     match fs::symlink_metadata(&file) {
         Ok(_) => Err(format!(
-            "File already exists: {}\nHint: it was not installed by `byk add`; move or remove it first",
+            "File already exists: {}\nHint: it was not installed by `byk -c add`; move or remove it first",
             file.display()
         )),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -220,7 +220,7 @@ mod tests {
         let err = run("hello", &layout).unwrap_err();
 
         assert!(err.starts_with("File already exists:"), "{err}");
-        assert!(err.contains("not installed by `byk add`"), "{err}");
+        assert!(err.contains("not installed by `byk -c add`"), "{err}");
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             r#"{"mine": "echo mine"}"#

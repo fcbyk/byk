@@ -60,7 +60,7 @@
           }
         },
         "$deps": {
-          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk file <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\", \"name\": \"cli\"}]}",
+          "description": "文件级依赖声明：files 取资产文件（绝对地址用 curl 下载，本地路径直接复制），pip / npm 装包到同一专属目录。依赖目录是文件所在目录的 .byk_deps/<文件名>/（匿名文件是 .byk_deps/@/），链接文件按目标文件算；别名里用 ${deps_dir} 引用。安装：byk -c file <文件key> deps install，查看：status，卸载：uninstall。文件安装是同步：缺的装、变的重下、声明里移除的删（清单记在专属目录的 .byk-deps.json）；pip / npm 包每次安装都会执行。解压交给系统 tar，归档条目拒绝越界路径。示例：{\"files\": [\"https://example.com/tool.tar.gz\", {\"src\": \"https://example.com/cli.tar.gz\", \"extract\": true, \"to\": \"opt\", \"name\": \"cli\"}]}",
           "type": "object",
           "properties": {
             "files": {

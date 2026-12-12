@@ -1,4 +1,4 @@
-//! `byk print`：打印 byk 自己知道的事，从不运行别名、从不写磁盘。
+//! `byk -c print`：打印 byk 自己知道的事，从不运行别名、从不写磁盘。
 //!
 //! 请求分两种输出形态（见 [`requests::Shape`]）：报告有两套形态、`--json` 可切；
 //! 直出只有一种，`--json` 在那里是错误。`paths <name>` 从报告里取一个裸值，
@@ -144,7 +144,7 @@ fn json_refusal(name: &str) -> String {
 
 fn unknown_request(name: &str) -> String {
     format!(
-        "unknown request {:?}\n  Run `byk print` to list requests.",
+        "unknown request {:?}\n  Run `byk -c print` to list requests.",
         name
     )
 }

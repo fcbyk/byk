@@ -7,7 +7,7 @@ description: byk -c add 从 tap 索引装一个别名文件，或用 --scripts �
 
 两个命令都是内置的，只从 `-c` 进——`byk add` 是一次普通的别名查找。
 
-`byk add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`add --scripts` 则把一份现成脚本直接写成别名文件。`byk remove` 撤销这两者。tap 那条路没有新的底层逻辑——它就是 `clone --tap` 与 `file destroy` 前面加了一本账；脚本那条路也只是把脚本与依赖写成一份 `$deps`，再交给 `deps install`。
+`byk -c add` 装一个工具：挑一个稳定的文件名、从 tap 索引 clone、装文件声明的依赖，再记一笔账。`add --scripts` 则把一份现成脚本直接写成别名文件。`byk -c remove` 撤销这两者。tap 那条路没有新的底层逻辑——它就是 `clone --tap` 与 `file destroy` 前面加了一本账；脚本那条路也只是把脚本与依赖写成一份 `$deps`，再交给 `deps install`。
 
 ```bash
 byk -c add hello               # 单 key：配了默认仓库就先问它，再搜本地索引

@@ -1,4 +1,4 @@
-//! `byk file` 的补全候选：目标、动词、选项、来源文件与已有 key。
+//! `byk -c file` 的补全候选：目标、动词、选项、来源文件与已有 key。
 
 use std::fs;
 use std::path::Path;

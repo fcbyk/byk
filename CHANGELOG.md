@@ -25,6 +25,7 @@
 - **`deps`**: retry hints print `byk -c file alias@<file> deps install`, the form that actually runs
 - **Merge**: a file scanned under several identities — cwd is the `alias` directory, or a link file points at a file in cwd — merges once instead of reporting `multiple sources #clash` for the same copy
 - **Completion**: zsh initializes the completion system when the startup file never ran `compinit`, instead of failing with `command not found: compdef` on every new terminal
+- **Hints**: `print`'s unknown-request message, the install script, and the leftover docs and comments name the `-c` form, so every command they print runs
 
 ## v0.11.0 (2026-12-07)
 

@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn removed_options_are_plain_words_now() {
-        // `--paths` / `--check` 撤了：它们并进了 `byk print`，不再有第二种形态
+        // `--paths` / `--check` 撤了：它们并进了 `byk -c print`，不再有第二种形态
         assert_eq!(
             parse(&["--paths"]),
             Route::Alias {

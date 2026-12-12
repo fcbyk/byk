@@ -122,7 +122,7 @@ pub(super) fn stem_of_entry(
     {
         Some(stem) => Ok(stem.to_string()),
         None => Err(format!(
-            "Invalid entry in {}: {:?} must map to a file name\nHint: fix it by hand, then run `byk remove` again",
+            "Invalid entry in {}: {:?} must map to a file name\nHint: fix it by hand, then run `byk -c remove` again",
             path.display(),
             triple
         )),

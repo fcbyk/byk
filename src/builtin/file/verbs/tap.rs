@@ -70,7 +70,7 @@ impl Spec {
 
 /// 一次 tap 路由的来源身份：`<user>/<repo>/<key>`。
 ///
-/// `byk add` 拿它拼文件名与账本键，所以 ref 不在里面——同一来源换 ref 仍是同一个
+/// `byk -c add` 拿它拼文件名与账本键，所以 ref 不在里面——同一来源换 ref 仍是同一个
 /// 身份，想换版本得先 `remove`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TapName {
