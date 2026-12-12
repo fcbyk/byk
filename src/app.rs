@@ -13,7 +13,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         // 两个早退选项都不吃参数：多写的词报错，而不是静默忽略。
         Route::Help { extra } => match extra_args(extra, "help") {
             Some(code) => code,
-            None => output::page::run(layout, &builtin::commands(layout)),
+            None => output::page::run(layout),
         },
         Route::Version { extra } => match extra_args(extra, "version") {
             Some(code) => code,
@@ -33,24 +33,14 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             }
         },
 
-        // `-c` 是内置命令的显式入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
+        // `-c` 是内置命令的唯一入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
         Route::CommandUsage => output::page::render_command_usage(builtin::all()),
-        Route::Command { name, args } => finish(builtin::run_explicit(name, args, layout)),
+        Route::Command { name, args } => finish(builtin::run(name, args, layout)),
         Route::Conflict => {
             eprintln!("--scope and --command cannot be combined");
             1
         }
 
-        // 内置命令排在别名之前：同名的别名被遮蔽，不会两边都跑。
-        // 关着的 `add` / `remove` 不注册，名字回到别名查找。
-        Route::Builtin { name, args } => match builtin::run(name, args, layout) {
-            Some(result) => finish(result),
-            None => {
-                let mut words = vec![(*name).to_string()];
-                words.extend(args.iter().cloned());
-                finish(alias::run(&words, layout))
-            }
-        },
         Route::Alias { words } => finish(alias::run(words, layout)),
     }
 }

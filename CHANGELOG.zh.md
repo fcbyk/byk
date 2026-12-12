@@ -2,24 +2,25 @@
 
 ### 破坏性变更
 
-- **`file add`**: 移除——`byk file alias@ops add ./hello.py` → 用 `set` 登记别名，并在 `$deps.files` 里自行声明副本
-- **`clone`**: 移除 `-d` / `--deps`——`byk file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk file alias@ops deps install`
+- **`file add`**: 移除——`byk -c file alias@ops add ./hello.py` → 用 `set` 登记别名，并在 `$deps.files` 里自行声明副本
+- **`clone`**: 移除 `-d` / `--deps`——`byk -c file alias@ops clone <来源> -d` → 先 `clone <来源>`，再 `byk -c file alias@ops deps install`
 - **`$deps.files[].owner`**: 移除——删掉该字段；条目不再随别名 key 删除，也不随 `merge` 搬运
-- **`file tap`**: 名字分两层——`aaa/bb` 在 GitHub 上是 `aaa/byk-bb`、落盘到 `~/.byk/tap/aaa/byk-bb`，显示与补全仍是 `aaa/bb`；前缀只加不回读，`aaa/byk-bb` 指的是 `aaa/byk-byk-bb`。账本 `tap/index.json` 移除：装了什么就扫 `byk-*` 目录，`add` / `remove` 只是克隆或删除那个目录，钉住的 ref 记在 checkout 的 `.git/config`（`byk.ref`）。不叫 `byk-*` 的仓库要给出地址：`byk file tap add aaa/bb <git-url>`
+- **`file tap`**: 名字分两层——`aaa/bb` 在 GitHub 上是 `aaa/byk-bb`、落盘到 `~/.byk/tap/aaa/byk-bb`，显示与补全仍是 `aaa/bb`；前缀只加不回读，`aaa/byk-bb` 指的是 `aaa/byk-byk-bb`。账本 `tap/index.json` 移除：装了什么就扫 `byk-*` 目录，`add` / `remove` 只是克隆或删除那个目录，钉住的 ref 记在 checkout 的 `.git/config`（`byk.ref`）。不叫 `byk-*` 的仓库要给出地址：`byk -c file tap add aaa/bb <git-url>`
 - **`-V` / `--version`**: 版本简写改大写——`byk -v` → `byk -V`
+- **全局路由**: 内置命令不再占第一词，唯一的入口是 `-c` / `--command`——`byk file ...` → `byk -c file ...`，`byk print ...` → `byk -c print ...`，`byk add ...` → `byk -c add ...`，`byk remove ...` → `byk -c remove ...`。帮助页的 `Command or Aliases:` 收成 `Aliases:`（只剩别名），`command.add` / `command.remove` 设置移除——`add` / `remove` 不再需要打开。升级后请重跑一次 `byk -c file shell add completion`
 
 ### 新功能
 
-- **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录。两个都要 `command.add` / `command.remove` 为真才存在
-- **`add --scripts`**: 把脚本写成 `scripts_<key>.byk.json`——脚本本体、`files` 与 pip/npm 包都进 `$deps` 并当场装好；`byk remove scripts/<key>` 与之对称
-- **`tap.default`**: 默认 tap 仓库变成设置项，且没有内置默认值——配好之后，单 key 经 curl 读那份索引而不克隆仓库，本地装了就用它作答，取不到才回退其余本地索引；`byk file tap list` 与 `-h` 用一行 `Default:` 标出来（没配时写 `none`）
+- **`add` / `remove`**: 一步装好一个 tap 别名文件，也能一步撤销——`byk add` 按来源把文件命名成 `user_repo_key.byk.json` 落到别名域，clone 索引里的条目、跑 `deps install`，再记进 `~/.byk/add.json`；`byk remove` 只删这本账里记过的文件，连带清依赖目录。两者都只从 `-c` 进，不占别名
+- **`add --scripts`**: 把脚本写成 `scripts_<key>.byk.json`——脚本本体、`files` 与 pip/npm 包都进 `$deps` 并当场装好；`byk -c remove scripts/<key>` 与之对称
+- **`tap.default`**: 默认 tap 仓库变成设置项，且没有内置默认值——配好之后，单 key 经 curl 读那份索引而不克隆仓库，本地装了就用它作答，取不到才回退其余本地索引；`byk -c file tap list` 与 `-h` 用一行 `Default:` 标出来（没配时写 `none`）
 - **`byk.tap.json`**: 字符串值以 `.py` / `.js` / `.mjs` / `.cjs` 结尾时是脚本条目——按 `add --scripts` 的同一套解析生成别名文件（`$deps` 与 `$cmd` 一起），`clone --tap` / `merge --tap` / `byk add` 都认；key 就是这个别名的名字
 - **补全**: zsh 下，叶子命令以 `${args}` / `${...args}` 结尾时按目标命令补——`byk hello <TAB>` 等同 `git branch <TAB>`；目标本身是 byk 的命令行时由 byk 自己补，四个 shell 一致
-- **`-c` / `--command`**: 显式运行一个内置命令——`byk -c print paths` 等同 `byk print paths`，`byk -c` 列出内置命令表；名字不命中时报 `Unknown builtin` 而不回落到别名，与 `--scope` 互斥
+- **`-c` / `--command`**: 显式运行一个内置命令——`byk -c print paths` 等同 `byk -c print paths`，`byk -c` 列出内置命令表；名字不命中时报 `Unknown builtin` 而不回落到别名，与 `--scope` 互斥
 
 ### 问题修复
 
-- **`deps`**: 重试提示改成可执行的 `byk file alias@<文件> deps install`
+- **`deps`**: 重试提示改成可执行的 `byk -c file alias@<文件> deps install`
 - **合并空间**: 同一份文件被扫成多个身份时只合并一次——cwd 就是 `alias` 目录，或链接文件指向 cwd 里的文件——不再对同一份内容报 `multiple sources #clash`
 - **补全**: zsh 在启动文件没跑过 `compinit` 时自己初始化补全系统，不再每次开终端都报 `command not found: compdef` 且补全失效
 

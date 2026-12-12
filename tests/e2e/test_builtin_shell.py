@@ -14,17 +14,17 @@ import pytest
 BASH_PROFILE = "export PATH=/usr/local/bin:$PATH\n"
 
 BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk print completion {shell}); fi
+if command -v byk >/dev/null 2>&1; then source <(byk -c print completion {shell}); fi
 # End of byk cli completions
 """
 
 LEGACY = (
     "if command -v byk >/dev/null 2>&1; "
-    "then source <(byk print completion zsh); fi\n"
+    "then source <(byk -c print completion zsh); fi\n"
 )
 
 PWSH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion pwsh | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c print completion pwsh | Out-String | Invoke-Expression }
 # End of byk cli completions
 """
 
@@ -33,7 +33,7 @@ WINDOWS_POWERSHELL_BLOCK = PWSH_BLOCK.replace("completion pwsh", "completion pow
 
 def shell_cmd(runner, *args, env=None, shell="/bin/zsh"):
     """跑一条 `file shell` 命令，环境固定当前 shell 为 zsh。"""
-    return runner.run("file", "shell", *args, env={"SHELL": shell, "ZDOTDIR": "", **(env or {})})
+    return runner.run("-c", "file", "shell", *args, env={"SHELL": shell, "ZDOTDIR": "", **(env or {})})
 
 
 def read(path):
@@ -62,7 +62,7 @@ def test_bare_call_is_the_help_page(runner):
     assert bare.stdout == help_page.stdout
     # 状态在前，用法定在后
     assert bare.stdout.index("Completion:") < bare.stdout.index("Usage:")
-    assert "Usage: byk file shell [OPTIONS] [COMMAND] [ITEM]" in bare.stdout
+    assert "Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]" in bare.stdout
     assert "  completion  Shell completion" in bare.stdout
 
 
@@ -313,7 +313,7 @@ def test_help_after_a_verb_shows_its_usage(runner):
     result = shell_cmd(runner, "add", "-h")
 
     assert result.returncode == 0
-    assert "Usage: byk file shell add [OPTIONS] <item>" in result.stdout
+    assert "Usage: byk -c file shell add [OPTIONS] <item>" in result.stdout
     assert "Items:" in result.stdout
     # 逐动词页不带状态块
     assert "Shell:" not in result.stdout
@@ -326,7 +326,7 @@ def test_a_shell_argument_is_rejected_with_where_to_run_it(runner):
     assert result.stderr.strip() == (
         "`add` takes no shell argument: it always updates the startup file of "
         "the shell running byk\n"
-        "Hint: run `byk file shell add completion` from bash to set up bash"
+        "Hint: run `byk -c file shell add completion` from bash to set up bash"
     )
     # 一句都不落盘：参数这一层就挡住了
     assert not (runner.home / ".bash_profile").exists()
@@ -373,7 +373,7 @@ def test_modifying_without_a_startup_file_fails(runner):
 
 def test_no_shell_argument_completes_to_nothing(runner):
     def complete(*words):
-        return runner.run("print", "candidates", *words).stdout.split()
+        return runner.run("-c", "print", "candidates", "-c", *words).stdout.split()
 
     assert complete("file", "shell", "") == ["add", "remove"]
     assert complete("file", "shell", "a") == ["add"]

@@ -19,9 +19,9 @@ use crate::output::table;
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 
-const ADD_USAGE: &str = "byk add [--scripts] <source>";
+const ADD_USAGE: &str = "byk -c add [--scripts] <source>";
 
-const REMOVE_USAGE: &str = "byk remove [OPTIONS] <target>";
+const REMOVE_USAGE: &str = "byk -c remove [OPTIONS] <target>";
 
 /// `add` 的脚本模式；`add <source>` 保持 tap 语义。
 const SCRIPTS_FLAG: &str = "--scripts";
@@ -37,18 +37,18 @@ pub(crate) fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
         return match rest {
             [source] if !source.starts_with('-') => script::run(source, layout),
             [] => Err(format!(
-                "{SCRIPTS_FLAG} requires a script\nHint: e.g. `byk add {SCRIPTS_FLAG} ./tool.py`"
+                "{SCRIPTS_FLAG} requires a script\nHint: e.g. `byk -c add {SCRIPTS_FLAG} ./tool.py`"
             )),
             [extra, ..] if extra.starts_with('-') => Err(format!("Unknown option: {extra}")),
             _ => Err(one_argument(
                 "add --scripts",
                 "script",
-                "`byk add --scripts ./tool.py`",
+                "`byk -c add --scripts ./tool.py`",
             )),
         };
     }
     if !rest.is_empty() {
-        return Err(one_argument("add", "source", "`byk add aaa/bb/hello`"));
+        return Err(one_argument("add", "source", "`byk -c add aaa/bb/hello`"));
     }
     if first.starts_with('-') {
         return Err(format!("Unknown option: {}", first));
@@ -68,7 +68,7 @@ pub(crate) fn remove(args: &[String], layout: &PathLayout) -> Result<(), String>
         return Err(one_argument(
             "remove",
             "target",
-            "`byk remove aaa/bb/hello`",
+            "`byk -c remove aaa/bb/hello`",
         ));
     }
     if target.starts_with('-') {
@@ -111,7 +111,7 @@ fn render_list(entries: &[(String, String)], layout: &PathLayout) -> String {
     if entries.is_empty() {
         output.push_str(&format!(
             "  Nothing installed by add\n  {}\n",
-            "Hint: install one with `byk add aaa/bb/hello`".dimmed()
+            "Hint: install one with `byk -c add aaa/bb/hello`".dimmed()
         ));
         return output;
     }
@@ -351,7 +351,7 @@ mod tests {
         let text = strip_ansi(&render_list(&[], &layout));
 
         assert!(text.contains("Nothing installed by add"), "{text}");
-        assert!(text.contains("byk add aaa/bb/hello"), "{text}");
+        assert!(text.contains("byk -c add aaa/bb/hello"), "{text}");
     }
 
     #[test]
@@ -379,7 +379,7 @@ mod tests {
 
         assert_eq!(
             add(&words(&["a", "b"]), &layout).unwrap_err(),
-            "add takes one source\nHint: e.g. `byk add aaa/bb/hello`"
+            "add takes one source\nHint: e.g. `byk -c add aaa/bb/hello`"
         );
         assert_eq!(
             add(&words(&["--tap"]), &layout).unwrap_err(),
@@ -398,11 +398,11 @@ mod tests {
 
         assert_eq!(
             add(&words(&["--scripts"]), &layout).unwrap_err(),
-            "--scripts requires a script\nHint: e.g. `byk add --scripts ./tool.py`"
+            "--scripts requires a script\nHint: e.g. `byk -c add --scripts ./tool.py`"
         );
         assert_eq!(
             add(&words(&["--scripts", "a.py", "b.py"]), &layout).unwrap_err(),
-            "add --scripts takes one script\nHint: e.g. `byk add --scripts ./tool.py`"
+            "add --scripts takes one script\nHint: e.g. `byk -c add --scripts ./tool.py`"
         );
         assert_eq!(
             add(&words(&["--scripts", "--bad"]), &layout).unwrap_err(),
@@ -417,7 +417,7 @@ mod tests {
 
         assert_eq!(
             remove(&words(&["a", "b"]), &layout).unwrap_err(),
-            "remove takes one target\nHint: e.g. `byk remove aaa/bb/hello`"
+            "remove takes one target\nHint: e.g. `byk -c remove aaa/bb/hello`"
         );
     }
 

@@ -1,4 +1,4 @@
-//! `byk file shell`：当前 shell 的启动文件（`~/.zshrc` 之类）。
+//! `byk -c file shell`：当前 shell 的启动文件（`~/.zshrc` 之类）。
 //!
 //! 目标按父进程与 `$SHELL` 探测，并且只改它——没有 `switch`，也不接受
 //! `add completion bash` 这样的指名：给 bash 装补全，就在 bash 里跑 byk。
@@ -37,10 +37,10 @@ pub(crate) const VERBS: &[VerbInfo] = &[
 /// `add` / `remove` 的对象。v1 只有一个，但位置留着：`path` 迟早要来。
 const ITEMS: &[(&str, &str)] = &[("completion", "Shell completion")];
 
-const BASE: &str = "byk file shell";
+const BASE: &str = "byk -c file shell";
 
 // shell 由环境决定，多写一个词就会被拒绝，所以用法行照实说。
-const USAGE: &str = "byk file shell [OPTIONS] [COMMAND] [ITEM]";
+const USAGE: &str = "byk -c file shell [OPTIONS] [COMMAND] [ITEM]";
 
 pub(crate) fn run(args: &[String], _layout: &PathLayout) -> Result<(), String> {
     let Some((verb, rest)) = args.split_first() else {
@@ -129,7 +129,10 @@ fn status_block() -> Result<Screen, String> {
                 .as_deref()
                 .map(rc::inspect)
                 .unwrap_or(State::Missing);
-            Ok(Screen::Modifiable(render_status(&path, detected, &state)))
+            let stale = content.as_deref().is_some_and(rc::calls_the_old_form);
+            Ok(Screen::Modifiable(render_status(
+                &path, detected, &state, stale,
+            )))
         }
         Target::NoFile(missing) => Ok(Screen::NoFile(render_no_file(&missing))),
     }
@@ -167,7 +170,11 @@ fn modify(args: &[String], action: Action) -> Result<(), String> {
                 );
                 if state.is_outdated() {
                     eprintln!(
-                        "Hint: `byk file shell remove completion` then `add` upgrades it to a marked block"
+                        "Hint: `byk -c file shell remove completion` then `add` upgrades it to a marked block"
+                    );
+                } else if rc::calls_the_old_form(text) {
+                    eprintln!(
+                        "Hint: this block calls `byk print ...`; `byk -c file shell remove completion` then `add` refreshes it"
                     );
                 }
                 return Ok(());
@@ -275,7 +282,7 @@ fn non_empty_var(name: &str) -> Option<OsString> {
     env::var_os(name).filter(|value| !value.is_empty())
 }
 
-fn render_status(path: &Path, detected: Detected, state: &State) -> String {
+fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) -> String {
     let mut fields = vec![
         (
             "Shell:",
@@ -297,8 +304,16 @@ fn render_status(path: &Path, detected: Detected, state: &State) -> String {
     };
     fields.push(("Completion:", state.label(), tone));
 
-    // 不再补一句「用 add 装上」：紧跟着的 `Commands:` 就是答案
-    format!("\n{}", render_fields(&fields))
+    let mut text = format!("\n{}", render_fields(&fields));
+    if stale {
+        text.push_str(&format!(
+            "\n{} Run {} then {} to refresh it\n",
+            "Hint:".yellow().bold(),
+            format!("`{} remove completion`", BASE).cyan(),
+            "`add`".cyan()
+        ));
+    }
+    text
 }
 
 /// cmd / `sh` 之类：只有「没有文件」和为什么，上下各留一个空行。
@@ -429,7 +444,7 @@ fn no_shell_argument(action: Action, given: &str) -> String {
     );
     match Shell::parse(given) {
         Some(shell) => format!(
-            "{base}\nHint: run `byk file shell {} completion` from {} to set up {}",
+            "{base}\nHint: run `byk -c file shell {} completion` from {} to set up {}",
             action.verb(),
             shell.name(),
             shell.name()
@@ -479,6 +494,7 @@ mod tests {
                 end: 14,
                 closed: true,
             },
+            false,
         ));
 
         // 三个标签同一级，冒号后一个空格就是内容
@@ -487,6 +503,26 @@ mod tests {
             "\nShell: zsh (from parent process)\n\
              FilePath: /home/coke/.zshrc\n\
              Completion: installed (lines 12-14)\n"
+        );
+    }
+
+    #[test]
+    fn an_old_block_points_at_the_refresh() {
+        let text = strip_ansi(&render_status(
+            Path::new("/home/coke/.zshrc"),
+            detected(Shell::Zsh, Source::Parent),
+            &State::Block {
+                start: 12,
+                end: 14,
+                closed: true,
+            },
+            true,
+        ));
+
+        assert!(text.contains("Hint:"), "{text}");
+        assert!(
+            text.contains("`byk -c file shell remove completion`"),
+            "{text}"
         );
     }
 
@@ -507,6 +543,7 @@ mod tests {
                 &link,
                 detected(Shell::Zsh, Source::Parent),
                 &State::Missing,
+                false,
             ));
 
             assert!(text.contains("FilePath: /"), "{text}");
@@ -522,6 +559,7 @@ mod tests {
             Path::new("/home/coke/.zshrc"),
             detected(Shell::Zsh, Source::Environment),
             &State::Missing,
+            false,
         ));
 
         assert!(text.contains("Shell: zsh (from $SHELL)"), "{text}");
@@ -595,7 +633,7 @@ mod tests {
     #[test]
     fn help_lists_verbs_and_items() {
         let text = strip_ansi(&render_help(""));
-        assert!(text.contains("Usage: byk file shell [OPTIONS] [COMMAND] [ITEM]"));
+        assert!(text.contains("Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]"));
         assert!(text.contains("  add     Enable shell completion"));
         assert!(text.contains("  remove  Disable shell completion"));
         assert!(text.contains("  completion  Shell completion"));
@@ -608,7 +646,7 @@ mod tests {
         let text = strip_ansi(&render_verb_help(info));
 
         assert!(text.starts_with("\nEnable shell completion\n\nUsage: "));
-        assert!(text.contains("Usage: byk file shell add [OPTIONS] <item>"));
+        assert!(text.contains("Usage: byk -c file shell add [OPTIONS] <item>"));
         assert!(text.contains("\nItems:\n  completion  Shell completion\n"));
         assert!(!text.contains("Shell:"), "{text}");
     }
@@ -623,6 +661,7 @@ mod tests {
                 end: 14,
                 closed: true,
             },
+            false,
         );
         let text = strip_ansi(&render_help(&status));
 
@@ -631,7 +670,10 @@ mod tests {
         assert_eq!(lines[1], "Shell: zsh (from parent process)");
         assert_eq!(lines[3], "Completion: installed (lines 12-14)");
         assert_eq!(lines[4], "");
-        assert_eq!(lines[5], "Usage: byk file shell [OPTIONS] [COMMAND] [ITEM]");
+        assert_eq!(
+            lines[5],
+            "Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]"
+        );
     }
 
     #[test]
@@ -682,7 +724,7 @@ mod tests {
             )
             .unwrap_err(),
             "`add` takes no shell argument: it always updates the startup file of the shell \
-             running byk\nHint: run `byk file shell add completion` from bash to set up bash"
+             running byk\nHint: run `byk -c file shell add completion` from bash to set up bash"
         );
 
         // 认不出来的词给不出「去 bash 里跑」这种建议，就只说多余

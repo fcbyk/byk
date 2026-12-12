@@ -18,7 +18,7 @@ pub(super) fn index() -> String {
         "`--json` goes after the request; it is an error on requests with no JSON form.\n\n",
     );
     output.push_str(&format!(
-        "{} byk print <REQUEST> [OPTIONS] [ARGS]...\n\n",
+        "{} byk -c print <REQUEST> [OPTIONS] [ARGS]...\n\n",
         "Usage:".green().bold()
     ));
 
@@ -46,7 +46,7 @@ pub(super) fn request(info: &RequestInfo) -> String {
     output.push_str(info.description);
     output.push_str(".\n\n");
     output.push_str(&format!(
-        "{} byk print {}{}\n\n",
+        "{} byk -c print {}{}\n\n",
         "Usage:".green().bold(),
         info.name,
         if info.usage.is_empty() {

@@ -14,7 +14,7 @@ import pytest
 SCRIPT = """set -u
 export HOME='__HOME__'
 cd '__CWD__'
-eval "$(byk print completion bash)"
+eval "$(byk -c print completion bash)"
 
 run() {
     id=$1
@@ -34,11 +34,11 @@ run() {
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
 run split_key 'byk --scope work@' byk --scope work @ ''
 run split_key_no_empty 'byk --scope work@' byk --scope work @
-run split_file_tokens 'byk file ' byk file ''
-run split_verbs 'byk file work@demo ' byk file work @ demo ''
-run split_verb_prefix 'byk file work@demo se' byk file work @ demo se
-run split_set_keys 'byk file work@demo set ' byk file work @ demo set ''
-run split_builtin 'byk file config ' byk file config ''
+run split_file_tokens 'byk -c file ' byk -c file ''
+run split_verbs 'byk -c file work@demo ' byk -c file work @ demo ''
+run split_verb_prefix 'byk -c file work@demo se' byk -c file work @ demo se
+run split_set_keys 'byk -c file work@demo set ' byk -c file work @ demo set ''
+run split_builtin 'byk -c file config ' byk -c file config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
@@ -49,8 +49,8 @@ run split_scope_keys 'byk --scope work@demo ' byk --scope work @ demo ''
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
 run intact_key 'byk --scope work@' byk --scope 'work@'
 run intact_scope_keys 'byk --scope work@demo ' byk --scope 'work@demo' ''
-run intact_verbs 'byk file work@demo ' byk file 'work@demo' ''
-run intact_set_keys 'byk file work@demo set ' byk file 'work@demo' set ''
+run intact_verbs 'byk -c file work@demo ' byk -c file 'work@demo' ''
+run intact_set_keys 'byk -c file work@demo set ' byk -c file 'work@demo' set ''
 run intact_group_children 'byk web ' byk 'web' ''
 run intact_domain_token 'byk --scope work' byk --scope 'work'
 """

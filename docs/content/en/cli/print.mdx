@@ -1,25 +1,25 @@
 ---
 title: Print
-description: byk print — read-only output for humans, scripts, shell completion, and editor plugins
+description: byk -c print — read-only output for humans, scripts, shell completion, and editor plugins
 ---
 
 # Print
 
-`byk print` is byk's read-only side: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It outputs what byk knows, for you to read as well as for scripts, shell completion, and editor plugins. It is a built-in command, matched by name before alias lookup.
+`byk -c print` is byk's read-only side: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It outputs what byk knows, for you to read as well as for scripts, shell completion, and editor plugins.
 
 ```bash
-byk print            # list requests
-byk print alias      # every alias in the merged space
-byk print paths      # directories and alias files
-byk print check      # scan diagnostics
-byk print resolve    # what an alias would run
+byk -c print            # list requests
+byk -c print alias      # every alias in the merged space
+byk -c print paths      # directories and alias files
+byk -c print check      # scan diagnostics
+byk -c print resolve    # what an alias would run
 ```
 
 `--json` belongs to the request: it must come after the request name (never before it). It is available only on the three report requests; `alias`, `candidates`, and `completion` have one output form, so `--json` there is an error rather than being ignored.
 
 Three rules apply to every request:
 
-- **stdout carries data only** — warnings and errors go to stderr, so `$(byk print …)` always yields a clean value
+- **stdout carries data only** — warnings and errors go to stderr, so `$(byk -c print …)` always yields a clean value
 - **usage errors exit 1** — unknown request, missing argument, unsupported shell, unknown path name
 - **no argument slots beyond the table** — one extra argument is an error, not something silently ignored
 
@@ -42,7 +42,7 @@ Three rules apply to every request:
 
 Prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `$desc`); leaves show their description, or the command when there is none.
 
-```text title="byk print alias"
+```text title="byk -c print alias"
 Aliases in MergeSpace:
   build   make build
   deploy  Alias group #2
@@ -57,7 +57,7 @@ Aliases in MergeSpace:
 
 Without a name it returns the directories plus the alias file list:
 
-```text title="byk print paths"
+```text title="byk -c print paths"
 CLI Home: /Users/you/.byk
 Alias: /Users/you/.byk/alias
 Config: /Users/you/.byk/byk.config.json
@@ -69,11 +69,11 @@ work@: /Users/you/proj/.byk.json
 work@run: /Users/you/proj/run.byk.json
 ```
 
-`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk file config`, and `Workdir` is the current directory scanned for local files. Each group below the separator lists the top-level alias files in one file domain; the `alias@` / `work@` key prefix tells the domain from the current directory.
+`CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk -c file config`, and `Workdir` is the current directory scanned for local files. Each group below the separator lists the top-level alias files in one file domain; the `alias@` / `work@` key prefix tells the domain from the current directory.
 
 File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `print check` to find content problems. Empty groups are omitted, including their separator.
 
-```json title="byk print paths --json"
+```json title="byk -c print paths --json"
 {
   "root": "/Users/you/.byk",
   "alias": "/Users/you/.byk/alias",
@@ -94,9 +94,9 @@ File names are validated, but contents are not parsed: a file with broken JSON s
 Shell scripts use `paths <name>`: it prints that value as a bare string — no quotes, no label, a single trailing newline — exactly the shape `$()` wants. `<name>` accepts `root`, `alias`, `workdir`, or `config`, matching the JSON fields one-to-one.
 
 ```bash
-INSTALL_DIR="$(byk print paths root)/bin"
-ALIAS_DIR="$(byk print paths alias)"
-CONFIG="$(byk print paths config)"
+INSTALL_DIR="$(byk -c print paths root)/bin"
+ALIAS_DIR="$(byk -c print paths alias)"
+CONFIG="$(byk -c print paths config)"
 ```
 
 A wrong name lists the valid ones and exits 1:
@@ -114,18 +114,18 @@ paths: unknown name "bin" (expected one of: root, alias, workdir, config)
 `check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file.
 
 ```text
-$ byk print check
+$ byk -c print check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
   error: cannot load link target /Users/you/.byk/alias/missing.byk.json
 ```
 
-With no problems it prints `Scanned N alias files; no problems.` and exits 0 — if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.` Otherwise the **text form exits 1**, so `byk print check` works directly in CI. `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, and `$var`. It only looks at configuration and takes no alias argument.
+With no problems it prints `Scanned N alias files; no problems.` and exits 0 — if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.` Otherwise the **text form exits 1**, so `byk -c print check` works directly in CI. `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, and `$var`. It only looks at configuration and takes no alias argument.
 
 The JSON form always exits 0: as long as the request ran, stdout carries a complete payload, and the caller reads `items`. That keeps "there are problems" apart from "the request failed".
 
-```json title="byk print check --json"
+```json title="byk -c print check --json"
 {
   "scanned": 2,
   "errors": 1,
@@ -164,17 +164,17 @@ The scan is not recursive, exactly like execution: it covers the process working
 Resolves an alias without running it: final command, working directory, PATH prefixes, and execution mode. Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file address>` it looks in that file only; without it, in the merged space.
 
 ```bash
-byk print resolve --scope work@run build --env staging
-byk print resolve dev build --env staging
+byk -c print resolve --scope work@run build --env staging
+byk -c print resolve dev build --env staging
 ```
 
-The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk print resolve work@run.build` and `--scope work@run build` reach the same alias.
+The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk -c print resolve work@run.build` and `--scope work@run build` reach the same alias.
 
-`--json` must come before `<key>`: everything after the key belongs to the alias, so in `byk print resolve build --env --json` the `--json` is passed to the alias.
+`--json` must come before `<key>`: everything after the key belongs to the alias, so in `byk -c print resolve build --env --json` the `--json` is passed to the alias.
 
 Built-in commands are not aliases: a first word of `file` or `print` is rejected with exit code 1, and so is a path segment that starts with `$` (a reserved field or custom metadata). Landing on a group is not an executable alias and exits 1 too.
 
-Text output puts the command first, then the other fields; `byk print resolve dev | head -1` is a quick way to see what will run.
+Text output puts the command first, then the other fields; `byk -c print resolve dev | head -1` is a quick way to see what will run.
 
 | Field | Meaning |
 |-------|---------|
@@ -193,7 +193,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **`command` is a template when `mode` is `interactive`.** The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation.
 - **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk print resolve --scope work@i int --json"
+```json title="byk -c print resolve --scope work@i int --json"
 {
   "key": "int",
   "source": "work@i",
@@ -218,10 +218,10 @@ An empty word lists merged aliases and built-in commands only — a file address
 With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
 
 ```bash
-$ byk print candidates grp ''
+$ byk -c print candidates grp ''
 inner
 
-$ byk print candidates --scope work@ops dev
+$ byk -c print candidates --scope work@ops dev
 build
 test
 ```
@@ -243,21 +243,21 @@ Unsupported shell: nushell
   Supported: zsh, bash, fish, powershell
 ```
 
-You do not need to call this by hand: `byk file shell add completion` writes it into your startup file. See [Shell](/cli/shell).
+You do not need to call this by hand: `byk -c file shell add completion` writes it into your startup file. See [Shell](/cli/shell).
 
 ## How completion hooks up
 
 `shell` installs completion into your current shell's startup file:
 
 ```bash
-byk file shell add completion
+byk -c file shell add completion
 ```
 
 What it writes is a marked block like this:
 
 ```bash
 # The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi
+if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi
 # End of byk cli completions
 ```
 
@@ -265,7 +265,7 @@ PowerShell gets its own syntax; the block in `$PROFILE` looks like this:
 
 ```powershell
 # The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion powershell | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c print completion powershell | Out-String | Invoke-Expression }
 # End of byk cli completions
 ```
 
@@ -275,12 +275,12 @@ In PowerShell the completion covers the global options and byk's own arguments �
 5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.
 :::
 
-`byk file shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/cli/shell).
+`byk -c file shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/cli/shell).
 
 ## Versions and compatibility
 
 Requests may be added over time. When integrating:
 
-- read request names from `byk print` (or `byk print -h`), never hardcode the list
+- read request names from `byk print` (or `byk -c print -h`), never hardcode the list
 - tolerate unknown fields when parsing the JSON; fields only get added
 - check `byk -V` first — a request the installed version lacks fails with exit code 1

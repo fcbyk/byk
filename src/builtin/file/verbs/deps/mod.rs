@@ -62,9 +62,9 @@ pub(crate) fn run(
     }
 }
 
-/// 提示里那条可复制的命令：`byk file alias@hello deps install` / `byk file work@hello deps install`。
+/// 提示里那条可复制的命令：`byk -c file alias@hello deps install` / `byk -c file work@hello deps install`。
 fn deps_command(scope: &Scope, stem: &str) -> String {
-    format!("byk file {} deps install", build_file_key(stem, scope))
+    format!("byk -c file {} deps install", build_file_key(stem, scope))
 }
 
 fn identity_of(target: &Path) -> Result<DepsIdentity, String> {

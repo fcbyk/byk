@@ -1,14 +1,13 @@
 //! `resolve`：别名解析后的完整信息，供人核对、供编辑器直接执行。
 //!
 //! `--json` 只能写在 `<key>` 之前：key 之后全是这个别名的参数，
-//! `byk print resolve build --env --json` 里的 `--json` 是给别名的。
+//! `byk -c print resolve build --env --json` 里的 `--json` 是给别名的。
 
 use std::path::PathBuf;
 
 use colored::Colorize;
 use serde::Serialize;
 
-use crate::builtin;
 use crate::execution;
 use crate::model::{Mode, PathLayout};
 use crate::resolve;
@@ -34,14 +33,8 @@ struct ResolveResponse {
 pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i32, String> {
     let (scope, words) = split_target(layout, args)?;
 
-    let key = match words.first() {
-        Some(value) if !value.is_empty() => value,
-        _ => return Err("missing <key>".to_string()),
-    };
-
-    // 内置命令不是别名：这个接口绝不能执行或创建文件
-    if builtin::active(key, layout).is_some() {
-        return Err(format!("not an alias (built-in command): {}", key));
+    if words.first().is_none_or(|value| value.is_empty()) {
+        return Err("missing <key>".to_string());
     }
 
     let hit = match &scope {
@@ -114,7 +107,7 @@ fn split_target(
 
 /// 文本形态：第一行就是那条命令，其余字段逐行标注。
 ///
-/// 命令放第一行是为了 `byk print resolve dev | head -1` 直接拿到它——人读这个
+/// 命令放第一行是为了 `byk -c print resolve dev | head -1` 直接拿到它——人读这个
 /// 请求，多半是想看「到底会跑什么」。
 fn render(response: &ResolveResponse) -> String {
     let mut text = format!("{}\n", response.command);

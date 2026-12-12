@@ -43,7 +43,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} alias file{} {} problems", problem_files, plural, has),
-                "Run byk print check for details".to_string(),
+                "Run byk -c print check for details".to_string(),
             ],
             vec![
                 format!(
@@ -53,7 +53,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     has,
                     "problems".yellow().bold()
                 ),
-                format!("Run {} for details", "byk print check".cyan().bold()),
+                format!("Run {} for details", "byk -c print check".cyan().bold()),
             ],
         )
     };
@@ -117,7 +117,7 @@ mod tests {
 
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], "4 alias files have problems");
-        assert_eq!(plain[2], "Run byk print check for details");
+        assert_eq!(plain[2], "Run byk -c print check for details");
         assert!(!plain.iter().any(|line| line.contains("BYK")));
         assert!(!plain.iter().any(|line| line.contains("Docs")));
     }

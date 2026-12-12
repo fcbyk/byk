@@ -131,7 +131,7 @@ def test_dotted_form_is_gone(runner):
 
 def test_scope_child_keys_are_completed(runner):
     runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
-    r = runner.run("print", "candidates", "--after-space", "--scope", "alias@ops", "dev")
+    r = runner.run("-c", "print", "candidates", "--after-space", "--scope", "alias@ops", "dev")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "test"]
 
@@ -139,10 +139,10 @@ def test_scope_child_keys_are_completed(runner):
 def test_scope_value_completes_file_addresses(runner):
     runner.prepare_alias_json("ops", {"build": "echo b"})
     # 先补到 `@` 为止，和 `file` 一样分两次 TAB
-    r = runner.run("print", "candidates", "--after-space", "--scope")
+    r = runner.run("-c", "print", "candidates", "--after-space", "--scope")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["work@", "alias@"]
 
-    r = runner.run("print", "candidates", "--scope", "alias@o")
+    r = runner.run("-c", "print", "candidates", "--scope", "alias@o")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["alias@ops"]

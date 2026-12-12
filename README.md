@@ -9,17 +9,12 @@ conventions for README, CHANGELOG, code comments and commit messages.
 
 > An alias runner. Commands live in `*.byk.json`, you call them by short names.
 
-byk has five parts and nothing else:
+byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk add <source>` — adds an alias from a tap or a script, dependencies included
-- `byk remove <target>` — removes one that `add` installed
-- `byk file` — edits byk's files: alias files, config, tap repositories, shell startup
-- `byk print` — prints byk's info
+- `byk -c <builtin>` — runs a built-in: `file` edits byk's files, `print` prints byk's info, `add` / `remove` install or remove one tap alias file
 
-Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin command. One binary, one config format.
-
-`add` and `remove` are off until you enable them: `byk file config set command.add true` (`command.remove` likewise).
+Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 
 ## Quick Start
 
@@ -50,12 +45,12 @@ byk deploy
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
-byk file alias@ops init
-byk file alias@ops set clean --cmd "go clean -cache"
-byk file alias@ops json
+byk -c file alias@ops init
+byk -c file alias@ops set clean --cmd "go clean -cache"
+byk -c file alias@ops json
 ```
 
-Already have one in a project? `byk file alias@run clone work@run` copies it over.
+Already have one in a project? `byk -c file alias@run clone work@run` copies it over.
 
 ## Installation
 

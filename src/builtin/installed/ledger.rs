@@ -158,7 +158,7 @@ fn ambiguous(target: &str, matches: &[&str]) -> String {
 
 fn shape_error(target: &str) -> String {
     format!(
-        "Target must be <user>/<repo>/<key> or scripts/<key>: {:?}\nHint: e.g. `byk remove aaa/bb/hello` or `byk remove scripts/hello`",
+        "Target must be <user>/<repo>/<key> or scripts/<key>: {:?}\nHint: e.g. `byk -c remove aaa/bb/hello` or `byk -c remove scripts/hello`",
         target
     )
 }

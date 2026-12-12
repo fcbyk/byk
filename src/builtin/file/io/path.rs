@@ -201,9 +201,8 @@ mod tests {
     }
 
     #[test]
-    fn a_builtin_command_name_is_not_a_file() {
-        // `file` 是命令名而不是目标：文件地址必须带 `@`；`config` / `shell`
-        // 在路由层就被接走了，到不了这里
+    fn a_bare_word_is_not_a_file() {
+        // 文件地址必须带 `@`：`config` / `shell` 由 `file` 自己接走，裸词到这里就是错
         assert_eq!(
             parse(&layout(), "file", &args(&["list"])),
             Err(UsageError::UnknownTarget("file".to_string()))

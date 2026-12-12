@@ -46,7 +46,7 @@ fn check_available(triple: &str, stem: &str, layout: &PathLayout) -> Result<(), 
 
     if object.contains_key(triple) {
         return Err(format!(
-            "Already installed: {}\nHint: `byk remove {}` first",
+            "Already installed: {}\nHint: `byk -c remove {}` first",
             triple, triple
         ));
     }
@@ -57,7 +57,7 @@ fn check_available(triple: &str, stem: &str, layout: &PathLayout) -> Result<(), 
         .find(|(_, value)| value.as_str() == Some(stem))
     {
         return Err(format!(
-            "File name collision: {:?} and {:?} both map to {}.byk.json\nHint: `byk remove {}` first",
+            "File name collision: {:?} and {:?} both map to {}.byk.json\nHint: `byk -c remove {}` first",
             other, triple, stem, other
         ));
     }
@@ -204,7 +204,7 @@ mod tests {
 
         assert_eq!(
             err,
-            "Already installed: aaa/bb/hello\nHint: `byk remove aaa/bb/hello` first"
+            "Already installed: aaa/bb/hello\nHint: `byk -c remove aaa/bb/hello` first"
         );
     }
 
@@ -245,7 +245,7 @@ mod tests {
         let err = run("hello", &layout).unwrap_err();
 
         assert!(err.starts_with("File name collision:"), "{err}");
-        assert!(err.contains("`byk remove a_b/hello/x`"), "{err}");
+        assert!(err.contains("`byk -c remove a_b/hello/x`"), "{err}");
     }
 
     #[test]

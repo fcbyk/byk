@@ -2,7 +2,7 @@
 //!
 //! 两种形态的分工是格式定义的：**能解析的报告是一次成功的调用，要人读的报告是
 //! 一个判决**。所以 `--json` 恒退 0，问题在 `items` 里；文本形态有问题就退 1，
-//! CI 里 `byk print check` 直接可用。
+//! CI 里 `byk -c print check` 直接可用。
 
 use std::collections::BTreeMap;
 use std::path::Path;

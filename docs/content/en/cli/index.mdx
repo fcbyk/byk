@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 The install script puts the binary on `PATH`. Completion is installed separately, once:
 
 ```bash
-byk file shell add completion
+byk -c file shell add completion
 ```
 
 ## Quick Start
@@ -41,7 +41,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk file alias@hello init` creates the file, then `byk file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/cli/file).
+The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk -c file alias@hello init` creates the file, then `byk -c file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/cli/file).
 
 Run it:
 
@@ -61,21 +61,20 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise a registered built-in name (`file`, `print`, and `add` / `remove` once their setting is on), otherwise an alias path
-2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file — `-c` likewise, and what follows it belongs to that built-in command
-3. Built-in commands are matched by name before alias lookup; an alias with the same name is shadowed
-4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
-5. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
-6. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
+1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise it is always an alias path
+2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file — `-c` consumes the command name, and what follows belongs to that built-in command
+3. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
+4. Variables (`${byk_dir}` / `${file_dir}` and `$var`) are substituted, then argument placeholders are resolved
+5. The command executes under `$cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
-- [Command Line](/cli/commands) — options, alias lookup, `--scope`, reserved words, and match order
+- [Command Line](/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
 - [Add & Remove](/cli/add) — `byk add` / `byk remove`: install one alias file from a tap
-- [File](/cli/file) — `byk file <target> <command>`: edit byk's files
-- [Print](/cli/print) — `byk print <request>`: byk's info
-- [Config](/cli/config) — `byk file config`: settings and extra file domains
-- [Shell](/cli/shell) — `byk file shell`: the completion block in your startup file
+- [File](/cli/file) — `byk -c file <target> <command>`: edit byk's files
+- [Print](/cli/print) — `byk -c print <request>`: byk's info
+- [Config](/cli/config) — `byk -c file config`: settings and extra file domains
+- [Shell](/cli/shell) — `byk -c file shell`: the completion block in your startup file
 - [Quick Start](/cli/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/cli/alias/config) — fields, inheritance, conflicts, file scope
 - [Placeholders](/cli/alias/placeholders) — placeholder syntax and argument consumption rules

@@ -1,6 +1,6 @@
 """E2E 冒烟测试 —— `-h` 与裸 `byk` 是同一页，`-V` 打印版本"""
 
-SECTIONS = ("Usage:", "Options:", "Command or Aliases:")
+SECTIONS = ("Usage:", "Options:", "Aliases:")
 
 
 def first_line_starting_with(lines, prefix):
@@ -49,35 +49,34 @@ def test_help_short_matches_long(runner):
 
 
 def listed_commands(output):
-    """`Command or Aliases:` 段里排在最左那一列的名字"""
+    """`Aliases:` 段里排在最左那一列的名字"""
     lines = output.splitlines()
-    idx = first_line_starting_with(lines, "Command or Aliases:")
+    idx = first_line_starting_with(lines, "Aliases:")
     return [line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()]
 
 
-def test_command_section_lists_commands_and_aliases(runner, tmp_path):
-    """命令段把内置命令与别名排在同一张表里，`file` 也在其中"""
+def test_command_section_lists_aliases_only(runner, tmp_path):
+    """`Aliases:` 就是合并空间：内置命令不占第一词，也就不在这一段里"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
 
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    # `add` / `remove` 默认关着：不占名字，也就不在这一段里
-    assert listed_commands(r.stdout) == ["file", "hello", "print"]
-    assert "edit byk's files #cmd" in r.stdout
+    assert listed_commands(r.stdout) == ["hello"]
+    assert "#cmd" not in r.stdout
     assert "\n  show" not in r.stdout
 
 
-def test_installing_commands_appear_once_enabled(runner, tmp_path):
-    """打开设置之后，`add` / `remove` 才回到命令表里"""
+def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
+    """`file` / `print` 只在 `-c` 之后：帮助页只把入口写在选项里"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
     runner.set_config({"command": {"add": True, "remove": True}})
 
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    assert listed_commands(r.stdout) == ["add", "file", "hello", "print", "remove"]
-    assert "add an alias from a tap or a script #cmd" in r.stdout
+    assert listed_commands(r.stdout) == ["hello"]
+    assert "--command, -c <BUILTIN>" in r.stdout
 
 
 def test_scope_page_lists_the_domains(runner, tmp_path):
@@ -124,7 +123,7 @@ def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
 
 
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
-    """两个入口都只列 20 条，超出部分指向全量的 `print alias`"""
+    """两个入口都只列 20 条，超出部分指向全量的 `-c print alias`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h", cwd=str(tmp_path))
@@ -134,8 +133,8 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     assert "a19" in dashboard.stdout
     assert "a24" not in help_page.stdout
     assert "a24" not in dashboard.stdout
-    assert "run `byk print alias` to see all aliases" in help_page.stdout
-    assert "run `byk print alias` to see all aliases" in dashboard.stdout
+    assert "run `byk -c print alias` to see all aliases" in help_page.stdout
+    assert "run `byk -c print alias` to see all aliases" in dashboard.stdout
 
 
 def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
@@ -151,10 +150,9 @@ def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
 
 
 def test_without_aliases(runner, tmp_path):
-    """一条别名都没有时只剩两条内置命令"""
+    """一条别名都没有：别名段收成一行 `none`，不留空块"""
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    assert "Command or Aliases:" in r.stdout
-    assert "Aliases: none" not in r.stdout
+    assert "Aliases: none" in r.stdout
 

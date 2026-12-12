@@ -15,17 +15,17 @@ use crate::resolve;
 use crate::utils::display;
 use crate::utils::path::display_path;
 
-const USAGE: &str = "byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...";
+const USAGE: &str = "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...";
 
-pub fn run(layout: &PathLayout, commands: &[(&str, &str)]) -> i32 {
-    for line in page(layout, commands) {
+pub fn run(layout: &PathLayout) -> i32 {
+    for line in page(layout) {
         println!("{line}");
     }
     0
 }
 
 /// 整页的行；`run` 只负责打印。
-fn page(layout: &PathLayout, commands: &[(&str, &str)]) -> Vec<String> {
+fn page(layout: &PathLayout) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report(layout);
     let problems = loaded.report.problem_file_count();
 
@@ -47,7 +47,7 @@ fn page(layout: &PathLayout, commands: &[(&str, &str)]) -> Vec<String> {
     lines.extend(table::two_column(&options, label_width, terminal_width));
     lines.push(String::new());
 
-    lines.extend(command_lines(&loaded.merged, commands));
+    lines.extend(alias_lines(&loaded.merged));
     lines.push(String::new());
 
     lines
@@ -170,27 +170,23 @@ fn alias_root_moved(layout: &PathLayout) -> bool {
 /// `-h` 的别名段最多列这么多条；超出时指向 `print alias`，那一页才是全量清单。
 const HELP_ALIAS_LIMIT: usize = 20;
 
-/// 命令与别名同表：内置命令排在别名之前路由，同名的别名被遮蔽，所以两行不能分家。
+/// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk -c`。
 ///
-/// 内置命令永远存在，空态只在别名与命令都为空时出现——那时收成一行，不留空块。
-fn command_lines(merged: &MergedConfig, commands: &[(&str, &str)]) -> Vec<String> {
-    let (items, truncated) = list::render_lines_with_limit(merged, commands, HELP_ALIAS_LIMIT);
+/// 空态收成一行，不留空块。
+fn alias_lines(merged: &MergedConfig) -> Vec<String> {
+    let (items, truncated) = list::render_lines_with_limit(merged, HELP_ALIAS_LIMIT);
 
     if items.is_empty() {
-        return vec![format!(
-            "{} {}",
-            "Command or Aliases:".green().bold(),
-            "none".dimmed()
-        )];
+        return vec![format!("{} {}", "Aliases:".green().bold(), "none".dimmed())];
     }
 
-    let mut lines = vec!["Command or Aliases:".green().bold().to_string()];
+    let mut lines = vec!["Aliases:".green().bold().to_string()];
     lines.extend(items);
     if truncated {
         lines.push(format!(
             "  {}  {}",
             "...".dimmed(),
-            "run `byk print alias` to see all aliases".dimmed()
+            "run `byk -c print alias` to see all aliases".dimmed()
         ));
     }
     lines
@@ -259,11 +255,6 @@ mod tests {
         lines.iter().map(|line| strip_ansi(line)).collect()
     }
 
-    const TEST_COMMANDS: &[(&str, &str)] = &[
-        ("file", "edit byk's files"),
-        ("print", "print what byk knows"),
-    ];
-
     fn position(lines: &[String], prefix: &str) -> usize {
         lines
             .iter()
@@ -275,10 +266,10 @@ mod tests {
     fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, TEST_COMMANDS));
+        let lines = plain(&page(&layout));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
-        assert!(position(&lines, "Options:") < position(&lines, "Command or Aliases:"));
+        assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
         // 域清单搬到了 `--scope` 那一页，帮助页里不该再出现
         assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
     }
@@ -322,7 +313,7 @@ mod tests {
     fn page_starts_with_the_banner() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, TEST_COMMANDS));
+        let lines = plain(&page(&layout));
 
         assert_eq!(lines[0], "");
         assert!(lines[2].starts_with("BYK v"));
@@ -386,17 +377,10 @@ mod tests {
     }
 
     #[test]
-    fn the_command_list_never_empties_out() {
-        // 内置命令永远在，别名一条都没有时也轮不到 `none` 那行
+    fn an_empty_space_says_none() {
+        // 内置命令不在这页，所以空态真的会出现
         let merged: MergedConfig = std::collections::HashMap::new();
-        assert_eq!(
-            plain(&command_lines(&merged, TEST_COMMANDS)),
-            vec![
-                "Command or Aliases:",
-                "  file   edit byk's files #cmd",
-                "  print  print what byk knows #cmd",
-            ]
-        );
+        assert_eq!(plain(&alias_lines(&merged)), vec!["Aliases: none"]);
     }
 
     #[test]
@@ -451,7 +435,7 @@ mod tests {
     fn one_page_uses_one_description_column() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout, TEST_COMMANDS));
+        let lines = plain(&page(&layout));
 
         let column = |needle: &str| {
             lines
@@ -493,10 +477,10 @@ mod tests {
     fn command_lines_show_everything() {
         let merged = merged_with(&["aaa", "bbb", "ccc"]);
 
-        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
+        let lines = plain(&alias_lines(&merged));
 
-        // 标题 + 两条内置命令 + 三条别名
-        assert_eq!(lines.len(), 6);
+        // 标题 + 三条别名
+        assert_eq!(lines.len(), 4);
         assert!(!lines.iter().any(|line| line.contains("more (byk")));
     }
 
@@ -506,17 +490,17 @@ mod tests {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let merged = merged_with(&refs);
 
-        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
+        let lines = plain(&alias_lines(&merged));
 
-        // 标题 + 两条内置命令 + 20 条别名 + 提示行
-        assert_eq!(lines.len(), 24);
+        // 标题 + 20 条别名 + 提示行
+        assert_eq!(lines.len(), 22);
         assert!(lines.iter().any(|line| line.contains("a19")));
         assert!(!lines.iter().any(|line| line.contains("a20")));
         assert!(
             lines
                 .last()
                 .unwrap()
-                .contains("run `byk print alias` to see all aliases")
+                .contains("run `byk -c print alias` to see all aliases")
         );
     }
 
@@ -526,40 +510,21 @@ mod tests {
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         let merged = merged_with(&refs);
 
-        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
+        let lines = plain(&alias_lines(&merged));
 
-        // 标题 + 两条内置命令 + 20 条别名
-        assert_eq!(lines.len(), 23);
-        assert!(!lines.iter().any(|line| line.contains("byk print alias")));
+        // 标题 + 20 条别名
+        assert_eq!(lines.len(), 21);
+        assert!(!lines.iter().any(|line| line.contains("byk -c print alias")));
     }
 
     #[test]
-    fn builtin_commands_sort_in_with_aliases() {
-        let merged = merged_with(&["sprout"]);
+    fn a_builtin_name_is_just_an_alias_name_now() {
+        // 名字不再被内置命令占住：叫 `file` 的别名照常列出来
+        let merged = merged_with(&["file", "sprout"]);
 
-        // 名字列宽由所有行一起决定：两条命令对一条别名
         assert_eq!(
-            plain(&command_lines(&merged, TEST_COMMANDS)),
-            vec![
-                "Command or Aliases:",
-                "  file    edit byk's files #cmd",
-                "  print   print what byk knows #cmd",
-                "  sprout  echo hi",
-            ]
-        );
-    }
-
-    #[test]
-    fn a_builtin_shadows_the_alias_of_the_same_name() {
-        let merged = merged_with(&["file"]);
-
-        let lines = plain(&command_lines(&merged, TEST_COMMANDS));
-
-        assert_eq!(lines.iter().filter(|line| line.contains("file")).count(), 1);
-        assert!(
-            lines
-                .iter()
-                .any(|line| line.ends_with("edit byk's files #cmd"))
+            plain(&alias_lines(&merged)),
+            vec!["Aliases:", "  file    echo hi", "  sprout  echo hi"]
         );
     }
 

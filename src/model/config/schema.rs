@@ -51,7 +51,7 @@ pub(crate) enum Kind {
 
 /// `<user>/<repo>` 的形态：两段，各自是合法的 GitHub 用户名 / 仓库名。
 ///
-/// 与 `byk file tap` 解析仓库时的规则一致——那里管命令行输入，这里管设置文件，
+/// 与 `byk -c file tap` 解析仓库时的规则一致——那里管命令行输入，这里管设置文件，
 /// 两边都不该放进一个拼不成目录的名字。
 fn split_repo(value: &str) -> Option<(&str, &str)> {
     let (user, repo) = value.split_once('/')?;
@@ -93,30 +93,6 @@ pub(crate) const DOMAIN_FIELDS: &[Field] = &[
 pub(crate) const ROOT: Node = Node::Group {
     description: "byk settings",
     children: &[
-        (
-            "command",
-            Node::Group {
-                description: "Built-in commands that stay off until enabled",
-                children: &[
-                    (
-                        "add",
-                        Node::Leaf(Leaf {
-                            kind: Kind::Bool,
-                            default: "false",
-                            description: "Install one alias file from a tap index or a script",
-                        }),
-                    ),
-                    (
-                        "remove",
-                        Node::Leaf(Leaf {
-                            kind: Kind::Bool,
-                            default: "false",
-                            description: "Delete what `add` installed",
-                        }),
-                    ),
-                ],
-            },
-        ),
         (
             "net",
             Node::Group {
@@ -225,7 +201,7 @@ pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<T
     match intent {
         Intent::Read if !registered => {
             return Err(format!(
-                "Unknown domain: {name:?}\nHint: `byk file config list` shows what is registered"
+                "Unknown domain: {name:?}\nHint: `byk -c file config list` shows what is registered"
             ));
         }
         Intent::Write { create: false } if !registered => {
@@ -754,27 +730,18 @@ mod tests {
         assert!(error.contains("did you mean net.github?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(
-            error.contains("Available: command, net, tap, domains"),
-            "{error}"
-        );
+        assert!(error.contains("Available: net, tap, domains"), "{error}");
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(
-            paths,
-            vec!["command.add", "command.remove", "net.github", "tap.default"]
-        );
+        assert_eq!(paths, vec!["net.github", "tap.default"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(
-            candidates("", &domains()),
-            vec!["command.", "net.", "tap.", "domains."]
-        );
+        assert_eq!(candidates("", &domains()), vec!["net.", "tap.", "domains."]);
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
         assert_eq!(candidates("net.g", &domains()), vec!["net.github"]);
         assert!(candidates("net.github.", &domains()).is_empty());
@@ -822,14 +789,7 @@ mod tests {
             describe("tap.default"),
             Some("Repository a single-key --tap lookup asks first; none when unset")
         );
-        assert_eq!(
-            describe("command."),
-            Some("Built-in commands that stay off until enabled")
-        );
-        assert_eq!(
-            describe("command.add"),
-            Some("Install one alias file from a tap index or a script")
-        );
+        assert_eq!(describe("command"), None);
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(
             describe("domains.proj.path"),

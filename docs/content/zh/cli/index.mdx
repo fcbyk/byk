@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 安装脚本只负责把二进制放进 `PATH`。补全单独装一次：
 
 ```bash
-byk file shell add completion
+byk -c file shell add completion
 ```
 
 ## 快速开始
@@ -41,7 +41,7 @@ byk file shell add completion
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk file alias@hello init` 建文件，`byk file alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件](/cli/file)。
+项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk -c file alias@hello init` 建文件，`byk -c file alias@hello set hello --cmd "echo hello world"` 加条目。详见[文件](/cli/file)。
 
 执行：
 
@@ -61,21 +61,20 @@ byk --scope work@hello hello
 
 ## 一个命令是怎么执行的
 
-1. byk 只看第一个 token：`-h` / `-V` / `--scope` / `-c`，否则看注册了的内置命令名（`file`、`print`，以及打开设置后的 `add` / `remove`），再否则按别名路径查找
-2. `--scope` 连它的值（`域名@文件`）一起吃掉，之后只在这个文件里找别名；`-c` 同理，之后归那个内置命令自己解释
-3. 内置命令在别名查找之前按名字命中；同名别名会被遮蔽
-4. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
-5. 替换变量（`${byk_dir}` / `${file_dir}` 与 `$var`），解析参数占位符
-6. 在 `$cwd` 下执行命令；未命中则列出候选并退出 1
+1. byk 只看第一个 token：`-h` / `-V` / `--scope` / `-c`，否则一律按别名路径查找
+2. `--scope` 连它的值（`域名@文件`）一起吃掉，之后只在这个文件里找别名；`-c` 连命令名一起吃掉，之后归那个内置命令自己解释
+3. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
+4. 替换变量（`${byk_dir}` / `${file_dir}` 与 `$var`），解析参数占位符
+5. 在 `$cwd` 下执行命令；未命中则列出候选并退出 1
 
 ## 接下来的阅读顺序
 
-- [命令行](/cli/commands) —— 选项、别名查找、`--scope`、保留字与匹配顺序
+- [命令行](/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
 - [添加与删除](/cli/add) —— `byk add` / `byk remove`：从 tap 装一个别名文件
-- [文件](/cli/file) —— `byk file <目标> <命令>`：改 byk 的文件
-- [输出](/cli/print) —— `byk print <请求>`：byk 的信息
-- [设置](/cli/config) —— `byk file config`：设置项与额外的文件域
-- [Shell](/cli/shell) —— `byk file shell`：启动文件里的补全块
+- [文件](/cli/file) —— `byk -c file <目标> <命令>`：改 byk 的文件
+- [输出](/cli/print) —— `byk -c print <请求>`：byk 的信息
+- [设置](/cli/config) —— `byk -c file config`：设置项与额外的文件域
+- [Shell](/cli/shell) —— `byk -c file shell`：启动文件里的补全块
 - [快速开始](/cli/alias/start) —— 三分钟写出第一个别名文件
 - [别名配置](/cli/alias/config) —— 字段、继承、冲突、文件作用域
 - [参数处理](/cli/alias/placeholders) —— 占位符与参数消耗规则

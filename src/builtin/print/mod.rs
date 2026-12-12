@@ -32,7 +32,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
 
     // `--json` 属于子命令，必须写在它后面
     if request == JSON_OPTION.0 {
-        return Err("--json must follow the request (run `byk print --help`)".to_string());
+        return Err("--json must follow the request (run `byk -c print --help`)".to_string());
     }
 
     if is_help_flag(request) {

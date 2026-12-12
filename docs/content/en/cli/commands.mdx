@@ -1,23 +1,22 @@
 ---
 title: Command Line
-description: byk's options, alias lookup, file scope, built-in commands, reserved words, and match order
+description: byk's options, alias lookup, file scope, built-in commands, and match order
 ---
 
 # Command Line
 
-byk's command line has three layers:
+byk's command line has two paths:
 
-| Layer | What it is |
-|-------|------------|
+| Path | What it is |
+|------|------------|
 | **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c` / `--command <BUILTIN>` |
-| **Built-in commands** | `add` / `remove` (install or remove a tap alias file), `file` (edits byk's files), `print` (prints byk's info) |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
-Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options and built-in command names are recognized in the first token only; after that, everything is an alias path or an argument. Apart from the words in [Reserved Words](#reserved-words), any first word can be an alias.
+Options are recognized in the first token only; every other first word is an alias. Built-in commands (`file` edits byk's files, `print` prints byk's info, `add` / `remove` install or remove one tap alias file) are reached only through `-c`, so they claim no name and take no part in alias lookup.
 
 ## Options
 
@@ -32,7 +31,7 @@ Options and built-in command names are recognized in the first token only; after
 
 `--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and --command cannot be combined`. All four global options are recognized in the first token only.
 
-`-h` and bare `byk` print the same page: banner, usage, options, commands, and top-level aliases (capped at 20; see `byk print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
+`-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk -c print alias` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
 ```bash title="byk"
 -----------------------------
@@ -40,7 +39,7 @@ BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
-Usage: byk [OPTIONS] [COMMAND | ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
   --version, -V            Print version
@@ -48,14 +47,13 @@ Options:
   --scope <DOMAIN@NAME>    Run aliases from one file only
   --command, -c <BUILTIN>  Run a builtin command
 
-Command or Aliases:
+Aliases:
   dev     Alias group #10
-  file    edit byk's files #cmd
+  docs    open the project docs
   git     Alias group #4
-  print   print what byk knows #cmd
 ```
 
-The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `file` or `print` never shows up — and `add` / `remove` claim nothing until you enable them. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands carry a `#cmd` tail, so they stand apart from aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c print alias` for the full list.
 
 ```bash title="-V"
 $ byk -V
@@ -67,39 +65,31 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`file` and `print` are **matched by name before alias lookup**, so a first word with either name never reaches an alias. They are not aliases and do not take part in alias lookup; each owns its own grammar.
-
-`add` and `remove` are built in too, but **off by default**: they write to the alias domain, so they stay unregistered until you open them. While off they are not in the help page, not in completion, and do not claim their names — `byk add hello` is just an alias lookup, which reports `Unrecognized command or alias` unless an alias called `add` exists.
-
-```bash
-byk file config set command.add true                # register `add`
-byk file config set command.remove true             # register `remove`
-byk file config unset command.add                   # back to off
-```
+`file`, `print`, `add`, and `remove` are not aliases and claim no names: the only way in is `-c` / `--command`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
 
 | Command | What it does |
 |---------|--------------|
-| `byk add <source>` / `byk remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again — off until `command.add` / `command.remove` are true; see [Add & Remove](/cli/add) |
-| `byk file <target> <command>` | Edits byk's files — see [File](/cli/file) |
-| `byk print <request>` | Prints byk's info — see [Print](/cli/print) |
+| `byk -c add <source>` / `byk -c remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again; see [Add & Remove](/cli/add) |
+| `byk -c file <target> <command>` | Edits byk's files — see [File](/cli/file) |
+| `byk -c print <request>` | Prints byk's info — see [Print](/cli/print) |
 
-- The target and the command are separated by spaces: `byk file config.set` reports `Unknown target`; `byk config.set` is looked up as an alias.
-- `-h` works before or after a command: `byk file -h` lists targets, `byk file config -h` lists that target's commands, and `byk file config set -h` shows that command's usage. The same layering applies to `print`; `byk add -h` and `byk remove -h` show their own pages.
+- The target and the command are separated by spaces: `byk -c file config.set` reports `Unknown target`; `byk config.set` is looked up as an alias.
+- `-h` works before or after a command: `byk -c file -h` lists targets, `byk -c file config -h` lists that target's commands, and `byk -c file config set -h` shows that command's usage. The same layering applies to `print`; `byk -c add -h` and `byk -c remove -h` show their own pages.
 - `config`, `tap`, and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config`, `tap`, or `shell` still runs.
-- completion follows the same split: a bare first word offers the registered commands (`file`, `print`, plus `add` / `remove` once enabled) and the merged aliases; after `file` comes the target, and after that the target's own grammar; after `remove` come the ledger entries.
+- completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers targets, `remove ` offers the ledger entries).
 
-### Naming a builtin explicitly with `-c`
+### Running a builtin with `-c`
 
-`-c` / `--command` names a built-in command: `byk -c print paths` is `byk print paths`.
+`-c` / `--command` takes the command name, and every word after it belongs to that command: `byk -c print paths`, `byk -c file alias@ops set build --cmd "echo hi"`.
 
-The difference shows only when the name misses — it never falls back to an alias lookup, reporting `Unknown builtin: <name>` and pointing at the list; a disabled `add` / `remove` reports the setting to turn on:
+A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
 
 ```bash
-$ byk -c add
-Builtin add is off: byk file config set command.add true
+$ byk -c nope
+Unknown builtin: nope (run `byk -c` to list them)
 ```
 
-Bare `byk -c` lists the built-in commands. Disabled ones are listed too: that page answers "what exists and how do I open it", not "what can I type right now".
+Bare `byk -c` lists the built-in commands:
 
 ```bash
 $ byk -c
@@ -157,7 +147,7 @@ Sub Aliases:
 Failures describe that one file and never fall back:
 
 - missing file → `Alias file not found: work@run`
-- file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk print check` hint
+- file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk -c print check` hint
 - missing path → `Alias not found in work@run: deploy prd`, plus the keys that could replace the last segment
 - a path segment starts with `$` → `Not an alias (reserved $ field): work@run $cmd`
 
@@ -186,11 +176,11 @@ Problems found while scanning alias files are not printed during normal executio
 ```text
 -----------------------------
 1 alias file has problems
-Run byk print check for details
+Run byk -c print check for details
 -----------------------------
 ```
 
-Use `byk print check` for a per-file report, or `byk print check --json` for a structured one. See [Print](/cli/print#check).
+Use `byk -c print check` for a per-file report, or `byk -c print check --json` for a structured one. See [Print](/cli/print#check).
 
 ### Network proxy
 
@@ -212,7 +202,7 @@ The proxy and `net.github` are independent layers: the proxy decides which netwo
 
 ## Reserved Words
 
-Every word after `byk` is treated as an alias, with only these exceptions — none of them can be an alias name:
+The first word after `byk` is treated as an alias, with only the four global options as exceptions — no alias can take their names:
 
 | Reserved | Why |
 |----------|-----|
@@ -220,36 +210,29 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `-V` / `--version` | Option |
 | `--scope` | Option |
 | `-c` / `--command` | Option |
-| `add` | Built-in command, once `command.add` is true |
-| `remove` | Built-in command, once `command.remove` is true |
-| `file` | Built-in command |
-| `print` | Built-in command |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file` or `print` is allowed but unreachable: the built-in command takes the name. `add` and `remove` only take theirs while enabled. `config`, `tap`, and `shell` are not reserved — they only mean something as `file` targets — so aliases with those names still run.
+Everything else is free — even words like `version`, `paths`, `file`, or `print` work as aliases, as long as they do not start with `-`. Built-in commands claim no name, so an alias called `file` and `-c file` are two different things.
 
 ## Match Order
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
 1. A global option — only in the first token; `--scope` and `-c` consume their value too
-2. After `--scope`: walk that one file by space-separated words
-3. A registered built-in command (`file` / `print`, plus `add` / `remove` once enabled), by exact name
-4. Aliases in the merged space, walked by space-separated words
+2. After `-c`: the name is looked up in the built-in table only, and a miss reports `Unknown builtin`
+3. After `--scope`: walk that one file by space-separated words
+4. Otherwise aliases in the merged space, walked by space-separated words
 5. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `--scope`
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.
 
 ## Completion
 
-Completion follows the same three layers:
+Completion follows the same two paths:
 
-- a bare first word offers `file`, `print`, and the merged aliases — `add` / `remove` join once enabled;
-- after `remove` it offers the ledger entries (`user/repo/key`);
+- a bare first word offers the merged aliases and the global options;
 - after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
-- after `-c` it offers the builtin names, then that command's own grammar;
-- after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), then that target's commands;
-- after `print` it offers the requests, and then each request's own values or flags.
+- after `-c` it offers the builtin names, then that command's own grammar: `-c file ` offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), `-c remove ` offers the ledger entries (`user/repo/key`), and `-c print ` offers the requests.
 
-zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"shell": "byk file shell ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only.
+zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"shell": "byk -c file shell ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only.
 
-The generated scripts call `byk print candidates` on Tab. See [Print - completion](/cli/print#completion) for registration and [File - Completion](/cli/file#completion) for the file grammar.
+The generated scripts call `byk -c print candidates` on Tab. See [Print - completion](/cli/print#completion) for registration and [File - Completion](/cli/file#completion) for the file grammar.

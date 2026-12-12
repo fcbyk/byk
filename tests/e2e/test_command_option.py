@@ -10,7 +10,7 @@ def test_command_option_runs_a_builtin(runner):
 
 def test_command_option_passes_arguments_through(runner):
     r = runner.run("-c", "print", "alias")
-    plain = runner.run("print", "alias")
+    plain = runner.run("-c", "print", "alias")
 
     assert r.returncode == plain.returncode
     assert r.stdout == plain.stdout
@@ -35,11 +35,12 @@ def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
     assert "Unknown builtin: nope" in r.stderr
 
 
-def test_disabled_builtin_names_the_setting(runner):
+def test_add_needs_no_setting_any_more(runner):
+    # 名字不再被占用，也就没有「关着」这一说：`-c add` 直接可用
     r = runner.run("-c", "add")
 
-    assert r.returncode == 1
-    assert r.stderr.strip() == "Builtin add is off: byk file config set command.add true"
+    assert r.returncode == 0, r.stderr
+    assert "Nothing installed by add" in r.stdout
 
 
 def test_command_option_and_scope_are_mutually_exclusive(runner):

@@ -52,7 +52,7 @@ byk --scope work@run dev # the only way to call it
 ### Make It Available in Your Home Directory
 
 ```bash
-byk file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
+byk -c file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
 byk dev
 ```
 
@@ -63,7 +63,7 @@ A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` a
 - [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, file scope
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
 - [Command Line](/cli/commands) — `-h` / `-V` / `--scope`, alias lookup, reserved words
-- [File](/cli/file) — `byk file <target> <command>`: edit an alias file, settings, or your shell
+- [File](/cli/file) — `byk -c file <target> <command>`: edit an alias file, settings, or your shell
 - [Print](/cli/print) — `byk print`: read-only reports for scripts and plugins
 
 </Steps>

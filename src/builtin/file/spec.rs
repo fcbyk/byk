@@ -416,7 +416,7 @@ pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Sco
     Some((scope, rest))
 }
 
-/// 解析 `byk file <target> [command] [args...]` 的文件地址与动词。
+/// 解析 `byk -c file <target> [command] [args...]` 的文件地址与动词。
 ///
 /// `config` / `shell` 是另外两种目标，在进这里之前就被路由接走了。
 /// 第一个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。

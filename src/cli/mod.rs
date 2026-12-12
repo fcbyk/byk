@@ -3,9 +3,9 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-use crate::builtin;
-
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--command`、内置命令、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--command`、别名。
+///
+/// 第一个词没有命令这一档：内置命令只经 `--command` 进入，其余一律是别名。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Route {
     /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
@@ -22,11 +22,6 @@ pub(crate) enum Route {
     Command { name: String, args: Vec<String> },
     /// 两个带值的全局选项同时出现：`--scope` 与 `-c` 都指定在哪运行，互斥。
     Conflict,
-    /// 名字命中内置命令表，后面的词归它自己解释。
-    Builtin {
-        name: &'static str,
-        args: Vec<String>,
-    },
     /// 默认路由：合并空间按空格寻址。
     Alias { words: Vec<String> },
 }
@@ -71,15 +66,9 @@ impl Cli {
                 },
                 _ => Route::CommandUsage,
             },
-            Some(first) => {
-                let rest = args[1..].to_vec();
-                match builtin::parse_name(first) {
-                    Some(name) => Route::Builtin { name, args: rest },
-                    None => Route::Alias {
-                        words: args.to_vec(),
-                    },
-                }
-            }
+            Some(_) => Route::Alias {
+                words: args.to_vec(),
+            },
         };
 
         Self { route }
@@ -157,31 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn registered_builtin_names_become_a_builtin_route() {
+    fn builtin_names_are_plain_words_now() {
+        // 第一个词不再有命令这一档：`file` 只有在 `-c` 之后才是命令
         assert_eq!(
             parse(&["file", "alias@ops", "init"]),
-            Route::Builtin {
-                name: "file",
-                args: vec!["alias@ops".into(), "init".into()],
+            Route::Alias {
+                words: vec!["file".into(), "alias@ops".into(), "init".into()]
             }
         );
-        assert_eq!(
-            parse(&["print", "paths"]),
-            Route::Builtin {
-                name: "print",
-                args: vec!["paths".into()],
-            }
-        );
-    }
-
-    #[test]
-    fn installing_commands_are_typed_routes() {
-        // 关着的时候是不是别名，由 app 拿着设置判定；这里只管名字在表里
         assert_eq!(
             parse(&["add", "hello"]),
-            Route::Builtin {
-                name: "add",
-                args: vec!["hello".into()],
+            Route::Alias {
+                words: vec!["add".into(), "hello".into()]
             }
         );
     }

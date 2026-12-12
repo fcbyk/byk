@@ -43,7 +43,7 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk print check` 会报告
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c print check` 会报告
 - 支持中文 key 名
 - 嵌套分组（object）用空格访问（`byk dev build`）；`byk file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
@@ -327,9 +327,9 @@ Aliases:
 声明本身从不触网——安装是一个显式动词：
 
 ```bash
-byk file alias@tool deps install      # 抓文件并安装声明的包
-byk file alias@tool deps status       # 已声明、已安装、缺失、过期
-byk file alias@tool deps uninstall    # 删除整个专属目录
+byk -c file alias@tool deps install      # 抓文件并安装声明的包
+byk -c file alias@tool deps status       # 已声明、已安装、缺失、过期
+byk -c file alias@tool deps uninstall    # 删除整个专属目录
 ```
 
 ```json title="~/.byk/alias/tool.byk.json"
@@ -377,7 +377,7 @@ byk file alias@tool deps uninstall    # 删除整个专属目录
 
 `src` 里的变量在 clone 时用来源的 `$var` 加 `${byk_dir}` 展开，本地来源还加 `${file_dir}`。`${work_dir}`、`${deps_dir}` 与未定义名称会失败：它们只相对于未来的某次调用或另一个文件才有意义。`$var` 的平台映射按执行 clone 的机器取值。
 
-**通道永不写进 `src`。** 写下的永远是规范上游 URL（`https://raw.githubusercontent.com/…`）；是否走镜像由 `byk file config` 里的 `net.github` 在请求时决定，所以同一份文件换机器不用改写。
+**通道永不写进 `src`。** 写下的永远是规范上游 URL（`https://raw.githubusercontent.com/…`）；是否走镜像由 `byk -c file config` 里的 `net.github` 在请求时决定，所以同一份文件换机器不用改写。
 
 写回冻结来源会让 clone 重新序列化文档（键排序）。既没有 `$deps` 也没有 `$clone` 的文件不动，保持逐字节副本；`src` 本来就全是绝对地址时也不重写，所以 clone 两次不会产生 diff。
 
@@ -673,7 +673,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk print check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c print check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束

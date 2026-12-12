@@ -212,7 +212,7 @@ fn tap_key_not_found(
         false => "set a default",
     };
     message.push_str(&format!(
-        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or {default_hint} with `byk file config set tap.default <user>/<repo>`"
+        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or {default_hint} with `byk -c file config set tap.default <user>/<repo>`"
     ));
     message
 }

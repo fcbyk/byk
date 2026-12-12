@@ -14,67 +14,26 @@ use crate::utils::display;
 const INDENT: usize = 2;
 
 pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
-    render_lines_with(merged, &[])
+    render_lines_with_limit(merged, usize::MAX).0
 }
 
-/// 内置命令与别名同表渲染：两张表分开列，名字列就各算各的宽度，看着像两套东西。
-///
-/// 同名时内置命令优先——它先被路由命中，别名根本轮不到，列出来只会骗人。
-pub(crate) fn render_lines_with(merged: &MergedConfig, builtins: &[(&str, &str)]) -> Vec<String> {
-    render_lines_with_limit(merged, builtins, usize::MAX).0
-}
+/// 同 [`render_lines`]，但最多保留前 `limit` 个条目，返回是否发生了截断。
+/// `-h` 用它把过长的清单收口。
+pub(crate) fn render_lines_with_limit(merged: &MergedConfig, limit: usize) -> (Vec<String>, bool) {
+    let mut entries = Vec::new();
+    collect_entries(merged, INDENT, &mut entries);
 
-/// 同 [`render_lines_with`]，但别名条目最多保留前 `limit` 个（内置命令不算在内）；
-/// 返回是否发生了截断。`-h` 用它把过长的清单收口，内置命令永远留在表里。
-pub(crate) fn render_lines_with_limit(
-    merged: &MergedConfig,
-    builtins: &[(&str, &str)],
-    limit: usize,
-) -> (Vec<String>, bool) {
-    let mut entries: Vec<Entry> = builtins
-        .iter()
-        .map(|(name, description)| Entry::Builtin {
-            indent: INDENT,
-            name: (*name).to_string(),
-            text: (*description).to_string(),
-        })
-        .collect();
-    collect_entries(merged, INDENT, builtins, &mut entries);
-    // 一条名单一种顺序：命令与别名按名字混排，读者不必猜哪段在前
-    entries.sort_by(|left, right| left.name().cmp(right.name()));
-
-    let alias_count = entries
-        .iter()
-        .filter(|entry| !is_builtin(entry.name(), builtins))
-        .count();
-    let truncated = alias_count > limit;
+    let truncated = entries.len() > limit;
     if truncated {
-        let mut shown = 0;
-        entries.retain(|entry| {
-            if is_builtin(entry.name(), builtins) {
-                return true;
-            }
-            shown += 1;
-            shown <= limit
-        });
+        entries.truncate(limit);
     }
 
     (render_entries(&entries), truncated)
 }
 
-fn is_builtin(name: &str, builtins: &[(&str, &str)]) -> bool {
-    builtins.iter().any(|(builtin, _)| *builtin == name)
-}
-
-/// 一条渲染单元：内置命令（名字 + 描述 + `#cmd`）、分组名（不可执行，
-/// 显示 `$desc` 或 `Alias group` + 计数）、叶子（名字 + 展示文本）
-/// 或冲突路径（名字 + `multiple sources #clash`）。
+/// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
+/// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
 enum Entry {
-    Builtin {
-        indent: usize,
-        name: String,
-        text: String,
-    },
     Group {
         indent: usize,
         name: String,
@@ -95,20 +54,10 @@ enum Entry {
 
 /// 收集顶层节点。分组只显示一行摘要：有 `$desc` 用描述，
 /// 否则用 `Alias group`，计数只统计直接子别名。
-///
-/// `shadowed` 是被内置命令占掉的名字：它们在别名查找之前就命中了，这里不再出现。
-fn collect_entries(
-    merged: &MergedConfig,
-    indent: usize,
-    shadowed: &[(&str, &str)],
-    out: &mut Vec<Entry>,
-) {
+fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
     let mut keys: Vec<&String> = merged.keys().collect();
     keys.sort();
     for key in keys {
-        if shadowed.iter().any(|(name, _)| name == key) {
-            continue;
-        }
         let node = &merged[key];
         if node.conflicted {
             out.push(Entry::Conflict {
@@ -135,17 +84,6 @@ fn collect_entries(
     }
 }
 
-impl Entry {
-    fn name(&self) -> &str {
-        match self {
-            Entry::Builtin { name, .. }
-            | Entry::Group { name, .. }
-            | Entry::Leaf { name, .. }
-            | Entry::Conflict { name, .. } => name,
-        }
-    }
-}
-
 /// 叶子/分组混合渲染：名字统一按显示宽度对齐（分组与叶子同一列），
 /// 文本超宽按终端宽度换行。
 fn render_entries(entries: &[Entry]) -> Vec<String> {
@@ -153,7 +91,6 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
     let mut name_width: HashMap<usize, usize> = HashMap::new();
     for entry in entries {
         let (indent, name) = match entry {
-            Entry::Builtin { indent, name, .. } => (indent, name),
             Entry::Group { indent, name, .. } => (indent, name),
             Entry::Leaf { indent, name, .. } => (indent, name),
             Entry::Conflict { indent, name } => (indent, name),
@@ -170,17 +107,6 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
     let mut lines = Vec::new();
     for entry in entries {
         match entry {
-            Entry::Builtin { indent, name, text } => {
-                push_name_line(
-                    &mut lines,
-                    *indent,
-                    name,
-                    text,
-                    Tail::Count("#cmd"),
-                    &name_width,
-                    terminal_width,
-                );
-            }
             Entry::Group {
                 indent,
                 name,

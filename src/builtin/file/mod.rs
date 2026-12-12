@@ -47,7 +47,7 @@ pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
     spec::describe_option(candidate)
 }
 
-/// 分发一次 `byk file <target> [command] [args...]`。
+/// 分发一次 `byk -c file <target> [command] [args...]`。
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((token, rest)) = args.split_first() else {
         // 没给目标：这一页讲能改哪些文件，具体命令留给选了目标的那一页
@@ -85,7 +85,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
 
 /// 动词后任意位置出现 `-h` / `--help` 时，返回该动词。
 ///
-/// 只认注册过的动词：`byk file config bogus -h` 仍交给分发层报 `Unknown command`，
+/// 只认注册过的动词：`byk -c file config bogus -h` 仍交给分发层报 `Unknown command`，
 /// 与别名文件先校验动词、再看帮助开关的顺序一致。
 fn requested_verb_help(verbs: &'static [VerbInfo], args: &[String]) -> Option<&'static VerbInfo> {
     let (verb, rest) = args.split_first()?;

@@ -75,10 +75,10 @@ pub(crate) fn snippet(shell: &str) -> String {
     // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk print completion {shell} | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c print completion {shell} | Out-String | Invoke-Expression }}"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk print completion {shell}); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk -c print completion {shell}); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -288,6 +288,13 @@ fn is_legacy(line: &str) -> bool {
             || text.contains("byk completion"))
 }
 
+/// 装过的块里还写着旧的调用形式（`byk print candidates` / `byk print completion`）。
+///
+/// 内置命令这一版起只从 `-c` 进入，块里的命令会失败，得重装一次才恢复补全。
+pub(crate) fn calls_the_old_form(text: &str) -> bool {
+    text.contains("byk print candidates") || text.contains("byk print completion")
+}
+
 fn temp_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(".tmp");
@@ -299,7 +306,7 @@ mod tests {
     use super::*;
 
     const ZSH: &str =
-        "if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi";
+        "if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi";
     const ZSH_LEGACY: &str =
         "if command -v byk >/dev/null 2>&1; then source <(byk completion zsh); fi";
 
@@ -357,7 +364,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi\n\
              # End of byk cli completions"
         );
     }
@@ -367,7 +374,7 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk print completion pwsh | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c print completion pwsh | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
@@ -387,6 +394,22 @@ mod tests {
             inspect(&format!("{ZSH_LEGACY}\n")),
             State::Legacy { line: 1 }
         );
+    }
+
+    #[test]
+    fn only_the_old_call_form_counts_as_stale() {
+        // 上一代块里写的是 `byk print completion` / `byk print candidates`
+        assert!(calls_the_old_form(
+            "if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi"
+        ));
+        assert!(calls_the_old_form(
+            "byk print candidates --delegate 2>/dev/null"
+        ));
+        // 再老的一代（`byk completion`）没有标记，由 `is_outdated` 那条路管
+        assert!(!calls_the_old_form(ZSH_LEGACY));
+        // 现在生成的块走 `-c`，不该被误判
+        assert!(!calls_the_old_form(ZSH));
+        assert!(!calls_the_old_form(&snippet("zsh")));
     }
 
     #[test]

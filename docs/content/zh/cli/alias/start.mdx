@@ -52,7 +52,7 @@ byk --scope work@run dev         # 只能这样用
 ### 想让它在家目录也能用
 
 ```bash
-byk file alias@run clone work@run # 把当前目录的 run.byk.json 复制到 ~/.byk/alias/
+byk -c file alias@run clone work@run # 把当前目录的 run.byk.json 复制到 ~/.byk/alias/
 byk dev
 ```
 
@@ -63,7 +63,7 @@ byk dev
 - [别名配置](./config.mdx) — 字段、继承、冲突、文件作用域
 - [参数处理](./placeholders.mdx) — 占位符与参数消耗规则
 - [命令行](/cli/commands) — `-h` / `-V` / `--scope`、别名查找与保留字
-- [文件](/cli/file) — `byk file <目标> <命令>`：改别名文件、设置与 shell
+- [文件](/cli/file) — `byk -c file <目标> <命令>`：改别名文件、设置与 shell
 - [输出](/cli/print) — `byk print`：给脚本与插件的只读报告
 
 </Steps>

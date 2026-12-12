@@ -206,7 +206,7 @@ def test_paths_invalid_group_value_warns_in_check(runner):
     assert r.returncode == 0, r.stderr
     assert "hi" in r.stdout
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert 'group "alias@env.g": $paths must be an array of strings' in check.stdout
 
@@ -217,7 +217,7 @@ def test_paths_non_string_entry_warns_in_check(runner):
         "env", {"g": {"$paths": ["./bin", 42], "hi": "echo hi"}}
     )
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert 'group "alias@env.g": $paths contains 1 non-string entry' in check.stdout
 
@@ -367,7 +367,7 @@ def test_mode_invalid_value_warns_and_falls_back_to_normal(runner):
     assert "hello" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert "$mode must be one of" in check.stdout
     assert "interactiv" in check.stdout

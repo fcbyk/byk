@@ -9,17 +9,12 @@
 
 > 一个别名执行器。命令写进 `*.byk.json`，用短名字调用它们。
 
-byk 只有五部分：
+byk 只有两件事：
 
 - `byk <别名...>` —— 执行别名
-- `byk add <来源>` —— 从 tap 装一个别名文件，或把脚本写成别名，连带依赖
-- `byk remove <目标>` —— 删掉 `add` 装进来的那一个
-- `byk file` —— 改 byk 的文件：别名文件、配置、tap 仓库、shell 启动文件
-- `byk print` —— 输出 byk 的信息
+- `byk -c <内置命令>` —— 跑内置命令：`file` 改 byk 的文件，`print` 输出 byk 的信息，`add` / `remove` 装或删一个 tap 别名文件
 
 选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
-
-`add` 与 `remove` 默认关着，要自己打开：`byk file config set command.add true`（`command.remove` 同理）。
 
 ## 快速开始
 
@@ -50,12 +45,12 @@ byk deploy
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 
 ```bash
-byk file alias@ops init
-byk file alias@ops set clean --cmd "go clean -cache"
-byk file alias@ops json
+byk -c file alias@ops init
+byk -c file alias@ops set clean --cmd "go clean -cache"
+byk -c file alias@ops json
 ```
 
-项目里已经有现成的，`byk file alias@run clone work@run` 可以直接复制过去。
+项目里已经有现成的，`byk -c file alias@run clone work@run` 可以直接复制过去。
 
 ## 安装
 

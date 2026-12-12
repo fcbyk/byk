@@ -19,7 +19,7 @@ use crate::builtin::file::spec::{
 };
 use crate::completion::address::complete_address;
 
-/// 补全 `byk file <target> ...`。
+/// 补全 `byk -c file <target> ...`。
 ///
 /// `args` 是 `file` 之后的完整词（不含当前词），`partial` 是当前词。
 /// 返回 `None` 表示这些词不归 `file` 解释，调用方继续按别名补全。
@@ -778,7 +778,6 @@ mod tests {
         assert_eq!(
             complete(&words(&["config", "get"]), "", &layout),
             Some(vec![
-                "command.".to_string(),
                 "net.".to_string(),
                 "tap.".to_string(),
                 "domains.".to_string()
@@ -792,7 +791,6 @@ mod tests {
         assert_eq!(
             complete(&words(&["config", "set", "--new"]), "", &layout),
             Some(vec![
-                "command.".to_string(),
                 "net.".to_string(),
                 "tap.".to_string(),
                 "domains.".to_string()

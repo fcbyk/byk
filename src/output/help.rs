@@ -57,8 +57,8 @@ mod tests {
             usage: "<setting>",
         };
         assert_eq!(
-            info.usage_line("byk file config"),
-            "byk file config get [OPTIONS] <setting>"
+            info.usage_line("byk -c file config"),
+            "byk -c file config get [OPTIONS] <setting>"
         );
 
         let bare = VerbInfo {
@@ -67,8 +67,8 @@ mod tests {
             usage: "",
         };
         assert_eq!(
-            bare.usage_line("byk file config"),
-            "byk file config list [OPTIONS]"
+            bare.usage_line("byk -c file config"),
+            "byk -c file config list [OPTIONS]"
         );
     }
 }

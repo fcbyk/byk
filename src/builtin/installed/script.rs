@@ -1,4 +1,4 @@
-//! `byk add --scripts`：把脚本变成 `scripts_<key>.byk.json` 里的别名。
+//! `byk -c add --scripts`：把脚本变成 `scripts_<key>.byk.json` 里的别名。
 //!
 //! 别名文件是唯一的事实来源：脚本本体、额外文件与 pip/npm 包都写进 `$deps`，
 //! 落盘后再跑 `deps install`。脚本头的 `byk-alias` 块提供 name / desc / files /
@@ -311,11 +311,6 @@ fn validate_key(key: &str, fix: &str) -> Result<(), String> {
             "Invalid alias key: {key:?}\nHint: keys allow letters, digits, '-' and '_'; {fix}"
         ));
     }
-    if crate::builtin::parse_name(key).is_some() {
-        return Err(format!(
-            "Invalid alias key: {key:?} is a built-in command name\nHint: {fix}"
-        ));
-    }
     Ok(())
 }
 
@@ -580,7 +575,7 @@ fn check_available(plan: &Plan, layout: &PathLayout) -> Result<(), String> {
     let triple = plan.triple();
     if object.contains_key(&triple) {
         return Err(format!(
-            "Already installed: {triple}\nHint: `byk remove {triple}` first"
+            "Already installed: {triple}\nHint: `byk -c remove {triple}` first"
         ));
     }
     if let Some((other, _)) = object
@@ -588,7 +583,7 @@ fn check_available(plan: &Plan, layout: &PathLayout) -> Result<(), String> {
         .find(|(_, value)| value.as_str() == Some(plan.stem.as_str()))
     {
         return Err(format!(
-            "File name collision: {:?} and {:?} both map to {}.byk.json\nHint: `byk remove {}` first",
+            "File name collision: {:?} and {:?} both map to {}.byk.json\nHint: `byk -c remove {}` first",
             other, triple, plan.stem, other
         ));
     }
@@ -787,15 +782,14 @@ mod tests {
     }
 
     #[test]
-    fn refuses_keys_that_cannot_be_alias_names() {
+    fn a_builtin_name_is_a_legal_key_now() {
+        // 名字不再被内置命令占用：`file` 这个别名和 `-c file` 各走各的
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
         let source = script(&temp, "file.py", "print('hi')\n");
 
-        let err = run(source.to_str().unwrap(), &layout).unwrap_err();
-
-        assert!(err.contains("built-in command name"), "{err}");
-        assert!(!layout.alias_dir().join("scripts_file.byk.json").exists());
+        assert!(run(source.to_str().unwrap(), &layout).is_ok());
+        assert!(layout.alias_dir().join("scripts_file.byk.json").exists());
     }
 
     #[test]
@@ -808,7 +802,7 @@ mod tests {
         let err = run(source.to_str().unwrap(), &layout).unwrap_err();
         assert_eq!(
             err,
-            "Already installed: scripts/hello\nHint: `byk remove scripts/hello` first"
+            "Already installed: scripts/hello\nHint: `byk -c remove scripts/hello` first"
         );
 
         fs::write(layout.add_ledger_path(), "{}").unwrap();
@@ -1003,10 +997,6 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
         let source = script(&temp, "hello.py", "print('hi')\n");
-
-        let err = entry(source.to_str().unwrap(), "file", &layout).unwrap_err();
-        assert!(err.contains("is a built-in command name"), "{err}");
-        assert!(err.contains("rename the key in byk.tap.json"), "{err}");
 
         let err = entry(source.to_str().unwrap(), "my.tool", &layout).unwrap_err();
         assert!(err.contains("Invalid alias key:"), "{err}");

@@ -1,4 +1,4 @@
-//! `byk file tap`：把 tap 仓库装进 `~/.byk/tap/`，装的就是那个目录本身。
+//! `byk -c file tap`：把 tap 仓库装进 `~/.byk/tap/`，装的就是那个目录本身。
 //!
 //! 没有账本：`tap/<user>/byk-<repo>` 在就是装了，删掉就是没装，所以 `list` /
 //! `update` / `remove` 全走扫盘，`add` 只是克隆出这个目录。安装时的 ref 记在
@@ -44,9 +44,9 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     },
 ];
 
-const BASE: &str = "byk file tap";
+const BASE: &str = "byk -c file tap";
 
-const USAGE: &str = "byk file tap [OPTIONS] [COMMAND] [ARGS]...";
+const USAGE: &str = "byk -c file tap [OPTIONS] [COMMAND] [ARGS]...";
 
 /// 没写来源地址时的默认源，也是 `github.com` 在 `list` 里的写法。
 const ORIGIN: &str = "github";
@@ -306,7 +306,7 @@ fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
         [spec, url] => (spec.as_str(), Some(url.as_str())),
         _ => {
             return Err(
-                "add takes one repository and an optional git URL\nHint: e.g. `byk file tap add aaa/bb` or `byk file tap add aaa/bb https://git.example.com/aaa/bb.git`"
+                "add takes one repository and an optional git URL\nHint: e.g. `byk -c file tap add aaa/bb` or `byk -c file tap add aaa/bb https://git.example.com/aaa/bb.git`"
                     .to_string(),
             );
         }
@@ -317,7 +317,7 @@ fn add(args: &[String], layout: &PathLayout) -> Result<(), String> {
 
     if dir.exists() {
         return Err(format!(
-            "Tap repository already exists: {}\nHint: remove it first with `byk file tap remove {}`",
+            "Tap repository already exists: {}\nHint: remove it first with `byk -c file tap remove {}`",
             dir.display(),
             repo.key
         ));
@@ -357,7 +357,7 @@ fn update(args: &[String], layout: &PathLayout) -> Result<(), String> {
             Ok(())
         }
         _ => Err(
-            "update takes one repository, or none to update every repository\nHint: e.g. `byk file tap update` or `byk file tap update aaa/bb`"
+            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c file tap update` or `byk -c file tap update aaa/bb`"
                 .to_string(),
         ),
     }
@@ -368,7 +368,7 @@ fn update_all(layout: &PathLayout) -> Result<(), String> {
     let found = scan(&layout.tap_dir()).found;
     if found.is_empty() {
         eprintln!("No repositories installed");
-        eprintln!("Hint: install one with `byk file tap add aaa/bb`");
+        eprintln!("Hint: install one with `byk -c file tap add aaa/bb`");
         return Ok(());
     }
 
@@ -407,7 +407,7 @@ fn installed_ref(dir: &Path, key: &str) -> Result<String, String> {
         return Ok(reference.to_string());
     }
     Err(format!(
-        "Invalid ref in {}: {:?}\nHint: set it with `git -C {} config byk.ref <ref>`, or `byk file tap remove {}` and add it again",
+        "Invalid ref in {}: {:?}\nHint: set it with `git -C {} config byk.ref <ref>`, or `byk -c file tap remove {}` and add it again",
         dir.join(".git").join("config").display(),
         reference,
         dir.display(),
@@ -459,7 +459,7 @@ fn render_list(layout: &PathLayout) -> String {
     if found.is_empty() {
         output.push_str(&format!(
             "  No repositories installed\n  {}\n",
-            "Hint: install one with `byk file tap add aaa/bb`".dimmed()
+            "Hint: install one with `byk -c file tap add aaa/bb`".dimmed()
         ));
         return output;
     }
@@ -1049,7 +1049,7 @@ mod tests {
 
         let err = add(&args(&["aaa/bb"]), &layout).unwrap_err();
         assert!(err.starts_with("Tap repository already exists:"), "{err}");
-        assert!(err.contains("byk file tap remove aaa/bb"), "{err}");
+        assert!(err.contains("byk -c file tap remove aaa/bb"), "{err}");
     }
 
     #[test]
@@ -1137,7 +1137,7 @@ mod tests {
 
         assert!(err.starts_with("Invalid ref in "), "{err}");
         assert!(err.contains("git -C "), "{err}");
-        assert!(err.contains("byk file tap remove aaa/bb"), "{err}");
+        assert!(err.contains("byk -c file tap remove aaa/bb"), "{err}");
     }
 
     // ---------- list ----------
@@ -1177,7 +1177,7 @@ mod tests {
         let text = strip_ansi(&render_list(&layout));
 
         assert!(text.contains("No repositories installed"), "{text}");
-        assert!(text.contains("byk file tap add aaa/bb"), "{text}");
+        assert!(text.contains("byk -c file tap add aaa/bb"), "{text}");
     }
 
     #[test]
@@ -1199,7 +1199,7 @@ mod tests {
         let layout = layout(&temp);
 
         let text = strip_ansi(&render_help(&layout));
-        assert!(text.contains("Usage: byk file tap [OPTIONS] [COMMAND] [ARGS]..."));
+        assert!(text.contains("Usage: byk -c file tap [OPTIONS] [COMMAND] [ARGS]..."));
         assert!(text.contains("Default: none"), "{text}");
         assert!(text.contains("  list    Show every installed repository"));
         assert!(text.contains("  add     Install a repository"), "{text}");
@@ -1219,7 +1219,7 @@ mod tests {
         let text = strip_ansi(&render_verb_help(info, &layout));
 
         assert!(
-            text.contains("Usage: byk file tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]")
+            text.contains("Usage: byk -c file tap add [OPTIONS] <user>/<repo>[@<ref>] [<git-url>]")
         );
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("Passed to `git clone` verbatim"));
@@ -1235,7 +1235,7 @@ mod tests {
 
         let text = strip_ansi(&render_verb_help(info, &layout));
 
-        assert!(text.contains("Usage: byk file tap remove [OPTIONS] <user>/<repo>"));
+        assert!(text.contains("Usage: byk -c file tap remove [OPTIONS] <user>/<repo>"));
         assert!(!text.contains("Sources:"), "{text}");
     }
 
@@ -1260,11 +1260,11 @@ mod tests {
         );
         assert_eq!(
             run(&args(&["add"]), &layout).unwrap_err(),
-            "add takes one repository and an optional git URL\nHint: e.g. `byk file tap add aaa/bb` or `byk file tap add aaa/bb https://git.example.com/aaa/bb.git`"
+            "add takes one repository and an optional git URL\nHint: e.g. `byk -c file tap add aaa/bb` or `byk -c file tap add aaa/bb https://git.example.com/aaa/bb.git`"
         );
         assert_eq!(
             run(&args(&["update", "aaa/bb", "ccc/dd"]), &layout).unwrap_err(),
-            "update takes one repository, or none to update every repository\nHint: e.g. `byk file tap update` or `byk file tap update aaa/bb`"
+            "update takes one repository, or none to update every repository\nHint: e.g. `byk -c file tap update` or `byk -c file tap update aaa/bb`"
         );
         assert_eq!(
             run(&args(&["remove"]), &layout).unwrap_err(),

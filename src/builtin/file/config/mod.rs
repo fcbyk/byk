@@ -1,4 +1,4 @@
-//! `byk file config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
+//! `byk -c file config`：byk 的设置文件，落在 `~/.byk/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
@@ -131,7 +131,7 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
     let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
     if create && target.field().map(|field| field.name) != Some("path") {
         return Err(
-            "--new needs a path\nHint: `byk file config set --new domains.<name>.path <path>`"
+            "--new needs a path\nHint: `byk -c file config set --new domains.<name>.path <path>`"
                 .to_string(),
         );
     }

@@ -1,22 +1,22 @@
 ---
 title: Add & Remove
-description: byk add installs one alias file from a tap index, or turns a script into an alias with --scripts; byk remove deletes only what add installed
+description: byk -c add installs one alias file from a tap index, or turns a script into an alias with --scripts; byk -c remove deletes only what add installed
 ---
 
 # Add & Remove
 
-Both commands are **off by default**. They only exist after `byk file config set command.add true` / `command.remove true`; see [Config](/cli/config#settings).
+Both are built in and reached through `-c` only — `byk add` is an ordinary alias lookup.
 
 `byk add` installs one tool: it picks a stable file name, clones a tap entry, installs the dependencies the file declares, and records what it did. `add --scripts` writes an existing script into an alias file instead. `byk remove` undoes either. Neither route brings new machinery — the tap route is `clone --tap` and `file destroy` with a ledger in front, and the script route just writes the script and its dependencies into one `$deps` and hands it to `deps install`.
 
 ```bash
-byk add hello               # one key: the default repository first (when one is set), then local indexes
-byk add user/repo/build     # full form; local index first, remote index as fallback
-byk add --scripts ./tool.py # turn a script into scripts_tool.byk.json
-byk add                     # what is installed (same as `byk add`)
-byk remove hello            # one installed key
-byk remove user/repo/build  # the exact ledger entry
-byk remove scripts/tool     # the full name of a script alias
+byk -c add hello               # one key: the default repository first (when one is set), then local indexes
+byk -c add user/repo/build     # full form; local index first, remote index as fallback
+byk -c add --scripts ./tool.py # turn a script into scripts_tool.byk.json
+byk -c add                     # what is installed (same as `byk add`)
+byk -c remove hello            # one installed key
+byk -c remove user/repo/build  # the exact ledger entry
+byk -c remove scripts/tool     # the full name of a script alias
 ```
 
 | Command | What it does |
@@ -46,9 +46,9 @@ user/repo/key  →  ~/.byk/alias/user_repo_key.byk.json
 `add --scripts` turns an existing script into an alias, named after the script:
 
 ```bash
-byk add --scripts ./tool.py                       # a local script
-byk add --scripts https://e.com/tool.py           # a remote script
-byk add --scripts github:user/repo/bin/tool.py    # or the github: / gitee: prefix
+byk -c add --scripts ./tool.py                       # a local script
+byk -c add --scripts https://e.com/tool.py           # a remote script
+byk -c add --scripts github:user/repo/bin/tool.py    # or the github: / gitee: prefix
 ```
 
 What lands is `~/.byk/alias/scripts_<key>.byk.json` — one file that spells out every dependency:
@@ -70,7 +70,7 @@ What lands is `~/.byk/alias/scripts_<key>.byk.json` — one file that spells out
 - The script itself is a `$deps.files` entry: `add` records the address, and `deps install` copies it into `.byk_deps/scripts_<key>/`. A remote source keeps its canonical URL and is downloaded again by `curl` at install time.
 - pip packages go into the dedicated `.venv`, npm packages into `node_modules`; `$paths` gets `${deps_pip_bin}` / `${deps_npm_bin}`. `.py` runs with `${python}`, `.js` / `.mjs` / `.cjs` with `node`.
 - The key comes from `name` in the script header, else from the file name. A name like `my.tool.py` cannot yield a valid key — add a `name` or rename the file.
-- A failed install does not roll back: the file and the ledger entry are already written, so rerun `byk file alias@scripts_<key> deps install`.
+- A failed install does not roll back: the file and the ledger entry are already written, so rerun `byk -c file alias@scripts_<key> deps install`.
 
 The optional `byk-alias` block in the script header takes `name` / `desc` / `files` / `pip` / `npm`:
 
@@ -94,7 +94,7 @@ A tap index entry can be a script too: when the value is a pointer like `scripts
 ```
 
 ```bash
-byk add hello   # aaa/bb/hello → ~/.byk/alias/aaa_bb_hello.byk.json
+byk -c add hello   # aaa/bb/hello → ~/.byk/alias/aaa_bb_hello.byk.json
 ```
 
 - **The key names the alias**: `byk hello` works, whatever the script header says. `name` only applies to `add --scripts`; when the two disagree the install prints one warning line.
@@ -111,7 +111,7 @@ Remove with the full name `scripts/<key>`; a bare key works too, but collides wi
 5. Run `deps install`. A file with no `$deps` has nothing to install; a failure does not roll back the file or the entry — rerun `deps install`.
 
 ```bash
-$ byk add hello
+$ byk -c add hello
 Tap index: local ~/.byk/tap/aaa/bb/byk.tap.json
 Tap hello -> ~/.byk/tap/aaa/bb/aliases/hello.byk.json
 Cloned ~/.byk/tap/aaa/bb/aliases/hello.byk.json to ~/.byk/alias/aaa_bb_hello.byk.json
@@ -121,12 +121,12 @@ Installed aaa/bb/hello to ~/.byk/alias/aaa_bb_hello.byk.json
 ## What `remove` does, in order
 
 1. Look the target up in the ledger: the full form (`user/repo/key` or `scripts/key`), or one key matched against the last segment of every entry. Several matches report the full forms and ask you to write one.
-2. File present → `byk file alias@<stem> destroy --yes`, which also removes `.byk_deps/<stem>/`.
+2. File present → `byk -c file alias@<stem> destroy --yes`, which also removes `.byk_deps/<stem>/`.
 3. File already gone (you deleted it by hand) → clear the entry, print a warning, touch nothing else.
 4. Clear the ledger entry.
 
 ```bash
-$ byk remove aaa/bb/hello
+$ byk -c remove aaa/bb/hello
 Removed ~/.byk/alias/.byk_deps/aaa_bb_hello
 Removed ~/.byk/alias/aaa_bb_hello.byk.json
 ```

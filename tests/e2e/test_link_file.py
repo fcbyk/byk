@@ -107,7 +107,7 @@ def test_link_multiple_uses_first_and_warns(runner):
     assert "first" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert "only the first of 2 link paths" in check.stdout
 
@@ -122,7 +122,7 @@ def test_link_empty_array_is_skipped(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert "lists no path" in check.stdout
 
@@ -143,7 +143,7 @@ def test_link_chain_is_rejected(runner):
     assert linked.returncode == 0, linked.stderr
     assert "from-bundle" in linked.stdout
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert "limited to one level" in check.stdout
 
@@ -158,7 +158,7 @@ def test_link_missing_target_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("print", "check")
+    check = runner.run("-c", "print", "check")
     assert check.returncode == 1
     assert "cannot load link target" in check.stdout
 

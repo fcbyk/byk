@@ -564,7 +564,7 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
             plural(outcome.added_deps, "entry", "entries")
         );
         eprintln!(
-            "Hint: run `byk file {} deps install` to install the merged dependencies",
+            "Hint: run `byk -c file {} deps install` to install the merged dependencies",
             ctx.file_key
         );
     }

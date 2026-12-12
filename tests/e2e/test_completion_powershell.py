@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 # 用成员枚举代替 ForEach-Object，模板里就不必跟 PowerShell 的 `{}` 打交道
-SCRIPT = """byk print completion powershell | Out-String | Invoke-Expression
+SCRIPT = """byk -c print completion powershell | Out-String | Invoke-Expression
 $line = '__LINE__'
 $result = TabExpansion2 $line $line.Length
 ($result.CompletionMatches.__FIELD__ -join "`n")
@@ -55,14 +55,8 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    # `add` / `remove` 默认关着，打开设置后才出现
-    assert complete(runner, "byk ") == [
-        "deploy",
-        "destroy",
-        "file",
-        "hello",
-        "print",
-    ]
+    # 第一词只有别名：内置命令要 `-c` 才进得去
+    assert complete(runner, "byk ") == ["deploy", "destroy", "hello"]
 
 
 def test_stops_after_the_first_word(runner):
@@ -86,7 +80,7 @@ def test_completes_group_children_after_space(runner):
 def test_completes_alias_options(runner):
     assert complete(runner, "byk --s") == ["--scope"]
     assert complete(runner, "byk --c") == ["--command"]
-    # `--paths` / `--check` 移到了 `byk print`：第一词位置不再有它们
+    # `--paths` / `--check` 移到了 `byk -c print`：第一词位置不再有它们
     assert complete(runner, "byk --p") == []
 
 
@@ -95,11 +89,11 @@ def test_descriptions_land_in_tooltips(runner):
 
 
 def test_completes_file_verbs_after_the_key(runner):
-    """`byk file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+    """`byk -c file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk file ") == ["work@", "alias@", "config", "tap", "shell"]
-    assert complete(runner, "byk file alias@ops ") == [
+    assert complete(runner, "byk -c file ") == ["work@", "alias@", "config", "tap", "shell"]
+    assert complete(runner, "byk -c file alias@ops ") == [
         "init",
         "destroy",
         "clear",
@@ -113,12 +107,12 @@ def test_completes_file_verbs_after_the_key(runner):
         "link",
         "deps",
     ]
-    assert complete(runner, "byk file alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk file alias@ops set ")
+    assert complete(runner, "byk -c file alias@ops r") == ["remove", "rename"]
+    assert "build" in complete(runner, "byk -c file alias@ops set ")
 
 
 def test_completes_builtin_command_verbs_after_the_name(runner):
-    assert complete(runner, "byk file config ") == [
+    assert complete(runner, "byk -c file config ") == [
         "list",
         "get",
         "set",

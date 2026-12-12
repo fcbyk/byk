@@ -1,16 +1,16 @@
 ---
 title: Shell
-description: byk file shell — install or remove the completion block in the startup file of the shell running byk
+description: byk -c file shell — install or remove the completion block in the startup file of the shell running byk
 ---
 
 # Shell
 
-`byk file shell` manages shell completion: it inserts one marked block into your shell's startup file, or takes it out. It is the only target that edits **someone else's file**, so it follows stricter write rules than `config`.
+`byk -c file shell` manages shell completion: it inserts one marked block into your shell's startup file, or takes it out. It is the only target that edits **someone else's file**, so it follows stricter write rules than `config`.
 
 ```bash
-byk file shell                   # same as -h: shell, file, state, and usage in one screen
-byk file shell add completion    # enable completion for the current shell
-byk file shell remove completion # disable it
+byk -c file shell                   # same as -h: shell, file, state, and usage in one screen
+byk -c file shell add completion    # enable completion for the current shell
+byk -c file shell remove completion # disable it
 ```
 
 | Command | What it does |
@@ -20,7 +20,7 @@ byk file shell remove completion # disable it
 
 No argument and `-h` are the same screen, byte for byte: the target has two verbs, so a separate "status" page would only mean typing twice to find out what can be done.
 
-The item name may be abbreviated to a unique prefix: `byk file shell add comp` is the same as `byk file shell add completion`. Only a unique match is accepted — if a future second item also matched, it reports the ambiguity instead of picking one.
+The item name may be abbreviated to a unique prefix: `byk -c file shell add comp` is the same as `byk -c file shell add completion`. Only a unique match is accepted — if a future second item also matched, it reports the ambiguity instead of picking one.
 
 The target shell is whichever one is running byk; it cannot be named, see [No `switch`, no naming a shell](#no-switch-no-naming-a-shell).
 
@@ -41,13 +41,13 @@ The bash order is deliberate: a login shell only reads the first three, while `.
 The shell is identified as **parent process name → `$SHELL`**. `$SHELL` names the login shell, so after `exec bash` it still says zsh; the parent process is what is actually running. The name comes from `/proc` or `ps` on Unix and a Toolhelp snapshot on Windows, so `powershell.exe` / `pwsh.exe` / `bash.exe` are recognised the same way. Only when that is unavailable (restricted environments, editors that spawn byk directly) does the environment variable take over. `shell` prints the answer together with where it came from:
 
 ```bash
-$ byk file shell
+$ byk -c file shell
 
 Shell: zsh (from parent process)
 FilePath: /Users/coke/.zshrc
 Completion: installed (lines 3-5)
 
-Usage: byk file shell [OPTIONS] [COMMAND] [ITEM]
+Usage: byk -c file shell [OPTIONS] [COMMAND] [ITEM]
 
 Options:
   --help, -h  Show this help
@@ -69,19 +69,19 @@ When `.zshrc` is a symlink into a dotfiles repository, a `Target:` line in the s
 The target follows the environment, so there is neither a "change the startup file" subcommand nor an argument to name one — asking for it is refused, and the refusal says where to run the command instead:
 
 ```bash
-$ byk file shell add completion bash
+$ byk -c file shell add completion bash
 `add` takes no shell argument: it always updates the startup file of the shell running byk
-Hint: run `byk file shell add completion` from bash to set up bash
+Hint: run `byk -c file shell add completion` from bash to set up bash
 ```
 
 The reason is that this kind of mismatch **fails silently**: install into `.bash_profile` from a zsh terminal and the terminal in front of you does nothing, with no message saying it went to the wrong place. To set up bash, run the command in bash — then there is exactly one answer to "which file am I changing", and it matches both the line `shell` prints and the terminal you are looking at.
 
 ## Other shells: cmd, sh
 
-Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` / Windows PowerShell 5.1). Running `byk file shell` in any other shell is not an error — it simply answers that the current shell points at no file:
+Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` / Windows PowerShell 5.1). Running `byk -c file shell` in any other shell is not an error — it simply answers that the current shell points at no file:
 
 ```bash
-$ byk file shell
+$ byk -c file shell
 
 Shell: sh (from $SHELL)
 FilePath: (none)
@@ -94,7 +94,7 @@ The screen ends there, with no `Usage` / `Commands`: there is no file to edit, s
 The exit code is 0: that is a normal answer, not a failure. Actually changing something (`add` / `remove`) does fail, with exit code 1 and those same two sentences, because nothing was changed:
 
 ```bash
-$ byk file shell add completion
+$ byk -c file shell add completion
 No startup file for sh (from $SHELL)
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 ```
@@ -113,14 +113,14 @@ This is the only target that edits **someone else's** file, so its rules differ 
 The installer no longer writes that line — like pip, it only puts the binary in place. Turn completion on once, yourself:
 
 ```bash
-byk file shell add completion
+byk -c file shell add completion
 ```
 
-The block calls `byk print completion <shell>`; the registration script and its output contract are covered in [Print](/cli/print#completion).
+The block calls `byk -c print completion <shell>`; the registration script and its output contract are covered in [Print](/cli/print#completion).
 
 ## Completion
 
-`byk file shell` completes its own grammar:
+`byk -c file shell` completes its own grammar:
 
 - after `shell`, a tab offers `add` and `remove`;
 - their first slot completes `completion`;
