@@ -55,14 +55,13 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
+    # `add` / `remove` 默认关着，打开设置后才出现
     assert complete(runner, "byk ") == [
-        "add",
         "deploy",
         "destroy",
         "file",
         "hello",
         "print",
-        "remove",
     ]
 
 

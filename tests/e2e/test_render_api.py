@@ -47,8 +47,10 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     listed = [
         line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
     ]
-    assert listed == ["add", "dev", "file", "print", "remove"]
-    assert "  dev  " not in lines[idx + 1], "分组摘要独占一行"
+    # `add` / `remove` 默认关着，命令段只剩 `file` / `print`
+    assert listed == ["dev", "file", "print"]
+    # 分组只占一行：子层一个都不单独出现
+    assert not any("build" in line for line in lines[idx + 1 :]), "分组摘要独占一行"
     assert "Alias group #1" in r.stdout
     assert "edit byk's files #cmd" in r.stdout
 
@@ -440,6 +442,7 @@ def test_api_complete_system_settings(runner):
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
+        "command.\tBuilt-in commands that stay off until enabled",
         "net.\tHow byk reaches the network",
         "tap.\tTap repositories",
         "domains.\tExtra file domains",

@@ -48,14 +48,18 @@ Hint: did you mean net.github?
 
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
+| `command.add` | `true` / `false` | `false` | 注册 `byk add` |
+| `command.remove` | `true` / `false` | `false` | 注册 `byk remove` |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
-| `tap.default` | `<user>/<repo>` | `fcbyk/tap` | 单 key 的 `--tap` 先问哪个仓库 |
+| `tap.default` | `<user>/<repo>`，空表示没有 | 无 | 单 key 的 `--tap` 先问哪个仓库 |
+
+`command.add` 与 `command.remove` 决定这两个内置命令存不存在。两者**默认关着**：它们会自己挑一个来源装进别名域。关着时帮助页里没有、补全里没有，名字也不占；打开后与 `file`、`print` 一样——在别名查找之前命中，各有自己的 `-h` 页。两个开关彼此独立：`remove` 照样能删以前 `add` 装过的东西。
 
 `net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源。它不改写 URL 里写的地址，也不影响冻结后的 `src`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 
 一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
 
-`tap.default` 只影响单 key 的 `--tap <key>`：它先问这个仓库，命中了就不再搜本地。值写成与 `byk file tap add` 一样的 `<user>/<repo>`，GitHub 的 `byk-` 前缀可写可不写（`my/byk-tools` 与 `my/tools` 是同一个仓库）。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/cli/tap#默认仓库)。
+`tap.default` **没有默认值**：没配置之前，单 key 的 `--tap <key>` 只读本地索引，「先问谁」这条优先级根本不存在。配置之后它只影响单 key 的 `--tap <key>`：先问这个仓库，命中了就不再搜本地。值写成与 `byk file tap add` 一样的 `<user>/<repo>`，GitHub 的 `byk-` 前缀可写可不写（`my/byk-tools` 与 `my/tools` 是同一个仓库）。它不必装在本地——没装就每次走 curl，装了就用那份本地索引。`unset` 它（或设成空串）这条优先级就又消失了。完整的三段写法不看这个设置，详见 [Tap - 默认仓库](/zh/cli/tap#默认仓库)。
 
 ## 文件
 

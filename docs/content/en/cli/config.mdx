@@ -48,14 +48,18 @@ Hint: did you mean net.github?
 
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
+| `command.add` | `true` / `false` | `false` | Register `byk add` |
+| `command.remove` | `true` / `false` | `false` | Register `byk remove` |
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
-| `tap.default` | `<user>/<repo>` | `fcbyk/tap` | The repository a single-key `--tap` asks first |
+| `tap.default` | `<user>/<repo>`, empty for none | none | The repository a single-key `--tap` asks first |
+
+`command.add` and `command.remove` decide whether those two built-in commands exist at all. Both are **off by default**, because they pick what to install into the alias domain on their own. While off they are not in the help page, not in completion, and do not claim their names; while on they behave like `file` and `print` — matched before alias lookup, with their own `-h` pages. The two switches are separate: `remove` still works on what an earlier `add` installed.
 
 `net.github` only affects **requests that read or write GitHub files**: the `clone` source. It never rewrites the URL you wrote, and never touches a frozen `src` — what lands on disk is always the canonical upstream address; the mirror is applied at request time, so the same file needs no rewriting on another machine.
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
-`tap.default` only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk file tap add`, where GitHub's `byk-` prefix is optional (`my/byk-tools` and `my/tools` are the same repository). It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
+`tap.default` has **no default**: until it is set, a single-key `--tap <key>` only reads the local indexes, and there is no "asked first" repository at all. Once set, it only affects the single-key `--tap <key>`: that repository is asked first, and a hit there means no local index is searched. The value is a `<user>/<repo>` written like `byk file tap add`, where GitHub's `byk-` prefix is optional (`my/byk-tools` and `my/tools` are the same repository). It does not need to be installed — without a local copy byk reads it over the network each time, with one it reads that index. `unset` it (or set it to an empty string) and the priority rule disappears again. The full three-part form ignores this setting; see [Tap - Default repository](/cli/tap#default-repository).
 
 ## The file
 

@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-Its command line has only three layers — **aliases**, **four built-in commands** (`add`, `remove`, `file`, `print`), and **three options**. Everything that is not reserved is an alias name.
+Its command line has only three layers — **aliases**, **four built-in commands** (`file`, `print`, and `add` / `remove`, which stay off until enabled), and **three options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -61,7 +61,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `--scope`, otherwise the built-in names `add`, `remove`, `file`, and `print`, otherwise an alias path
+1. byk looks at the first token only: `-h` / `-V` / `--scope`, otherwise a registered built-in name (`file`, `print`, and `add` / `remove` once their setting is on), otherwise an alias path
 2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file
 3. Built-in commands are matched by name before alias lookup; an alias with the same name is shadowed
 4. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments

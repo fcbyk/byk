@@ -2,19 +2,17 @@
 
 ### Breaking Changes
 
-- **`add` / `remove`**: now built-in commands — an alias with either name is shadowed; run it with `byk --scope alias@<file> add`
 - **`file add`**: removed — `byk file alias@ops add ./hello.py` → register the alias with `set` and declare the copy in `$deps.files` yourself
 - **`clone`**: `-d` / `--deps` removed — `byk file alias@ops clone <source> -d` → `clone <source>` then `byk file alias@ops deps install`
 - **`$deps.files[].owner`**: removed — drop the field; entries are no longer deleted with an alias key or moved with `merge`
 - **`file tap`**: a tap repository is now `<user>/byk-<repo>` on GitHub — `byk file tap add aaa/bb` clones `aaa/byk-bb`, and `aaa/byk-bb` is the same tap. A repository not named `byk-*` needs its URL: `byk file tap add aaa/bb <git-url>`
 - **`-V` / `--version`**: the version short flag is uppercase now — `byk -v` → `byk -V`
-- **`--tap <key>`**: a single key asks the default repository first and stops there on a hit — address another repository with the full `--tap <user>/<repo>/<key>`
 
 ### Features
 
-- **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included
+- **`add` / `remove`**: install one tap alias file in a step, and undo it — `byk add` names the file `user_repo_key.byk.json` in the alias domain, clones the index entry, runs `deps install`, and records it in `~/.byk/add.json`; `byk remove` deletes only what that ledger records, dependencies included. Both are off until `command.add` / `command.remove` are true
 - **`add --scripts`**: turn a script into `scripts_<key>.byk.json` — the script itself, its `files`, and pip/npm packages all live in `$deps` and are installed right away; `byk remove scripts/<key>` undoes it
-- **`tap.default`**: the default tap repository is a setting — a single key reads `fcbyk/tap` over curl without cloning it, an installed `fcbyk/tap` answers instead, and a failure falls back to the other local indexes; `byk file tap list` and `-h` name it on a `Default:` line
+- **`tap.default`**: the default tap repository is a setting with no built-in value — once it names one, a single key reads that index over curl without cloning the repository, an installed copy answers instead, and a failure falls back to the other local indexes; `byk file tap list` and `-h` name it on a `Default:` line (`none` until set)
 - **`byk.tap.json`**: a string value ending in `.py` / `.js` / `.mjs` / `.cjs` is a script entry — it becomes the alias file `add --scripts` would write (`$deps` and `$cmd` included), read the same by `clone --tap`, `merge --tap` and `byk add`; the key names the alias
 - **Completion**: zsh completes the words after a leaf alias as the target command when `$cmd` ends with `${args}` / `${...args}` — `byk hello <TAB>` completes as `git branch <TAB>`, while a `$cmd` that is byk's own command line completes by byk itself in every shell
 

@@ -73,21 +73,24 @@ fn load_tap_full(spec: &tap::Spec, layout: &PathLayout) -> Result<source::Loaded
     load_target(&spec.key, target, layout, None)
 }
 
-/// 单 key：先问默认仓库，再回头搜其余本地仓库。
+/// 单 key：配置了默认仓库就先问它，再回头搜其余本地仓库。
 ///
 /// 默认仓库答得上来就到此为止——只有显式的三段写法才能绕过它。答不上来（索引里
 /// 没有这个 key、本地没装且 curl 失败）才轮到本地搜索，所以歧义只会发生在默认
-/// 仓库以外的两个仓库之间。
+/// 仓库以外的两个仓库之间。没配默认仓库时第一步整个不存在，只搜本地索引。
 fn load_tap_key(key: &str, layout: &PathLayout) -> Result<(source::Loaded, tap::TapName), String> {
-    let default = default_repo(layout);
-    let spec = tap::default_spec(&default, key);
+    // 问过默认仓库、它说没有：这份「问了谁、为什么没有」只进最后的报错
+    let mut asked: Option<(DefaultRepo, String)> = None;
+    if let Some(default) = default_repo(layout) {
+        let spec = tap::default_spec(&default, key);
+        match load_tap_default(&spec, layout)? {
+            DefaultAnswer::Hit(loaded, name) => return Ok((loaded, name)),
+            DefaultAnswer::Miss(miss) => asked = Some((default, miss)),
+        }
+    }
 
-    let miss = match load_tap_default(&spec, layout)? {
-        DefaultAnswer::Hit(loaded, name) => return Ok((loaded, name)),
-        DefaultAnswer::Miss(miss) => miss,
-    };
-
-    let outcome = tap::search_local(&layout.root_dir, key, Some(&default.name()))?;
+    let skip = asked.as_ref().map(|(default, _)| default.name());
+    let outcome = tap::search_local(&layout.root_dir, key, skip.as_deref())?;
     for warning in &outcome.warnings {
         eprintln!("{warning}");
     }
@@ -95,8 +98,9 @@ fn load_tap_key(key: &str, layout: &PathLayout) -> Result<(source::Loaded, tap::
     match outcome.matches.as_slice() {
         [] => Err(tap_key_not_found(
             key,
-            &default,
-            &miss,
+            asked
+                .as_ref()
+                .map(|(default, miss)| (default, miss.as_str())),
             &outcome,
             &layout.root_dir,
         )),
@@ -184,44 +188,79 @@ fn reason_of(message: &str) -> &str {
 /// 哪儿都没有这个 key：默认仓库的结论在前，本地搜索的结论在后。
 fn tap_key_not_found(
     key: &str,
-    default: &DefaultRepo,
-    miss: &str,
+    asked: Option<(&DefaultRepo, &str)>,
     outcome: &tap::SearchOutcome,
     root: &Path,
 ) -> String {
     let tap_root = root.join("tap");
-    let mut message = format!(
-        "Tap key {:?} is not in the default repository {}: {miss}",
-        key,
-        default.name()
-    );
     let total = outcome.searched + outcome.skipped;
+    let mut message = match asked {
+        Some((default, miss)) => format!(
+            "Tap key {:?} is not in the default repository {}: {miss}",
+            key,
+            default.name()
+        ),
+        None => without_default(key, total, outcome.tap_root_exists, &tap_root),
+    };
 
-    if !outcome.tap_root_exists {
-        message.push_str(&format!(
-            "\nNo other local tap repositories exist at {}",
-            tap_root.display()
-        ));
-    } else if total > 0 {
-        let noun = if total == 1 { "index" } else { "indexes" };
-        message.push_str(&format!(
-            "\nTap key {:?} is not in the {} other local tap {}",
-            key, total, noun
-        ));
-        if outcome.skipped > 0 {
-            message.push_str(&format!(" ({} skipped)", outcome.skipped));
-        }
-    } else {
-        message.push_str(&format!(
-            "\nNo other local tap indexes exist under {}",
-            tap_root.display()
-        ));
+    if asked.is_some() {
+        message.push_str(&other_indexes(key, total, outcome, &tap_root));
     }
 
-    message.push_str(
-        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or change the default with `byk file config set tap.default <user>/<repo>`",
-    );
+    let default_hint = match asked.is_some() {
+        true => "change the default",
+        false => "set a default",
+    };
+    message.push_str(&format!(
+        "\nHint: use the full form --tap <user>/<repo>/<key> to address a specific repository, or {default_hint} with `byk file config set tap.default <user>/<repo>`"
+    ));
     message
+}
+
+/// 没配默认仓库时的那一句：它代替「默认仓库没有」的结论，说清本地搜过几个。
+fn without_default(key: &str, total: usize, tap_root_exists: bool, tap_root: &Path) -> String {
+    match (total, tap_root_exists) {
+        (0, false) => format!(
+            "Tap key {:?} is not in any local tap index\nNo local tap repositories exist at {}",
+            key,
+            tap_root.display()
+        ),
+        (0, true) => format!(
+            "Tap key {:?} is not in any local tap index\nNo local tap indexes exist under {}",
+            key,
+            tap_root.display()
+        ),
+        (1, _) => format!("Tap key {:?} is not in the only local tap index", key),
+        (n, _) => format!(
+            "Tap key {:?} is not in any of the {n} local tap indexes",
+            key
+        ),
+    }
+}
+
+/// 默认仓库之外还剩几个索引可问；问过默认仓库之后才有这一句。
+fn other_indexes(key: &str, total: usize, outcome: &tap::SearchOutcome, tap_root: &Path) -> String {
+    let skipped = match outcome.skipped {
+        0 => String::new(),
+        n => format!(" ({n} skipped)"),
+    };
+    if !outcome.tap_root_exists {
+        return format!(
+            "\nNo other local tap repositories exist at {}",
+            tap_root.display()
+        );
+    }
+    let noun = if total == 1 { "index" } else { "indexes" };
+    match total {
+        0 => format!(
+            "\nNo other local tap indexes exist under {}",
+            tap_root.display()
+        ),
+        n => format!(
+            "\nTap key {:?} is not in the {n} other local tap {noun}{skipped}",
+            key
+        ),
+    }
 }
 
 /// 歧义只列裸 spec，不带完整命令：用户可以回到历史命令里改前缀。
@@ -384,5 +423,38 @@ mod tests {
             err.contains("the local tap index is authoritative"),
             "{err}"
         );
+    }
+
+    /// 没配默认仓库：单 key 直接搜本地索引，不去问任何仓库。
+    #[test]
+    fn a_single_key_answers_from_the_local_indexes_when_no_default_is_set() {
+        let temp = tempfile::tempdir().unwrap();
+        repo(&temp, r#"{"hello": "aliases/hello.byk.json"}"#);
+        let dir = temp.path().join("tap").join("aaa").join("bb");
+        fs::create_dir_all(dir.join("aliases")).unwrap();
+        fs::write(
+            dir.join("aliases").join("hello.byk.json"),
+            r#"{"hello": "echo hi"}"#,
+        )
+        .unwrap();
+
+        let (_, name) = load_tap("hello", &layout(&temp)).unwrap();
+
+        assert_eq!(name.triple(), "aaa/bb/hello");
+    }
+
+    #[test]
+    fn a_miss_without_a_default_only_reports_the_local_indexes() {
+        let temp = tempfile::tempdir().unwrap();
+        repo(&temp, r#"{"other": "aliases/other.byk.json"}"#);
+
+        let err = load_tap("hello", &layout(&temp)).unwrap_err();
+
+        assert!(
+            err.starts_with("Tap key \"hello\" is not in the only local tap index"),
+            "{err}"
+        );
+        assert!(!err.contains("default repository"), "{err}");
+        assert!(err.contains("set a default with"), "{err}");
     }
 }

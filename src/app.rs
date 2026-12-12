@@ -13,7 +13,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         // 两个早退选项都不吃参数：多写的词报错，而不是静默忽略。
         Route::Help { extra } => match extra_args(extra, "help") {
             Some(code) => code,
-            None => output::page::run(layout, builtin::commands()),
+            None => output::page::run(layout, &builtin::commands(layout)),
         },
         Route::Version { extra } => match extra_args(extra, "version") {
             Some(code) => code,
@@ -34,10 +34,15 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         },
 
         // 内置命令排在别名之前：同名的别名被遮蔽，不会两边都跑。
-        Route::Builtin { name, args } => finish(
-            builtin::run(name, args, layout)
-                .unwrap_or_else(|| unreachable!("cli only builds registered built-ins: {name}")),
-        ),
+        // 关着的 `add` / `remove` 不注册，名字回到别名查找。
+        Route::Builtin { name, args } => match builtin::run(name, args, layout) {
+            Some(result) => finish(result),
+            None => {
+                let mut words = vec![(*name).to_string()];
+                words.extend(args.iter().cloned());
+                finish(alias::run(&words, layout))
+            }
+        },
         Route::Alias { words } => finish(alias::run(words, layout)),
     }
 }

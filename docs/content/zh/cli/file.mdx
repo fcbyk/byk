@@ -318,8 +318,8 @@ byk file alias@ops clone -t user/repo@v1/build
 - **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 完整形式从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引，本地索引仍是 `~/.byk/tap/<user>/<repo>/byk.tap.json`；自己写上前缀（`user/byk-repo`）指向同一个 tap。用显式 URL 装进来的仓库只有本地索引能路由：远程回退找的是 `byk-<repo>`。
 - `--tap` 只支持 GitHub，本身就是一种来源形式：不能和位置来源同时出现（`clone takes exactly one source`）。
 - **本地索引优先（完整形式）。** 没写 `@<ref>` 时，byk 先读 `~/.byk/tap/<user>/<repo>/byk.tap.json`。这个文件存在时它就是权威：解析错误、key 缺失、条目既不是字符串也不是对象、目标缺失，全部失败；只有索引文件不存在才回退到 GitHub。显式写 `@<ref>` 时永远读远程索引。
-- **单 key 简写。** `--tap <key>` 不含 `/` 时先问默认仓库——没配置 [`tap.default`](/zh/cli/config) 就是 `fcbyk/tap`。默认仓库有这个 key 就是答案，本地索引一个都不读。没有这个 key（或索引取不到）才去搜索其余每个合法的 `~/.byk/tap/<user>/<repo>/byk.tap.json`，那一步不触网。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；两个非默认仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时报错，并说明默认仓库为什么没给。只有三段完整写法才绕过默认仓库。
-- **默认仓库每次走 curl，不 clone 到本地。** 本地没有它时，每次查找都经 curl 读 `https://raw.githubusercontent.com/fcbyk/byk-tap/HEAD/byk.tap.json`，拿到的永远是最新的一份；网络失败不算错误——那只是「没从默认仓库拿到」，接着搜本地。`byk file tap add fcbyk/tap` 装过就改用那份 checkout，不再联网。
+- **单 key 简写。** `--tap <key>` 不含 `/` 时搜本地索引；配了 [`tap.default`](/zh/cli/config) 才先问那个仓库。它命中就是答案，本地索引一个都不读；没命中（或索引取不到）再去搜索其余每个合法的 `~/.byk/tap/<user>/<repo>/byk.tap.json`，那一步不触网。没配默认仓库时第一步整个不存在，一个请求都不发。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；两个仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时报错，并说明在哪儿找过。只有三段完整写法才绕过默认仓库。
+- **默认仓库每次走 curl，不 clone 到本地。** 本地没有它时，每次查找都经 curl 读 `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json`，拿到的永远是最新的一份；网络失败不算错误——那只是「没从默认仓库拿到」，接着搜本地。`byk file tap add <user>/<repo>` 装过就改用那份 checkout，不再联网。
 - 简写只读两层：`tap/<user>/<repo>/byk.tap.json`。目录名必须是合法的 GitHub 用户名 / 仓库名；非法目录与没有索引的目录会跳过。读不懂或非法的索引会以警告跳过，所以唯一性只覆盖可读的索引。
 - 简写没有 `work@ref`；要固定 ref 请用完整形式，它会读远程索引。
 - 只有 `byk file tap` 会写 `~/.byk/tap/`：`clone --tap` 只读，不创建、不更新、不删除。装仓库用 `byk file tap add <user>/<repo>`，它只动 `tap/<user>/<repo>` 与账本 `tap/index.json`。

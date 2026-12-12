@@ -48,6 +48,13 @@ def test_help_short_matches_long(runner):
     assert runner.run("-h").stdout == runner.run("--help").stdout
 
 
+def listed_commands(output):
+    """`Command or Aliases:` 段里排在最左那一列的名字"""
+    lines = output.splitlines()
+    idx = first_line_starting_with(lines, "Command or Aliases:")
+    return [line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()]
+
+
 def test_command_section_lists_commands_and_aliases(runner, tmp_path):
     """命令段把内置命令与别名排在同一张表里，`file` 也在其中"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
@@ -55,14 +62,22 @@ def test_command_section_lists_commands_and_aliases(runner, tmp_path):
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
-    lines = r.stdout.splitlines()
-    idx = first_line_starting_with(lines, "Command or Aliases:")
-    listed = [
-        line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
-    ]
-    assert listed == ["add", "file", "hello", "print", "remove"]
+    # `add` / `remove` 默认关着：不占名字，也就不在这一段里
+    assert listed_commands(r.stdout) == ["file", "hello", "print"]
     assert "edit byk's files #cmd" in r.stdout
     assert "\n  show" not in r.stdout
+
+
+def test_installing_commands_appear_once_enabled(runner, tmp_path):
+    """打开设置之后，`add` / `remove` 才回到命令表里"""
+    runner.prepare_alias_json("demo", {"hello": "echo hello"})
+    runner.set_config({"command": {"add": True, "remove": True}})
+
+    r = runner.run(cwd=str(tmp_path))
+
+    assert r.returncode == 0
+    assert listed_commands(r.stdout) == ["add", "file", "hello", "print", "remove"]
+    assert "add an alias from a tap or a script #cmd" in r.stdout
 
 
 def test_scope_page_lists_the_domains(runner, tmp_path):

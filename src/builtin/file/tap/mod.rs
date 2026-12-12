@@ -78,11 +78,6 @@ const LOCAL_ORIGIN: &str = "local";
 /// 默认 tap 仓库的设置地址；单 key 的 `--tap` 先问它。
 const DEFAULT_REPO_SETTING: &str = "tap.default";
 
-/// 内置默认仓库，与 `tap.default` 在设置树里的默认值一致。
-///
-/// 只在设置层读不出值时兜底；正常情况下 [`default_repo`] 拿到的是设置树里的值。
-const DEFAULT_REPO: &str = "fcbyk/tap";
-
 /// 单 key 的 `--tap` 先问的那个仓库。
 ///
 /// 它不必装进本地：没装就每次走 curl，装了就读那份本地索引。名字与
@@ -118,15 +113,13 @@ impl DefaultRepo {
     }
 }
 
-/// `tap.default` 的当前值；读不懂（手写坏了）就用内置的那一个。
-pub(crate) fn default_repo(layout: &PathLayout) -> DefaultRepo {
-    layout
-        .config()
-        .text(DEFAULT_REPO_SETTING)
-        .as_deref()
-        .and_then(DefaultRepo::parse)
-        .or_else(|| DefaultRepo::parse(DEFAULT_REPO))
-        .expect("the built-in default tap repository is a valid name")
+/// `tap.default` 的当前值；没配置（或手写坏了）就是没有默认仓库。
+///
+/// 没有默认仓库时，单 key 的查找只看本地索引——先问谁、命中就停这类优先级
+/// 一律不存在，配置它才有。
+pub(crate) fn default_repo(layout: &PathLayout) -> Option<DefaultRepo> {
+    let value = layout.config().value(DEFAULT_REPO_SETTING)?;
+    DefaultRepo::parse(value.as_str()?)
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
@@ -567,6 +560,7 @@ fn render_help(layout: &PathLayout) -> String {
 
 /// 三页共用的头：仓库目录、账本，以及单 key 先问哪个仓库。
 fn header(layout: &PathLayout) -> String {
+    let default = default_repo(layout).map(|repo| repo.name());
     format!(
         "{} {}\n{} {}\n{} {}\n",
         "Tap:".green().bold(),
@@ -574,7 +568,7 @@ fn header(layout: &PathLayout) -> String {
         "Index:".green().bold(),
         layout.tap_index_path().display(),
         "Default:".green().bold(),
-        default_repo(layout).name()
+        default.unwrap_or_else(|| "none".to_string())
     )
 }
 
@@ -1070,7 +1064,7 @@ mod tests {
 
         let text = strip_ansi(&render_help(&layout));
         assert!(text.contains("Usage: byk file tap [OPTIONS] [COMMAND] [ARGS]..."));
-        assert!(text.contains("Default: fcbyk/tap"), "{text}");
+        assert!(text.contains("Default: none"), "{text}");
         assert!(text.contains("  list    Show every installed repository"));
         assert!(text.contains("  add     Install a repository"), "{text}");
         assert!(
@@ -1142,11 +1136,12 @@ mod tests {
     }
 
     #[test]
-    fn the_default_repository_is_fcbyk_tap_until_configured_otherwise() {
+    fn there_is_no_default_repository_until_it_is_configured() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert_eq!(default_repo(&layout).name(), "fcbyk/tap");
+        assert_eq!(default_repo(&layout), None);
+        assert!(header(&layout).contains("Default: none"));
     }
 
     #[test]
@@ -1160,7 +1155,7 @@ mod tests {
         .unwrap();
         let layout = layout(&temp);
 
-        let repo = default_repo(&layout);
+        let repo = default_repo(&layout).unwrap();
 
         assert_eq!(repo.name(), "my/tools");
         assert_eq!(repo.user(), "my");
@@ -1168,7 +1163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_that_cannot_be_a_repository_falls_back_to_the_built_in_one() {
+    fn a_setting_that_cannot_be_a_repository_means_no_default() {
         let temp = tempfile::tempdir().unwrap();
         fs::write(
             temp.path().join("byk.config.json"),
@@ -1177,6 +1172,6 @@ mod tests {
         .unwrap();
         let layout = layout(&temp);
 
-        assert_eq!(default_repo(&layout).name(), "fcbyk/tap");
+        assert_eq!(default_repo(&layout), None);
     }
 }

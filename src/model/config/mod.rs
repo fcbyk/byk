@@ -465,6 +465,16 @@ impl Config {
             .map(|value| leaf.kind.render(&value))
     }
 
+    /// 静态叶子的有效值：缺键、手写的值读不懂，都给默认值。
+    ///
+    /// `text` 是给人看的形式，这个给调用方判断用——`null` 与 `false` 分得开。
+    pub(crate) fn value(&self, path: &str) -> Option<Value> {
+        let leaf = schema::static_leaf(path)?;
+        let segments: Vec<String> = path.split('.').map(str::to_string).collect();
+        let stored = lookup(&self.object, &segments).and_then(|stored| leaf.kind.read(stored).ok());
+        Some(stored.unwrap_or_else(|| leaf.kind.default_value(leaf.default)))
+    }
+
     fn cannot_write(&self) -> String {
         format!(
             "{} cannot be read as a JSON object\nHint: fix or delete it before changing settings",

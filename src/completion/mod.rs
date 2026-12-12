@@ -94,7 +94,10 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if let Some(command) = args.first().and_then(|token| builtin::parse_name(token)) {
+    if let Some(command) = args
+        .first()
+        .and_then(|token| builtin::active(token, layout))
+    {
         // 命令名与正在补的那个词都不算上下文
         let context = if args.len() > 1 {
             &args[1..args.len() - 1]
@@ -201,7 +204,9 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     }
 
     // 内置命令的语法由各命令自己定，先交给它；它只认注册表里的名字
-    if let Some(command) = prev.first().and_then(|token| builtin::parse_name(token))
+    if let Some(command) = prev
+        .first()
+        .and_then(|token| builtin::active(token, layout))
         && let Some(candidates) = builtin_candidates(command, &prev[1..], partial, layout)
     {
         return ResolvedCompletion {
@@ -329,7 +334,7 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         (prev, None)
     };
     // 内置命令排在别名之前，命令行不会执行同名别名
-    if tokens.is_empty() || builtin::parse_name(&tokens[0]).is_some() {
+    if tokens.is_empty() || builtin::active(&tokens[0], layout).is_some() {
         return None;
     }
 
@@ -438,13 +443,13 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
     }
 
     let mut result = merged_top_level_completion(partial, layout);
-    add_builtin_commands(partial, &mut result);
+    add_builtin_commands(partial, layout, &mut result);
     result
 }
 
 /// 内置命令并进第一词候选：它们排在别名查找之前，说明来自命令表。
-fn add_builtin_commands(partial: &str, result: &mut ResolvedCompletion) {
-    for (name, description) in builtin::commands() {
+fn add_builtin_commands(partial: &str, layout: &PathLayout, result: &mut ResolvedCompletion) {
+    for (name, description) in builtin::commands(layout) {
         if !name.starts_with(partial) {
             continue;
         }
@@ -1071,8 +1076,10 @@ mod tests {
         // 内置命令与别名同表；文件作用域不在空输入里出现
         assert!(result.contains(&"hello".to_string()));
         assert!(!result.iter().any(|c| c.starts_with('@')));
-        assert!(result.contains(&"add".to_string()));
-        assert!(result.contains(&"remove".to_string()));
+        assert!(result.contains(&"file".to_string()));
+        // `add` / `remove` 没打开设置之前不占名字
+        assert!(!result.contains(&"add".to_string()));
+        assert!(!result.contains(&"remove".to_string()));
         assert!(!result.contains(&"show".to_string()));
     }
 

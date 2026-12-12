@@ -32,17 +32,20 @@ A tap repository is useful through `clone --tap` / `merge --tap`: both read the 
 
 ## Default repository
 
-`--tap <key>` with a single key asks one repository before anything else: `fcbyk/tap` on GitHub is `fcbyk/byk-tap`, and it is the one every shorthand lookup starts with.
+There is **no default repository** until you set one. `--tap <key>` with a single key then just reads the local indexes; nothing is asked first, and no network request is made. `byk file tap list` and `-h` say so on their `Default:` line (`Default: none`).
 
-- **It stays out of `~/.byk/tap/`.** A shorthand lookup fetches the index from `https://raw.githubusercontent.com/fcbyk/byk-tap/HEAD/byk.tap.json` through curl each time, so the key is the current one and nothing needs `update`. `byk file tap list` names it on its `Default:` line.
-- **Install it and the network goes away.** `byk file tap add fcbyk/tap` puts a normal checkout in place; from then on the local index answers and no request is made. The reverse also holds: a repository installed from an explicit URL is not the default repository, even when it is named `fcbyk/tap`.
+Once `tap.default` names a repository, that one is asked before anything else:
+
+- **It stays out of `~/.byk/tap/`.** A shorthand lookup fetches `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json` through curl each time, so the key is the current one and nothing needs `update`. `byk file tap list` names it on its `Default:` line.
+- **Install it and the network goes away.** `byk file tap add <user>/<repo>` puts a normal checkout in place; from then on the local index answers and no request is made. The reverse also holds: a repository installed from an explicit URL is not the default repository, even when it has the same name.
 - **A default repository hit wins.** If it has the key, no local index is read — only the full form `--tap <user>/<repo>/<key>` addresses another repository's copy.
 - **A miss is not an error.** No such key, or a network that cannot reach GitHub, both mean "not from the default repository": the shorthand falls back to scanning the local indexes. Ambiguity therefore only happens between two repositories that are not the default one.
-- **Change it with a setting.** `byk file config set tap.default <user>/<repo>` — the same `<user>/<repo>` names as `add`, so `my/byk-tools` and `my/tools` are the same repository. `unset` puts `fcbyk/tap` back.
+- **Set it with a setting.** `byk file config set tap.default <user>/<repo>` — the same `<user>/<repo>` names as `add`, so `my/byk-tools` and `my/tools` are the same repository. `unset` (or an empty value) removes the default and the priority rule with it.
 
 ```bash
-byk file config get tap.default              # fcbyk/tap
+byk file config get tap.default              # none
 byk file config set tap.default my/tools     # https://github.com/my/byk-tools
+byk file config unset tap.default            # back to no default
 ```
 
 ## Custom sources

@@ -19,6 +19,8 @@ byk 只有五部分：
 
 选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件。一个二进制，一套配置格式。
 
+`add` 与 `remove` 默认关着，要自己打开：`byk file config set command.add true`（`command.remove` 同理）。
+
 ## 快速开始
 
 byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.json`，文件里的每个 key 都能直接当命令敲。

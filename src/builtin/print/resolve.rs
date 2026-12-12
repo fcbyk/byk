@@ -40,7 +40,7 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
     };
 
     // 内置命令不是别名：这个接口绝不能执行或创建文件
-    if builtin::parse_name(key).is_some() {
+    if builtin::active(key, layout).is_some() {
         return Err(format!("not an alias (built-in command): {}", key));
     }
 

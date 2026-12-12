@@ -7,9 +7,19 @@ install），remove = 查账本 + destroy + 清账本。这里用本地 tap 仓�
 
 import json
 
+import pytest
+
 BY_TAP_INDEX = '{"hello": "aliases/hello.byk.json"}'
 HELLO_FILE = '{"hello": "echo hi"}'
 STEM = "aaa_bb_hello"
+# 两个命令默认关着：这一组用例用设置打开，`set_config` 会整份覆盖，所以每次都要带上
+ENABLED = {"command": {"add": True, "remove": True}}
+
+
+@pytest.fixture(autouse=True)
+def _enabled(runner):
+    """`add` / `remove` 默认不注册；这组用例显式打开。"""
+    runner.set_config(ENABLED)
 
 
 def install_tap(runner, index=BY_TAP_INDEX, alias_body=HELLO_FILE, user="aaa", repo="bb"):
@@ -21,7 +31,7 @@ def install_tap(runner, index=BY_TAP_INDEX, alias_body=HELLO_FILE, user="aaa", r
     (repo_dir / "aliases").mkdir(parents=True, exist_ok=True)
     (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
     (repo_dir / "aliases" / "hello.byk.json").write_text(alias_body, encoding="utf-8")
-    runner.set_config({"tap": {"default": f"{user}/{repo}"}})
+    runner.set_config({**ENABLED, "tap": {"default": f"{user}/{repo}"}})
     return repo_dir
 
 
@@ -293,7 +303,7 @@ def install_tap_script(runner, index='{"hello": "scripts/hello.py"}'):
     (repo_dir / "byk.tap.json").write_text(index, encoding="utf-8")
     (repo_dir / "scripts" / "hello.py").write_text(SCRIPT, encoding="utf-8")
     (repo_dir / "scripts" / "data.txt").write_text("payload", encoding="utf-8")
-    runner.set_config({"tap": {"default": "aaa/bb"}})
+    runner.set_config({**ENABLED, "tap": {"default": "aaa/bb"}})
     return repo_dir
 
 

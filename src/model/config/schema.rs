@@ -45,7 +45,7 @@ pub(crate) enum Kind {
     Enum(&'static [&'static str]),
     Bool,
     Path,
-    /// `<user>/<repo>`：一个 tap 仓库，两段都是 GitHub 上合法的名字。
+    /// `<user>/<repo>`：一个 tap 仓库，两段都是 GitHub 上合法的名字；空串表示没有。
     Repo,
 }
 
@@ -94,6 +94,30 @@ pub(crate) const ROOT: Node = Node::Group {
     description: "byk settings",
     children: &[
         (
+            "command",
+            Node::Group {
+                description: "Built-in commands that stay off until enabled",
+                children: &[
+                    (
+                        "add",
+                        Node::Leaf(Leaf {
+                            kind: Kind::Bool,
+                            default: "false",
+                            description: "Install one alias file from a tap index or a script",
+                        }),
+                    ),
+                    (
+                        "remove",
+                        Node::Leaf(Leaf {
+                            kind: Kind::Bool,
+                            default: "false",
+                            description: "Delete what `add` installed",
+                        }),
+                    ),
+                ],
+            },
+        ),
+        (
             "net",
             Node::Group {
                 description: "How byk reaches the network",
@@ -115,8 +139,8 @@ pub(crate) const ROOT: Node = Node::Group {
                     "default",
                     Node::Leaf(Leaf {
                         kind: Kind::Repo,
-                        default: "fcbyk/tap",
-                        description: "Repository a single-key --tap lookup asks first",
+                        default: "",
+                        description: "Repository a single-key --tap lookup asks first; none when unset",
                     }),
                 )],
             },
@@ -568,6 +592,8 @@ impl Kind {
                 }
                 Ok(Value::String(path.to_string_lossy().into_owned()))
             }
+            // 空串是「没有默认仓库」，与 `unset` 同一个结果；默认值也写成空串
+            Self::Repo if raw.is_empty() => Ok(Value::Null),
             Self::Repo => match split_repo(raw) {
                 Some((user, repo)) => Ok(Value::String(format!("{user}/{repo}"))),
                 None => Err(repo_expected()),
@@ -594,6 +620,8 @@ impl Kind {
                 _ => Err("Expected: an absolute path".to_string()),
             },
             Self::Repo => match stored {
+                Value::Null => Ok(Value::Null),
+                Value::String(text) if text.is_empty() => Ok(Value::Null),
                 Value::String(text) if split_repo(text).is_some() => {
                     Ok(Value::String(text.clone()))
                 }
@@ -604,6 +632,7 @@ impl Kind {
 
     pub(crate) fn render(self, value: &Value) -> String {
         match value {
+            Value::Null => "none".to_string(),
             Value::String(text) => text.clone(),
             Value::Bool(true) => "true".to_string(),
             Value::Bool(false) => "false".to_string(),
@@ -725,18 +754,27 @@ mod tests {
         assert!(error.contains("did you mean net.github?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: net, tap, domains"), "{error}");
+        assert!(
+            error.contains("Available: command, net, tap, domains"),
+            "{error}"
+        );
     }
 
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["net.github", "tap.default"]);
+        assert_eq!(
+            paths,
+            vec!["command.add", "command.remove", "net.github", "tap.default"]
+        );
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["net.", "tap.", "domains."]);
+        assert_eq!(
+            candidates("", &domains()),
+            vec!["command.", "net.", "tap.", "domains."]
+        );
         assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
         assert_eq!(candidates("net.g", &domains()), vec!["net.github"]);
         assert!(candidates("net.github.", &domains()).is_empty());
@@ -782,7 +820,15 @@ mod tests {
         assert_eq!(describe("tap."), Some("Tap repositories"));
         assert_eq!(
             describe("tap.default"),
-            Some("Repository a single-key --tap lookup asks first")
+            Some("Repository a single-key --tap lookup asks first; none when unset")
+        );
+        assert_eq!(
+            describe("command."),
+            Some("Built-in commands that stay off until enabled")
+        );
+        assert_eq!(
+            describe("command.add"),
+            Some("Install one alias file from a tap index or a script")
         );
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(
@@ -814,8 +860,12 @@ mod tests {
 
     #[test]
     fn rejects_values_that_are_not_a_repository() {
+        // 空串是「没有默认仓库」，不是写得不好的仓库名
+        assert_eq!(Kind::Repo.parse("").unwrap(), Value::Null);
+        assert_eq!(Kind::Repo.default_value(""), Value::Null, "默认值就是空");
+        assert_eq!(Kind::Repo.render(&Value::Null), "none");
+
         for bad in [
-            "",
             "tap",
             "fcbyk/",
             "/tap",
@@ -830,6 +880,14 @@ mod tests {
         }
 
         assert!(Kind::Repo.read(&serde_json::json!(1)).is_err());
+        assert_eq!(
+            Kind::Repo.read(&serde_json::json!(null)).unwrap(),
+            Value::Null
+        );
+        assert_eq!(
+            Kind::Repo.read(&serde_json::json!("")).unwrap(),
+            Value::Null
+        );
     }
 
     #[test]

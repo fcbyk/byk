@@ -224,7 +224,7 @@ def test_list_shows_installed_repositories(runner, tmp_path):
     assert listed.returncode == 0
     assert "aaa/bb" in listed.stdout
     assert "github" in listed.stdout
-    assert "Default: fcbyk/tap" in listed.stdout
+    assert "Default: none" in listed.stdout
     assert "HEAD" in listed.stdout
     assert "ok" in listed.stdout
 
@@ -398,7 +398,7 @@ def test_help_lists_the_verbs(runner):
 
     assert result.returncode == 0
     assert "Usage: byk file tap" in result.stdout
-    assert "Default: fcbyk/tap" in result.stdout
+    assert "Default: none" in result.stdout
     for verb in ("list", "add", "update", "remove"):
         assert verb in result.stdout
 
@@ -665,12 +665,18 @@ def write_local_index(runner, key, body):
     return repo
 
 
+def use_default_repository(runner, key="fcbyk/tap"):
+    """单 key 的默认仓库要手动配置；这一组用例显式指回 fcbyk/tap。"""
+    runner.set_config({"tap": {"default": key}})
+
+
 def cloned(runner, stem="ops"):
     path = runner.byk_dir / "alias" / f"{stem}.byk.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_single_key_asks_the_default_repository_over_curl(runner, tmp_path):
+    use_default_repository(runner)
     env, args_path = install_fake_curl(tmp_path)
 
     result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
@@ -684,6 +690,7 @@ def test_single_key_asks_the_default_repository_over_curl(runner, tmp_path):
 
 
 def test_an_installed_default_repository_skips_the_network(runner, tmp_path):
+    use_default_repository(runner)
     write_local_index(runner, "fcbyk/tap", '{"build": {"run": "echo local"}}')
     env, args_path = install_fake_curl(tmp_path)
 
@@ -696,6 +703,7 @@ def test_an_installed_default_repository_skips_the_network(runner, tmp_path):
 
 
 def test_the_default_repository_wins_over_other_local_indexes(runner, tmp_path):
+    use_default_repository(runner)
     write_local_index(runner, "aaa/bb", '{"build": {"run": "echo other"}}')
     env, _ = install_fake_curl(tmp_path)
 
@@ -706,6 +714,7 @@ def test_the_default_repository_wins_over_other_local_indexes(runner, tmp_path):
 
 
 def test_a_local_default_repository_without_the_key_falls_back_to_others(runner, tmp_path):
+    use_default_repository(runner)
     write_local_index(runner, "fcbyk/tap", "{}")
     write_local_index(runner, "aaa/bb", '{"build": {"run": "echo other"}}')
     env, args_path = install_fake_curl(tmp_path)
@@ -718,6 +727,7 @@ def test_a_local_default_repository_without_the_key_falls_back_to_others(runner,
 
 
 def test_single_key_falls_back_to_local_indexes_when_the_network_fails(runner, tmp_path):
+    use_default_repository(runner)
     write_local_index(runner, "aaa/bb", '{"build": {"run": "echo local"}}')
     env, _ = install_fake_curl(
         tmp_path,
@@ -746,6 +756,7 @@ def test_the_default_repository_can_be_changed(runner, tmp_path):
 
 
 def test_single_key_reports_ambiguity_only_among_other_repositories(runner, tmp_path):
+    use_default_repository(runner)
     write_local_index(runner, "aaa/bb", '{"build": {"run": "echo a"}}')
     write_local_index(runner, "ccc/dd", '{"build": {"run": "echo c"}}')
     env, _ = install_fake_curl(tmp_path, payload=b"{}")
@@ -760,6 +771,7 @@ def test_single_key_reports_ambiguity_only_among_other_repositories(runner, tmp_
 
 
 def test_single_key_says_where_it_looked(runner, tmp_path):
+    use_default_repository(runner)
     env, _ = install_fake_curl(tmp_path, payload=b"{}")
 
     result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
@@ -769,3 +781,44 @@ def test_single_key_says_where_it_looked(runner, tmp_path):
     assert "No other local tap repositories exist" in result.stderr
     assert "tap.default" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
+
+
+def test_without_a_default_repository_only_local_indexes_are_searched(runner, tmp_path):
+    """没配 `tap.default`：不问任何仓库，本地索引里有就是答案。"""
+    write_local_index(runner, "aaa/bb", '{"build": {"run": "echo local"}}')
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert not args_path.exists(), "没有默认仓库就不该触网"
+    assert "Tap index: local" in result.stderr
+    assert cloned(runner) == {"run": "echo local"}
+
+
+def test_without_a_default_repository_the_error_names_only_the_local_indexes(
+    runner, tmp_path
+):
+    env, args_path = install_fake_curl(tmp_path)
+
+    result = runner.run("file", "alias@ops", "clone", "--tap", "build", env=env)
+
+    assert result.returncode == 1
+    assert not args_path.exists()
+    assert 'Tap key "build" is not in any local tap index' in result.stderr
+    assert "No local tap repositories exist" in result.stderr
+    assert "default repository" not in result.stderr
+    assert "set a default with" in result.stderr
+
+
+def test_the_default_repository_setting_goes_from_none_to_a_name(runner):
+    assert runner.run("file", "config", "get", "tap.default").stdout.strip() == "none"
+
+    assert (
+        runner.run("file", "config", "set", "tap.default", "my/tools").returncode == 0
+    )
+    assert runner.run("file", "config", "get", "tap.default").stdout.strip() == "my/tools"
+    assert "Default: my/tools" in runner.run("file", "tap", "list").stdout
+
+    assert runner.run("file", "config", "unset", "tap.default").returncode == 0
+    assert runner.run("file", "config", "get", "tap.default").stdout.strip() == "none"

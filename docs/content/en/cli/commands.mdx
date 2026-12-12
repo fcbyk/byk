@@ -45,15 +45,13 @@ Options:
   --scope <DOMAIN@NAME>  Run aliases from one file only
 
 Command or Aliases:
-  add     add an alias from a tap or a script #cmd
   dev     Alias group #10
   file    edit byk's files #cmd
   git     Alias group #4
   print   print what byk knows #cmd
-  remove  remove an alias that add installed #cmd
 ```
 
-The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `add`, `remove`, `file`, or `print` never shows up. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands carry a `#cmd` tail, so they stand apart from aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
+The `Command or Aliases:` table mixes both kinds, sorted by name. A built-in command claims its name first, so an alias called `file` or `print` never shows up — and `add` / `remove` claim nothing until you enable them. The rest are the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands carry a `#cmd` tail, so they stand apart from aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk print alias` for the full list.
 
 ```bash title="-V"
 $ byk -V
@@ -65,18 +63,26 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`add`, `remove`, `file`, and `print` are **matched by name before alias lookup**, so a first word with one of those names never reaches an alias. They are not aliases and do not take part in alias lookup; each owns its own grammar.
+`file` and `print` are **matched by name before alias lookup**, so a first word with either name never reaches an alias. They are not aliases and do not take part in alias lookup; each owns its own grammar.
+
+`add` and `remove` are built in too, but **off by default**: they write to the alias domain, so they stay unregistered until you open them. While off they are not in the help page, not in completion, and do not claim their names — `byk add hello` is just an alias lookup, which reports `Unrecognized command or alias` unless an alias called `add` exists.
+
+```bash
+byk file config set command.add true                # register `add`
+byk file config set command.remove true             # register `remove`
+byk file config unset command.add                   # back to off
+```
 
 | Command | What it does |
 |---------|--------------|
-| `byk add <source>` / `byk remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again — see [Add & Remove](/cli/add) |
+| `byk add <source>` / `byk remove <target>` | Installs one alias file from a tap index, or a script with `--scripts`, dependencies included, and removes it again — off until `command.add` / `command.remove` are true; see [Add & Remove](/cli/add) |
 | `byk file <target> <command>` | Edits byk's files — see [File](/cli/file) |
 | `byk print <request>` | Prints byk's info — see [Print](/cli/print) |
 
 - The target and the command are separated by spaces: `byk file config.set` reports `Unknown target`; `byk config.set` is looked up as an alias.
 - `-h` works before or after a command: `byk file -h` lists targets, `byk file config -h` lists that target's commands, and `byk file config set -h` shows that command's usage. The same layering applies to `print`; `byk add -h` and `byk remove -h` show their own pages.
 - `config`, `tap`, and `shell` are not top-level commands any more; they only mean something after `file`. An alias called `config`, `tap`, or `shell` still runs.
-- completion follows the same split: a bare first word offers `add`, `remove`, `file`, `print`, and the merged aliases; after `file` comes the target, and after that the target's own grammar; after `remove` come the ledger entries.
+- completion follows the same split: a bare first word offers the registered commands (`file`, `print`, plus `add` / `remove` once enabled) and the merged aliases; after `file` comes the target, and after that the target's own grammar; after `remove` come the ledger entries.
 
 ## Running Aliases
 
@@ -182,12 +188,12 @@ Every word after `byk` is treated as an alias, with only these exceptions — no
 | `-h` / `--help` | Option |
 | `-V` / `--version` | Option |
 | `--scope` | Option |
-| `add` | Built-in command |
-| `remove` | Built-in command |
+| `add` | Built-in command, once `command.add` is true |
+| `remove` | Built-in command, once `command.remove` is true |
 | `file` | Built-in command |
 | `print` | Built-in command |
 
-Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `add`, `remove`, `file`, or `print` is allowed but unreachable: the built-in command takes the name. `config`, `tap`, and `shell` are not reserved — they only mean something as `file` targets — so aliases with those names still run.
+Everything else is free — even words like `version` or `paths` work as aliases, as long as they do not start with `-`. An alias named `file` or `print` is allowed but unreachable: the built-in command takes the name. `add` and `remove` only take theirs while enabled. `config`, `tap`, and `shell` are not reserved — they only mean something as `file` targets — so aliases with those names still run.
 
 ## Match Order
 
@@ -195,7 +201,7 @@ When you run `byk <word...>`, the following order applies — the first match wi
 
 1. A global option — only in the first token; `--scope` consumes its value too
 2. After `--scope`: walk that one file by space-separated words
-3. A built-in command (`add` / `remove` / `file` / `print`), by exact name
+3. A registered built-in command (`file` / `print`, plus `add` / `remove` once enabled), by exact name
 4. Aliases in the merged space, walked by space-separated words
 5. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `--scope`
 
@@ -205,7 +211,7 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 
 Completion follows the same three layers:
 
-- a bare first word offers `add`, `remove`, `file`, `print`, and the merged aliases;
+- a bare first word offers `file`, `print`, and the merged aliases — `add` / `remove` join once enabled;
 - after `remove` it offers the ledger entries (`user/repo/key`);
 - after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
 - after `file` it offers the targets (`work@`, `alias@`, registered domains, `config`, `tap`, `shell`), then that target's commands;

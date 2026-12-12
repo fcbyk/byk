@@ -19,6 +19,8 @@ byk has five parts and nothing else:
 
 Options: `-h` help, `-V` version, `--scope` one alias file only. One binary, one config format.
 
+`add` and `remove` are off until you enable them: `byk file config set command.add true` (`command.remove` likewise).
+
 ## Quick Start
 
 byk reads every `*.byk.json` in the **current directory** and in `~/.byk/alias/`; each key is a command you can run.

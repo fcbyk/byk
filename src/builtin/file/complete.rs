@@ -778,6 +778,7 @@ mod tests {
         assert_eq!(
             complete(&words(&["config", "get"]), "", &layout),
             Some(vec![
+                "command.".to_string(),
                 "net.".to_string(),
                 "tap.".to_string(),
                 "domains.".to_string()
@@ -791,6 +792,7 @@ mod tests {
         assert_eq!(
             complete(&words(&["config", "set", "--new"]), "", &layout),
             Some(vec![
+                "command.".to_string(),
                 "net.".to_string(),
                 "tap.".to_string(),
                 "domains.".to_string()

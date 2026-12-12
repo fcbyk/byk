@@ -157,6 +157,18 @@ mod tests {
     }
 
     #[test]
+    fn installing_commands_are_typed_routes() {
+        // 关着的时候是不是别名，由 app 拿着设置判定；这里只管名字在表里
+        assert_eq!(
+            parse(&["add", "hello"]),
+            Route::Builtin {
+                name: "add",
+                args: vec!["hello".into()],
+            }
+        );
+    }
+
+    #[test]
     fn removed_options_are_plain_words_now() {
         // `--paths` / `--check` 撤了：它们并进了 `byk print`，不再有第二种形态
         assert_eq!(

@@ -9,6 +9,8 @@ pub(crate) mod file;
 pub(crate) mod installed;
 pub(crate) mod print;
 
+use serde_json::Value;
+
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 
@@ -23,11 +25,29 @@ const COMMANDS: &[(&str, &str)] = &[
     ("remove", "remove an alias that add installed"),
 ];
 
-/// 帮助页 `Command or Aliases:` 段的内容：命令名与一句话说明。
-pub(crate) fn commands() -> &'static [(&'static str, &'static str)] {
-    COMMANDS
+/// 装包类命令默认关着：名字、帮助、补全都不出现，设置项为真才算注册。
+///
+/// 往磁盘装东西的功能该由用户自己打开，不该装完就摆在那儿等着被敲错。
+const OPT_IN: &[(&str, &str)] = &[("add", "command.add"), ("remove", "command.remove")];
+
+/// 这个命令此刻是否注册；不需要手动开启的一律算注册。
+fn enabled(name: &str, layout: &PathLayout) -> bool {
+    match OPT_IN.iter().find(|(command, _)| *command == name) {
+        Some((_, setting)) => layout.config().value(setting) == Some(Value::Bool(true)),
+        None => true,
+    }
 }
 
+/// 帮助页 `Command or Aliases:` 段的内容：注册了的命令名与一句话说明。
+pub(crate) fn commands(layout: &PathLayout) -> Vec<(&'static str, &'static str)> {
+    COMMANDS
+        .iter()
+        .filter(|(name, _)| enabled(name, layout))
+        .map(|(name, description)| (*name, *description))
+        .collect()
+}
+
+/// 名字在不在表里：只认表，不看设置。路由层要用它决定「这个词是不是命令」。
 pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
@@ -35,9 +55,17 @@ pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
         .map(|(command, _)| *command)
 }
 
-/// 补全说明：命令名自己（`file` → `manage alias files, …`）。
+/// 此刻真正能命中的命令：在表里，而且已经注册。
+///
+/// 关着的 `add` / `remove` 让出名字，这个词回到别名查找。
+pub(crate) fn active(name: &str, layout: &PathLayout) -> Option<&'static str> {
+    parse_name(name).filter(|command| enabled(command, layout))
+}
+
+/// 补全说明：命令名自己（`file` → `edit byk's files`）。
+///
+/// 不看设置：调用方只会问已经出现在候选里的名字。
 pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
-    let name = parse_name(name)?;
     COMMANDS
         .iter()
         .find(|(command, _)| *command == name)
@@ -61,7 +89,7 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
 ///
 /// 过了名字这一关就不再回退：错误已经是一条可直接打印的完整文案，交给调用方输出。
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> Option<CommandResult> {
-    let command = parse_name(name)?;
+    let command = active(name, layout)?;
     Some(match command {
         "add" => installed::add(args, layout).map(|()| Outcome::Done),
         "remove" => installed::remove(args, layout).map(|()| Outcome::Done),
@@ -75,15 +103,57 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> Option<Co
 mod tests {
     use super::*;
 
+    use std::fs;
+
+    fn layout(temp: &tempfile::TempDir) -> PathLayout {
+        PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
+    }
+
+    fn with_config(temp: &tempfile::TempDir, document: &str) -> PathLayout {
+        fs::write(temp.path().join("byk.config.json"), document).unwrap();
+        layout(temp)
+    }
+
+    fn names(layout: &PathLayout) -> Vec<&'static str> {
+        commands(layout)
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>()
+    }
+
     #[test]
     fn registered_names_are_resolved() {
-        assert_eq!(parse_name("add"), Some("add"));
-        assert_eq!(parse_name("remove"), Some("remove"));
-        assert_eq!(parse_name("file"), Some("file"));
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert_eq!(active("file", &layout), Some("file"));
+        assert_eq!(active("print", &layout), Some("print"));
         // `config` 与 `shell` 现在是 `file` 的目标，不再是命令
-        assert_eq!(parse_name("config"), None);
-        assert_eq!(parse_name("shell"), None);
-        assert_eq!(parse_name("sprout"), None);
+        assert_eq!(active("config", &layout), None);
+        assert_eq!(active("shell", &layout), None);
+        assert_eq!(active("sprout", &layout), None);
+    }
+
+    #[test]
+    fn installing_commands_stay_off_until_enabled() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        // 表里有，但没注册：名字让给别名查找
+        assert_eq!(parse_name("add"), Some("add"));
+        assert_eq!(active("add", &layout), None);
+        assert_eq!(active("remove", &layout), None);
+        assert_eq!(names(&layout), vec!["file", "print"]);
+    }
+
+    #[test]
+    fn the_setting_registers_each_installing_command() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = with_config(&temp, r#"{"command": {"add": true}}"#);
+
+        assert_eq!(active("add", &layout), Some("add"));
+        assert_eq!(active("remove", &layout), None);
+        assert_eq!(names(&layout), vec!["add", "file", "print"]);
     }
 
     #[test]
