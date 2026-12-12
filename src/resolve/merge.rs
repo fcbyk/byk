@@ -486,6 +486,12 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
+    /// 链接文件就是一个 JSON 数组。交给 serde_json 拼串，Windows 路径的
+    /// 反斜杠才会被正确转义——手写 `[\"{}\"]` 在 Windows 上不是合法 JSON。
+    fn link_file(target: &Path) -> String {
+        serde_json::to_string(&[target.to_string_lossy()]).unwrap()
+    }
+
     fn resolved<'a>(merged: &'a MergedConfig, path: &[&str]) -> Option<&'a ResolvedAlias> {
         match resolve_merged_path(merged, &tokens(path)) {
             MergedResolution::Hit(hit) => Some(hit.resolved),
@@ -1155,7 +1161,7 @@ mod tests {
         fs::write(&target, r#"{"sprout": "echo sprout"}"#).unwrap();
         fs::write(
             layout.alias_dir().join("sprout.byk.json"),
-            format!("[\"{}\"]", target.display()),
+            link_file(&target),
         )
         .unwrap();
 
@@ -1177,11 +1183,7 @@ mod tests {
         let alias_dir = tmp.path().to_path_buf();
         let target = alias_dir.join("target.byk.json");
         fs::write(&target, r#"{"hi": "echo hi"}"#).unwrap();
-        fs::write(
-            alias_dir.join("link.byk.json"),
-            format!("[\"{}\"]", target.display()),
-        )
-        .unwrap();
+        fs::write(alias_dir.join("link.byk.json"), link_file(&target)).unwrap();
 
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
@@ -1201,7 +1203,7 @@ mod tests {
         for name in ["a", "b"] {
             fs::write(
                 layout.alias_dir().join(format!("{}.byk.json", name)),
-                format!("[\"{}\"]", target.display()),
+                link_file(&target),
             )
             .unwrap();
         }
