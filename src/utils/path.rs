@@ -34,6 +34,25 @@ fn strip_extended_path_prefix(path: PathBuf) -> PathBuf {
     path
 }
 
+/// 把工作目录取值解析成实际目录：空值取当前目录，`~` 展开，相对路径以
+/// `base_dir` 为基准。
+///
+/// 执行与补全都要判断「这条命令落在哪个目录」，规则只能有一份。
+pub fn resolve_working_dir(raw: Option<&str>, base_dir: Option<&Path>) -> PathBuf {
+    let raw = match raw {
+        Some(s) if !s.is_empty() => s,
+        _ => return std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    };
+
+    let path = expand_home(raw);
+    if path.is_relative()
+        && let Some(base) = base_dir
+    {
+        return canonical(&base.join(&path));
+    }
+    path
+}
+
 /// 文件所在目录的字符串形式；无父目录（或父目录是空串）时退回 `.`。
 pub fn dir_of(path: &Path) -> String {
     match path.parent() {
@@ -80,6 +99,48 @@ mod tests {
     fn dir_of_returns_parent() {
         assert_eq!(dir_of(Path::new("/a/b/c.json")), "/a/b");
         assert_eq!(dir_of(Path::new("c.json")), ".");
+    }
+
+    #[test]
+    fn resolve_cwd_none_returns_current_dir() {
+        let result = resolve_working_dir(None, None);
+        assert!(result.is_absolute());
+    }
+
+    #[test]
+    fn resolve_cwd_empty_returns_current_dir() {
+        let result = resolve_working_dir(Some(""), None);
+        assert!(result.is_absolute());
+    }
+
+    #[test]
+    fn resolve_cwd_absolute_path() {
+        let result = resolve_working_dir(Some("/tmp/project"), None);
+        assert_eq!(result, PathBuf::from("/tmp/project"));
+    }
+
+    #[test]
+    fn resolve_cwd_relative_with_base_dir() {
+        let base = PathBuf::from("/home/user/config");
+        let result = resolve_working_dir(Some("project"), Some(&base));
+        assert_eq!(result, PathBuf::from("/home/user/config/project"));
+    }
+
+    #[test]
+    fn resolve_cwd_relative_with_parent_dir() {
+        let base = PathBuf::from("/home/user/config");
+        let result = resolve_working_dir(Some("../project"), Some(&base));
+        // ../project 从 /home/user/config 出发 → /home/user/project
+        // canonicalize 在测试环境中可能返回实际路径，检查以 project 结尾
+        let s = result.to_string_lossy();
+        assert!(s.ends_with("project") || s.ends_with("project/"));
+    }
+
+    #[test]
+    fn resolve_cwd_relative_no_base_dir() {
+        // 无 base_dir 时相对路径直接返回（不解析）
+        let result = resolve_working_dir(Some("relative/path"), None);
+        assert_eq!(result, PathBuf::from("relative/path"));
     }
 
     #[test]

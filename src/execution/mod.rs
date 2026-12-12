@@ -7,6 +7,7 @@ use std::io::IsTerminal;
 use std::process::exit;
 
 use crate::model::{Mode, ResolvedAlias};
+use crate::utils::path::resolve_working_dir;
 
 mod chain;
 mod environment;
@@ -20,7 +21,7 @@ pub(crate) use prepare::{ResolvedCommand, prepare};
 use self::placeholder::collect_placeholders;
 
 use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
-use environment::{absolutize_paths, resolve_runtime_paths, resolve_working_dir};
+use environment::{absolutize_paths, resolve_runtime_paths};
 use interactive::execute_interactive_impl;
 use runner::execute_direct_impl;
 

@@ -6,10 +6,9 @@
 use std::path::PathBuf;
 
 use crate::model::{Mode, ResolvedAlias};
+use crate::utils::path::resolve_working_dir;
 
-use super::environment::{
-    absolutize_paths, build_path_prefixes, resolve_runtime_paths, resolve_working_dir,
-};
+use super::environment::{absolutize_paths, build_path_prefixes, resolve_runtime_paths};
 use super::placeholder::parse_alias_arguments_with_mapping;
 
 /// 别名的解析结果（只解析、不执行），供 `byk -c print resolve` 使用。

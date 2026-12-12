@@ -1,9 +1,9 @@
 //! 别名执行环境与 PATH 前缀。
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::utils::path::{canonical, expand_home};
+use crate::utils::path::expand_home;
 
 /// 别名工作目录下 `node_modules/.bin` 的变量名；只在执行期解析。
 const CWD_NODE_BIN_VAR: &str = "cwd_node_bin";
@@ -26,24 +26,6 @@ pub(super) fn absolutize_paths(paths: &[String], config_dir: Option<&Path>) -> V
             expanded.to_string_lossy().into_owned()
         })
         .collect()
-}
-
-/// 解析工作目录，支持 `~` 展开和基于配置文件目录的相对路径解析。
-pub(super) fn resolve_working_dir(cwd: Option<&str>, base_dir: Option<&Path>) -> PathBuf {
-    let raw = match cwd {
-        Some(s) if !s.is_empty() => s,
-        _ => return std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-    };
-
-    let path = expand_home(raw);
-
-    // 相对路径以配置文件所在目录为基准解析
-    if path.is_relative()
-        && let Some(base) = base_dir
-    {
-        return canonical(&base.join(&path));
-    }
-    path
 }
 
 /// 把 `$paths` 里的运行期变量替换成具体目录。
@@ -120,49 +102,6 @@ pub(super) fn build_alias_env(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    #[test]
-    fn resolve_cwd_none_returns_current_dir() {
-        let result = resolve_working_dir(None, None);
-        assert!(result.is_absolute());
-    }
-
-    #[test]
-    fn resolve_cwd_empty_returns_current_dir() {
-        let result = resolve_working_dir(Some(""), None);
-        assert!(result.is_absolute());
-    }
-
-    #[test]
-    fn resolve_cwd_absolute_path() {
-        let result = resolve_working_dir(Some("/tmp/project"), None);
-        assert_eq!(result, PathBuf::from("/tmp/project"));
-    }
-
-    #[test]
-    fn resolve_cwd_relative_with_base_dir() {
-        let base = PathBuf::from("/home/user/config");
-        let result = resolve_working_dir(Some("project"), Some(&base));
-        assert_eq!(result, PathBuf::from("/home/user/config/project"));
-    }
-
-    #[test]
-    fn resolve_cwd_relative_with_parent_dir() {
-        let base = PathBuf::from("/home/user/config");
-        let result = resolve_working_dir(Some("../project"), Some(&base));
-        // ../project 从 /home/user/config 出发 → /home/user/project
-        // canonicalize 在测试环境中可能返回实际路径，检查以 project 结尾
-        let s = result.to_string_lossy();
-        assert!(s.ends_with("project") || s.ends_with("project/"));
-    }
-
-    #[test]
-    fn resolve_cwd_relative_no_base_dir() {
-        // 无 base_dir 时相对路径直接返回（不解析）
-        let result = resolve_working_dir(Some("relative/path"), None);
-        assert_eq!(result, PathBuf::from("relative/path"));
-    }
 
     #[test]
     fn env_no_custom_paths_preserves_existing() {

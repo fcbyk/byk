@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::builtin;
 use crate::model::{MergedNode, Mode, PathLayout};
 use crate::resolve;
-use crate::utils::path::display_path;
+use crate::utils::path::{display_path, resolve_working_dir};
 
 pub fn generate(shell: &str) {
     match shell {
@@ -380,8 +380,9 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
     }
 
     // zsh 的 `_normal` 在 shell 当前目录里跑；`$cwd` 不同就会补到别的仓库
-    let prepared = crate::execution::prepare(&hit.resolved, &[]);
-    if !same_dir(&prepared.cwd) {
+    let config_dir = hit.resolved.source_path.as_deref().and_then(|p| p.parent());
+    let cwd = resolve_working_dir(hit.resolved.definition.cwd.as_deref(), config_dir);
+    if !same_dir(&cwd) {
         return None;
     }
 
@@ -1636,9 +1637,15 @@ mod tests {
             Some(words(&["tool", "--flag"]))
         );
         // 内置变量在扫描期已展开，补全看到的是字面命令名
+        let expanded = resolve::lookup(&env.layout, &words(&["py"]))
+            .unwrap()
+            .resolved
+            .definition
+            .command;
+        let literal = expanded.split_whitespace().next().unwrap();
         assert_eq!(
             delegation_target(&words(&["py", ""]), &env.layout),
-            Some(vec![crate::deps::system_python().to_string()])
+            Some(words(&[literal]))
         );
     }
 
