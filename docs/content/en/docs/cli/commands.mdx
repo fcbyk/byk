@@ -16,7 +16,7 @@ byk's command line has two paths:
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only; every other first word is an alias. Built-in commands (`config` edits byk's settings, `file` edits alias files, `shell` manages the completion block, `print` prints byk's info) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized in the first token only; every other first word is an alias. Built-in commands (`config` edits byk's settings, `file` edits alias files, `lock` manages the integrity lock, `shell` manages the completion block, `print` prints byk's info) are reached only through `-c`, so they claim no name and take no part in alias lookup.
 
 ## Options
 
@@ -38,6 +38,8 @@ Options are recognized in the first token only; every other first word is an ali
 BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
+
+Lock: undo
 
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
@@ -65,12 +67,13 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`config`, `file`, `shell`, and `print` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+`config`, `file`, `lock`, `shell`, and `print` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
 
 | Command | What it does |
 |---------|--------------|
 | `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
 | `byk -c file <target> <command>` | Edits one alias file — see [File](/docs/cli/file) |
+| `byk -c lock <subcommand>` | Manages the integrity lock for alias files and domain config — see [Lock](/docs/cli/lock) |
 | `byk -c shell <command>` | Manages the completion block in your startup file — see [Shell](/docs/cli/shell) |
 | `byk -c print <request>` | Prints byk's info — see [Print](/docs/cli/print) |
 
@@ -100,6 +103,7 @@ Usage: byk -c [COMMAND [ARGS]...]
 Commands:
   config  edit byk's settings
   file    edit alias files
+  lock    manage the alias integrity lock
   print   print what byk knows
   shell   manage shell completion
 

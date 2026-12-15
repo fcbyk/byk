@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`file` 改别名文件、`shell` 管补全块、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`file` 改别名文件、`lock` 管完整性锁、`shell` 管补全块、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -38,6 +38,8 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
+
+Lock: undo
 
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
@@ -65,12 +67,13 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`config`、`file`、`shell`、`print` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`config`、`file`、`lock`、`shell`、`print` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
+| `byk -c lock <子命令>` | 管别名文件与域配置的完整性锁——见 [Lock](/docs/cli/lock) |
 | `byk -c shell <命令>` | 管当前 shell 启动文件里的补全块——见 [Shell](/docs/cli/shell) |
 | `byk -c print <请求>` | 输出 byk 的信息——见 [Print](/docs/cli/print) |
 
@@ -100,6 +103,7 @@ Usage: byk -c [COMMAND [ARGS]...]
 Commands:
   config  edit byk's settings
   file    edit alias files
+  lock    manage the alias integrity lock
   print   print what byk knows
   shell   manage shell completion
 

@@ -8,6 +8,10 @@
 - **`byk.tap.json` script entries**: removed — point the entry at an alias file instead of a `.py` / `.js` file; `clone --tap` and `merge --tap` read the target as JSON only
 - **`tap` / `--tap`**: the `tap` builtin, the `tap.default` setting, and the `--tap` / `-t` options are removed; routing is now a source prefix, `tap:<user>/<repo>[@<ref>]/<key>`, which always fetches the remote GitHub index — the local `~/.byk/tap/` cache and the single-key shorthand are gone, e.g. `clone --tap aaa/bb/hello` → `clone tap:aaa/bb/hello`
 
+### Features
+
+- **`lock`**: an optional SHA-256 integrity lock for non-`work` alias files and file-domain config — `byk -c lock on` / `off` / `switch` / `refresh` / `delete` / `verify`, `-h` shows the `Lock:` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
+
 ## v0.12.0 (2026-12-12)
 
 ### Breaking Changes

@@ -1,0 +1,117 @@
+---
+title: Lock
+description: byk -c lock —— 用 SHA-256 完整性锁保护非 work 域的别名文件与域配置
+---
+
+# Lock
+
+`byk -c lock` 可选地保护非 `work` 域的别名文件与文件域配置：开启后计算各域 `*.byk.json`、链接目标与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
+
+```bash
+byk -c lock on                  # 开启；锁文件不存在时先生成快照
+byk -c lock off                 # 关闭，只删 config 的 lock 字段
+byk -c lock                     # 无子命令等于 switch
+byk -c lock verify              # 校验并打印详情或差异
+```
+
+## 文件与哈希
+
+- **锁文件**：`~/.byk/cli/byk.lock.json`，记录 `version`、`generated_at`、`config`、`domains`、`total`。
+- **开关**：`~/.byk/cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开启，`lock off` 只删除该字段，不删锁文件。
+- **域配置哈希**：`byk.config.json` 的 `domains` 子树按紧凑单行 JSON 计算；不含 `lock`、`net.github` 等顶层其他键，空白与键顺序不影响结果。
+- **受保护文件**：所有已登记非 `work` 域（含 `alias` 与 `merge=false` 的域）根目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。
+- **链接文件**：JSON 数组链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
+- **总哈希**：把域配置哈希与按域名、文件名排序的文件记录（链接文件附带目标记录）用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
+- **时间**：`generated_at` 是 Unix 时间戳，展示时按本机时区转为 `yymmdd-hhmm`。
+
+锁文件是 byk 管理的派生数据：任何手工改写字节（包括重排缩进）都会被视为篡改。锁文件先与 config 的 `lock` 哈希比对，匹配后才解析；缺失、哈希不一致或解析失败都归为“锁文件校验失败”，不采信其中任何内容，也不会为了判断合法性去单独解析一份哈希已经不匹配的旧锁文件。
+
+## 子命令
+
+| 命令 | 行为 |
+|------|------|
+| `on` | 未开启时开启：锁文件不存在则按当前磁盘生成，已存在则只把它的原始字节哈希写入 config `lock`；已开启时为 no-op，不重新签名 |
+| `off` | 删除 config 的 `lock` 字段，锁文件原样保留 |
+| `switch` | 在 on / off 间切换；无子命令 `byk -c lock` 等价于 switch |
+| `refresh [--yes\|-y]` | 重建锁文件；要求锁文件已存在，交互要求输入 `refresh` 确认，`--yes` / `-y` 跳过；损坏或非法 JSON 的旧锁文件也能覆盖；开启时同步更新 config `lock`，关闭时保持关闭 |
+| `delete` | 仅关闭状态可删除锁文件；开启时提示先 `lock off`；文件不存在报错 |
+| `verify` | 校验并输出详情；关闭时显示 `Lock: undo` |
+| `-h` / `--help` | 显示 `lock` 帮助 |
+
+`on/off/switch/refresh/delete` 的结果提示写 stderr；`verify` 与 `-h` 写 stdout；出错退出码 1。
+
+`lock` 只负责检查和拦截别名执行，不阻止任何内置命令修改别名文件或配置，也不会自动刷新锁：
+
+```bash
+byk -c file alias@ops set build --cmd "make build"  # 改完文件后哈希与锁不一致
+byk -c lock verify                                  # 显示差异，退出 1
+byk -c lock refresh --yes                           # 接受当前内容，重建锁文件
+```
+
+## 校验点与拦截
+
+普通命令、`-V` 以及所有内置命令（`config` / `file` / `print` / `shell`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
+
+- `byk -h` / 裸 `byk`：只用于渲染 `Lock:` 行；锁文件校验失败时短路，不计算总哈希。
+- `byk -c lock verify`：完整校验。
+- **全局合并空间路由**（`Route::Alias`，任何裸别名或分组调用）：进入路由即完整校验，**不先查找别名、不先解析别名文件**；不通过就拦截并退出 1，分组帮助/列表同样适用。
+- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。分组帮助/列表同样经过这一步检查。
+- **`--scope work@...`**：任何情况都不校验、不拦截，直接加载。
+- `--scope` 值本身非法时照旧报 `Invalid scope`，不进入校验。
+
+锁开启后，`work@` 整体退出全局合并空间：裸别名查找、`-h` 别名列表、`byk -c print alias` 与补全都不含当前目录的 `work@` 文件；`--scope work@...` 仍可精确调用，`lock off` 后恢复。非 `work` 域的 `$private` 保留原语义。
+
+### `-h` 的 Lock 行
+
+位于 banner 与 `Usage:` 之间：
+
+| 状态 | 显示 |
+|------|------|
+| 关闭 | `Lock: undo`（黄） |
+| 锁文件校验失败 | `Lock: The lock file verification failed.`（黄） |
+| 开启且全部一致 | `Lock: <当前 total 前 20 位> (261215-1818)`（绿） |
+| 开启、锁文件有效但内容不一致 | `Lock: <当前 total 前 20 位> (hash conflict)`（黄） |
+
+括号里的时间是锁文件 `generated_at` 的本地时区格式；冲突时不显示时间。当前文件不可读导致总哈希无法计算时降级为 `Lock: (hash conflict)`。
+
+### 差异输出
+
+锁文件有效但内容不一致时，全局别名被拦截输出：
+
+```text
+Integrity verification failed!
+
+Modified:
+  - alias: git.byk.json
+
+Deleted:
+  - alias: network.byk.json
+
+Added:
+  - alias: docker.byk.json
+
+Config:
+  - domains
+
+Execution aborted.
+```
+
+- 文件项带域前缀 `<domain>: <filename>`，只输出非空分类。
+- `Config` 表示 `domains` 配置哈希变化；链接目标路径或哈希变化归入 `Modified`。
+- 锁文件校验失败时不输出文件差异，只输出 `Lock file verification failed: <路径>`、原因、期望/实际哈希与修复提示。
+- `byk -c lock verify` 使用同一差异块但不加 `Execution aborted.`，并额外列出期望与当前的完整 `total` 与生成时间；一致时列出完整总哈希、时间、锁文件哈希、配置哈希与各域文件/链接目标详情。
+- `--scope` 非 `work` 被拦截时报目标文件的短错误（未登记、哈希不一致或锁文件校验失败），不输出全局差异块。
+
+## 示例流程
+
+```bash
+byk -c lock on
+byk -c lock verify              # 一致：完整详情，退出 0
+byk -c lock                     # 关闭；锁文件保留，-h 显示 Lock: undo
+byk -c lock on                  # 重新开启（沿用已有锁文件）
+byk -c lock off
+byk -c lock refresh --yes       # 关闭状态下也可重建基线，仍保持关闭
+byk -c lock delete              # 关闭状态才可删除锁文件
+```
+
+`-h` 的 Lock 行、`lock verify`、路由层拦截与锁文件校验规则共用同一套哈希定义；锁开启后修改文件或配置只会让状态变为冲突，不会自动更新锁文件。

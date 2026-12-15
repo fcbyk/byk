@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-Its command line has only three layers — **aliases**, **four built-in commands** (`config`, `file`, `shell`, and `print`), and **four options**. Everything that is not reserved is an alias name.
+Its command line has only three layers — **aliases**, **five built-in commands** (`config`, `file`, `lock`, `shell`, and `print`), and **four options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -73,6 +73,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 - [File](/docs/cli/file) — `byk -c file <target> <command>`: edit one alias file
 - [Print](/docs/cli/print) — `byk -c print <request>`: byk's info
 - [Config](/docs/cli/config) — `byk -c config`: settings and extra file domains
+- [Lock](/docs/cli/lock) — `byk -c lock`: alias file integrity lock
 - [Shell](/docs/cli/shell) — `byk -c shell`: the completion block in your startup file
 - [Quick Start](/docs/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file scope
