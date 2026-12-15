@@ -82,7 +82,7 @@ pub(crate) enum CheckResult {
 /// 非 `work` 的 `--scope` 路由校验结果；只比对目标文件自身（链接含目标）。
 pub(crate) enum ScopeCheck {
     Allowed,
-    LockFileFailed(LockFileFailure),
+    LockFileFailed,
     NotRecorded {
         label: String,
     },
@@ -515,7 +515,7 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
     let loaded = match load_valid_lock(layout) {
         Ok(Some(loaded)) => loaded,
         Ok(None) => return ScopeCheck::Allowed,
-        Err(failure) => return ScopeCheck::LockFileFailed(failure),
+        Err(_) => return ScopeCheck::LockFileFailed,
     };
 
     let filename = if stem.is_empty() {
@@ -906,7 +906,7 @@ mod tests {
         ));
         assert!(matches!(
             check_scope_at(&layout, "alias", "other"),
-            ScopeCheck::LockFileFailed(_)
+            ScopeCheck::LockFileFailed
         ));
         let _ = lock;
     }

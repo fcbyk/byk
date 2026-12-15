@@ -21,7 +21,7 @@ def read_config(runner):
 
 
 def enable_lock(runner):
-    r = runner.run("-c", "lock", "on")
+    r = runner.run("-c", "lock", "on", "--yes")
     assert r.returncode == 0, r.stderr
     return r
 
@@ -53,13 +53,13 @@ def test_on_creates_lock_file_and_off_keeps_it(runner, tmp_path):
     line = lock_line(runner, tmp_path)
     assert re.fullmatch(r"Lock: [0-9a-f]{20} \(\d{6}-\d{4}\)", line), line
 
-    r = runner.run("-c", "lock")
+    r = runner.run("-c", "lock", "switch", "--yes")
     assert r.returncode == 0, r.stderr
     assert lock.exists()
     assert "lock" not in read_config(runner)
     assert "Lock: undo" in lock_line(runner, tmp_path)
 
-    r = runner.run("-c", "lock", "switch")
+    r = runner.run("-c", "lock", "switch", "--yes")
     assert r.returncode == 0, r.stderr
     assert "lock" in read_config(runner)
 
@@ -70,7 +70,7 @@ def test_on_when_enabled_does_not_resign_tampered_lock(runner, tmp_path):
     original = read_config(runner)["lock"]
     lock_file(runner).write_text("{bad", encoding="utf-8")
 
-    r = runner.run("-c", "lock", "on")
+    r = runner.run("-c", "lock", "on", "--yes")
     assert r.returncode == 0, r.stderr
     assert "already enabled" in r.stderr
     assert read_config(runner)["lock"] == original
@@ -168,7 +168,7 @@ def test_refresh_and_delete_rules(runner, tmp_path):
     assert r.returncode == 1
     assert "lock off" in r.stderr
 
-    r = runner.run("-c", "lock", "off")
+    r = runner.run("-c", "lock", "off", "--yes")
     assert r.returncode == 0, r.stderr
     r = runner.run("-c", "lock", "refresh", "--yes")
     assert r.returncode == 0, r.stderr
@@ -226,23 +226,37 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert r.stdout == ""
-    assert "Integrity verification failed!" in r.stderr
-    assert "Modified:\n  - alias: ops.byk.json" in r.stderr
-    assert "Modified:\n  - alias: other.byk.json" in r.stderr or "alias: other.byk.json" in r.stderr
+    assert "Alias execution blocked: integrity verification failed." in r.stderr
+    assert "changed since the lock was enabled" in r.stderr
+    assert "may have been modified or tampered with" in r.stderr
+    assert "Detected changes: 2 modified." in r.stderr
+    assert "Run `byk -c lock verify` for full details." in r.stderr
+    assert "byk -c lock refresh" in r.stderr
+    assert "byk -c lock off" in r.stderr
     assert "Execution aborted." in r.stderr
+    # 路由拦截不输出完整差异块；详细输出归 verify。
+    assert "Modified:\n" not in r.stderr
+    assert "Expected total:" not in r.stderr
     assert "Invalid JSON" not in r.stderr
     assert "Alias file cannot be loaded" not in r.stderr
 
     # 不先查找别名是否存在：未知名字同样被哈希拦截。
     r = runner.run("nope", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Integrity verification failed!" in r.stderr
+    assert "Alias execution blocked: integrity verification failed." in r.stderr
     assert "Unrecognized command or alias" not in r.stderr
 
     # 分组帮助也走 Route::Alias，解析前就被拦截。
     r = runner.run("build", "-h", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Integrity verification failed!" in r.stderr
+    assert "Alias execution blocked: integrity verification failed." in r.stderr
+
+    # 完整差异只在 verify 里出现。
+    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Integrity verification failed!" in r.stdout
+    assert "Modified:\n  - alias: ops.byk.json" in r.stdout
+    assert "  - alias: other.byk.json" in r.stdout
 
     r = runner.run("-c", "lock", "refresh", "--yes")
     assert r.returncode == 0, r.stderr
@@ -263,14 +277,16 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     r = runner.run("--scope", "alias@ops", "build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert r.stdout == ""
-    assert "Integrity check failed for alias: ops.byk.json" in r.stderr
+    assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
+    assert "may have been modified or tampered with" in r.stderr
+    assert "Run `byk -c lock verify` for full details." in r.stderr
     assert "Execution aborted." in r.stderr
     assert "invalid JSON" not in r.stderr and "Failed to parse" not in r.stderr
 
     # 分组帮助/列表也在加载目标文件前校验并拦截。
     r = runner.run("--scope", "alias@ops", "-h", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Integrity check failed for alias: ops.byk.json" in r.stderr
+    assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
 
     # 其他文件匹配：不受 ops/全局冲突影响。
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
@@ -283,13 +299,13 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     )
     r = runner.run("--scope", "alias@new", "y", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "not recorded in the lock file" in r.stderr
+    assert "Alias execution blocked: alias: new.byk.json is not recorded in the lock file." in r.stderr
 
     # 锁文件被篡改：非 work scope 也拦截。
     lock_file(runner).write_bytes(lock_file(runner).read_bytes() + b" ")
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Lock file verification failed:" in r.stderr
+    assert "Alias execution blocked: integrity lock verification failed." in r.stderr
 
     # 域配置变化不影响单文件精确执行。
     raw = lock_file(runner).read_bytes()[:-1]
@@ -320,7 +336,7 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
 
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Lock file verification failed:" in r.stderr
+    assert "Alias execution blocked: integrity lock verification failed." in r.stderr
 
 
 def test_lock_on_excludes_work_from_merged_space_and_off_restores(runner, tmp_path):
@@ -362,7 +378,7 @@ def test_lock_on_excludes_work_from_merged_space_and_off_restores(runner, tmp_pa
     assert "global" in lines
     assert "local" not in lines
 
-    r = runner.run("-c", "lock", "off")
+    r = runner.run("-c", "lock", "off", "--yes")
     assert r.returncode == 0, r.stderr
     r = runner.run("local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -384,3 +400,37 @@ def test_non_work_private_alias_semantics_are_preserved(runner, tmp_path):
     r = runner.run("--scope", "alias@priv", "secret", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "secret" in r.stdout
+
+
+def test_on_off_confirmation_and_warnings(runner, tmp_path):
+    # 非 TTY 没有 --yes 时拒绝开关，且不改状态。
+    r = runner.run("-c", "lock", "on")
+    assert r.returncode == 1
+    assert "without confirmation; pass --yes" in r.stderr
+    assert "lock" not in read_config(runner)
+
+    ansi = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+    # 交互开启要求输入 on，并提示后续修改会拦截别名执行。
+    r = runner.run_in_terminal("-c", "lock", "on", keys=b"on\r")
+    assert r.returncode == 0
+    text = ansi.sub("", r.stderr)
+    assert "Enable the integrity lock?" in text
+    assert "later changes block alias execution" in text
+    assert "Type on:" in text
+    assert "lock" in read_config(runner)
+
+    # 交互关闭时若输入不匹配则取消，安全提示明确要求确认修改是否合法。
+    r = runner.run_in_terminal("-c", "lock", "off", keys=b"no\r")
+    assert r.returncode == 0
+    text = ansi.sub("", r.stderr)
+    assert "Disable the integrity lock?" in text
+    assert "only after confirming the current changes are legitimate" in text
+    assert "Confirmation does not match. Cancelled." in text
+    assert "lock" in read_config(runner)
+
+    # 输入 off 后才真正关闭。
+    r = runner.run_in_terminal("-c", "lock", "off", keys=b"off\r")
+    assert r.returncode == 0
+    assert "Lock disabled." in ansi.sub("", r.stderr)
+    assert "lock" not in read_config(runner)

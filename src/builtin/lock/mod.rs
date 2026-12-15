@@ -55,7 +55,7 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
     if !partial.starts_with('-') {
         return Vec::new();
     }
-    let flags: &[&str] = if verb == "refresh" {
+    let flags: &[&str] = if matches!(verb, "on" | "off" | "switch" | "refresh") {
         &["--yes", "-y", "--help", "-h"]
     } else {
         &["--help", "-h"]
@@ -69,7 +69,7 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let Some((verb, rest)) = args.split_first() else {
-        return toggle(layout);
+        return toggle(layout, false);
     };
 
     match verb.as_str() {
@@ -81,18 +81,18 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             Ok(0)
         }
         "on" => {
-            expect_no_args(rest, "on")?;
-            enable(layout)?;
+            let yes = parse_yes(rest, "on")?;
+            enable(layout, yes)?;
             Ok(0)
         }
         "off" => {
-            expect_no_args(rest, "off")?;
-            disable(layout)?;
+            let yes = parse_yes(rest, "off")?;
+            disable(layout, yes)?;
             Ok(0)
         }
         "switch" => {
-            expect_no_args(rest, "switch")?;
-            toggle(layout)
+            let yes = parse_yes(rest, "switch")?;
+            toggle(layout, yes)
         }
         "refresh" => refresh(rest, layout),
         "delete" => {
@@ -112,6 +112,43 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     }
 }
 
+fn parse_yes(args: &[String], verb: &str) -> Result<bool, String> {
+    let mut yes = false;
+    for arg in args {
+        match arg.as_str() {
+            "--yes" | "-y" => yes = true,
+            other => {
+                return Err(format!(
+                    "Unknown option for lock {verb}: {other}\nHint: `lock {verb}` takes only --yes or -y"
+                ));
+            }
+        }
+    }
+    Ok(yes)
+}
+
+/// 交互确认：只有终端里接受确认词才继续；非终端须显式带 --yes。
+fn confirm_action(
+    path: &std::path::Path,
+    tty_verb: &str,
+    token: &str,
+    title: &str,
+    note: &str,
+) -> Result<bool, String> {
+    prompt::require_tty(path, tty_verb)?;
+    match prompt::confirm_word(path, token, title, Some(note))? {
+        Confirmation::Confirmed => Ok(true),
+        Confirmation::Cancelled => {
+            eprintln!("Cancelled.");
+            Ok(false)
+        }
+        Confirmation::Mismatch => {
+            eprintln!("Confirmation does not match. Cancelled.");
+            Ok(false)
+        }
+    }
+}
+
 fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
     if args.is_empty() {
         Ok(())
@@ -127,7 +164,10 @@ fn help() -> String {
         .collect();
     let options = vec![
         ("--help, -h".to_string(), "Show this help"),
-        ("--yes, -y".to_string(), "Skip confirmation (refresh only)"),
+        (
+            "--yes, -y".to_string(),
+            "Skip confirmation (on/off/switch/refresh)",
+        ),
     ];
 
     let mut output = String::from("\n");
@@ -145,17 +185,17 @@ fn help() -> String {
     output
 }
 
-fn toggle(layout: &PathLayout) -> Result<i32, String> {
+fn toggle(layout: &PathLayout, yes: bool) -> Result<i32, String> {
     let config = Config::load(&layout.config_path());
     if config.lock_enabled() {
-        disable(layout)?;
+        disable(layout, yes)?;
     } else {
-        enable(layout)?;
+        enable(layout, yes)?;
     }
     Ok(0)
 }
 
-fn enable(layout: &PathLayout) -> Result<(), String> {
+fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
     if config.lock_enabled() {
@@ -164,6 +204,18 @@ fn enable(layout: &PathLayout) -> Result<(), String> {
     }
 
     let lock_path = layout.lock_path();
+    if !yes
+        && !confirm_action(
+            &lock_path,
+            "enable",
+            "on",
+            "Enable the integrity lock?",
+            "(current alias files and domain config will be fingerprinted; later changes block alias execution)",
+        )?
+    {
+        return Ok(());
+    }
+
     let bytes = if lock_path.exists() {
         fs::read(&lock_path).map_err(|e| format!("Failed to read {}: {e}", lock_path.display()))?
     } else {
@@ -180,11 +232,23 @@ fn enable(layout: &PathLayout) -> Result<(), String> {
     Ok(())
 }
 
-fn disable(layout: &PathLayout) -> Result<(), String> {
+fn disable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
     if !config.lock_enabled() {
         eprintln!("Lock is already disabled.");
+        return Ok(());
+    }
+
+    if !yes
+        && !confirm_action(
+            &layout.config_path(),
+            "disable",
+            "off",
+            "Disable the integrity lock?",
+            "(alias execution will no longer be verified; disable only after confirming the current changes are legitimate)",
+        )?
+    {
         return Ok(());
     }
 
@@ -195,17 +259,7 @@ fn disable(layout: &PathLayout) -> Result<(), String> {
 }
 
 fn refresh(args: &[String], layout: &PathLayout) -> Result<i32, String> {
-    let mut yes = false;
-    for arg in args {
-        match arg.as_str() {
-            "--yes" | "-y" => yes = true,
-            other => {
-                return Err(format!(
-                    "Unknown option for refresh: {other}\nHint: refresh accepts only --yes or -y"
-                ));
-            }
-        }
-    }
+    let yes = parse_yes(args, "refresh")?;
 
     let lock_path = layout.lock_path();
     match fs::symlink_metadata(&lock_path) {
@@ -224,24 +278,16 @@ fn refresh(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         }
     }
 
-    if !yes {
-        prompt::require_tty(&lock_path, "rebuild")?;
-        match prompt::confirm_word(
+    if !yes
+        && !confirm_action(
             &lock_path,
+            "rebuild",
             "refresh",
             "This will rebuild the lock file from the current files:",
-            Some("(existing lock contents are discarded)"),
-        )? {
-            Confirmation::Confirmed => {}
-            Confirmation::Cancelled => {
-                eprintln!("Cancelled.");
-                return Ok(0);
-            }
-            Confirmation::Mismatch => {
-                eprintln!("Confirmation does not match. Cancelled.");
-                return Ok(0);
-            }
-        }
+            "(existing lock contents are discarded)",
+        )?
+    {
+        return Ok(0);
     }
 
     let mut config = Config::load(&layout.config_path());
@@ -317,34 +363,66 @@ mod tests {
             complete(&words(&["refresh"]), "-"),
             vec!["--yes", "-y", "--help", "-h"]
         );
-        assert_eq!(complete(&words(&["on"]), "-"), vec!["--help", "-h"]);
+        assert_eq!(
+            complete(&words(&["on"]), "-"),
+            vec!["--yes", "-y", "--help", "-h"]
+        );
     }
 
     #[test]
     fn switches_and_reports_state() {
         let (_temp, layout) = fixture();
 
-        assert_eq!(run(&words(&[]), &layout).unwrap(), 0);
+        assert_eq!(run(&words(&["switch", "--yes"]), &layout).unwrap(), 0);
         assert!(layout.lock_path().exists());
         let config = Config::load(&layout.config_path());
         assert!(config.lock_enabled());
 
-        assert_eq!(run(&words(&["on"]), &layout).unwrap(), 0);
-        assert_eq!(run(&words(&["switch"]), &layout).unwrap(), 0);
+        assert_eq!(run(&words(&["on", "--yes"]), &layout).unwrap(), 0);
+        assert_eq!(run(&words(&["switch", "--yes"]), &layout).unwrap(), 0);
         let config = Config::load(&layout.config_path());
         assert!(!config.lock_enabled());
         assert!(layout.lock_path().exists());
     }
 
     #[test]
+    fn state_changes_require_confirmation_outside_tty() {
+        let (_temp, layout) = fixture();
+
+        let error = run(&words(&["on"]), &layout).unwrap_err();
+        assert!(
+            error.contains("without confirmation; pass --yes"),
+            "{error}"
+        );
+        assert!(!Config::load(&layout.config_path()).lock_enabled());
+
+        run(&words(&["on", "--yes"]), &layout).unwrap();
+        let error = run(&words(&["off"]), &layout).unwrap_err();
+        assert!(
+            error.contains("without confirmation; pass --yes"),
+            "{error}"
+        );
+        assert!(Config::load(&layout.config_path()).lock_enabled());
+
+        let error = run(&words(&["switch"]), &layout).unwrap_err();
+        assert!(
+            error.contains("without confirmation; pass --yes"),
+            "{error}"
+        );
+
+        run(&words(&["off", "-y"]), &layout).unwrap();
+        assert!(!Config::load(&layout.config_path()).lock_enabled());
+    }
+
+    #[test]
     fn delete_requires_off_state() {
         let (_temp, layout) = fixture();
-        run(&words(&["on"]), &layout).unwrap();
+        run(&words(&["on", "--yes"]), &layout).unwrap();
 
         let error = run(&words(&["delete"]), &layout).unwrap_err();
         assert!(error.contains("lock off"), "{error}");
 
-        run(&words(&["off"]), &layout).unwrap();
+        run(&words(&["off", "--yes"]), &layout).unwrap();
         run(&words(&["delete"]), &layout).unwrap();
         assert!(!layout.lock_path().exists());
         assert!(
@@ -361,7 +439,7 @@ mod tests {
         assert_eq!(code, 0);
         assert_eq!(text, "Lock: undo\n");
 
-        run(&words(&["on"]), &layout).unwrap();
+        run(&words(&["on", "--yes"]), &layout).unwrap();
         let layout = reload(&temp);
         let (text, code) = report::verify_report(&integrity::check_full(&layout));
         assert_eq!(code, 0);
@@ -372,7 +450,7 @@ mod tests {
     #[test]
     fn refresh_rebuilds_invalid_lock_file_when_enabled() {
         let (temp, layout) = fixture();
-        run(&words(&["on"]), &layout).unwrap();
+        run(&words(&["on", "--yes"]), &layout).unwrap();
         fs::write(layout.lock_path(), "{bad").unwrap();
         run(&words(&["refresh", "--yes"]), &layout).unwrap();
 
@@ -391,8 +469,8 @@ mod tests {
     #[test]
     fn refresh_preserves_off_state() {
         let (_temp, layout) = fixture();
-        run(&words(&["on"]), &layout).unwrap();
-        run(&words(&["off"]), &layout).unwrap();
+        run(&words(&["on", "--yes"]), &layout).unwrap();
+        run(&words(&["off", "--yes"]), &layout).unwrap();
 
         run(&words(&["refresh", "--yes"]), &layout).unwrap();
         assert!(!Config::load(&layout.config_path()).lock_enabled());
@@ -404,7 +482,7 @@ mod tests {
         let (temp, layout) = fixture();
         fs::create_dir_all(layout.lock_path().parent().unwrap()).unwrap();
         fs::write(layout.lock_path(), "{not json").unwrap();
-        run(&words(&["on"]), &layout).unwrap();
+        run(&words(&["on", "--yes"]), &layout).unwrap();
 
         let layout = reload(&temp);
         let config = Config::load(&layout.config_path());

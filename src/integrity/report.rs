@@ -152,45 +152,91 @@ fn verified_conflict(verified: &Verified) -> String {
         "Generated: {}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
+    output.push_str(
+        "Hint: run `byk -c lock refresh` to accept the current files, or `byk -c lock off` (confirmation required) to disable the lock.\n",
+    );
     output
 }
 
-/// 全局合并空间路由被拦截时输出给 stderr 的整块文案；通过时返回 `None`。
-pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
-    match result {
-        CheckResult::Off => None,
-        CheckResult::LockFileFailed(failure) => Some(format!(
-            "{}\n\nExecution aborted.",
-            lock_failure_text(failure)
-        )),
-        CheckResult::Verified(verified) if verified.consistent => None,
-        CheckResult::Verified(verified) => {
-            let mut output = String::from("Integrity verification failed!\n");
-            let differences = diff_text(&verified.diff);
-            if !differences.is_empty() {
-                output.push('\n');
-                output.push_str(&differences);
-                output.push('\n');
-            }
-            output.push_str("\nExecution aborted.");
-            Some(output)
-        }
+fn diff_summary(diff: &Diff) -> String {
+    let mut parts = Vec::new();
+    if !diff.modified.is_empty() {
+        parts.push(format!("{} modified", diff.modified.len()));
+    }
+    if !diff.deleted.is_empty() {
+        parts.push(format!("{} deleted", diff.deleted.len()));
+    }
+    if !diff.added.is_empty() {
+        parts.push(format!("{} added", diff.added.len()));
+    }
+    if diff.config_changed {
+        parts.push("domain config changed".to_string());
+    }
+    if parts.is_empty() && diff.total_mismatch {
+        parts.push("total hash mismatch".to_string());
+    }
+    if parts.is_empty() {
+        "unknown mismatch".to_string()
+    } else {
+        parts.join(", ")
     }
 }
 
-/// `--scope` 非 `work` 路由被拦截时的短文案；通过时返回 `None`。
+const DETAIL_AND_RECOVERY: &str = "Run `byk -c lock verify` for full details.";
+const LEGITIMATE_HINT: &str = "run `byk -c lock refresh` to accept the current files";
+const DISABLE_HINT: &str = "to disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate)";
+
+fn lock_file_failure_block() -> String {
+    format!(
+        "Alias execution blocked: integrity lock verification failed.\n\n\
+The lock file is missing or was modified; it may have been tampered with or changed by another program.\n\n\
+{DETAIL_AND_RECOVERY}\n\
+If the lock file is missing or invalid, run `byk -c lock off` then `byk -c lock on` to rebuild it from current files (confirmation required).\n\
+If it was modified and you accept the current files, run `byk -c lock refresh` to rebuild it.\n\
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).\n\n\
+Execution aborted."
+    )
+}
+
+/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk -c lock verify`。
+pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
+    match result {
+        CheckResult::Off => None,
+        CheckResult::LockFileFailed(_) => Some(lock_file_failure_block()),
+        CheckResult::Verified(verified) if verified.consistent => None,
+        CheckResult::Verified(verified) => Some(format!(
+            "Alias execution blocked: integrity verification failed.\n\n\
+Protected alias files or domain config changed since the lock was enabled.\n\
+They may have been modified or tampered with by another program.\n\
+Detected changes: {}.\n\n\
+{DETAIL_AND_RECOVERY}\n\
+If the changes are legitimate, {LEGITIMATE_HINT}.\n\
+To disable the lock, {DISABLE_HINT}.\n\n\
+Execution aborted.",
+            diff_summary(&verified.diff)
+        )),
+    }
+}
+
+/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk -c lock verify`。
 pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
-        ScopeCheck::LockFileFailed(failure) => Some(format!(
-            "{}\n\nExecution aborted.",
-            lock_failure_text(failure)
-        )),
+        ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
         ScopeCheck::NotRecorded { label } => Some(format!(
-            "Integrity check failed for {label}: not recorded in the lock file\nHint: run `byk -c lock refresh` to record it, or `byk -c lock off` to execute without the lock.\n\nExecution aborted."
+            "Alias execution blocked: {label} is not recorded in the lock file.\n\n\
+{DETAIL_AND_RECOVERY}\n\
+If this file is legitimate, {LEGITIMATE_HINT}.\n\
+To disable the lock, {DISABLE_HINT}.\n\n\
+Execution aborted."
         )),
         ScopeCheck::Mismatch { label, reason } => Some(format!(
-            "Integrity check failed for {label}: {}\nHint: run `byk -c lock refresh` if this change is expected, or `byk -c lock off`.\n\nExecution aborted.",
+            "Alias execution blocked: {label} failed the integrity check ({}).\n\
+The file may have been modified or tampered with since the lock was enabled by another program.\n\n\
+{DETAIL_AND_RECOVERY}\n\
+If the change is legitimate, {LEGITIMATE_HINT}.\n\
+To disable the lock, {DISABLE_HINT}.\n\n\
+Execution aborted.",
             reason.as_deref().unwrap_or("hash mismatch")
         )),
     }
