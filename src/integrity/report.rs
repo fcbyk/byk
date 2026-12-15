@@ -6,7 +6,8 @@ use crate::model::PathLayout;
 use crate::utils::path::display_path;
 
 use super::{
-    CheckResult, Diff, FileRecord, LockFileFailure, Verified, check_full, format_local_timestamp,
+    CheckResult, Diff, FileRecord, LockFileFailure, ScopeCheck, Verified, check_full,
+    format_local_timestamp,
 };
 
 const HASH_PREFIX_LEN: usize = 20;
@@ -153,6 +154,47 @@ fn verified_conflict(verified: &Verified) -> String {
         format_local_timestamp(verified.lock.generated_at)
     ));
     output
+}
+
+/// 全局合并空间路由被拦截时输出给 stderr 的整块文案；通过时返回 `None`。
+pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
+    match result {
+        CheckResult::Off => None,
+        CheckResult::LockFileFailed(failure) => Some(format!(
+            "{}\n\nExecution aborted.",
+            lock_failure_text(failure)
+        )),
+        CheckResult::Verified(verified) if verified.consistent => None,
+        CheckResult::Verified(verified) => {
+            let mut output = String::from("Integrity verification failed!\n");
+            let differences = diff_text(&verified.diff);
+            if !differences.is_empty() {
+                output.push('\n');
+                output.push_str(&differences);
+                output.push('\n');
+            }
+            output.push_str("\nExecution aborted.");
+            Some(output)
+        }
+    }
+}
+
+/// `--scope` 非 `work` 路由被拦截时的短文案；通过时返回 `None`。
+pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
+    match result {
+        ScopeCheck::Allowed => None,
+        ScopeCheck::LockFileFailed(failure) => Some(format!(
+            "{}\n\nExecution aborted.",
+            lock_failure_text(failure)
+        )),
+        ScopeCheck::NotRecorded { label } => Some(format!(
+            "Integrity check failed for {label}: not recorded in the lock file\nHint: run `byk -c lock refresh` to record it, or `byk -c lock off` to execute without the lock.\n\nExecution aborted."
+        )),
+        ScopeCheck::Mismatch { label, reason } => Some(format!(
+            "Integrity check failed for {label}: {}\nHint: run `byk -c lock refresh` if this change is expected, or `byk -c lock off`.\n\nExecution aborted.",
+            reason.as_deref().unwrap_or("hash mismatch")
+        )),
+    }
 }
 
 /// `byk -c lock verify` 的输出与退出码。

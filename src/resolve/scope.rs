@@ -12,13 +12,15 @@ use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
+/// `--scope` 的值 → `(域, 文件名)`；文件名按现有规则校验。
+pub(crate) fn parse_scope(layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
+    let (scope, stem) = layout.domains().parse(value)?;
+    validate_filename(stem).then(|| (scope, stem.to_string()))
+}
+
 /// `--scope` 的值 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
 pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
-    let (scope, stem) = layout.domains().parse(value)?;
-    if !validate_filename(stem) {
-        return None;
-    }
-    Some(build_file_key(stem, &scope))
+    parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
 }
 
 /// 文件作用域查找结果。

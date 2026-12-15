@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::model::{Config, PathLayout};
+use crate::model::{Config, PathLayout, Scope};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -77,6 +77,19 @@ pub(crate) enum CheckResult {
     Off,
     LockFileFailed(LockFileFailure),
     Verified(Verified),
+}
+
+/// 非 `work` 的 `--scope` 路由校验结果；只比对目标文件自身（链接含目标）。
+pub(crate) enum ScopeCheck {
+    Allowed,
+    LockFileFailed(LockFileFailure),
+    NotRecorded {
+        label: String,
+    },
+    Mismatch {
+        label: String,
+        reason: Option<String>,
+    },
 }
 
 struct LoadedLock {
@@ -492,6 +505,91 @@ pub(crate) fn check_full(layout: &PathLayout) -> CheckResult {
     })
 }
 
+/// 路由层 `--scope` 校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
+///
+/// `work@` 完全不进入校验；`--scope` 在加载/解析目标别名文件之前调用这里。
+pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> ScopeCheck {
+    if matches!(scope, Scope::Work) || !layout.config().lock_enabled() {
+        return ScopeCheck::Allowed;
+    }
+    let loaded = match load_valid_lock(layout) {
+        Ok(Some(loaded)) => loaded,
+        Ok(None) => return ScopeCheck::Allowed,
+        Err(failure) => return ScopeCheck::LockFileFailed(failure),
+    };
+
+    let filename = if stem.is_empty() {
+        ".byk.json".to_string()
+    } else {
+        format!("{stem}.byk.json")
+    };
+    let label = format!("{}: {filename}", scope.name());
+    let Some(record) = loaded
+        .lock
+        .domains
+        .get(scope.name())
+        .and_then(|files| files.get(&filename))
+    else {
+        return ScopeCheck::NotRecorded { label };
+    };
+    let Some(root) = layout.root_of(scope) else {
+        return ScopeCheck::Allowed;
+    };
+    let path = root.join(&filename);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return ScopeCheck::Mismatch {
+                label,
+                reason: Some(format!("cannot read file: {error}")),
+            };
+        }
+    };
+
+    match record {
+        FileRecord::Hash(expected) => {
+            if sha256_hex(&bytes) == *expected {
+                ScopeCheck::Allowed
+            } else {
+                ScopeCheck::Mismatch {
+                    label,
+                    reason: None,
+                }
+            }
+        }
+        FileRecord::Link {
+            file,
+            target,
+            target_hash,
+        } => {
+            if sha256_hex(&bytes) != *file {
+                return ScopeCheck::Mismatch {
+                    label,
+                    reason: None,
+                };
+            }
+            let target_path = PathBuf::from(target);
+            let target_bytes = match fs::read(&target_path) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    return ScopeCheck::Mismatch {
+                        label,
+                        reason: Some(format!("cannot read link target: {error}")),
+                    };
+                }
+            };
+            if sha256_hex(&target_bytes) == *target_hash {
+                ScopeCheck::Allowed
+            } else {
+                ScopeCheck::Mismatch {
+                    label,
+                    reason: Some("link target hash mismatch".to_string()),
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -748,6 +846,89 @@ mod tests {
         };
         assert_eq!(failure.actual, None);
         assert!(failure.reason.contains("missing"), "{}", failure.reason);
+    }
+
+    fn check_scope_at(layout: &PathLayout, domain: &str, stem: &str) -> ScopeCheck {
+        check_scope(layout, &Scope::Named(domain.to_string()), stem)
+    }
+
+    #[test]
+    fn scope_check_only_validates_target_file_and_link_target() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
+        let other = root.join("alias").join("other.byk.json");
+        fs::write(&other, r#"{"x":"echo x"}"#).unwrap();
+        let shared = root.join("shared.byk.json");
+        fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
+        let linked = root.join("alias").join("linked.byk.json");
+        fs::write(&linked, serde_json::to_string(&json!([shared])).unwrap()).unwrap();
+
+        let lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        let layout = enable(root);
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ops"),
+            ScopeCheck::Allowed
+        ));
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "linked"),
+            ScopeCheck::Allowed
+        ));
+
+        fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ops"),
+            ScopeCheck::Mismatch { .. }
+        ));
+        // 其他文件变了不影响这个文件。
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "other"),
+            ScopeCheck::Allowed
+        ));
+
+        fs::write(&shared, r#"{"deploy":"echo other"}"#).unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "linked"),
+            ScopeCheck::Mismatch { ref reason, .. } if reason.as_deref() == Some("link target hash mismatch")
+        ));
+
+        fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "new"),
+            ScopeCheck::NotRecorded { .. }
+        ));
+
+        // work@ 永远跳过，包括锁文件已损坏。
+        fs::write(layout.lock_path(), "{bad").unwrap();
+        assert!(matches!(
+            check_scope(&layout, &Scope::Work, "ops"),
+            ScopeCheck::Allowed
+        ));
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "other"),
+            ScopeCheck::LockFileFailed(_)
+        ));
+        let _ = lock;
+    }
+
+    #[test]
+    fn scope_check_does_not_parse_alias_json() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let (layout, ops) = layout_with_alias(root, "{not json");
+        let lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        let layout = enable(root);
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ops"),
+            ScopeCheck::Allowed
+        ));
+        // 改动后才被哈希拦截，而不是解析报错。
+        fs::write(&ops, "{other").unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ops"),
+            ScopeCheck::Mismatch { .. }
+        ));
+        let _ = lock;
     }
 
     #[test]

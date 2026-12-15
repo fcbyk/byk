@@ -212,3 +212,175 @@ def test_lock_help_and_completion(runner, tmp_path):
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["refresh\tRebuild the lock file from current files"]
+
+
+def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"build": "echo hi"})
+    runner.prepare_alias_json("other", {"x": "echo x"})
+    enable_lock(runner)
+    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
+    other = runner.byk_dir / "alias" / "other.byk.json"
+    other.write_text("not json", encoding="utf-8")
+
+    r = runner.run("build", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert r.stdout == ""
+    assert "Integrity verification failed!" in r.stderr
+    assert "Modified:\n  - alias: ops.byk.json" in r.stderr
+    assert "Modified:\n  - alias: other.byk.json" in r.stderr or "alias: other.byk.json" in r.stderr
+    assert "Execution aborted." in r.stderr
+    assert "Invalid JSON" not in r.stderr
+    assert "Alias file cannot be loaded" not in r.stderr
+
+    # 不先查找别名是否存在：未知名字同样被哈希拦截。
+    r = runner.run("nope", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Integrity verification failed!" in r.stderr
+    assert "Unrecognized command or alias" not in r.stderr
+
+    # 分组帮助也走 Route::Alias，解析前就被拦截。
+    r = runner.run("build", "-h", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Integrity verification failed!" in r.stderr
+
+    r = runner.run("-c", "lock", "refresh", "--yes")
+    assert r.returncode == 0, r.stderr
+    r = runner.run("build", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "changed" in r.stdout
+
+
+def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"build": "echo hi", "grp": {"sub": "echo sub"}})
+    runner.prepare_alias_json("other", {"x": "echo x"})
+    enable_lock(runner)
+    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    other = runner.byk_dir / "alias" / "other.byk.json"
+
+    ops.write_text("{not json", encoding="utf-8")
+    # 目标文件自身的哈希不匹配：解析前就被拦截，不报 JSON 解析错。
+    r = runner.run("--scope", "alias@ops", "build", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert r.stdout == ""
+    assert "Integrity check failed for alias: ops.byk.json" in r.stderr
+    assert "Execution aborted." in r.stderr
+    assert "invalid JSON" not in r.stderr and "Failed to parse" not in r.stderr
+
+    # 分组帮助/列表也在加载目标文件前校验并拦截。
+    r = runner.run("--scope", "alias@ops", "-h", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Integrity check failed for alias: ops.byk.json" in r.stderr
+
+    # 其他文件匹配：不受 ops/全局冲突影响。
+    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "x" in r.stdout
+
+    # 新增未登记文件同样拦截。
+    (runner.byk_dir / "alias" / "new.byk.json").write_text(
+        json.dumps({"y": "echo y"}), encoding="utf-8"
+    )
+    r = runner.run("--scope", "alias@new", "y", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "not recorded in the lock file" in r.stderr
+
+    # 锁文件被篡改：非 work scope 也拦截。
+    lock_file(runner).write_bytes(lock_file(runner).read_bytes() + b" ")
+    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Lock file verification failed:" in r.stderr
+
+    # 域配置变化不影响单文件精确执行。
+    raw = lock_file(runner).read_bytes()[:-1]
+    lock_file(runner).write_bytes(raw)
+    config = read_config(runner)
+    config["lock"] = hashlib.sha256(raw).hexdigest()
+    config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
+    config_file(runner).write_text(json.dumps(config), encoding="utf-8")
+    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+
+
+def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
+    work_file = tmp_path / "run.byk.json"
+    work_file.write_text(json.dumps({"local": "echo work-local"}), encoding="utf-8")
+    runner.prepare_alias_json("other", {"x": "echo x"})
+    enable_lock(runner)
+    lock = json.loads(lock_file(runner).read_bytes())
+    assert "work" not in lock["domains"]
+    assert "run.byk.json" not in lock["domains"].get("work", {})
+
+    work_file.write_text(json.dumps({"local": "echo work-changed"}), encoding="utf-8")
+    lock_file(runner).write_text("{bad", encoding="utf-8")
+
+    r = runner.run("--scope", "work@run", "local", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "work-changed" in r.stdout
+
+    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Lock file verification failed:" in r.stderr
+
+
+def test_lock_on_excludes_work_from_merged_space_and_off_restores(runner, tmp_path):
+    work_file = tmp_path / "run.byk.json"
+    work_file.write_text(json.dumps({"local": "echo work-local"}), encoding="utf-8")
+    runner.prepare_alias_json("other", {"global": "echo alias-global"})
+
+    r = runner.run("local", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "work-local" in r.stdout
+
+    enable_lock(runner)
+
+    r = runner.run("global", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "alias-global" in r.stdout
+
+    r = runner.run("local", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Unrecognized command or alias" in r.stderr
+
+    r = runner.run("--scope", "work@run", "local", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "work-local" in r.stdout
+
+    help_page = runner.run("-h", cwd=str(tmp_path))
+    assert help_page.returncode == 0, help_page.stderr
+    assert "global" in help_page.stdout
+    assert "local" not in help_page.stdout
+
+    aliases = runner.run("-c", "print", "alias", cwd=str(tmp_path))
+    assert aliases.returncode == 0, aliases.stderr
+    assert "global" in aliases.stdout
+    assert "local" not in aliases.stdout
+
+    completion = runner.run("-c", "print", "candidates", "", cwd=str(tmp_path))
+    assert completion.returncode == 0, completion.stderr
+    lines = completion.stdout.splitlines()
+    assert "global" in lines
+    assert "local" not in lines
+
+    r = runner.run("-c", "lock", "off")
+    assert r.returncode == 0, r.stderr
+    r = runner.run("local", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    aliases = runner.run("-c", "print", "alias", cwd=str(tmp_path))
+    assert "local" in aliases.stdout
+
+
+def test_non_work_private_alias_semantics_are_preserved(runner, tmp_path):
+    runner.prepare_alias_json(
+        "priv",
+        {"secret": {"$cmd": "echo secret", "$private": True}, "public": "echo public"},
+    )
+    enable_lock(runner)
+
+    r = runner.run("secret", cwd=str(tmp_path))
+    assert r.returncode == 1
+    r = runner.run("public", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    r = runner.run("--scope", "alias@priv", "secret", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "secret" in r.stdout
