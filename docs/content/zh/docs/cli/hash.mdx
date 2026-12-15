@@ -95,52 +95,41 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 
 两者的定位不同：别名被路由层拦截时输出**简洁说明**，告诉用户发生了什么、文件可能被篡改、怎么查看详情和怎么恢复；完整的差异列表只在 `byk -c hash verify` 里输出。
 
-全局合并空间别名被拦截（锁文件有效但内容不一致）：
+全局合并空间别名被拦截（锁文件有效但内容不一致），第一行是最重要的结论，终端里显示为黄色粗体：
 
 ```text
-Alias execution blocked: integrity verification failed.
-
-Protected alias files or domain config changed since the lock was enabled.
+Alias execution blocked: protected files changed (1 added).
 They may have been modified or tampered with by another program.
-Detected changes: 1 added.
 
-Run `byk -c hash verify` for full details.
-If the changes are legitimate, run `byk -c hash lock --new` to accept the current files.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the changes are legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
 锁文件本身缺失或哈希不一致时（不信任锁文件内容，也不在拦截页里解析或列出差异）：
 
 ```text
-Alias execution blocked: integrity lock verification failed.
+Alias execution blocked: the lock file is missing or was modified.
+It may have been tampered with or changed by another program.
 
-The lock file is missing or was modified; it may have been tampered with or changed by another program.
-
-Run `byk -c hash verify` for full details.
-If the lock file is missing or invalid, run `byk -c hash lock --new` to rebuild it from current files (confirmation required).
-If it was modified and you accept the current files, run `byk -c hash lock --new` to rebuild it.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the lock file was changed legitimately, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
 `--scope` 非 `work` 拦截时同样是简洁说明，不输出完整差异：
 
 ```text
 Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
-The file may have been modified or tampered with since the lock was enabled by another program.
+The file may have been modified or tampered with since the lock was enabled.
 
-Run `byk -c hash verify` for full details.
-If the change is legitimate, run `byk -c hash lock --new` to accept the current files.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the change is legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
-- `Detected changes` 只给计数摘要（modified / deleted / added / domain config changed），不罗列具体文件；锁文件校验失败时没有这一行。
-- 目标文件未登记时提示 `<domain>: <filename> is not recorded in the lock file.`，恢复方式相同。
+- 第一行只给状态与计数摘要（modified / deleted / added / domain config changed），不罗列具体文件；锁文件校验失败时第一行只说明锁文件缺失或被改。
+- 目标文件未登记时第一行是 `<domain>: <filename> is not recorded in the lock file.`，下面三行相同。
 - 上述提示里的 `byk -c hash unlock` 也会再次要求确认，避免在未核对改动时直接关锁；`--yes` 只用于已经确认的脚本场景。
 
 `byk -c hash verify` 才是详细输出：

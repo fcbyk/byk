@@ -281,14 +281,12 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert r.stdout == ""
-    assert "Alias execution blocked: integrity verification failed." in r.stderr
-    assert "changed since the lock was enabled" in r.stderr
-    assert "may have been modified or tampered with" in r.stderr
-    assert "Detected changes: 2 modified." in r.stderr
-    assert "Run `byk -c hash verify` for full details." in r.stderr
+    assert "Alias execution blocked: protected files changed (2 modified)." in r.stderr
+    assert "may have been modified or tampered with by another program" in r.stderr
+    assert "Run `byk -c hash verify` for details." in r.stderr
     assert "byk -c hash lock --new" in r.stderr
     assert "byk -c hash unlock" in r.stderr
-    assert "Execution aborted." in r.stderr
+    assert "Execution aborted." not in r.stderr
     # 路由拦截不输出完整差异块；详细输出归 verify。
     assert "Modified:\n" not in r.stderr
     assert "Expected total:" not in r.stderr
@@ -298,13 +296,13 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     # 不先查找别名是否存在：未知名字同样被哈希拦截。
     r = runner.run("nope", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: integrity verification failed." in r.stderr
+    assert "Alias execution blocked: protected files changed (2 modified)." in r.stderr
     assert "Unrecognized command or alias" not in r.stderr
 
     # 分组帮助也走 Route::Alias，解析前就被拦截。
     r = runner.run("build", "-h", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: integrity verification failed." in r.stderr
+    assert "Alias execution blocked: protected files changed (2 modified)." in r.stderr
 
     # 完整差异只在 verify 里出现。
     r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
@@ -334,8 +332,8 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     assert r.stdout == ""
     assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
     assert "may have been modified or tampered with" in r.stderr
-    assert "Run `byk -c hash verify` for full details." in r.stderr
-    assert "Execution aborted." in r.stderr
+    assert "Run `byk -c hash verify` for details." in r.stderr
+    assert "Execution aborted." not in r.stderr
     assert "invalid JSON" not in r.stderr and "Failed to parse" not in r.stderr
 
     # 分组帮助/列表也在加载目标文件前校验并拦截。
@@ -360,7 +358,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     lock_file(runner).write_bytes(lock_file(runner).read_bytes() + b" ")
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: integrity lock verification failed." in r.stderr
+    assert "Alias execution blocked: the lock file is missing or was modified." in r.stderr
 
     # 域配置变化不影响单文件精确执行。
     raw = lock_file(runner).read_bytes()[:-1]
@@ -391,7 +389,7 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
 
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: integrity lock verification failed." in r.stderr
+    assert "Alias execution blocked: the lock file is missing or was modified." in r.stderr
 
 
 def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_path):

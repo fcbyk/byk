@@ -182,19 +182,22 @@ fn diff_summary(diff: &Diff) -> String {
     }
 }
 
-const DETAIL_AND_RECOVERY: &str = "Run `byk -c hash verify` for full details.";
-const LEGITIMATE_HINT: &str = "run `byk -c hash lock --new` to accept the current files";
-const DISABLE_HINT: &str = "to disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate)";
+const VERIFY_HINT: &str = "Run `byk -c hash verify` for details.";
+const DISABLE_HINT: &str = "To disable the lock, run `byk -c hash unlock`.";
+
+/// 拦截页只有五行：黄色粗体的结论、一句原因、三条恢复入口。
+fn block(first: &str, detail: &str, accept_hint: &str) -> String {
+    format!(
+        "{}\n{detail}\n\n{VERIFY_HINT}\n{accept_hint}\n{DISABLE_HINT}",
+        first.yellow().bold()
+    )
+}
 
 fn lock_file_failure_block() -> String {
-    format!(
-        "Alias execution blocked: integrity lock verification failed.\n\n\
-The lock file is missing or was modified; it may have been tampered with or changed by another program.\n\n\
-{DETAIL_AND_RECOVERY}\n\
-If the lock file is missing or invalid, run `byk -c hash lock --new` to rebuild it from current files (confirmation required).\n\
-If it was modified and you accept the current files, run `byk -c hash lock --new` to rebuild it.\n\
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).\n\n\
-Execution aborted."
+    block(
+        "Alias execution blocked: the lock file is missing or was modified.",
+        "It may have been tampered with or changed by another program.",
+        "If the lock file was changed legitimately, run `byk -c hash lock --new`.",
     )
 }
 
@@ -204,16 +207,13 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
         CheckResult::Off => None,
         CheckResult::LockFileFailed(_) => Some(lock_file_failure_block()),
         CheckResult::Verified(verified) if verified.consistent => None,
-        CheckResult::Verified(verified) => Some(format!(
-            "Alias execution blocked: integrity verification failed.\n\n\
-Protected alias files or domain config changed since the lock was enabled.\n\
-They may have been modified or tampered with by another program.\n\
-Detected changes: {}.\n\n\
-{DETAIL_AND_RECOVERY}\n\
-If the changes are legitimate, {LEGITIMATE_HINT}.\n\
-To disable the lock, {DISABLE_HINT}.\n\n\
-Execution aborted.",
-            diff_summary(&verified.diff)
+        CheckResult::Verified(verified) => Some(block(
+            &format!(
+                "Alias execution blocked: protected files changed ({}).",
+                diff_summary(&verified.diff)
+            ),
+            "They may have been modified or tampered with by another program.",
+            "If the changes are legitimate, run `byk -c hash lock --new`.",
         )),
     }
 }
@@ -223,21 +223,18 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
         ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
-        ScopeCheck::NotRecorded { label } => Some(format!(
-            "Alias execution blocked: {label} is not recorded in the lock file.\n\n\
-{DETAIL_AND_RECOVERY}\n\
-If this file is legitimate, {LEGITIMATE_HINT}.\n\
-To disable the lock, {DISABLE_HINT}.\n\n\
-Execution aborted."
+        ScopeCheck::NotRecorded { label } => Some(block(
+            &format!("Alias execution blocked: {label} is not recorded in the lock file."),
+            "It was added after the lock was enabled.",
+            "If this file is legitimate, run `byk -c hash lock --new`.",
         )),
-        ScopeCheck::Mismatch { label, reason } => Some(format!(
-            "Alias execution blocked: {label} failed the integrity check ({}).\n\
-The file may have been modified or tampered with since the lock was enabled by another program.\n\n\
-{DETAIL_AND_RECOVERY}\n\
-If the change is legitimate, {LEGITIMATE_HINT}.\n\
-To disable the lock, {DISABLE_HINT}.\n\n\
-Execution aborted.",
-            reason.as_deref().unwrap_or("hash mismatch")
+        ScopeCheck::Mismatch { label, reason } => Some(block(
+            &format!(
+                "Alias execution blocked: {label} failed the integrity check ({}).",
+                reason.as_deref().unwrap_or("hash mismatch")
+            ),
+            "The file may have been modified or tampered with since the lock was enabled.",
+            "If the change is legitimate, run `byk -c hash lock --new`.",
         )),
     }
 }

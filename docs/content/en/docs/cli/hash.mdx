@@ -95,52 +95,41 @@ The time in parentheses is `generated_at` in local time; conflicts replace it wi
 
 The two outputs have different jobs: when a route is blocked, the message is a **concise explanation** of what happened, that files may have been tampered with, how to see details, and how to recover; the full difference list belongs to `byk -c hash verify`.
 
-Global merged-space alias blocked (lock file valid, content differs):
+Global merged-space alias blocked (lock file valid, content differs); the first line is the key takeaway and is yellow and bold in a terminal:
 
 ```text
-Alias execution blocked: integrity verification failed.
-
-Protected alias files or domain config changed since the lock was enabled.
+Alias execution blocked: protected files changed (1 added).
 They may have been modified or tampered with by another program.
-Detected changes: 1 added.
 
-Run `byk -c hash verify` for full details.
-If the changes are legitimate, run `byk -c hash lock --new` to accept the current files.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the changes are legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
 When the lock file itself is missing or its hash mismatches (its contents are not trusted, and no difference list is parsed or shown):
 
 ```text
-Alias execution blocked: integrity lock verification failed.
+Alias execution blocked: the lock file is missing or was modified.
+It may have been tampered with or changed by another program.
 
-The lock file is missing or was modified; it may have been tampered with or changed by another program.
-
-Run `byk -c hash verify` for full details.
-If the lock file is missing or invalid, run `byk -c hash lock --new` to rebuild it from current files (confirmation required).
-If it was modified and you accept the current files, run `byk -c hash lock --new` to rebuild it.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the lock file was changed legitimately, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
 A blocked `--scope` non-`work` call is equally concise and prints no full diff:
 
 ```text
 Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
-The file may have been modified or tampered with since the lock was enabled by another program.
+The file may have been modified or tampered with since the lock was enabled.
 
-Run `byk -c hash verify` for full details.
-If the change is legitimate, run `byk -c hash lock --new` to accept the current files.
-To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).
-
-Execution aborted.
+Run `byk -c hash verify` for details.
+If the change is legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
 ```
 
-- `Detected changes` is only a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure has no such line.
-- An unrecorded target reports `<domain>: <filename> is not recorded in the lock file.` with the same recovery steps.
+- The first line carries the state and a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure only says the file is missing or was modified.
+- An unrecorded target puts `<domain>: <filename> is not recorded in the lock file.` on the first line, with the same three hints below.
 - The suggested `byk -c hash unlock` asks for confirmation again, so the lock cannot be turned off before reviewing the changes; `--yes` is only for scripts after review.
 
 `byk -c hash verify` is the detailed output:
