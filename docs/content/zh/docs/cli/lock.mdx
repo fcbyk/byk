@@ -8,10 +8,10 @@ description: byk -c lock —— 用 SHA-256 完整性锁保护非 work 域的别
 `byk -c lock` 可选地保护非 `work` 域的别名文件与文件域配置：开启后计算各域 `*.byk.json`、链接目标与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
 
 ```bash
-byk -c lock on                  # 开启；锁文件不存在时先生成快照
-byk -c lock off                 # 关闭，只删 config 的 lock 字段
-byk -c lock                     # 无子命令等于 switch
-byk -c lock verify              # 校验并打印详情或差异
+byk -c lock on                  # 开启（交互确认；脚本里加 --yes）
+byk -c lock off                 # 关闭（确认已核对改动后才删 config 的 lock 字段）
+byk -c lock                     # 无子命令等于 switch（同样需要确认）
+byk -c lock verify              # 校验并打印详细差异
 ```
 
 ## 文件与哈希
@@ -30,15 +30,21 @@ byk -c lock verify              # 校验并打印详情或差异
 
 | 命令 | 行为 |
 |------|------|
-| `on` | 未开启时开启：锁文件不存在则按当前磁盘生成，已存在则只把它的原始字节哈希写入 config `lock`；已开启时为 no-op，不重新签名 |
-| `off` | 删除 config 的 `lock` 字段，锁文件原样保留 |
-| `switch` | 在 on / off 间切换；无子命令 `byk -c lock` 等价于 switch |
+| `on [--yes\|-y]` | 未开启时开启：锁文件不存在则按当前磁盘生成，已存在则只把它的原始字节哈希写入 config `lock`；已开启时为 no-op，不重新签名 |
+| `off [--yes\|-y]` | 删除 config 的 `lock` 字段，锁文件原样保留 |
+| `switch [--yes\|-y]` | 在 on / off 间切换；无子命令 `byk -c lock` 等价于 switch |
 | `refresh [--yes\|-y]` | 重建锁文件；要求锁文件已存在，交互要求输入 `refresh` 确认，`--yes` / `-y` 跳过；损坏或非法 JSON 的旧锁文件也能覆盖；开启时同步更新 config `lock`，关闭时保持关闭 |
 | `delete` | 仅关闭状态可删除锁文件；开启时提示先 `lock off`；文件不存在报错 |
-| `verify` | 校验并输出详情；关闭时显示 `Lock: undo` |
+| `verify` | 完整校验并输出详细差异或信息；关闭时显示 `Lock: undo` |
 | `-h` / `--help` | 显示 `lock` 帮助 |
 
-`on/off/switch/refresh/delete` 的结果提示写 stderr；`verify` 与 `-h` 写 stdout；出错退出码 1。
+状态变更的确认规则：
+
+- 真正改变开关状态前必须确认：交互终端里按目标动作输入 `on` 或 `off`（`switch` / 无子命令按目标状态取值）；`--yes` / `-y` 跳过确认；非 TTY 且未带 `--yes` 时报错拒绝。
+- 开启的安全提示：当前别名文件与域配置会被记录指纹，之后的变化会拦截全局别名执行。
+- 关闭的安全提示：关闭后别名执行不再校验；**只有已确认当前改动是合法修改**才应输入 `off` 关闭。
+- 目标状态已经一致（已开启再 `on`、已关闭再 `off`）时是 no-op，不要求确认。
+- `on/off/switch/refresh/delete` 的结果提示写 stderr；`verify` 与 `-h` 写 stdout；出错退出码 1。
 
 `lock` 只负责检查和拦截别名执行，不阻止任何内置命令修改别名文件或配置，也不会自动刷新锁：
 
@@ -79,9 +85,59 @@ byk -c lock refresh --yes                           # 接受当前内容，重�
 
 括号里的时间是锁文件 `generated_at` 的本地时区格式；冲突时不显示时间。当前文件不可读导致总哈希无法计算时降级为 `Lock: (hash conflict)`。
 
-### 差异输出
+### 拦截输出与 verify 详情
 
-锁文件有效但内容不一致时，全局别名被拦截输出：
+两者的定位不同：别名被路由层拦截时输出**简洁说明**，告诉用户发生了什么、文件可能被篡改、怎么查看详情和怎么恢复；完整的差异列表只在 `byk -c lock verify` 里输出。
+
+全局合并空间别名被拦截（锁文件有效但内容不一致）：
+
+```text
+Alias execution blocked: integrity verification failed.
+
+Protected alias files or domain config changed since the lock was enabled.
+They may have been modified or tampered with by another program.
+Detected changes: 1 added.
+
+Run `byk -c lock verify` for full details.
+If the changes are legitimate, run `byk -c lock refresh` to accept the current files.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+锁文件本身缺失或哈希不一致时（不信任锁文件内容，也不在拦截页里解析或列出差异）：
+
+```text
+Alias execution blocked: integrity lock verification failed.
+
+The lock file is missing or was modified; it may have been tampered with or changed by another program.
+
+Run `byk -c lock verify` for full details.
+If the lock file is missing or invalid, run `byk -c lock off` then `byk -c lock on` to rebuild it from current files (confirmation required).
+If it was modified and you accept the current files, run `byk -c lock refresh` to rebuild it.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+`--scope` 非 `work` 拦截时同样是简洁说明，不输出完整差异：
+
+```text
+Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
+The file may have been modified or tampered with since the lock was enabled by another program.
+
+Run `byk -c lock verify` for full details.
+If the change is legitimate, run `byk -c lock refresh` to accept the current files.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+- `Detected changes` 只给计数摘要（modified / deleted / added / domain config changed），不罗列具体文件；锁文件校验失败时没有这一行。
+- 目标文件未登记时提示 `<domain>: <filename> is not recorded in the lock file.`，恢复方式相同。
+- 上述提示里的 `byk -c lock off` 也会再次要求确认，避免在未核对改动时直接关锁；`--yes` 只用于已经确认的脚本场景。
+
+`byk -c lock verify` 才是详细输出：
 
 ```text
 Integrity verification failed!
@@ -98,23 +154,24 @@ Added:
 Config:
   - domains
 
-Execution aborted.
+Expected total: <期望的完整 64 位 total>
+Current total: <当前计算的完整 64 位 total>
+Generated: 261215-1818
+Hint: run `byk -c lock refresh` to accept the current files, or `byk -c lock off` (confirmation required) to disable the lock.
 ```
 
-- 文件项带域前缀 `<domain>: <filename>`，只输出非空分类。
-- `Config` 表示 `domains` 配置哈希变化；链接目标路径或哈希变化归入 `Modified`。
-- 锁文件校验失败时不输出文件差异，只输出 `Lock file verification failed: <路径>`、原因、期望/实际哈希与修复提示。
-- `byk -c lock verify` 使用同一差异块但不加 `Execution aborted.`，并额外列出期望与当前的完整 `total` 与生成时间；一致时列出完整总哈希、时间、锁文件哈希、配置哈希与各域文件/链接目标详情。
-- `--scope` 非 `work` 被拦截时报目标文件的短错误（未登记、哈希不一致或锁文件校验失败），不输出全局差异块。
+- 文件项带域前缀 `<domain>: <filename>`，只输出非空分类；`Config` 表示 `domains` 配置哈希变化；链接目标路径或哈希变化归入 `Modified`。
+- 锁文件校验失败时 `verify` 输出 `Lock file verification failed: <路径>`、原因、期望/实际哈希与修复提示；不会解析或输出锁文件里的内容。
+- 全部一致时列出完整 `total`、生成时间、锁文件哈希、配置哈希与各域文件/链接目标详情，退出 0；有差异或锁文件失败时退出 1。
 
 ## 示例流程
 
 ```bash
-byk -c lock on
+byk -c lock on                  # 交互输入 on 确认
 byk -c lock verify              # 一致：完整详情，退出 0
-byk -c lock                     # 关闭；锁文件保留，-h 显示 Lock: undo
-byk -c lock on                  # 重新开启（沿用已有锁文件）
-byk -c lock off
+byk -c lock switch --yes        # 脚本里跳过确认关闭；锁文件保留，-h 显示 Lock: undo
+byk -c lock on --yes            # 重新开启（沿用已有锁文件）
+byk -c lock off --yes
 byk -c lock refresh --yes       # 关闭状态下也可重建基线，仍保持关闭
 byk -c lock delete              # 关闭状态才可删除锁文件
 ```

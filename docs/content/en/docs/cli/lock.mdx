@@ -8,10 +8,10 @@ description: byk -c lock — optional SHA-256 integrity lock for non-work alias 
 `byk -c lock` optionally protects alias files in non-`work` domains and the file-domain config: when enabled it records SHA-256 hashes of each domain's `*.byk.json`, link targets, and the `domains` config in a lock file, then recomputes and compares them at a small set of checkpoints.
 
 ```bash
-byk -c lock on                  # enable; creates a snapshot when no lock file exists
-byk -c lock off                 # disable; removes only the config lock field
-byk -c lock                     # no subcommand is the same as switch
-byk -c lock verify              # verify and print details or differences
+byk -c lock on                  # enable (interactive confirmation; add --yes in scripts)
+byk -c lock off                 # disable (confirms the current changes are legitimate first)
+byk -c lock                     # no subcommand is the same as switch (also confirmed)
+byk -c lock verify              # verify and print full details or differences
 ```
 
 ## Files and hashes
@@ -30,15 +30,21 @@ The lock file is derived data managed by byk: any byte change (including reforma
 
 | Command | Behavior |
 |---------|----------|
-| `on` | Enable when off: create the lock file from disk if missing, otherwise only write its raw-byte hash into config `lock`; when already on it is a no-op and does not re-sign |
-| `off` | Remove the config `lock` field; keep the lock file unchanged |
-| `switch` | Toggle on/off; bare `byk -c lock` is the same as switch |
+| `on [--yes\|-y]` | Enable when off: create the lock file from disk if missing, otherwise only write its raw-byte hash into config `lock`; when already on it is a no-op and does not re-sign |
+| `off [--yes\|-y]` | Remove the config `lock` field; keep the lock file unchanged |
+| `switch [--yes\|-y]` | Toggle on/off; bare `byk -c lock` is the same as switch |
 | `refresh [--yes\|-y]` | Rebuild the lock file; requires an existing lock file, asks you to type `refresh` interactively, and `--yes` / `-y` skips confirmation; overwrites corrupt or invalid-JSON lock files; updates config `lock` when enabled and stays off when disabled |
 | `delete` | Remove the lock file only while off; while on it tells you to run `lock off` first; errors when the file is missing |
-| `verify` | Verify and print details; while off it prints `Lock: undo` |
+| `verify` | Full verification; prints detailed differences or info; while off it prints `Lock: undo` |
 | `-h` / `--help` | Show `lock` help |
 
-`on/off/switch/refresh/delete` status messages go to stderr; `verify` and `-h` go to stdout; errors exit with code 1.
+Confirmation rules for state changes:
+
+- Changing the on/off state requires confirmation: type `on` or `off` for the target action in an interactive terminal (`switch` and bare `byk -c lock` use the target state); `--yes` / `-y` skips it; without a TTY and without `--yes`, the command refuses.
+- The enable warning explains that current alias files and domain config are fingerprinted and later changes block global alias execution.
+- The disable warning explains that verification stops; **disable only after confirming the current changes are legitimate**.
+- If the target state already matches (already on and `on`, already off and `off`), it is a no-op and asks nothing.
+- `on/off/switch/refresh/delete` status messages go to stderr; `verify` and `-h` go to stdout; errors exit with code 1.
 
 `lock` only checks and intercepts alias execution. It never prevents built-in commands from editing alias files or config, and never refreshes itself automatically:
 
@@ -79,9 +85,59 @@ Color rules:
 
 The time in parentheses is `generated_at` in local time; conflicts replace it with the conflict note. If unreadable files make the current total unavailable it degrades to `Lock: (hash conflict)`.
 
-### Difference output
+### Block messages and `verify` details
 
-When the lock file is valid but content differs, blocked global aliases print:
+The two outputs have different jobs: when a route is blocked, the message is a **concise explanation** of what happened, that files may have been tampered with, how to see details, and how to recover; the full difference list belongs to `byk -c lock verify`.
+
+Global merged-space alias blocked (lock file valid, content differs):
+
+```text
+Alias execution blocked: integrity verification failed.
+
+Protected alias files or domain config changed since the lock was enabled.
+They may have been modified or tampered with by another program.
+Detected changes: 1 added.
+
+Run `byk -c lock verify` for full details.
+If the changes are legitimate, run `byk -c lock refresh` to accept the current files.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+When the lock file itself is missing or its hash mismatches (its contents are not trusted, and no difference list is parsed or shown):
+
+```text
+Alias execution blocked: integrity lock verification failed.
+
+The lock file is missing or was modified; it may have been tampered with or changed by another program.
+
+Run `byk -c lock verify` for full details.
+If the lock file is missing or invalid, run `byk -c lock off` then `byk -c lock on` to rebuild it from current files (confirmation required).
+If it was modified and you accept the current files, run `byk -c lock refresh` to rebuild it.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+A blocked `--scope` non-`work` call is equally concise and prints no full diff:
+
+```text
+Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
+The file may have been modified or tampered with since the lock was enabled by another program.
+
+Run `byk -c lock verify` for full details.
+If the change is legitimate, run `byk -c lock refresh` to accept the current files.
+To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).
+
+Execution aborted.
+```
+
+- `Detected changes` is only a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure has no such line.
+- An unrecorded target reports `<domain>: <filename> is not recorded in the lock file.` with the same recovery steps.
+- The suggested `byk -c lock off` asks for confirmation again, so the lock cannot be turned off before reviewing the changes; `--yes` is only for scripts after review.
+
+`byk -c lock verify` is the detailed output:
 
 ```text
 Integrity verification failed!
@@ -98,23 +154,24 @@ Added:
 Config:
   - domains
 
-Execution aborted.
+Expected total: <expected full 64-char total>
+Current total: <current full 64-char total>
+Generated: 261215-1818
+Hint: run `byk -c lock refresh` to accept the current files, or `byk -c lock off` (confirmation required) to disable the lock.
 ```
 
-- File entries are domain-qualified as `<domain>: <filename>`; only non-empty sections appear.
-- `Config` means the `domains` config hash changed; a link target path or hash change appears under `Modified`.
-- A lock file verification failure prints no file diff — only `Lock file verification failed: <path>`, the reason, expected/actual hashes, and the repair hint.
-- `byk -c lock verify` uses the same difference block without `Execution aborted.`, plus expected/current full `total` and generation time; when consistent it lists the full total, time, lock file hash, config hash, and each domain's file/link records.
-- A blocked `--scope` non-`work` call prints a short error for that target file (not recorded, hash mismatch, or lock file verification failed), not the global difference block.
+- File entries are domain-qualified as `<domain>: <filename>`; only non-empty sections appear. `Config` means the `domains` config hash changed; a link target path or hash change appears under `Modified`.
+- A lock file verification failure prints `Lock file verification failed: <path>`, the reason, expected/actual hashes, and the repair hint; it never parses or prints contents of the untrusted lock file.
+- When consistent it lists the full `total`, generation time, lock file hash, config hash, and each domain's file/link records, exiting 0; differences or a lock file failure exit 1.
 
 ## Example flow
 
 ```bash
-byk -c lock on
+byk -c lock on                  # type on to confirm
 byk -c lock verify              # consistent: full details, exit 0
-byk -c lock                     # disable; lock file stays, -h shows Lock: undo
-byk -c lock on                  # enable again against the existing lock file
-byk -c lock off
+byk -c lock switch --yes        # skip confirmation in scripts; lock file stays, -h shows Lock: undo
+byk -c lock on --yes            # enable again against the existing lock file
+byk -c lock off --yes
 byk -c lock refresh --yes       # refresh the baseline while off and stay off
 byk -c lock delete              # only removable while off
 ```
