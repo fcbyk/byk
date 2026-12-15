@@ -165,8 +165,8 @@ def test_verify_matching_lock_prints_full_details(runner, tmp_path):
 def test_lock_new_and_unlock_remove_rules(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    # 没有锁文件时 `--new` 直接建一份并开锁。
-    r = runner.run("-c", "hash", "lock", "--new", "--yes", cwd=str(tmp_path))
+    # 没有锁文件时 `--new` 直接建一份并开锁，不需要确认。
+    r = runner.run("-c", "hash", "lock", "--new", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert lock_file(runner).exists()
     assert "lock" in read_config(runner)
@@ -500,10 +500,16 @@ def test_lock_and_unlock_confirmation(runner, tmp_path):
     assert "lock" not in read_config(runner)
     assert not lock_file(runner).exists()
 
-    # `lock --new` 的确认词是 new，重建后开锁。
+    # 没有锁文件时 `--new` 不打断用户，直接生成并开锁。
+    r = runner.run("-c", "hash", "lock", "--new")
+    assert r.returncode == 0, r.stderr
+    assert "lock" in read_config(runner)
+    assert lock_file(runner).exists()
+
+    # 已有锁文件时 `--new` 才要求输入 new，重建后保持开锁。
     r = runner.run_in_terminal("-c", "hash", "lock", "--new", keys=b"new\r")
     assert r.returncode == 0
     text = ansi.sub("", r.stderr)
-    assert "Create a lock file from the current files and enable the lock?" in text
+    assert "Rebuild the lock file from the current files and enable the lock?" in text
     assert "Type new:" in text
     assert "lock" in read_config(runner)

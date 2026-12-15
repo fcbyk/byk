@@ -9,7 +9,7 @@ description: byk -c hash — an optional SHA-256 integrity hash lock for non-wor
 
 ```bash
 byk -c hash lock               # lock: create the file if missing, reuse it otherwise; no interaction
-byk -c hash lock --new         # rebuild from the current files and lock (confirmed interactively)
+byk -c hash lock --new         # rebuild from the current files and lock (confirmed only when a lock file exists)
 byk -c hash unlock             # unlock, keep the lock file (confirmed interactively)
 byk -c hash verify             # verify and print full details or differences
 ```
@@ -31,7 +31,7 @@ The lock file is derived data managed by byk: any byte change (including reforma
 | Command | Behavior |
 |---------|----------|
 | `lock` | Lock: create the lock file from disk if missing, otherwise reuse the existing one; when already locked it is a no-op and does not re-sign |
-| `lock --new [--yes\|-y]` | Rebuild the lock file from the current files and lock; asks you to type `new` interactively, and `--yes` / `-y` skips it; overwrites corrupt or invalid-JSON lock files |
+| `lock --new [--yes\|-y]` | Rebuild the lock file from the current files and lock; asks you to type `new` when a lock file already exists, and `--yes` / `-y` skips it; without a lock file it generates and locks immediately; overwrites corrupt or invalid-JSON lock files |
 | `unlock [--yes\|-y]` | Unlock: remove the config `lock` field, keep the lock file unchanged; asks you to type `unlock` |
 | `unlock --remove [--yes\|-y]` | Unlock and delete the lock file; asks you to type `remove`; `--rm` is the same as `--remove` |
 | `verify` | Full verification; prints detailed differences or info; while unlocked it prints `Hash: unlocked` |
@@ -46,8 +46,8 @@ Locking checks the lock file first:
 
 Confirmation rules:
 
-- **Only the downgrade direction confirms**: `unlock`, `unlock --remove`, and `lock --new` ask you to type the target word (`unlock` / `remove` / `new`) in an interactive terminal; `--yes` / `-y` skips it; without a TTY and without `--yes`, the command refuses.
-- **Locking never confirms**: `lock` is non-interactive and simply makes the current lock file or a fresh snapshot the baseline.
+- **Only the downgrade direction confirms**: `unlock`, `unlock --remove`, and `lock --new` when a lock file already exists, ask you to type the target word (`unlock` / `remove` / `new`) in an interactive terminal; `--yes` / `-y` skips it; without a TTY and without `--yes`, the command refuses.
+- **Locking never confirms**: `lock` is non-interactive and simply makes the current lock file or a fresh snapshot the baseline; `lock --new` without a lock file generates it immediately too.
 - The unlock warning explains that verification stops; **unlock only after confirming the current changes are legitimate**.
 - If the target state already matches (already locked and `lock`, already unlocked and `unlock`), it is a no-op.
 - `lock` / `unlock` status messages go to stderr; `verify` and `-h` go to stdout; errors exit with code 1.

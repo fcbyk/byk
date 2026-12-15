@@ -272,14 +272,17 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     config.check_writable()?;
 
     let lock_path = layout.lock_path();
-    if !yes {
-        let title = if lock_path.exists() {
-            "Rebuild the lock file from the current files and enable the lock?"
-        } else {
-            "Create a lock file from the current files and enable the lock?"
-        };
+    // 没有旧文件就没有可覆盖的东西，不必打断用户。
+    let existing = fs::symlink_metadata(&lock_path).is_ok();
+    if existing && !yes {
         let note = "(existing lock contents are discarded; later changes block alias execution)";
-        if !confirm_action(&lock_path, "rebuild", "new", title, note)? {
+        if !confirm_action(
+            &lock_path,
+            "rebuild",
+            "new",
+            "Rebuild the lock file from the current files and enable the lock?",
+            note,
+        )? {
             return Ok(());
         }
     }
@@ -496,13 +499,18 @@ mod tests {
     }
 
     #[test]
-    fn lock_new_requires_confirmation_outside_tty() {
+    fn lock_new_confirms_only_when_a_lock_file_exists() {
         let (_temp, layout) = fixture();
+
+        // 没有旧文件：直接生成，无需确认。
+        run(&words(&["lock", "--new"]), &layout).unwrap();
+        assert!(layout.lock_path().exists());
+
+        // 已有旧文件：非 TTY 没有 --yes 时拒绝。
         let error = run(&words(&["lock", "--new"]), &layout).unwrap_err();
         assert!(
             error.contains("without confirmation; pass --yes"),
             "{error}"
         );
-        assert!(!layout.lock_path().exists());
     }
 }

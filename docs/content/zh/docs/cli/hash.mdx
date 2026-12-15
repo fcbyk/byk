@@ -9,7 +9,7 @@ description: byk -c hash —— 用 SHA-256 完整性哈希锁保护非 work 域
 
 ```bash
 byk -c hash lock               # 开锁：无锁文件则生成，有则沿用；无交互
-byk -c hash lock --new         # 以当前文件重建并开锁（交互确认）
+byk -c hash lock --new         # 以当前文件重建并开锁（已有锁文件时确认）
 byk -c hash unlock             # 关锁，保留锁文件（交互确认）
 byk -c hash verify             # 校验并打印详细差异
 ```
@@ -31,7 +31,7 @@ byk -c hash verify             # 校验并打印详细差异
 | 命令 | 行为 |
 |------|------|
 | `lock` | 开锁：锁文件不存在则按当前磁盘生成，已存在则沿用；已开锁时为 no-op，不重新签名 |
-| `lock --new [--yes\|-y]` | 以当前文件重建锁文件并开锁；交互要求输入 `new`，`--yes` / `-y` 跳过；损坏或非法 JSON 的旧锁文件也能覆盖 |
+| `lock --new [--yes\|-y]` | 以当前文件重建锁文件并开锁；已有锁文件时交互要求输入 `new`，`--yes` / `-y` 跳过；没有锁文件时直接生成、不确认；损坏或非法 JSON 的旧锁文件也能覆盖 |
 | `unlock [--yes\|-y]` | 关锁，删除 config 的 `lock` 字段，锁文件原样保留；交互要求输入 `unlock` |
 | `unlock --remove [--yes\|-y]` | 关锁并删除锁文件；交互要求输入 `remove`；`--rm` 与 `--remove` 等价 |
 | `verify` | 完整校验并输出详细差异或信息；关闭时显示 `Hash: unlocked` |
@@ -46,8 +46,8 @@ byk -c hash verify             # 校验并打印详细差异
 
 确认规则：
 
-- **只有降级方向需要确认**：`unlock`、`unlock --remove`、`lock --new` 在交互终端里按目标动作输入确认词（`unlock` / `remove` / `new`）；`--yes` / `-y` 跳过；非 TTY 且未带 `--yes` 时报错拒绝。
-- **开锁不需要确认**：`lock` 是无交互的，直接把当前锁文件或新快照设为基线。
+- **只有降级方向需要确认**：`unlock`、`unlock --remove`，以及已有锁文件时的 `lock --new`，在交互终端里按目标动作输入确认词（`unlock` / `remove` / `new`）；`--yes` / `-y` 跳过；非 TTY 且未带 `--yes` 时报错拒绝。
+- **开锁不需要确认**：`lock` 是无交互的，直接把当前锁文件或新快照设为基线；没有锁文件的 `lock --new` 同样直接生成。
 - 关锁的安全提示：关闭后别名执行不再校验；**只有已确认当前改动是合法修改**才应关锁。
 - 目标状态已经一致（已开锁再 `lock`、已关锁再 `unlock`）时是 no-op。
 - `lock` / `unlock` 的结果提示写 stderr；`verify` 与 `-h` 写 stdout；出错退出码 1。
