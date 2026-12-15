@@ -11,9 +11,7 @@ use crate::resolve::validate_filename;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{
-    HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head, subcommand_names,
-};
+use crate::builtin::file::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
 use crate::completion::address::complete_address;
 
 /// 补全 `byk -c file <target> ...`。
@@ -48,13 +46,6 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
 
     let candidates = match verb {
         Verb::Help => Vec::new(),
-        Verb::Deps => {
-            if arg_index == 0 && !partial.starts_with('-') {
-                subcommand_candidates(partial)
-            } else {
-                options(verb, partial).unwrap_or_default()
-            }
-        }
         Verb::Remove | Verb::Set => {
             if arg_index == 0 && !partial.starts_with('-') {
                 existing_keys(&scope, stem, partial, layout)
@@ -81,13 +72,6 @@ fn verb_candidates(partial: &str) -> Vec<String> {
     VERBS
         .iter()
         .map(|info| info.name)
-        .filter(|name| name.starts_with(partial))
-        .map(str::to_string)
-        .collect()
-}
-
-fn subcommand_candidates(partial: &str) -> Vec<String> {
-    subcommand_names()
         .filter(|name| name.starts_with(partial))
         .map(str::to_string)
         .collect()
@@ -321,8 +305,7 @@ mod tests {
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string(),
-                "deps".to_string()
+                "link".to_string()
             ])
         );
         assert_eq!(
@@ -331,7 +314,7 @@ mod tests {
         );
         assert_eq!(
             complete(&words(&["alias@ops"]), "d", &layout),
-            Some(vec!["destroy".to_string(), "deps".to_string()])
+            Some(vec!["destroy".to_string()])
         );
         assert_eq!(
             complete(&words(&["work@"]), "i", &layout),

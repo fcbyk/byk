@@ -186,10 +186,10 @@ export function BykHome() {
           </Link>
 
           <Link
-            href={`${langPrefix}/docs/alias/config#dependencies`}
+            href={`${langPrefix}/docs/cli/file#clone-source`}
             className="b-feature"
           >
-            <span className="b-feature__mark">$deps</span>
+            <span className="b-feature__mark">github:user/repo</span>
             <h3 className="b-feature__title">{t('homeFeat2Title')}</h3>
             <p className="b-feature__desc">
               {t('homeFeat2DescA')}{' '}

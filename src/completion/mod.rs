@@ -1207,8 +1207,7 @@ mod tests {
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string(),
-                "deps".to_string()
+                "link".to_string()
             ]
         );
         // 点号形式不产生文件内 key 候选。
@@ -1638,7 +1637,7 @@ mod tests {
             &json!({
                 "$var": {"TOOL": "tool --flag"},
                 "v": "${TOOL} ${args}",
-                "py": "${python} ${args}"
+                "dir": "${byk_dir} ${args}"
             }),
         );
 
@@ -1647,14 +1646,14 @@ mod tests {
             Some(words(&["tool", "--flag"]))
         );
         // 内置变量在扫描期已展开，补全看到的是字面命令名
-        let expanded = resolve::lookup(&env.layout, &words(&["py"]))
+        let expanded = resolve::lookup(&env.layout, &words(&["dir"]))
             .unwrap()
             .resolved
             .definition
             .command;
         let literal = expanded.split_whitespace().next().unwrap();
         assert_eq!(
-            delegation_target(&words(&["py", ""]), &env.layout),
+            delegation_target(&words(&["dir", ""]), &env.layout),
             Some(words(&[literal]))
         );
     }

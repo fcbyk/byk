@@ -401,28 +401,6 @@ def test_a_prefixed_name_is_a_different_repository(runner, tmp_path):
     assert (runner.byk_dir / "tap" / "aaa" / "byk-bb").is_dir(), "原来的仓库不能被删"
 
 
-def test_a_script_entry_clones_as_the_alias_file_it_generates(runner, tmp_path):
-    """值以 .py 结尾时不再是别名文件，而是按脚本条目解析出来的别名。"""
-    env, _ = fake_git(
-        tmp_path,
-        files={
-            "byk.tap.json": '{"hello": "scripts/hello.py"}',
-            "scripts/hello.py": "print('hi')\n",
-        },
-    )
-    assert runner.run("-c", "tap", "add", "aaa/bb", env=env).returncode == 0
-
-    result = runner.run("-c", "file", "alias@ops", "clone", "--tap", "aaa/bb/hello")
-
-    assert result.returncode == 0, result.stderr
-    document = json.loads(
-        (runner.byk_dir / "alias" / "ops.byk.json").read_text(encoding="utf-8")
-    )
-    assert list(document) == ["$deps", "hello"]
-    assert document["$deps"]["files"][0]["name"] == "hello.py"
-    assert document["hello"]["$mode"] == "silent"
-
-
 def test_add_rejects_a_bad_spec_without_network(runner, tmp_path):
     env, log = fake_git(tmp_path, files=TAP_REPO)
 

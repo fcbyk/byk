@@ -51,7 +51,7 @@ Hint: did you mean net.github?
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 | `tap.default` | `<user>/<repo>`, empty for none | none | The repository a single-key `--tap` asks first |
 
-`net.github` only affects **requests that read or write GitHub files**: the `clone` source. It never rewrites the URL you wrote, and never touches a frozen `src` — what lands on disk is always the canonical upstream address; the mirror is applied at request time, so the same file needs no rewriting on another machine.
+`net.github` only affects **requests that read or write GitHub files**: the `clone` source. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 

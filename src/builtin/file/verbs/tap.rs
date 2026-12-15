@@ -3,8 +3,7 @@
 //! 索引可以来自本地只读缓存，也可以来自仓库根目录。键到目标是一对一映射：
 //! 值可以是指向别名文件的相对路径、本地绝对路径或完整 http(s) 地址，也可以
 //! 直接内联别名文件对象；目标不能再是索引——所以这里只解析一次，绝不递归。
-//! 路由结果交给本地或远程的普通来源加载，clone 的裁剪与 src 冻结都不需要
-//! 知道 tap 的存在。
+//! 路由结果交给本地或远程的普通来源加载，clone 的裁剪不需要知道 tap 的存在。
 
 use std::fs;
 use std::io;
@@ -12,9 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::builtin::file::source::{self, Forge};
+use crate::builtin::file::source::{self, Forge, Origin};
 use crate::builtin::tap::{self, DefaultRepo, with_prefix};
-use crate::deps::Origin;
 use crate::utils::json::pretty_line;
 use crate::utils::path::{canonical, expand_home};
 
@@ -57,25 +55,6 @@ impl Spec {
                 .join(INDEX_FILE),
         )
     }
-
-    /// 路由出来的身份；`@<ref>` 只决定取哪份内容，不进名字。
-    pub(super) fn name(&self) -> TapName {
-        TapName {
-            user: self.user.clone(),
-            repo: self.repo.clone(),
-            key: self.key.clone(),
-        }
-    }
-}
-
-/// 一次 tap 路由的来源身份：`<user>/<repo>/<key>`。
-///
-/// ref 不在里面——同一来源换 ref 仍是同一个身份。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TapName {
-    pub(super) user: String,
-    pub(super) repo: String,
-    pub(super) key: String,
 }
 
 fn parse_spec(spec: &str) -> Result<Spec, String> {
@@ -926,7 +905,7 @@ mod tests {
         let repo = temp.path().join("repo");
         fs::create_dir_all(&repo).unwrap();
         let index = repo.join(INDEX_FILE);
-        let value = json!({"$deps": {"files": ["tool"]}, "run": "echo hi"});
+        let value = json!({"run": "echo hi", "deploy": "echo deploy"});
 
         let target = local_target(&index, "build", &Entry::Inline(value.clone())).unwrap();
 
@@ -1036,14 +1015,7 @@ mod tests {
             spec.local_index_path(Path::new("/root")).unwrap(),
             PathBuf::from("/root/tap/fcbyk/byk-tap/byk.tap.json")
         );
-        assert_eq!(
-            (
-                spec.name().user.as_str(),
-                spec.name().repo.as_str(),
-                spec.name().key.as_str()
-            ),
-            ("fcbyk", "tap", "build")
-        );
+        assert_eq!(spec.key, "build");
     }
 
     #[test]

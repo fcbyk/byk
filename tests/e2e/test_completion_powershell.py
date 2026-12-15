@@ -106,7 +106,6 @@ def test_completes_file_verbs_after_the_key(runner):
         "clone",
         "merge",
         "link",
-        "deps",
     ]
     assert complete(runner, "byk -c file alias@ops r") == ["remove", "rename"]
     assert "build" in complete(runner, "byk -c file alias@ops set ")

@@ -1,7 +1,7 @@
 //! 取一份仓库：`git clone --depth 1`；把它拉到上游当前位置：`fetch` + `reset --hard`。
 //!
 //! 只用 git：产物统一带 `.git`，更新与回滚都只有一条路径；同 Homebrew 的 tap 一样。
-//! 其它下载（`clone` 远程、`$deps`）仍走 curl，git 依赖不外溢。
+//! 其它下载（`clone` 远程）仍走 curl，git 依赖不外溢。
 //!
 //! 落盘后一定要确认仓库根有 `byk.tap.json`：本地索引一旦存在就是权威，
 //! 装一个坏索引会让该仓库所有 key 的 `--tap` 直接失败，byk 不能自己制造这种状态。

@@ -8,7 +8,6 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::target_path;
 use crate::builtin::file::spec::invalid_stem_message;
-pub(crate) use crate::deps::Origin;
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
@@ -20,9 +19,25 @@ pub(crate) struct Loaded {
     pub(crate) data: Vec<u8>,
     /// 来源的绝对地址：远程是 URL，本地是规范化后的路径。
     ///
-    /// `clone` 靠它把 `$deps.files[].src` 冻结成绝对地址——一旦落盘，这份文件
-    /// 就再也没有自己的位置信息了。形态还决定冻结成 URL 还是本机路径。
+    /// `merge` 靠它判断来源能否给出相对路径的基准：只有本机来源的目录才有意义。
     pub(crate) origin: Origin,
+}
+
+/// 一个来源的绝对地址：远程 URL，或本机文件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Origin {
+    Url(String),
+    File(PathBuf),
+}
+
+impl Origin {
+    /// 展示用的字面量。本地路径统一 `/` 分隔，Windows 也一样。
+    pub(crate) fn as_str(&self) -> String {
+        match self {
+            Self::Url(url) => url.clone(),
+            Self::File(path) => path.to_string_lossy().replace('\\', "/"),
+        }
+    }
 }
 
 /// 解析链接目标：只接受本地文件；URL 与前缀来源明确拒绝并提示用 clone。
@@ -39,7 +54,7 @@ pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String
 /// 读取并校验来源；本地路径返回规范化路径，远程地址通过外部 curl 获取。
 ///
 /// 传输通道（直连 / gh-proxy）从配置读一次，远程请求共用同一个判定：
-/// URL 与冻结后的 `src` 里永远只出现规范上游地址。
+/// URL 里永远只出现规范上游地址，镜像只在请求那一刻套用。
 pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
     let channel = crate::builtin::file::source::channel(layout);
 
@@ -59,8 +74,7 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
 
 /// 下载并校验一个远程别名文件。
 ///
-/// 标签与 `origin` 都取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进
-/// 日志，也不会被冻结进 `$deps.files[].src`。
+/// 标签取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进日志。
 fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
     let data = fetch(url, FetchKind::Source, channel)?;
     let display = crate::net::mirror::display_url(url);
@@ -68,8 +82,6 @@ fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
     Ok(Loaded {
         label: display,
         data,
-        // origin 保留原地址：`$deps.files[].src` 的冻结规则需要看见完整形态，
-        // 而"带凭证的来源不许声明 $deps"由 clone 在落盘前挡住。
         origin: Origin::Url(url.to_string()),
     })
 }
@@ -252,37 +264,6 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     let parts = parse_forge(forge, spec)?;
     let (dirs, file) = split_forge_path(forge, parts.path)?;
     Ok(forge_file_url(forge, &parts, &dirs, &file))
-}
-
-/// 脚本条目的前缀糖：路径原样保留，不补 `.byk.json`。
-pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
-    let parts = parse_forge(forge, spec)?;
-    let (dirs, file) = split_script_path(forge, parts.path)?;
-    Ok(forge_file_url(forge, &parts, &dirs, file))
-}
-
-/// 脚本路径必须写到文件：不能是仓库根，也不能是带结尾 `/` 的目录。
-fn split_script_path(forge: Forge, path: &str) -> Result<(Vec<&str>, &str), String> {
-    if path.is_empty() || path.ends_with('/') {
-        return Err(format!(
-            "{} script source must name a file after the repository\nHint: e.g. {}:user/repo/tool.py",
-            forge.name(),
-            forge.name().to_ascii_lowercase()
-        ));
-    }
-
-    let mut parts: Vec<&str> = path.split('/').collect();
-    let file = parts.pop().unwrap_or_default();
-    for segment in parts.iter().copied().chain(std::iter::once(file)) {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err(format!(
-                "Invalid {} script path segment: {:?}",
-                forge.name(),
-                segment
-            ));
-        }
-    }
-    Ok((parts, file))
 }
 
 fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -> String {
@@ -554,12 +535,6 @@ pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>,
     fetch(url, FetchKind::TapIndex, channel)
 }
 
-/// 脚本条目用：下载脚本，不做别名文件的 JSON 校验。
-pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
-    let channel = channel(layout);
-    fetch(url, FetchKind::Source, channel)
-}
-
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。
 ///
 /// 只在"真的可能是网络问题"时给（非 404），且只对 GitHub 文件地址给——
@@ -581,7 +556,7 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
 }
 
 fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
-    // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错与冻结 src。
+    // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错。
     let routed = channel.route(url);
     let hint = failure_hint(&routed, url);
     let target = match routed {

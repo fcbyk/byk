@@ -34,7 +34,6 @@ mod imp {
     use crate::builtin::file::io::summary::ContentSummary;
     use crate::builtin::file::prompt;
     use crate::builtin::file::prompt::Confirmation;
-    use crate::builtin::file::verbs::deps;
     use crate::model::PathLayout;
     use crate::model::Scope;
 
@@ -69,7 +68,6 @@ mod imp {
         }
 
         let symlink = metadata.file_type().is_symlink();
-        let link = matches!(summary::summarize(&target), ContentSummary::Link);
 
         if !yes {
             prompt::require_tty(&target, "remove")?;
@@ -99,11 +97,6 @@ mod imp {
 
         fs::remove_file(&target)
             .map_err(|e| format!("Failed to remove {}: {}", target.display(), e))?;
-
-        // 符号链接与单链接文件只删入口：依赖目录属于它们指向的那份文件。
-        if !symlink && !link {
-            deps::remove_dir(&target);
-        }
 
         Ok(Outcome::Removed {
             path: target,

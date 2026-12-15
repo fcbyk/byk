@@ -51,7 +51,7 @@ Hint: did you mean net.github?
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
 | `tap.default` | `<user>/<repo>`，空表示没有 | 无 | 单 key 的 `--tap` 先问哪个仓库 |
 
-`net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源。它不改写 URL 里写的地址，也不影响冻结后的 `src`——落盘的永远是规范上游地址，镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
+`net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源。它不改写 URL 里写的地址——镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 
 一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
 

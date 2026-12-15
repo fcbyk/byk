@@ -4,7 +4,6 @@
 
 pub(super) mod clear;
 pub(crate) mod clone;
-pub(crate) mod deps;
 pub(crate) mod destroy;
 pub(super) mod help;
 pub(super) mod init;

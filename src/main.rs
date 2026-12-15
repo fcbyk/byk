@@ -3,7 +3,6 @@ mod app;
 mod builtin;
 mod cli;
 mod completion;
-mod deps;
 mod execution;
 mod model;
 mod net;

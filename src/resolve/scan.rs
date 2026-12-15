@@ -4,19 +4,15 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::deps;
 use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode, Scope};
 use crate::resolve::{
-    DEPS_DIR_VAR, DEPS_NPM_BIN_VAR, DEPS_PIP_BIN_VAR, Diagnostic, FILE_DIR_VAR, Level, VarTable,
-    deps_var, describe_issue, filter_invalid_keys, is_valid_clone, is_valid_private, parse_paths,
-    parse_private, preprocess_vars, validate_filename,
+    Diagnostic, FILE_DIR_VAR, Level, VarTable, describe_issue, filter_invalid_keys, is_valid_clone,
+    is_valid_private, parse_paths, parse_private, preprocess_vars, validate_filename,
 };
 use crate::utils::path::{canonical, dir_of, expand_home};
 
-use super::validate::{
-    push_doc_diagnostic, validate_aliases, validate_deps_declaration, warn_invalid_modes,
-};
+use super::validate::{push_doc_diagnostic, validate_aliases, warn_invalid_modes};
 
 /// 一次目录扫描的结果：成功解析的文件、诊断、以及实际检查过的候选文件。
 #[derive(Debug, Default)]
@@ -159,10 +155,10 @@ pub(crate) fn list_alias_files(dir: &Path, scope: &Scope) -> Vec<(String, PathBu
     files
 }
 
-/// 读取一个别名文件：注入它自己的 `file_dir` 与 `deps_dir`，完成变量替换与告警。
+/// 读取一个别名文件：注入它自己的 `file_dir`，完成变量替换与告警。
 ///
 /// 返回 `(文档, 文件路径)`。链接文件和链接目标都走这里，所以两者的
-/// `${file_dir}` 与 `${deps_dir}` 都指向各自的位置——依赖跟着目标文件走。
+/// `${file_dir}` 都指向各自的位置。
 pub(crate) fn load_document(
     path: &Path,
     vars: &VarTable,
@@ -173,24 +169,9 @@ pub(crate) fn load_document(
     let mut data: serde_json::Value =
         serde_json::from_str(&content).map_err(|e| format!("invalid JSON: {}", e))?;
 
-    // 内置表是全局共用的，file_dir / deps_dir 逐文件不同：克隆一份局部表再注入
+    // 内置表是全局共用的，file_dir 逐文件不同：克隆一份局部表再注入
     let mut file_vars = vars.clone();
     file_vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
-    // deps 跟着文件走：每个文件（包括链接目标）注入自己的依赖目录
-    if let Some(deps_dir) = deps_var(path) {
-        file_vars.insert(DEPS_DIR_VAR.to_string(), deps_dir.clone());
-        let deps_dir = Path::new(&deps_dir);
-        file_vars.insert(
-            DEPS_PIP_BIN_VAR.to_string(),
-            deps::venv_bin(deps_dir).to_string_lossy().into_owned(),
-        );
-        file_vars.insert(
-            DEPS_NPM_BIN_VAR.to_string(),
-            deps::node_modules_bin(deps_dir)
-                .to_string_lossy()
-                .into_owned(),
-        );
-    }
 
     // 变量替换：内置变量与文件 $var 合成一张表，扫描期一次替换完成
     for issue in preprocess_vars(&mut data, &file_vars) {
@@ -210,7 +191,7 @@ pub(crate) fn load_document(
 
 /// 根是数组时跟随链接指针，返回 `(目标文档, 目标路径)`。
 ///
-/// 语义是「放弃自己的身份」：key 与优先级留在链接文件上，内容、相对基准和依赖目录
+/// 语义是「放弃自己的身份」：key 与优先级留在链接文件上，内容和相对基准
 /// 都来自目标，所以返回的路径会替换 `AliasFile.path`。链深只允许一层，目标是数组直接报错。
 pub(crate) fn follow_link(
     data: serde_json::Value,
@@ -243,7 +224,7 @@ pub(crate) fn follow_link(
     };
 
     let target = resolve_link_path(spec, link_path);
-    // 目标是别名文件才谈得上“继承它的 deps”；名字合法也挡住了 `..` 造成的命名撞车。
+    // 目标是别名文件才有资格被链接；名字合法也挡住了 `..` 造成的命名撞车。
     let Some(stem) = target
         .file_name()
         .and_then(|name| name.to_str())
@@ -436,11 +417,6 @@ fn parse_alias_file(
             }
         },
     };
-
-    // $deps 是声明而非别名：移除后校验并报告，不进合并空间
-    if let Some(value) = obj.remove("$deps") {
-        validate_deps_declaration(value, doc, owner, diagnostics);
-    }
 
     let file_key = build_file_key(stem, scope);
     validate_aliases(obj, &file_key, doc, owner, diagnostics);

@@ -490,7 +490,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, deps"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
         ));
         assert!(!err.contains(", help"));
     }

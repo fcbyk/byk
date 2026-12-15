@@ -65,24 +65,24 @@ export const i18nSource = {
     en: 'Alias Configuration',
   },
   homeFeat2Title: {
-    zh: '依赖跟着别名走',
-    en: 'Dependencies travel with the alias',
+    zh: '一条命令搬来别人的别名',
+    en: 'Bring aliases in with one command',
   },
   homeFeat2DescA: {
-    zh: '$deps 里写文件、pip 包与 npm 包，装进这个文件自己的目录；手动装一次就',
-    en: 'Files, pip packages, and npm packages go into $deps and install into that file\'s own directory; install them by hand with ',
+    zh: '从本地路径、URL 或 GitHub 复制一份别名文件，',
+    en: 'Copy an alias file from a local path, a URL, or GitHub with ',
   },
   homeFeat2Token: {
-    zh: 'byk -c file alias@tool deps install',
-    en: 'byk -c file alias@tool deps install',
+    zh: 'byk -c file alias@ops clone github:user/repo',
+    en: 'byk -c file alias@ops clone github:user/repo',
   },
   homeFeat2DescB: {
     zh: '。',
     en: '.',
   },
   homeFeat2More: {
-    zh: '安装与依赖',
-    en: 'Install & Dependencies',
+    zh: '克隆与合并',
+    en: 'Clone & Merge',
   },
   homeShowLabel: {
     zh: '命令别名',

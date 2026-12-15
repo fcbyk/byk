@@ -54,7 +54,7 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match command {
         "config" => config::describe(candidate),
-        "file" => file::describe(context, candidate),
+        "file" => file::describe(candidate),
         "print" => print::describe(context, candidate),
         "shell" => shell::describe(candidate),
         "tap" => tap::describe(candidate),

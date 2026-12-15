@@ -40,7 +40,7 @@ mod imp {
     use crate::builtin::file::io::path::{not_found_message, resolve_target};
     use crate::model::PathLayout;
     use crate::model::Scope;
-    use crate::resolve::{deps_identity, describe_issue, expand_document};
+    use crate::resolve::{describe_issue, expand_document};
     use crate::utils::json;
     use crate::utils::path::dir_of;
 
@@ -85,14 +85,7 @@ mod imp {
         }
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let deps_dir = deps_identity(&target).map(|id| id.dir.to_string_lossy().into_owned());
-        let issues = expand_document(
-            &mut value,
-            &layout.root_dir,
-            &cwd,
-            &dir_of(&target),
-            deps_dir.as_deref(),
-        );
+        let issues = expand_document(&mut value, &layout.root_dir, &cwd, &dir_of(&target));
 
         for issue in issues {
             eprintln!(
