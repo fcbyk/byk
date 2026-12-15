@@ -5,7 +5,7 @@
 - **`add` / `remove`**: removed — `byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`; `byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`; `--scripts` and the `add.json` ledger go with them
 - **`$deps` / `file deps`**: removed — drop the field and install what you need yourself; `$deps` is now just an ordinary `$` key, kept but ignored, and `byk -c file alias@ops deps ...` is gone. `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` go with it, and `clone` no longer rewrites `$deps.files[].src`
 - **`byk.tap.json` script entries**: removed — point the entry at an alias file instead of a `.py` / `.js` file; `clone --tap` and `merge --tap` read the target as JSON only
-- **`tap` / `--tap`**: the `tap` builtin and the `tap.default` setting are removed; `--tap` always fetches the remote GitHub index and accepts only `<user>/<repo>[@<ref>]/<key>` — the local `~/.byk/tap/` cache and the single-key shorthand are gone, e.g. `byk -c tap add aaa/bb` + `clone --tap hello` → `clone --tap aaa/bb/hello`
+- **`tap` / `--tap`**: the `tap` builtin, the `tap.default` setting, and the `--tap` / `-t` options are removed; routing is now a source prefix, `tap:<user>/<repo>[@<ref>]/<key>`, which always fetches the remote GitHub index — the local `~/.byk/tap/` cache and the single-key shorthand are gone, e.g. `clone --tap aaa/bb/hello` → `clone tap:aaa/bb/hello`
 
 ## v0.12.0 (2026-12-12)
 

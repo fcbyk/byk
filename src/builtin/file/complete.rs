@@ -11,7 +11,7 @@ use crate::resolve::validate_filename;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{HELP_FLAGS, OPTION_ALIASES, OPTIONS, VERBS, Verb, split_head};
+use crate::builtin::file::spec::{HELP_FLAGS, OPTIONS, VERBS, Verb, split_head};
 use crate::completion::address::complete_address;
 
 /// 补全 `byk -c file <target> ...`。
@@ -94,11 +94,6 @@ fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
 
     let mut candidates = help_flags(partial);
     for info in OPTIONS.iter().filter(|info| info.verb == verb) {
-        for (alias, flag) in OPTION_ALIASES {
-            if *flag == info.flag && alias.starts_with(partial) {
-                candidates.push((*alias).to_string());
-            }
-        }
         if info.flag.starts_with(partial) {
             candidates.push(info.flag.to_string());
         }
@@ -160,7 +155,9 @@ fn source_prefix(
         return None;
     }
 
-    let candidates: Vec<String> = Forge::NAMES
+    let mut names: Vec<&str> = Forge::NAMES.to_vec();
+    names.push("tap");
+    let candidates: Vec<String> = names
         .iter()
         .filter(|name| name.starts_with(partial))
         .map(|name| format!("{name}:"))
@@ -394,19 +391,11 @@ mod tests {
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(
             opts("clone", "-"),
-            Some(vec![
-                "--help".to_string(),
-                "-h".to_string(),
-                "-t".to_string(),
-                "--tap".to_string(),
-            ])
+            Some(vec!["--help".to_string(), "-h".to_string()])
         );
-        assert_eq!(
-            opts("clone", "--"),
-            Some(vec!["--help".to_string(), "--tap".to_string()])
-        );
+        assert_eq!(opts("clone", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
-        assert_eq!(opts("clone", "-t"), Some(vec!["-t".to_string()]));
+        assert_eq!(opts("clone", "-t"), Some(Vec::new()));
         assert_eq!(opts("json", ""), Some(Vec::new()));
         assert_eq!(opts("json", "x"), Some(Vec::new()));
     }
@@ -479,10 +468,9 @@ mod tests {
             complete(&words(&["alias@ops", "clone", "github:a/b"]), "j", &layout),
             Some(Vec::new())
         );
-        // `-t` 的取值是路由 spec，不是前缀
         assert_eq!(
-            complete(&words(&["alias@ops", "clone", "-t"]), "a", &layout),
-            Some(Vec::new())
+            complete(&words(&["alias@ops", "clone"]), "ta", &layout),
+            Some(vec!["tap:".to_string()])
         );
         // 其他命令没有前缀补全
         assert_eq!(

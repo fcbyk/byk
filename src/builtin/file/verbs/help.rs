@@ -212,6 +212,10 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
         };
         (format!("{name}:<spec>"), description)
     }));
+    rows.push((
+        "tap:<user>/<repo>[@<ref>]/<key>".to_string(),
+        "An entry from that repository's byk.tap.json",
+    ));
     rows
 }
 
@@ -424,11 +428,12 @@ mod tests {
         // 通道不在来源语法里，帮助的 Sources 段不该再出现它们
         assert!(!text.contains("jsdelivr"));
         assert!(!text.contains("ghproxy"));
-        // 已移除的选项不出现在帮助里
+        // 已移除的选项不出现在帮助里；索引路由改为 `tap:` 前缀
         assert!(!text.contains("-gh"));
         assert!(!text.contains("--gitee"));
-        // index 路由仍是选项；顺带装依赖的 `--deps` 已移除
-        assert!(text.contains("--tap"));
+        assert!(text.contains("tap:<user>/<repo>"));
+        assert!(!text.contains("--tap"));
+        // 顺带装依赖的 `--deps` 已移除
         assert!(!text.contains("--deps"));
     }
 
@@ -447,7 +452,7 @@ mod tests {
         assert!(text.contains("Usage: byk -c file alias@ops merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
-        assert!(text.contains("--tap"));
+        assert!(text.contains("tap:<user>/<repo>"));
     }
 
     #[test]

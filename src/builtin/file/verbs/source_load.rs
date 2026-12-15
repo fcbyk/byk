@@ -1,4 +1,4 @@
-//! `clone`、`merge` 共用的来源加载：位置参数形态与 `--tap` 索引路由。
+//! `clone`、`merge` 共用的来源加载：`tap:` 前缀路由与普通来源。
 //!
 //! 两者都只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
 //! clone 落成新文件，merge 并入现有文件。
@@ -7,23 +7,16 @@ use crate::builtin::file::source;
 use crate::builtin::file::verbs::tap;
 use crate::model::PathLayout;
 
-/// 来源位置参数的两种写法。
-#[derive(Debug)]
-pub(crate) enum SourceArg {
-    /// 本地路径、`@name` / `alias@name`、URL，或带前缀的仓库简写。
-    Raw(String),
-    Tap(String),
-}
-
-pub(crate) fn load(arg: &SourceArg, layout: &PathLayout) -> Result<source::Loaded, String> {
-    match arg {
-        SourceArg::Raw(spec) => source::load(spec, layout),
-        SourceArg::Tap(spec) => load_tap(spec, layout),
+/// `tap:` 是唯一由 byk 解析的来源前缀；其余写法交给 [`source::load`]。
+pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
+    match spec.strip_prefix("tap:") {
+        Some(index) => load_tap(index, layout),
+        None => source::load(spec, layout),
     }
 }
 
-/// `--tap`：从仓库根目录取索引，取请求的 key。只认三段式，不读本地索引。
-pub(crate) fn load_tap(source: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
+/// `tap:user/repo[@ref]/key`：从仓库根目录取索引，取请求的 key。只认三段式，不读本地索引。
+fn load_tap(source: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
     let spec = tap::parse_source(source)?;
     let url = spec.index_url();
     eprintln!("Tap index: {}", url);
@@ -73,7 +66,7 @@ mod tests {
     fn a_bare_key_is_refused_before_any_request() {
         let temp = tempfile::tempdir().unwrap();
 
-        let err = load_tap("hello", &layout(&temp)).unwrap_err();
+        let err = load("tap:hello", &layout(&temp)).unwrap_err();
 
         assert!(err.contains("<user>/<repo>"), "{err}");
     }

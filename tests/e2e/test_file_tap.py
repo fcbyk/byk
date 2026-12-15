@@ -1,4 +1,4 @@
-"""`file ... --tap`：只从 GitHub 远程索引路由，只认三段式。
+"""`file ... tap:`：只从 GitHub 远程索引路由，只认三段式。
 
 本地 `~/.byk/tap` 不再参与；这里用假 curl 验证请求确实打到了远程索引。
 """
@@ -58,7 +58,7 @@ def test_clone_tap_routes_a_three_part_spec(runner, tmp_path):
     )
 
     result = runner.run(
-        "-c", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env
+        "-c", "file", "alias@ops", "clone", "tap:aaa/bb/build", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -85,7 +85,7 @@ def test_clone_tap_honours_an_explicit_ref(runner, tmp_path):
     )
 
     result = runner.run(
-        "-c", "file", "alias@ops", "clone", "-t", "aaa/bb@v1/build", env=env
+        "-c", "file", "alias@ops", "clone", "tap:aaa/bb@v1/build", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -101,7 +101,7 @@ def test_clone_tap_accepts_an_inline_object(runner, tmp_path):
     )
 
     result = runner.run(
-        "-c", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env
+        "-c", "file", "alias@ops", "clone", "tap:aaa/bb/build", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -124,7 +124,7 @@ def test_clone_tap_never_reads_a_local_index(runner, tmp_path):
     )
 
     result = runner.run(
-        "-c", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env
+        "-c", "file", "alias@ops", "clone", "tap:aaa/bb/build", env=env
     )
 
     assert result.returncode == 0, result.stderr
@@ -137,7 +137,7 @@ def test_clone_tap_never_reads_a_local_index(runner, tmp_path):
 def test_clone_tap_rejects_a_bare_key_without_a_request(runner, tmp_path):
     env, log = repo_files(tmp_path, b"{}")
 
-    result = runner.run("-c", "file", "alias@ops", "clone", "--tap", "build", env=env)
+    result = runner.run("-c", "file", "alias@ops", "clone", "tap:build", env=env)
 
     assert result.returncode == 1
     assert "<user>/<repo>" in result.stderr
@@ -147,7 +147,7 @@ def test_clone_tap_rejects_a_bare_key_without_a_request(runner, tmp_path):
 def test_clone_tap_rejects_a_two_part_spec(runner, tmp_path):
     env, log = repo_files(tmp_path, b"{}")
 
-    result = runner.run("-c", "file", "alias@ops", "clone", "--tap", "aaa/bb", env=env)
+    result = runner.run("-c", "file", "alias@ops", "clone", "tap:aaa/bb", env=env)
 
     assert result.returncode == 1
     assert "<user>/<repo>" in result.stderr
@@ -160,7 +160,7 @@ def test_clone_tap_lists_available_keys(runner, tmp_path):
     )
 
     result = runner.run(
-        "-c", "file", "alias@ops", "clone", "--tap", "aaa/bb/build", env=env
+        "-c", "file", "alias@ops", "clone", "tap:aaa/bb/build", env=env
     )
 
     assert result.returncode == 1

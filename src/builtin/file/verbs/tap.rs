@@ -1,4 +1,4 @@
-//! `--tap` 的 GitHub 索引路由：`byk.tap.json` 只做一层查找；clone 与 merge 共用。
+//! `tap:` 的 GitHub 索引路由：`byk.tap.json` 只做一层查找；clone 与 merge 共用。
 //!
 //! 索引永远从仓库根目录现取，不读本地缓存：`<user>/<repo>[@<ref>]/<key>` 三段缺一
 //! 不可。键到目标是一对一映射：值可以是指向别名文件的仓库相对路径或完整 http(s)

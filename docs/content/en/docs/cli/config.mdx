@@ -50,7 +50,7 @@ Hint: did you mean net.github?
 |---------|--------|---------|---------|
 | `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
-`net.github` only affects **requests that read or write GitHub files**: `clone` sources and the `--tap` index. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
+`net.github` only affects **requests that read or write GitHub files**: `clone` sources and the `tap:` index. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 

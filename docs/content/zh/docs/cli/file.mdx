@@ -211,8 +211,8 @@ byk -c file alias@ops clone github:user/repo                     # 仓库根的 
 byk -c file alias@ops clone github:user/repo@main/tools/release.byk.json
 byk -c file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
 byk -c file alias@ops clone gitee:user/repo       # 从 Gitee 读取
-byk -c file alias@ops clone --tap user/repo/build # 从 byk.tap.json 解析 `build`
-byk -c file alias@ops clone -t user/repo@v1/build
+byk -c file alias@ops clone tap:user/repo/build # 从 byk.tap.json 解析 `build`
+byk -c file alias@ops clone tap:user/repo@v1/build
 ```
 
 来源可以是：
@@ -224,7 +224,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 | `http://` / `https://` | 通过外部 `curl` 下载 |
 | `github:<spec>` | GitHub raw；`<spec>` 见下面的「仓库简写」 |
 | `gitee:<spec>` | Gitee raw |
-| `-t` / `--tap` | 从本地或 GitHub 的 `byk.tap.json` 解析一个 key |
+| `tap:<user>/<repo>[@<ref>]/<key>` | 该仓库 `byk.tap.json` 里的一个条目 |
 
 前缀只决定平台，拼出来的永远是规范上游地址：
 
@@ -233,10 +233,10 @@ byk -c file alias@ops clone -t user/repo@v1/build
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk -c config set net.github ghproxy`。它作用于 `clone` 与 `--tap` 远程索引；`gitee:` 和其它 host 不受影响，详见 [Config](/docs/cli/config)。
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk -c config set net.github ghproxy`。它作用于 `clone` 与 `tap:`；`gitee:` 和其它 host 不受影响，详见 [Config](/docs/cli/config)。
 - 带凭证的地址（`?token=…` 或 `user:pass@host`）永远直连：镜像看不到它。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
-- 前缀已是「一个位置参数」，所以不再有 `-gh` / `-ge` 这类选项；只剩 `--tap`。
+- 前缀已是「一个位置参数」，所以没有 `-gh` / `-ge` / `--tap` 这类来源选项。
 
 仓库简写的格式：
 
@@ -283,15 +283,15 @@ byk -c file alias@ops clone -t user/repo@v1/build
 - 内容是独立副本，与来源不再有关系。想要实时引用请用 `link`。
 - 标了 `$clone: false` 的别名和分组不会进入副本；分组里写 `$clone: true` 的子级仍会保留，标记本身不会出现在结果里。如果剔除后什么都不剩，clone 会在落盘前失败。含标记或发生过剔除的副本会重新序列化（键按字典序）；否则保持逐字节副本。`$private` 不影响 clone。
 - 远程来源依赖 `curl`；缺少时会提示先安装。服务器返回 404 时报 `Remote source not found: <url>` 并提示检查仓库、ref 与路径——目录路径忘了以 `/` 结尾也归到这里。
-- 选项可以写在来源前或后：`github:user/repo@v1/tool --tap user/repo/build` 等价于 `--tap user/repo/build github:…`。
+- 来源是一个位置参数：`clone tap:user/repo/build`，没有 `clone --tap …` 这种写法。
 
 #### Tap 索引
 
-一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。`clone --tap` 把其中一个条目复制成一个新文件。
+一个仓库可以发布很多别名文件，而不必全放在根目录：`tap:` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。`clone tap:` 把其中一个条目复制成一个新文件。
 
 ```bash
-byk -c file alias@ops clone --tap user/repo/build
-byk -c file alias@ops clone -t user/repo@v1/build
+byk -c file alias@ops clone tap:user/repo/build
+byk -c file alias@ops clone tap:user/repo@v1/build
 ```
 
 索引是一个扁平 JSON 对象。非 `$` 值要么是指针字符串，要么是内联的别名文件对象；以 `$` 开头的键是元数据，永远不参与匹配：
@@ -309,7 +309,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 
 - Tap 来源格式：`<user>/<repo>[@<ref>]/<key>`，三段缺一不可；`<ref>` 默认 `HEAD`，`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 开头。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）。
 - **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 每次查找都从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引。名字不读回：`user/byk-repo/key` 指的是 GitHub 上的 `user/byk-byk-repo`，与 `user/repo/key` 是两个仓库。
-- `--tap` 只支持 GitHub，本身就是一种来源形式：不能和位置来源同时出现（`clone takes exactly one source`）。
+- `tap:` 只支持 GitHub，本身就是一种来源形式：不能和另一个位置来源同时出现（`clone takes exactly one source`）。
 - **永远走远程。** 每次查找现取索引；没有 `~/.byk/tap/` 本地缓存，也没有要安装的东西。`@<ref>` 固定版本，`HEAD` 是默认的浮动值。
 - 字符串值是指针字面量：不补 `.byk.json`，也不跟随目录。以 `work@` 或 `alias@` 开头的目标只是字面文件名，不是别名引用。
   - 相对值按仓库根解析；`http(s)` URL 原样使用。本地路径（绝对路径、`~`、`C:`）一律拒绝。
@@ -325,11 +325,11 @@ byk -c file alias@ops clone -t user/repo@v1/build
 ```bash
 byk -c file alias@ops merge work@shared
 byk -c file alias@ops merge ./tools/release
-byk -c file alias@ops merge --tap user/repo/build
+byk -c file alias@ops merge tap:user/repo/build
 ```
 
 - 把来源的**顶层别名**并入被寻址的文件。这是文件层面的合并，与运行时的「合并空间」无关。目标必须已存在且是对象别名文件：缺失时提示 `init`，链接文件直接拒绝。
-- 来源接受 `clone` 的全部写法（路径、`work@名称` / `alias@名称`、URL、`github:` / `gitee:`、`-t` / `--tap`)，并同样做 `$clone` 过滤；标了 `$clone: false` 的别名不会搬过来。
+- 来源接受 `clone` 的全部写法（路径、`work@名称` / `alias@名称`、URL、`github:` / `gitee:`、`tap:`)，并同样做 `$clone` 过滤；标了 `$clone: false` 的别名不会搬过来。
 - 浅合并：只搬顶层 key，目标已有同名 key 就跳过，绝不覆盖；分组整体搬过去，组内的 key 不做合并。
 - 文件级 `$cwd` / `$mode` / `$paths` / `$private` 会下沉到每个搬过来的节点，否则节点会反过来继承目标文件的设置。目标声明了、来源没声明时，节点补上显式中性值（`${work_dir}`、`normal`、`[]`、`false`），保证行为不变；节点自己写过的值永远优先。
 - 相对 `$cwd` / `$paths`（包括被搬子树里的）会按本地来源目录绝对化；`~` 与 `${...}` 原样保留。远程来源没有本地目录，相对值仍按目标文件目录解析，并打印一行提示。

@@ -1346,12 +1346,7 @@ mod tests {
                 &words(&["file", "alias@ops", "clone", "alias@src", "-"]),
                 &env.layout
             ),
-            vec![
-                "--help".to_string(),
-                "-h".to_string(),
-                "-t".to_string(),
-                "--tap".to_string()
-            ]
+            vec!["--help".to_string(), "-h".to_string()]
         );
         // 第二个源不补
         assert!(

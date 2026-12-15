@@ -1,10 +1,9 @@
 //! `clone` 的入口参数解析。
 //!
 //! 来源只占一个位置参数：`@name` / `alias@name`、本地路径、`https://…`，以及
-//! `github:` / `gitee:` / `jsdelivr:` / `ghproxy:` 前缀——平台与传输通道都写在
-//! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由。
+//! `github:` / `gitee:` 平台前缀或 `tap:` 索引前缀——前缀本身就是来源写法，
+//! 所以没有任何来源选项。
 
-use crate::builtin::file::verbs::source_load::SourceArg;
 use crate::model::PathLayout;
 use crate::model::Scope;
 use imp::Options;
@@ -21,34 +20,18 @@ pub(crate) fn run(
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    let mut source: Option<SourceArg> = None;
-
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        if arg == "-t" || arg == "--tap" {
-            let spec = rest
-                .next()
-                .ok_or_else(|| format!("Option {} requires a value", arg))?;
-            take_source(&mut source, SourceArg::Tap(spec.clone()))?;
-            continue;
-        }
+    let mut source: Option<String> = None;
+    for arg in args {
         if arg.starts_with('-') && arg != "-" {
             return Err(format!("Unknown option: {}", arg));
         }
-        take_source(&mut source, SourceArg::Raw(arg.clone()))?;
+        if source.is_some() {
+            return Err("clone takes exactly one source".to_string());
+        }
+        source = Some(arg.clone());
     }
-
     let source = source.ok_or_else(|| "clone requires a source".to_string())?;
     Ok(Options { source })
-}
-
-/// 三种来源写法共用同一条「只接受一个」的规则。
-fn take_source(slot: &mut Option<SourceArg>, next: SourceArg) -> Result<(), String> {
-    if slot.is_some() {
-        return Err("clone takes exactly one source".to_string());
-    }
-    *slot = Some(next);
-    Ok(())
 }
 
 mod imp {
@@ -59,7 +42,7 @@ mod imp {
     use crate::builtin::file::io::create;
     use crate::builtin::file::io::path::resolve_target;
     use crate::builtin::file::source::{self, Origin};
-    use crate::builtin::file::verbs::source_load::{self, SourceArg};
+    use crate::builtin::file::verbs::source_load;
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
@@ -223,7 +206,7 @@ mod imp {
 
     #[derive(Debug)]
     pub(crate) struct Options {
-        pub(crate) source: SourceArg,
+        pub(crate) source: String,
     }
 }
 
@@ -391,22 +374,20 @@ mod tests {
 
     #[test]
     fn keeps_prefixed_sources_verbatim() {
-        let raw = |values: &[&str]| match parse_args(&args(values)).unwrap().source {
-            SourceArg::Raw(spec) => spec,
-            other => panic!("expected a raw source, got {:?}", other),
-        };
+        let raw = |values: &[&str]| parse_args(&args(values)).unwrap().source;
 
         assert_eq!(raw(&["github:a/b/c"]), "github:a/b/c");
         assert_eq!(raw(&["gitee:a/b/x"]), "gitee:a/b/x");
         assert_eq!(raw(&["jsdelivr:a/b@v1/x"]), "jsdelivr:a/b@v1/x");
         assert_eq!(raw(&["ghproxy:a/b"]), "ghproxy:a/b");
+        assert_eq!(raw(&["tap:a/b/build"]), "tap:a/b/build");
         assert_eq!(raw(&["-"]), "-");
     }
 
     #[test]
     fn rejects_the_removed_source_options() {
         // 平台与通道都是前缀，已移除的选项必须报错，而不是被当成路径
-        for flag in ["-gh", "--github", "-ge", "--gitee"] {
+        for flag in ["-gh", "--github", "-ge", "--gitee", "-t", "--tap"] {
             assert_eq!(
                 parse_args(&args(&[flag, "a/b"])).unwrap_err(),
                 format!("Unknown option: {}", flag)
@@ -415,32 +396,14 @@ mod tests {
     }
 
     #[test]
-    fn parses_tap_sources() {
-        let tap = |values: &[&str]| match parse_args(&args(values)).unwrap().source {
-            SourceArg::Tap(spec) => spec,
-            other => panic!("expected a tap source, got {:?}", other),
-        };
-
-        assert_eq!(tap(&["--tap", "a/b/build"]), "a/b/build");
-        assert_eq!(tap(&["-t", "a/b@v1/build"]), "a/b@v1/build");
-        assert_eq!(
-            parse_args(&args(&["--tap"])).unwrap_err(),
-            "Option --tap requires a value"
-        );
-        assert_eq!(
-            parse_args(&args(&["-t"])).unwrap_err(),
-            "Option -t requires a value"
-        );
-        assert_eq!(
-            parse_args(&args(&["--tap", "a/b/k", "github:c/d"])).unwrap_err(),
-            "clone takes exactly one source"
-        );
-    }
-
-    #[test]
     fn requires_exactly_one_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
+
+        assert_eq!(
+            parse_args(&args(&["github:a/b", "tap:c/d/e"])).unwrap_err(),
+            "clone takes exactly one source"
+        );
 
         assert_eq!(
             run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap_err(),

@@ -277,22 +277,7 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         syntax: "--paths <dir>",
         description: "Prepend directories to PATH (omit key)",
     },
-    OptionInfo {
-        verb: Verb::Clone,
-        flag: "--tap",
-        syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a GitHub byk.tap.json index",
-    },
-    OptionInfo {
-        verb: Verb::Merge,
-        flag: "--tap",
-        syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a GitHub byk.tap.json index",
-    },
 ];
-
-/// 选项别名：短写 → 完整 flag；帮助里的展示由 `syntax` 负责。
-pub(crate) const OPTION_ALIASES: &[(&str, &str)] = &[("-t", "--tap")];
 
 impl Verb {
     pub(crate) fn parse(raw: &str) -> Option<Self> {
@@ -391,15 +376,9 @@ pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
-    let canonical = OPTION_ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == flag)
-        .map(|(_, flag)| *flag)
-        .unwrap_or(flag);
-
     OPTIONS
         .iter()
-        .find(|info| info.flag == canonical)
+        .find(|info| info.flag == flag)
         .map(|info| info.description)
 }
 

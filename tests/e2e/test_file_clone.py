@@ -372,7 +372,8 @@ def test_help_for_clone_shows_usage(runner):
     assert "ghproxy" not in result.stdout
     assert "-gh" not in result.stdout
     assert "--gitee" not in result.stdout
-    assert "--tap" in result.stdout
+    assert "tap:<user>/<repo>" in result.stdout
+    assert "--tap" not in result.stdout
 
 def test_clone_url_uses_curl(runner, tmp_path):
     url = "https://example.com/tool.byk.json"
@@ -779,12 +780,10 @@ def test_clone_source_prefixes_are_completed(runner):
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
     assert short.stdout.splitlines() == []
-    assert long.stdout.splitlines() == ["--help", "--tap"]
+    assert long.stdout.splitlines() == ["--help"]
     assert both.stdout.splitlines() == [
         "--help\tPrint help",
         "-h\tPrint help",
-        "-t\tResolve a key from a GitHub byk.tap.json index",
-        "--tap\tResolve a key from a GitHub byk.tap.json index",
     ]
 
 def test_clone_rejects_unknown_option(runner):

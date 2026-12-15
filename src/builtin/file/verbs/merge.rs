@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::builtin::file::io::edit;
 use crate::builtin::file::source::Origin;
 use crate::builtin::file::verbs::clone;
-use crate::builtin::file::verbs::source_load::{self, SourceArg};
+use crate::builtin::file::verbs::source_load;
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
     FILE_DIR_VAR, VarTable, describe_issue, expand_with, parse_paths, parse_private,
@@ -61,31 +61,18 @@ pub(crate) fn run(
     Ok(())
 }
 
-fn parse_args(args: &[String]) -> Result<SourceArg, String> {
-    let mut source: Option<SourceArg> = None;
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        if arg == "-t" || arg == "--tap" {
-            let spec = rest
-                .next()
-                .ok_or_else(|| format!("Option {} requires a value", arg))?;
-            take_source(&mut source, SourceArg::Tap(spec.clone()))?;
-            continue;
-        }
+fn parse_args(args: &[String]) -> Result<String, String> {
+    let mut source: Option<String> = None;
+    for arg in args {
         if arg.starts_with('-') && arg != "-" {
             return Err(format!("Unknown option: {}", arg));
         }
-        take_source(&mut source, SourceArg::Raw(arg.clone()))?;
+        if source.is_some() {
+            return Err("merge takes exactly one source".to_string());
+        }
+        source = Some(arg.clone());
     }
     source.ok_or_else(|| "merge requires a source".to_string())
-}
-
-fn take_source(slot: &mut Option<SourceArg>, next: SourceArg) -> Result<(), String> {
-    if slot.is_some() {
-        return Err("merge takes exactly one source".to_string());
-    }
-    *slot = Some(next);
-    Ok(())
 }
 
 /// 合并时只展开来源自己的 `$var` 与 `file_dir`；`work_dir` 保持符号，
@@ -521,10 +508,11 @@ mod tests {
             parse_args(&args(&["a", "b"])).unwrap_err(),
             "merge takes exactly one source"
         );
-        assert!(matches!(
-            parse_args(&args(&["--tap", "a/b/k"])).unwrap(),
-            SourceArg::Tap(_)
-        ));
+        assert_eq!(
+            parse_args(&args(&["--tap", "a/b/k"])).unwrap_err(),
+            "Unknown option: --tap"
+        );
+        assert_eq!(parse_args(&args(&["tap:a/b/k"])).unwrap(), "tap:a/b/k");
     }
 
     #[test]
