@@ -186,9 +186,9 @@ class BykRunner:
         return self.prepare_alias_file(stem, json.dumps(data, ensure_ascii=False))
 
     def set_config(self, document: dict) -> Path:
-        """写入 ~/.byk/byk.config.json（域、网络通道等设置）"""
-        self.byk_dir.mkdir(parents=True, exist_ok=True)
-        path = self.byk_dir / "byk.config.json"
+        """写入 ~/.byk/cli/byk.config.json（域、网络通道等设置）"""
+        path = self.byk_dir / "cli" / "byk.config.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         return path
 

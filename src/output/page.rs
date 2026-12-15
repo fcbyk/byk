@@ -251,7 +251,8 @@ mod tests {
 
     /// 写一份设置文件，供 `from_dirs` 读入域表。
     fn write_config(root: &Path, document: &str) {
-        std::fs::write(root.join("byk.config.json"), document).unwrap();
+        std::fs::create_dir_all(root.join("cli")).unwrap();
+        std::fs::write(root.join("cli").join("byk.config.json"), document).unwrap();
     }
 
     fn plain(lines: &[String]) -> Vec<String> {

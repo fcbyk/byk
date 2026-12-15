@@ -169,7 +169,7 @@ def test_api_paths_json(runner, tmp_path):
     assert payload == {
         "root": str(runner.byk_dir),
         "alias": str(runner.byk_dir / "alias"),
-        "config": str(runner.byk_dir / "byk.config.json"),
+        "config": str(runner.byk_dir / "cli" / "byk.config.json"),
         "workdir": str(tmp_path.resolve()),
         "aliasFiles": [],
     }

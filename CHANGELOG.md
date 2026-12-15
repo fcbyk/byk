@@ -2,6 +2,7 @@
 
 ### Breaking Changes
 
+- **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read, move it once
 - **`add` / `remove`**: removed — `byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`; `byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`; `--scripts` and the `add.json` ledger go with them
 - **`$deps` / `file deps`**: removed — drop the field and install what you need yourself; `$deps` is now just an ordinary `$` key, kept but ignored, and `byk -c file alias@ops deps ...` is gone. `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` go with it, and `clone` no longer rewrites `$deps.files[].src`
 - **`byk.tap.json` script entries**: removed — point the entry at an alias file instead of a `.py` / `.js` file; `clone --tap` and `merge --tap` read the target as JSON only

@@ -92,7 +92,8 @@ mod tests {
     }
 
     fn with_config(temp: &tempfile::TempDir, document: &str) -> PathLayout {
-        fs::write(temp.path().join("byk.config.json"), document).unwrap();
+        fs::create_dir_all(temp.path().join("cli")).unwrap();
+        fs::write(temp.path().join("cli").join("byk.config.json"), document).unwrap();
         layout(temp)
     }
 

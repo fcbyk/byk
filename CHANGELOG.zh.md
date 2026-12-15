@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **`config`**: 设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取，搬运一次即可
 - **`add` / `remove`**: 移除——`byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`；`byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`；`--scripts` 与 `add.json` 账本一并移除
 - **`$deps` / `file deps`**: 移除——删掉该字段、需要什么自己装；`$deps` 现在只是一个普通的 `$` 键，保留但不再解释，`byk -c file alias@ops deps ...` 不再存在。`${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 一并移除，`clone` 也不再改写 `$deps.files[].src`
 - **`byk.tap.json` 脚本条目**: 移除——条目改为指向别名文件而不是 `.py` / `.js` 文件；`clone --tap` 与 `merge --tap` 只按 JSON 读取目标

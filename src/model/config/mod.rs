@@ -26,7 +26,7 @@ pub(crate) struct Shown {
     pub(crate) warning: Option<String>,
 }
 
-/// `~/.byk/byk.config.json`。
+/// `~/.byk/cli/byk.config.json`。
 pub(crate) struct Config {
     path: std::path::PathBuf,
     object: Map<String, Value>,
@@ -541,6 +541,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().to_path_buf();
         fs::create_dir_all(root.join("alias")).unwrap();
+        fs::create_dir_all(root.join("cli")).unwrap();
         (temp, root)
     }
 
@@ -564,14 +565,18 @@ mod tests {
         Ok(note)
     }
 
+    fn config_file(root: &Path) -> PathBuf {
+        root.join("cli").join("byk.config.json")
+    }
+
     fn persist(config: &Config, root: &Path) {
         let mut text = serde_json::to_string_pretty(config.object()).unwrap();
         text.push('\n');
-        fs::write(root.join("byk.config.json"), text).unwrap();
+        fs::write(config_file(root), text).unwrap();
     }
 
     fn read(root: &Path) -> Value {
-        let text = fs::read_to_string(root.join("byk.config.json")).unwrap_or_default();
+        let text = fs::read_to_string(config_file(root)).unwrap_or_default();
         serde_json::from_str(&text).unwrap_or(Value::Null)
     }
 
@@ -623,22 +628,19 @@ mod tests {
             error,
             "Invalid value for net.github: \"mirror\"\nExpected: direct, ghproxy"
         );
-        assert!(!root.join("byk.config.json").exists());
+        assert!(!config_file(&root).exists());
     }
 
     #[test]
     fn a_broken_file_is_readable_but_not_writable() {
         let (_temp, root) = fixture();
-        fs::write(root.join("byk.config.json"), "{not json").unwrap();
+        fs::write(config_file(&root), "{not json").unwrap();
 
         let error = set(&root, "net.github", "ghproxy").unwrap_err();
         assert!(error.contains("cannot be read as a JSON object"), "{error}");
 
         // 原文件一个字节都不该被动
-        assert_eq!(
-            fs::read_to_string(root.join("byk.config.json")).unwrap(),
-            "{not json"
-        );
+        assert_eq!(fs::read_to_string(config_file(&root)).unwrap(), "{not json");
     }
 
     #[test]
@@ -730,7 +732,7 @@ mod tests {
         let proj = root.join("proj");
         fs::create_dir_all(&proj).unwrap();
         fs::write(
-            root.join("byk.config.json"),
+            config_file(&root),
             json!({"domains": {"proj": proj.to_string_lossy()}}).to_string(),
         )
         .unwrap();
@@ -747,7 +749,7 @@ mod tests {
     fn unknown_keys_survive_every_write() {
         let (_temp, root) = fixture();
         fs::write(
-            root.join("byk.config.json"),
+            config_file(&root),
             json!({
                 "future": {"key": 1},
                 "net": {"github": "direct", "note": "keep me"},
