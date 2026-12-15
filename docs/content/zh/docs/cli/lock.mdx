@@ -67,10 +67,15 @@ byk -c lock refresh --yes                           # 接受当前内容，重�
 
 | 状态 | 显示 |
 |------|------|
-| 关闭 | `Lock: undo`（黄） |
-| 锁文件校验失败 | `Lock: The lock file verification failed.`（黄） |
-| 开启且全部一致 | `Lock: <当前 total 前 20 位> (261215-1818)`（绿） |
-| 开启、锁文件有效但内容不一致 | `Lock: <当前 total 前 20 位> (hash conflict)`（黄） |
+| 关闭 | `Lock: undo` |
+| 锁文件校验失败 | `Lock: The lock file verification failed.` |
+| 开启且全部一致 | `Lock: <当前 total 前 20 位> (261215-1818)` |
+| 开启、锁文件有效但内容不一致 | `Lock: <当前 total 前 20 位> (hash conflict)` |
+
+颜色规则：
+
+- `Lock:` 与 `Usage:` 一致，绿色粗体；哈希、时间、`undo` 都是普通颜色。
+- 只有 `The lock file verification failed.` 与 `(hash conflict)` 显示为黄色。
 
 括号里的时间是锁文件 `generated_at` 的本地时区格式；冲突时不显示时间。当前文件不可读导致总哈希无法计算时降级为 `Lock: (hash conflict)`。
 

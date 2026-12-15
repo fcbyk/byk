@@ -18,30 +18,29 @@ fn short(hash: &str) -> &str {
 }
 
 /// 主帮助页的 `Lock:` 行；关闭时不算任何哈希，锁文件校验失败时短路。
+///
+/// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
 pub(crate) fn lock_line(layout: &PathLayout) -> String {
+    let label = "Lock:".green().bold();
     match check_full(layout) {
-        CheckResult::Off => "Lock: undo".yellow().to_string(),
-        CheckResult::LockFileFailed(_) => "Lock: The lock file verification failed."
-            .yellow()
-            .to_string(),
+        CheckResult::Off => format!("{label} undo"),
+        CheckResult::LockFileFailed(_) => {
+            format!("{label} {}", "The lock file verification failed.".yellow())
+        }
         CheckResult::Verified(verified) if verified.consistent => {
             let total = verified
                 .current_total
                 .as_deref()
                 .unwrap_or(&verified.lock.total);
             format!(
-                "Lock: {} ({})",
+                "{label} {} ({})",
                 short(total),
                 format_local_timestamp(verified.lock.generated_at)
             )
-            .green()
-            .to_string()
         }
         CheckResult::Verified(verified) => match verified.current_total.as_deref() {
-            Some(total) => format!("Lock: {} (hash conflict)", short(total))
-                .yellow()
-                .to_string(),
-            None => "Lock: (hash conflict)".yellow().to_string(),
+            Some(total) => format!("{label} {} {}", short(total), "(hash conflict)".yellow()),
+            None => format!("{label} {}", "(hash conflict)".yellow()),
         },
     }
 }

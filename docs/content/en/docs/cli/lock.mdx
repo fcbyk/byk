@@ -67,10 +67,15 @@ Placed between the banner and `Usage:`:
 
 | State | Display |
 |-------|---------|
-| Off | `Lock: undo` (yellow) |
-| Lock file verification failed | `Lock: The lock file verification failed.` (yellow) |
-| On and fully consistent | `Lock: <first 20 chars of current total> (261215-1818)` (green) |
-| On, lock file valid, content mismatch | `Lock: <first 20 chars of current total> (hash conflict)` (yellow) |
+| Off | `Lock: undo` |
+| Lock file verification failed | `Lock: The lock file verification failed.` |
+| On and fully consistent | `Lock: <first 20 chars of current total> (261215-1818)` |
+| On, lock file valid, content mismatch | `Lock: <first 20 chars of current total> (hash conflict)` |
+
+Color rules:
+
+- `Lock:` matches `Usage:`: green and bold. The hash, time, and `undo` keep the default color.
+- Only `The lock file verification failed.` and `(hash conflict)` are yellow.
 
 The time in parentheses is `generated_at` in local time; conflicts replace it with the conflict note. If unreadable files make the current total unavailable it degrades to `Lock: (hash conflict)`.
 
