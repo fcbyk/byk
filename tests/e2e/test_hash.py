@@ -1,4 +1,4 @@
-"""E2E —— 别名文件完整性锁：开关、刷新、删除、verify 与 -h Lock 行"""
+"""E2E —— 别名文件完整性哈希锁：开锁、关锁、重建、verify 与 -h Hash 行"""
 
 import hashlib
 import json
@@ -21,20 +21,20 @@ def read_config(runner):
 
 
 def enable_lock(runner):
-    r = runner.run("-c", "lock", "on", "--yes")
+    r = runner.run("-c", "hash", "lock")
     assert r.returncode == 0, r.stderr
     return r
 
 
-def lock_line(runner, tmp_path):
+def hash_line(runner, tmp_path):
     result = runner.run("-h", cwd=str(tmp_path))
     assert result.returncode == 0, result.stderr
-    lines = [line for line in result.stdout.splitlines() if line.startswith("Lock: ")]
+    lines = [line for line in result.stdout.splitlines() if line.startswith("Hash: ")]
     assert len(lines) == 1, result.stdout
     return lines[0]
 
 
-def test_on_creates_lock_file_and_off_keeps_it(runner, tmp_path):
+def test_lock_creates_lock_file_and_unlock_keeps_it(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
 
     enable_lock(runner)
@@ -50,31 +50,31 @@ def test_on_creates_lock_file_and_off_keeps_it(runner, tmp_path):
     assert "ops.byk.json" in data["domains"]["alias"]
     assert "work" not in data["domains"]
 
-    line = lock_line(runner, tmp_path)
-    assert re.fullmatch(r"Lock: [0-9a-f]{20} \(\d{6}-\d{4}\)", line), line
+    line = hash_line(runner, tmp_path)
+    assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(\d{6}-\d{4}\)", line), line
 
-    r = runner.run("-c", "lock", "switch", "--yes")
+    r = runner.run("-c", "hash", "unlock", "--yes")
     assert r.returncode == 0, r.stderr
     assert lock.exists()
     assert "lock" not in read_config(runner)
-    assert "Lock: undo" in lock_line(runner, tmp_path)
+    assert "Hash: unlocked" in hash_line(runner, tmp_path)
 
-    r = runner.run("-c", "lock", "switch", "--yes")
+    r = runner.run("-c", "hash", "lock")
     assert r.returncode == 0, r.stderr
     assert "lock" in read_config(runner)
 
 
-def test_on_when_enabled_does_not_resign_tampered_lock(runner, tmp_path):
+def test_lock_when_enabled_does_not_resign_tampered_lock(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     enable_lock(runner)
     original = read_config(runner)["lock"]
     lock_file(runner).write_text("{bad", encoding="utf-8")
 
-    r = runner.run("-c", "lock", "on", "--yes")
+    r = runner.run("-c", "hash", "lock")
     assert r.returncode == 0, r.stderr
     assert "already enabled" in r.stderr
     assert read_config(runner)["lock"] == original
-    assert "Lock: The lock file verification failed." in lock_line(runner, tmp_path)
+    assert "Hash: verification failed" in hash_line(runner, tmp_path)
 
 
 def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_path):
@@ -88,7 +88,7 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     (runner.byk_dir / "alias" / "new.byk.json").write_text("{}", encoding="utf-8")
     (runner.byk_dir / "alias" / "old.byk.json").unlink()
 
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Integrity verification failed!" in r.stdout
     assert "Modified:\n  - alias: ops.byk.json" in r.stdout
@@ -99,8 +99,8 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     assert "Current total: " in r.stdout
     assert lock_file(runner).read_bytes() == lock_before
 
-    line = lock_line(runner, tmp_path)
-    assert re.fullmatch(r"Lock: [0-9a-f]{20} \(hash conflict\)", line), line
+    line = hash_line(runner, tmp_path)
+    assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(conflict\)", line), line
 
 
 def test_verify_detects_domain_config_change(runner, tmp_path):
@@ -110,13 +110,13 @@ def test_verify_detects_domain_config_change(runner, tmp_path):
     config = read_config(runner)
     config["net"] = {"github": "ghproxy"}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 0, r.stdout
 
     config = read_config(runner)
     config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Config:\n  - domains" in r.stdout
 
@@ -126,21 +126,21 @@ def test_lock_file_tamper_and_invalid_json(runner, tmp_path):
     enable_lock(runner)
 
     lock_file(runner).write_text("{not json", encoding="utf-8")
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Lock file verification failed:" in r.stdout
     assert "does not match" in r.stdout
     assert "Modified:" not in r.stdout
-    assert "Lock: The lock file verification failed." in lock_line(runner, tmp_path)
+    assert "Hash: verification failed" in hash_line(runner, tmp_path)
 
-    r = runner.run("-c", "lock", "refresh", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "lock", "--new", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "without confirmation" in r.stderr
     assert lock_file(runner).read_text(encoding="utf-8") == "{not json"
 
-    r = runner.run("-c", "lock", "refresh", "--yes", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "lock", "--new", "--yes", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 0, r.stdout
 
 
@@ -148,70 +148,125 @@ def test_verify_matching_lock_prints_full_details(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     enable_lock(runner)
 
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 0, r.stdout
-    assert re.search(r"Lock: [0-9a-f]{64}\n", r.stdout)
+    assert re.search(r"Hash: [0-9a-f]{64}\n", r.stdout)
     assert re.search(r"Time: \d{6}-\d{4}\n", r.stdout)
     assert "(matches byk.config.json)" in r.stdout
     assert "Config: " in r.stdout
     assert "ops.byk.json" in r.stdout
 
+    # `-y` 只属于 lock / unlock；verify 不接受。
+    r = runner.run("-c", "hash", "verify", "-y", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "takes no arguments" in r.stderr
 
-def test_refresh_and_delete_rules(runner, tmp_path):
+
+def test_lock_new_and_unlock_remove_rules(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "lock", "refresh", "--yes", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "Lock file not found" in r.stderr
 
-    enable_lock(runner)
-    r = runner.run("-c", "lock", "delete")
-    assert r.returncode == 1
-    assert "lock off" in r.stderr
-
-    r = runner.run("-c", "lock", "off", "--yes")
+    # 没有锁文件时 `--new` 直接建一份并开锁。
+    r = runner.run("-c", "hash", "lock", "--new", "--yes", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    r = runner.run("-c", "lock", "refresh", "--yes")
+    assert lock_file(runner).exists()
+    assert "lock" in read_config(runner)
+
+    # 已开锁时 `--new` 重建基线，仍然保持开锁。
+    r = runner.run("-c", "hash", "lock", "--new", "--yes", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+
+    # 已开锁时可直接 `unlock --rm` 关锁并删文件。
+    r = runner.run("-c", "hash", "unlock", "--remove", "--yes")
     assert r.returncode == 0, r.stderr
     assert "lock" not in read_config(runner)
-    assert lock_file(runner).exists()
-
-    r = runner.run("-c", "lock", "delete")
-    assert r.returncode == 0, r.stderr
     assert not lock_file(runner).exists()
-    r = runner.run("-c", "lock", "delete")
-    assert r.returncode == 1
-    assert "No lock file" in r.stderr
+
+    # `--rm` 是 `--remove` 的别名；没有文件时只是提示，不算错误。
+    r = runner.run("-c", "hash", "unlock", "--rm", "--yes")
+    assert r.returncode == 0, r.stderr
+    assert "No lock file to remove" in r.stderr
 
 
-def test_on_with_existing_invalid_lock_file(runner, tmp_path):
+def test_lock_refuses_existing_invalid_lock_file(runner, tmp_path):
     lock = lock_file(runner)
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text("{bad", encoding="utf-8")
 
-    enable_lock(runner)
-    assert read_config(runner)["lock"] == hashlib.sha256(b"{bad").hexdigest()
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "lock")
     assert r.returncode == 1
-    assert "invalid lock file JSON" in r.stdout
-    assert "Lock: The lock file verification failed." in lock_line(runner, tmp_path)
+    assert "Invalid lock file" in r.stderr
+    assert "hash lock --new" in r.stderr
+    assert "lock" not in read_config(runner)
+    assert "Hash: unlocked" in hash_line(runner, tmp_path)
 
-
-def test_lock_help_and_completion(runner, tmp_path):
-    r = runner.run("-c", "lock", "-h")
+    r = runner.run("-c", "hash", "lock", "--new", "--yes")
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk -c lock [OPTIONS] [COMMAND]" in r.stdout
-    for verb in ("on", "off", "switch", "refresh", "delete", "verify"):
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stdout
+
+
+def test_lock_refuses_conflicting_lock_file_without_yes(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"build": "echo hi"})
+    enable_lock(runner)
+    runner.run("-c", "hash", "unlock", "--yes")
+
+    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
+
+    r = runner.run("-c", "hash", "lock", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "already conflicts" in r.stderr
+    assert "hash lock --new" in r.stderr
+    assert "lock" not in read_config(runner)
+
+    # `--yes` 仍然锁上，但随后明确提示当前已经冲突。
+    r = runner.run("-c", "hash", "lock", "--yes", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "lock" in read_config(runner)
+    assert "conflict with the adopted lock file" in r.stderr
+    assert re.fullmatch(
+        r"Hash: locked [0-9a-f]{20} \(conflict\)", hash_line(runner, tmp_path)
+    )
+
+
+def test_hash_help_and_completion(runner, tmp_path):
+    r = runner.run("-c", "hash", "-h")
+    assert r.returncode == 0, r.stderr
+    assert "Usage: byk -c hash [COMMAND [OPTIONS]]" in r.stdout
+    assert "Hash: unlocked" in r.stdout
+    for verb in ("lock", "unlock", "verify"):
         assert verb in r.stdout
 
-    r = runner.run("-c", "print", "candidates", "-c", "lock", "")
+    # 裸调用只有帮助，不改状态。
+    r = runner.run("-c", "hash")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["on", "off", "switch", "refresh", "delete", "verify"]
+    assert "Usage: byk -c hash [COMMAND [OPTIONS]]" in r.stdout
+    assert "lock" not in read_config(runner)
+
+    # 每个子命令都认 -h，展示同一份帮助。
+    r = runner.run("-c", "hash", "lock", "-h")
+    assert r.returncode == 0, r.stderr
+    assert "Usage: byk -c hash [COMMAND [OPTIONS]]" in r.stdout
+    assert "lock" not in read_config(runner)
+
+    # 不认识的词带 -h 也照旧报错，不被当成求助。
+    r = runner.run("-c", "hash", "nope", "-h")
+    assert r.returncode == 1
+    assert "Unknown hash command" in r.stderr
+
+    r = runner.run("-c", "print", "candidates", "-c", "hash", "")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["lock", "unlock", "verify"]
 
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "lock", "re"
+        "-c", "print", "candidates", "--with-descriptions", "-c", "hash", "un"
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["refresh\tRebuild the lock file from current files"]
+    assert r.stdout.splitlines() == ["unlock\tDisable the lock"]
+
+    r = runner.run("-c", "print", "candidates", "-c", "hash", "unlock", "--r")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["--remove", "--rm"]
 
 
 def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
@@ -230,9 +285,9 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     assert "changed since the lock was enabled" in r.stderr
     assert "may have been modified or tampered with" in r.stderr
     assert "Detected changes: 2 modified." in r.stderr
-    assert "Run `byk -c lock verify` for full details." in r.stderr
-    assert "byk -c lock refresh" in r.stderr
-    assert "byk -c lock off" in r.stderr
+    assert "Run `byk -c hash verify` for full details." in r.stderr
+    assert "byk -c hash lock --new" in r.stderr
+    assert "byk -c hash unlock" in r.stderr
     assert "Execution aborted." in r.stderr
     # 路由拦截不输出完整差异块；详细输出归 verify。
     assert "Modified:\n" not in r.stderr
@@ -252,13 +307,13 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     assert "Alias execution blocked: integrity verification failed." in r.stderr
 
     # 完整差异只在 verify 里出现。
-    r = runner.run("-c", "lock", "verify", cwd=str(tmp_path))
+    r = runner.run("-c", "hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Integrity verification failed!" in r.stdout
     assert "Modified:\n  - alias: ops.byk.json" in r.stdout
     assert "  - alias: other.byk.json" in r.stdout
 
-    r = runner.run("-c", "lock", "refresh", "--yes")
+    r = runner.run("-c", "hash", "lock", "--new", "--yes")
     assert r.returncode == 0, r.stderr
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -279,7 +334,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     assert r.stdout == ""
     assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
     assert "may have been modified or tampered with" in r.stderr
-    assert "Run `byk -c lock verify` for full details." in r.stderr
+    assert "Run `byk -c hash verify` for full details." in r.stderr
     assert "Execution aborted." in r.stderr
     assert "invalid JSON" not in r.stderr and "Failed to parse" not in r.stderr
 
@@ -339,7 +394,7 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
     assert "Alias execution blocked: integrity lock verification failed." in r.stderr
 
 
-def test_lock_on_excludes_work_from_merged_space_and_off_restores(runner, tmp_path):
+def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_path):
     work_file = tmp_path / "run.byk.json"
     work_file.write_text(json.dumps({"local": "echo work-local"}), encoding="utf-8")
     runner.prepare_alias_json("other", {"global": "echo alias-global"})
@@ -378,7 +433,7 @@ def test_lock_on_excludes_work_from_merged_space_and_off_restores(runner, tmp_pa
     assert "global" in lines
     assert "local" not in lines
 
-    r = runner.run("-c", "lock", "off", "--yes")
+    r = runner.run("-c", "hash", "unlock", "--yes")
     assert r.returncode == 0, r.stderr
     r = runner.run("local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -402,35 +457,55 @@ def test_non_work_private_alias_semantics_are_preserved(runner, tmp_path):
     assert "secret" in r.stdout
 
 
-def test_on_off_confirmation_and_warnings(runner, tmp_path):
-    # 非 TTY 没有 --yes 时拒绝开关，且不改状态。
-    r = runner.run("-c", "lock", "on")
+def test_lock_and_unlock_confirmation(runner, tmp_path):
+    # `lock` 无交互；非 TTY 也不需要 --yes。
+    r = runner.run("-c", "hash", "lock")
+    assert r.returncode == 0, r.stderr
+    assert "lock" in read_config(runner)
+
+    # 关锁是降级方向：非 TTY 没有 --yes 时拒绝，且不改状态。
+    r = runner.run("-c", "hash", "unlock")
     assert r.returncode == 1
     assert "without confirmation; pass --yes" in r.stderr
-    assert "lock" not in read_config(runner)
+    assert "lock" in read_config(runner)
+
+    # `lock --new` 要确认；非 TTY 没有 --yes 时拒绝。
+    r = runner.run("-c", "hash", "lock", "--new")
+    assert r.returncode == 1
+    assert "without confirmation; pass --yes" in r.stderr
 
     ansi = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
-    # 交互开启要求输入 on，并提示后续修改会拦截别名执行。
-    r = runner.run_in_terminal("-c", "lock", "on", keys=b"on\r")
+    # 交互关锁要求输入 unlock，并提示确认改动是否合法。
+    r = runner.run_in_terminal("-c", "hash", "unlock", keys=b"no\r")
     assert r.returncode == 0
     text = ansi.sub("", r.stderr)
-    assert "Enable the integrity lock?" in text
-    assert "later changes block alias execution" in text
-    assert "Type on:" in text
-    assert "lock" in read_config(runner)
-
-    # 交互关闭时若输入不匹配则取消，安全提示明确要求确认修改是否合法。
-    r = runner.run_in_terminal("-c", "lock", "off", keys=b"no\r")
-    assert r.returncode == 0
-    text = ansi.sub("", r.stderr)
-    assert "Disable the integrity lock?" in text
+    assert "Disable the lock?" in text
     assert "only after confirming the current changes are legitimate" in text
+    assert "Type unlock:" in text
     assert "Confirmation does not match. Cancelled." in text
     assert "lock" in read_config(runner)
 
-    # 输入 off 后才真正关闭。
-    r = runner.run_in_terminal("-c", "lock", "off", keys=b"off\r")
+    r = runner.run_in_terminal("-c", "hash", "unlock", keys=b"unlock\r")
     assert r.returncode == 0
     assert "Lock disabled." in ansi.sub("", r.stderr)
     assert "lock" not in read_config(runner)
+
+    # `unlock --rm` 的确认词是 remove，关锁并删文件。
+    runner.run("-c", "hash", "lock")
+    r = runner.run_in_terminal("-c", "hash", "unlock", "--rm", keys=b"remove\r")
+    assert r.returncode == 0
+    text = ansi.sub("", r.stderr)
+    assert "Disable the lock and remove the lock file?" in text
+    assert "the lock file will be deleted" in text
+    assert "Type remove:" in text
+    assert "lock" not in read_config(runner)
+    assert not lock_file(runner).exists()
+
+    # `lock --new` 的确认词是 new，重建后开锁。
+    r = runner.run_in_terminal("-c", "hash", "lock", "--new", keys=b"new\r")
+    assert r.returncode == 0
+    text = ansi.sub("", r.stderr)
+    assert "Create a lock file from the current files and enable the lock?" in text
+    assert "Type new:" in text
+    assert "lock" in read_config(runner)

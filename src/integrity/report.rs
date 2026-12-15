@@ -1,4 +1,4 @@
-//! 完整性锁的展示文案：`-h` 的 Lock 行与 `lock verify` 的报告。
+//! 完整性哈希锁的展示文案：`-h` 的 Hash 行与 `hash verify` 的报告。
 
 use colored::Colorize;
 
@@ -17,30 +17,28 @@ fn short(hash: &str) -> &str {
     &hash[..end]
 }
 
-/// 主帮助页的 `Lock:` 行；关闭时不算任何哈希，锁文件校验失败时短路。
+/// 主帮助页的 `Hash:` 行；关闭时不算任何哈希，锁文件校验失败时短路。
 ///
 /// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
-pub(crate) fn lock_line(layout: &PathLayout) -> String {
-    let label = "Lock:".green().bold();
+pub(crate) fn hash_line(layout: &PathLayout) -> String {
+    let label = "Hash:".green().bold();
     match check_full(layout) {
-        CheckResult::Off => format!("{label} undo"),
-        CheckResult::LockFileFailed(_) => {
-            format!("{label} {}", "The lock file verification failed.".yellow())
-        }
+        CheckResult::Off => format!("{label} unlocked"),
+        CheckResult::LockFileFailed(_) => format!("{label} {}", "verification failed".yellow()),
         CheckResult::Verified(verified) if verified.consistent => {
             let total = verified
                 .current_total
                 .as_deref()
                 .unwrap_or(&verified.lock.total);
             format!(
-                "{label} {} ({})",
+                "{label} locked {} ({})",
                 short(total),
                 format_local_timestamp(verified.lock.generated_at)
             )
         }
         CheckResult::Verified(verified) => match verified.current_total.as_deref() {
-            Some(total) => format!("{label} {} {}", short(total), "(hash conflict)".yellow()),
-            None => format!("{label} {}", "(hash conflict)".yellow()),
+            Some(total) => format!("{label} locked {} {}", short(total), "(conflict)".yellow()),
+            None => format!("{label} locked {}", "(conflict)".yellow()),
         },
     }
 }
@@ -58,7 +56,9 @@ fn lock_failure_text(failure: &LockFileFailure) -> String {
             failure.actual.as_deref().unwrap_or("missing")
         ));
     }
-    lines.push("Hint: run `byk -c lock refresh` to rebuild it, or `byk -c lock off`.".to_string());
+    lines.push(
+        "Hint: run `byk -c hash lock --new` to rebuild it, or `byk -c hash unlock`.".to_string(),
+    );
     lines.join("\n")
 }
 
@@ -99,7 +99,7 @@ fn diff_text(diff: &Diff) -> String {
 
 fn verified_info(verified: &Verified) -> String {
     let mut output = String::new();
-    output.push_str(&format!("Lock: {}\n", verified.lock.total));
+    output.push_str(&format!("Hash: {}\n", verified.lock.total));
     output.push_str(&format!(
         "Time: {}\n",
         format_local_timestamp(verified.lock.generated_at)
@@ -153,7 +153,7 @@ fn verified_conflict(verified: &Verified) -> String {
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(
-        "Hint: run `byk -c lock refresh` to accept the current files, or `byk -c lock off` (confirmation required) to disable the lock.\n",
+        "Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.\n",
     );
     output
 }
@@ -182,23 +182,23 @@ fn diff_summary(diff: &Diff) -> String {
     }
 }
 
-const DETAIL_AND_RECOVERY: &str = "Run `byk -c lock verify` for full details.";
-const LEGITIMATE_HINT: &str = "run `byk -c lock refresh` to accept the current files";
-const DISABLE_HINT: &str = "to disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate)";
+const DETAIL_AND_RECOVERY: &str = "Run `byk -c hash verify` for full details.";
+const LEGITIMATE_HINT: &str = "run `byk -c hash lock --new` to accept the current files";
+const DISABLE_HINT: &str = "to disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate)";
 
 fn lock_file_failure_block() -> String {
     format!(
         "Alias execution blocked: integrity lock verification failed.\n\n\
 The lock file is missing or was modified; it may have been tampered with or changed by another program.\n\n\
 {DETAIL_AND_RECOVERY}\n\
-If the lock file is missing or invalid, run `byk -c lock off` then `byk -c lock on` to rebuild it from current files (confirmation required).\n\
-If it was modified and you accept the current files, run `byk -c lock refresh` to rebuild it.\n\
-To disable the lock, run `byk -c lock off` (confirmation required; disable only after verifying the changes are legitimate).\n\n\
+If the lock file is missing or invalid, run `byk -c hash lock --new` to rebuild it from current files (confirmation required).\n\
+If it was modified and you accept the current files, run `byk -c hash lock --new` to rebuild it.\n\
+To disable the lock, run `byk -c hash unlock` (confirmation required; disable only after verifying the changes are legitimate).\n\n\
 Execution aborted."
     )
 }
 
-/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk -c lock verify`。
+/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk -c hash verify`。
 pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
     match result {
         CheckResult::Off => None,
@@ -218,7 +218,7 @@ Execution aborted.",
     }
 }
 
-/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk -c lock verify`。
+/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk -c hash verify`。
 pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
@@ -242,10 +242,10 @@ Execution aborted.",
     }
 }
 
-/// `byk -c lock verify` 的输出与退出码。
+/// `byk -c hash verify` 的输出与退出码。
 pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
     match result {
-        CheckResult::Off => ("Lock: undo\n".to_string(), 0),
+        CheckResult::Off => ("Hash: unlocked\n".to_string(), 0),
         CheckResult::LockFileFailed(failure) => (format!("{}\n", lock_failure_text(failure)), 1),
         CheckResult::Verified(verified) if verified.consistent => (verified_info(verified), 0),
         CheckResult::Verified(verified) => (verified_conflict(verified), 1),
@@ -284,9 +284,9 @@ mod tests {
     }
 
     #[test]
-    fn lock_line_is_plain_by_default() {
+    fn hash_line_is_plain_by_default() {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
-        assert_eq!(strip_ansi(&lock_line(&layout)), "Lock: undo");
+        assert_eq!(strip_ansi(&hash_line(&layout)), "Hash: unlocked");
     }
 }

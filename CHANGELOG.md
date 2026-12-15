@@ -10,7 +10,7 @@
 
 ### Features
 
-- **`lock`**: an optional SHA-256 integrity lock for non-`work` alias files and file-domain config — `byk -c lock on` / `off` / `switch` / `refresh` / `delete` / `verify`, `-h` shows the `Lock:` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
+- **`hash`**: an optional SHA-256 integrity hash lock for non-`work` alias files and file-domain config — `byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`, `-h` shows the `Hash: locked` / `Hash: unlocked` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
 
 ## v0.12.0 (2026-12-12)
 

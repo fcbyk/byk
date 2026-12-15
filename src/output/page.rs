@@ -32,7 +32,7 @@ fn page(layout: &PathLayout) -> Vec<String> {
     let mut lines = vec![String::new()];
     lines.extend(banner::lines(problems));
     lines.push(String::new());
-    lines.push(crate::integrity::report::lock_line(layout));
+    lines.push(crate::integrity::report::hash_line(layout));
     lines.push(String::new());
 
     let options = option_rows();

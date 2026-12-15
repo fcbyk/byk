@@ -268,7 +268,7 @@ fn builtin_candidates(
     match command {
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
-        "lock" => Some(builtin::lock::complete(args, partial)),
+        "hash" => Some(builtin::hash::complete(args, partial)),
         "print" => builtin::print::complete(args, partial),
         "shell" => Some(builtin::shell::complete(args, partial, layout)),
         _ => None,

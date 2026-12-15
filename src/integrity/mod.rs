@@ -423,7 +423,26 @@ pub(crate) fn check_full(layout: &PathLayout) -> CheckResult {
         Ok(None) => return CheckResult::Off,
         Err(failure) => return CheckResult::LockFileFailed(failure),
     };
-    let lock = loaded.lock;
+    CheckResult::Verified(verified_against(loaded.lock, loaded.file_hash, layout))
+}
+
+/// 只校验锁文件本身，不看 config 是否启用：`hash lock` 采用旧基线前用它判断合法性与冲突。
+pub(crate) fn inspect_lock_file(layout: &PathLayout) -> Result<Option<Verified>, String> {
+    let path = layout.lock_path();
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("cannot read lock file: {error}")),
+    };
+    let lock: LockFile = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("invalid lock file JSON: {error}"))?;
+    if lock.version != LOCK_VERSION {
+        return Err(format!("unsupported lock version: {}", lock.version));
+    }
+    Ok(Some(verified_against(lock, sha256_hex(&bytes), layout)))
+}
+
+fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout) -> Verified {
     let current = collect_current(layout);
     let mut diff = Diff::default();
 
@@ -496,13 +515,13 @@ pub(crate) fn check_full(layout: &PathLayout) -> CheckResult {
         && diff.config_error.is_none()
         && !total_mismatch;
 
-    CheckResult::Verified(Verified {
+    Verified {
         lock,
-        lock_file_hash: loaded.file_hash,
+        lock_file_hash,
         diff,
         current_total,
         consistent,
-    })
+    }
 }
 
 /// 路由层 `--scope` 校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
