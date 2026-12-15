@@ -86,19 +86,6 @@ fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
     })
 }
 
-/// 直接按路径读取别名文件。
-///
-/// 与 [`load`] 的区别是跳过 `work@` / `alias@` 与裸名补全：tap 索引里的值
-/// 是精确指针，`@foo` 也必须当普通文件名，不能被解释成作用域。
-pub(crate) fn load_file(path: &Path) -> Result<Loaded, String> {
-    let (path, data) = read_source(path.to_path_buf())?;
-    Ok(Loaded {
-        label: path.display().to_string(),
-        data,
-        origin: Origin::File(path),
-    })
-}
-
 #[derive(Debug)]
 enum SourceKind<'a> {
     Local,
@@ -506,7 +493,7 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(text)
 }
 
-/// 下载通道：从设置读一次，clone / merge / tap / add 共用。
+/// 下载通道：从设置读一次，clone / merge / tap 共用。
 pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
     crate::net::Channel::parse(&layout.config().text("net.github").unwrap_or_default())
 }

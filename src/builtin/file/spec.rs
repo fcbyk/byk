@@ -281,13 +281,13 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         verb: Verb::Clone,
         flag: "--tap",
         syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a local or GitHub byk.tap.json index",
+        description: "Resolve a key from a GitHub byk.tap.json index",
     },
     OptionInfo {
         verb: Verb::Merge,
         flag: "--tap",
         syntax: "-t, --tap <spec>",
-        description: "Resolve a key from a local or GitHub byk.tap.json index",
+        description: "Resolve a key from a GitHub byk.tap.json index",
     },
 ];
 

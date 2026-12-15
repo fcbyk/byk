@@ -323,7 +323,7 @@ mod tests {
 
         assert_eq!(
             complete(&words(&["get"]), "", &layout),
-            vec!["net.", "tap.", "domains."]
+            vec!["net.", "domains."]
         );
         assert_eq!(
             complete(&words(&["set"]), "net.", &layout),
@@ -332,7 +332,7 @@ mod tests {
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
             complete(&words(&["set", "--new"]), "", &layout),
-            vec!["net.", "tap.", "domains."]
+            vec!["net.", "domains."]
         );
     }
 

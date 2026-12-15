@@ -270,7 +270,6 @@ fn builtin_candidates(
         "file" => builtin::file::complete::complete(args, partial, layout),
         "print" => builtin::print::complete(args, partial),
         "shell" => Some(builtin::shell::complete(args, partial, layout)),
-        "tap" => Some(builtin::tap::complete(args, partial, layout)),
         _ => None,
     }
 }
@@ -807,7 +806,7 @@ mod tests {
         let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
 
         assert!(resolved.candidates.contains(&"file".to_string()));
-        assert!(resolved.candidates.contains(&"tap".to_string()));
+        assert!(resolved.candidates.contains(&"shell".to_string()));
         assert!(!resolved.candidates.contains(&"add".to_string()));
         assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
     }
@@ -819,8 +818,8 @@ mod tests {
 
         // `file` 之后是它自己的目标语法，不回到别名查找
         assert!(completions.iter().any(|c| c.starts_with("alias@")));
-        // `config` / `tap` / `shell` 与 `file` 平级，不再是它的目标
-        for name in ["config", "tap", "shell"] {
+        // `config` / `shell` 与 `file` 平级，不再是它的目标
+        for name in ["config", "shell"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
     }

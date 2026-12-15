@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`file` 改别名文件、`tap` 管 tap 仓库、`shell` 管补全块、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`file` 改别名文件、`shell` 管补全块、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -65,19 +65,18 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`config`、`file`、`tap`、`shell`、`print` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`config`、`file`、`shell`、`print` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
-| `byk -c tap <命令>` | 管 tap 仓库——见 [Tap](/docs/cli/tap) |
 | `byk -c shell <命令>` | 管当前 shell 启动文件里的补全块——见 [Shell](/docs/cli/shell) |
 | `byk -c print <请求>` | 输出 byk 的信息——见 [Print](/docs/cli/print) |
 
 - 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`tap`、`shell`、`print` 的分层一样。
-- 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config`、`tap` 或 `shell` 的别名照样能跑。
+- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`shell`、`print` 的分层一样。
+- 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `shell` 的别名照样能跑。
 - 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址）。
 
 ### 运行内置命令 `-c`
@@ -103,7 +102,6 @@ Commands:
   file    edit alias files
   print   print what byk knows
   shell   manage shell completion
-  tap     manage tap repositories
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```

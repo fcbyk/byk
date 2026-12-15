@@ -1,15 +1,14 @@
-//! 内置命令：`config`、`file`、`print`、`shell`、`tap`。
+//! 内置命令：`config`、`file`、`print`、`shell`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`tap` 管 tap 仓库；
-//! `shell` 管当前 shell 启动文件里的补全块；`print` 只读地打印 byk 知道的事。
+//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`shell` 管当前 shell
+//! 启动文件里的补全块；`print` 只读地打印 byk 知道的事。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod config;
 pub(crate) mod file;
 pub(crate) mod print;
 pub(crate) mod shell;
-pub(crate) mod tap;
 
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
@@ -23,7 +22,6 @@ const COMMANDS: &[(&str, &str)] = &[
     ("file", "edit alias files"),
     ("print", "print what byk knows"),
     ("shell", "manage shell completion"),
-    ("tap", "manage tap repositories"),
 ];
 
 /// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
@@ -57,7 +55,6 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
         "file" => file::describe(candidate),
         "print" => print::describe(context, candidate),
         "shell" => shell::describe(candidate),
-        "tap" => tap::describe(candidate),
         _ => None,
     }
 }
@@ -80,7 +77,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "print" => print::run(args, layout).map(Outcome::from_code),
         "shell" => shell::run(args, layout).map(|()| Outcome::Done),
-        "tap" => tap::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -102,7 +98,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "file", "print", "shell", "tap"] {
+        for name in ["config", "file", "print", "shell"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -116,7 +112,7 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["config", "file", "print", "shell", "tap"]);
+        assert_eq!(names, vec!["config", "file", "print", "shell"]);
     }
 
     #[test]
@@ -140,7 +136,7 @@ mod tests {
 
     #[test]
     fn descriptions_come_from_the_same_table() {
-        assert_eq!(describe_name("tap"), Some("manage tap repositories"));
+        assert_eq!(describe_name("shell"), Some("manage shell completion"));
         assert_eq!(describe_name("file"), Some("edit alias files"));
         assert_eq!(describe_name("config"), Some("edit byk's settings"));
         assert_eq!(describe_name("sprout"), None);

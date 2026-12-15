@@ -12,7 +12,7 @@ byk -c file work@文件 命令 [参数...]  # 当前目录
 byk -c file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、tap 仓库与当前 shell 的启动文件各自是一个命令：[Config](/docs/cli/config)、[Tap](/docs/cli/tap) 与 [Shell](/docs/cli/shell)。
+`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置与当前 shell 的启动文件各自是一个命令：[Config](/docs/cli/config) 与 [Shell](/docs/cli/shell)。
 
 ```bash
 byk -c file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
@@ -290,9 +290,7 @@ byk -c file alias@ops clone -t user/repo@v1/build
 一个仓库可以发布很多别名文件，而不必全放在根目录：`--tap` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。`clone --tap` 把其中一个条目复制成一个新文件。
 
 ```bash
-git clone https://github.com/user/byk-repo ~/.byk/tap/user/repo   # 或：byk -c tap add user/repo
 byk -c file alias@ops clone --tap user/repo/build
-byk -c file alias@ops clone --tap build                      # 先问默认仓库，再搜本地索引
 byk -c file alias@ops clone -t user/repo@v1/build
 ```
 
@@ -309,24 +307,18 @@ byk -c file alias@ops clone -t user/repo@v1/build
 }
 ```
 
-- Tap 来源格式：`<user>/<repo>[@<ref>][#<key>]`。`<ref>` 默认 `HEAD`；`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 开头。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）；不写 `#` 时 key 仍是最后一段。
-- **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 完整形式从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引，本地索引仍是 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`。名字不读回：`user/byk-repo/key` 指的是 GitHub 上的 `user/byk-byk-repo`，与 `user/repo/key` 是两个仓库。用显式 URL 装进来的仓库只有本地索引能路由：远程回退找的是 `byk-<repo>`。
+- Tap 来源格式：`<user>/<repo>[@<ref>]/<key>`，三段缺一不可；`<ref>` 默认 `HEAD`，`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 开头。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）。
+- **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 每次查找都从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引。名字不读回：`user/byk-repo/key` 指的是 GitHub 上的 `user/byk-byk-repo`，与 `user/repo/key` 是两个仓库。
 - `--tap` 只支持 GitHub，本身就是一种来源形式：不能和位置来源同时出现（`clone takes exactly one source`）。
-- **本地索引优先（完整形式）。** 没写 `@<ref>` 时，byk 先读 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`。这个文件存在时它就是权威：解析错误、key 缺失、条目既不是字符串也不是对象、目标缺失，全部失败；只有索引文件不存在才回退到 GitHub。显式写 `@<ref>` 时永远读远程索引。
-- **单 key 简写。** `--tap <key>` 不含 `/` 时搜本地索引；配了 [`tap.default`](/zh/docs/cli/config) 才先问那个仓库。它命中就是答案，本地索引一个都不读；没命中（或索引取不到）再去搜索其余每个合法的 `~/.byk/tap/<user>/byk-<repo>/byk.tap.json`，那一步不触网。没配默认仓库时第一步整个不存在，一个请求都不发。唯一命中就从该本地索引克隆（值是 URL 时仍走远程克隆路径）；两个仓库都有这个 key 时，列出完整的 `user/repo/key` 让你选；一个都没有时报错，并说明在哪儿找过。只有三段完整写法才绕过默认仓库。
-- **默认仓库每次走 curl，不 clone 到本地。** 本地没有它时，每次查找都经 curl 读 `https://raw.githubusercontent.com/<user>/byk-<repo>/HEAD/byk.tap.json`，拿到的永远是最新的一份；网络失败不算错误——那只是「没从默认仓库拿到」，接着搜本地。`byk -c tap add <user>/<repo>` 装过就改用那份 checkout，不再联网。
-- 简写只读两层：`tap/<user>/byk-<repo>/byk.tap.json`，目录名去掉一次 `byk-` 就是逻辑名字。`<user>` 必须是合法的 GitHub 用户名、剩下那段必须是合法的仓库名；非法目录、不带 `byk-` 的目录与没有索引的目录都会跳过。读不懂或非法的索引会以警告跳过，所以唯一性只覆盖可读的索引。
-- 简写没有 `work@ref`；要固定 ref 请用完整形式，它会读远程索引。
-- 只有 `byk -c tap` 会写 `~/.byk/tap/`：`clone --tap` 只读，不创建、不更新、不删除。装仓库用 `byk -c tap add <user>/<repo>`，它只动 `tap/<user>/byk-<repo>` 这一个目录——没有账本，目录在就是装了。
+- **永远走远程。** 每次查找现取索引；没有 `~/.byk/tap/` 本地缓存，也没有要安装的东西。`@<ref>` 固定版本，`HEAD` 是默认的浮动值。
 - 字符串值是指针字面量：不补 `.byk.json`，也不跟随目录。以 `work@` 或 `alias@` 开头的目标只是字面文件名，不是别名引用。
-  - 本地索引：相对值按索引所在目录解析；绝对路径与 `~` 是本地文件；`http(s)` URL 仍走远程克隆路径。
-  - 远程索引：相对值按仓库根解析；只允许 `http(s)` URL 与仓库内相对路径，绝不接受本地路径。
+  - 相对值按仓库根解析；`http(s)` URL 原样使用。本地路径（绝对路径、`~`、`C:`）一律拒绝。
 - 对象值是别名文件的**顶层对象**，内联展开。它的 `$` 键属于别名文件（`$var` 等），不属于 tap 索引；tap 索引自己的 `$` 键仍在上层。内联对象不能是链接文件数组——链接文件请用指针。
 - 内联值按指针目标的方式克隆：`$clone` 过滤照常执行。
 - 只路由一层。指针目标必须是别名文件，不能是另一个 tap 索引：最后一段是 `byk.tap.json` 的目标会被拒绝，解析出的文件也不会被当成第二层路由。
 - `$cwd` / `$paths` 不在 clone 时冻结，仍按落盘文件（`~/.byk/alias/`）解析。
 - 索引缺失时报 `Tap index not found: …` 并提示添加 `byk.tap.json`；key 缺失时列出可用 key。
-- 路由前会打印用了哪个索引：`Tap index: local <path>` 或 `Tap index: remote <url>`，随后是 `Tap <key> -> <target>`。内联目标显示为 `<index>#<key>`。
+- 路由前会打印用了哪个索引：`Tap index: <url>`，随后是 `Tap <key> -> <target>`。内联目标显示为 `<index>#<key>`。
 
 ### `merge <source>`
 

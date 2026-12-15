@@ -16,7 +16,7 @@ byk's command line has two paths:
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only; every other first word is an alias. Built-in commands (`config` edits byk's settings, `file` edits alias files, `tap` manages tap repositories, `shell` manages the completion block, `print` prints byk's info) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized in the first token only; every other first word is an alias. Built-in commands (`config` edits byk's settings, `file` edits alias files, `shell` manages the completion block, `print` prints byk's info) are reached only through `-c`, so they claim no name and take no part in alias lookup.
 
 ## Options
 
@@ -65,19 +65,18 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`config`, `file`, `tap`, `shell`, and `print` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+`config`, `file`, `shell`, and `print` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
 
 | Command | What it does |
 |---------|--------------|
 | `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
 | `byk -c file <target> <command>` | Edits one alias file — see [File](/docs/cli/file) |
-| `byk -c tap <command>` | Manages tap repositories — see [Tap](/docs/cli/tap) |
 | `byk -c shell <command>` | Manages the completion block in your startup file — see [Shell](/docs/cli/shell) |
 | `byk -c print <request>` | Prints byk's info — see [Print](/docs/cli/print) |
 
 - An address and a command are separated by spaces: `byk -c file alias@ops.init` reports `Unknown target`; `byk alias@ops.init` is looked up as an alias.
-- `-h` works before or after a command: `byk -c file -h` lists the address forms and the commands, `byk -c file alias@ops -h` lists the commands for that one file, `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `tap`, `shell`, and `print` layer the same way.
-- Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config`, `tap`, or `shell` still runs.
+- `-h` works before or after a command: `byk -c file -h` lists the address forms and the commands, `byk -c file alias@ops -h` lists the commands for that one file, `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `shell` and `print` layer the same way.
+- Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `shell` still runs.
 - completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers addresses).
 
 ### Running a builtin with `-c`
@@ -103,7 +102,6 @@ Commands:
   file    edit alias files
   print   print what byk knows
   shell   manage shell completion
-  tap     manage tap repositories
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```

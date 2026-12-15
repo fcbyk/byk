@@ -783,8 +783,8 @@ def test_clone_source_prefixes_are_completed(runner):
     assert both.stdout.splitlines() == [
         "--help\tPrint help",
         "-h\tPrint help",
-        "-t\tResolve a key from a local or GitHub byk.tap.json index",
-        "--tap\tResolve a key from a local or GitHub byk.tap.json index",
+        "-t\tResolve a key from a GitHub byk.tap.json index",
+        "--tap\tResolve a key from a GitHub byk.tap.json index",
     ]
 
 def test_clone_rejects_unknown_option(runner):

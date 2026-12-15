@@ -314,14 +314,14 @@ mod tests {
         const TEST_BUILTINS: &[(&str, &str)] = &[
             ("file", "edit byk's files"),
             ("print", "print what byk knows"),
-            ("tap", "manage tap repositories"),
+            ("shell", "manage shell completion"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND [ARGS]...]"));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["file", "print", "tap"] {
+        for name in ["file", "print", "shell"] {
             assert!(
                 lines
                     .iter()

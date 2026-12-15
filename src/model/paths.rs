@@ -99,13 +99,6 @@ impl PathLayout {
     pub fn config_path(&self) -> PathBuf {
         self.root_dir.join(CONFIG_FILE)
     }
-
-    /// `byk -c tap` 管理的仓库目录：CLI Home 下的 `tap/`。
-    ///
-    /// 布局是 `<tap>/<user>/byk-<repo>/`，没有账本——目录在就是装了。
-    pub fn tap_dir(&self) -> PathBuf {
-        self.root_dir.join("tap")
-    }
 }
 
 /// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
