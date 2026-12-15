@@ -1,3 +1,9 @@
+## 未发布
+
+### 破坏性变更
+
+- **`add` / `remove`**: 移除——`byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`，文件声明了 `$deps` 再跑 `byk -c file alias@hello deps install`；`byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`；`--scripts` 与 `add.json` 账本一并移除，`byk.tap.json` 的脚本条目照常可用
+
 ## v0.12.0 (2026-12-12)
 
 ### 破坏性变更

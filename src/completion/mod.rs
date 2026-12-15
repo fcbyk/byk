@@ -266,7 +266,6 @@ fn builtin_candidates(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match command {
-        "add" | "remove" => builtin::installed::complete(command, args, partial, layout),
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
         "print" => builtin::print::complete(args, partial),
@@ -808,8 +807,8 @@ mod tests {
         let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
 
         assert!(resolved.candidates.contains(&"file".to_string()));
-        // 关着的命令也出现：与 `byk -c` 那份清单同源
-        assert!(resolved.candidates.contains(&"add".to_string()));
+        assert!(resolved.candidates.contains(&"tap".to_string()));
+        assert!(!resolved.candidates.contains(&"add".to_string()));
         assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
     }
 

@@ -310,20 +310,18 @@ mod tests {
     }
 
     #[test]
-    fn command_page_lists_every_builtin_even_when_it_is_off() {
-        // 这页回答「有哪些、怎么打开」，不按设置过滤：`add` / `remove` 关着也要出现
+    fn command_page_lists_every_builtin() {
         const TEST_BUILTINS: &[(&str, &str)] = &[
-            ("add", "add an alias from a tap or a script"),
             ("file", "edit byk's files"),
             ("print", "print what byk knows"),
-            ("remove", "remove an alias that add installed"),
+            ("tap", "manage tap repositories"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND [ARGS]...]"));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["add", "file", "print", "remove"] {
+        for name in ["file", "print", "tap"] {
             assert!(
                 lines
                     .iter()

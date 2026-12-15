@@ -254,7 +254,7 @@ pub(crate) fn forge_url(forge: Forge, spec: &str) -> Result<String, String> {
     Ok(forge_file_url(forge, &parts, &dirs, &file))
 }
 
-/// `add --scripts` 的前缀糖：路径原样保留，不补 `.byk.json`。
+/// 脚本条目的前缀糖：路径原样保留，不补 `.byk.json`。
 pub(crate) fn forge_script_url(forge: Forge, spec: &str) -> Result<String, String> {
     let parts = parse_forge(forge, spec)?;
     let (dirs, file) = split_script_path(forge, parts.path)?;
@@ -554,7 +554,7 @@ pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>,
     fetch(url, FetchKind::TapIndex, channel)
 }
 
-/// `add --scripts` 用：下载脚本，不做别名文件的 JSON 校验。
+/// 脚本条目用：下载脚本，不做别名文件的 JSON 校验。
 pub(crate) fn fetch_script(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
     let channel = channel(layout);
     fetch(url, FetchKind::Source, channel)

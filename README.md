@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in: `config` for byk's settings, `file` for alias files, `tap` for tap repositories, `shell` for completion, `print` for byk's info, `add` / `remove` for installing or removing one tap alias file
+- `byk -c <builtin>` — runs a built-in: `config` for byk's settings, `file` for alias files, `tap` for tap repositories, `shell` for completion, `print` for byk's info
 
 Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 
@@ -73,7 +73,6 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [Overview](https://cli.fcbyk.com/docs)
 - [Command line](https://cli.fcbyk.com/docs/cli/commands)
-- [Add & Remove](https://cli.fcbyk.com/docs/cli/add)
 - [File](https://cli.fcbyk.com/docs/cli/file)
 - [Print](https://cli.fcbyk.com/docs/cli/print)
 - [Alias configuration](https://cli.fcbyk.com/docs/alias/config)

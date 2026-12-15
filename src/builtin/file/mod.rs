@@ -6,6 +6,7 @@
 pub(crate) mod complete;
 pub(crate) mod io;
 pub(crate) mod prompt;
+pub(crate) mod script;
 pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;

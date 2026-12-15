@@ -1,14 +1,14 @@
-//! `clone`、`merge` 与 `add` 共用的来源加载：位置参数形态与 `--tap` 索引路由。
+//! `clone`、`merge` 共用的来源加载：位置参数形态与 `--tap` 索引路由。
 //!
-//! 三者都只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
-//! clone 落成新文件，merge 并入现有文件，add 先按 [`tap::TapName`] 命名再落盘。
-//! `--tap` 的脚本条目也在这里变成别名文件正文——三个动词都照着同一份来源干活。
+//! 两者都只在这里取到已校验的 [`source::Loaded`]，后续写回策略各管各的：
+//! clone 落成新文件，merge 并入现有文件。`--tap` 的脚本条目也在这里变成别名
+//! 文件正文，两个动词都照着同一份来源干活。
 
 use std::path::Path;
 
+use crate::builtin::file::script;
 use crate::builtin::file::source;
 use crate::builtin::file::verbs::tap;
-use crate::builtin::installed::script;
 use crate::builtin::tap::{DefaultRepo, default_repo};
 use crate::model::PathLayout;
 use crate::utils::path::canonical;
@@ -277,7 +277,7 @@ fn tap_key_ambiguous(key: &str, matches: &[tap::Match]) -> String {
 
 /// 打印路由结果并加载目标；目标形态决定走本地还是远程。
 ///
-/// 以脚本后缀结尾的目标不是别名文件，而是按 `add --scripts` 生成的别名文件。
+/// 以脚本后缀结尾的目标不是别名文件，而是按脚本条目生成的别名文件。
 fn load_target(
     key: &str,
     target: tap::Target,
@@ -379,7 +379,10 @@ mod tests {
 
         let (loaded, name) = load_tap("aaa/bb/hello", &layout(&temp)).unwrap();
 
-        assert_eq!(name.triple(), "aaa/bb/hello");
+        assert_eq!(
+            (name.user.as_str(), name.repo.as_str(), name.key.as_str()),
+            ("aaa", "bb", "hello")
+        );
         let document: Value = serde_json::from_slice(&loaded.data).unwrap();
         assert_eq!(document["$deps"]["pip"], json!(["rich"]));
         assert_eq!(document["$deps"]["files"][0]["name"], json!("hello.py"));
@@ -440,7 +443,10 @@ mod tests {
 
         let (_, name) = load_tap("hello", &layout(&temp)).unwrap();
 
-        assert_eq!(name.triple(), "aaa/bb/hello");
+        assert_eq!(
+            (name.user.as_str(), name.repo.as_str(), name.key.as_str()),
+            ("aaa", "bb", "hello")
+        );
     }
 
     #[test]

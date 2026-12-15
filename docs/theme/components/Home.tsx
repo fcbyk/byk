@@ -189,7 +189,7 @@ export function BykHome() {
             href={`${langPrefix}/docs/alias/config#dependencies`}
             className="b-feature"
           >
-            <span className="b-feature__mark">byk -c add aaa/tools/fmt</span>
+            <span className="b-feature__mark">$deps</span>
             <h3 className="b-feature__title">{t('homeFeat2Title')}</h3>
             <p className="b-feature__desc">
               {t('homeFeat2DescA')}{' '}

@@ -1,51 +1,27 @@
-//! `byk -c add --scripts`：把脚本变成 `scripts_<key>.byk.json` 里的别名。
+//! `byk.tap.json` 里以脚本后缀结尾的条目：在内存里解析成一份别名文件正文。
 //!
-//! 别名文件是唯一的事实来源：脚本本体、额外文件与 pip/npm 包都写进 `$deps`，
-//! 落盘后再跑 `deps install`。脚本头的 `byk-alias` 块提供 name / desc / files /
-//! pip / npm；没写 name 时 key 取文件名。
-//!
-//! `byk.tap.json` 里以脚本后缀结尾的字符串条目走同一套解析（[`tap_entry`]），
-//! 区别只在 key：索引的 key 就是这个别名的名字，脚本头部的 `name` 只属于
-//! `--scripts`。
+//! 脚本头的 `byk-alias` 块提供 name / desc / files / pip / npm；索引的 key 才是
+//! 别名的名字，脚本头部的 `name` 只用来提醒两者不一致。
 
 use std::collections::HashSet;
 use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
 use crate::builtin::file::source::{Forge, fetch_script, forge_script_url};
-use crate::builtin::file::verbs::deps;
 use crate::deps::Origin;
-use crate::model::{DEFAULT_DOMAIN, PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::net::mirror::{carries_credentials, display_url};
 use crate::resolve::{PYTHON_VAR, validate_filename};
 use crate::utils::path::{canonical, expand_home};
 use crate::utils::quote::quote;
 
-use super::ledger;
-
-pub(super) fn run(source: &str, layout: &PathLayout) -> Result<(), String> {
-    let plan = plan(source, None, layout)?;
-    check_available(&plan, layout)?;
-
-    let path = write_alias_file(&plan, layout)?;
-    if let Err(message) = record(&plan, layout) {
-        let _ = fs::remove_file(&path);
-        return Err(message);
-    }
-    eprintln!("Installed {} to {}", plan.triple(), path.display());
-
-    install_deps(&plan.stem, layout)
-}
-
-/// tap 索引里的脚本条目：key 由索引给出，其余解析与 `--scripts` 完全一致。
+/// tap 索引里的脚本条目：key 由索引给出，其余从脚本头部解析。
 ///
-/// 返回的是生成好的别名文件正文——它与 `add --scripts` 落盘的样子一模一样，
-/// 调用方只管把它当成一份普通来源。
+/// 返回的是生成好的别名文件正文，调用方只管把它当成一份普通来源。
 pub(crate) fn tap_entry(raw: &str, key: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
-    let plan = plan(raw, Some(key), layout)?;
+    let plan = plan(raw, key, layout)?;
     let document = Value::Object(alias_document(&plan));
     crate::utils::json::pretty_line(&document).map(String::into_bytes)
 }
@@ -57,20 +33,9 @@ pub(crate) fn is_script_target(target: &str) -> bool {
     Kind::from_name(name).is_some()
 }
 
-fn install_deps(stem: &str, layout: &PathLayout) -> Result<(), String> {
-    let scope = Scope::Named(DEFAULT_DOMAIN.to_string());
-    let (target, declared) = deps::declaration(&scope, stem, layout)?;
-    match declared {
-        Some(decl) => deps::install(&scope, stem, &target, layout, &decl, false),
-        None => Ok(()),
-    }
-}
-
 #[derive(Debug)]
 struct Plan {
     key: String,
-    /// `scripts_<key>`：别名文件名，也是依赖目录名。
-    stem: String,
     kind: Kind,
     /// 脚本在依赖目录里的文件名。
     name: String,
@@ -82,14 +47,8 @@ struct Plan {
     desc: Option<String>,
 }
 
-impl Plan {
-    fn triple(&self) -> String {
-        format!("{}/{}", ledger::SCRIPT_SCOPE, self.key)
-    }
-}
-
-/// `key` 是按索引来的名字：给了就压过脚本头部的 `name`，两者不一致时提醒一次。
-fn plan(raw: &str, key: Option<&str>, layout: &PathLayout) -> Result<Plan, String> {
+/// `key` 按索引来：它就是这个别名的名字，脚本头部的 `name` 只用于提醒不一致。
+fn plan(raw: &str, key: &str, layout: &PathLayout) -> Result<Plan, String> {
     let source = resolve_source(raw)?;
     let name = script_name(&source)?;
     let label = source.label();
@@ -102,17 +61,8 @@ fn plan(raw: &str, key: Option<&str>, layout: &PathLayout) -> Result<Plan, Strin
         std::str::from_utf8(&content).map_err(|_| format!("Script is not valid UTF-8: {label}"))?;
     let meta = parse_meta(text, kind)?.unwrap_or_default();
 
-    let (key, fix) = match key {
-        Some(key) => (index_key(key, meta.name.as_deref()), INDEX_HINT),
-        None => (
-            match meta.name.as_deref().map(str::trim) {
-                Some(name) if !name.is_empty() => name.to_string(),
-                _ => derive_key(&name)?,
-            },
-            SCRIPT_HINT,
-        ),
-    };
-    validate_key(&key, fix)?;
+    let key = index_key(key, meta.name.as_deref());
+    validate_key(&key, INDEX_HINT)?;
 
     if kind == Kind::Node && !meta.pip.is_empty() {
         return Err("\"pip\" only applies to Python scripts".to_string());
@@ -122,7 +72,6 @@ fn plan(raw: &str, key: Option<&str>, layout: &PathLayout) -> Result<Plan, Strin
     }
 
     Ok(Plan {
-        stem: format!("{}_{}", ledger::SCRIPT_SCOPE, key),
         key,
         kind,
         files: resolve_files(&meta.files, &source)?,
@@ -288,21 +237,6 @@ impl Kind {
     }
 }
 
-fn derive_key(name: &str) -> Result<String, String> {
-    let stem = Path::new(name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default();
-    if stem.is_empty() || !validate_filename(stem) {
-        return Err(format!(
-            "Cannot derive an alias key from {name}\nHint: add `name = \"...\"` to the byk-alias block; keys allow letters, digits, '-' and '_'"
-        ));
-    }
-    Ok(stem.to_string())
-}
-
-/// 键不合法时该改哪儿：两种来源的修法不同，`--scripts` 改脚本头，索引条目改 key。
-const SCRIPT_HINT: &str = "set `name` in the byk-alias block to another key";
 const INDEX_HINT: &str = "rename the key in byk.tap.json";
 
 fn validate_key(key: &str, fix: &str) -> Result<(), String> {
@@ -314,9 +248,7 @@ fn validate_key(key: &str, fix: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 索引的 key 就是这个别名的名字：`add` / `remove` 拿它寻址，换个名字就再也对不上。
-///
-/// 脚本头部的 `name` 因此只属于 `--scripts`；两者不一致时提醒一句，仍按 key 落盘。
+/// 索引的 key 就是这个别名的名字；脚本头部的 `name` 只用于提醒不一致。
 fn index_key(key: &str, declared: Option<&str>) -> String {
     let declared = declared.map(str::trim).filter(|name| !name.is_empty());
     if let Some(declared) = declared.filter(|name| *name != key) {
@@ -567,42 +499,6 @@ fn clean_packages(packages: &[String], field: &str) -> Result<Vec<String>, Strin
     Ok(out)
 }
 
-// ── 落盘 ─────────────────────────────────────────────────────────────
-
-fn check_available(plan: &Plan, layout: &PathLayout) -> Result<(), String> {
-    let object = ledger::read(&layout.add_ledger_path())?;
-
-    let triple = plan.triple();
-    if object.contains_key(&triple) {
-        return Err(format!(
-            "Already installed: {triple}\nHint: `byk -c remove {triple}` first"
-        ));
-    }
-    if let Some((other, _)) = object
-        .iter()
-        .find(|(_, value)| value.as_str() == Some(plan.stem.as_str()))
-    {
-        return Err(format!(
-            "File name collision: {:?} and {:?} both map to {}.byk.json\nHint: `byk -c remove {}` first",
-            other, triple, plan.stem, other
-        ));
-    }
-
-    let file = alias_path(layout, &plan.stem);
-    match fs::symlink_metadata(&file) {
-        Ok(_) => Err(format!(
-            "File already exists: {}\nHint: it was not installed by `byk -c add`; move or remove it first",
-            file.display()
-        )),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Failed to inspect {}: {e}", file.display())),
-    }
-}
-
-fn alias_path(layout: &PathLayout, stem: &str) -> PathBuf {
-    layout.alias_dir().join(format!("{stem}.byk.json"))
-}
-
 fn alias_document(plan: &Plan) -> Map<String, Value> {
     let mut files = Vec::with_capacity(plan.files.len() + 1);
     files.push(json!({ "src": plan.src, "name": plan.name }));
@@ -646,27 +542,11 @@ fn command(plan: &Plan) -> String {
     format!("{} {} ${{...args}}", plan.kind.runner(), path)
 }
 
-fn write_alias_file(plan: &Plan, layout: &PathLayout) -> Result<PathBuf, String> {
-    let path = alias_path(layout, &plan.stem);
-    crate::utils::json::write_object(&path, &alias_document(plan))?;
-    Ok(path)
-}
-
-fn record(plan: &Plan, layout: &PathLayout) -> Result<(), String> {
-    let path = layout.add_ledger_path();
-    let mut object = ledger::read(&path)?;
-    object.insert(plan.triple(), Value::String(plan.stem.clone()));
-    ledger::write(&path, &object).map_err(|err| {
-        format!(
-            "{err}\nHint: the alias file is on disk but not recorded; delete it or fix {} by hand",
-            path.display()
-        )
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::path::Path;
 
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
         PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
@@ -678,20 +558,16 @@ mod tests {
         path
     }
 
-    fn read(path: &Path) -> Value {
-        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
-    }
-
     fn slash(path: impl AsRef<Path>) -> String {
         path.as_ref().to_string_lossy().replace('\\', "/")
     }
 
     /// 只组装文档，不装依赖：pip/npm 的断言不该真的跑一次包管理器。
-    fn document(raw: &str, layout: &PathLayout) -> Value {
-        Value::Object(alias_document(&plan(raw, None, layout).unwrap()))
+    fn document(raw: &str, key: &str, layout: &PathLayout) -> Value {
+        Value::Object(alias_document(&plan(raw, key, layout).unwrap()))
     }
 
-    /// 索引条目：key 来自 tap，正文与 `--scripts` 生成的完全一致。
+    /// 索引条目：key 来自 tap。
     fn entry(raw: &str, key: &str, layout: &PathLayout) -> Result<Value, String> {
         tap_entry(raw, key, layout).map(|data| serde_json::from_slice(&data).unwrap())
     }
@@ -702,10 +578,8 @@ mod tests {
         let layout = layout(&temp);
         let source = script(&temp, "hello.py", "print('hi')\n");
 
-        run(source.to_str().unwrap(), &layout).unwrap();
+        let value = document(source.to_str().unwrap(), "hello", &layout);
 
-        let path = layout.alias_dir().join("scripts_hello.byk.json");
-        let value = read(&path);
         assert_eq!(
             value["$deps"]["files"][0]["src"],
             json!(slash(canonical(&source)))
@@ -715,27 +589,6 @@ mod tests {
         let command = format!("${{python}} {} ${{...args}}", quote("${deps_dir}/hello.py"));
         assert_eq!(value["hello"]["$cmd"], json!(command));
         assert!(value["hello"].get("$paths").is_none());
-
-        let copied = layout
-            .alias_dir()
-            .join(".byk_deps")
-            .join("scripts_hello")
-            .join("hello.py");
-        assert_eq!(fs::read_to_string(copied).unwrap(), "print('hi')\n");
-    }
-
-    #[test]
-    fn the_ledger_records_the_scripts_triple() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-        let source = script(&temp, "hello.py", "print('hi')\n");
-
-        run(source.to_str().unwrap(), &layout).unwrap();
-
-        assert_eq!(
-            crate::utils::json::read_value(&layout.add_ledger_path()).unwrap()["scripts/hello"],
-            json!("scripts_hello")
-        );
     }
 
     #[test]
@@ -746,7 +599,7 @@ mod tests {
         let source = script(&temp, "tool.py", body);
         fs::write(temp.path().join("data.txt"), "payload").unwrap();
 
-        let value = document(source.to_str().unwrap(), &layout);
+        let value = document(source.to_str().unwrap(), "greet", &layout);
 
         assert_eq!(value["greet"]["$desc"], json!("say hello"));
         assert_eq!(value["$deps"]["pip"], json!(["requests<3", "rich"]));
@@ -765,49 +618,12 @@ mod tests {
             "/* /// byk-alias\nname = \"hello\"\nnpm = [\"chalk@^5\"]\n/// */\nconsole.log('hi')\n";
         let source = script(&temp, "hello.mjs", body);
 
-        let value = document(source.to_str().unwrap(), &layout);
+        let value = document(source.to_str().unwrap(), "hello", &layout);
 
         let command = format!("node {} ${{...args}}", quote("${deps_dir}/hello.mjs"));
         assert_eq!(value["hello"]["$cmd"], json!(command));
         assert_eq!(value["$deps"]["npm"], json!(["chalk@^5"]));
         assert_eq!(value["hello"]["$paths"], json!(["${deps_npm_bin}"]));
-    }
-
-    #[test]
-    fn the_key_defaults_to_the_file_stem_and_can_come_from_metadata() {
-        assert_eq!(derive_key("hello.py").unwrap(), "hello");
-        assert_eq!(derive_key("中文.py").unwrap(), "中文");
-        assert!(derive_key("a.b.py").is_err());
-        assert!(derive_key(".py").is_err());
-    }
-
-    #[test]
-    fn a_builtin_name_is_a_legal_key_now() {
-        // 名字不再被内置命令占用：`file` 这个别名和 `-c file` 各走各的
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-        let source = script(&temp, "file.py", "print('hi')\n");
-
-        assert!(run(source.to_str().unwrap(), &layout).is_ok());
-        assert!(layout.alias_dir().join("scripts_file.byk.json").exists());
-    }
-
-    #[test]
-    fn refuses_an_existing_file_or_ledger_entry() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-        let source = script(&temp, "hello.py", "print('hi')\n");
-        run(source.to_str().unwrap(), &layout).unwrap();
-
-        let err = run(source.to_str().unwrap(), &layout).unwrap_err();
-        assert_eq!(
-            err,
-            "Already installed: scripts/hello\nHint: `byk -c remove scripts/hello` first"
-        );
-
-        fs::write(layout.add_ledger_path(), "{}").unwrap();
-        let err = run(source.to_str().unwrap(), &layout).unwrap_err();
-        assert!(err.starts_with("File already exists:"), "{err}");
     }
 
     #[test]
@@ -820,7 +636,7 @@ mod tests {
             "# /// byk-alias\n# npm = [\"chalk\"]\n# ///\n",
         );
         assert!(
-            run(py.to_str().unwrap(), &layout)
+            entry(py.to_str().unwrap(), "a", &layout)
                 .unwrap_err()
                 .contains("only applies to Node.js")
         );
@@ -831,7 +647,7 @@ mod tests {
             "/* /// byk-alias\npip = [\"rich\"]\n/// */\n",
         );
         assert!(
-            run(js.to_str().unwrap(), &layout)
+            entry(js.to_str().unwrap(), "b", &layout)
                 .unwrap_err()
                 .contains("only applies to Python")
         );
@@ -849,7 +665,7 @@ mod tests {
             "# /// byk-alias\n# files = [\"data.txt\", \"https://e.com/x\"]\n# ///\n",
         );
 
-        let value = document(source.to_str().unwrap(), &layout);
+        let value = document(source.to_str().unwrap(), "tool", &layout);
 
         assert_eq!(
             value["$deps"]["files"][1],
@@ -908,7 +724,7 @@ mod tests {
         let layout = layout(&temp);
         let note = script(&temp, "x.txt", "hi");
         assert!(
-            run(note.to_str().unwrap(), &layout)
+            entry(note.to_str().unwrap(), "x", &layout)
                 .unwrap_err()
                 .contains("expected a .py, .js, .mjs or .cjs file")
         );

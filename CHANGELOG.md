@@ -1,3 +1,9 @@
+## Unreleased
+
+### Breaking Changes
+
+- **`add` / `remove`**: removed — `byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`, then `byk -c file alias@hello deps install` if the file declares `$deps`; `byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`; `--scripts` and the `add.json` ledger go with them, while script entries in `byk.tap.json` still work
+
 ## v0.12.0 (2026-12-12)
 
 ### Breaking Changes

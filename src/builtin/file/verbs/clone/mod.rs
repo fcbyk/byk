@@ -4,26 +4,12 @@
 //! `github:` / `gitee:` / `jsdelivr:` / `ghproxy:` 前缀——平台与传输通道都写在
 //! 前缀里，所以没有对应的选项。`-t` / `--tap` 走索引路由。
 
-use crate::builtin::file::source;
 use crate::builtin::file::verbs::source_load::SourceArg;
 use crate::model::PathLayout;
 use crate::model::Scope;
 use imp::Options;
 
 pub(crate) use imp::prepare;
-
-/// 把已经加载好的来源落成一个新文件。
-///
-/// `add` 已经自己解析过来源（它要拿来源身份拼文件名），再走一遍 `--tap` 就是
-/// 第二次网络请求。
-pub(crate) fn apply_loaded(
-    scope: &Scope,
-    stem: &str,
-    loaded: &source::Loaded,
-    layout: &PathLayout,
-) -> Result<(), String> {
-    imp::apply_loaded(scope, stem, loaded, layout)
-}
 
 pub(crate) fn run(
     scope: &Scope,

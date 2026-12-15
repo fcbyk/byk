@@ -6,11 +6,6 @@
   },
   {
     "type": "file",
-    "name": "add",
-    "label": "Add & Remove"
-  },
-  {
-    "type": "file",
     "name": "file",
     "label": "File"
   },

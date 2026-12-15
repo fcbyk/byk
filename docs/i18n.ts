@@ -69,16 +69,16 @@ export const i18nSource = {
     en: 'Dependencies travel with the alias',
   },
   homeFeat2DescA: {
-    zh: '$deps 里写文件、pip 包与 npm 包，装进这个文件自己的目录；装现成的就',
-    en: 'Files, pip packages, and npm packages go into $deps and install into that file\'s own directory; for a published one, ',
+    zh: '$deps 里写文件、pip 包与 npm 包，装进这个文件自己的目录；手动装一次就',
+    en: 'Files, pip packages, and npm packages go into $deps and install into that file\'s own directory; install them by hand with ',
   },
   homeFeat2Token: {
-    zh: 'byk -c add user/repo/key',
-    en: 'byk -c add user/repo/key',
+    zh: 'byk -c file alias@tool deps install',
+    en: 'byk -c file alias@tool deps install',
   },
   homeFeat2DescB: {
-    zh: '，依赖与安装记录一次做完。',
-    en: ' brings its dependencies and install record in one step.',
+    zh: '。',
+    en: '.',
   },
   homeFeat2More: {
     zh: '安装与依赖',

@@ -402,7 +402,7 @@ def test_a_prefixed_name_is_a_different_repository(runner, tmp_path):
 
 
 def test_a_script_entry_clones_as_the_alias_file_it_generates(runner, tmp_path):
-    """值以 .py 结尾时不再是别名文件，而是按 `add --scripts` 解析出来的别名。"""
+    """值以 .py 结尾时不再是别名文件，而是按脚本条目解析出来的别名。"""
     env, _ = fake_git(
         tmp_path,
         files={

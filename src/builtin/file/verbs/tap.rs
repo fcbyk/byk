@@ -70,20 +70,12 @@ impl Spec {
 
 /// 一次 tap 路由的来源身份：`<user>/<repo>/<key>`。
 ///
-/// `byk -c add` 拿它拼文件名与账本键，所以 ref 不在里面——同一来源换 ref 仍是同一个
-/// 身份，想换版本得先 `remove`。
+/// ref 不在里面——同一来源换 ref 仍是同一个身份。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TapName {
     pub(super) user: String,
     pub(super) repo: String,
     pub(super) key: String,
-}
-
-impl TapName {
-    /// 完整三元组：账本键与 `remove` 的目标都是它。
-    pub(crate) fn triple(&self) -> String {
-        format!("{}/{}/{}", self.user, self.repo, self.key)
-    }
 }
 
 fn parse_spec(spec: &str) -> Result<Spec, String> {
@@ -1044,7 +1036,14 @@ mod tests {
             spec.local_index_path(Path::new("/root")).unwrap(),
             PathBuf::from("/root/tap/fcbyk/byk-tap/byk.tap.json")
         );
-        assert_eq!(spec.name().triple(), "fcbyk/tap/build");
+        assert_eq!(
+            (
+                spec.name().user.as_str(),
+                spec.name().repo.as_str(),
+                spec.name().key.as_str()
+            ),
+            ("fcbyk", "tap", "build")
+        );
     }
 
     #[test]
