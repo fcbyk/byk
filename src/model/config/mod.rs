@@ -289,6 +289,39 @@ impl Config {
         &self.object
     }
 
+    /// config 里的 `lock` 字段原值；存在即锁开启。
+    pub(crate) fn lock_value(&self) -> Option<&Value> {
+        self.object.get("lock")
+    }
+
+    pub(crate) fn lock_enabled(&self) -> bool {
+        self.object.contains_key("lock")
+    }
+
+    pub(crate) fn set_lock_hash(&mut self, hash: &str) {
+        self.object
+            .insert("lock".to_string(), Value::String(hash.to_string()));
+    }
+
+    pub(crate) fn clear_lock(&mut self) -> bool {
+        self.object.remove("lock").is_some()
+    }
+
+    /// 设置里的 `domains` 子树；缺省为空对象，读不懂的整份设置报错。
+    pub(crate) fn domains_subtree(&self) -> Result<Value, String> {
+        if !self.usable {
+            return Err(format!(
+                "{} cannot be read as a JSON object",
+                self.path.display()
+            ));
+        }
+        Ok(self
+            .object
+            .get(super::domain::DOMAINS_KEY)
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new())))
+    }
+
     /// 文件里所有读不懂的值，各配一行警告。
     pub(crate) fn value_warnings(&self, domains: &Domains) -> Vec<String> {
         let mut warnings = Vec::new();

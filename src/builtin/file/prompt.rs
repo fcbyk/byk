@@ -39,6 +39,16 @@ pub(crate) fn confirm(
     title: &str,
     note: Option<&str>,
 ) -> Result<Confirmation, String> {
+    confirm_word(path, confirm_token(stem), title, note)
+}
+
+/// 要求输入指定确认词；`refresh` 这类没有文件 stem 的目标直接给词。
+pub(crate) fn confirm_word(
+    path: &Path,
+    expected: &str,
+    title: &str,
+    note: Option<&str>,
+) -> Result<Confirmation, String> {
     eprintln!();
     eprintln!("{}", title.yellow());
     eprintln!("  {}", path.display().to_string().dimmed());
@@ -47,7 +57,6 @@ pub(crate) fn confirm(
     }
     eprintln!();
 
-    let expected = confirm_token(stem);
     let plain = format!("  Type {expected}: ");
     let colored = format!("  {} {}: ", "Type".dimmed(), expected.yellow());
 

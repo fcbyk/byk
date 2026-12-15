@@ -7,6 +7,7 @@
 
 pub(crate) mod config;
 pub(crate) mod file;
+pub(crate) mod lock;
 pub(crate) mod print;
 pub(crate) mod shell;
 
@@ -20,6 +21,7 @@ use crate::outcome::{CommandResult, Outcome};
 const COMMANDS: &[(&str, &str)] = &[
     ("config", "edit byk's settings"),
     ("file", "edit alias files"),
+    ("lock", "manage the alias integrity lock"),
     ("print", "print what byk knows"),
     ("shell", "manage shell completion"),
 ];
@@ -53,6 +55,7 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
     match command {
         "config" => config::describe(candidate),
         "file" => file::describe(candidate),
+        "lock" => lock::describe(candidate),
         "print" => print::describe(context, candidate),
         "shell" => shell::describe(candidate),
         _ => None,
@@ -75,6 +78,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
     match command {
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
+        "lock" => lock::run(args, layout).map(Outcome::from_code),
         "print" => print::run(args, layout).map(Outcome::from_code),
         "shell" => shell::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
@@ -99,7 +103,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "file", "print", "shell"] {
+        for name in ["config", "file", "lock", "print", "shell"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -113,7 +117,7 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["config", "file", "print", "shell"]);
+        assert_eq!(names, vec!["config", "file", "lock", "print", "shell"]);
     }
 
     #[test]
