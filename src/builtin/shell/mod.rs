@@ -395,12 +395,12 @@ fn non_empty_var(name: &str) -> Option<OsString> {
 fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) -> String {
     let mut fields = vec![
         (
-            tr!("Shell:", "Shell："),
+            tr!("Shell:", "Shell:"),
             format!("{} ({})", detected.shell.name(), detected.source.label()),
             Tone::Plain,
         ),
         (
-            tr!("FilePath:", "文件路径："),
+            tr!("FilePath:", "文件路径:"),
             path.display().to_string(),
             Tone::Plain,
         ),
@@ -409,7 +409,7 @@ fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) ->
     // dotfiles 里 `.zshrc` 常是链接；改之前先让用户看见真正落到哪儿
     if let Some(target) = rc::link_target(path) {
         fields.push((
-            tr!("Target:", "目标："),
+            tr!("Target:", "目标:"),
             target.display().to_string(),
             Tone::Plain,
         ));
@@ -420,7 +420,7 @@ fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) ->
     } else {
         Tone::Good
     };
-    fields.push((tr!("Completion:", "补全："), state.label(), tone));
+    fields.push((tr!("Completion:", "补全:"), state.label(), tone));
 
     let mut text = format!("\n{}", render_fields(&fields));
     if stale {
@@ -438,18 +438,14 @@ fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) ->
 /// cmd / `sh` 之类：只有「没有文件」和为什么，上下各留一个空行。
 fn render_no_file(missing: &NoFile) -> String {
     let fields = [
+        (tr!("Shell:", "Shell:"), missing.shell_column(), Tone::Plain),
         (
-            tr!("Shell:", "Shell："),
-            missing.shell_column(),
-            Tone::Plain,
-        ),
-        (
-            tr!("FilePath:", "文件路径："),
+            tr!("FilePath:", "文件路径:"),
             tr!("(none)", "（无）").to_string(),
             Tone::Plain,
         ),
         (
-            tr!("Completion:", "补全："),
+            tr!("Completion:", "补全:"),
             tr!("not available", "不可用").to_string(),
             Tone::Warn,
         ),
@@ -503,14 +499,14 @@ fn render_help(status: &str) -> String {
     output.push('\n');
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         USAGE.get()
     ));
-    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
     output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
     output.push('\n');
-    output.push_str(&table::section(tr!("Items:", "对象："), &items));
+    output.push_str(&table::section(tr!("Items:", "对象:"), &items));
     output.push('\n');
     output
 }
@@ -523,7 +519,7 @@ pub(crate) fn render_verb_help(info: &VerbInfo) -> String {
         .iter()
         .map(|(name, description)| ((*name).to_string(), description.get()))
         .collect();
-    output.push_str(&table::section(tr!("Items:", "对象："), &items));
+    output.push_str(&table::section(tr!("Items:", "对象:"), &items));
     output.push('\n');
     output
 }

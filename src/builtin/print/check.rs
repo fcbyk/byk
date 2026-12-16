@@ -147,7 +147,7 @@ fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
             };
             let mut lines = diagnostic.message.split('\n');
             if let Some(first) = lines.next() {
-                output.push_str(&format!("  {}{} {}\n", label, tr!(":", "："), first));
+                output.push_str(&format!("  {}: {}\n", label, first));
             }
             for line in lines {
                 output.push_str(&format!("{}{}\n", " ".repeat(2 + width + 2), line));

@@ -80,7 +80,7 @@ def test_set_lang_then_list_is_chinese(runner):
 
     r = runner.run("-c", "config")
     assert r.returncode == 0, r.stderr
-    assert "文件路径：" in r.stdout
+    assert "文件路径: " in r.stdout
     assert "界面语言" in r.stdout
     assert "（默认）" in r.stdout
     assert "获取 GitHub 文件的方式" in r.stdout
@@ -157,39 +157,39 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("-h")
     assert r.returncode == 0, r.stderr
-    assert "用法：" in r.stdout
-    assert "选项：" in r.stdout
-    assert "用法： byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
+    assert "用法:" in r.stdout
+    assert "选项:" in r.stdout
+    assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
 
     r = runner.run("-c", "file")
     assert r.returncode == 0, r.stderr
-    assert "用法： byk -c file <目标> [选项] [命令] [参数]..." in r.stdout
+    assert "用法: byk -c file <目标> [选项] [命令] [参数]..." in r.stdout
 
     r = runner.run("-c", "file", "alias@ops", "set", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法： byk -c file alias@ops set [选项] [键]" in r.stdout
+    assert "用法: byk -c file alias@ops set [选项] [键]" in r.stdout
 
     r = runner.run("-c", "config", "get", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法： byk -c config get [选项] <设置项>" in r.stdout
+    assert "用法: byk -c config get [选项] <设置项>" in r.stdout
 
     r = runner.run("-c", "print", "resolve", "-h")
     assert r.returncode == 0, r.stderr
     assert (
-        "用法： byk -c print resolve [--scope <file>] [--json] <键> [参数...]"
+        "用法: byk -c print resolve [--scope <file>] [--json] <键> [参数...]"
         in r.stdout
     )
 
     r = runner.run("-c", "hash", "-h")
     assert r.returncode == 0, r.stderr
-    assert "哈希：" in r.stdout
+    assert "哈希:" in r.stdout
     assert "按完整性哈希锁校验别名文件。" in r.stdout
-    assert "用法： byk -c hash [命令 [选项]]" in r.stdout
+    assert "用法: byk -c hash [命令 [选项]]" in r.stdout
 
     r = runner.run("-c", "shell")
     assert r.returncode == 0, r.stderr
-    assert "补全：" in r.stdout
-    assert "用法： byk -c shell [选项] [命令] [项]" in r.stdout
+    assert "补全:" in r.stdout
+    assert "用法: byk -c shell [选项] [命令] [项]" in r.stdout
 
     r = runner.run("-c", "file", "nope@x", "bogus")
     assert r.returncode == 1

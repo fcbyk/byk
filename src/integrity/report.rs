@@ -22,7 +22,7 @@ fn short(hash: &str) -> &str {
 ///
 /// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
 pub(crate) fn hash_line(layout: &PathLayout) -> String {
-    let label = tr!("Hash:", "哈希：").green().bold();
+    let label = tr!("Hash:", "哈希:").green().bold();
     match check_full(layout) {
         CheckResult::Off => format!("{} {}", label, tr!("unlocked", "未锁定")),
         CheckResult::LockFileFailed(_) => format!(
@@ -66,12 +66,12 @@ fn lock_failure_text(failure: &LockFileFailure) -> String {
         "锁文件校验失败：{}",
         display_path(&failure.path)
     )];
-    lines.push(trf!("Reason: {}", "原因：{}", failure.reason));
+    lines.push(trf!("Reason: {}", "原因: {}", failure.reason));
     if let Some(expected) = &failure.expected {
-        lines.push(trf!("Expected: {}", "期望：{}", expected));
+        lines.push(trf!("Expected: {}", "期望: {}", expected));
         lines.push(trf!(
             "Actual: {}",
-            "实际：{}",
+            "实际: {}",
             failure
                 .actual
                 .as_deref()
@@ -92,7 +92,7 @@ fn diff_section(title: &str, items: &[String]) -> Option<String> {
     if items.is_empty() {
         return None;
     }
-    let mut section = trf!("{}:", "{}：", title);
+    let mut section = format!("{title}:");
     for item in items {
         section.push_str(&format!("\n  - {item}"));
     }
@@ -111,39 +111,39 @@ fn diff_text(diff: &Diff) -> String {
         sections.push(section);
     }
     if diff.config_changed {
-        let mut section = tr!("Config:\n  - domains", "配置：\n  - domains").to_string();
+        let mut section = tr!("Config:\n  - domains", "配置:\n  - domains").to_string();
         if let Some(error) = &diff.config_error {
             section.push_str(&trf!(" ({})", "（{}）", error));
         }
         sections.push(section);
     }
     if sections.is_empty() && diff.total_mismatch {
-        sections.push(tr!("Total:\n  - hash mismatch", "总计：\n  - 哈希不匹配").to_string());
+        sections.push(tr!("Total:\n  - hash mismatch", "总计:\n  - 哈希不匹配").to_string());
     }
     sections.join("\n\n")
 }
 
 fn verified_info(verified: &Verified) -> String {
     let mut output = String::new();
-    output.push_str(&trf!("Hash: {}\n", "哈希：{}\n", verified.lock.total));
+    output.push_str(&trf!("Hash: {}\n", "哈希: {}\n", verified.lock.total));
     output.push_str(&trf!(
         "Time: {}\n",
-        "时间：{}\n",
+        "时间: {}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(&trf!(
         "Lock file: {} (matches byk.config.json)\n",
-        "锁文件：{}（与 byk.config.json 匹配）\n",
+        "锁文件: {}（与 byk.config.json 匹配）\n",
         verified.lock_file_hash
     ));
-    output.push_str(&trf!("Config: {}\n", "配置：{}\n", verified.lock.config));
-    output.push_str(tr!("Domains:\n", "域：\n"));
+    output.push_str(&trf!("Config: {}\n", "配置: {}\n", verified.lock.config));
+    output.push_str(tr!("Domains:\n", "域:\n"));
     for (domain, files) in &verified.lock.domains {
         if files.is_empty() {
-            output.push_str(&trf!("  {}: (no files)\n", "  {}：（无文件）\n", domain));
+            output.push_str(&trf!("  {}: (no files)\n", "  {}: （无文件）\n", domain));
             continue;
         }
-        output.push_str(&trf!("  {}:\n", "  {}：\n", domain));
+        output.push_str(&format!("  {}:\n", domain));
         for (filename, record) in files {
             match record {
                 FileRecord::Hash(hash) => {
@@ -173,12 +173,12 @@ fn verified_conflict(verified: &Verified) -> String {
     }
     output.push_str(&trf!(
         "Expected total: {}\n",
-        "期望总计：{}\n",
+        "期望总计: {}\n",
         verified.lock.total
     ));
     output.push_str(&trf!(
         "Current total: {}\n",
-        "当前总计：{}\n",
+        "当前总计: {}\n",
         verified
             .current_total
             .as_deref()
@@ -186,7 +186,7 @@ fn verified_conflict(verified: &Verified) -> String {
     ));
     output.push_str(&trf!(
         "Generated: {}\n",
-        "生成时间：{}\n",
+        "生成时间: {}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(tr!(
@@ -329,7 +329,7 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
 /// `byk -c hash verify` 的输出与退出码。
 pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
     match result {
-        CheckResult::Off => (tr!("Hash: unlocked\n", "哈希：未锁定\n").to_string(), 0),
+        CheckResult::Off => (tr!("Hash: unlocked\n", "哈希: 未锁定\n").to_string(), 0),
         CheckResult::LockFileFailed(failure) => (format!("{}\n", lock_failure_text(failure)), 1),
         CheckResult::Verified(verified) if verified.consistent => (verified_info(verified), 0),
         CheckResult::Verified(verified) => (verified_conflict(verified), 1),

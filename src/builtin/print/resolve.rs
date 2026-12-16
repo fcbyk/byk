@@ -120,20 +120,20 @@ fn split_target(
 /// 请求，多半是想看「到底会跑什么」。
 fn render(response: &ResolveResponse) -> String {
     let mut text = format!("{}\n", response.command);
-    text.push_str(&field(tr!("Cwd:", "工作目录："), response.cwd.display()));
+    text.push_str(&field(tr!("Cwd:", "工作目录:"), response.cwd.display()));
     if !response.paths.is_empty() {
-        text.push_str(&field(tr!("Paths:", "路径："), join_paths(&response.paths)));
+        text.push_str(&field(tr!("Paths:", "路径:"), join_paths(&response.paths)));
     }
-    text.push_str(&field(tr!("Mode:", "模式："), response.mode));
+    text.push_str(&field(tr!("Mode:", "模式:"), response.mode));
     match &response.source_path {
         Some(path) => text.push_str(&field(
-            tr!("Source:", "来源："),
+            tr!("Source:", "来源:"),
             format!("{} ({})", response.source, path.display()),
         )),
-        None => text.push_str(&field(tr!("Source:", "来源："), &response.source)),
+        None => text.push_str(&field(tr!("Source:", "来源:"), &response.source)),
     }
     if let Some(description) = &response.description {
-        text.push_str(&field(tr!("Desc:", "描述："), description));
+        text.push_str(&field(tr!("Desc:", "描述:"), description));
     }
     text
 }

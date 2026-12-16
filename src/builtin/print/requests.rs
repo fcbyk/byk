@@ -25,11 +25,11 @@ impl Shape {
         match self {
             Self::Report => tr!(
                 "Reports — text by default, --json for the same data:",
-                "报告类——默认文本，加 --json 输出同样的数据："
+                "报告类——默认文本，加 --json 输出同样的数据:"
             ),
             Self::Direct => tr!(
                 "Direct — one output form only, no --json:",
-                "直出类——只有一种形态，不支持 --json："
+                "直出类——只有一种形态，不支持 --json:"
             ),
         }
     }

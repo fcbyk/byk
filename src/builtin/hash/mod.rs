@@ -216,13 +216,13 @@ fn help(layout: &PathLayout) -> String {
     ));
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         USAGE.get()
     ));
-    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
     output.push('\n');
     output.push_str(&table::section(
-        tr!("Options (after the command):", "选项（写在命令之后）："),
+        tr!("Options (after the command):", "选项（写在命令之后）:"),
         &options,
     ));
     output.push('\n');

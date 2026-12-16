@@ -27,7 +27,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("BYK v{}", env!("CARGO_PKG_VERSION")),
-                trf!("Docs {}", "文档 {}", DOCS_URL),
+                format!("Docs {DOCS_URL}"),
             ],
             vec![
                 format!(
@@ -35,7 +35,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     "BYK".green().bold(),
                     format!("v{}", env!("CARGO_PKG_VERSION")).cyan().bold()
                 ),
-                trf!("Docs {}", "文档 {}", DOCS_URL).dimmed().to_string(),
+                format!("Docs {DOCS_URL}").dimmed().to_string(),
             ],
         )
     } else if current() == Lang::Zh {
@@ -128,6 +128,14 @@ mod tests {
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], format!("BYK v{}", env!("CARGO_PKG_VERSION")));
         assert_eq!(plain[2], format!("Docs {}", DOCS_URL));
+    }
+
+    #[test]
+    fn docs_line_stays_english_in_both_languages() {
+        crate::i18n::set(Lang::Zh);
+        let plain: Vec<String> = lines(0).iter().map(|l| strip_ansi(l)).collect();
+        assert_eq!(plain[2], format!("Docs {}", DOCS_URL));
+        crate::i18n::set(Lang::En);
     }
 
     #[test]

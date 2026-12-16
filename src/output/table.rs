@@ -33,7 +33,7 @@ pub(crate) fn section<S: AsRef<str>>(title: &str, entries: &[(String, S)]) -> St
 
 /// `Usage:` 一行；终端放不下时按词折行，续行对齐到 `Usage:` 之后。
 pub(crate) fn usage_lines(text: &str, terminal_width: usize) -> Vec<String> {
-    let label = tr!("Usage:", "用法：");
+    let label = tr!("Usage:", "用法:");
     let indent_width = get_display_width(label) + 1;
     let available = terminal_width
         .saturating_sub(indent_width)

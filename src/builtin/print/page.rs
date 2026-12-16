@@ -26,7 +26,7 @@ pub(super) fn index() -> String {
     output.push_str(&trf!(
         "{} byk -c print <REQUEST> [OPTIONS] [ARGS]...\n\n",
         "{} byk -c print <请求> [选项] [参数]...\n\n",
-        tr!("Usage:", "用法：").green().bold()
+        tr!("Usage:", "用法:").green().bold()
     ));
 
     for shape in [Shape::Report, Shape::Direct] {
@@ -46,7 +46,7 @@ pub(super) fn index() -> String {
         tr!("Show this help", "显示此帮助"),
     ));
     options.sort_by(|a, b| a.0.cmp(&b.0));
-    output.push_str(&table::section(tr!("Options:", "选项："), &options));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &options));
     output.push('\n');
     output
 }
@@ -59,7 +59,7 @@ pub(super) fn request(info: &RequestInfo) -> String {
     let tail = info.usage.get();
     output.push_str(&format!(
         "{} byk -c print {}{}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         info.name,
         if tail.is_empty() {
             String::new()
@@ -68,7 +68,7 @@ pub(super) fn request(info: &RequestInfo) -> String {
         }
     ));
     output.push_str(&table::section(
-        tr!("Options:", "选项："),
+        tr!("Options:", "选项:"),
         &options(info.name),
     ));
     output.push('\n');

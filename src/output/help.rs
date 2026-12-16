@@ -79,10 +79,10 @@ pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> St
     output.push_str(context);
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         info.usage_line(base)
     ));
-    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
     output
 }
 

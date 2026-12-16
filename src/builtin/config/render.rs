@@ -25,7 +25,7 @@ pub(crate) fn table(config: &Config, layout: &PathLayout) -> String {
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("FilePath:", "文件路径：").green().bold(),
+        tr!("FilePath:", "文件路径:").green().bold(),
         config.path().display()
     ));
 
@@ -153,17 +153,17 @@ pub(crate) fn help(path: &Path) -> String {
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{} {}\n",
-        tr!("FilePath:", "文件路径：").green().bold(),
+        tr!("FilePath:", "文件路径:").green().bold(),
         path.display()
     ));
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         USAGE.get()
     ));
-    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
     output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
     output.push('\n');
     // 帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住。
     output.push_str(&format!(
@@ -185,16 +185,16 @@ pub(crate) fn verb_help(info: &VerbInfo, path: &Path) -> String {
     output.push_str("\n\n");
     output.push_str(&format!(
         "{} {}\n",
-        tr!("FilePath:", "文件路径：").green().bold(),
+        tr!("FilePath:", "文件路径:").green().bold(),
         path.display()
     ));
     output.push_str(&format!(
         "{} {}\n\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         info.usage_line(BASE)
     ));
     output.push_str(&table::section(
-        tr!("Options:", "选项："),
+        tr!("Options:", "选项:"),
         &options_for(info.name),
     ));
     output.push('\n');

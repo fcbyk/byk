@@ -43,16 +43,16 @@ pub(crate) fn page(layout: &PathLayout) -> String {
     output.push_str(&trf!(
         "{} byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
         "{} byk -c file <目标> [选项] [命令] [参数]...\n\n",
-        tr!("Usage:", "用法：").green().bold()
+        tr!("Usage:", "用法:").green().bold()
     ));
     output.push_str(&table::section(
-        tr!("Targets:", "目标："),
+        tr!("Targets:", "目标:"),
         &file_rows(layout),
     ));
     output.push('\n');
-    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
     output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
     output.push('\n');
     output
 }
@@ -121,19 +121,19 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     output.push_str(&trf!(
         "{} {}\n",
         "{} {}\n",
-        tr!("FilePath:", "文件路径：").green().bold(),
+        tr!("FilePath:", "文件路径:").green().bold(),
         target_line(scope, stem, layout)
     ));
     output.push_str(&trf!(
         "{} {} [OPTIONS] [COMMAND] [ARGS]...\n",
         "{} {} [选项] [命令] [参数]...\n",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         base
     ));
     output.push('\n');
-    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
     output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
     output.push('\n');
     output
 }
@@ -164,7 +164,7 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
 
     let mut usage = format!(
         "{} {} {} {}",
-        tr!("Usage:", "用法：").green().bold(),
+        tr!("Usage:", "用法:").green().bold(),
         base,
         info.name,
         tr!("[OPTIONS]", "[选项]")
@@ -184,16 +184,16 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
     output.push_str(&trf!(
         "{} {}\n",
         "{} {}\n",
-        tr!("FilePath:", "文件路径：").green().bold(),
+        tr!("FilePath:", "文件路径:").green().bold(),
         target
     ));
     output.push_str(&usage);
     output.push_str("\n\n");
-    output.push_str(&table::section(tr!("Options:", "选项："), &entries));
+    output.push_str(&table::section(tr!("Options:", "选项:"), &entries));
     if matches!(info.verb, Verb::Clone | Verb::Merge) {
         output.push('\n');
         output.push_str(&table::section(
-            tr!("Sources:", "来源："),
+            tr!("Sources:", "来源:"),
             &source_rows(layout),
         ));
         output.push_str(tr!(

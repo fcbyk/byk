@@ -2,19 +2,15 @@
 
 ### Breaking Changes
 
-- **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read, move it once
-- **`add` / `remove`**: removed — `byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`; `byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`; `--scripts` and the `add.json` ledger go with them
-- **`$deps` / `file deps`**: removed — drop the field and install what you need yourself; `$deps` is now just an ordinary `$` key, kept but ignored, `byk -c file alias@ops deps ...` is gone, and `rename` / `destroy` no longer move or delete `.byk_deps`. The built-ins stay: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` are unchanged, and `clone` no longer rewrites `$deps.files[].src`
-- **`byk.tap.json` script entries**: removed — point the entry at an alias file instead of a `.py` / `.js` file; `clone --tap` and `merge --tap` read the target as JSON only
-- **`tap` / `--tap`**: the `tap` builtin, the `tap.default` setting, and the `--tap` / `-t` options are removed; routing is now a source prefix, `tap:<user>/<repo>[@<ref>]/<key>`, which always fetches the remote GitHub index — the local `~/.byk/tap/` cache and the single-key shorthand are gone, e.g. `clone --tap aaa/bb/hello` → `clone tap:aaa/bb/hello`
+- **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read
+- **Built-in dependency management**: `add` / `remove`, `$deps`, the `tap` command with `tap.default` and `--tap` / `-t`, and `byk.tap.json` script entries are removed — install what you need yourself; remote sources use the `tap:` prefix instead, e.g. `clone tap:aaa/bb/hello`
 
 ### Features
 
-- **Dependency variables**: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`, anonymous `@`), `${deps_pip_bin}` (`.venv/bin` or `Scripts`), `${deps_npm_bin}` (`node_modules/.bin`) and the new `${py_venv_init}` — a ready command that creates the venv at `${deps_dir}/.venv` with `${python}`, path already quoted — are built-ins for alias files, e.g. `test -d "${deps_pip_bin}" || ${py_venv_init}`; they only give addresses, byk creates, installs and cleans up nothing
-- **`lang`**: a top-level setting switches messages, help pages and settings descriptions between English and Chinese — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG` and uses `en` when none is set
-- **`$desc`**: a description may be localized — write `{ "zh": "...", "en": "..." }` and the dashboard, help, completion and `resolve` pick the language from `lang`; a plain string still serves both
-- **`hash`**: an optional SHA-256 integrity hash lock for non-`work` alias files and file-domain config — `byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`, `-h` shows the `Hash: locked` / `Hash: unlocked` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
-- **Command arrays**: `$cmd` and shorthand leaf values may be arrays of strings, joined in order with a single space into one command string — write operators such as `&&` inside the fragments themselves; empty arrays or non-string entries are reported and the alias ignored
+- **`i18n`**: switch the UI language, English or Chinese only — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG`. A `$desc` may be `{ "zh": "...", "en": "..." }` for one per language; a plain string serves both
+- **`hash`**: an optional SHA-256 integrity lock over non-`work` alias files and domain config — `byk -c hash lock` / `unlock` / `verify`; a mismatch blocks alias routes before resolution
+- **Command arrays**: `$cmd` and shorthand leaf values may be arrays, joined in order into one command
+- **Dependency variables**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay, and `${py_venv_init}` is new — a ready command that creates the venv with `${python}`
 
 ## v0.12.0 (2026-12-12)
 

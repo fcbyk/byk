@@ -30,7 +30,7 @@ pub(super) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{}\n",
-        tr!("Aliases in MergeSpace:", "合并空间里的别名：")
+        tr!("Aliases in MergeSpace:", "合并空间里的别名:")
             .green()
             .bold()
     ));

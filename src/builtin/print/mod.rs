@@ -51,7 +51,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         return Err(unknown_request(request));
     };
 
-    dispatch(info, args, layout).map_err(|message| trf!("{}: {}", "{}：{}", info.name, message))
+    dispatch(info, args, layout).map_err(|message| format!("{}: {}", info.name, message))
 }
 
 fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<i32, String> {

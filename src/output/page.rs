@@ -49,7 +49,7 @@ fn page(layout: &PathLayout) -> Vec<String> {
 
     lines.extend(table::usage_lines(USAGE.get(), terminal_width));
     lines.push(String::new());
-    lines.push(tr!("Options:", "选项：").green().bold().to_string());
+    lines.push(tr!("Options:", "选项:").green().bold().to_string());
     lines.extend(table::two_column(&options, label_width, terminal_width));
 
     let aliases = alias_lines(&loaded.merged);
@@ -90,7 +90,7 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push(tr!("Domains:", "域：").green().bold().to_string());
+    lines.push(tr!("Domains:", "域:").green().bold().to_string());
     lines.extend(table::two_column(&domains, label_width, terminal_width));
     lines.push(String::new());
     lines.push(
@@ -126,11 +126,11 @@ fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
 
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
-        tr!("byk -c [COMMAND [ARGS]...]", "byk -c [命令 [参数]...]"),
+        tr!("byk -c [COMMAND] [ARGS]...", "byk -c [命令] [参数]..."),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push(tr!("Commands:", "命令：").green().bold().to_string());
+    lines.push(tr!("Commands:", "命令:").green().bold().to_string());
     lines.extend(table::two_column(&rows, label_width, terminal_width));
     lines.push(String::new());
     lines.push(
@@ -207,7 +207,7 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
         return Vec::new();
     }
 
-    let mut lines = vec![tr!("Aliases:", "别名：").green().bold().to_string()];
+    let mut lines = vec![tr!("Aliases:", "别名:").green().bold().to_string()];
     lines.extend(items);
     if truncated {
         lines.push(format!(
@@ -241,7 +241,7 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
     }
     if !lines.is_empty() {
         println!();
-        println!("{}", tr!("Sub Aliases:", "子别名：").green().bold());
+        println!("{}", tr!("Sub Aliases:", "子别名:").green().bold());
         for line in &lines {
             println!("{}", line);
         }
@@ -352,7 +352,7 @@ mod tests {
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
-        assert!(lines[1].starts_with("Usage: byk -c [COMMAND [ARGS]...]"));
+        assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
         for name in ["file", "print", "shell"] {
             assert!(
