@@ -10,12 +10,16 @@ use colored::Colorize;
 use super::banner;
 use super::list;
 use super::table;
+use crate::i18n::{Text, tr, trf};
 use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::display;
 use crate::utils::path::display_path;
 
-const USAGE: &str = "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...";
+const USAGE: Text = Text::new(
+    "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...",
+    "byk [选项] [别名 [子别名]...] [参数]...",
+);
 
 pub fn run(layout: &PathLayout) -> i32 {
     for line in page(layout) {
@@ -43,9 +47,9 @@ fn page(layout: &PathLayout) -> Vec<String> {
         .unwrap_or(0);
     let terminal_width = display::get_terminal_width() as usize;
 
-    lines.extend(table::usage_lines(USAGE, terminal_width));
+    lines.extend(table::usage_lines(USAGE.get(), terminal_width));
     lines.push(String::new());
-    lines.push("Options:".green().bold().to_string());
+    lines.push(tr!("Options:", "选项：").green().bold().to_string());
     lines.extend(table::two_column(&options, label_width, terminal_width));
 
     let aliases = alias_lines(&loaded.merged);
@@ -79,14 +83,23 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
 
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
-        "byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+        tr!(
+            "byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+            "byk --scope <DOMAIN@NAME> [别名 [子别名]...] [参数]..."
+        ),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push("Domains:".green().bold().to_string());
+    lines.push(tr!("Domains:", "域：").green().bold().to_string());
     lines.extend(table::two_column(&domains, label_width, terminal_width));
     lines.push(String::new());
-    lines.push("Aliases come from that file only; without --scope, from the merged space.".into());
+    lines.push(
+        tr!(
+            "Aliases come from that file only; without --scope, from the merged space.",
+            "别名只来自该文件；不带 --scope 时来自合并空间。"
+        )
+        .into(),
+    );
     lines.push(String::new());
 
     lines
@@ -113,14 +126,20 @@ fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
 
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
-        "byk -c [COMMAND [ARGS]...]",
+        tr!("byk -c [COMMAND [ARGS]...]", "byk -c [命令 [参数]...]"),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push("Commands:".green().bold().to_string());
+    lines.push(tr!("Commands:", "命令：").green().bold().to_string());
     lines.extend(table::two_column(&rows, label_width, terminal_width));
     lines.push(String::new());
-    lines.push("Each command explains its own arguments: byk -c <COMMAND> -h".into());
+    lines.push(
+        tr!(
+            "Each command explains its own arguments: byk -c <COMMAND> -h",
+            "每个命令自行说明参数：byk -c <命令> -h"
+        )
+        .into(),
+    );
     lines.push(String::new());
 
     lines
@@ -128,10 +147,13 @@ fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
 
 fn option_rows() -> Vec<(String, String)> {
     [
-        ("--version, -V", "Print version"),
-        ("--help, -h", "Print help"),
-        ("--scope <DOMAIN@NAME>", "Run aliases from one file only"),
-        ("-c <COMMAND>", "Run a builtin command"),
+        ("--version, -V", tr!("Print version", "打印版本")),
+        ("--help, -h", tr!("Print help", "打印帮助")),
+        (
+            "--scope <DOMAIN@NAME>",
+            tr!("Run aliases from one file only", "只在一个文件里运行别名"),
+        ),
+        ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
@@ -153,7 +175,7 @@ fn domain_rows(layout: &PathLayout) -> Vec<(String, String)> {
             display_path(&domain.root)
         };
         if !domain.merge {
-            description.push_str(" (file-scoped)");
+            description.push_str(tr!(" (file-scoped)", "（仅限 --scope 调用）"));
         }
         rows.push((label(&domain.name), description));
     }
@@ -185,13 +207,17 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
         return Vec::new();
     }
 
-    let mut lines = vec!["Aliases:".green().bold().to_string()];
+    let mut lines = vec![tr!("Aliases:", "别名：").green().bold().to_string()];
     lines.extend(items);
     if truncated {
         lines.push(format!(
             "  {}  {}",
             "...".dimmed(),
-            "run `byk -c print alias` to see all aliases".dimmed()
+            tr!(
+                "run `byk -c print alias` to see all aliases",
+                "运行 `byk -c print alias` 查看全部别名"
+            )
+            .dimmed()
         ));
     }
     lines
@@ -205,13 +231,17 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
     let lines = list::render_lines(children);
 
     println!();
-    let usage = format!("byk {} [SUB_ALIAS] [ARGS]...", path);
+    let usage = trf!(
+        "byk {} [SUB_ALIAS] [ARGS]...",
+        "byk {} [子别名] [参数]...",
+        path
+    );
     for line in table::usage_lines(&usage, display::get_terminal_width() as usize) {
         println!("{line}");
     }
     if !lines.is_empty() {
         println!();
-        println!("{}", "Sub Aliases:".green().bold());
+        println!("{}", tr!("Sub Aliases:", "子别名：").green().bold());
         for line in &lines {
             println!("{}", line);
         }

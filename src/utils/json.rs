@@ -6,16 +6,32 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::i18n::trf;
+
 /// 读取并解析一个 JSON 文件。
 pub fn read_value(path: &Path) -> Result<Value, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
-    serde_json::from_str(&text).map_err(|e| format!("Failed to parse {}: {}", path.display(), e))
+    let text = fs::read_to_string(path).map_err(|e| {
+        trf!(
+            "Failed to read {}: {}",
+            "读取 {} 失败：{}",
+            path.display(),
+            e
+        )
+    })?;
+    serde_json::from_str(&text).map_err(|e| {
+        trf!(
+            "Failed to parse {}: {}",
+            "解析 {} 失败：{}",
+            path.display(),
+            e
+        )
+    })
 }
 
 /// pretty 序列化，不带结尾换行。
 pub fn pretty<T: Serialize>(value: &T) -> Result<String, String> {
-    serde_json::to_string_pretty(value).map_err(|e| format!("Failed to encode JSON: {}", e))
+    serde_json::to_string_pretty(value)
+        .map_err(|e| trf!("Failed to encode JSON: {}", "编码 JSON 失败：{}", e))
 }
 
 /// pretty 序列化，并补一个结尾换行。
@@ -27,7 +43,14 @@ pub fn pretty_line<T: Serialize>(value: &T) -> Result<String, String> {
 
 /// 原样写入文本。
 pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
-    fs::write(path, text).map_err(|e| format!("Failed to write {}: {}", path.display(), e))
+    fs::write(path, text).map_err(|e| {
+        trf!(
+            "Failed to write {}: {}",
+            "写入 {} 失败：{}",
+            path.display(),
+            e
+        )
+    })
 }
 
 /// pretty 序列化并写入文件。
@@ -37,8 +60,14 @@ pub fn write_value<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 
 /// 原子写入：先写临时文件再改名，中途失败不会留下半截 JSON。
 pub(crate) fn write_object(path: &Path, object: &Map<String, Value>) -> Result<(), String> {
-    let mut text = serde_json::to_string_pretty(object)
-        .map_err(|e| format!("Failed to render {}: {}", path.display(), e))?;
+    let mut text = serde_json::to_string_pretty(object).map_err(|e| {
+        trf!(
+            "Failed to render {}: {}",
+            "生成 {} 失败：{}",
+            path.display(),
+            e
+        )
+    })?;
     text.push('\n');
     write_text_atomic(path, &text)
 }
@@ -46,12 +75,25 @@ pub(crate) fn write_object(path: &Path, object: &Map<String, Value>) -> Result<(
 /// 文本原子写入；目标文件里要么是旧内容，要么是完整新内容。
 pub(crate) fn write_text_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create {}: {}", parent.display(), e))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            trf!(
+                "Failed to create {}: {}",
+                "创建 {} 失败：{}",
+                parent.display(),
+                e
+            )
+        })?;
     }
 
     let temp = temp_path(path);
-    fs::write(&temp, text).map_err(|e| format!("Failed to write {}: {}", temp.display(), e))?;
+    fs::write(&temp, text).map_err(|e| {
+        trf!(
+            "Failed to write {}: {}",
+            "写入 {} 失败：{}",
+            temp.display(),
+            e
+        )
+    })?;
 
     // Windows 的 rename 不能覆盖已存在的目标；配置文件丢了最多回默认值，
     // 不值得为它引入一次 Win32 调用，先删再改名即可。
@@ -62,7 +104,12 @@ pub(crate) fn write_text_atomic(path: &Path, text: &str) -> Result<(), String> {
 
     fs::rename(&temp, path).map_err(|e| {
         let _ = fs::remove_file(&temp);
-        format!("Failed to write {}: {}", path.display(), e)
+        trf!(
+            "Failed to write {}: {}",
+            "写入 {} 失败：{}",
+            path.display(),
+            e
+        )
     })
 }
 

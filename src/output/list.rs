@@ -6,6 +6,7 @@
 use colored::Colorize;
 use std::collections::HashMap;
 
+use crate::i18n::tr;
 use crate::model::MergedConfig;
 use crate::resolve::{alias_display_text, count_direct_aliases};
 use crate::utils::display;
@@ -116,7 +117,7 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
             } => {
                 let text = description
                     .clone()
-                    .unwrap_or_else(|| "Alias group".to_string());
+                    .unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
                 let suffix = if *merged {
                     format!("#merge-{}", count)
                 } else {
@@ -149,7 +150,7 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
                     &mut lines,
                     *indent,
                     name,
-                    "multiple sources",
+                    tr!("multiple sources", "多个来源"),
                     Tail::Clash("#clash"),
                     &name_width,
                     terminal_width,

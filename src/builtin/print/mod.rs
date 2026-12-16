@@ -17,12 +17,13 @@ mod resolve;
 
 use serde::Serialize;
 
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
 use requests::{
-    JSON_OPTION, PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, SHELLS, Shape, find,
+    PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, SHELLS, Shape, find, json_option,
 };
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
@@ -31,13 +32,17 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     };
 
     // `--json` 属于子命令，必须写在它后面
-    if request == JSON_OPTION.0 {
-        return Err("--json must follow the request (run `byk -c print --help`)".to_string());
+    if request == json_option().0 {
+        return Err(tr!(
+            "--json must follow the request (run `byk -c print --help`)",
+            "`--json` 必须写在请求之后（运行 `byk -c print --help`）"
+        )
+        .to_string());
     }
 
     if is_help_flag(request) {
         if !args.is_empty() {
-            return Err("help takes no arguments".to_string());
+            return Err(tr!("help takes no arguments", "help 不接受参数").to_string());
         }
         return out(&page::index());
     }
@@ -46,7 +51,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         return Err(unknown_request(request));
     };
 
-    dispatch(info, args, layout).map_err(|message| format!("{}: {}", info.name, message))
+    dispatch(info, args, layout).map_err(|message| trf!("{}: {}", "{}：{}", info.name, message))
 }
 
 fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<i32, String> {
@@ -54,7 +59,7 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
 
     if args.first().is_some_and(|token| is_help_flag(token)) {
         if args.len() > 1 {
-            return Err("help takes no arguments".to_string());
+            return Err(tr!("help takes no arguments", "help 不接受参数").to_string());
         }
         return out(&page::request(info));
     }
@@ -86,7 +91,7 @@ fn strip_json(info: &RequestInfo, args: &[String]) -> (bool, Vec<String>) {
             let mut json = false;
             let mut rest = Vec::with_capacity(args.len());
             for arg in args {
-                if arg == JSON_OPTION.0 {
+                if arg == json_option().0 {
                     json = true;
                 } else {
                     rest.push(arg.clone());
@@ -104,7 +109,7 @@ fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
-        if arg == JSON_OPTION.0 {
+        if arg == json_option().0 {
             json = true;
             index += 1;
             continue;
@@ -135,16 +140,23 @@ fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
 /// 值/直出请求被塞了 `--json`：说清楚没有第二种形态，并指一条有 JSON 的路。
 fn json_refusal(name: &str) -> String {
     let why = match name {
-        "completion" => "a shell script has no JSON form",
-        "candidates" => "one candidate per line has no JSON form",
-        _ => "this request has no JSON form",
+        "completion" => tr!(
+            "a shell script has no JSON form",
+            "shell 脚本没有 JSON 形态"
+        ),
+        "candidates" => tr!(
+            "one candidate per line has no JSON form",
+            "逐行候选没有 JSON 形态"
+        ),
+        _ => tr!("this request has no JSON form", "这个请求没有 JSON 形态"),
     };
-    format!("{}; --json does not apply", why)
+    trf!("{}; --json does not apply", "{}；--json 不适用", why)
 }
 
 fn unknown_request(name: &str) -> String {
-    format!(
+    trf!(
         "unknown request {:?}\n  Run `byk -c print` to list requests.",
+        "未知请求 {:?}\n  运行 `byk -c print` 查看请求列表。",
         name
     )
 }
@@ -169,8 +181,8 @@ pub(super) fn out_json<T: Serialize>(value: &T) -> Result<i32, String> {
 /// 补全说明：请求名、`--json`、`paths` 的取值与 `completion` 的 shell。
 pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
     let Some(request) = context.first() else {
-        if candidate == JSON_OPTION.0 {
-            return Some(JSON_OPTION.1);
+        if candidate == json_option().0 {
+            return Some(json_option().1);
         }
         return requests::describe(candidate);
     };
@@ -179,10 +191,11 @@ pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static s
         "paths" | "path" => PATH_DESCRIPTIONS
             .iter()
             .find(|(name, _)| *name == candidate)
-            .map(|(_, description)| *description),
-        "completion" => SHELLS
-            .contains(&candidate)
-            .then_some("A shell byk can register completion for"),
+            .map(|(_, description)| description.get()),
+        "completion" => SHELLS.contains(&candidate).then_some(tr!(
+            "A shell byk can register completion for",
+            "byk 可注册补全的 shell"
+        )),
         _ => requests::options(request)
             .into_iter()
             .find(|(flag, _)| flag.split(' ').next() == Some(candidate))
@@ -233,7 +246,7 @@ fn candidate_flags(request: Option<&String>, partial: &str) -> Vec<String> {
             .into_iter()
             .map(|(flag, _)| flag)
             .collect(),
-        None => vec![JSON_OPTION.0.to_string(), "--help, -h".to_string()],
+        None => vec![json_option().0.to_string(), "--help, -h".to_string()],
     };
 
     // `--help, -h` 是一条说明里的两种写法，逐个拆开再过滤

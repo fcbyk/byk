@@ -2,6 +2,7 @@
 //!
 //! 路由层与各动词共用这里，避免互相依赖。
 
+use crate::i18n::{Text, tr, trf};
 use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
@@ -34,30 +35,33 @@ pub(crate) enum UsageError {
 impl UsageError {
     pub(crate) fn render(&self, token: &str, layout: &PathLayout) -> String {
         match self {
-            Self::UnknownVerb(verb) => format!(
+            Self::UnknownVerb(verb) => trf!(
                 "{}\nHint: to run an alias from this file, use --scope {} <key>",
+                "{}\n提示：要运行这个文件里的别名，请用 --scope {} <key>",
                 unknown_verb_message(verb),
                 token
             ),
             Self::InvalidStem(stem) => invalid_stem_message(stem),
-            Self::UnknownDomain(head) => {
-                format!(
-                    "Unknown domain: {}@\nAvailable: {}",
-                    head,
-                    layout.domains().tokens()
-                )
-            }
-            Self::AmbiguousDomain { head, matches } => format!(
+            Self::UnknownDomain(head) => trf!(
+                "Unknown domain: {}@\nAvailable: {}",
+                "未知域：{}@\n可选：{}",
+                head,
+                layout.domains().tokens()
+            ),
+            Self::AmbiguousDomain { head, matches } => trf!(
                 "Ambiguous domain: {}@\nMatches: {}\nHint: write the full name",
+                "域名有歧义：{}@\n匹配：{}\n提示：写出完整名称",
                 head,
                 matches.join(", ")
             ),
-            Self::UnknownTarget(token) if token.contains('.') => format!(
+            Self::UnknownTarget(token) if token.contains('.') => trf!(
                 "Unknown target: {:?}\nHint: leave off the key to address the file",
+                "未知目标：{:?}\n提示：去掉 key 才是文件地址",
                 token
             ),
-            Self::UnknownTarget(token) => format!(
+            Self::UnknownTarget(token) => trf!(
                 "Unknown target: {:?}\nHint: address it as {}",
+                "未知目标：{:?}\n提示：写法为 {}",
                 token,
                 named_forms(layout)
             ),
@@ -74,7 +78,7 @@ fn named_forms(layout: &PathLayout) -> String {
             .names()
             .map(|name| format!("{}@<name>", name)),
     );
-    forms.join(" or ")
+    forms.join(tr!(" or ", " 或 "))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,9 +100,9 @@ pub(crate) enum Verb {
 pub(crate) struct VerbInfo {
     pub(crate) name: &'static str,
     pub(crate) verb: Verb,
-    pub(crate) description: &'static str,
+    pub(crate) description: Text,
     /// 位置参数片段；`[options]` 由是否有选项自动追加。
-    pub(crate) usage: &'static str,
+    pub(crate) usage: Text,
 }
 
 /// 已注册的动词；顺序即错误提示、补全与帮助输出顺序。
@@ -106,68 +110,101 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "init",
         verb: Verb::Init,
-        description: "Create this alias file",
-        usage: "",
+        description: Text {
+            en: "Create this alias file",
+            zh: "创建这个别名文件",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "destroy",
         verb: Verb::Destroy,
-        description: "Delete this alias file",
-        usage: "",
+        description: Text {
+            en: "Delete this alias file",
+            zh: "删除这个别名文件",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "clear",
         verb: Verb::Clear,
-        description: "Reset this alias file to an empty object",
-        usage: "",
+        description: Text {
+            en: "Reset this alias file to an empty object",
+            zh: "把这个别名文件重置为空对象",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "set",
         verb: Verb::Set,
-        description: "Create or update an alias",
-        usage: "[key]",
+        description: Text {
+            en: "Create or update an alias",
+            zh: "创建或更新别名",
+        },
+        usage: Text::new("[key]", "[键]"),
     },
     VerbInfo {
         name: "remove",
         verb: Verb::Remove,
-        description: "Remove an alias or group",
-        usage: "<key>",
+        description: Text {
+            en: "Remove an alias or group",
+            zh: "删除别名或分组",
+        },
+        usage: Text::new("<key>", "<键>"),
     },
     VerbInfo {
         name: "json",
         verb: Verb::Json,
-        description: "Show this alias file's JSON",
-        usage: "",
+        description: Text {
+            en: "Show this alias file's JSON",
+            zh: "显示这个别名文件的 JSON",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "path",
         verb: Verb::Path,
-        description: "Print this alias file's absolute path",
-        usage: "",
+        description: Text {
+            en: "Print this alias file's absolute path",
+            zh: "打印这个别名文件的绝对路径",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "rename",
         verb: Verb::Rename,
-        description: "Rename this alias file",
-        usage: "<new-name>",
+        description: Text {
+            en: "Rename this alias file",
+            zh: "重命名这个别名文件",
+        },
+        usage: Text::new("<new-name>", "<新名称>"),
     },
     VerbInfo {
         name: "clone",
         verb: Verb::Clone,
-        description: "Copy a local or remote alias file into this file",
-        usage: "<source>",
+        description: Text {
+            en: "Copy a local or remote alias file into this file",
+            zh: "把本地或远程别名文件复制到这个文件",
+        },
+        usage: Text::new("<source>", "<来源>"),
     },
     VerbInfo {
         name: "merge",
         verb: Verb::Merge,
-        description: "Merge another alias file's top-level aliases into this file",
-        usage: "<source>",
+        description: Text {
+            en: "Merge another alias file's top-level aliases into this file",
+            zh: "把另一个别名文件的顶层别名合并到这个文件",
+        },
+        usage: Text::new("<source>", "<来源>"),
     },
     VerbInfo {
         name: "link",
         verb: Verb::Link,
-        description: "Point this file at another alias file",
-        usage: "<target>",
+        description: Text {
+            en: "Point this file at another alias file",
+            zh: "让这个文件指向另一个别名文件",
+        },
+        usage: Text::new("<target>", "<目标>"),
     },
 ];
 
@@ -182,7 +219,7 @@ pub(crate) struct OptionInfo {
     pub(crate) verb: Verb,
     pub(crate) flag: &'static str,
     pub(crate) syntax: &'static str,
-    pub(crate) description: &'static str,
+    pub(crate) description: Text,
 }
 
 /// 每个动词自己的选项；顺序即补全与帮助输出顺序。
@@ -191,91 +228,136 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         verb: Verb::Init,
         flag: "--link",
         syntax: "--link",
-        description: "Create as a link to another alias file",
+        description: Text {
+            en: "Create as a link to another alias file",
+            zh: "创建为指向另一个别名文件的链接",
+        },
     },
     OptionInfo {
         verb: Verb::Destroy,
         flag: "--yes",
         syntax: "--yes",
-        description: "Skip confirmation",
+        description: Text {
+            en: "Skip confirmation",
+            zh: "跳过确认",
+        },
     },
     OptionInfo {
         verb: Verb::Clear,
         flag: "--yes",
         syntax: "--yes",
-        description: "Skip confirmation",
+        description: Text {
+            en: "Skip confirmation",
+            zh: "跳过确认",
+        },
     },
     OptionInfo {
         verb: Verb::Json,
         flag: "--expand",
         syntax: "--expand",
-        description: "Expand file variables and pretty-print",
+        description: Text {
+            en: "Expand file variables and pretty-print",
+            zh: "展开文件变量并美化输出",
+        },
     },
     OptionInfo {
         verb: Verb::Json,
         flag: "--no-check",
         syntax: "--no-check",
-        description: "Skip JSON validation and print raw",
+        description: Text {
+            en: "Skip JSON validation and print raw",
+            zh: "跳过 JSON 校验，按原样打印",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--cmd",
         syntax: "--cmd <command>",
-        description: "Set the alias command",
+        description: Text {
+            en: "Set the alias command",
+            zh: "设置别名命令",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--cwd",
         syntax: "--cwd <path>",
-        description: "Set the working directory",
+        description: Text {
+            en: "Set the working directory",
+            zh: "设置工作目录",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--mode",
         syntax: "--mode <mode>",
-        description: "Set the execution mode",
+        description: Text {
+            en: "Set the execution mode",
+            zh: "设置执行模式",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--desc",
         syntax: "--desc <text>",
-        description: "Set the description",
+        description: Text {
+            en: "Set the description",
+            zh: "设置描述",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--recursive",
         syntax: "--recursive",
-        description: "Allow re-entry on the call chain",
+        description: Text {
+            en: "Allow re-entry on the call chain",
+            zh: "允许在调用链上重入",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--no-recursive",
         syntax: "--no-recursive",
-        description: "Remove the recursive flag",
+        description: Text {
+            en: "Remove the recursive flag",
+            zh: "移除 recursive 标记",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--private",
         syntax: "--private",
-        description: "Keep this file or alias out of merged lookup",
+        description: Text {
+            en: "Keep this file or alias out of merged lookup",
+            zh: "让这个文件或别名不参与合并查找",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--no-private",
         syntax: "--no-private",
-        description: "Expose it to merged lookup again",
+        description: Text {
+            en: "Expose it to merged lookup again",
+            zh: "重新让它参与合并查找",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--unset",
         syntax: "--unset <fields>",
-        description: "Remove metadata fields",
+        description: Text {
+            en: "Remove metadata fields",
+            zh: "移除元数据字段",
+        },
     },
     OptionInfo {
         verb: Verb::Set,
         flag: "--paths",
         syntax: "--paths <dir>",
-        description: "Prepend directories to PATH (omit key)",
+        description: Text {
+            en: "Prepend directories to PATH (omit key)",
+            zh: "把目录前置到 PATH（省略 key）",
+        },
     },
 ];
 
@@ -289,8 +371,9 @@ impl Verb {
 }
 
 pub(crate) fn invalid_stem_message(stem: &str) -> String {
-    format!(
+    trf!(
         "Invalid file name: {:?}\nHint: file name cannot contain `.`, `@`, `/` or spaces",
+        "文件名无效：{:?}\n提示：文件名不能含 `.`、`@`、`/` 或空格",
         stem
     )
 }
@@ -300,8 +383,9 @@ fn verb_names() -> Vec<&'static str> {
 }
 
 pub(crate) fn unknown_verb_message(verb: &str) -> String {
-    format!(
+    trf!(
         "Unknown command: {:?}\nAvailable: {}",
+        "未知命令：{:?}\n可用命令：{}",
         verb,
         verb_names().join(", ")
     )
@@ -372,14 +456,14 @@ pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()
         .find(|info| info.name == name)
-        .map(|info| info.description)
+        .map(|info| info.description.get())
 }
 
 pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
     OPTIONS
         .iter()
         .find(|info| info.flag == flag)
-        .map(|info| info.description)
+        .map(|info| info.description.get())
 }
 
 #[cfg(test)]

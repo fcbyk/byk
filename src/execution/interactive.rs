@@ -7,6 +7,7 @@ use std::process::exit;
 
 use super::placeholder::{collect_placeholders, parse_alias_arguments_with_mapping, split_ternary};
 use super::runner::run_command;
+use crate::i18n::{tr, trf};
 use crate::utils::quote::quote;
 
 /// 判断占位符是否为具名占位符 `{xxx}`（单层花括号，不含 ?）。
@@ -157,7 +158,13 @@ pub(super) fn execute_interactive_impl(
     let show_args_info = placeholders.iter().any(|ph| ph == "${args}");
 
     let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
-        eprintln!("Error: interactive mode requires a terminal");
+        eprintln!(
+            "{}",
+            tr!(
+                "Error: interactive mode requires a terminal",
+                "错误：交互模式需要终端"
+            )
+        );
         exit(1);
     });
 
@@ -167,8 +174,11 @@ pub(super) fn execute_interactive_impl(
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
         println!("~ \x1b[1;32m{}\x1b[0m", final_command);
 
-        if rl.readline("  Press Enter to execute...").is_err() {
-            println!("\nCancelled");
+        if rl
+            .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
+            .is_err()
+        {
+            println!("{}", tr!("\nCancelled", "\n已取消"));
             exit(0);
         }
         println!();
@@ -209,7 +219,7 @@ pub(super) fn execute_interactive_impl(
         let input = match rl.readline(&format!("  ${{{}}}: ", n)) {
             Ok(line) => line.trim().to_string(),
             Err(_) => {
-                println!("\nCancelled");
+                println!("{}", tr!("\nCancelled", "\n已取消"));
                 exit(0);
             }
         };
@@ -233,15 +243,20 @@ pub(super) fn execute_interactive_impl(
         let inner = &ph[1..ph.len() - 1];
         let (_key, true_branch, false_branch) = split_ternary(inner);
         let false_label = if false_branch.is_empty() {
-            "skip"
+            tr!("skip", "跳过")
         } else {
             &false_branch
         };
 
-        let input = match rl.readline(&format!("  [{}/{}] (y/N): ", true_branch, false_label)) {
+        let input = match rl.readline(&trf!(
+            "  [{}/{}] (y/N): ",
+            "  [{}/{}] (y/N)：",
+            true_branch,
+            false_label
+        )) {
             Ok(line) => line,
             Err(_) => {
-                println!("\nCancelled");
+                println!("{}", tr!("\nCancelled", "\n已取消"));
                 exit(0);
             }
         };
@@ -280,7 +295,7 @@ pub(super) fn execute_interactive_impl(
         let input = match rl.readline(&format!("  {}: ", key)) {
             Ok(line) => line.trim().to_string(),
             Err(_) => {
-                println!("\nCancelled");
+                println!("{}", tr!("\nCancelled", "\n已取消"));
                 exit(0);
             }
         };
@@ -314,10 +329,10 @@ pub(super) fn execute_interactive_impl(
         } else {
             String::new()
         };
-        let input = match rl.readline(&format!("  ...args: {}", hint)) {
+        let input = match rl.readline(&trf!("  ...args: {}", "  ...args：{}", hint)) {
             Ok(line) => line,
             Err(_) => {
-                println!("\nCancelled");
+                println!("{}", tr!("\nCancelled", "\n已取消"));
                 exit(0);
             }
         };
@@ -350,7 +365,7 @@ pub(super) fn execute_interactive_impl(
 
     if show_args_info {
         let args_str = if all_args.is_empty() {
-            "none".to_string()
+            tr!("none", "无").to_string()
         } else {
             all_args.join(" ")
         };
@@ -365,8 +380,11 @@ pub(super) fn execute_interactive_impl(
     };
 
     println!("~ \x1b[1;32m{}\x1b[0m", final_command);
-    if rl.readline("  Press Enter to execute...").is_err() {
-        println!("\nCancelled");
+    if rl
+        .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
+        .is_err()
+    {
+        println!("{}", tr!("\nCancelled", "\n已取消"));
         exit(0);
     }
     println!();

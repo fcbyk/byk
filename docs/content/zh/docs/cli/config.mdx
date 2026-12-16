@@ -48,7 +48,10 @@ Hint: did you mean net.github?
 
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
+| `lang` | `auto` / `en` / `zh` | `auto` | byk 的提示文案、帮助页与设置说明使用的语言 |
 | `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
+
+`lang` 在启动时读一次；缺省或取值不认识时回落到 `auto`。`auto` 跟随 Unix 的 locale 环境变量——依次看 `LC_ALL`、`LC_MESSAGES`、`LANG`，都没有时用 `en`；Windows 没有这些变量，`auto` 即 `en`。显式写 `en` 或 `zh` 会覆盖环境。
 
 `net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源与 `tap:` 索引。它不改写 URL 里写的地址——镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
 

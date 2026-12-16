@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::i18n::{tr, trf};
 use crate::utils::json;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,9 +30,9 @@ pub(crate) fn summarize(path: &Path) -> ContentSummary {
 
 pub(crate) fn aliases_label(count: usize) -> String {
     if count == 1 {
-        "(1 alias)".to_string()
+        tr!("(1 alias)", "（1 个别名）").to_string()
     } else {
-        format!("({} aliases)", count)
+        trf!("({} aliases)", "（{} 个别名）", count)
     }
 }
 

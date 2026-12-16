@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
@@ -81,8 +82,9 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
         Ok(metadata) => metadata,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(LoadFailure::NotFound),
         Err(e) => {
-            return Err(LoadFailure::Failed(format!(
+            return Err(LoadFailure::Failed(trf!(
                 "cannot inspect {}: {}",
+                "无法检查 {}：{}",
                 path.display(),
                 e
             )));
@@ -93,8 +95,9 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
         match std::fs::metadata(&path) {
             Ok(target) if target.is_file() => {}
             Ok(_) => {
-                return Err(LoadFailure::Failed(format!(
+                return Err(LoadFailure::Failed(trf!(
                     "symlink target is not a regular file: {}",
+                    "符号链接目标不是普通文件：{}",
                     path.display()
                 )));
             }
@@ -102,21 +105,24 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
                 let target = std::fs::read_link(&path)
                     .map(|target| target.display().to_string())
                     .unwrap_or_else(|_| "unknown".to_string());
-                return Err(LoadFailure::Failed(format!(
+                return Err(LoadFailure::Failed(trf!(
                     "broken symlink: target does not exist: {}",
+                    "断开的符号链接：目标不存在：{}",
                     target
                 )));
             }
             Err(e) => {
-                return Err(LoadFailure::Failed(format!(
+                return Err(LoadFailure::Failed(trf!(
                     "cannot read symlink target: {}",
+                    "无法读取符号链接目标：{}",
                     e
                 )));
             }
         }
     } else if !metadata.is_file() {
-        return Err(LoadFailure::Failed(format!(
+        return Err(LoadFailure::Failed(trf!(
             "not a regular file: {}",
+            "不是普通文件：{}",
             path.display()
         )));
     }
@@ -217,7 +223,7 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     }
     let messages: Vec<&str> = diagnostics.iter().map(|d| d.message.as_str()).collect();
     if messages.is_empty() {
-        "cannot load alias file".to_string()
+        tr!("cannot load alias file", "无法加载别名文件").to_string()
     } else {
         messages.join("; ")
     }

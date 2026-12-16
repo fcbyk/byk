@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::scope::Scope;
+use crate::i18n::tr;
+use crate::i18n::trf;
 
 /// 默认域的名字：CLI 别名目录。改这个名字只影响用户可见写法——代码里没有第二处硬编码。
 pub(crate) const DEFAULT_DOMAIN: &str = "alias";
@@ -22,9 +24,12 @@ pub(crate) const DOMAINS_KEY: &str = "domains";
 /// `work` 是结构性内置域，`is_default` 只对命名域有意义。
 pub(crate) fn domain_description(name: &str, is_default: bool) -> &'static str {
     match name {
-        "work" => "Alias files in the current directory",
-        _ if is_default => "Alias files under the CLI home",
-        _ => "Configured file domain",
+        "work" => tr!(
+            "Alias files in the current directory",
+            "当前目录下的别名文件"
+        ),
+        _ if is_default => tr!("Alias files under the CLI home", "CLI 主目录下的别名文件"),
+        _ => tr!("Configured file domain", "已配置的文件域"),
     }
 }
 
@@ -67,8 +72,9 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
         return (specs, warnings);
     };
     let Some(object) = value.as_object() else {
-        warnings.push(format!(
+        warnings.push(trf!(
             "Warning: {} must be a JSON object; ignored",
+            "警告：{} 必须是 JSON 对象；已忽略",
             DOMAINS_KEY
         ));
         return (specs, warnings);
@@ -76,15 +82,17 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
 
     for (name, raw) in object {
         if !validate_domain_name(name) {
-            warnings.push(format!(
+            warnings.push(trf!(
                 "Warning: invalid domain name {:?}; use a lowercase letter then letters, digits, `-` or `_`",
+                "警告：域名 {:?} 无效；首字符用小写字母，后面可接字母、数字、`-` 或 `_`",
                 name
             ));
             continue;
         }
         if name == "work" {
-            warnings.push(format!(
+            warnings.push(trf!(
                 "Warning: domain {:?} collides with a built-in domain; ignored",
+                "警告：域 {:?} 与内置域重名；已忽略",
                 name
             ));
             continue;
@@ -94,8 +102,9 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
             serde_json::Value::String(path) => (path.as_str(), false),
             serde_json::Value::Object(fields) => {
                 let Some(serde_json::Value::String(path)) = fields.get("path") else {
-                    warnings.push(format!(
+                    warnings.push(trf!(
                         "Warning: domain {:?} needs a string `path`; ignored",
+                        "警告：域 {:?} 缺少字符串类型的 `path`；已忽略",
                         name
                     ));
                     continue;
@@ -105,23 +114,26 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
                     None => {}
                     Some(serde_json::Value::Bool(value)) => merge = *value,
                     Some(_) => {
-                        warnings.push(format!(
+                        warnings.push(trf!(
                             "Warning: domain {:?} has a non-boolean `merge`; using false",
+                            "警告：域 {:?} 的 `merge` 不是布尔值；按 false 处理",
                             name
                         ));
                     }
                 }
                 if name == DEFAULT_DOMAIN && !merge && fields.contains_key("merge") {
-                    warnings.push(format!(
+                    warnings.push(trf!(
                         "Warning: the default domain {:?} always joins bare lookups; `merge` ignored",
+                        "警告：默认域 {:?} 总是参与裸调用；`merge` 已忽略",
                         name
                     ));
                 }
                 (path.as_str(), merge)
             }
             _ => {
-                warnings.push(format!(
+                warnings.push(trf!(
                     "Warning: domain {:?} must be a path string or an object; ignored",
+                    "警告：域 {:?} 必须是路径字符串或对象；已忽略",
                     name
                 ));
                 continue;
@@ -130,15 +142,18 @@ pub(crate) fn parse_domains(value: Option<&serde_json::Value>) -> (Vec<DomainSpe
 
         let root = PathBuf::from(path);
         if !root.is_absolute() {
-            warnings.push(format!(
+            warnings.push(trf!(
                 "Warning: domain {:?} needs an absolute path, got {:?}; ignored",
-                name, path
+                "警告：域 {:?} 需要绝对路径，实际是 {:?}；已忽略",
+                name,
+                path
             ));
             continue;
         }
         if !root.is_dir() {
-            warnings.push(format!(
+            warnings.push(trf!(
                 "Warning: domain {:?} points at a missing directory: {}",
+                "警告：域 {:?} 指向的目录不存在：{}",
                 name,
                 root.display()
             ));

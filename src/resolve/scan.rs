@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::i18n::{tr, trf};
 use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode, Scope};
 use crate::resolve::{
@@ -44,14 +45,28 @@ fn candidate_kind(path: &Path) -> Option<CandidateKind> {
 fn symlink_problem(path: &Path) -> Option<String> {
     match fs::metadata(path) {
         Ok(target) if target.is_file() => None,
-        Ok(_) => Some("symlink target is not a regular file".to_string()),
+        Ok(_) => Some(
+            tr!(
+                "symlink target is not a regular file",
+                "符号链接目标不是普通文件"
+            )
+            .to_string(),
+        ),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let target = fs::read_link(path)
                 .map(|target| target.display().to_string())
                 .unwrap_or_else(|_| "unknown".to_string());
-            Some(format!("broken symlink: target does not exist: {}", target))
+            Some(trf!(
+                "broken symlink: target does not exist: {}",
+                "断开的符号链接：目标不存在：{}",
+                target
+            ))
         }
-        Err(e) => Some(format!("cannot read symlink target: {}", e)),
+        Err(e) => Some(trf!(
+            "cannot read symlink target: {}",
+            "无法读取符号链接目标：{}",
+            e
+        )),
     }
 }
 
@@ -80,8 +95,9 @@ pub(crate) fn scan_alias_files(dir: &Path, scope: &Scope, vars: &VarTable) -> Sc
         if !validate_filename(stem) {
             result.diagnostics.push(Diagnostic::error(
                 &path,
-                format!(
+                trf!(
                     "invalid file name {:?}; use letters, digits, \"-\", \"_\", or CJK ideographs",
+                    "文件名 {:?} 无效；只能使用字母、数字、\"-\"、\"_\" 或中日韩汉字",
                     file_name
                 ),
             ));
@@ -165,9 +181,10 @@ pub(crate) fn load_document(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<(serde_json::Value, PathBuf), String> {
-    let content = fs::read_to_string(path).map_err(|e| format!("cannot read file: {}", e))?;
+    let content = fs::read_to_string(path)
+        .map_err(|e| trf!("cannot read file: {}", "无法读取文件：{}", e))?;
     let mut data: serde_json::Value =
-        serde_json::from_str(&content).map_err(|e| format!("invalid JSON: {}", e))?;
+        serde_json::from_str(&content).map_err(|e| trf!("invalid JSON: {}", "JSON 无效：{}", e))?;
 
     // 内置表是全局共用的，file_dir 逐文件不同：克隆一份局部表再注入
     let mut file_vars = vars.clone();
@@ -206,7 +223,10 @@ pub(crate) fn follow_link(
     let Some(first) = items.first() else {
         diagnostics.push(Diagnostic::error(
             link_path,
-            "link file lists no path; file skipped",
+            tr!(
+                "link file lists no path; file skipped",
+                "链接文件未列出任何路径；已跳过该文件"
+            ),
         ));
         return None;
     };
@@ -214,12 +234,19 @@ pub(crate) fn follow_link(
     if items.len() > 1 {
         diagnostics.push(Diagnostic::warning(
             link_path,
-            format!("only the first of {} link paths is used", items.len()),
+            trf!(
+                "only the first of {} link paths is used",
+                "只使用 {} 个链接路径中的第一个",
+                items.len()
+            ),
         ));
     }
 
     let Some(spec) = first.as_str() else {
-        diagnostics.push(Diagnostic::error(link_path, "link path must be a string"));
+        diagnostics.push(Diagnostic::error(
+            link_path,
+            tr!("link path must be a string", "链接路径必须是字符串"),
+        ));
         return None;
     };
 
@@ -232,8 +259,9 @@ pub(crate) fn follow_link(
     else {
         diagnostics.push(Diagnostic::error(
             link_path,
-            format!(
+            trf!(
                 "link target must be a *.byk.json file: {}",
+                "链接目标必须是 *.byk.json 文件：{}",
                 target.display()
             ),
         ));
@@ -242,7 +270,11 @@ pub(crate) fn follow_link(
     if !validate_filename(stem) {
         diagnostics.push(Diagnostic::error(
             link_path,
-            format!("link target has an invalid file name: {}", target.display()),
+            trf!(
+                "link target has an invalid file name: {}",
+                "链接目标的文件名无效：{}",
+                target.display()
+            ),
         ));
         return None;
     }
@@ -251,7 +283,12 @@ pub(crate) fn follow_link(
         Err(reason) => {
             diagnostics.push(Diagnostic::error(
                 link_path,
-                format!("cannot load link target {}: {}", target.display(), reason),
+                trf!(
+                    "cannot load link target {}: {}",
+                    "无法加载链接目标 {}：{}",
+                    target.display(),
+                    reason
+                ),
             ));
             return None;
         }
@@ -260,8 +297,9 @@ pub(crate) fn follow_link(
     if target_data.is_array() {
         diagnostics.push(Diagnostic::error(
             link_path,
-            format!(
+            trf!(
                 "link chains are limited to one level; target is another link file: {}",
+                "链接最多一层；目标又是链接文件：{}",
                 target.display()
             ),
         ));
@@ -271,7 +309,11 @@ pub(crate) fn follow_link(
     if !target_data.is_object() {
         diagnostics.push(Diagnostic::error(
             link_path,
-            format!("link target must be a JSON object: {}", target.display()),
+            trf!(
+                "link target must be a JSON object: {}",
+                "链接目标必须是 JSON 对象：{}",
+                target.display()
+            ),
         ));
         return None;
     }
@@ -331,7 +373,10 @@ fn parse_alias_file(
     let Some(obj) = data.as_object_mut() else {
         diagnostics.push(Diagnostic::error(
             owner,
-            "root must be a JSON object (or a link array)",
+            tr!(
+                "root must be a JSON object (or a link array)",
+                "根节点必须是 JSON 对象（或链接数组）"
+            ),
         ));
         return None;
     };
@@ -348,7 +393,11 @@ fn parse_alias_file(
                 Level::Warning,
                 owner,
                 doc,
-                "$cwd must be a string; ignored".to_string(),
+                tr!(
+                    "$cwd must be a string; ignored",
+                    "$cwd 必须是字符串；已忽略"
+                )
+                .to_string(),
             );
             None
         }
@@ -365,7 +414,11 @@ fn parse_alias_file(
                 Level::Warning,
                 owner,
                 doc,
-                format!("$private must be a boolean; {} is treated as false", raw),
+                trf!(
+                    "$private must be a boolean; {} is treated as false",
+                    "$private 必须是布尔值；{} 按 false 处理",
+                    raw
+                ),
             );
             false
         }
@@ -380,7 +433,11 @@ fn parse_alias_file(
             Level::Warning,
             owner,
             doc,
-            format!("$clone must be a boolean; {} is treated as true", raw),
+            trf!(
+                "$clone must be a boolean; {} is treated as true",
+                "$clone 必须是布尔值；{} 按 true 处理",
+                raw
+            ),
         );
     }
 
@@ -396,10 +453,15 @@ fn parse_alias_file(
                         Level::Warning,
                         owner,
                         doc,
-                        format!(
+                        trf!(
                             "$paths contains {} non-string {}; ignored",
+                            "$paths 包含 {} 个非字符串{}；已忽略",
                             dropped,
-                            if dropped == 1 { "entry" } else { "entries" }
+                            if dropped == 1 {
+                                tr!("entry", "条目")
+                            } else {
+                                tr!("entries", "条目")
+                            }
                         ),
                     );
                 }
@@ -411,7 +473,11 @@ fn parse_alias_file(
                     Level::Warning,
                     owner,
                     doc,
-                    "$paths must be an array of strings; ignored".to_string(),
+                    tr!(
+                        "$paths must be an array of strings; ignored",
+                        "$paths 必须是字符串数组；已忽略"
+                    )
+                    .to_string(),
                 );
                 Vec::new()
             }

@@ -255,13 +255,21 @@ mod windows {
     pub(super) fn system() -> Option<Mode> {
         if read_string("AutoConfigURL").is_some_and(|value| !value.trim().is_empty()) {
             eprintln!(
-                "Warning: Windows uses automatic proxy configuration (PAC), which curl cannot evaluate; set BYK_PROXY"
+                "{}",
+                crate::i18n::tr!(
+                    "Warning: Windows uses automatic proxy configuration (PAC), which curl cannot evaluate; set BYK_PROXY",
+                    "警告：Windows 使用自动代理配置（PAC），curl 无法解析；请设置 BYK_PROXY"
+                )
             );
             return None;
         }
         if read_dword("AutoDetect") == Some(1) {
             eprintln!(
-                "Warning: Windows uses automatic proxy detection (WPAD), which curl cannot evaluate; set BYK_PROXY"
+                "{}",
+                crate::i18n::tr!(
+                    "Warning: Windows uses automatic proxy detection (WPAD), which curl cannot evaluate; set BYK_PROXY",
+                    "警告：Windows 使用自动代理检测（WPAD），curl 无法解析；请设置 BYK_PROXY"
+                )
             );
             return None;
         }
@@ -272,8 +280,12 @@ mod windows {
         let raw = read_string("ProxyServer")?;
         let Some(mut env) = parse_server(&raw) else {
             eprintln!(
-                "Warning: cannot understand the Windows proxy setting \"{}\"; ignoring it. Set BYK_PROXY to override",
-                raw.trim()
+                "{}",
+                crate::i18n::trf!(
+                    "Warning: cannot understand the Windows proxy setting \"{}\"; ignoring it. Set BYK_PROXY to override",
+                    "警告：无法理解 Windows 代理设置 \"{}\"；已忽略。可设置 BYK_PROXY 覆盖",
+                    raw.trim()
+                )
             );
             return None;
         };

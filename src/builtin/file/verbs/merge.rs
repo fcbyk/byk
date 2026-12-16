@@ -12,6 +12,7 @@ use crate::builtin::file::io::edit;
 use crate::builtin::file::source::Origin;
 use crate::builtin::file::verbs::clone;
 use crate::builtin::file::verbs::source_load;
+use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
     FILE_DIR_VAR, VarTable, describe_issue, expand_with, parse_paths, parse_private,
@@ -26,14 +27,28 @@ pub(crate) fn run(
 ) -> Result<(), String> {
     let source = parse_args(args)?;
     let key = build_file_key(stem, scope);
-    let hint = Some(format!("Hint: run `byk {} init`", key));
+    let hint = Some(trf!(
+        "Hint: run `byk {} init`",
+        "提示：运行 `byk {} init`",
+        key
+    ));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
 
     let loaded = source_load::load(&source, layout)?;
-    let prepared = clone::prepare(&loaded.data, &loaded.origin)
-        .map_err(|err| err.replace("Nothing to clone:", "Nothing to merge:"))?;
-    let mut source_root: Value = serde_json::from_slice(&prepared.body)
-        .map_err(|e| format!("Failed to parse source {}: {e}", loaded.label))?;
+    let prepared = clone::prepare(&loaded.data, &loaded.origin).map_err(|err| {
+        err.replace(
+            tr!("Nothing to clone:", "没有可克隆的内容："),
+            tr!("Nothing to merge:", "没有可合并的内容："),
+        )
+    })?;
+    let mut source_root: Value = serde_json::from_slice(&prepared.body).map_err(|e| {
+        trf!(
+            "Failed to parse source {}: {}",
+            "解析来源 {} 失败：{}",
+            loaded.label,
+            e
+        )
+    })?;
 
     let source_dir = match &loaded.origin {
         Origin::File(path) => Some(dir_of(path)),
@@ -43,7 +58,15 @@ pub(crate) fn run(
         &mut source_root,
         &source_vars(layout, source_dir.as_deref()),
     ) {
-        eprintln!("Warning: {}: {}", loaded.label, describe_issue(&issue));
+        eprintln!(
+            "{}",
+            trf!(
+                "Warning: {}: {}",
+                "警告：{}：{}",
+                loaded.label,
+                describe_issue(&issue)
+            )
+        );
     }
 
     let ctx = Ctx {
@@ -65,14 +88,14 @@ fn parse_args(args: &[String]) -> Result<String, String> {
     let mut source: Option<String> = None;
     for arg in args {
         if arg.starts_with('-') && arg != "-" {
-            return Err(format!("Unknown option: {}", arg));
+            return Err(trf!("Unknown option: {}", "未知选项：{}", arg));
         }
         if source.is_some() {
-            return Err("merge takes exactly one source".to_string());
+            return Err(tr!("merge takes exactly one source", "merge 只接收一个来源").to_string());
         }
         source = Some(arg.clone());
     }
-    source.ok_or_else(|| "merge requires a source".to_string())
+    source.ok_or_else(|| tr!("merge requires a source", "merge 需要一个来源").to_string())
 }
 
 /// 合并时只展开来源自己的 `$var` 与 `file_dir`；`work_dir` 保持符号，
@@ -109,10 +132,14 @@ struct Outcome {
 fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome, String> {
     let target = root
         .as_object_mut()
-        .ok_or_else(|| "Not an alias file".to_string())?;
-    let source = source
-        .as_object()
-        .ok_or_else(|| format!("Source must be a JSON object: {}", ctx.source_label))?;
+        .ok_or_else(|| tr!("Not an alias file", "不是别名文件").to_string())?;
+    let source = source.as_object().ok_or_else(|| {
+        trf!(
+            "Source must be a JSON object: {}",
+            "来源必须是 JSON 对象：{}",
+            ctx.source_label
+        )
+    })?;
 
     let source_level = Level::of(source);
     let target_level = Level::of(target);
@@ -286,50 +313,78 @@ fn absolutize_one(raw: &mut String, dir: Option<&str>, relative_left: &mut bool)
 fn report(ctx: &Ctx, outcome: &Outcome) {
     if !outcome.changed {
         eprintln!(
-            "Nothing to merge: every alias already exists in {}",
-            ctx.target_path.display()
+            "{}",
+            trf!(
+                "Nothing to merge: every alias already exists in {}",
+                "没有可合并的内容：所有别名都已存在于 {}",
+                ctx.target_path.display()
+            )
         );
         return;
     }
 
     eprintln!(
-        "Merged {} into {}",
-        ctx.source_label,
-        ctx.target_path.display()
+        "{}",
+        trf!(
+            "Merged {} into {}",
+            "已将 {} 合并到 {}",
+            ctx.source_label,
+            ctx.target_path.display()
+        )
     );
     if ctx.stripped > 0 {
         eprintln!(
-            "Skipped {} {} marked $clone: false",
-            ctx.stripped,
-            plural(ctx.stripped, "alias", "aliases")
+            "{}",
+            trf!(
+                "Skipped {} {} marked $clone: false",
+                "已跳过 {} 个标记 $clone: false 的{}",
+                ctx.stripped,
+                plural_alias(ctx.stripped)
+            )
         );
     }
     if outcome.added_aliases > 0 {
         eprintln!(
-            "Added {} {}",
-            outcome.added_aliases,
-            plural(outcome.added_aliases, "alias", "aliases")
+            "{}",
+            trf!(
+                "Added {} {}",
+                "已新增 {} 个{}",
+                outcome.added_aliases,
+                plural_alias(outcome.added_aliases)
+            )
         );
     }
     if !outcome.skipped_aliases.is_empty() {
         eprintln!(
-            "Skipped {} existing {}: {}",
-            outcome.skipped_aliases.len(),
-            plural(outcome.skipped_aliases.len(), "alias", "aliases"),
-            outcome.skipped_aliases.join(", ")
+            "{}",
+            trf!(
+                "Skipped {} existing {}: {}",
+                "已跳过 {} 个已存在的{}：{}",
+                outcome.skipped_aliases.len(),
+                plural_alias(outcome.skipped_aliases.len()),
+                outcome.skipped_aliases.join(", ")
+            )
         );
     }
     if outcome.relative_paths_left {
         eprintln!(
-            "Warning: {}: relative $cwd / $paths now resolve against {}",
-            ctx.source_label,
-            ctx.target_path.display()
+            "{}",
+            trf!(
+                "Warning: {}: relative $cwd / $paths now resolve against {}",
+                "警告：{}：相对 $cwd / $paths 现在按 {} 解析",
+                ctx.source_label,
+                ctx.target_path.display()
+            )
         );
     }
 }
 
-fn plural<'a>(count: usize, one: &'a str, many: &'a str) -> &'a str {
-    if count == 1 { one } else { many }
+fn plural_alias(count: usize) -> &'static str {
+    match current() {
+        Lang::Zh => "别名",
+        Lang::En if count == 1 => "alias",
+        Lang::En => "aliases",
+    }
 }
 
 #[cfg(test)]

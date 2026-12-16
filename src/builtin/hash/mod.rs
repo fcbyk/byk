@@ -8,6 +8,7 @@ use colored::Colorize;
 
 use crate::builtin::file::prompt;
 use crate::builtin::file::prompt::Confirmation;
+use crate::i18n::{Text, tr, trf};
 use crate::integrity::{self, report};
 use crate::model::{Config, PathLayout};
 use crate::output::table;
@@ -15,23 +16,47 @@ use crate::utils::io::write_stdout;
 use crate::utils::json;
 use crate::utils::path::display_path;
 
-const USAGE: &str = "byk -c hash [COMMAND [OPTIONS]]";
+const USAGE: Text = Text::new(
+    "byk -c hash [COMMAND [OPTIONS]]",
+    "byk -c hash [命令 [选项]]",
+);
 
-const VERBS: &[(&str, &str)] = &[
-    ("lock", "Enable the lock, reusing the existing lock file"),
-    ("unlock", "Disable the lock"),
-    ("verify", "Verify files and print lock details"),
+const VERBS: &[(&str, Text)] = &[
+    (
+        "lock",
+        Text {
+            en: "Enable the lock, reusing the existing lock file",
+            zh: "开启哈希锁，复用现有锁文件",
+        },
+    ),
+    (
+        "unlock",
+        Text {
+            en: "Disable the lock",
+            zh: "关闭哈希锁",
+        },
+    ),
+    (
+        "verify",
+        Text {
+            en: "Verify files and print lock details",
+            zh: "校验文件并打印锁详情",
+        },
+    ),
 ];
 
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     match candidate {
-        "--yes" | "-y" => Some("Skip confirmation"),
-        "--new" => Some("Rebuild the lock file from current files"),
-        "--remove" | "--rm" => Some("Remove the lock file"),
+        "--yes" | "-y" => Some(tr!("Skip confirmation", "跳过确认")),
+        "--new" => Some(tr!(
+            "Rebuild the lock file from current files",
+            "用当前文件重建锁文件"
+        )),
+        "--remove" | "--rm" => Some(tr!("Remove the lock file", "删除锁文件")),
         _ => VERBS
             .iter()
             .find(|(name, _)| *name == candidate)
-            .map(|(_, description)| *description),
+            .map(|(_, description)| description.get()),
     }
 }
 
@@ -99,8 +124,10 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             write_stdout(text.as_bytes())?;
             Ok(code)
         }
-        other => Err(format!(
-            "Unknown hash command: {other:?}\nHint: run `byk -c hash -h`"
+        other => Err(trf!(
+            "Unknown hash command: {:?}\nHint: run `byk -c hash -h`",
+            "未知 hash 命令：{:?}\n提示：运行 `byk -c hash -h`",
+            other
         )),
     }
 }
@@ -109,7 +136,11 @@ fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
     if args.is_empty() {
         Ok(())
     } else {
-        Err(format!("hash {verb} takes no arguments"))
+        Err(trf!(
+            "hash {} takes no arguments",
+            "hash {} 不接受参数",
+            verb
+        ))
     }
 }
 
@@ -125,11 +156,17 @@ fn confirm_action(
     match prompt::confirm_word(path, token, title, Some(note))? {
         Confirmation::Confirmed => Ok(true),
         Confirmation::Cancelled => {
-            eprintln!("Cancelled.");
+            eprintln!("{}", tr!("Cancelled.", "已取消。"));
             Ok(false)
         }
         Confirmation::Mismatch => {
-            eprintln!("Confirmation does not match. Cancelled.");
+            eprintln!(
+                "{}",
+                tr!(
+                    "Confirmation does not match. Cancelled.",
+                    "确认内容不匹配，已取消。"
+                )
+            );
             Ok(false)
         }
     }
@@ -138,38 +175,64 @@ fn confirm_action(
 fn help(layout: &PathLayout) -> String {
     let commands: Vec<(String, &str)> = VERBS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|(name, description)| ((*name).to_string(), description.get()))
         .collect();
     let options = vec![
         (
             "--new".to_string(),
-            "Rebuild the lock from current files (with `lock`)",
+            tr!(
+                "Rebuild the lock from current files (with `lock`)",
+                "用当前文件重建锁（配合 `lock`）"
+            ),
         ),
         (
             "--remove, --rm".to_string(),
-            "Remove the lock file (with `unlock`)",
+            tr!(
+                "Remove the lock file (with `unlock`)",
+                "删除锁文件（配合 `unlock`）"
+            ),
         ),
         (
             "--yes, -y".to_string(),
-            "Skip confirmation (with `lock --new` / `unlock`)",
+            tr!(
+                "Skip confirmation (with `lock --new` / `unlock`)",
+                "跳过确认（配合 `lock --new` / `unlock`）"
+            ),
         ),
         (
             "--help, -h".to_string(),
-            "Show this help (alone or after a command)",
+            tr!(
+                "Show this help (alone or after a command)",
+                "显示此帮助（单独使用或写在命令之后）"
+            ),
         ),
     ];
 
     let mut output = String::from("\n");
     output.push_str(&format!("{}\n\n", report::hash_line(layout)));
-    output.push_str("Verify alias files against the integrity lock.\n\n");
-    output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&table::section("Commands:", &commands));
+    output.push_str(tr!(
+        "Verify alias files against the integrity lock.\n\n",
+        "按完整性哈希锁校验别名文件。\n\n"
+    ));
+    output.push_str(&format!(
+        "{} {}\n\n",
+        tr!("Usage:", "用法：").green().bold(),
+        USAGE.get()
+    ));
+    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
     output.push('\n');
-    output.push_str(&table::section("Options (after the command):", &options));
+    output.push_str(&table::section(
+        tr!("Options (after the command):", "选项（写在命令之后）："),
+        &options,
+    ));
     output.push('\n');
     output.push_str(&format!(
         "{}\n",
-        "Bare `byk -c hash` shows this page.".dimmed()
+        tr!(
+            "Bare `byk -c hash` shows this page.",
+            "直接运行 `byk -c hash` 即显示本页。"
+        )
+        .dimmed()
     ));
     output.push('\n');
     output
@@ -183,8 +246,10 @@ fn lock_command(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             "--new" => new = true,
             "--yes" | "-y" => yes = true,
             other => {
-                return Err(format!(
-                    "Unknown option for hash lock: {other}\nHint: `lock` takes --new, --yes or -y"
+                return Err(trf!(
+                    "Unknown option for hash lock: {}\nHint: `lock` takes --new, --yes or -y",
+                    "hash lock 的未知选项：{}\n提示：`lock` 接受 --new、--yes 或 -y",
+                    other
                 ));
             }
         }
@@ -206,8 +271,10 @@ fn unlock_command(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             "--remove" | "--rm" => remove = true,
             "--yes" | "-y" => yes = true,
             other => {
-                return Err(format!(
-                    "Unknown option for hash unlock: {other}\nHint: `unlock` takes --remove, --rm, --yes or -y"
+                return Err(trf!(
+                    "Unknown option for hash unlock: {}\nHint: `unlock` takes --remove, --rm, --yes or -y",
+                    "hash unlock 的未知选项：{}\n提示：`unlock` 接受 --remove、--rm、--yes 或 -y",
+                    other
                 ));
             }
         }
@@ -224,32 +291,43 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
     if config.lock_enabled() {
-        eprintln!("Lock is already enabled.");
+        eprintln!("{}", tr!("Lock is already enabled.", "哈希锁已经开启。"));
         return Ok(());
     }
 
     let lock_path = layout.lock_path();
     let mut conflicted = false;
     let bytes = match integrity::inspect_lock_file(layout).map_err(|reason| {
-        format!("Invalid lock file: {reason}\nHint: run `byk -c hash lock --new` to rebuild it.")
+        trf!(
+            "Invalid lock file: {}\nHint: run `byk -c hash lock --new` to rebuild it.",
+            "锁文件无效：{}\n提示：运行 `byk -c hash lock --new` 重建它。",
+            reason
+        )
     })? {
         Some(verified) => {
             if !verified.consistent {
                 if !yes {
-                    return Err(
-                        "The existing lock file already conflicts with the current alias files.\nHint: run `byk -c hash lock --new` to regenerate it, or add `--yes` to enable it anyway."
-                            .to_string(),
-                    );
+                    return Err(tr!(
+                        "The existing lock file already conflicts with the current alias files.\nHint: run `byk -c hash lock --new` to regenerate it, or add `--yes` to enable it anyway.",
+                        "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk -c hash lock --new` 重新生成，或加 `--yes` 仍要开启。"
+                    )
+                    .to_string());
                 }
                 conflicted = true;
             }
-            fs::read(&lock_path)
-                .map_err(|e| format!("Failed to read {}: {e}", lock_path.display()))?
+            fs::read(&lock_path).map_err(|e| {
+                trf!(
+                    "Failed to read {}: {}",
+                    "读取 {} 失败：{}",
+                    lock_path.display(),
+                    e
+                )
+            })?
         }
         None => {
             let (_, bytes) = integrity::snapshot_bytes(layout, &config, integrity::now_unix())?;
             let text = String::from_utf8(bytes.clone())
-                .map_err(|e| format!("Failed to render lock file: {e}"))?;
+                .map_err(|e| trf!("Failed to render lock file: {}", "生成锁文件失败：{}", e))?;
             json::write_text_atomic(&lock_path, &text)?;
             bytes
         }
@@ -257,10 +335,21 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
 
     config.set_lock_hash(&integrity::sha256_hex(&bytes));
     json::write_object(config.path(), config.object())?;
-    eprintln!("Lock enabled: {}", display_path(&lock_path));
+    eprintln!(
+        "{}",
+        trf!(
+            "Lock enabled: {}",
+            "已开启哈希锁：{}",
+            display_path(&lock_path)
+        )
+    );
     if conflicted {
         eprintln!(
-            "Warning: the current alias files conflict with the adopted lock file; run `byk -c hash lock --new` to accept them."
+            "{}",
+            tr!(
+                "Warning: the current alias files conflict with the adopted lock file; run `byk -c hash lock --new` to accept them.",
+                "警告：当前别名文件与沿用的锁文件冲突；运行 `byk -c hash lock --new` 接受当前文件。"
+            )
         );
     }
     Ok(())
@@ -275,12 +364,18 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     // 没有旧文件就没有可覆盖的东西，不必打断用户。
     let existing = fs::symlink_metadata(&lock_path).is_ok();
     if existing && !yes {
-        let note = "(existing lock contents are discarded; later changes block alias execution)";
+        let note = tr!(
+            "(existing lock contents are discarded; later changes block alias execution)",
+            "（现有锁文件内容会被丢弃；之后的变更会拦截别名执行）"
+        );
         if !confirm_action(
             &lock_path,
             "rebuild",
             "new",
-            "Rebuild the lock file from the current files and enable the lock?",
+            tr!(
+                "Rebuild the lock file from the current files and enable the lock?",
+                "从当前文件重建锁文件并开启哈希锁？"
+            ),
             note,
         )? {
             return Ok(());
@@ -288,13 +383,20 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     }
 
     let (_, bytes) = integrity::snapshot_bytes(layout, &config, integrity::now_unix())?;
-    let text =
-        String::from_utf8(bytes.clone()).map_err(|e| format!("Failed to render lock file: {e}"))?;
+    let text = String::from_utf8(bytes.clone())
+        .map_err(|e| trf!("Failed to render lock file: {}", "生成锁文件失败：{}", e))?;
     json::write_text_atomic(&lock_path, &text)?;
 
     config.set_lock_hash(&integrity::sha256_hex(&bytes));
     json::write_object(config.path(), config.object())?;
-    eprintln!("Lock rebuilt: {}", display_path(&lock_path));
+    eprintln!(
+        "{}",
+        trf!(
+            "Lock rebuilt: {}",
+            "已重建哈希锁：{}",
+            display_path(&lock_path)
+        )
+    );
     Ok(())
 }
 
@@ -309,14 +411,23 @@ fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
             let (token, title, note) = if remove {
                 (
                     "remove",
-                    "Disable the lock and remove the lock file?",
-                    "(alias execution will no longer be verified; the lock file will be deleted)",
+                    tr!(
+                        "Disable the lock and remove the lock file?",
+                        "关闭哈希锁并删除锁文件？"
+                    ),
+                    tr!(
+                        "(alias execution will no longer be verified; the lock file will be deleted)",
+                        "（别名执行将不再校验；锁文件会被删除）"
+                    ),
                 )
             } else {
                 (
                     "unlock",
-                    "Disable the lock?",
-                    "(alias execution will no longer be verified; disable only after confirming the current changes are legitimate)",
+                    tr!("Disable the lock?", "关闭哈希锁？"),
+                    tr!(
+                        "(alias execution will no longer be verified; disable only after confirming the current changes are legitimate)",
+                        "（别名执行将不再校验；仅在确认当前变更是合法的之后再关闭）"
+                    ),
                 )
             };
             let tty_verb = if remove { "remove" } else { "unlock" };
@@ -327,17 +438,17 @@ fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
 
         config.clear_lock();
         json::write_object(config.path(), config.object())?;
-        eprintln!("Lock disabled.");
+        eprintln!("{}", tr!("Lock disabled.", "已关闭哈希锁。"));
     } else if !remove {
-        eprintln!("Lock is already disabled.");
+        eprintln!("{}", tr!("Lock is already disabled.", "哈希锁已经关闭。"));
         return Ok(());
     } else if !yes
         && !confirm_action(
             &lock_path,
             "remove",
             "remove",
-            "Remove the lock file?",
-            "(the lock is already disabled)",
+            tr!("Remove the lock file?", "删除锁文件？"),
+            tr!("(the lock is already disabled)", "（哈希锁已经关闭）"),
         )?
     {
         return Ok(());
@@ -352,14 +463,26 @@ fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
 fn remove_lock_file(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Ok(()) => {
-            eprintln!("Removed {}", display_path(path));
+            eprintln!("{}", trf!("Removed {}", "已移除 {}", display_path(path)));
             Ok(())
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            eprintln!("No lock file to remove: {}", display_path(path));
+            eprintln!(
+                "{}",
+                trf!(
+                    "No lock file to remove: {}",
+                    "没有可删除的锁文件：{}",
+                    display_path(path)
+                )
+            );
             Ok(())
         }
-        Err(error) => Err(format!("Failed to remove {}: {error}", path.display())),
+        Err(error) => Err(trf!(
+            "Failed to remove {}: {}",
+            "删除 {} 失败：{}",
+            path.display(),
+            error
+        )),
     }
 }
 

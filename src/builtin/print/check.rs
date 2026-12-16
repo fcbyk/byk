@@ -10,8 +10,10 @@ use std::path::Path;
 use colored::Colorize;
 use serde::Serialize;
 
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, ScannedAliases};
+use crate::utils::display::get_display_width;
 
 use super::{out, out_json};
 
@@ -39,7 +41,7 @@ struct CheckItem {
 
 pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i32, String> {
     if !args.is_empty() {
-        return Err("takes no arguments".to_string());
+        return Err(tr!("takes no arguments", "不接受参数").to_string());
     }
 
     let warnings = layout.domain_warnings();
@@ -89,12 +91,13 @@ fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
 
     if report.is_clean() {
         let scope = if config_dirty {
-            "no problems in alias files."
+            tr!("no problems in alias files.", "别名文件没有问题。")
         } else {
-            "no problems."
+            tr!("no problems.", "没有问题。")
         };
-        output.push_str(&format!(
+        output.push_str(&trf!(
             "Scanned {}; {}\n",
+            "已扫描 {}；{}\n",
             files_phrase(report.scanned),
             scope
         ));
@@ -102,9 +105,14 @@ fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
     }
 
     let problem_files = report.problem_file_count();
-    let count = if problem_files == 1 { "has" } else { "have" };
-    output.push_str(&format!(
-        "Scanned {}; {} {} problems ({}).\n\n",
+    let count = if problem_files == 1 {
+        tr!("has", "有")
+    } else {
+        tr!("have", "有")
+    };
+    output.push_str(&trf!(
+        "Scanned {0}; {1} {2} problems ({3}).\n\n",
+        "已扫描 {0}；{1} 个文件{2}问题（{3}）。\n\n",
         files_phrase(report.scanned),
         problem_files,
         count,
@@ -128,12 +136,18 @@ fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
             // 消息里可能带 `\nHint: ...`：续行缩进到消息起始列，否则建议会
             // 顶格跑出来，看着像下一条诊断
             let (label, width) = match diagnostic.level {
-                Level::Error => ("error".red().bold(), "error".len()),
-                Level::Warning => ("warning".yellow().bold(), "warning".len()),
+                Level::Error => {
+                    let text = tr!("error", "错误");
+                    (text.red().bold().to_string(), get_display_width(text))
+                }
+                Level::Warning => {
+                    let text = tr!("warning", "警告");
+                    (text.yellow().bold().to_string(), get_display_width(text))
+                }
             };
             let mut lines = diagnostic.message.split('\n');
             if let Some(first) = lines.next() {
-                output.push_str(&format!("  {}: {}\n", label, first));
+                output.push_str(&format!("  {}{} {}\n", label, tr!(":", "："), first));
             }
             for line in lines {
                 output.push_str(&format!("{}{}\n", " ".repeat(2 + width + 2), line));
@@ -147,9 +161,9 @@ fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
 
 fn files_phrase(count: usize) -> String {
     if count == 1 {
-        "1 alias file".to_string()
+        tr!("1 alias file", "1 个别名文件").to_string()
     } else {
-        format!("{} alias files", count)
+        trf!("{} alias files", "{} 个别名文件", count)
     }
 }
 
@@ -157,18 +171,20 @@ fn counts_phrase(report: &DiagnosticReport) -> String {
     let mut parts = Vec::new();
     let errors = report.error_count();
     if errors > 0 {
-        parts.push(format!(
+        parts.push(trf!(
             "{} error{}",
+            "{} 个错误{}",
             errors,
-            if errors == 1 { "" } else { "s" }
+            if errors == 1 { "" } else { tr!("s", "") }
         ));
     }
     let warnings = report.warning_count();
     if warnings > 0 {
-        parts.push(format!(
+        parts.push(trf!(
             "{} warning{}",
+            "{} 个警告{}",
             warnings,
-            if warnings == 1 { "" } else { "s" }
+            if warnings == 1 { "" } else { tr!("s", "") }
         ));
     }
     parts.join(", ")

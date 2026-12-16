@@ -5,6 +5,7 @@ pub(crate) mod address;
 use std::collections::HashMap;
 
 use crate::builtin;
+use crate::i18n::{tr, trf};
 use crate::model::{MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
@@ -17,8 +18,17 @@ pub fn generate(shell: &str) {
         // pwsh 与 Windows PowerShell 共用一份脚本，注册机制相同
         "powershell" | "pwsh" => print_powershell(),
         other => {
-            eprintln!("Unsupported shell: {}", other);
-            eprintln!("  Supported: zsh, bash, fish, powershell");
+            eprintln!(
+                "{}",
+                trf!("Unsupported shell: {}", "不支持的 shell：{}", other)
+            );
+            eprintln!(
+                "{}",
+                tr!(
+                    "  Supported: zsh, bash, fish, powershell",
+                    "  支持：zsh、bash、fish、powershell"
+                )
+            );
             std::process::exit(1);
         }
     }
@@ -161,10 +171,13 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
     }
 
     match candidate {
-        "--help" | "-h" => Some("Print help"),
-        "--version" | "-V" => Some("Print version"),
-        "--scope" => Some("Run aliases from one file only"),
-        "-c" => Some("Run a builtin command"),
+        "--help" | "-h" => Some(tr!("Print help", "打印帮助")),
+        "--version" | "-V" => Some(tr!("Print version", "打印版本")),
+        "--scope" => Some(tr!(
+            "Run aliases from one file only",
+            "只在一个文件里运行别名"
+        )),
+        "-c" => Some(tr!("Run a builtin command", "运行内置命令")),
         _ => {
             builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
         }

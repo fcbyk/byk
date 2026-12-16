@@ -1,5 +1,6 @@
 //! `json` 的选项解析。
 
+use crate::i18n::tr;
 use crate::model::PathLayout;
 use crate::model::Scope;
 use imp::Mode;
@@ -21,15 +22,24 @@ fn parse_args(args: &[String]) -> Result<Mode, String> {
         _ if args.iter().any(|arg| arg == "--expand")
             && args.iter().any(|arg| arg == "--no-check") =>
         {
-            Err("--expand and --no-check cannot be combined".to_string())
+            Err(tr!(
+                "--expand and --no-check cannot be combined",
+                "--expand 与 --no-check 不能同时使用"
+            )
+            .to_string())
         }
-        _ => Err("json accepts only --expand or --no-check".to_string()),
+        _ => Err(tr!(
+            "json accepts only --expand or --no-check",
+            "json 只接受 --expand 或 --no-check"
+        )
+        .to_string()),
     }
 }
 
 mod imp {
     //! `json`：输出别名文件；`--expand` 展开文件级变量。
 
+    use crate::i18n::{tr, trf};
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -58,26 +68,53 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return Err(not_found_message(scope, stem, &target, layout, "json"));
             }
-            Err(e) => return Err(format!("Failed to inspect {}: {}", target.display(), e)),
+            Err(e) => {
+                return Err(trf!(
+                    "Failed to inspect {}: {}",
+                    "检查 {} 失败：{}",
+                    target.display(),
+                    e
+                ));
+            }
         };
 
         if metadata.is_dir() {
-            return Err(format!("Refusing to read directory: {}", target.display()));
+            return Err(trf!(
+                "Refusing to read directory: {}",
+                "拒绝读取目录：{}",
+                target.display()
+            ));
         }
         if !metadata.is_file() {
-            return Err(format!("Not a regular file: {}", target.display()));
+            return Err(trf!(
+                "Not a regular file: {}",
+                "不是普通文件：{}",
+                target.display()
+            ));
         }
 
-        let content =
-            fs::read(&target).map_err(|e| format!("Failed to read {}: {}", target.display(), e))?;
+        let content = fs::read(&target).map_err(|e| {
+            trf!(
+                "Failed to read {}: {}",
+                "读取 {} 失败：{}",
+                target.display(),
+                e
+            )
+        })?;
 
         // 不校验模式：字节原样输出，连非法 UTF-8 也不拦。
         if matches!(mode, Mode::NoCheck) {
             return Ok(content);
         }
 
-        let mut value: Value = serde_json::from_slice(&content)
-            .map_err(|e| format!("Invalid JSON in {}: {}", target.display(), e))?;
+        let mut value: Value = serde_json::from_slice(&content).map_err(|e| {
+            trf!(
+                "Invalid JSON in {}: {}",
+                "{} 里的 JSON 无效：{}",
+                target.display(),
+                e
+            )
+        })?;
 
         // 校验模式只解析、不重新序列化：输出精确的原始字节。
         if matches!(mode, Mode::Checked) {
@@ -89,10 +126,14 @@ mod imp {
 
         for issue in issues {
             eprintln!(
-                "{} {} in {}",
-                "Warning:".yellow(),
-                describe_issue(&issue),
-                target.display()
+                "{}",
+                trf!(
+                    "{} {} in {}",
+                    "{} {}，位于 {}",
+                    tr!("Warning:", "警告：").yellow(),
+                    describe_issue(&issue),
+                    target.display()
+                )
             );
         }
 

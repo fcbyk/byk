@@ -13,6 +13,7 @@ use crate::model::{Mode, PathLayout};
 use crate::resolve;
 
 use super::{out, out_json};
+use crate::i18n::{tr, trf};
 
 /// 别名解析后的完整信息，供编辑器/插件直接执行。
 #[derive(Serialize)]
@@ -34,7 +35,7 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
     let (scope, words) = split_target(layout, args)?;
 
     if words.first().is_none_or(|value| value.is_empty()) {
-        return Err("missing <key>".to_string());
+        return Err(tr!("missing <key>", "缺少 <键>").to_string());
     }
 
     let hit = match &scope {
@@ -79,10 +80,14 @@ fn split_target(
 
     if words.first().map(String::as_str) == Some("--scope") {
         let Some(value) = words.get(1) else {
-            return Err("missing <file> after --scope".to_string());
+            return Err(tr!("missing <file> after --scope", "--scope 后缺少 <file>").to_string());
         };
         let Some(file_key) = resolve::parse_scope_value(layout, value) else {
-            return Err(format!("invalid scope: {} (expected DOMAIN@NAME)", value));
+            return Err(trf!(
+                "invalid scope: {} (expected DOMAIN@NAME)",
+                "无效作用域：{}（应为 DOMAIN@NAME）",
+                value
+            ));
         };
         scope = Some(file_key);
         words = words[2..].to_vec();
@@ -94,7 +99,11 @@ fn split_target(
     let mut tokens: Vec<String> = Vec::new();
     if scope.is_none() && head.contains('@') {
         let Some(file_key) = resolve::parse_scope_value(layout, head) else {
-            return Err(format!("invalid scope: {} (expected DOMAIN@NAME)", head));
+            return Err(trf!(
+                "invalid scope: {} (expected DOMAIN@NAME)",
+                "无效作用域：{}（应为 DOMAIN@NAME）",
+                head
+            ));
         };
         scope = Some(file_key);
     } else {
@@ -111,20 +120,20 @@ fn split_target(
 /// 请求，多半是想看「到底会跑什么」。
 fn render(response: &ResolveResponse) -> String {
     let mut text = format!("{}\n", response.command);
-    text.push_str(&field("Cwd:", response.cwd.display()));
+    text.push_str(&field(tr!("Cwd:", "工作目录："), response.cwd.display()));
     if !response.paths.is_empty() {
-        text.push_str(&field("Paths:", join_paths(&response.paths)));
+        text.push_str(&field(tr!("Paths:", "路径："), join_paths(&response.paths)));
     }
-    text.push_str(&field("Mode:", response.mode));
+    text.push_str(&field(tr!("Mode:", "模式："), response.mode));
     match &response.source_path {
         Some(path) => text.push_str(&field(
-            "Source:",
+            tr!("Source:", "来源："),
             format!("{} ({})", response.source, path.display()),
         )),
-        None => text.push_str(&field("Source:", &response.source)),
+        None => text.push_str(&field(tr!("Source:", "来源："), &response.source)),
     }
     if let Some(description) = &response.description {
-        text.push_str(&field("Desc:", description));
+        text.push_str(&field(tr!("Desc:", "描述："), description));
     }
     text
 }

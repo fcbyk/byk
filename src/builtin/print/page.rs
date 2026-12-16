@@ -4,38 +4,49 @@
 
 use colored::Colorize;
 
+use crate::i18n::{tr, trf};
 use crate::output::table;
 
-use super::requests::{JSON_OPTION, REQUESTS, RequestInfo, Shape, options};
+use super::requests::{REQUESTS, RequestInfo, Shape, json_option, options};
 
 pub(super) fn index() -> String {
     let mut output = String::from("\n");
-    output.push_str(
+    output.push_str(tr!(
         "Print what byk knows: where its files are, how an alias resolves, what is broken.\n",
-    );
-    output.push_str("Never runs an alias and never writes to disk.\n");
-    output.push_str(
+        "打印 byk 知道的信息：文件在哪、别名如何解析、哪里出了问题。\n"
+    ));
+    output.push_str(tr!(
+        "Never runs an alias and never writes to disk.\n",
+        "从不运行别名，也从不写磁盘。\n"
+    ));
+    output.push_str(tr!(
         "`--json` goes after the request; it is an error on requests with no JSON form.\n\n",
-    );
-    output.push_str(&format!(
+        "`--json` 写在请求之后；对没有 JSON 形态的请求是错误。\n\n"
+    ));
+    output.push_str(&trf!(
         "{} byk -c print <REQUEST> [OPTIONS] [ARGS]...\n\n",
-        "Usage:".green().bold()
+        "{} byk -c print <请求> [选项] [参数]...\n\n",
+        tr!("Usage:", "用法：").green().bold()
     ));
 
     for shape in [Shape::Report, Shape::Direct] {
         let rows: Vec<(String, String)> = REQUESTS
             .iter()
             .filter(|info| info.shape == shape)
-            .map(|info| (info.name.to_string(), info.description.to_string()))
+            .map(|info| (info.name.to_string(), info.description.get().to_string()))
             .collect();
         output.push_str(&table::section(shape.heading(), &rows));
         output.push('\n');
     }
 
-    let mut options = vec![(JSON_OPTION.0.to_string(), JSON_OPTION.1)];
-    options.push(("--help, -h".to_string(), "Show this help"));
+    let (flag, description) = json_option();
+    let mut options = vec![(flag.to_string(), description)];
+    options.push((
+        "--help, -h".to_string(),
+        tr!("Show this help", "显示此帮助"),
+    ));
     options.sort_by(|a, b| a.0.cmp(&b.0));
-    output.push_str(&table::section("Options:", &options));
+    output.push_str(&table::section(tr!("Options:", "选项："), &options));
     output.push('\n');
     output
 }
@@ -43,19 +54,23 @@ pub(super) fn index() -> String {
 /// 逐请求页：一句话说明、完整用法、这个请求自己的开关。
 pub(super) fn request(info: &RequestInfo) -> String {
     let mut output = String::from("\n");
-    output.push_str(info.description);
-    output.push_str(".\n\n");
+    output.push_str(info.description.get());
+    output.push_str(tr!(".\n\n", "。\n\n"));
+    let tail = info.usage.get();
     output.push_str(&format!(
         "{} byk -c print {}{}\n\n",
-        "Usage:".green().bold(),
+        tr!("Usage:", "用法：").green().bold(),
         info.name,
-        if info.usage.is_empty() {
+        if tail.is_empty() {
             String::new()
         } else {
-            format!(" {}", info.usage)
+            format!(" {tail}")
         }
     ));
-    output.push_str(&table::section("Options:", &options(info.name)));
+    output.push_str(&table::section(
+        tr!("Options:", "选项："),
+        &options(info.name),
+    ));
     output.push('\n');
     output
 }

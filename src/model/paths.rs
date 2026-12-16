@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use super::config::Config;
 use super::domain::{DOMAINS_KEY, Domains, parse_domains};
 use super::{DEFAULT_DOMAIN, Scope};
+use crate::i18n::{self, Lang, tr};
 
 /// CLI Home 里的 `cli` 目录：byk 自身的文件落在里面。
 const CLI_DIR: &str = "cli";
@@ -34,7 +35,13 @@ impl PathLayout {
     /// 不创建任何目录：别名目录缺失时扫描结果天然为空。
     pub fn with_name(app_name: &str) -> Self {
         let home = dirs::home_dir().unwrap_or_else(|| {
-            eprintln!("无法获取用户主目录，回退到当前目录");
+            eprintln!(
+                "{}",
+                tr!(
+                    "Failed to locate the home directory; falling back to the current directory",
+                    "无法获取用户主目录，回退到当前目录"
+                )
+            );
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
         });
         let root_dir = home.join(format!(".{}", app_name));
@@ -48,6 +55,8 @@ impl PathLayout {
     /// （`byk -c config`），这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
+        // 语言先定，后面域解析拼出来的警告才是对的语言。
+        i18n::set(Lang::from_setting(config.text("lang").as_deref()));
         let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
         let domain_warnings = load_domains(&mut domains, &config);
         Self {

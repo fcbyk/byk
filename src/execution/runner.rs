@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::process::{Command, exit};
 
+use crate::i18n::trf;
+
 use super::chain::ENV_ALIAS_STACK;
 use super::environment::build_alias_env;
 use super::placeholder::parse_alias_arguments_with_mapping;
@@ -66,7 +68,10 @@ pub(super) fn run_command(
     match status {
         Ok(s) => exit(s.code().unwrap_or(1)),
         Err(e) => {
-            eprintln!("Failed to execute alias: {}", e);
+            eprintln!(
+                "{}",
+                trf!("Failed to execute alias: {}", "执行别名失败：{}", e)
+            );
             exit(1);
         }
     }

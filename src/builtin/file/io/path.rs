@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
 
 /// 目标文件名：`<stem>.byk.json`，空 stem 为 `.byk.json`。
@@ -22,7 +23,7 @@ pub(crate) fn resolve_target(
 ) -> Result<PathBuf, String> {
     let root = layout
         .root_of(scope)
-        .ok_or_else(|| format!("Unknown domain: {}", scope.name()))?;
+        .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
     Ok(target_path(&root, stem))
 }
 
@@ -34,7 +35,7 @@ pub(crate) fn not_found_message(
     layout: &PathLayout,
     verb: &str,
 ) -> String {
-    let mut message = format!("File not found: {}", target.display());
+    let mut message = trf!("File not found: {}", "文件不存在：{}", target.display());
 
     for other in std::iter::once(Scope::Work).chain(
         layout
@@ -51,8 +52,9 @@ pub(crate) fn not_found_message(
         if other_path == target || fs::symlink_metadata(&other_path).is_err() {
             continue;
         }
-        message.push_str(&format!(
+        message.push_str(&trf!(
             "\nHint: a {} file exists at {}; use {}{} {}",
+            "\n提示：{} 文件存在于 {}；请用 {}{} {}",
             other.name(),
             other_path.display(),
             other.token(),

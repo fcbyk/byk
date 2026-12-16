@@ -3,6 +3,7 @@
 use crate::alias;
 use crate::builtin;
 use crate::cli::{Cli, Route};
+use crate::i18n::{tr, trf};
 use crate::integrity;
 use crate::model::{PathLayout, build_file_key};
 use crate::outcome::{CommandResult, Outcome};
@@ -36,18 +37,28 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             }
             None => {
                 eprintln!(
-                    "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
-                    file
+                    "{}",
+                    trf!(
+                        "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
+                        "无效作用域：{}（应为 DOMAIN@NAME，例如 work@hello）",
+                        file
+                    )
                 );
                 1
             }
         },
 
         // `-c` 是内置命令的唯一入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
-        Route::CommandUsage => output::page::render_command_usage(builtin::all()),
+        Route::CommandUsage => output::page::render_command_usage(&builtin::all()),
         Route::Command { name, args } => finish(builtin::run(name, args, layout)),
         Route::Conflict => {
-            eprintln!("--scope and -c cannot be combined");
+            eprintln!(
+                "{}",
+                tr!(
+                    "--scope and -c cannot be combined",
+                    "--scope 与 -c 不能同时使用"
+                )
+            );
             1
         }
 
@@ -84,6 +95,6 @@ fn extra_args(extra: &[String], name: &str) -> Option<i32> {
     if extra.is_empty() {
         return None;
     }
-    eprintln!("{} takes no arguments", name);
+    eprintln!("{}", trf!("{} takes no arguments", "{} 不接受参数", name));
     Some(1)
 }

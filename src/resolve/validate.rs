@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::i18n::{tr, trf};
 use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -15,7 +16,7 @@ pub(super) fn push_doc_diagnostic(
     message: String,
 ) {
     let message = if doc != owner {
-        format!("{} (in {})", message, doc.display())
+        trf!("{} (in {})", "{}（位于 {}）", message, doc.display())
     } else {
         message
     };
@@ -48,7 +49,12 @@ pub(super) fn validate_aliases(
                 Level::Error,
                 owner,
                 doc,
-                format!("alias \"{}\": {}; ignored", path, reason),
+                trf!(
+                    "alias \"{}\": {}; ignored",
+                    "别名 \"{}\"：{}；已忽略",
+                    path,
+                    reason
+                ),
             );
             continue;
         }
@@ -66,7 +72,11 @@ pub(super) fn validate_aliases(
                     Level::Error,
                     owner,
                     doc,
-                    format!("alias \"{}\": $cmd must be a string; alias ignored", path),
+                    trf!(
+                        "alias \"{}\": $cmd must be a string; alias ignored",
+                        "别名 \"{}\"：$cmd 必须是字符串；已忽略该别名",
+                        path
+                    ),
                 );
             }
             if let Some(cwd) = inner.get("$cwd")
@@ -77,7 +87,11 @@ pub(super) fn validate_aliases(
                     Level::Error,
                     owner,
                     doc,
-                    format!("alias \"{}\": $cwd must be a string; alias ignored", path),
+                    trf!(
+                        "alias \"{}\": $cwd must be a string; alias ignored",
+                        "别名 \"{}\"：$cwd 必须是字符串；已忽略该别名",
+                        path
+                    ),
                 );
             }
             if let Some(description) = inner.get("$desc")
@@ -88,7 +102,11 @@ pub(super) fn validate_aliases(
                     Level::Error,
                     owner,
                     doc,
-                    format!("alias \"{}\": $desc must be a string; alias ignored", path),
+                    trf!(
+                        "alias \"{}\": $desc must be a string; alias ignored",
+                        "别名 \"{}\"：$desc 必须是字符串；已忽略该别名",
+                        path
+                    ),
                 );
             }
             // 叶子互斥：既有 $cmd 又有普通子键 → $cmd 被忽略、节点降级为分组。
@@ -98,8 +116,9 @@ pub(super) fn validate_aliases(
                     Level::Error,
                     owner,
                     doc,
-                    format!(
+                    trf!(
                         "alias \"{}\": has both $cmd and child keys; $cmd ignored, treated as a group",
+                        "别名 \"{}\"：同时有 $cmd 和子键；$cmd 已忽略，按分组处理",
                         path
                     ),
                 );
@@ -112,7 +131,11 @@ pub(super) fn validate_aliases(
                 Level::Warning,
                 owner,
                 doc,
-                format!("group \"{}\": $cwd must be a string; ignored", path),
+                trf!(
+                    "group \"{}\": $cwd must be a string; ignored",
+                    "分组 \"{}\"：$cwd 必须是字符串；已忽略",
+                    path
+                ),
             );
         }
 
@@ -124,9 +147,11 @@ pub(super) fn validate_aliases(
                 Level::Warning,
                 owner,
                 doc,
-                format!(
+                trf!(
                     "\"{}\": $private must be a boolean; {} is treated as false",
-                    path, private
+                    "\"{}\"：$private 必须是布尔值；{} 按 false 处理",
+                    path,
+                    private
                 ),
             );
         }
@@ -139,9 +164,11 @@ pub(super) fn validate_aliases(
                 Level::Warning,
                 owner,
                 doc,
-                format!(
+                trf!(
                     "\"{}\": $clone must be a boolean; {} is treated as true",
-                    path, clone
+                    "\"{}\"：$clone 必须是布尔值；{} 按 true 处理",
+                    path,
+                    clone
                 ),
             );
         }
@@ -157,11 +184,11 @@ pub(super) fn validate_aliases(
 /// 扫描期不允许的 key：空格、`@`、`.`。过滤阶段会整条丢弃，所以先在这里报出来。
 fn invalid_key_reason(key: &str) -> Option<&'static str> {
     if key.contains(' ') {
-        Some("key contains a space")
+        Some(tr!("key contains a space", "键名含空格"))
     } else if key.contains('@') {
-        Some("key contains `@`")
+        Some(tr!("key contains `@`", "键名含 `@`"))
     } else if key.contains('.') {
-        Some("key contains `.`")
+        Some(tr!("key contains `.`", "键名含 `.`"))
     } else {
         None
     }
@@ -176,16 +203,22 @@ fn validate_paths_value(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let label = if is_alias { "alias" } else { "group" };
+    let label = if is_alias {
+        tr!("alias", "别名")
+    } else {
+        tr!("group", "分组")
+    };
     let Some(items) = raw.as_array() else {
         push_doc_diagnostic(
             diagnostics,
             Level::Warning,
             owner,
             doc,
-            format!(
+            trf!(
                 "{} \"{}\": $paths must be an array of strings; ignored",
-                label, path
+                "{} \"{}\"：$paths 必须是字符串数组；已忽略",
+                label,
+                path
             ),
         );
         return;
@@ -198,12 +231,17 @@ fn validate_paths_value(
             Level::Warning,
             owner,
             doc,
-            format!(
+            trf!(
                 "{} \"{}\": $paths contains {} non-string {}; ignored",
+                "{} \"{}\"：$paths 包含 {} 个非字符串{}；已忽略",
                 label,
                 path,
                 dropped,
-                if dropped == 1 { "entry" } else { "entries" }
+                if dropped == 1 {
+                    tr!("entry", "条目")
+                } else {
+                    tr!("entries", "条目")
+                }
             ),
         );
     }
@@ -237,8 +275,9 @@ pub(super) fn warn_invalid_modes(
             Level::Warning,
             owner,
             doc,
-            format!(
+            trf!(
                 "$mode must be one of normal|interactive|silent, got {} (treated as normal)",
+                "$mode 必须是 normal|interactive|silent 之一，实际是 {}（按 normal 处理）",
                 raw
             ),
         );

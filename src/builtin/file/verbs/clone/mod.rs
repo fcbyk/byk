@@ -4,6 +4,7 @@
 //! `github:` / `gitee:` 平台前缀或 `tap:` 索引前缀——前缀本身就是来源写法，
 //! 所以没有任何来源选项。
 
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::model::Scope;
 use imp::Options;
@@ -23,20 +24,22 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     let mut source: Option<String> = None;
     for arg in args {
         if arg.starts_with('-') && arg != "-" {
-            return Err(format!("Unknown option: {}", arg));
+            return Err(trf!("Unknown option: {}", "未知选项：{}", arg));
         }
         if source.is_some() {
-            return Err("clone takes exactly one source".to_string());
+            return Err(tr!("clone takes exactly one source", "clone 只接收一个来源").to_string());
         }
         source = Some(arg.clone());
     }
-    let source = source.ok_or_else(|| "clone requires a source".to_string())?;
+    let source =
+        source.ok_or_else(|| tr!("clone requires a source", "clone 需要一个来源").to_string())?;
     Ok(Options { source })
 }
 
 mod imp {
     //! `clone`：把另一个别名文件复制为当前文件。
 
+    use crate::i18n::{tr, trf};
     use serde_json::{Map, Value};
 
     use crate::builtin::file::io::create;
@@ -71,16 +74,29 @@ mod imp {
         let path = create::destination(scope, stem, layout)?;
         let prepared = prepare(&loaded.data, &loaded.origin)?;
         create::create(&path, &prepared.body)?;
-        eprintln!("Cloned {} to {}", loaded.label, path.display());
+        eprintln!(
+            "{}",
+            trf!(
+                "Cloned {} to {}",
+                "已克隆 {} 到 {}",
+                loaded.label,
+                path.display()
+            )
+        );
         if prepared.skipped > 0 {
+            let noun = if prepared.skipped == 1 {
+                tr!("alias", "别名")
+            } else {
+                tr!("aliases", "别名")
+            };
             eprintln!(
-                "Skipped {} {} marked $clone: false",
-                prepared.skipped,
-                if prepared.skipped == 1 {
-                    "alias"
-                } else {
-                    "aliases"
-                }
+                "{}",
+                trf!(
+                    "Skipped {} {} marked $clone: false",
+                    "已跳过 {} 个标记 $clone: false 的{}",
+                    prepared.skipped,
+                    noun
+                )
             );
         }
         Ok(())
@@ -98,7 +114,12 @@ mod imp {
     pub(crate) fn prepare(data: &[u8], origin: &Origin) -> Result<Prepared, String> {
         let mut root: Value = serde_json::from_slice(data).map_err(|e| {
             let label = crate::net::mirror::display_url(&origin.as_str());
-            format!("Failed to parse source {label}: {e}")
+            trf!(
+                "Failed to parse source {}: {}",
+                "解析来源 {} 失败：{}",
+                label,
+                e
+            )
         })?;
 
         let strip = strip_clone_disabled(&mut root)?;
@@ -137,7 +158,11 @@ mod imp {
         // 全部剪空时拒绝落盘：`clone` 不该产出一个空对象
         let empty = is_meta_only(object);
         if empty && (!root_clone || strip.removed) {
-            return Err("Nothing to clone: every alias is marked $clone: false".to_string());
+            return Err(tr!(
+                "Nothing to clone: every alias is marked $clone: false",
+                "没有可克隆的内容：所有别名都标记了 $clone: false"
+            )
+            .to_string());
         }
         Ok(strip)
     }

@@ -5,6 +5,7 @@
 
 use colored::Colorize;
 
+use crate::i18n::{Lang, current, tr, trf};
 use crate::utils::display::get_display_width;
 
 /// 虚线最小宽度。
@@ -26,7 +27,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("BYK v{}", env!("CARGO_PKG_VERSION")),
-                format!("Docs {}", DOCS_URL),
+                trf!("Docs {}", "文档 {}", DOCS_URL),
             ],
             vec![
                 format!(
@@ -34,7 +35,26 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     "BYK".green().bold(),
                     format!("v{}", env!("CARGO_PKG_VERSION")).cyan().bold()
                 ),
-                format!("Docs {}", DOCS_URL).dimmed().to_string(),
+                trf!("Docs {}", "文档 {}", DOCS_URL).dimmed().to_string(),
+            ],
+        )
+    } else if current() == Lang::Zh {
+        (
+            vec![
+                format!("{} 个别名文件有问题", problem_files),
+                tr!(
+                    "Run byk -c print check for details",
+                    "运行 byk -c print check 查看详情"
+                )
+                .to_string(),
+            ],
+            vec![
+                format!("{} 个别名文件{}", problem_files, "有问题".yellow().bold()),
+                trf!(
+                    "Run {} for details",
+                    "运行 {} 查看详情",
+                    "byk -c print check".cyan().bold()
+                ),
             ],
         )
     } else {

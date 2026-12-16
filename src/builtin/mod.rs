@@ -11,6 +11,7 @@ pub(crate) mod hash;
 pub(crate) mod print;
 pub(crate) mod shell;
 
+use crate::i18n::{Text, trf};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 
@@ -18,17 +19,50 @@ use crate::outcome::{CommandResult, Outcome};
 ///
 /// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
-const COMMANDS: &[(&str, &str)] = &[
-    ("config", "edit byk's settings"),
-    ("file", "edit alias files"),
-    ("hash", "manage the alias integrity hash lock"),
-    ("print", "print what byk knows"),
-    ("shell", "manage shell completion"),
+const COMMANDS: &[(&str, Text)] = &[
+    (
+        "config",
+        Text {
+            en: "edit byk's settings",
+            zh: "编辑 byk 的设置",
+        },
+    ),
+    (
+        "file",
+        Text {
+            en: "edit alias files",
+            zh: "编辑别名文件",
+        },
+    ),
+    (
+        "hash",
+        Text {
+            en: "manage the alias integrity hash lock",
+            zh: "管理别名完整性哈希锁",
+        },
+    ),
+    (
+        "print",
+        Text {
+            en: "print what byk knows",
+            zh: "打印 byk 知道的信息",
+        },
+    ),
+    (
+        "shell",
+        Text {
+            en: "manage shell completion",
+            zh: "管理 shell 补全",
+        },
+    ),
 ];
 
 /// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
-pub(crate) fn all() -> &'static [(&'static str, &'static str)] {
+pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
     COMMANDS
+        .iter()
+        .map(|(name, description)| (*name, description.get()))
+        .collect()
 }
 
 /// 名字在不在表里。`-c` 与补全用它判断一个词是不是命令名。
@@ -44,7 +78,7 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
         .find(|(command, _)| *command == name)
-        .map(|(_, description)| *description)
+        .map(|(_, description)| description.get())
 }
 
 /// 补全说明：命令名之后的候选（目标、动词、选项、请求名）。
@@ -68,8 +102,10 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match parse_name(name) {
         Some(command) => dispatch(command, args, layout),
-        None => Err(format!(
-            "Unknown builtin: {name} (run `byk -c` to list them)"
+        None => Err(trf!(
+            "Unknown builtin: {} (run `byk -c` to list them)",
+            "未知内置命令：{}（运行 `byk -c` 查看列表）",
+            name
         )),
     }
 }

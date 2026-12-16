@@ -1,5 +1,6 @@
 //! `link` 的入口参数解析。
 
+use crate::i18n::tr;
 use std::path::PathBuf;
 
 use crate::model::PathLayout;
@@ -18,7 +19,7 @@ pub(crate) fn run(
 
 fn parse_args(args: &[String]) -> Result<&str, String> {
     let [spec] = args else {
-        return Err("link takes exactly one target".to_string());
+        return Err(tr!("link takes exactly one target", "link 只接收一个目标").to_string());
     };
     Ok(spec)
 }
@@ -26,6 +27,7 @@ fn parse_args(args: &[String]) -> Result<&str, String> {
 mod imp {
     //! `link`：把当前文件改写为指向另一个别名文件的链接。
 
+    use crate::i18n::trf;
     use std::fs;
     use std::io;
     use std::path::{Path, PathBuf};
@@ -53,14 +55,16 @@ mod imp {
             .and_then(|name| name.to_str())
             .and_then(|name| name.strip_suffix(".byk.json"));
         let Some(target_stem) = target_stem else {
-            return Err(format!(
+            return Err(trf!(
                 "Link target must be a *.byk.json file: {}",
+                "链接目标必须是 *.byk.json 文件：{}",
                 target.display()
             ));
         };
         if !validate_filename(target_stem) {
-            return Err(format!(
+            return Err(trf!(
                 "Link target has an invalid file name: {}",
+                "链接目标的文件名无效：{}",
                 target.display()
             ));
         }
@@ -70,35 +74,56 @@ mod imp {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let prefix = scope.token();
-                return Err(format!(
+                return Err(trf!(
                     "File not found: {}\nHint: create it with {}{} init --link {}",
+                    "文件不存在：{}\n提示：用 {}{} init --link {} 创建它",
                     path.display(),
                     prefix,
                     stem,
                     spec
                 ));
             }
-            Err(e) => return Err(format!("Failed to inspect {}: {}", path.display(), e)),
+            Err(e) => {
+                return Err(trf!(
+                    "Failed to inspect {}: {}",
+                    "检查 {} 失败：{}",
+                    path.display(),
+                    e
+                ));
+            }
         };
 
         if metadata.file_type().is_symlink() {
-            return Err(format!("Refusing to rewrite symlink: {}", path.display()));
+            return Err(trf!(
+                "Refusing to rewrite symlink: {}",
+                "拒绝重写符号链接：{}",
+                path.display()
+            ));
         }
         if metadata.file_type().is_dir() {
-            return Err(format!("Refusing to link directory: {}", path.display()));
+            return Err(trf!(
+                "Refusing to link directory: {}",
+                "拒绝链接目录：{}",
+                path.display()
+            ));
         }
 
         let resolved = canonical(&path);
         if resolved == target {
-            return Err(format!("Link cannot point to itself: {}", path.display()));
+            return Err(trf!(
+                "Link cannot point to itself: {}",
+                "链接不能指向自身：{}",
+                path.display()
+            ));
         }
 
         let current = json::read_value(&path)?;
         let convertible = matches!(&current, Value::Array(_))
             || matches!(&current, Value::Object(map) if map.is_empty());
         if !convertible {
-            return Err(format!(
+            return Err(trf!(
                 "Not a link: {}\nHint: link works on a link file or an empty `{{}}` file",
+                "不是链接：{}\n提示：link 适用于链接文件或空的 `{{}}` 文件",
                 path.display()
             ));
         }
@@ -111,11 +136,15 @@ mod imp {
 
     /// 生成链接文件内容：单元素数组。
     pub(crate) fn content(target: &Path) -> Result<String, String> {
-        let spec = target
-            .to_str()
-            .ok_or_else(|| format!("Path is not valid UTF-8: {}", target.display()))?;
-        let mut content =
-            serde_json::to_string(&[spec]).map_err(|e| format!("Failed to encode link: {}", e))?;
+        let spec = target.to_str().ok_or_else(|| {
+            trf!(
+                "Path is not valid UTF-8: {}",
+                "路径不是有效的 UTF-8：{}",
+                target.display()
+            )
+        })?;
+        let mut content = serde_json::to_string(&[spec])
+            .map_err(|e| trf!("Failed to encode link: {}", "编码链接失败：{}", e))?;
         content.push('\n');
         Ok(content)
     }

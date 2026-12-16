@@ -4,13 +4,26 @@
 //! 正在补的那个词——`--json` 在这里只是一个候选，永远不当开关看。
 
 use crate::completion;
+use crate::i18n::tr;
 use crate::model::PathLayout;
 
 pub(super) fn completion(args: &[String]) -> Result<i32, String> {
     let shell = match args {
         [shell] => shell,
-        [] => return Err("missing <shell> (zsh|bash|fish|powershell)".to_string()),
-        _ => return Err("too many arguments (expected <shell>)".to_string()),
+        [] => {
+            return Err(tr!(
+                "missing <shell> (zsh|bash|fish|powershell)",
+                "缺少 <shell>（zsh|bash|fish|powershell）"
+            )
+            .to_string());
+        }
+        _ => {
+            return Err(tr!(
+                "too many arguments (expected <shell>)",
+                "参数过多（应为 <shell>）"
+            )
+            .to_string());
+        }
     };
 
     completion::generate(shell);

@@ -11,6 +11,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::domain::{DEFAULT_DOMAIN, DOMAINS_KEY, Domains};
+use crate::i18n::trf;
 use schema::Target;
 
 /// 一个设置项的当前值。
@@ -56,8 +57,9 @@ impl Config {
                 };
             }
             Err(e) => {
-                return unusable(format!(
+                return unusable(trf!(
                     "Warning: failed to read {}: {}; using defaults",
+                    "警告：读取 {} 失败：{}；改用默认值",
                     path.display(),
                     e
                 ));
@@ -71,12 +73,14 @@ impl Config {
                 warning: None,
                 usable: true,
             },
-            Ok(_) => unusable(format!(
+            Ok(_) => unusable(trf!(
                 "Warning: {} is not a JSON object; using defaults",
+                "警告：{} 不是 JSON 对象；改用默认值",
                 path.display()
             )),
-            Err(e) => unusable(format!(
+            Err(e) => unusable(trf!(
                 "Warning: failed to parse {}: {}; using defaults",
+                "警告：解析 {} 失败：{}；改用默认值",
                 path.display(),
                 e
             )),
@@ -131,8 +135,9 @@ impl Config {
                     .iter()
                     .map(|(name, _)| format!("{}.{name}", target.path()))
                     .collect();
-                Err(format!(
+                Err(trf!(
                     "{} is a group, not a value\nAvailable: {}",
+                    "{} 是分组，不是单个值\n可选：{}",
                     target.path(),
                     names.join(", ")
                 ))
@@ -171,14 +176,18 @@ impl Config {
                 if field.name == "path" {
                     let path = value.as_str().unwrap_or_default();
                     if !Path::new(path).is_dir() {
-                        return Err(format!(
-                            "Not a directory: {path}\nHint: the root must already exist"
+                        return Err(trf!(
+                            "Not a directory: {}\nHint: the root must already exist",
+                            "不是目录：{}\n提示：根目录必须已经存在",
+                            path
                         ));
                     }
                 }
                 if field.name == "merge" && name == DEFAULT_DOMAIN && value == Value::Bool(false) {
-                    return Err(format!(
-                        "The default domain {name:?} always joins bare lookups\nHint: only `path` applies to it"
+                    return Err(trf!(
+                        "The default domain {:?} always joins bare lookups\nHint: only `path` applies to it",
+                        "默认域 {:?} 总是参与裸调用\n提示：它只认 `path` 字段",
+                        name
                     ));
                 }
                 self.insert(segments, value.clone())?;
@@ -186,13 +195,15 @@ impl Config {
                 self.tidy(name);
                 Ok(field.kind.render(&value))
             }
-            Target::Entry { .. } => Err(format!(
+            Target::Entry { .. } => Err(trf!(
                 "{} is a domain, not a value\nHint: address one of its fields, e.g. {}.path",
+                "{} 是域，不是单个值\n提示：请指定它的字段，例如 {}.path",
                 target.path(),
                 target.path()
             )),
-            Target::Map { .. } => Err(format!(
+            Target::Map { .. } => Err(trf!(
                 "{} is a collection, not a value\nHint: address one domain, e.g. {}.proj.path",
+                "{} 是域集合，不是单个值\n提示：请指定其中一个域，例如 {}.proj.path",
                 target.path(),
                 target.path()
             )),
@@ -201,8 +212,9 @@ impl Config {
                     .iter()
                     .map(|(name, _)| format!("{}.{name}", target.path()))
                     .collect();
-                Err(format!(
+                Err(trf!(
                     "{} is a group, not a value\nAvailable: {}",
+                    "{} 是分组，不是单个值\n可选：{}",
                     target.path(),
                     names.join(", ")
                 ))
@@ -219,8 +231,9 @@ impl Config {
             Target::Leaf { segments, leaf } => {
                 self.remove(segments);
                 let default = leaf.kind.default_value(leaf.default);
-                Ok(format!(
+                Ok(trf!(
                     "{} = {} (default)",
+                    "{} = {}（默认）",
                     target.path(),
                     leaf.kind.render(&default)
                 ))
@@ -231,34 +244,40 @@ impl Config {
                 field,
             } => {
                 if field.name == "path" {
-                    return Err(format!(
-                        "domains.{name}.path is required\nHint: `unset domains.{name}` resets the whole domain"
+                    return Err(trf!(
+                        "domains.{0}.path is required\nHint: `unset domains.{0}` resets the whole domain",
+                        "domains.{0}.path 是必需字段\n提示：用 `unset domains.{0}` 注销整个域",
+                        name
                     ));
                 }
                 if field.name == "merge" && name == DEFAULT_DOMAIN {
-                    return Err(format!(
-                        "The default domain {name:?} always joins bare lookups\nHint: only `path` applies to it"
+                    return Err(trf!(
+                        "The default domain {:?} always joins bare lookups\nHint: only `path` applies to it",
+                        "默认域 {:?} 总是参与裸调用\n提示：它只认 `path` 字段",
+                        name
                     ));
                 }
                 self.remove(segments);
                 self.tidy(name);
                 let default = if field.name == "merge" { "false" } else { "0" };
                 let default = field.kind.default_value(default);
-                Ok(format!(
+                Ok(trf!(
                     "{} = {} (default)",
+                    "{} = {}（默认）",
                     target.path(),
                     field.kind.render(&default)
                 ))
             }
             Target::Entry { segments, .. } => {
                 if self.remove(segments) {
-                    Ok(format!("Removed {}", target.path()))
+                    Ok(trf!("Removed {}", "已移除 {}", target.path()))
                 } else {
-                    Ok(format!("{} was not configured", target.path()))
+                    Ok(trf!("{} was not configured", "{} 未配置", target.path()))
                 }
             }
-            Target::Map { .. } => Err(format!(
+            Target::Map { .. } => Err(trf!(
                 "{} is a collection\nHint: `unset domains.<name>` removes one domain",
+                "{} 是域集合\n提示：用 `unset domains.<name>` 移除其中一个域",
                 target.path()
             )),
             Target::Group { children, .. } => {
@@ -266,8 +285,9 @@ impl Config {
                     .iter()
                     .map(|(name, _)| format!("{}.{name}", target.path()))
                     .collect();
-                Err(format!(
+                Err(trf!(
                     "{} is a group, not a value\nAvailable: {}",
+                    "{} 是分组，不是单个值\n可选：{}",
                     target.path(),
                     names.join(", ")
                 ))
@@ -310,8 +330,9 @@ impl Config {
     /// 设置里的 `domains` 子树；缺省为空对象，读不懂的整份设置报错。
     pub(crate) fn domains_subtree(&self) -> Result<Value, String> {
         if !self.usable {
-            return Err(format!(
+            return Err(trf!(
                 "{} cannot be read as a JSON object",
+                "{} 无法按 JSON 对象读取",
                 self.path.display()
             ));
         }
@@ -362,8 +383,9 @@ impl Config {
                 value: leaf.kind.render(&default),
                 json: default.clone(),
                 is_default: true,
-                warning: Some(format!(
+                warning: Some(trf!(
                     "Warning: invalid value for {}: {}; using default ({})",
+                    "警告：{} 的值无效：{}；改用默认值（{}）",
                     target.path(),
                     stored,
                     leaf.kind.render(&default)
@@ -432,8 +454,9 @@ impl Config {
             }
 
             current = entry.as_object_mut().ok_or_else(|| {
-                format!(
+                trf!(
                     "{:?} must be a JSON object in the settings file; fix it first",
+                    "{:?} 在设置文件里必须是 JSON 对象；请先修好它",
                     segments[..=index].join(".")
                 )
             })?;
@@ -500,8 +523,9 @@ impl Config {
 
     /// 静态叶子的有效值：缺键、手写的值读不懂，都给默认值。
     fn cannot_write(&self) -> String {
-        format!(
+        trf!(
             "{} cannot be read as a JSON object\nHint: fix or delete it before changing settings",
+            "{} 无法按 JSON 对象读取\n提示：修改设置前先修好或删除它",
             self.path.display()
         )
     }
@@ -551,11 +575,21 @@ fn remove_in(object: &mut Map<String, Value>, segments: &[String]) -> bool {
 }
 
 fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
-    format!("Invalid value for {}: {raw:?}\n{expected}", target.path())
+    trf!(
+        "Invalid value for {}: {:?}\n{}",
+        "{} 的值无效：{:?}\n{}",
+        target.path(),
+        raw,
+        expected
+    )
 }
 
 fn unknown_domain(name: &str) -> String {
-    format!("Unknown domain: {name:?}\nHint: `byk -c config list` shows what is registered")
+    trf!(
+        "Unknown domain: {:?}\nHint: `byk -c config list` shows what is registered",
+        "未知域：{:?}\n提示：用 `byk -c config list` 查看已登记的域",
+        name
+    )
 }
 
 #[cfg(test)]

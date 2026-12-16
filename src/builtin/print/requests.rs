@@ -2,6 +2,8 @@
 //!
 //! 表而不是裸 `match`：索引页、逐请求页、补全与分发共用同一份名单。
 
+use crate::i18n::{Text, tr};
+
 /// 一个请求的输出形态。
 ///
 /// `--json` 只属于 `Report`：它有两套形态可切换。`Direct` 只有一种，
@@ -21,8 +23,14 @@ impl Shape {
     /// 索引页的分组标题。
     pub(crate) fn heading(self) -> &'static str {
         match self {
-            Self::Report => "Reports — text by default, --json for the same data:",
-            Self::Direct => "Direct — one output form only, no --json:",
+            Self::Report => tr!(
+                "Reports — text by default, --json for the same data:",
+                "报告类——默认文本，加 --json 输出同样的数据："
+            ),
+            Self::Direct => tr!(
+                "Direct — one output form only, no --json:",
+                "直出类——只有一种形态，不支持 --json："
+            ),
         }
     }
 }
@@ -31,8 +39,8 @@ pub(crate) struct RequestInfo {
     pub(crate) name: &'static str,
     pub(crate) shape: Shape,
     /// 逐请求帮助页与错误提示里的完整用法；索引页只写名字。
-    pub(crate) usage: &'static str,
-    pub(crate) description: &'static str,
+    pub(crate) usage: Text,
+    pub(crate) description: Text,
 }
 
 /// 全部请求；顺序即索引页各分组内的顺序。
@@ -40,38 +48,62 @@ pub(crate) const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
         name: "alias",
         shape: Shape::Direct,
-        usage: "",
-        description: "Every alias in the merged space, with descriptions",
+        usage: Text::new("", ""),
+        description: Text {
+            en: "Every alias in the merged space, with descriptions",
+            zh: "合并空间里的全部别名及其说明",
+        },
     },
     RequestInfo {
         name: "paths",
         shape: Shape::Report,
-        usage: "[<name>] [--json]",
-        description: "CLI directories and alias files; <name> prints one bare path",
+        usage: Text::new("[<name>] [--json]", "[<name>] [--json]"),
+        description: Text {
+            en: "CLI directories and alias files; <name> prints one bare path",
+            zh: "CLI 目录与别名文件；<name> 打印单个裸路径",
+        },
     },
     RequestInfo {
         name: "check",
         shape: Shape::Report,
-        usage: "[--json]",
-        description: "Alias file diagnostics; problems exit 1",
+        usage: Text::new("[--json]", "[--json]"),
+        description: Text {
+            en: "Alias file diagnostics; problems exit 1",
+            zh: "别名文件诊断；有问题时退出码 1",
+        },
     },
     RequestInfo {
         name: "resolve",
         shape: Shape::Report,
-        usage: "[--scope <file>] [--json] <key> [args...]",
-        description: "What an alias would run, without running it",
+        usage: Text::new(
+            "[--scope <file>] [--json] <key> [args...]",
+            "[--scope <file>] [--json] <键> [参数...]",
+        ),
+        description: Text {
+            en: "What an alias would run, without running it",
+            zh: "查看别名会运行什么，但不实际运行",
+        },
     },
     RequestInfo {
         name: "candidates",
         shape: Shape::Direct,
-        usage: "[--with-descriptions] [--after-space] <words...>",
-        description: "Completion candidates, one per line",
+        usage: Text::new(
+            "[--with-descriptions] [--after-space] <words...>",
+            "[--with-descriptions] [--after-space] <词...>",
+        ),
+        description: Text {
+            en: "Completion candidates, one per line",
+            zh: "补全候选，每行一个",
+        },
     },
     RequestInfo {
         name: "completion",
         shape: Shape::Direct,
-        usage: "<shell>",
-        description: "Shell registration script",
+        usage: Text::new("<shell>", "<shell>"),
+        description: Text {
+            en: "Shell registration script",
+            zh: "shell 注册脚本",
+        },
     },
 ];
 
@@ -81,26 +113,57 @@ pub(crate) fn find(name: &str) -> Option<&'static RequestInfo> {
 
 /// 补全说明：请求名与 `--json`。
 pub(crate) fn describe(name: &str) -> Option<&'static str> {
-    find(name).map(|info| info.description)
+    find(name).map(|info| info.description.get())
 }
 
 /// `path <name>` 的取值，顺序即错误提示里的顺序。
 pub(crate) const PATH_NAMES: &[&str] = &["root", "alias", "workdir", "config"];
 
 /// `path <name>` 的补全说明，与上面的名单一一对应。
-pub(crate) const PATH_DESCRIPTIONS: &[(&str, &str)] = &[
-    ("root", "The CLI home, ~/.byk"),
-    ("alias", "The default alias directory"),
-    ("workdir", "The working directory"),
-    ("config", "The byk settings file"),
+pub(crate) const PATH_DESCRIPTIONS: &[(&str, Text)] = &[
+    (
+        "root",
+        Text {
+            en: "The CLI home, ~/.byk",
+            zh: "CLI 主目录，~/.byk",
+        },
+    ),
+    (
+        "alias",
+        Text {
+            en: "The default alias directory",
+            zh: "默分别名目录",
+        },
+    ),
+    (
+        "workdir",
+        Text {
+            en: "The working directory",
+            zh: "工作目录",
+        },
+    ),
+    (
+        "config",
+        Text {
+            en: "The byk settings file",
+            zh: "byk 的设置文件",
+        },
+    ),
 ];
 
 /// `completion <shell>` 的取值。
 pub(crate) const SHELLS: &[&str] = &["zsh", "bash", "fish", "powershell"];
 
-/// `--json` 的说明：只有报告类挂得上它。
-pub(crate) const JSON_OPTION: (&str, &str) =
-    ("--json", "Print the same data as JSON instead of text");
+/// `--json` 这个开关与它的说明：只有报告类挂得上它。
+pub(crate) fn json_option() -> (&'static str, &'static str) {
+    (
+        "--json",
+        tr!(
+            "Print the same data as JSON instead of text",
+            "以 JSON 打印同样的数据，而不是文本"
+        ),
+    )
+}
 
 /// 逐请求页与补全共用的开关表；报告类多一行 `--json`。
 pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
@@ -108,27 +171,43 @@ pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
     match name {
         "resolve" => options.push((
             "--scope <file>".to_string(),
-            "Resolve inside one alias file; everything after <key> goes to the alias",
+            tr!(
+                "Resolve inside one alias file; everything after <key> goes to the alias",
+                "只在一个别名文件里解析；<键> 之后的参数都传给别名"
+            ),
         )),
         "candidates" => {
             options.push((
                 "--with-descriptions".to_string(),
-                "Append a tab-separated hint after each candidate",
+                tr!(
+                    "Append a tab-separated hint after each candidate",
+                    "每个候选后附一段制表符分隔的说明"
+                ),
             ));
             options.push((
                 "--after-space".to_string(),
-                "Treat the cursor as sitting after a space",
+                tr!(
+                    "Treat the cursor as sitting after a space",
+                    "把光标视为停在一个空格之后"
+                ),
             ));
             options.push((
                 "--delegate".to_string(),
-                "Hand a trailing-passthrough alias to the target command (zsh)",
+                tr!(
+                    "Hand a trailing-passthrough alias to the target command (zsh)",
+                    "把透传尾参的别名交给目标命令处理（zsh）"
+                ),
             ));
         }
         _ => {}
     }
     if find(name).is_some_and(|info| info.shape == Shape::Report) {
-        options.push((JSON_OPTION.0.to_string(), JSON_OPTION.1));
+        let (flag, description) = json_option();
+        options.push((flag.to_string(), description));
     }
-    options.push(("--help, -h".to_string(), "Show this help"));
+    options.push((
+        "--help, -h".to_string(),
+        tr!("Show this help", "显示此帮助"),
+    ));
     options
 }

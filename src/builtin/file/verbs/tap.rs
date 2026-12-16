@@ -8,6 +8,7 @@
 use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge, Origin};
+use crate::i18n::{tr, trf};
 use crate::utils::json::pretty_line;
 
 const INDEX_FILE: &str = "byk.tap.json";
@@ -69,7 +70,7 @@ pub(super) fn parse_source(raw: &str) -> Result<Spec, String> {
                 || reference.contains('@')
                 || source::bad_ref_path(reference)
             {
-                return Err("Invalid GitHub ref".to_string());
+                return Err(tr!("Invalid GitHub ref", "GitHub ref 无效").to_string());
             }
             (repo, reference)
         }
@@ -123,15 +124,17 @@ fn valid_repo(value: &str) -> bool {
 }
 
 fn invalid_user(value: &str) -> String {
-    format!(
+    trf!(
         "Invalid GitHub tap user: {:?}\nHint: usernames use letters, digits, and hyphens, and cannot start or end with a hyphen",
+        "GitHub tap 用户名无效：{:?}\n提示：用户名只能含字母、数字和连字符，不能以连字符开头或结尾",
         value
     )
 }
 
 fn invalid_repo(value: &str) -> String {
-    format!(
+    trf!(
         "Invalid GitHub tap repo: {:?}\nHint: repository names use letters, digits, `.`, `-`, and `_`, up to 100 characters",
+        "GitHub tap 仓库名无效：{:?}\n提示：仓库名只能含字母、数字、`.`、`-`、`_`，最长 100 个字符",
         value
     )
 }
@@ -141,8 +144,9 @@ fn validate_key(key: &str) -> Result<(), String> {
         return Err(shape_error());
     }
     if key.starts_with('$') {
-        return Err(format!(
+        return Err(trf!(
             "Tap key is reserved for metadata: {:?}\nHint: keys starting with `$` are ignored by the index",
+            "Tap key 是保留的元数据字段：{:?}\n提示：索引会忽略以 `$` 开头的 key",
             key
         ));
     }
@@ -150,18 +154,22 @@ fn validate_key(key: &str) -> Result<(), String> {
 }
 
 fn shape_error() -> String {
-    "GitHub tap source must be <user>/<repo>[@<ref>]/<key>\nHint: <key> is one path segment from byk.tap.json; put `#` before it when the ref contains `/`"
-        .to_string()
+    tr!(
+        "GitHub tap source must be <user>/<repo>[@<ref>]/<key>\nHint: <key> is one path segment from byk.tap.json; put `#` before it when the ref contains `/`",
+        "GitHub tap 来源必须写成 <user>/<repo>[@<ref>]/<key>\n提示：<key> 是 byk.tap.json 里的单段路径；ref 含 `/` 时把 `#` 写在它前面"
+    )
+    .to_string()
 }
 
 fn host_error(host: &str, rest: &str) -> String {
-    let mut message = format!(
+    let mut message = trf!(
         "GitHub tap source must not include a host: {}\nHint: write <user>/<repo>[@<ref>]/<key> and leave the host out",
+        "GitHub tap 来源不能包含主机名：{}\n提示：写成 <user>/<repo>[@<ref>]/<key>，去掉主机名",
         host
     );
     // 去掉主机后还得是 user/repo/key 三段，建议出去才有意义。
     if rest.split('/').count() >= 3 {
-        message.push_str(&format!("\nDid you mean `{}`?", rest));
+        message.push_str(&trf!("\nDid you mean `{}`?", "\n是不是想写 `{}`？", rest));
     }
     message
 }
@@ -177,21 +185,38 @@ pub(super) enum Entry {
 ///
 /// `index` 是索引的 URL，只用于报错定位。
 pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, String> {
-    let root: Value = serde_json::from_slice(data)
-        .map_err(|e| format!("Failed to parse tap index {index}: {e}"))?;
+    let root: Value = serde_json::from_slice(data).map_err(|e| {
+        trf!(
+            "Failed to parse tap index {}: {}",
+            "解析 tap 索引 {} 失败：{}",
+            index,
+            e
+        )
+    })?;
     let Some(object) = root.as_object() else {
-        return Err(format!("Tap index must be a JSON object: {index}"));
+        return Err(trf!(
+            "Tap index must be a JSON object: {}",
+            "tap 索引必须是 JSON 对象：{}",
+            index
+        ));
     };
 
     match object.get(&spec.key) {
         Some(Value::String(value)) if !value.trim().is_empty() => {
             Ok(Entry::Pointer(value.trim().to_string()))
         }
-        Some(Value::String(_)) => Err(format!("Tap entry {:?} is empty in {index}", spec.key)),
+        Some(Value::String(_)) => Err(trf!(
+            "Tap entry {:?} is empty in {}",
+            "tap 条目 {:?} 在 {} 中为空",
+            spec.key,
+            index
+        )),
         Some(Value::Object(inner)) => Ok(Entry::Inline(Value::Object(inner.clone()))),
-        Some(_) => Err(format!(
-            "Tap entry {:?} must be a string or an object in {index}",
-            spec.key
+        Some(_) => Err(trf!(
+            "Tap entry {:?} must be a string or an object in {}",
+            "tap 条目 {:?} 在 {} 中必须是字符串或对象",
+            spec.key,
+            index
         )),
         None => Err(missing_key(object, spec, index)),
     }
@@ -205,9 +230,14 @@ fn missing_key(object: &Map<String, Value>, spec: &Spec, index: &str) -> String 
         .collect();
     keys.sort_unstable();
 
-    let mut message = format!("Tap key not found: {:?} in {index}", spec.key);
+    let mut message = trf!(
+        "Tap key not found: {:?} in {}",
+        "找不到 tap key：{:?}（位于 {}）",
+        spec.key,
+        index
+    );
     if keys.is_empty() {
-        message.push_str("\nThe index has no entries");
+        message.push_str(tr!("\nThe index has no entries", "\n索引里没有任何条目"));
         return message;
     }
 
@@ -218,9 +248,13 @@ fn missing_key(object: &Map<String, Value>, spec: &Spec, index: &str) -> String 
         .copied()
         .collect::<Vec<_>>()
         .join(", ");
-    message.push_str(&format!("\nAvailable: {shown}"));
+    message.push_str(&trf!("\nAvailable: {}", "\n可选：{}", shown));
     if keys.len() > SHOWN {
-        message.push_str(&format!(", ... ({} more)", keys.len() - SHOWN));
+        message.push_str(&trf!(
+            ", ... ({} more)",
+            "，…（还有 {} 个）",
+            keys.len() - SHOWN
+        ));
     }
     message
 }
@@ -284,8 +318,9 @@ fn relative_path(value: &str) -> Result<Vec<String>, String> {
         return Err(local_path_error(value));
     }
     if value.contains('\\') {
-        return Err(format!(
+        return Err(trf!(
             "Invalid tap target {:?}: use `/` as the path separator",
+            "tap 目标无效：{:?}：请用 `/` 作为路径分隔符",
             value
         ));
     }
@@ -293,8 +328,9 @@ fn relative_path(value: &str) -> Result<Vec<String>, String> {
     let mut segments = Vec::new();
     for segment in value.split('/') {
         if segment.is_empty() || segment == ".." {
-            return Err(format!(
+            return Err(trf!(
                 "Invalid tap target {:?}: path must stay inside the repository",
+                "tap 目标无效：{:?}：路径不能跳出仓库",
                 value
             ));
         }
@@ -304,7 +340,11 @@ fn relative_path(value: &str) -> Result<Vec<String>, String> {
         segments.push(segment.to_string());
     }
     if segments.is_empty() {
-        return Err(format!("Invalid tap target {:?}: the path is empty", value));
+        return Err(trf!(
+            "Invalid tap target {:?}: the path is empty",
+            "tap 目标无效：{:?}：路径为空",
+            value
+        ));
     }
     Ok(segments)
 }
@@ -315,8 +355,9 @@ fn looks_like_windows_drive(value: &str) -> bool {
 }
 
 fn local_path_error(value: &str) -> String {
-    format!(
+    trf!(
         "Invalid tap target {:?}: must be an http(s) URL or a path relative to the repository root",
+        "tap 目标无效：{:?}：必须是 http(s) URL 或相对于仓库根目录的路径",
         value
     )
 }
@@ -331,15 +372,17 @@ fn ensure_not_index(url: &str) -> Result<(), String> {
 }
 
 fn unsupported_scheme_error(scheme: &str) -> String {
-    format!(
+    trf!(
         "Unsupported tap target scheme: {}\nHint: only http and https URLs are supported",
+        "不支持的 tap 目标协议：{}\n提示：只支持 http 和 https URL",
         scheme
     )
 }
 
 fn index_target_error(target: &str) -> String {
-    format!(
+    trf!(
         "Tap target must be an alias file, not another tap index: {}\nHint: byk.tap.json only routes one level",
+        "tap 目标必须是别名文件，不能是另一个 tap 索引：{}\n提示：byk.tap.json 只路由一层",
         target
     )
 }

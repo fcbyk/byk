@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::io::path::resolve_target;
+use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
 use crate::utils::json;
 
@@ -26,32 +27,52 @@ pub(crate) fn load_object(
     let metadata = match fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let mut message = format!("File not found: {}", path.display());
+            let mut message = trf!("File not found: {}", "文件不存在：{}", path.display());
             if let Some(hint) = missing_hint {
                 message.push('\n');
                 message.push_str(&hint);
             }
             return Err(message);
         }
-        Err(e) => return Err(format!("Failed to inspect {}: {}", path.display(), e)),
+        Err(e) => {
+            return Err(trf!(
+                "Failed to inspect {}: {}",
+                "检查 {} 失败：{}",
+                path.display(),
+                e
+            ));
+        }
     };
 
     if metadata.file_type().is_symlink() {
-        return Err(format!("Refusing to rewrite symlink: {}", path.display()));
+        return Err(trf!(
+            "Refusing to rewrite symlink: {}",
+            "拒绝重写符号链接：{}",
+            path.display()
+        ));
     }
     if metadata.file_type().is_dir() {
-        return Err(format!("Refusing to edit directory: {}", path.display()));
+        return Err(trf!(
+            "Refusing to edit directory: {}",
+            "拒绝编辑目录：{}",
+            path.display()
+        ));
     }
 
     let root = json::read_value(&path)?;
     match &root {
         Value::Object(_) => Ok((path, root)),
-        Value::Array(_) => Err(format!(
+        Value::Array(_) => Err(trf!(
             "Cannot {} aliases in a link file: {}\nHint: edit the link target directly",
+            "无法在链接文件里 {} 别名：{}\n提示：请直接编辑链接目标",
             action,
             path.display()
         )),
-        _ => Err(format!("Not an alias file: {}", path.display())),
+        _ => Err(trf!(
+            "Not an alias file: {}",
+            "不是别名文件：{}",
+            path.display()
+        )),
     }
 }
 
@@ -76,7 +97,11 @@ pub(crate) fn object<T>(
 
     let value = {
         let Value::Object(object) = &mut root else {
-            return Err(format!("Not an alias file: {}", path.display()));
+            return Err(trf!(
+                "Not an alias file: {}",
+                "不是别名文件：{}",
+                path.display()
+            ));
         };
         edit(object)?
     };

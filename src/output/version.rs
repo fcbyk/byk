@@ -4,6 +4,8 @@ use std::fs;
 
 use colored::Colorize;
 
+use crate::i18n::tr;
+
 /// 渲染版本信息。
 ///
 /// 首行格式固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`。
@@ -19,7 +21,7 @@ pub fn run() -> i32 {
     if let Ok(exe_path) = std::env::current_exe() {
         let mut line = format!(
             "{} {}",
-            "installed at".dimmed(),
+            tr!("installed at", "安装位置").dimmed(),
             exe_path.display().to_string().dimmed(),
         );
 

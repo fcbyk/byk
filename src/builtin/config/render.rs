@@ -6,6 +6,7 @@ use colored::Colorize;
 use serde_json::{Map, Value};
 
 use super::VERBS;
+use crate::i18n::{Text, tr, trf};
 use crate::model::config::schema::{self, Target};
 use crate::model::{Config, DEFAULT_DOMAIN, PathLayout, Scope};
 use crate::output::help::{VerbInfo, help_options};
@@ -14,14 +15,17 @@ use crate::utils::display::get_display_width;
 
 const BASE: &str = "byk -c config";
 
-const USAGE: &str = "byk -c config [OPTIONS] [COMMAND] [ARGS]...";
+const USAGE: Text = Text::new(
+    "byk -c config [OPTIONS] [COMMAND] [ARGS]...",
+    "byk -c config [选项] [命令] [参数]...",
+);
 
 /// 裸调用与 `list` 的一屏：设置在前，域表在后。
 pub(crate) fn table(config: &Config, layout: &PathLayout) -> String {
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{} {}\n\n",
-        "FilePath:".green().bold(),
+        tr!("FilePath:", "文件路径：").green().bold(),
         config.path().display()
     ));
 
@@ -49,7 +53,7 @@ pub(crate) fn table(config: &Config, layout: &PathLayout) -> String {
     for (path, _, shown) in &settings {
         let key_padding = " ".repeat(key_width - get_display_width(path));
         let shown_text = if shown.is_default {
-            format!("{}{}", shown.value, " (default)".dimmed())
+            format!("{}{}", shown.value, default_suffix().dimmed())
         } else {
             shown.value.clone()
         };
@@ -135,7 +139,7 @@ pub(crate) fn json(config: &Config, layout: &PathLayout) -> Result<String, Strin
     root.insert("domains".to_string(), Value::Object(domains));
 
     let mut text = serde_json::to_string_pretty(&root)
-        .map_err(|e| format!("Failed to render settings: {e}"))?;
+        .map_err(|e| trf!("Failed to render settings: {}", "生成设置失败：{}", e))?;
     text.push('\n');
     Ok(text)
 }
@@ -143,24 +147,32 @@ pub(crate) fn json(config: &Config, layout: &PathLayout) -> Result<String, Strin
 pub(crate) fn help(path: &Path) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|info| (info.name.to_string(), info.description))
+        .map(|info| (info.name.to_string(), info.description.get()))
         .collect();
 
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{} {}\n",
-        "FilePath:".green().bold(),
+        tr!("FilePath:", "文件路径：").green().bold(),
         path.display()
     ));
-    output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&table::section("Options:", &help_options()));
+    output.push_str(&format!(
+        "{} {}\n\n",
+        tr!("Usage:", "用法：").green().bold(),
+        USAGE.get()
+    ));
+    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
     output.push('\n');
-    output.push_str(&table::section("Commands:", &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
     output.push('\n');
     // 帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住。
     output.push_str(&format!(
         "{}\n",
-        "Hint: register a domain with `set --new domains.<name>.path <path>`".dimmed()
+        tr!(
+            "Hint: register a domain with `set --new domains.<name>.path <path>`",
+            "提示：用 `set --new domains.<name>.path <path>` 登记一个域"
+        )
+        .dimmed()
     ));
     output.push('\n');
     output
@@ -169,19 +181,22 @@ pub(crate) fn help(path: &Path) -> String {
 /// 单个动词的帮助页：描述、设置文件路径、Usage 与这个动词自己的选项。
 pub(crate) fn verb_help(info: &VerbInfo, path: &Path) -> String {
     let mut output = String::from("\n");
-    output.push_str(info.description);
+    output.push_str(info.description.get());
     output.push_str("\n\n");
     output.push_str(&format!(
         "{} {}\n",
-        "FilePath:".green().bold(),
+        tr!("FilePath:", "文件路径：").green().bold(),
         path.display()
     ));
     output.push_str(&format!(
         "{} {}\n\n",
-        "Usage:".green().bold(),
+        tr!("Usage:", "用法：").green().bold(),
         info.usage_line(BASE)
     ));
-    output.push_str(&table::section("Options:", &options_for(info.name)));
+    output.push_str(&table::section(
+        tr!("Options:", "选项："),
+        &options_for(info.name),
+    ));
     output.push('\n');
     output
 }
@@ -192,13 +207,19 @@ pub(crate) fn options_for(verb: &str) -> Vec<(String, &'static str)> {
     match verb {
         "list" => options.insert(
             0,
-            ("--json".to_string(), "Print effective settings as JSON"),
+            (
+                "--json".to_string(),
+                tr!("Print effective settings as JSON", "以 JSON 打印生效的设置"),
+            ),
         ),
         "set" => options.insert(
             0,
             (
                 "--new".to_string(),
-                "Register a domain that does not exist yet",
+                tr!(
+                    "Register a domain that does not exist yet",
+                    "登记一个尚不存在的域"
+                ),
             ),
         ),
         _ => {}
@@ -208,22 +229,29 @@ pub(crate) fn options_for(verb: &str) -> Vec<(String, &'static str)> {
 
 fn label(shown: &crate::model::config::Shown) -> String {
     if shown.is_default {
-        format!("{} (default)", shown.value)
+        format!("{}{}", shown.value, default_suffix())
     } else {
         shown.value.clone()
     }
 }
 
+fn default_suffix() -> &'static str {
+    tr!(" (default)", "（默认）")
+}
+
 fn files_noun(files: usize) -> &'static str {
-    if files == 1 { "file" } else { "files" }
+    match files {
+        1 => tr!("file", "个文件"),
+        _ => tr!("files", "个文件"),
+    }
 }
 
 fn note_for(name: &str, merge: bool) -> String {
     let mut parts = Vec::new();
     if name == DEFAULT_DOMAIN {
-        parts.push("default domain (root changeable)".to_string());
+        parts.push(tr!("default domain (root changeable)", "默认域（根可改）").to_string());
     } else if !merge {
-        parts.push("file-scoped calls only".to_string());
+        parts.push(tr!("file-scoped calls only", "仅限 --scope 调用").to_string());
     }
     parts.join(", ")
 }

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::builtin::file::io::key;
+use crate::i18n::{tr, trf};
 use crate::model::Scope;
 use crate::model::{Mode, PathLayout};
 use imp::{SetArgs, UnsetField};
@@ -57,38 +58,53 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
             "--mode" => {
                 let raw = next_value(&mut rest, "--mode")?;
                 if parsed.mode.is_some() {
-                    return Err("Duplicate option: --mode".to_string());
+                    return Err(tr!("Duplicate option: --mode", "重复的选项：--mode").to_string());
                 }
                 parsed.mode = Some(parse_mode(raw)?);
             }
             "--paths" => {
                 let raw = next_value(&mut rest, "--paths")?;
                 if raw.is_empty() {
-                    return Err("Option --paths requires a non-empty value".to_string());
+                    return Err(tr!(
+                        "Option --paths requires a non-empty value",
+                        "选项 --paths 需要一个非空值"
+                    )
+                    .to_string());
                 }
                 parsed.paths.push(raw.to_string());
             }
             "--recursive" => {
                 if parsed.recursive.is_some() {
-                    return Err("Duplicate option: --recursive".to_string());
+                    return Err(
+                        tr!("Duplicate option: --recursive", "重复的选项：--recursive").to_string(),
+                    );
                 }
                 parsed.recursive = Some(true);
             }
             "--no-recursive" => {
                 if parsed.recursive.is_some() {
-                    return Err("Duplicate option: --no-recursive".to_string());
+                    return Err(tr!(
+                        "Duplicate option: --no-recursive",
+                        "重复的选项：--no-recursive"
+                    )
+                    .to_string());
                 }
                 parsed.recursive = Some(false);
             }
             "--private" => {
                 if parsed.private.is_some() {
-                    return Err("Duplicate option: --private".to_string());
+                    return Err(
+                        tr!("Duplicate option: --private", "重复的选项：--private").to_string()
+                    );
                 }
                 parsed.private = Some(true);
             }
             "--no-private" => {
                 if parsed.private.is_some() {
-                    return Err("Duplicate option: --no-private".to_string());
+                    return Err(
+                        tr!("Duplicate option: --no-private", "重复的选项：--no-private")
+                            .to_string(),
+                    );
                 }
                 parsed.private = Some(false);
             }
@@ -101,8 +117,9 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
                 }
             }
             other => {
-                return Err(format!(
+                return Err(trf!(
                     "Unknown option: {}\nHint: quote commands containing spaces",
+                    "未知选项：{}\n提示：含空格的命令请加引号",
                     other
                 ));
             }
@@ -120,7 +137,11 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
         && parsed.private.is_none()
         && parsed.unset.is_empty()
     {
-        return Err("set requires an alias key or a metadata change".to_string());
+        return Err(tr!(
+            "set requires an alias key or a metadata change",
+            "set 需要一个别名 key 或一项元数据修改"
+        )
+        .to_string());
     }
 
     Ok(parsed)
@@ -129,15 +150,19 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
 fn next_value<'a>(rest: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a str, String> {
     rest.next()
         .map(String::as_str)
-        .ok_or_else(|| format!("Option {} requires a value", flag))
+        .ok_or_else(|| trf!("Option {} requires a value", "选项 {} 需要一个值", flag))
 }
 
 fn set_text(slot: &mut Option<String>, name: &str, value: &str) -> Result<(), String> {
     if slot.is_some() {
-        return Err(format!("Duplicate option: --{}", name));
+        return Err(trf!("Duplicate option: --{}", "重复的选项：--{}", name));
     }
     if value.is_empty() {
-        return Err(format!("Option --{} requires a non-empty value", name));
+        return Err(trf!(
+            "Option --{} requires a non-empty value",
+            "选项 --{} 需要一个非空值",
+            name
+        ));
     }
     *slot = Some(value.to_string());
     Ok(())
@@ -148,8 +173,9 @@ fn parse_mode(raw: &str) -> Result<Mode, String> {
         "normal" => Ok(Mode::Normal),
         "interactive" => Ok(Mode::Interactive),
         "silent" => Ok(Mode::Silent),
-        _ => Err(format!(
+        _ => Err(trf!(
             "Invalid mode: {:?}\nAvailable: normal, interactive, silent",
+            "模式无效：{:?}\n可选：normal, interactive, silent",
             raw
         )),
     }
@@ -164,10 +190,17 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
             "mode" => UnsetField::Mode,
             "desc" => UnsetField::Description,
             "recursive" => UnsetField::Recursive,
-            "" => return Err("Option --unset requires a field".to_string()),
+            "" => {
+                return Err(tr!(
+                    "Option --unset requires a field",
+                    "选项 --unset 需要一个字段"
+                )
+                .to_string());
+            }
             other => {
-                return Err(format!(
+                return Err(trf!(
                     "Invalid unset field: {:?}\nAvailable: paths, cwd, mode, desc, recursive",
+                    "无法 unset 的字段：{:?}\n可选：paths, cwd, mode, desc, recursive",
                     other
                 ));
             }
@@ -182,27 +215,47 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
 fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
     if parsed.key.is_some() {
         if !parsed.paths.is_empty() {
-            return Err("--paths only applies to the file root; omit the key".to_string());
+            return Err(tr!(
+                "--paths only applies to the file root; omit the key",
+                "--paths 只适用于文件根；请省略 key"
+            )
+            .to_string());
         }
         if parsed.unset.contains(&UnsetField::Paths) {
-            return Err("--unset paths only applies to the file root; omit the key".to_string());
+            return Err(tr!(
+                "--unset paths only applies to the file root; omit the key",
+                "--unset paths 只适用于文件根；请省略 key"
+            )
+            .to_string());
         }
         return Ok(());
     }
 
     if parsed.cmd.is_some() {
-        return Err("File root has no command; pass an alias key with --cmd".to_string());
+        return Err(tr!(
+            "File root has no command; pass an alias key with --cmd",
+            "文件根不能有命令；请用 --cmd 并给出别名 key"
+        )
+        .to_string());
     }
     if parsed.description.is_some() {
-        return Err("--desc requires an alias key".to_string());
+        return Err(tr!("--desc requires an alias key", "--desc 需要一个别名 key").to_string());
     }
     if parsed.recursive.is_some() {
-        return Err("--recursive requires an alias key".to_string());
+        return Err(tr!(
+            "--recursive requires an alias key",
+            "--recursive 需要一个别名 key"
+        )
+        .to_string());
     }
     if parsed.unset.contains(&UnsetField::Description)
         || parsed.unset.contains(&UnsetField::Recursive)
     {
-        return Err("File root supports only --unset cwd, mode, paths".to_string());
+        return Err(tr!(
+            "File root supports only --unset cwd, mode, paths",
+            "文件根只支持 --unset cwd、mode、paths"
+        )
+        .to_string());
     }
     Ok(())
 }
@@ -217,7 +270,11 @@ fn validate_conflicts(parsed: &SetArgs) -> Result<(), String> {
             UnsetField::Recursive => parsed.recursive.is_some(),
         };
         if conflict {
-            return Err("Cannot set and unset the same field".to_string());
+            return Err(tr!(
+                "Cannot set and unset the same field",
+                "不能同时设置和 unset 同一个字段"
+            )
+            .to_string());
         }
     }
     Ok(())
@@ -226,6 +283,7 @@ fn validate_conflicts(parsed: &SetArgs) -> Result<(), String> {
 mod imp {
     //! `set`：在当前文件中创建或更新一个别名。
 
+    use crate::i18n::{tr, trf};
     use std::path::PathBuf;
 
     use serde_json::{Map, Value};
@@ -264,7 +322,12 @@ mod imp {
         layout: &PathLayout,
     ) -> Result<(PathBuf, Option<String>), String> {
         let prefix = scope.token();
-        let hint = format!("Hint: create it with {}{} init", prefix, stem);
+        let hint = trf!(
+            "Hint: create it with {}{} init",
+            "提示：用 {}{} init 创建它",
+            prefix,
+            stem
+        );
 
         edit::object(
             scope,
@@ -336,8 +399,9 @@ mod imp {
             .or_insert_with(|| Value::Object(Map::new()));
         match entry {
             Value::Object(child) => set_path(child, rest, args),
-            _ => Err(format!(
+            _ => Err(trf!(
                 "Cannot create group under non-object alias: {}",
+                "无法在非对象别名下创建分组：{}",
                 segment
             )),
         }
@@ -347,7 +411,11 @@ mod imp {
         match object.get_mut(key) {
             None => {
                 let Some(cmd) = &args.cmd else {
-                    return Err("set requires --cmd when creating a new alias".to_string());
+                    return Err(tr!(
+                        "set requires --cmd when creating a new alias",
+                        "创建新别名时 set 需要 --cmd"
+                    )
+                    .to_string());
                 };
                 let wants_object = args.cwd.is_some()
                     || args.mode.is_some()
@@ -382,7 +450,11 @@ mod imp {
                         && args.recursive.is_none()
                         && args.private.is_none()
                     {
-                        return Err("String aliases have no metadata to unset".to_string());
+                        return Err(tr!(
+                            "String aliases have no metadata to unset",
+                            "字符串别名没有可 unset 的元数据"
+                        )
+                        .to_string());
                     }
                     let cmd = args.cmd.clone().unwrap_or_else(|| old.clone());
                     let mut node = Map::new();
@@ -396,7 +468,11 @@ mod imp {
                     *value = collapse(taken);
                 }
                 _ => {
-                    return Err(format!("Cannot set alias at non-object value: {}", key));
+                    return Err(trf!(
+                        "Cannot set alias at non-object value: {}",
+                        "无法在非对象值上设置别名：{}",
+                        key
+                    ));
                 }
             },
         }
@@ -410,7 +486,11 @@ mod imp {
             }
             (None, Some(Value::String(_))) | (None, None) => {}
             (None, Some(_)) => {
-                return Err("Existing $cmd is not a string; pass --cmd to replace it".to_string());
+                return Err(tr!(
+                    "Existing $cmd is not a string; pass --cmd to replace it",
+                    "已有的 $cmd 不是字符串；请用 --cmd 替换"
+                )
+                .to_string());
             }
         }
 
@@ -424,7 +504,11 @@ mod imp {
         has_command: bool,
     ) -> Result<(), String> {
         if !has_command && (args.description.is_some() || args.recursive.is_some()) {
-            return Err("$desc and $recursive require a command; pass --cmd".to_string());
+            return Err(tr!(
+                "$desc and $recursive require a command; pass --cmd",
+                "$desc 和 $recursive 需要命令；请传 --cmd"
+            )
+            .to_string());
         }
 
         if let Some(cwd) = &args.cwd {

@@ -6,6 +6,7 @@
 use std::io::IsTerminal;
 use std::process::exit;
 
+use crate::i18n::trf;
 use crate::model::{Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
 
@@ -40,11 +41,15 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
     ) {
         Ok(chain) => chain,
         Err(err) => {
-            eprintln!("Error: {}", err.message());
+            eprintln!("{}", trf!("Error: {}", "错误：{}", err.message()));
             if matches!(err, ChainError::Cycle { .. }) {
                 eprintln!(
-                    "Hint: if this self-invocation is intentional, add \"$recursive\": true to the alias or set {}=1",
-                    ENV_ALLOW_RECURSION
+                    "{}",
+                    trf!(
+                        "Hint: if this self-invocation is intentional, add \"$recursive\": true to the alias or set {}=1",
+                        "提示：如果这次自我调用是有意的，在别名里加 \"$recursive\": true，或设置 {}=1",
+                        ENV_ALLOW_RECURSION
+                    )
                 );
             }
             exit(1);

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use colored::Colorize;
 use serde::Serialize;
 
+use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope};
 use crate::resolve;
 use crate::utils::path::canonical;
@@ -109,22 +110,22 @@ pub(crate) fn render_paths(layout: &PathLayout, response: &PathsResponse) -> Str
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{}: {}\n",
-        "CLI Home".yellow(),
+        tr!("CLI Home", "CLI 主目录").yellow(),
         response.root.display()
     ));
     output.push_str(&format!(
         "{}: {}\n",
-        "Alias".yellow(),
+        tr!("Alias", "别名").yellow(),
         response.alias.display()
     ));
     output.push_str(&format!(
         "{}: {}\n",
-        "Config".yellow(),
+        tr!("Config", "配置").yellow(),
         response.config.display()
     ));
     output.push_str(&format!(
         "{}: {}\n",
-        "Workdir".yellow(),
+        tr!("Workdir", "工作目录").yellow(),
         response.workdir.display()
     ));
 
@@ -175,8 +176,9 @@ pub(crate) fn path_value(name: &str, layout: &PathLayout) -> Option<PathBuf> {
 
 /// `paths <name>` 的报错：把可选值列全，别让人去翻帮助页。
 pub(crate) fn unknown_path_name(name: &str) -> String {
-    format!(
+    trf!(
         "unknown name {:?} (expected one of: {})",
+        "未知名称 {:?}（可选：{}）",
         name,
         PATH_NAMES.join(", ")
     )

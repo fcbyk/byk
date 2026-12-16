@@ -14,6 +14,15 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _base_env(home: Path) -> dict[str, str]:
+    """隔离 HOME 与 locale：断言不随宿主机语言变化，auto 的测试自己覆盖 LANG。"""
+    env = {**os.environ, "HOME": str(home)}
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        env.pop(key, None)
+    env["LANG"] = "en_US.UTF-8"
+    return env
+
+
 class BykRunner:
     """封装 byk 二进制执行，统一管理 HOME 隔离和输出捕获"""
 
@@ -43,7 +52,7 @@ class BykRunner:
                 此时 stdout 仍是管道，正好用来确认提示没有污染数据流。
         env:    覆盖子进程环境变量（如用假的 curl 控制 PATH）。
         """
-        process_env = {**os.environ, "HOME": str(self.home)}
+        process_env = _base_env(self.home)
         if env:
             process_env.update(env)
         argv = [str(self.binary), *args]
@@ -121,11 +130,8 @@ class BykRunner:
         必须等提示出现后再送按键：提示出现前终端仍是 cooked 模式，
         退格会被内核按字节处理，测不到行编辑器的行为。
         """
-        process_env = {
-            **os.environ,
-            "HOME": str(self.home),
-            "TERM": "xterm-256color",
-        }
+        process_env = _base_env(self.home)
+        process_env["TERM"] = "xterm-256color"
         if env:
             process_env.update(env)
         argv = [str(self.binary), *args]

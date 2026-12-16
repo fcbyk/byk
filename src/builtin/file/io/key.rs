@@ -1,28 +1,44 @@
 //! 别名 key 的公共校验：点号分段、保留前缀与 `$` 元数据。
 
+use crate::i18n::{tr, trf};
+
 pub(crate) fn validate(key: &str) -> Result<(), String> {
     if key.is_empty() {
-        return Err("Alias key must not be empty".to_string());
+        return Err(tr!("Alias key must not be empty", "别名 key 不能为空").to_string());
     }
     if key.starts_with('-') {
-        return Err(
-            "Alias key must not start with '-'\nHint: place the alias key before options"
-                .to_string(),
-        );
+        return Err(tr!(
+            "Alias key must not start with '-'\nHint: place the alias key before options",
+            "别名 key 不能以 '-' 开头\n提示：把别名 key 写在选项之前"
+        )
+        .to_string());
     }
     for segment in key.split('.') {
         if segment.is_empty() {
-            return Err(format!("Invalid alias key: {:?} has an empty segment", key));
+            return Err(trf!(
+                "Invalid alias key: {:?} has an empty segment",
+                "别名 key 无效：{:?} 含空段",
+                key
+            ));
         }
         if segment.contains('@') {
-            return Err(format!("Invalid alias key: {:?} contains `@`", key));
+            return Err(trf!(
+                "Invalid alias key: {:?} contains `@`",
+                "别名 key 无效：{:?} 含 `@`",
+                key
+            ));
         }
         if segment.contains(' ') {
-            return Err(format!("Invalid alias key: {:?} contains a space", key));
+            return Err(trf!(
+                "Invalid alias key: {:?} contains a space",
+                "别名 key 无效：{:?} 含空格",
+                key
+            ));
         }
         if segment.starts_with('$') {
-            return Err(format!(
+            return Err(trf!(
                 "Invalid alias key: {:?} is a metadata field\nHint: remove metadata with `set <key> --unset`",
+                "别名 key 无效：{:?} 是元数据字段\n提示：用 `set <key> --unset` 移除元数据",
                 segment
             ));
         }

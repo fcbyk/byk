@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::builtin::file::spec::invalid_stem_message;
+use crate::i18n::tr;
 use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 
@@ -17,7 +18,7 @@ pub(crate) fn run(
 
 fn parse_args(args: &[String]) -> Result<&str, String> {
     let [new_stem] = args else {
-        return Err("rename takes exactly one argument".to_string());
+        return Err(tr!("rename takes exactly one argument", "rename 只接收一个参数").to_string());
     };
     if !validate_filename(new_stem) {
         return Err(invalid_stem_message(new_stem));
@@ -28,6 +29,7 @@ fn parse_args(args: &[String]) -> Result<&str, String> {
 mod imp {
     //! `rename`：重命名别名文件。
 
+    use crate::i18n::trf;
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -50,27 +52,44 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return Err(not_found_message(scope, stem, &from, layout, "rename"));
             }
-            Err(e) => return Err(format!("Failed to inspect {}: {}", from.display(), e)),
+            Err(e) => {
+                return Err(trf!(
+                    "Failed to inspect {}: {}",
+                    "检查 {} 失败：{}",
+                    from.display(),
+                    e
+                ));
+            }
         };
         if metadata.file_type().is_dir() {
-            return Err(format!("Refusing to rename directory: {}", from.display()));
+            return Err(trf!(
+                "Refusing to rename directory: {}",
+                "拒绝重命名目录：{}",
+                from.display()
+            ));
         }
 
         let to = resolve_target(scope, new_stem, layout)?;
         if from == to {
-            return Err(format!(
+            return Err(trf!(
                 "Source and target are the same: {}",
+                "源与目标相同：{}",
                 from.display()
             ));
         }
         if fs::symlink_metadata(&to).is_ok() {
-            return Err(format!("Target already exists: {}", to.display()));
+            return Err(trf!(
+                "Target already exists: {}",
+                "目标已存在：{}",
+                to.display()
+            ));
         }
 
         let link = matches!(summary::summarize(&from), ContentSummary::Link);
         fs::rename(&from, &to).map_err(|e| {
-            format!(
+            trf!(
                 "Failed to rename {} to {}: {}",
+                "重命名 {} 为 {} 失败：{}",
                 from.display(),
                 to.display(),
                 e

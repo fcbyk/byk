@@ -15,6 +15,8 @@ use colored::Colorize;
 use detect::{Detected, Detection, Shell, Source};
 use rc::State;
 
+use crate::i18n::Text;
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::output::help::{
     VerbInfo, help_flag_candidates, help_options, render_verb_page, requested_verb_help,
@@ -27,23 +29,38 @@ use crate::utils::io::write_stdout;
 pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "add",
-        description: "Enable shell completion",
-        usage: "<item>",
+        description: Text {
+            en: "Enable shell completion",
+            zh: "启用 shell 补全",
+        },
+        usage: Text::new("<item>", "<项>"),
     },
     VerbInfo {
         name: "remove",
-        description: "Disable shell completion",
-        usage: "<item>",
+        description: Text {
+            en: "Disable shell completion",
+            zh: "停用 shell 补全",
+        },
+        usage: Text::new("<item>", "<项>"),
     },
 ];
 
 /// `add` / `remove` 的对象。v1 只有一个，但位置留着：`path` 迟早要来。
-const ITEMS: &[(&str, &str)] = &[("completion", "Shell completion")];
+const ITEMS: &[(&str, Text)] = &[(
+    "completion",
+    Text {
+        en: "Shell completion",
+        zh: "Shell 补全",
+    },
+)];
 
 const BASE: &str = "byk -c shell";
 
 // shell 由环境决定，多写一个词就会被拒绝，所以用法行照实说。
-const USAGE: &str = "byk -c shell [OPTIONS] [COMMAND] [ITEM]";
+const USAGE: Text = Text::new(
+    "byk -c shell [OPTIONS] [COMMAND] [ITEM]",
+    "byk -c shell [选项] [命令] [项]",
+);
 
 pub(crate) fn run(args: &[String], _layout: &PathLayout) -> Result<(), String> {
     // `shell add -h` 是动词的帮助页，不是一次 `add`
@@ -75,7 +92,7 @@ fn render_screen() -> String {
         // 读不了不等于没有：用法照给，但把原因写在头顶，不能装作读过了
         Err(error) => render_help(&format!(
             "\n{}\n",
-            format!("Status unavailable: {error}").dimmed()
+            trf!("Status unavailable: {}", "无法读取状态：{}", error).dimmed()
         )),
     }
 }
@@ -88,12 +105,12 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     VERBS
         .iter()
         .find(|info| info.name == candidate)
-        .map(|info| info.description)
+        .map(|info| info.description.get())
         .or_else(|| {
             ITEMS
                 .iter()
                 .find(|(name, _)| *name == candidate)
-                .map(|(_, description)| *description)
+                .map(|(_, description)| description.get())
         })
 }
 
@@ -178,7 +195,11 @@ fn status_block() -> Result<Screen, String> {
 /// 一次 `add` / `remove`。目标 shell 一律是运行 byk 的那个。
 fn modify(args: &[String], action: Action) -> Result<(), String> {
     let Some((item, rest)) = args.split_first() else {
-        return Err(format!("Missing item\nAvailable: {}", items().join(", ")));
+        return Err(trf!(
+            "Missing item\nAvailable: {}",
+            "缺少对象\n可选：{}",
+            items().join(", ")
+        ));
     };
     // 前缀也要先校验：拼错了就不该去探测环境、读文件
     resolve_item(item)?;
@@ -201,17 +222,29 @@ fn modify(args: &[String], action: Action) -> Result<(), String> {
             let Some(updated) = rc::add(text, shell.name()) else {
                 let state = rc::inspect(text);
                 eprintln!(
-                    "Shell completion is already enabled in {} ({})",
-                    path.display(),
-                    state.location().unwrap_or_default()
+                    "{}",
+                    trf!(
+                        "Shell completion is already enabled in {} ({})",
+                        "shell 补全已在 {} 中启用（{}）",
+                        path.display(),
+                        state.location().unwrap_or_default()
+                    )
                 );
                 if state.is_outdated() {
                     eprintln!(
-                        "Hint: `byk -c shell remove completion` then `add` upgrades it to a marked block"
+                        "{}",
+                        tr!(
+                            "Hint: `byk -c shell remove completion` then `add` upgrades it to a marked block",
+                            "提示：先 `byk -c shell remove completion` 再 `add`，可升级为带标记的块"
+                        )
                     );
                 } else if rc::calls_the_old_form(text) {
                     eprintln!(
-                        "Hint: this block calls `byk print ...`; `byk -c shell remove completion` then `add` refreshes it"
+                        "{}",
+                        tr!(
+                            "Hint: this block calls `byk print ...`; `byk -c shell remove completion` then `add` refreshes it",
+                            "提示：这个块仍在调用 `byk print ...`；先 `byk -c shell remove completion` 再 `add` 可刷新它"
+                        )
                     );
                 }
                 return Ok(());
@@ -220,25 +253,55 @@ fn modify(args: &[String], action: Action) -> Result<(), String> {
             let created = current.is_none();
             rc::write(&path, &updated)?;
             if created {
-                eprintln!("Created {}", path.display());
+                eprintln!("{}", trf!("Created {}", "已创建 {}", path.display()));
             }
-            eprintln!("Enabled {} completion in {}", shell.name(), path.display());
+            eprintln!(
+                "{}",
+                trf!(
+                    "Enabled {0} completion in {1}",
+                    "已在 {1} 中启用 {0} 补全",
+                    shell.name(),
+                    path.display()
+                )
+            );
             // PowerShell 没有 `source`，点号才是它的求值动词
             let reload = match shell {
                 Shell::Pwsh | Shell::PowerShell51 => format!("`. {}`", path.display()),
                 _ => format!("`source {}`", path.display()),
             };
-            eprintln!("Run {} or restart your shell to pick it up", reload);
+            eprintln!(
+                "{}",
+                trf!(
+                    "Run {} or restart your shell to pick it up",
+                    "运行 {} 或重启 shell 使其生效",
+                    reload
+                )
+            );
             Ok(())
         }
         Action::Remove => {
             let Some(updated) = current.as_deref().and_then(rc::remove) else {
-                eprintln!("Shell completion is not enabled in {}", path.display());
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "Shell completion is not enabled in {}",
+                        "{} 中未启用 shell 补全",
+                        path.display()
+                    )
+                );
                 return Ok(());
             };
 
             rc::write(&path, &updated)?;
-            eprintln!("Disabled {} completion in {}", shell.name(), path.display());
+            eprintln!(
+                "{}",
+                trf!(
+                    "Disabled {0} completion in {1}",
+                    "已在 {1} 中停用 {0} 补全",
+                    shell.name(),
+                    path.display()
+                )
+            );
             Ok(())
         }
     }
@@ -262,22 +325,31 @@ impl NoFile {
     /// 「没有文件」那一句。状态里不出现，`add` / `remove` 用它开头。
     fn headline(&self) -> String {
         match self {
-            NoFile::Unsupported { name, source } => {
-                format!("No startup file for {name} ({})", source.label())
-            }
-            NoFile::Unknown => "No startup file: cannot tell which shell is running".to_string(),
+            NoFile::Unsupported { name, source } => trf!(
+                "No startup file for {} ({})",
+                "找不到 {} 的启动文件（{}）",
+                name,
+                source.label()
+            ),
+            NoFile::Unknown => tr!(
+                "No startup file: cannot tell which shell is running",
+                "没有启动文件：无法判断当前运行的是哪个 shell"
+            )
+            .to_string(),
         }
     }
 
     /// 为什么没有、或者该怎么办。状态里单独一行，报错里是第二行。
     fn advice(&self) -> &'static str {
         match self {
-            NoFile::Unsupported { .. } => {
-                "Only zsh, bash, fish and PowerShell have a startup file byk can edit"
-            }
-            NoFile::Unknown => {
-                "Only zsh, bash, fish and PowerShell are supported; run byk from one of them"
-            }
+            NoFile::Unsupported { .. } => tr!(
+                "Only zsh, bash, fish and PowerShell have a startup file byk can edit",
+                "只有 zsh、bash、fish 和 PowerShell 的启动文件可以被 byk 修改"
+            ),
+            NoFile::Unknown => tr!(
+                "Only zsh, bash, fish and PowerShell are supported; run byk from one of them",
+                "只支持 zsh、bash、fish 和 PowerShell；请在其中一个里运行 byk"
+            ),
         }
     }
 
@@ -285,7 +357,7 @@ impl NoFile {
     fn shell_column(&self) -> String {
         match self {
             NoFile::Unsupported { name, source } => format!("{name} ({})", source.label()),
-            NoFile::Unknown => "unknown".to_string(),
+            NoFile::Unknown => tr!("unknown", "未知").to_string(),
         }
     }
 }
@@ -294,8 +366,9 @@ impl NoFile {
 fn target() -> Result<Target, String> {
     match detect::detect() {
         Detection::Found(found) => {
-            let home =
-                dirs::home_dir().ok_or_else(|| "Cannot find your home directory".to_string())?;
+            let home = dirs::home_dir().ok_or_else(|| {
+                tr!("Cannot find your home directory", "找不到你的主目录").to_string()
+            })?;
             let zdotdir = non_empty_var("ZDOTDIR").map(PathBuf::from);
             let xdg_config_home = non_empty_var("XDG_CONFIG_HOME").map(PathBuf::from);
             let path = found
@@ -322,16 +395,24 @@ fn non_empty_var(name: &str) -> Option<OsString> {
 fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) -> String {
     let mut fields = vec![
         (
-            "Shell:",
+            tr!("Shell:", "Shell："),
             format!("{} ({})", detected.shell.name(), detected.source.label()),
             Tone::Plain,
         ),
-        ("FilePath:", path.display().to_string(), Tone::Plain),
+        (
+            tr!("FilePath:", "文件路径："),
+            path.display().to_string(),
+            Tone::Plain,
+        ),
     ];
 
     // dotfiles 里 `.zshrc` 常是链接；改之前先让用户看见真正落到哪儿
     if let Some(target) = rc::link_target(path) {
-        fields.push(("Target:", target.display().to_string(), Tone::Plain));
+        fields.push((
+            tr!("Target:", "目标："),
+            target.display().to_string(),
+            Tone::Plain,
+        ));
     }
 
     let tone = if *state == State::Missing {
@@ -339,13 +420,14 @@ fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) ->
     } else {
         Tone::Good
     };
-    fields.push(("Completion:", state.label(), tone));
+    fields.push((tr!("Completion:", "补全："), state.label(), tone));
 
     let mut text = format!("\n{}", render_fields(&fields));
     if stale {
-        text.push_str(&format!(
+        text.push_str(&trf!(
             "\n{} Run {} then {} to refresh it\n",
-            "Hint:".yellow().bold(),
+            "\n{}运行 {}，再运行 {} 以刷新它\n",
+            tr!("Hint:", "提示：").yellow().bold(),
             format!("`{} remove completion`", BASE).cyan(),
             "`add`".cyan()
         ));
@@ -356,9 +438,21 @@ fn render_status(path: &Path, detected: Detected, state: &State, stale: bool) ->
 /// cmd / `sh` 之类：只有「没有文件」和为什么，上下各留一个空行。
 fn render_no_file(missing: &NoFile) -> String {
     let fields = [
-        ("Shell:", missing.shell_column(), Tone::Plain),
-        ("FilePath:", "(none)".to_string(), Tone::Plain),
-        ("Completion:", "not available".to_string(), Tone::Warn),
+        (
+            tr!("Shell:", "Shell："),
+            missing.shell_column(),
+            Tone::Plain,
+        ),
+        (
+            tr!("FilePath:", "文件路径："),
+            tr!("(none)", "（无）").to_string(),
+            Tone::Plain,
+        ),
+        (
+            tr!("Completion:", "补全："),
+            tr!("not available", "不可用").to_string(),
+            Tone::Warn,
+        ),
     ];
 
     // 原因紧贴字段，不另起一段：它说的是 `Completion: not available` 这一行
@@ -397,22 +491,26 @@ fn render_fields(fields: &[(&'static str, String, Tone)]) -> String {
 fn render_help(status: &str) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|info| (info.name.to_string(), info.description))
+        .map(|info| (info.name.to_string(), info.description.get()))
         .collect();
     let items: Vec<(String, &'static str)> = ITEMS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|(name, description)| ((*name).to_string(), description.get()))
         .collect();
 
     // 状态块自己以换行结尾，这个空行就是它与 `Usage:` 的分隔；读不出来时也以空行开头
     let mut output = String::from(status);
     output.push('\n');
-    output.push_str(&format!("{} {}\n\n", "Usage:".green().bold(), USAGE));
-    output.push_str(&table::section("Options:", &help_options()));
+    output.push_str(&format!(
+        "{} {}\n\n",
+        tr!("Usage:", "用法：").green().bold(),
+        USAGE.get()
+    ));
+    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
     output.push('\n');
-    output.push_str(&table::section("Commands:", &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
     output.push('\n');
-    output.push_str(&table::section("Items:", &items));
+    output.push_str(&table::section(tr!("Items:", "对象："), &items));
     output.push('\n');
     output
 }
@@ -423,16 +521,17 @@ pub(crate) fn render_verb_help(info: &VerbInfo) -> String {
     output.push('\n');
     let items: Vec<(String, &'static str)> = ITEMS
         .iter()
-        .map(|(name, description)| ((*name).to_string(), *description))
+        .map(|(name, description)| ((*name).to_string(), description.get()))
         .collect();
-    output.push_str(&table::section("Items:", &items));
+    output.push_str(&table::section(tr!("Items:", "对象："), &items));
     output.push('\n');
     output
 }
 
 fn unknown_command(command: &str) -> String {
-    format!(
+    trf!(
         "Unknown command: {:?}\nAvailable: {}",
+        "未知命令：{:?}\n可用命令：{}",
         command,
         VERBS
             .iter()
@@ -457,8 +556,9 @@ fn resolve_item(candidate: &str) -> Result<&'static str, String> {
     match hits.as_slice() {
         [only] => Ok(only),
         [] => Err(unknown_item(candidate)),
-        several => Err(format!(
+        several => Err(trf!(
             "Ambiguous item: {:?}\nMatches: {}",
+            "对象有歧义：{:?}\n匹配：{}",
             candidate,
             several.join(", ")
         )),
@@ -466,8 +566,9 @@ fn resolve_item(candidate: &str) -> Result<&'static str, String> {
 }
 
 fn unknown_item(item: &str) -> String {
-    format!(
+    trf!(
         "Unknown item: {:?}\nAvailable: {}",
+        "未知对象：{:?}\n可选：{}",
         item,
         items().join(", ")
     )
@@ -475,24 +576,38 @@ fn unknown_item(item: &str) -> String {
 
 /// 指名 shell 是明确不支持的用法，所以既要拒绝，也要把它换成能照着做的那一句。
 fn no_shell_argument(action: Action, given: &str) -> String {
-    let base = format!(
+    let base = trf!(
         "`{}` takes no shell argument: it always updates the startup file of the shell running byk",
+        "`{}` 不接受 shell 参数：它总是修改运行 byk 的那个 shell 的启动文件",
         action.verb()
     );
     match Shell::parse(given) {
-        Some(shell) => format!(
-            "{base}\nHint: run `byk -c shell {} completion` from {} to set up {}",
+        Some(shell) => trf!(
+            "{base}\nHint: run `byk -c shell {0} completion` from {1} to set up {2}",
+            "{base}\n提示：在 {1} 里运行 `byk -c shell {0} completion` 来为 {2} 设置补全",
             action.verb(),
             shell.name(),
-            shell.name()
+            shell.name(),
+            base = base
         ),
-        None => format!("{base}\nHint: drop {given:?}"),
+        None => trf!(
+            "{base}\nHint: drop {given:?}",
+            "{base}\n提示：去掉 {given:?}",
+            base = base,
+            given = given
+        ),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 不读真实 HOME 的配置：宿主机设了 `lang` 也不影响这里的断言。
+    fn layout() -> PathLayout {
+        let root = std::path::PathBuf::from("/tmp/byk-shell-test");
+        PathLayout::from_dirs(root.clone(), root.join("alias"))
+    }
 
     fn strip_ansi(text: &str) -> String {
         let mut result = String::new();
@@ -721,7 +836,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_commands() {
-        let layout = PathLayout::new();
+        let layout = layout();
         assert_eq!(
             run(&["switch".to_string()], &layout).unwrap_err(),
             "Unknown command: \"switch\"\nAvailable: add, remove"
@@ -730,7 +845,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_items() {
-        let layout = PathLayout::new();
+        let layout = layout();
         assert_eq!(
             run(&["add".to_string(), "path".to_string()], &layout).unwrap_err(),
             "Unknown item: \"path\"\nAvailable: completion"
@@ -743,7 +858,7 @@ mod tests {
 
     #[test]
     fn rejects_a_shell_argument_and_says_where_to_run_it() {
-        let layout = PathLayout::new();
+        let layout = layout();
         assert_eq!(
             run(
                 &[
@@ -783,7 +898,7 @@ mod tests {
 
     #[test]
     fn completes_verbs_and_items() {
-        let layout = PathLayout::new();
+        let layout = layout();
 
         assert_eq!(complete(&[], "", &layout), vec!["add", "remove"]);
         assert_eq!(

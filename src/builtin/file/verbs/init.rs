@@ -1,5 +1,6 @@
 //! `init`：创建新的别名文件（空文件或链接文件）。
 
+use crate::i18n::tr;
 use std::path::PathBuf;
 
 use super::link;
@@ -32,7 +33,11 @@ fn parse_args(args: &[String]) -> Result<Option<String>, String> {
     match args {
         [] => Ok(None),
         [flag, spec] if flag == "--link" => Ok(Some(spec.clone())),
-        _ => Err("init accepts only --link <target>".to_string()),
+        _ => Err(tr!(
+            "init accepts only --link <target>",
+            "init 只接受 --link <target>"
+        )
+        .to_string()),
     }
 }
 

@@ -1,5 +1,6 @@
 //! `clear` 的入口参数解析。
 
+use crate::i18n::tr;
 use crate::model::PathLayout;
 use crate::model::Scope;
 
@@ -18,13 +19,14 @@ fn parse_args(args: &[String]) -> Result<bool, String> {
     match args {
         [] => Ok(false),
         [flag] if flag == "--yes" => Ok(true),
-        _ => Err("clear accepts only --yes".to_string()),
+        _ => Err(tr!("clear accepts only --yes", "clear 只接受 --yes").to_string()),
     }
 }
 
 mod imp {
     //! `clear`：把当前文件重置为空对象。
 
+    use crate::i18n::{tr, trf};
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -59,17 +61,29 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return Err(not_found_message(scope, stem, &target, layout, "clear"));
             }
-            Err(e) => return Err(format!("Failed to inspect {}: {}", target.display(), e)),
+            Err(e) => {
+                return Err(trf!(
+                    "Failed to inspect {}: {}",
+                    "检查 {} 失败：{}",
+                    target.display(),
+                    e
+                ));
+            }
         };
 
         if metadata.file_type().is_symlink() {
-            return Err(format!(
+            return Err(trf!(
                 "Refusing to clear symlink: {}\nHint: use destroy to remove the link",
+                "拒绝清空符号链接：{}\n提示：用 destroy 移除该链接",
                 target.display()
             ));
         }
         if metadata.file_type().is_dir() {
-            return Err(format!("Refusing to clear directory: {}", target.display()));
+            return Err(trf!(
+                "Refusing to clear directory: {}",
+                "拒绝清空目录：{}",
+                target.display()
+            ));
         }
 
         let content = summary::summarize(&target);
@@ -83,18 +97,35 @@ mod imp {
             let note = match content {
                 ContentSummary::Empty => unreachable!("handled above"),
                 ContentSummary::Aliases(count) => summary::aliases_label(count),
-                ContentSummary::Link => "(link file; its target will not be touched)".to_string(),
-                ContentSummary::Unreadable => "(content cannot be summarized)".to_string(),
+                ContentSummary::Link => tr!(
+                    "(link file; its target will not be touched)",
+                    "（链接文件；不会改动其目标）"
+                )
+                .to_string(),
+                ContentSummary::Unreadable => {
+                    tr!("(content cannot be summarized)", "（无法汇总内容）").to_string()
+                }
             };
-            match prompt::confirm(&target, stem, "This will clear:", Some(&note))? {
+            match prompt::confirm(
+                &target,
+                stem,
+                tr!("This will clear:", "这将清空："),
+                Some(&note),
+            )? {
                 Confirmation::Confirmed => {}
                 Confirmation::Cancelled => return Ok(Outcome::Cancelled),
                 Confirmation::Mismatch => return Ok(Outcome::Mismatch),
             }
         }
 
-        fs::write(&target, EMPTY_ALIAS_FILE)
-            .map_err(|e| format!("Failed to clear {}: {}", target.display(), e))?;
+        fs::write(&target, EMPTY_ALIAS_FILE).map_err(|e| {
+            trf!(
+                "Failed to clear {}: {}",
+                "清空 {} 失败：{}",
+                target.display(),
+                e
+            )
+        })?;
 
         Ok(Outcome::Cleared(target))
     }

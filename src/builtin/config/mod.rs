@@ -7,6 +7,7 @@ mod render;
 
 use serde_json::Map;
 
+use crate::i18n::{Text, tr, trf};
 use crate::model::config::schema::{self, Intent, resolve};
 use crate::model::{Config, PathLayout};
 use crate::output::help::{VerbInfo, help_flag_candidates, requested_verb_help, verb_candidates};
@@ -16,43 +17,68 @@ use crate::utils::io::write_stdout;
 pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "list",
-        description: "Show every setting",
-        usage: "",
+        description: Text {
+            en: "Show every setting",
+            zh: "列出全部设置",
+        },
+        usage: Text::new("", ""),
     },
     VerbInfo {
         name: "get",
-        description: "Print one value",
-        usage: "<setting>",
+        description: Text {
+            en: "Print one value",
+            zh: "打印一个值",
+        },
+        usage: Text::new("<setting>", "<设置项>"),
     },
     VerbInfo {
         name: "set",
-        description: "Change one value",
-        usage: "<setting> <value>",
+        description: Text {
+            en: "Change one value",
+            zh: "修改一个值",
+        },
+        usage: Text::new("<setting> <value>", "<设置项> <值>"),
     },
     VerbInfo {
         name: "unset",
-        description: "Reset one value to its default",
-        usage: "<setting>",
+        description: Text {
+            en: "Reset one value to its default",
+            zh: "把一个值恢复为默认值",
+        },
+        usage: Text::new("<setting>", "<设置项>"),
     },
     VerbInfo {
         name: "edit",
-        description: "Open the settings file in $EDITOR",
-        usage: "",
+        description: Text {
+            en: "Open the settings file in $EDITOR",
+            zh: "用 $EDITOR 打开设置文件",
+        },
+        usage: Text::new("", ""),
     },
 ];
 
 /// 补全说明：本命令的动词、选项或设置地址。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     match candidate {
-        "--new" => return Some("Register a domain that does not exist yet"),
-        "--json" => return Some("Print effective settings as JSON"),
+        "--new" => {
+            return Some(tr!(
+                "Register a domain that does not exist yet",
+                "登记一个尚不存在的域"
+            ));
+        }
+        "--json" => {
+            return Some(tr!(
+                "Print effective settings as JSON",
+                "以 JSON 打印生效的设置"
+            ));
+        }
         _ => {}
     }
 
     VERBS
         .iter()
         .find(|info| info.name == candidate)
-        .map(|info| info.description)
+        .map(|info| info.description.get())
         .or_else(|| schema::describe(candidate))
 }
 
@@ -117,11 +143,23 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     match verb.as_str() {
         "-h" | "--help" => write_stdout(render::help(&layout.config_path()).as_bytes()),
         "list" => list(layout, flag(rest, "--json")?),
-        "get" => get(layout, single(rest, "get takes one setting name")?),
+        "get" => get(
+            layout,
+            single(
+                rest,
+                tr!("get takes one setting name", "get 只接收一个设置名"),
+            )?,
+        ),
         "set" => set(layout, rest),
-        "unset" => unset(layout, single(rest, "unset takes one setting name")?),
+        "unset" => unset(
+            layout,
+            single(
+                rest,
+                tr!("unset takes one setting name", "unset 只接收一个设置名"),
+            )?,
+        ),
         "edit" => {
-            expect_count(rest, 0, "edit takes no arguments")?;
+            expect_count(rest, 0, tr!("edit takes no arguments", "edit 不接受参数"))?;
             edit(layout)
         }
         other => Err(unknown_command(other)),
@@ -163,22 +201,31 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
         match arg.as_str() {
             "--new" => create = true,
             other if other.starts_with('-') => {
-                return Err(format!(
-                    "Unknown option: {other}\nHint: `set` takes --new, then a setting and a value"
+                return Err(trf!(
+                    "Unknown option: {}\nHint: `set` takes --new, then a setting and a value",
+                    "未知选项：{}\n提示：`set` 接受 --new，然后是一个设置名和一个值",
+                    other
                 ));
             }
             other => positional.push(other),
         }
     }
     if positional.len() != 2 {
-        return Err("set takes a setting name and a value".to_string());
+        return Err(tr!(
+            "set takes a setting name and a value",
+            "set 需要一个设置名和一个值"
+        )
+        .to_string());
     }
 
     let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
     if create && target.field().map(|field| field.name) != Some("path") {
         return Err(
-            "--new needs a path\nHint: `byk -c config set --new domains.<name>.path <path>`"
-                .to_string(),
+            tr!(
+                "--new needs a path\nHint: `byk -c config set --new domains.<name>.path <path>`",
+                "--new 需要指定的字段是 path\n提示：`byk -c config set --new domains.<name>.path <path>`"
+            )
+            .to_string(),
         );
     }
 
@@ -213,16 +260,20 @@ fn edit(layout: &PathLayout) -> Result<(), String> {
         .unwrap_or_else(|_| "vi".to_string());
     let mut parts = editor.split_whitespace();
     let Some(program) = parts.next() else {
-        return Err("VISUAL / EDITOR does not name a program".to_string());
+        return Err(tr!(
+            "VISUAL / EDITOR does not name a program",
+            "VISUAL / EDITOR 没有给出可执行的程序名"
+        )
+        .to_string());
     };
 
     let status = std::process::Command::new(program)
         .args(parts)
         .arg(&path)
         .status()
-        .map_err(|e| format!("Failed to run {program}: {e}"))?;
+        .map_err(|e| trf!("Failed to run {}: {}", "运行 {} 失败：{}", program, e))?;
     if !status.success() {
-        return Err(format!("{program} exited with {status}"));
+        return Err(trf!("{} exited with {}", "{} 退出：{}", program, status));
     }
 
     // 编辑完还是读不懂，就得说出来——这时候写回会被拒绝
@@ -249,11 +300,14 @@ fn flag(args: &[String], name: &str) -> Result<bool, String> {
         if arg == name {
             found = true;
         } else if arg.starts_with('-') {
-            return Err(format!(
-                "Unknown option: {arg}\nHint: `list` takes only {name}"
+            return Err(trf!(
+                "Unknown option: {}\nHint: `list` takes only {}",
+                "未知选项：{}\n提示：`list` 只接受 {}",
+                arg,
+                name
             ));
         } else {
-            return Err("list takes no arguments".to_string());
+            return Err(tr!("list takes no arguments", "list 不接受参数").to_string());
         }
     }
     Ok(found)
@@ -261,7 +315,7 @@ fn flag(args: &[String], name: &str) -> Result<bool, String> {
 
 fn single<'a>(args: &'a [String], message: &str) -> Result<&'a str, String> {
     if let Some(argument) = args.iter().find(|arg| arg.starts_with('-')) {
-        return Err(format!("Unknown option: {argument}"));
+        return Err(trf!("Unknown option: {}", "未知选项：{}", argument));
     }
     expect_count(args, 1, message)?;
     Ok(&args[0])
@@ -282,8 +336,10 @@ fn print_warning(warning: Option<String>) {
 }
 
 fn unknown_command(command: &str) -> String {
-    format!(
-        "Unknown command: {command:?}\nAvailable: {}",
+    trf!(
+        "Unknown command: {:?}\nAvailable: {}",
+        "未知命令：{:?}\n可用命令：{}",
+        command,
         VERBS
             .iter()
             .map(|info| info.name)
@@ -323,7 +379,7 @@ mod tests {
 
         assert_eq!(
             complete(&words(&["get"]), "", &layout),
-            vec!["net.", "domains."]
+            vec!["lang", "net.", "domains."]
         );
         assert_eq!(
             complete(&words(&["set"]), "net.", &layout),
@@ -332,7 +388,7 @@ mod tests {
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
             complete(&words(&["set", "--new"]), "", &layout),
-            vec!["net.", "domains."]
+            vec!["lang", "net.", "domains."]
         );
     }
 
@@ -343,6 +399,10 @@ mod tests {
         assert_eq!(
             complete(&words(&["set", "net.github"]), "", &layout),
             vec!["direct", "ghproxy"]
+        );
+        assert_eq!(
+            complete(&words(&["set", "lang"]), "", &layout),
+            vec!["auto", "en", "zh"]
         );
         // 路径与整数没有候选
         assert!(complete(&words(&["set", "domains.alias.path"]), "", &layout).is_empty());

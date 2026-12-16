@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::target_path;
 use crate::builtin::file::spec::invalid_stem_message;
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
@@ -43,8 +44,9 @@ impl Origin {
 /// 解析链接目标：只接受本地文件；URL 与前缀来源明确拒绝并提示用 clone。
 pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
     match classify(spec)? {
-        SourceKind::Url(_) | SourceKind::Forge(..) => Err(format!(
+        SourceKind::Url(_) | SourceKind::Forge(..) => Err(trf!(
             "Remote source is not supported here: {}\nHint: use `byk <file> clone` for URLs",
+            "这里不支持远程来源：{}\n提示：URL 请用 `byk <file> clone`",
             spec
         )),
         SourceKind::Local => load_local(spec, layout).map(|(path, _)| path),
@@ -96,13 +98,14 @@ enum SourceKind<'a> {
 
 fn classify(spec: &str) -> Result<SourceKind<'_>, String> {
     if spec.is_empty() {
-        return Err("Source is empty".to_string());
+        return Err(tr!("Source is empty", "来源为空").to_string());
     }
     if let Some((scheme, _)) = spec.split_once("://") {
         return match scheme {
             "http" | "https" => Ok(SourceKind::Url(spec)),
-            other => Err(format!(
+            other => Err(trf!(
                 "Unsupported source scheme: {}\nHint: only http and https URLs are supported",
+                "不支持的来源协议：{}\n提示：只支持 http 和 https URL",
                 other
             )),
         };
@@ -139,8 +142,9 @@ fn is_drive_path(raw: &str) -> bool {
 }
 
 fn unknown_prefix(head: &str) -> String {
-    format!(
+    trf!(
         "Unknown source prefix: {}:\nHint: supported prefixes are {}",
+        "未知来源前缀：{}：\n提示：支持的前缀是 {}",
         head,
         Forge::NAMES.join(", ")
     )
@@ -223,7 +227,12 @@ fn parse_forge<'a>(forge: Forge, spec: &'a str) -> Result<ForgeParts<'a>, String
                 return Err(shape_error(forge));
             }
             if reference == "." || reference == ".." || bad_ref_path(reference) {
-                return Err(format!("Invalid {} ref: {:?}", forge.name(), reference));
+                return Err(trf!(
+                    "Invalid {} ref: {:?}",
+                    "{} ref 无效：{:?}",
+                    forge.name(),
+                    reference
+                ));
             }
             (repo, reference)
         }
@@ -270,8 +279,9 @@ fn forge_file_url(forge: Forge, parts: &ForgeParts, dirs: &[&str], file: &str) -
 }
 
 fn shape_error(forge: Forge) -> String {
-    format!(
+    trf!(
         "{} source must be <user>/<repo>[@<ref>][#<path>]\nHint: omit <path> for the repository root, end a directory path with `/`, and put `#` before the path when the ref contains `/`",
+        "{} 来源必须写成 <user>/<repo>[@<ref>][#<path>]\n提示：仓库根目录省略 <path>，目录路径以 `/` 结尾，ref 含 `/` 时把 `#` 写在路径之前",
         forge.name()
     )
 }
@@ -298,14 +308,15 @@ pub(crate) fn rest_after_host(spec: &str) -> String {
 }
 
 fn host_error(forge: Forge, host: &str, rest: &str) -> String {
-    let mut message = format!(
+    let mut message = trf!(
         "{} source must not include a host: {}\nHint: write <user>/<repo>[@<ref>][#<path>] and leave the host out",
+        "{} 来源不能包含主机名：{}\n提示：写成 <user>/<repo>[@<ref>][#<path>]，去掉主机名",
         forge.name(),
         host
     );
     // 至少还剩 user/repo 才值得建议；只剩一段时建议出去也还是非法形态。
     if rest.split('/').count() >= 2 {
-        message.push_str(&format!("\nDid you mean `{}`?", rest));
+        message.push_str(&trf!("\nDid you mean `{}`?", "\n是不是想写 `{}`？", rest));
     }
     message
 }
@@ -337,8 +348,9 @@ fn split_forge_path(forge: Forge, path: &str) -> Result<(Vec<&str>, String), Str
 
     for segment in &dirs {
         if segment.is_empty() || *segment == "." || *segment == ".." {
-            return Err(format!(
+            return Err(trf!(
                 "Invalid {} path segment: {:?}",
+                "{} 路径段无效：{:?}",
                 forge.name(),
                 segment
             ));
@@ -375,7 +387,7 @@ fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), Str
             return Err(invalid_stem_message(stem));
         }
         let Some(dir) = layout.root_of(&scope) else {
-            return Err(format!("Unknown domain: {}", scope.name()));
+            return Err(trf!("Unknown domain: {}", "未知域：{}", scope.name()));
         };
         return read_source(target_path(&dir, stem));
     }
@@ -392,8 +404,14 @@ fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), Str
 fn read_source(path: PathBuf) -> Result<(PathBuf, Vec<u8>), String> {
     require_file(&path)?;
     let target = canonical(&path);
-    let data = fs::read(&target)
-        .map_err(|e| format!("Failed to read source {}: {}", target.display(), e))?;
+    let data = fs::read(&target).map_err(|e| {
+        trf!(
+            "Failed to read source {}: {}",
+            "读取来源 {} 失败：{}",
+            target.display(),
+            e
+        )
+    })?;
     validate(&data, &target.display().to_string())?;
     Ok((target, data))
 }
@@ -425,7 +443,13 @@ fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
     let raw_is_dir = match probe(&raw)? {
         Some(meta) if meta.is_file() => return Ok(raw),
         Some(meta) if meta.is_dir() => true,
-        Some(_) => return Err(format!("Source is not a file: {}", raw.display())),
+        Some(_) => {
+            return Err(trf!(
+                "Source is not a file: {}",
+                "来源不是文件：{}",
+                raw.display()
+            ));
+        }
         None => false,
     };
     tried.push(raw.clone());
@@ -450,11 +474,22 @@ fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
 fn require_file(path: &Path) -> Result<(), String> {
     match fs::metadata(path) {
         Ok(metadata) if metadata.is_file() => Ok(()),
-        Ok(_) => Err(format!("Source is not a file: {}", path.display())),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Err(format!("Source not found: {}", path.display()))
-        }
-        Err(e) => Err(format!("Failed to inspect {}: {}", path.display(), e)),
+        Ok(_) => Err(trf!(
+            "Source is not a file: {}",
+            "来源不是文件：{}",
+            path.display()
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(trf!(
+            "Source not found: {}",
+            "找不到来源：{}",
+            path.display()
+        )),
+        Err(e) => Err(trf!(
+            "Failed to inspect {}: {}",
+            "检查 {} 失败：{}",
+            path.display(),
+            e
+        )),
     }
 }
 
@@ -462,18 +497,23 @@ fn probe(path: &Path) -> Result<Option<fs::Metadata>, String> {
     match fs::metadata(path) {
         Ok(metadata) => Ok(Some(metadata)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("Failed to inspect {}: {}", path.display(), e)),
+        Err(e) => Err(trf!(
+            "Failed to inspect {}: {}",
+            "检查 {} 失败：{}",
+            path.display(),
+            e
+        )),
     }
 }
 
 fn source_not_found(tried: &[PathBuf]) -> String {
-    let mut message = format!("Source not found: {}", tried[0].display());
+    let mut message = trf!("Source not found: {}", "找不到来源：{}", tried[0].display());
     if tried.len() > 1 {
         let rest: Vec<String> = tried[1..]
             .iter()
             .map(|path| path.display().to_string())
             .collect();
-        message.push_str(&format!("\nAlso tried: {}", rest.join(", ")));
+        message.push_str(&trf!("\nAlso tried: {}", "\n还尝试了：{}", rest.join(", ")));
     }
     message
 }
@@ -501,9 +541,22 @@ pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
 pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
     match serde_json::from_slice::<Value>(data) {
         Ok(Value::Object(_)) => Ok(()),
-        Ok(Value::Array(_)) => Err(format!("Source is itself a link: {}", label)),
-        Ok(_) => Err(format!("Source must be a JSON object: {}", label)),
-        Err(e) => Err(format!("Failed to parse source {}: {}", label, e)),
+        Ok(Value::Array(_)) => Err(trf!(
+            "Source is itself a link: {}",
+            "来源本身是链接：{}",
+            label
+        )),
+        Ok(_) => Err(trf!(
+            "Source must be a JSON object: {}",
+            "来源必须是 JSON 对象：{}",
+            label
+        )),
+        Err(e) => Err(trf!(
+            "Failed to parse source {}: {}",
+            "解析来源 {} 失败：{}",
+            label,
+            e
+        )),
     }
 }
 
@@ -531,12 +584,14 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
         return None;
     }
     match route {
-        crate::net::Route::Direct => Some(
+        crate::net::Route::Direct => Some(tr!(
             "\nHint: this network cannot reach GitHub directly; retry through a mirror:\n  byk -c config set net.github ghproxy",
-        ),
-        crate::net::Route::Mirrored(_) => Some(
+            "\n提示：当前网络无法直连 GitHub；可通过镜像重试：\n  byk -c config set net.github ghproxy"
+        )),
+        crate::net::Route::Mirrored(_) => Some(tr!(
             "\nHint: the mirror may be unreachable; go direct with:\n  byk -c config set net.github direct",
-        ),
+            "\n提示：镜像可能不可达；可切回直连：\n  byk -c config set net.github direct"
+        )),
         // 凭证地址本来就不该换成镜像，别给一个会泄露凭证的建议
         crate::net::Route::Credentials => None,
     }
@@ -560,9 +615,13 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
         .output()
         .map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
-                "Remote clone requires curl\nHint: install curl and retry".to_string()
+                tr!(
+                    "Remote clone requires curl\nHint: install curl and retry",
+                    "远程 clone 需要 curl\n提示：安装 curl 后重试"
+                )
+                .to_string()
             } else {
-                format!("Failed to run curl: {}", e)
+                trf!("Failed to run curl: {}", "运行 curl 失败：{}", e)
             }
         })?;
 
@@ -575,26 +634,43 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
         let shown = crate::net::mirror::display_url(&target);
         if code == 22 {
             let mut message = match kind {
-                FetchKind::Source => format!("Remote source not found: {shown}"),
-                FetchKind::TapIndex => format!("Tap index not found: {shown}"),
-            };
-            if !reason.is_empty() {
-                message.push_str(&format!("\nServer said: {}", reason));
-            }
-            message.push_str(match kind {
                 FetchKind::Source => {
-                    "\nHint: check the repository, ref, and path; a directory path must end with `/`"
+                    trf!("Remote source not found: {}", "找不到远程来源：{}", shown)
                 }
                 FetchKind::TapIndex => {
-                    "\nHint: add byk.tap.json at the repository root"
+                    trf!("Tap index not found: {}", "找不到 Tap 索引：{}", shown)
                 }
+            };
+            if !reason.is_empty() {
+                message.push_str(&trf!("\nServer said: {}", "\n服务器返回：{}", reason));
+            }
+            message.push_str(match kind {
+                FetchKind::Source => tr!(
+                    "\nHint: check the repository, ref, and path; a directory path must end with `/`",
+                    "\n提示：检查仓库、ref 和路径；目录路径必须以 `/` 结尾"
+                ),
+                FetchKind::TapIndex => tr!(
+                    "\nHint: add byk.tap.json at the repository root",
+                    "\n提示：在仓库根目录添加 byk.tap.json"
+                ),
             });
             return Err(message);
         }
         let mut message = if reason.is_empty() {
-            format!("curl failed (exit {}) for {shown}", code)
+            trf!(
+                "curl failed (exit {}) for {}",
+                "curl 失败（退出码 {}）：{}",
+                code,
+                shown
+            )
         } else {
-            format!("curl failed (exit {}) for {shown}: {}", code, reason)
+            trf!(
+                "curl failed (exit {}) for {}: {}",
+                "curl 失败（退出码 {}）：{}：{}",
+                code,
+                shown,
+                reason
+            )
         };
         if let Some(hint) = hint {
             message.push_str(hint);
@@ -606,7 +682,13 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
 }
 
 fn current_dir() -> Result<PathBuf, String> {
-    std::env::current_dir().map_err(|e| format!("Failed to resolve current directory: {}", e))
+    std::env::current_dir().map_err(|e| {
+        trf!(
+            "Failed to resolve current directory: {}",
+            "解析当前目录失败：{}",
+            e
+        )
+    })
 }
 
 #[cfg(test)]

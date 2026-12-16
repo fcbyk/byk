@@ -5,6 +5,7 @@
 
 use crate::builtin::file::source;
 use crate::builtin::file::verbs::tap;
+use crate::i18n::trf;
 use crate::model::PathLayout;
 
 /// `tap:` 是唯一由 byk 解析的来源前缀；其余写法交给 [`source::load`]。
@@ -19,7 +20,7 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<source::Loaded, St
 fn load_tap(source: &str, layout: &PathLayout) -> Result<source::Loaded, String> {
     let spec = tap::parse_source(source)?;
     let url = spec.index_url();
-    eprintln!("Tap index: {}", url);
+    eprintln!("{}", trf!("Tap index: {}", "Tap 索引：{}", url));
     let data = source::fetch_tap_index(&url, layout)?;
     let entry = tap::select(&data, &spec, &url)?;
     let target = tap::remote_target(&spec, &entry)?;
@@ -35,7 +36,15 @@ fn load_target(
     match target {
         tap::Target::Remote(url) => {
             // 先报路由结果：目标不存在时也能看出这个键指向了什么。
-            eprintln!("Tap {} -> {}", key, crate::net::mirror::display_url(&url));
+            eprintln!(
+                "{}",
+                trf!(
+                    "Tap {} -> {}",
+                    "Tap {} -> {}",
+                    key,
+                    crate::net::mirror::display_url(&url)
+                )
+            );
             source::load(&url, layout)
         }
         tap::Target::Inline {
@@ -43,7 +52,7 @@ fn load_target(
             origin,
             data,
         } => {
-            eprintln!("Tap {} -> {}", key, label);
+            eprintln!("{}", trf!("Tap {} -> {}", "Tap {} -> {}", key, label));
             source::validate(&data, &label)?;
             Ok(source::Loaded {
                 label,

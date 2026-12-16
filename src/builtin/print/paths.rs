@@ -3,6 +3,7 @@
 //! 两种形态同属一个请求：不给参数是一份报告（`--json` 可切），给 `<name>` 是
 //! 一个裸值，直接进 `$(...)`，此时 `--json` 没有意义。
 
+use crate::i18n::tr;
 use crate::model::PathLayout;
 
 use super::layout;
@@ -21,13 +22,18 @@ pub(super) fn run(args: &[String], json: bool, layout: &PathLayout) -> Result<i3
 
     // `<name>` 形态：一个裸值，`--json` 在这里没有第二套形态可切
     if json {
-        return Err(
-            "--json does not apply to a bare value (use `paths --json` for the JSON report)"
-                .to_string(),
-        );
+        return Err(tr!(
+            "--json does not apply to a bare value (use `paths --json` for the JSON report)",
+            "--json 不适用于裸值（JSON 报告用 `paths --json`）"
+        )
+        .to_string());
     }
     if args.len() > 1 {
-        return Err("too many arguments (expected [<name>])".to_string());
+        return Err(tr!(
+            "too many arguments (expected [<name>])",
+            "参数过多（应为 [<name>]）"
+        )
+        .to_string());
     }
     match layout::path_value(name, layout) {
         Some(path) => out(&format!("{}\n", path.display())),

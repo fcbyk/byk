@@ -1,6 +1,7 @@
 //! `path`：输出目标文件的绝对路径。
 
 use crate::builtin::file::io::path::resolve_target;
+use crate::i18n::tr;
 use crate::model::{PathLayout, Scope};
 
 pub(crate) fn run(
@@ -10,7 +11,7 @@ pub(crate) fn run(
     layout: &PathLayout,
 ) -> Result<String, String> {
     if !args.is_empty() {
-        return Err("path takes no arguments".to_string());
+        return Err(tr!("path takes no arguments", "path 不接受参数").to_string());
     }
     let path = resolve_target(scope, stem, layout)?;
     Ok(format!("{}\n", path.display()))

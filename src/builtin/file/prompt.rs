@@ -5,6 +5,8 @@ use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
 use colored::Colorize;
+
+use crate::i18n::{tr, trf};
 use rustyline::completion::Completer;
 use rustyline::error::ReadlineError;
 use rustyline::highlight::Highlighter;
@@ -24,8 +26,9 @@ pub(crate) fn require_tty(path: &Path, verb: &str) -> Result<(), String> {
     if io::stderr().is_terminal() {
         Ok(())
     } else {
-        Err(format!(
+        Err(trf!(
             "Refusing to {} {} without confirmation; pass --yes",
+            "未确认，拒绝 {} {}；请加 --yes",
             verb,
             path.display()
         ))
@@ -57,8 +60,13 @@ pub(crate) fn confirm_word(
     }
     eprintln!();
 
-    let plain = format!("  Type {expected}: ");
-    let colored = format!("  {} {}: ", "Type".dimmed(), expected.yellow());
+    let plain = trf!("  Type {}: ", "  输入 {}： ", expected);
+    let colored = trf!(
+        "  {} {}: ",
+        "  {} {}： ",
+        tr!("Type", "输入").dimmed(),
+        expected.yellow()
+    );
 
     match read_token(&plain, &colored)? {
         None => {
@@ -108,22 +116,36 @@ fn read_token(prompt: &str, colored_prompt: &str) -> Result<Option<String>, Stri
     if io::stdin().is_terminal() {
         // PreferTerm 让提示直接落到终端而不是 stdout，保持 stdout 干净
         let config = Config::builder().behavior(Behavior::PreferTerm).build();
-        let mut editor = Editor::<PromptHelper, DefaultHistory>::with_config(config)
-            .map_err(|e| format!("Failed to initialize confirmation prompt: {}", e))?;
+        let mut editor =
+            Editor::<PromptHelper, DefaultHistory>::with_config(config).map_err(|e| {
+                trf!(
+                    "Failed to initialize confirmation prompt: {}",
+                    "初始化确认提示失败：{}",
+                    e
+                )
+            })?;
         editor.set_helper(Some(PromptHelper(colored_prompt.to_string())));
         match editor.readline(prompt) {
             Ok(line) => Ok(Some(line)),
             Err(ReadlineError::Eof | ReadlineError::Interrupted) => Ok(None),
             Err(e) => {
                 eprintln!();
-                Err(format!("Failed to read confirmation: {}", e))
+                Err(trf!(
+                    "Failed to read confirmation: {}",
+                    "读取确认失败：{}",
+                    e
+                ))
             }
         }
     } else {
         eprint!("{}", colored_prompt);
-        io::stderr()
-            .flush()
-            .map_err(|e| format!("Failed to write confirmation prompt: {}", e))?;
+        io::stderr().flush().map_err(|e| {
+            trf!(
+                "Failed to write confirmation prompt: {}",
+                "写入确认提示失败：{}",
+                e
+            )
+        })?;
 
         let mut input = String::new();
         match io::stdin().read_line(&mut input) {
@@ -131,7 +153,11 @@ fn read_token(prompt: &str, colored_prompt: &str) -> Result<Option<String>, Stri
             Ok(_) => Ok(Some(input)),
             Err(e) => {
                 eprintln!();
-                Err(format!("Failed to read confirmation: {}", e))
+                Err(trf!(
+                    "Failed to read confirmation: {}",
+                    "读取确认失败：{}",
+                    e
+                ))
             }
         }
     }

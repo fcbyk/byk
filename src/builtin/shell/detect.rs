@@ -3,6 +3,7 @@
 //! 不按操作系统猜——macOS 上 bash 一直在，Windows 的 Git Bash 也跑 zsh / bash。
 //! 父进程名在 Unix 读 `/proc`（或 `ps`），Windows 走 Toolhelp 快照。
 
+use crate::i18n::tr;
 use std::env;
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
@@ -115,8 +116,8 @@ pub(crate) enum Source {
 impl Source {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Source::Parent => "from parent process",
-            Source::Environment => "from $SHELL",
+            Source::Parent => tr!("from parent process", "来自父进程"),
+            Source::Environment => tr!("from $SHELL", "来自 $SHELL"),
         }
     }
 }

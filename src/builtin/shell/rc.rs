@@ -3,6 +3,7 @@
 //! 这是内置命令里唯一改**别人**文件的对象：只增删标记块、其余字节原样保留；符号链接
 //! 写到目标（`temp + rename` 会把链接换成普通文件）；也认 `install.sh` 早期写的裸行。
 
+use crate::i18n::{tr, trf};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,32 +35,36 @@ impl State {
     pub(crate) fn location(&self) -> Option<String> {
         match self {
             State::Missing => None,
-            State::Legacy { line } => Some(format!("line {line}, no markers")),
+            State::Legacy { line } => Some(trf!("line {}, no markers", "第 {} 行，无标记", line)),
             State::Block {
                 start,
                 closed: false,
                 ..
-            } => Some(format!("line {start}, block not closed")),
+            } => Some(trf!(
+                "line {}, block not closed",
+                "第 {} 行，块未闭合",
+                start
+            )),
             State::Block {
                 start,
                 end,
                 closed: true,
                 ..
-            } if start == end => Some(format!("line {start}")),
+            } if start == end => Some(trf!("line {}", "第 {} 行", start)),
             State::Block {
                 start,
                 end,
                 closed: true,
                 ..
-            } => Some(format!("lines {start}-{end}")),
+            } => Some(trf!("lines {}-{}", "第 {}-{} 行", start, end)),
         }
     }
 
     /// 表格里那一行的取值。
     pub(crate) fn label(&self) -> String {
         match self.location() {
-            Some(location) => format!("installed ({location})"),
-            None => "not installed".to_string(),
+            Some(location) => trf!("installed ({})", "已安装（{}）", location),
+            None => tr!("not installed", "未安装").to_string(),
         }
     }
 
@@ -166,7 +171,12 @@ pub(crate) fn read(path: &Path) -> Result<Option<String>, String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("Failed to read {}: {}", path.display(), error)),
+        Err(error) => Err(trf!(
+            "Failed to read {}: {}",
+            "读取 {} 失败：{}",
+            path.display(),
+            error
+        )),
     }
 }
 
@@ -175,8 +185,14 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
     let target = target_of(path)?;
 
     if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create {}: {}", parent.display(), e))?;
+        fs::create_dir_all(parent).map_err(|e| {
+            trf!(
+                "Failed to create {}: {}",
+                "创建 {} 失败：{}",
+                parent.display(),
+                e
+            )
+        })?;
     }
 
     // rename 出来的新文件权限是 644；dotfiles 里的 rc 常是 600，得跟着原来走
@@ -185,15 +201,21 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
 
     fs::write(&temp, text).map_err(|e| {
         let _ = fs::remove_file(&temp);
-        format!("Failed to write {}: {}", temp.display(), e)
+        trf!(
+            "Failed to write {}: {}",
+            "写入 {} 失败：{}",
+            temp.display(),
+            e
+        )
     })?;
 
     if let Some(permissions) = permissions
         && let Err(error) = fs::set_permissions(&temp, permissions)
     {
         let _ = fs::remove_file(&temp);
-        return Err(format!(
+        return Err(trf!(
             "Failed to set permissions on {}: {}",
+            "设置 {} 的权限失败：{}",
             temp.display(),
             error
         ));
@@ -207,7 +229,12 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
 
     fs::rename(&temp, &target).map_err(|e| {
         let _ = fs::remove_file(&temp);
-        format!("Failed to write {}: {}", target.display(), e)
+        trf!(
+            "Failed to write {}: {}",
+            "写入 {} 失败：{}",
+            target.display(),
+            e
+        )
     })
 }
 
@@ -216,15 +243,21 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
 fn target_of(path: &Path) -> Result<PathBuf, String> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).map_err(|e| {
-            format!(
+            trf!(
                 "Failed to resolve symlink {}: {}\nHint: the link points at a file that does not exist",
+                "解析符号链接 {} 失败：{}\n提示：链接指向的文件不存在",
                 path.display(),
                 e
             )
         }),
         Ok(_) => Ok(path.to_path_buf()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(path.to_path_buf()),
-        Err(error) => Err(format!("Failed to inspect {}: {}", path.display(), error)),
+        Err(error) => Err(trf!(
+            "Failed to inspect {}: {}",
+            "检查 {} 失败：{}",
+            path.display(),
+            error
+        )),
     }
 }
 

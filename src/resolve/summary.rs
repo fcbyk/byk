@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::i18n::tr;
 use crate::model::{MergedNode, ResolvedAlias};
 use crate::utils::display;
 use crate::utils::path::display_path;
@@ -9,7 +10,7 @@ use crate::utils::path::display_path;
 /// 合并树节点的单行摘要：叶子给命令/描述，分组给描述或 `Alias group` + 直接子别名计数。
 pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
     if node.conflicted {
-        return Some("multiple sources".to_string());
+        return Some(tr!("multiple sources", "多个来源").to_string());
     }
     if node.children.is_empty() {
         node.alias.as_ref().map(alias_display_text)
@@ -17,7 +18,7 @@ pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
         let text = node
             .description
             .clone()
-            .unwrap_or_else(|| "Alias group".to_string());
+            .unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
         let suffix = if node.sources.len() > 1 {
             format!("#merge-{}", count_direct_aliases(node))
         } else {

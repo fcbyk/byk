@@ -1,5 +1,7 @@
 //! 别名调用链与递归保护。
 
+use crate::i18n::trf;
+
 /// 调用链标记：逗号分隔的别名身份，随环境变量下发给子进程。
 ///
 /// 环境变量是唯一能被任意 shell 透传的通道。`env -i` 或常驻交互 shell 会让标记丢失或滞留，
@@ -28,10 +30,15 @@ impl ChainError {
     pub(super) fn message(&self) -> String {
         match self {
             ChainError::Cycle { chain } => {
-                format!("alias recursion detected: {}", format_chain(chain))
+                trf!(
+                    "alias recursion detected: {}",
+                    "检测到别名递归：{}",
+                    format_chain(chain)
+                )
             }
-            ChainError::TooDeep { chain } => format!(
+            ChainError::TooDeep { chain } => trf!(
                 "alias call depth limit ({}) exceeded: {}",
+                "别名调用深度超过上限（{}）：{}",
                 MAX_ALIAS_DEPTH,
                 format_chain(chain)
             ),
@@ -100,7 +107,11 @@ pub(super) fn format_chain(chain: &[String]) -> String {
         return chain.join(" -> ");
     }
     let mut parts: Vec<String> = chain[..HEAD].to_vec();
-    parts.push(format!("... ({} more)", chain.len() - HEAD - TAIL));
+    parts.push(trf!(
+        "... ({} more)",
+        "…（还有 {} 个）",
+        chain.len() - HEAD - TAIL
+    ));
     parts.extend_from_slice(&chain[chain.len() - TAIL..]);
     parts.join(" -> ")
 }

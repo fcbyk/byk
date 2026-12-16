@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::i18n::{tr, trf};
 use crate::model::{Config, PathLayout, Scope};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
@@ -119,7 +120,7 @@ pub(crate) fn format_local_timestamp(seconds: i64) -> String {
         .timestamp_opt(seconds, 0)
         .single()
         .map(|time| time.format("%y%m%d-%H%M").to_string())
-        .unwrap_or_else(|| "unknown".to_string())
+        .unwrap_or_else(|| tr!("unknown", "未知").to_string())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -134,8 +135,13 @@ fn hex(bytes: &[u8]) -> String {
 
 fn domains_config_hash(config: &Config) -> Result<String, String> {
     let domains = config.domains_subtree()?;
-    let text = serde_json::to_string(&domains)
-        .map_err(|e| format!("Failed to serialize domain config: {e}"))?;
+    let text = serde_json::to_string(&domains).map_err(|e| {
+        trf!(
+            "Failed to serialize domain config: {}",
+            "序列化域配置失败：{}",
+            e
+        )
+    })?;
     Ok(sha256_hex(text.as_bytes()))
 }
 
@@ -145,15 +151,21 @@ pub(crate) fn snapshot_bytes(
     config: &Config,
     now: i64,
 ) -> Result<(LockFile, Vec<u8>), String> {
-    let config_hash =
-        domains_config_hash(config).map_err(|e| format!("Cannot hash domain config: {e}"))?;
+    let config_hash = domains_config_hash(config)
+        .map_err(|e| trf!("Cannot hash domain config: {}", "无法计算域配置哈希：{}", e))?;
     let mut domains = BTreeMap::new();
 
     for domain in layout.domains().iter() {
         let mut files = BTreeMap::new();
         for (name, path) in candidate_entries(&domain.root) {
-            let record = file_record(&path)
-                .map_err(|reason| format!("Cannot snapshot {}: {reason}", path.display()))?;
+            let record = file_record(&path).map_err(|reason| {
+                trf!(
+                    "Cannot snapshot {}: {}",
+                    "无法生成 {} 的快照：{}",
+                    path.display(),
+                    reason
+                )
+            })?;
             files.insert(name, record);
         }
         domains.insert(domain.name.clone(), files);
@@ -173,7 +185,7 @@ pub(crate) fn snapshot_bytes(
 
 fn serialize_lock(lock: &LockFile) -> Result<Vec<u8>, String> {
     let mut text = serde_json::to_string_pretty(lock)
-        .map_err(|e| format!("Failed to render lock file: {e}"))?;
+        .map_err(|e| trf!("Failed to render lock file: {}", "生成锁文件失败：{}", e))?;
     text.push('\n');
     Ok(text.into_bytes())
 }
@@ -255,15 +267,22 @@ fn candidate_entries(dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 fn file_record(path: &Path) -> Result<FileRecord, String> {
-    let bytes = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes = fs::read(path)
+        .map_err(|e| trf!("cannot read {}: {}", "无法读取 {}：{}", path.display(), e))?;
     let file_hash = sha256_hex(&bytes);
     let Some(spec) = link_spec(&bytes)? else {
         return Ok(FileRecord::Hash(file_hash));
     };
 
     let target = resolve_link_target(&spec, path)?;
-    let target_bytes = fs::read(&target)
-        .map_err(|e| format!("cannot read link target {}: {e}", target.display()))?;
+    let target_bytes = fs::read(&target).map_err(|e| {
+        trf!(
+            "cannot read link target {}: {}",
+            "无法读取链接目标 {}：{}",
+            target.display(),
+            e
+        )
+    })?;
     Ok(FileRecord::Link {
         file: file_hash,
         target: normalized_path(&target),
@@ -279,10 +298,10 @@ fn link_spec(bytes: &[u8]) -> Result<Option<String>, String> {
         return Ok(None);
     };
     let Some(first) = items.first() else {
-        return Err("link file lists no path".to_string());
+        return Err(tr!("link file lists no path", "链接文件未列出任何路径").to_string());
     };
     let Some(spec) = first.as_str() else {
-        return Err("link path must be a string".to_string());
+        return Err(tr!("link path must be a string", "链接路径必须是字符串").to_string());
     };
     Ok(Some(spec.to_string()))
 }
@@ -300,20 +319,23 @@ fn resolve_link_target(spec: &str, link_path: &Path) -> Result<PathBuf, String> 
     let target = canonical(&joined);
 
     let Some(name) = target.file_name().and_then(|name| name.to_str()) else {
-        return Err(format!(
+        return Err(trf!(
             "link target must be a *.byk.json file: {}",
+            "链接目标必须是 *.byk.json 文件：{}",
             target.display()
         ));
     };
     let Some(stem) = name.strip_suffix(".byk.json") else {
-        return Err(format!(
+        return Err(trf!(
             "link target must be a *.byk.json file: {}",
+            "链接目标必须是 *.byk.json 文件：{}",
             target.display()
         ));
     };
     if !validate_filename(stem) {
-        return Err(format!(
+        return Err(trf!(
             "link target has an invalid file name: {}",
+            "链接目标的文件名无效：{}",
             target.display()
         ));
     }
@@ -338,7 +360,11 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
     let Some(expected) = expected else {
         return Err(LockFileFailure {
             path,
-            reason: "the `lock` value in byk.config.json is not a string".to_string(),
+            reason: tr!(
+                "the `lock` value in byk.config.json is not a string",
+                "byk.config.json 里的 `lock` 不是字符串"
+            )
+            .to_string(),
             expected: None,
             actual: None,
         });
@@ -349,7 +375,7 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Err(LockFileFailure {
                 path,
-                reason: "lock file is missing".to_string(),
+                reason: tr!("lock file is missing", "锁文件缺失").to_string(),
                 expected: Some(expected),
                 actual: None,
             });
@@ -357,7 +383,7 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
         Err(error) => {
             return Err(LockFileFailure {
                 path,
-                reason: format!("cannot read lock file: {error}"),
+                reason: trf!("cannot read lock file: {}", "无法读取锁文件：{}", error),
                 expected: Some(expected),
                 actual: None,
             });
@@ -368,7 +394,11 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
     if actual != expected {
         return Err(LockFileFailure {
             path,
-            reason: "lock file hash does not match byk.config.json".to_string(),
+            reason: tr!(
+                "lock file hash does not match byk.config.json",
+                "锁文件哈希与 byk.config.json 不一致"
+            )
+            .to_string(),
             expected: Some(expected),
             actual: Some(actual),
         });
@@ -379,7 +409,7 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
         Err(error) => {
             return Err(LockFileFailure {
                 path,
-                reason: format!("invalid lock file JSON: {error}"),
+                reason: trf!("invalid lock file JSON: {}", "锁文件 JSON 无效：{}", error),
                 expected: Some(expected),
                 actual: Some(actual),
             });
@@ -388,7 +418,11 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
     if lock.version != LOCK_VERSION {
         return Err(LockFileFailure {
             path,
-            reason: format!("unsupported lock version: {}", lock.version),
+            reason: trf!(
+                "unsupported lock version: {}",
+                "不支持的锁版本：{}",
+                lock.version
+            ),
             expected: Some(expected),
             actual: Some(actual),
         });
@@ -432,12 +466,22 @@ pub(crate) fn inspect_lock_file(layout: &PathLayout) -> Result<Option<Verified>,
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot read lock file: {error}")),
+        Err(error) => {
+            return Err(trf!(
+                "cannot read lock file: {}",
+                "无法读取锁文件：{}",
+                error
+            ));
+        }
     };
     let lock: LockFile = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("invalid lock file JSON: {error}"))?;
+        .map_err(|error| trf!("invalid lock file JSON: {}", "锁文件 JSON 无效：{}", error))?;
     if lock.version != LOCK_VERSION {
-        return Err(format!("unsupported lock version: {}", lock.version));
+        return Err(trf!(
+            "unsupported lock version: {}",
+            "不支持的锁版本：{}",
+            lock.version
+        ));
     }
     Ok(Some(verified_against(lock, sha256_hex(&bytes), layout)))
 }
@@ -560,7 +604,7 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
         Err(error) => {
             return ScopeCheck::Mismatch {
                 label,
-                reason: Some(format!("cannot read file: {error}")),
+                reason: Some(trf!("cannot read file: {}", "无法读取文件：{}", error)),
             };
         }
     };
@@ -593,7 +637,11 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
                 Err(error) => {
                     return ScopeCheck::Mismatch {
                         label,
-                        reason: Some(format!("cannot read link target: {error}")),
+                        reason: Some(trf!(
+                            "cannot read link target: {}",
+                            "无法读取链接目标：{}",
+                            error
+                        )),
                     };
                 }
             };
@@ -602,7 +650,9 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
             } else {
                 ScopeCheck::Mismatch {
                     label,
-                    reason: Some("link target hash mismatch".to_string()),
+                    reason: Some(
+                        tr!("link target hash mismatch", "链接目标哈希不匹配").to_string(),
+                    ),
                 }
             }
         }

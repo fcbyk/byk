@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
 use crate::builtin::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
+use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope, domain_description};
 use crate::output::help::help_options;
 use crate::output::table;
@@ -23,7 +24,7 @@ pub(crate) fn run(
     match args {
         [] => Ok(render_index(scope, stem, layout)),
         [command] => render_command(scope, stem, command, layout),
-        _ => Err("help takes at most one command".to_string()),
+        _ => Err(tr!("help takes at most one command", "help 最多接收一个命令名").to_string()),
     }
 }
 
@@ -31,20 +32,27 @@ pub(crate) fn run(
 pub(crate) fn page(layout: &PathLayout) -> String {
     let commands: Vec<(String, String)> = VERBS
         .iter()
-        .map(|info| (info.name.to_string(), info.description.to_string()))
+        .map(|info| (info.name.to_string(), info.description.get().to_string()))
         .collect();
 
     let mut output = String::from("\n");
-    output.push_str("Manage an alias file: create it, edit what is in it, and inspect it.\n\n");
-    output.push_str(&format!(
-        "{} byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
-        "Usage:".green().bold()
+    output.push_str(tr!(
+        "Manage an alias file: create it, edit what is in it, and inspect it.\n\n",
+        "管理别名文件：创建、编辑其中的内容并查看它。\n\n"
     ));
-    output.push_str(&table::section("Targets:", &file_rows(layout)));
+    output.push_str(&trf!(
+        "{} byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
+        "{} byk -c file <目标> [选项] [命令] [参数]...\n\n",
+        tr!("Usage:", "用法：").green().bold()
+    ));
+    output.push_str(&table::section(
+        tr!("Targets:", "目标："),
+        &file_rows(layout),
+    ));
     output.push('\n');
-    output.push_str(&table::section("Options:", &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
     output.push('\n');
-    output.push_str(&table::section("Commands:", &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
     output.push('\n');
     output
 }
@@ -76,9 +84,11 @@ fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
         return "-".to_string();
     };
     let marker = if !path.exists() {
-        " (not created yet)".yellow().to_string()
+        tr!(" (not created yet)", "（尚未创建）")
+            .yellow()
+            .to_string()
     } else if is_link_file(&path) {
-        " (link)".yellow().to_string()
+        tr!(" (link)", "（链接）").yellow().to_string()
     } else {
         String::new()
     };
@@ -98,29 +108,32 @@ fn is_link_file(path: &Path) -> bool {
 fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let commands: Vec<(String, &'static str)> = VERBS
         .iter()
-        .map(|info| (info.name.to_string(), info.description))
+        .map(|info| (info.name.to_string(), info.description.get()))
         .collect();
     let base = base(scope, stem);
 
     let mut output = String::from("\n");
-    output.push_str(&format!(
+    output.push_str(&trf!(
         "Commands for this alias file. Run `{} <command> -h` for details.\n\n",
+        "这个别名文件的命令。运行 `{} <命令> -h` 查看详情。\n\n",
         base
     ));
-    output.push_str(&format!(
+    output.push_str(&trf!(
         "{} {}\n",
-        "FilePath:".green().bold(),
+        "{} {}\n",
+        tr!("FilePath:", "文件路径：").green().bold(),
         target_line(scope, stem, layout)
     ));
-    output.push_str(&format!(
+    output.push_str(&trf!(
         "{} {} [OPTIONS] [COMMAND] [ARGS]...\n",
-        "Usage:".green().bold(),
+        "{} {} [选项] [命令] [参数]...\n",
+        tr!("Usage:", "用法：").green().bold(),
         base
     ));
     output.push('\n');
-    output.push_str(&table::section("Options:", &help_options()));
+    output.push_str(&table::section(tr!("Options:", "选项："), &help_options()));
     output.push('\n');
-    output.push_str(&table::section("Commands:", &commands));
+    output.push_str(&table::section(tr!("Commands:", "命令："), &commands));
     output.push('\n');
     output
 }
@@ -146,36 +159,47 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
     let options: Vec<(String, &'static str)> = OPTIONS
         .iter()
         .filter(|option| option.verb == info.verb)
-        .map(|option| (option.syntax.to_string(), option.description))
+        .map(|option| (option.syntax.to_string(), option.description.get()))
         .collect();
 
     let mut usage = format!(
-        "{} {} {} [OPTIONS]",
-        "Usage:".green().bold(),
+        "{} {} {} {}",
+        tr!("Usage:", "用法：").green().bold(),
         base,
-        info.name
+        info.name,
+        tr!("[OPTIONS]", "[选项]")
     );
-    if !info.usage.is_empty() {
+    let tail = info.usage.get();
+    if !tail.is_empty() {
         usage.push(' ');
-        usage.push_str(info.usage);
+        usage.push_str(tail);
     }
 
     let mut entries = help_options();
     entries.extend(options);
 
     let mut output = String::from("\n");
-    output.push_str(info.description);
+    output.push_str(info.description.get());
     output.push_str("\n\n");
-    output.push_str(&format!("{} {}\n", "FilePath:".green().bold(), target));
+    output.push_str(&trf!(
+        "{} {}\n",
+        "{} {}\n",
+        tr!("FilePath:", "文件路径：").green().bold(),
+        target
+    ));
     output.push_str(&usage);
     output.push_str("\n\n");
-    output.push_str(&table::section("Options:", &entries));
+    output.push_str(&table::section(tr!("Options:", "选项："), &entries));
     if matches!(info.verb, Verb::Clone | Verb::Merge) {
         output.push('\n');
-        output.push_str(&table::section("Sources:", &source_rows(layout)));
-        output.push_str(
+        output.push_str(&table::section(
+            tr!("Sources:", "来源："),
+            &source_rows(layout),
+        ));
+        output.push_str(tr!(
             "  <spec> = <user>/<repo>[@<ref>][#<path>]; <ref> defaults to HEAD, a\n  directory <path> ends with `/`, and the `#` form lets the ref contain `/`.\n",
-        );
+            "  <spec> = <user>/<repo>[@<ref>][#<path>]；<ref> 默认为 HEAD，\n  目录 <path> 以 `/` 结尾，`#` 写法允许 ref 含 `/`。\n"
+        ));
     }
     output.push('\n');
     output
@@ -194,27 +218,42 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
     let mut rows = vec![
         (
             format!("work@name, {names}"),
-            "An alias file in the current directory or a file domain",
+            tr!(
+                "An alias file in the current directory or a file domain",
+                "当前目录或文件域里的别名文件"
+            ),
         ),
         (
             "<path>".to_string(),
-            "A local file; a bare name gets `.byk.json` appended",
+            tr!(
+                "A local file; a bare name gets `.byk.json` appended",
+                "本地文件；只写名字会自动补 `.byk.json`"
+            ),
         ),
         (
             "<url>".to_string(),
-            "An http(s) alias file, downloaded with curl",
+            tr!(
+                "An http(s) alias file, downloaded with curl",
+                "http(s) 别名文件，用 curl 下载"
+            ),
         ),
     ];
     rows.extend(Forge::NAMES.iter().map(|name| {
         let description = match *name {
-            "github" => "A GitHub repository; the transport comes from `net.github`",
-            _ => "A Gitee repository",
+            "github" => tr!(
+                "A GitHub repository; the transport comes from `net.github`",
+                "GitHub 仓库；传输通道由 `net.github` 决定"
+            ),
+            _ => tr!("A Gitee repository", "Gitee 仓库"),
         };
         (format!("{name}:<spec>"), description)
     }));
     rows.push((
         "tap:<user>/<repo>[@<ref>]/<key>".to_string(),
-        "An entry from that repository's byk.tap.json",
+        tr!(
+            "An entry from that repository's byk.tap.json",
+            "该仓库 byk.tap.json 里的一个条目"
+        ),
     ));
     rows
 }

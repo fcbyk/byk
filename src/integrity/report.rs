@@ -2,6 +2,7 @@
 
 use colored::Colorize;
 
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::utils::path::display_path;
 
@@ -21,43 +22,68 @@ fn short(hash: &str) -> &str {
 ///
 /// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
 pub(crate) fn hash_line(layout: &PathLayout) -> String {
-    let label = "Hash:".green().bold();
+    let label = tr!("Hash:", "哈希：").green().bold();
     match check_full(layout) {
-        CheckResult::Off => format!("{label} unlocked"),
-        CheckResult::LockFileFailed(_) => format!("{label} {}", "verification failed".yellow()),
+        CheckResult::Off => format!("{} {}", label, tr!("unlocked", "未锁定")),
+        CheckResult::LockFileFailed(_) => format!(
+            "{} {}",
+            label,
+            tr!("verification failed", "校验失败").yellow()
+        ),
         CheckResult::Verified(verified) if verified.consistent => {
             let total = verified
                 .current_total
                 .as_deref()
                 .unwrap_or(&verified.lock.total);
-            format!(
-                "{label} locked {} ({})",
+            trf!(
+                "{} {} {} ({})",
+                "{} {} {}（{}）",
+                label,
+                tr!("locked", "已锁定"),
                 short(total),
                 format_local_timestamp(verified.lock.generated_at)
             )
         }
-        CheckResult::Verified(verified) => match verified.current_total.as_deref() {
-            Some(total) => format!("{label} locked {} {}", short(total), "(conflict)".yellow()),
-            None => format!("{label} locked {}", "(conflict)".yellow()),
-        },
+        CheckResult::Verified(verified) => {
+            let conflict = tr!("(conflict)", "（冲突）").yellow();
+            match verified.current_total.as_deref() {
+                Some(total) => format!(
+                    "{} {} {} {}",
+                    label,
+                    tr!("locked", "已锁定"),
+                    short(total),
+                    conflict
+                ),
+                None => format!("{} {} {}", label, tr!("locked", "已锁定"), conflict),
+            }
+        }
     }
 }
 
 fn lock_failure_text(failure: &LockFileFailure) -> String {
-    let mut lines = vec![format!(
+    let mut lines = vec![trf!(
         "Lock file verification failed: {}",
+        "锁文件校验失败：{}",
         display_path(&failure.path)
     )];
-    lines.push(format!("Reason: {}", failure.reason));
+    lines.push(trf!("Reason: {}", "原因：{}", failure.reason));
     if let Some(expected) = &failure.expected {
-        lines.push(format!("Expected: {expected}"));
-        lines.push(format!(
+        lines.push(trf!("Expected: {}", "期望：{}", expected));
+        lines.push(trf!(
             "Actual: {}",
-            failure.actual.as_deref().unwrap_or("missing")
+            "实际：{}",
+            failure
+                .actual
+                .as_deref()
+                .unwrap_or_else(|| tr!("missing", "缺失"))
         ));
     }
     lines.push(
-        "Hint: run `byk -c hash lock --new` to rebuild it, or `byk -c hash unlock`.".to_string(),
+        tr!(
+            "Hint: run `byk -c hash lock --new` to rebuild it, or `byk -c hash unlock`.",
+            "提示：运行 `byk -c hash lock --new` 重建锁文件，或运行 `byk -c hash unlock` 解锁。"
+        )
+        .to_string(),
     );
     lines.join("\n")
 }
@@ -66,7 +92,7 @@ fn diff_section(title: &str, items: &[String]) -> Option<String> {
     if items.is_empty() {
         return None;
     }
-    let mut section = format!("{title}:");
+    let mut section = trf!("{}:", "{}：", title);
     for item in items {
         section.push_str(&format!("\n  - {item}"));
     }
@@ -75,47 +101,49 @@ fn diff_section(title: &str, items: &[String]) -> Option<String> {
 
 fn diff_text(diff: &Diff) -> String {
     let mut sections = Vec::new();
-    if let Some(section) = diff_section("Modified", &diff.modified) {
+    if let Some(section) = diff_section(tr!("Modified", "已修改"), &diff.modified) {
         sections.push(section);
     }
-    if let Some(section) = diff_section("Deleted", &diff.deleted) {
+    if let Some(section) = diff_section(tr!("Deleted", "已删除"), &diff.deleted) {
         sections.push(section);
     }
-    if let Some(section) = diff_section("Added", &diff.added) {
+    if let Some(section) = diff_section(tr!("Added", "已新增"), &diff.added) {
         sections.push(section);
     }
     if diff.config_changed {
-        let mut section = "Config:\n  - domains".to_string();
+        let mut section = tr!("Config:\n  - domains", "配置：\n  - domains").to_string();
         if let Some(error) = &diff.config_error {
-            section.push_str(&format!(" ({error})"));
+            section.push_str(&trf!(" ({})", "（{}）", error));
         }
         sections.push(section);
     }
     if sections.is_empty() && diff.total_mismatch {
-        sections.push("Total:\n  - hash mismatch".to_string());
+        sections.push(tr!("Total:\n  - hash mismatch", "总计：\n  - 哈希不匹配").to_string());
     }
     sections.join("\n\n")
 }
 
 fn verified_info(verified: &Verified) -> String {
     let mut output = String::new();
-    output.push_str(&format!("Hash: {}\n", verified.lock.total));
-    output.push_str(&format!(
+    output.push_str(&trf!("Hash: {}\n", "哈希：{}\n", verified.lock.total));
+    output.push_str(&trf!(
         "Time: {}\n",
+        "时间：{}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
-    output.push_str(&format!(
+    output.push_str(&trf!(
         "Lock file: {} (matches byk.config.json)\n",
+        "锁文件：{}（与 byk.config.json 匹配）\n",
         verified.lock_file_hash
     ));
-    output.push_str(&format!("Config: {}\n", verified.lock.config));
-    output.push_str("Domains:\n");
+    output.push_str(&trf!("Config: {}\n", "配置：{}\n", verified.lock.config));
+    output.push_str(tr!("Domains:\n", "域：\n"));
     for (domain, files) in &verified.lock.domains {
         if files.is_empty() {
-            output.push_str(&format!("  {domain}: (no files)\n"));
+            output.push_str(&trf!("  {}: (no files)\n", "  {}：（无文件）\n", domain));
             continue;
         }
-        output.push_str(&format!("  {domain}:\n"));
+        output.push_str(&trf!("  {}:\n", "  {}：\n", domain));
         for (filename, record) in files {
             match record {
                 FileRecord::Hash(hash) => {
@@ -137,67 +165,99 @@ fn verified_info(verified: &Verified) -> String {
 }
 
 fn verified_conflict(verified: &Verified) -> String {
-    let mut output = String::from("Integrity verification failed!\n\n");
+    let mut output = tr!("Integrity verification failed!\n\n", "完整性校验失败！\n\n").to_string();
     let differences = diff_text(&verified.diff);
     if !differences.is_empty() {
         output.push_str(&differences);
         output.push_str("\n\n");
     }
-    output.push_str(&format!("Expected total: {}\n", verified.lock.total));
-    output.push_str(&format!(
-        "Current total: {}\n",
-        verified.current_total.as_deref().unwrap_or("unavailable")
+    output.push_str(&trf!(
+        "Expected total: {}\n",
+        "期望总计：{}\n",
+        verified.lock.total
     ));
-    output.push_str(&format!(
+    output.push_str(&trf!(
+        "Current total: {}\n",
+        "当前总计：{}\n",
+        verified
+            .current_total
+            .as_deref()
+            .unwrap_or_else(|| tr!("unavailable", "不可用"))
+    ));
+    output.push_str(&trf!(
         "Generated: {}\n",
+        "生成时间：{}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
-    output.push_str(
+    output.push_str(tr!(
         "Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.\n",
-    );
+        "提示：运行 `byk -c hash lock --new` 接受当前文件，或运行 `byk -c hash unlock`（需要确认）关闭哈希锁。\n"
+    ));
     output
 }
 
 fn diff_summary(diff: &Diff) -> String {
     let mut parts = Vec::new();
     if !diff.modified.is_empty() {
-        parts.push(format!("{} modified", diff.modified.len()));
+        parts.push(trf!("{} modified", "{} 个已修改", diff.modified.len()));
     }
     if !diff.deleted.is_empty() {
-        parts.push(format!("{} deleted", diff.deleted.len()));
+        parts.push(trf!("{} deleted", "{} 个已删除", diff.deleted.len()));
     }
     if !diff.added.is_empty() {
-        parts.push(format!("{} added", diff.added.len()));
+        parts.push(trf!("{} added", "{} 个已新增", diff.added.len()));
     }
     if diff.config_changed {
-        parts.push("domain config changed".to_string());
+        parts.push(tr!("domain config changed", "域配置已变更").to_string());
     }
     if parts.is_empty() && diff.total_mismatch {
-        parts.push("total hash mismatch".to_string());
+        parts.push(tr!("total hash mismatch", "总哈希不匹配").to_string());
     }
     if parts.is_empty() {
-        "unknown mismatch".to_string()
+        tr!("unknown mismatch", "未知差异").to_string()
     } else {
         parts.join(", ")
     }
 }
 
-const VERIFY_HINT: &str = "Run `byk -c hash verify` for details.";
-const DISABLE_HINT: &str = "To disable the lock, run `byk -c hash unlock`.";
+fn verify_hint() -> &'static str {
+    tr!(
+        "Run `byk -c hash verify` for details.",
+        "运行 `byk -c hash verify` 查看详情。"
+    )
+}
+
+fn disable_hint() -> &'static str {
+    tr!(
+        "To disable the lock, run `byk -c hash unlock`.",
+        "要关闭哈希锁，运行 `byk -c hash unlock`。"
+    )
+}
 
 /// 拦截页只有五行：黄色粗体的结论、一句原因、三条恢复入口。
 fn block(first: &str, detail: &str, accept_hint: &str) -> String {
     format!(
-        "{}\n{detail}\n\n{VERIFY_HINT}\n{accept_hint}\n{DISABLE_HINT}",
-        first.yellow().bold()
+        "{}\n{detail}\n\n{}\n{accept_hint}\n{}",
+        first.yellow().bold(),
+        verify_hint(),
+        disable_hint()
     )
 }
 
 fn lock_file_failure_block() -> String {
     block(
-        "Alias execution blocked: the lock file is missing or was modified.",
-        "It may have been tampered with or changed by another program.",
-        "If the lock file was changed legitimately, run `byk -c hash lock --new`.",
+        tr!(
+            "Alias execution blocked: the lock file is missing or was modified.",
+            "别名执行被拦截：锁文件缺失或已被修改。"
+        ),
+        tr!(
+            "It may have been tampered with or changed by another program.",
+            "它可能被篡改，或被其他程序改动过。"
+        ),
+        tr!(
+            "If the lock file was changed legitimately, run `byk -c hash lock --new`.",
+            "如果锁文件的变更是合法的，运行 `byk -c hash lock --new`。"
+        ),
     )
 }
 
@@ -208,12 +268,19 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
         CheckResult::LockFileFailed(_) => Some(lock_file_failure_block()),
         CheckResult::Verified(verified) if verified.consistent => None,
         CheckResult::Verified(verified) => Some(block(
-            &format!(
+            &trf!(
                 "Alias execution blocked: protected files changed ({}).",
+                "别名执行被拦截：受保护的文件有变更（{}）。",
                 diff_summary(&verified.diff)
             ),
-            "They may have been modified or tampered with by another program.",
-            "If the changes are legitimate, run `byk -c hash lock --new`.",
+            tr!(
+                "They may have been modified or tampered with by another program.",
+                "它们可能被修改，或被其他程序篡改。"
+            ),
+            tr!(
+                "If the changes are legitimate, run `byk -c hash lock --new`.",
+                "如果这些变更是合法的，运行 `byk -c hash lock --new`。"
+            ),
         )),
     }
 }
@@ -224,17 +291,37 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
         ScopeCheck::Allowed => None,
         ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
         ScopeCheck::NotRecorded { label } => Some(block(
-            &format!("Alias execution blocked: {label} is not recorded in the lock file."),
-            "It was added after the lock was enabled.",
-            "If this file is legitimate, run `byk -c hash lock --new`.",
+            &trf!(
+                "Alias execution blocked: {} is not recorded in the lock file.",
+                "别名执行被拦截：{} 未记录在锁文件中。",
+                label
+            ),
+            tr!(
+                "It was added after the lock was enabled.",
+                "它是在开启哈希锁之后新增的。"
+            ),
+            tr!(
+                "If this file is legitimate, run `byk -c hash lock --new`.",
+                "如果这个文件是合法的，运行 `byk -c hash lock --new`。"
+            ),
         )),
         ScopeCheck::Mismatch { label, reason } => Some(block(
-            &format!(
-                "Alias execution blocked: {label} failed the integrity check ({}).",
-                reason.as_deref().unwrap_or("hash mismatch")
+            &trf!(
+                "Alias execution blocked: {} failed the integrity check ({}).",
+                "别名执行被拦截：{} 未通过完整性校验（{}）。",
+                label,
+                reason
+                    .as_deref()
+                    .unwrap_or_else(|| tr!("hash mismatch", "哈希不匹配"))
             ),
-            "The file may have been modified or tampered with since the lock was enabled.",
-            "If the change is legitimate, run `byk -c hash lock --new`.",
+            tr!(
+                "The file may have been modified or tampered with since the lock was enabled.",
+                "该文件可能在开启哈希锁后被修改或篡改。"
+            ),
+            tr!(
+                "If the change is legitimate, run `byk -c hash lock --new`.",
+                "如果变更是合法的，运行 `byk -c hash lock --new`。"
+            ),
         )),
     }
 }
@@ -242,7 +329,7 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
 /// `byk -c hash verify` 的输出与退出码。
 pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
     match result {
-        CheckResult::Off => ("Hash: unlocked\n".to_string(), 0),
+        CheckResult::Off => (tr!("Hash: unlocked\n", "哈希：未锁定\n").to_string(), 0),
         CheckResult::LockFileFailed(failure) => (format!("{}\n", lock_failure_text(failure)), 1),
         CheckResult::Verified(verified) if verified.consistent => (verified_info(verified), 0),
         CheckResult::Verified(verified) => (verified_conflict(verified), 1),

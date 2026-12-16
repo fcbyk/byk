@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::builtin::file::io::key;
+use crate::i18n::tr;
 use crate::model::PathLayout;
 use crate::model::Scope;
 
@@ -17,18 +18,19 @@ pub(crate) fn run(
 
 fn parse_args(args: &[String]) -> Result<&str, String> {
     match args {
-        [] => Err("remove requires an alias key".to_string()),
+        [] => Err(tr!("remove requires an alias key", "remove 需要一个别名 key").to_string()),
         [key] => {
             key::validate(key)?;
             Ok(key)
         }
-        _ => Err("remove takes exactly one key".to_string()),
+        _ => Err(tr!("remove takes exactly one key", "remove 只接收一个 key").to_string()),
     }
 }
 
 mod imp {
     //! `remove`：删除当前文件中的一个别名或整个分组。
 
+    use crate::i18n::trf;
     use std::path::PathBuf;
 
     use serde_json::{Map, Value};
@@ -48,7 +50,11 @@ mod imp {
 
         {
             let Value::Object(object) = &mut root else {
-                return Err(format!("Not an alias file: {}", path.display()));
+                return Err(trf!(
+                    "Not an alias file: {}",
+                    "不是别名文件：{}",
+                    path.display()
+                ));
             };
             let segments: Vec<&str> = key.split('.').collect();
             remove_in(object, &segments, key)?;
@@ -70,15 +76,21 @@ mod imp {
 
         if rest.is_empty() {
             if object.remove(*segment).is_none() {
-                return Err(format!("Alias not found: {}", key));
+                return Err(trf!("Alias not found: {}", "找不到别名：{}", key));
             }
             return Ok(prunable(object));
         }
 
         let child = match object.get_mut(*segment) {
             Some(Value::Object(child)) => child,
-            Some(_) => return Err(format!("Cannot remove below non-object alias: {}", segment)),
-            None => return Err(format!("Alias not found: {}", key)),
+            Some(_) => {
+                return Err(trf!(
+                    "Cannot remove below non-object alias: {}",
+                    "无法在非对象别名下移除：{}",
+                    segment
+                ));
+            }
+            None => return Err(trf!("Alias not found: {}", "找不到别名：{}", key)),
         };
         if remove_in(child, rest, key)? {
             object.remove(*segment);

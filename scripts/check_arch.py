@@ -3,6 +3,8 @@
 
 Rules:
 - model / net / utils are leaves: no crate:: imports.
+- i18n is a leaf holding the two-language selector; every layer may read the
+  current language for user-facing text.
 - resolve may use model, utils, resolve.
 - outcome is the command result type; it only needs resolve::GroupView.
 - execution may use model, utils.
@@ -35,22 +37,24 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 
 ALLOWED = {
-    "main": {"app", "cli", "model"},
+    "main": {"app", "cli", "i18n", "model"},
     "app": {
         "alias",
         "builtin",
         "cli",
+        "i18n",
         "integrity",
         "model",
         "outcome",
         "output",
         "resolve",
     },
-    "cli": {"builtin"},
+    "cli": {"builtin", "i18n"},
     "builtin": {
         "builtin",
         "completion",
         "execution",
+        "i18n",
         "integrity",
         "model",
         "net",
@@ -59,19 +63,21 @@ ALLOWED = {
         "resolve",
         "utils",
     },
-    "output": {"integrity", "model", "resolve", "utils"},
-    "completion": {"builtin", "completion", "model", "resolve", "utils"},
-    "alias": {"alias", "execution", "model", "outcome", "resolve"},
-    "integrity": {"integrity", "model", "resolve", "utils"},
-    "outcome": {"resolve"},
-    "execution": {"execution", "model", "utils"},
-    "resolve": {"model", "resolve", "utils"},
-    "net": set(),
-    "model": set(),
-    "utils": set(),
+    "output": {"i18n", "integrity", "model", "resolve", "utils"},
+    "completion": {"builtin", "completion", "i18n", "model", "resolve", "utils"},
+    "alias": {"alias", "execution", "i18n", "model", "outcome", "resolve"},
+    "integrity": {"i18n", "integrity", "model", "resolve", "utils"},
+    "outcome": {"i18n", "resolve"},
+    "execution": {"execution", "i18n", "model", "utils"},
+    "resolve": {"i18n", "model", "resolve", "utils"},
+    "net": {"i18n"},
+    "model": {"i18n"},
+    "utils": {"i18n"},
+    "i18n": set(),
 }
 
-CRATE_PATH = re.compile(r"crate::([A-Za-z0-9_]+)")
+# `$crate::` 是宏导出路径，不是本文件的模块依赖。
+CRATE_PATH = re.compile(r"(?<!\$)\bcrate::([A-Za-z0-9_]+)")
 
 
 def top_level_module(path: Path) -> str:

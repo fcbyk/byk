@@ -4,6 +4,7 @@
 
 use colored::Colorize;
 
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::output::list;
 use crate::resolve;
@@ -12,8 +13,9 @@ use super::out;
 
 pub(super) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     if let Some(extra) = args.first() {
-        return Err(format!(
+        return Err(trf!(
             "unexpected argument {:?} (takes no arguments)",
+            "多余的参数 {:?}（不接受参数）",
             extra
         ));
     }
@@ -22,11 +24,16 @@ pub(super) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let lines = list::render_lines(&loaded.merged);
 
     if lines.is_empty() {
-        return out(&format!("{}\n", "none".dimmed()));
+        return out(&format!("{}\n", tr!("none", "无").dimmed()));
     }
 
     let mut output = String::from("\n");
-    output.push_str(&format!("{}\n", "Aliases in MergeSpace:".green().bold()));
+    output.push_str(&format!(
+        "{}\n",
+        tr!("Aliases in MergeSpace:", "合并空间里的别名：")
+            .green()
+            .bold()
+    ));
     for line in &lines {
         output.push_str(line);
         output.push('\n');

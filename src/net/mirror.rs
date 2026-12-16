@@ -8,6 +8,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::i18n::tr;
+
 /// gh-proxy 的反代前缀：把完整上游 URL 拼在域名后面。
 pub(crate) const GH_PROXY: &str = "https://gh-proxy.com/";
 
@@ -97,7 +99,11 @@ pub(crate) fn note_credentials() {
         return;
     }
     eprintln!(
-        "Note: a URL carries credentials, so it was fetched directly instead of through the mirror"
+        "{}",
+        tr!(
+            "Note: a URL carries credentials, so it was fetched directly instead of through the mirror",
+            "注意：URL 带有凭证，已直接请求，未经过镜像"
+        )
     );
 }
 

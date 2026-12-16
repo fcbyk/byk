@@ -11,6 +11,7 @@ pub(crate) mod spec;
 pub(crate) mod verbs;
 
 use crate::builtin::file::spec::{Invocation, Verb, is_help_flag, parse};
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
@@ -48,50 +49,104 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
     let stem = &command.stem;
 
     match command.verb {
-        Verb::Init => {
-            init::run(scope, stem, args, layout).map(|path| eprintln!("Created {}", path.display()))
-        }
+        Verb::Init => init::run(scope, stem, args, layout)
+            .map(|path| eprintln!("{}", trf!("Created {}", "已创建 {}", path.display()))),
         Verb::Destroy => destroy::run(scope, stem, args, layout).map(|outcome| match outcome {
             destroy::Outcome::Removed { path, symlink } => {
                 if symlink {
-                    eprintln!("Removed symlink {}", path.display());
+                    eprintln!(
+                        "{}",
+                        trf!("Removed symlink {}", "已移除符号链接 {}", path.display())
+                    );
                 } else {
-                    eprintln!("Removed {}", path.display());
+                    eprintln!("{}", trf!("Removed {}", "已移除 {}", path.display()));
                 }
             }
-            destroy::Outcome::Cancelled => eprintln!("Cancelled."),
+            destroy::Outcome::Cancelled => {
+                eprintln!("{}", tr!("Cancelled.", "已取消。"))
+            }
             destroy::Outcome::Mismatch => {
-                eprintln!("Confirmation does not match. Cancelled.");
+                eprintln!(
+                    "{}",
+                    tr!(
+                        "Confirmation does not match. Cancelled.",
+                        "确认内容不匹配，已取消。"
+                    )
+                );
             }
         }),
         Verb::Clear => clear::run(scope, stem, args, layout).map(|outcome| match outcome {
-            clear::Outcome::Cleared(path) => eprintln!("Cleared {}", path.display()),
-            clear::Outcome::AlreadyEmpty(path) => {
-                eprintln!("Already empty: {}", path.display());
+            clear::Outcome::Cleared(path) => {
+                eprintln!("{}", trf!("Cleared {}", "已清空 {}", path.display()))
             }
-            clear::Outcome::Cancelled => eprintln!("Cancelled."),
+            clear::Outcome::AlreadyEmpty(path) => {
+                eprintln!(
+                    "{}",
+                    trf!("Already empty: {}", "已经是空文件：{}", path.display())
+                );
+            }
+            clear::Outcome::Cancelled => {
+                eprintln!("{}", tr!("Cancelled.", "已取消。"))
+            }
             clear::Outcome::Mismatch => {
-                eprintln!("Confirmation does not match. Cancelled.");
+                eprintln!(
+                    "{}",
+                    tr!(
+                        "Confirmation does not match. Cancelled.",
+                        "确认内容不匹配，已取消。"
+                    )
+                );
             }
         }),
         Verb::Set => set::run(scope, stem, args, layout).map(|(path, key)| match key {
-            Some(key) => eprintln!("Set {} in {}", key, path.display()),
-            None => eprintln!("Set file metadata in {}", path.display()),
+            Some(key) => eprintln!(
+                "{}",
+                trf!("Set {} in {}", "已在 {} 中设置 {}", key, path.display())
+            ),
+            None => eprintln!(
+                "{}",
+                trf!(
+                    "Set file metadata in {}",
+                    "已设置文件元数据：{}",
+                    path.display()
+                )
+            ),
         }),
-        Verb::Remove => remove::run(scope, stem, args, layout)
-            .map(|(path, key)| eprintln!("Removed {} from {}", key, path.display())),
+        Verb::Remove => remove::run(scope, stem, args, layout).map(|(path, key)| {
+            eprintln!(
+                "{}",
+                trf!("Removed {} from {}", "已从 {} 移除 {}", key, path.display())
+            )
+        }),
         Verb::Json => {
             json::run(scope, stem, args, layout).and_then(|content| write_stdout(&content))
         }
         Verb::Path => {
             path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
-        Verb::Rename => rename::run(scope, stem, args, layout)
-            .map(|(from, to, _)| eprintln!("Renamed {} to {}", from.display(), to.display())),
+        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to, _)| {
+            eprintln!(
+                "{}",
+                trf!(
+                    "Renamed {} to {}",
+                    "已将 {} 重命名为 {}",
+                    from.display(),
+                    to.display()
+                )
+            )
+        }),
         Verb::Clone => clone::run(scope, stem, args, layout),
         Verb::Merge => merge::run(scope, stem, args, layout),
         Verb::Link => link::run(scope, stem, args, layout).map(|(path, target)| {
-            eprintln!("Linked {} to {}", path.display(), target.display());
+            eprintln!(
+                "{}",
+                trf!(
+                    "Linked {} to {}",
+                    "已将 {} 链接到 {}",
+                    path.display(),
+                    target.display()
+                )
+            );
         }),
         Verb::Help => {
             help::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))

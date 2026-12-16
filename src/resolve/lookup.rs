@@ -4,6 +4,7 @@ use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
 use super::scope::{ScopedLookup, resolve_scoped};
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
 
@@ -62,34 +63,48 @@ impl LookupFailure {
     pub fn message(&self) -> String {
         match self {
             LookupFailure::FileNotFound { file_key } => {
-                format!("Alias file not found: {}", file_key)
+                trf!("Alias file not found: {}", "找不到别名文件：{}", file_key)
             }
-            LookupFailure::FileUnavailable { file_key, reason } => format!(
+            LookupFailure::FileUnavailable { file_key, reason } => trf!(
                 "Alias file cannot be loaded: {}\n  {}\nRun `byk -c print check` for details.",
-                file_key, reason
+                "无法加载别名文件：{}\n  {}\n详情运行 `byk -c print check`。",
+                file_key,
+                reason
             ),
-            LookupFailure::ReservedField { file_key, path } => {
-                format!("Not an alias (reserved $ field): {} {}", file_key, path)
-            }
+            LookupFailure::ReservedField { file_key, path } => trf!(
+                "Not an alias (reserved $ field): {} {}",
+                "不是别名（保留的 $ 字段）：{} {}",
+                file_key,
+                path
+            ),
             LookupFailure::ScopedNotFound {
                 file_key,
                 path,
                 suggestions,
             } => with_suggestions(
-                &format!("Alias not found in {}: {}", file_key, path),
+                &trf!(
+                    "Alias not found in {}: {}",
+                    "在 {} 中找不到别名：{}",
+                    file_key,
+                    path
+                ),
                 suggestions,
             ),
             LookupFailure::AliasNotFound { key, suggestions } => {
                 let prefix = if key.starts_with('-') {
-                    "Unrecognized command, alias, or option"
+                    tr!(
+                        "Unrecognized command, alias, or option",
+                        "无法识别的命令、别名或选项"
+                    )
                 } else {
-                    "Unrecognized command or alias"
+                    tr!("Unrecognized command or alias", "无法识别的命令或别名")
                 };
-                with_suggestions(&format!("{}: {}", prefix, key), suggestions)
+                with_suggestions(&trf!("{}: {}", "{}：{}", prefix, key), suggestions)
             }
             LookupFailure::AliasAmbiguous { path, sources } => {
-                let mut message = format!(
+                let mut message = trf!(
                     "Alias {:?} exists in multiple files. Use a qualified form:",
+                    "别名 {:?} 存在于多个文件中。请使用限定写法：",
                     path
                 );
                 for source in sources {
@@ -97,9 +112,11 @@ impl LookupFailure {
                 }
                 message
             }
-            LookupFailure::Group { path, .. } => {
-                format!("Not an executable alias (group): {}", path)
-            }
+            LookupFailure::Group { path, .. } => trf!(
+                "Not an executable alias (group): {}",
+                "不是可执行的别名（分组）：{}",
+                path
+            ),
         }
     }
 }
@@ -108,7 +125,12 @@ fn with_suggestions(message: &str, suggestions: &[String]) -> String {
     if suggestions.is_empty() {
         message.to_string()
     } else {
-        format!("{}\nDid you mean:\n  {}", message, suggestions.join("\n  "))
+        trf!(
+            "{}\nDid you mean:\n  {}",
+            "{}\n是否想输入：\n  {}",
+            message,
+            suggestions.join("\n  ")
+        )
     }
 }
 

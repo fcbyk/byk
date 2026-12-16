@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+use crate::i18n::trf;
 use serde_json::Value;
 
 /// 当前平台（编译期注入，对齐 GitHub Release 命名）。
@@ -50,16 +51,19 @@ pub enum VarIssue {
 /// 面向用户的变量问题描述，不含 `Warning:` 前缀和文件路径。
 pub fn describe_issue(issue: &VarIssue) -> String {
     match issue {
-        VarIssue::InvalidName(n) => format!(
+        VarIssue::InvalidName(n) => trf!(
             "variable '${{{}}}' has an invalid name (expected [A-Za-z_][A-Za-z0-9_]*), ignored",
+            "变量 '${{{}}}' 名称无效（应为 [A-Za-z_][A-Za-z0-9_]*），已忽略",
             n
         ),
-        VarIssue::Reserved(n) => format!(
+        VarIssue::Reserved(n) => trf!(
             "variable '${{{}}}' collides with an alias placeholder, declaration ignored",
+            "变量 '${{{}}}' 与别名占位符重名，声明已忽略",
             n
         ),
-        VarIssue::SelfReference(n) => format!(
+        VarIssue::SelfReference(n) => trf!(
             "variable '${{{}}}' references itself and cannot be resolved, left as-is",
+            "变量 '${{{}}}' 引用了自身，无法解析，保持原样",
             n
         ),
     }
