@@ -84,8 +84,17 @@ pub(crate) enum CheckResult {
 pub(crate) enum ScopeCheck {
     Allowed,
     LockFileFailed,
+    /// 文件在磁盘上存在，但锁文件里没有它的记录。
     NotRecorded {
         label: String,
+        path: PathBuf,
+        /// 锁文件里是否登记了该域。
+        domain_recorded: bool,
+    },
+    /// 锁文件里有记录，但磁盘上已没有这个文件。
+    Missing {
+        label: String,
+        path: PathBuf,
     },
     Mismatch {
         label: String,
@@ -587,18 +596,36 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
         format!("{stem}.byk.json")
     };
     let label = format!("{}: {filename}", scope.name());
-    let Some(record) = loaded
-        .lock
-        .domains
-        .get(scope.name())
-        .and_then(|files| files.get(&filename))
-    else {
-        return ScopeCheck::NotRecorded { label };
-    };
     let Some(root) = layout.root_of(scope) else {
         return ScopeCheck::Allowed;
     };
     let path = root.join(&filename);
+
+    let domain = loaded.lock.domains.get(scope.name());
+    let record = domain.and_then(|files| files.get(&filename));
+    match fs::symlink_metadata(&path) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return match record {
+                Some(_) => ScopeCheck::Missing { label, path },
+                // 磁盘与锁文件都没有它：不是完整性冲突，让普通查找报文件不存在。
+                None => ScopeCheck::Allowed,
+            };
+        }
+        Err(error) => {
+            return ScopeCheck::Mismatch {
+                label,
+                reason: Some(trf!("cannot inspect file: {}", "无法检查文件：{}", error)),
+            };
+        }
+    }
+    let Some(record) = record else {
+        return ScopeCheck::NotRecorded {
+            label,
+            path,
+            domain_recorded: domain.is_some(),
+        };
+    };
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -978,6 +1005,58 @@ mod tests {
             ScopeCheck::LockFileFailed
         ));
         let _ = lock;
+    }
+
+    #[test]
+    fn scope_check_distinguishes_absent_unrecorded_and_deleted_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
+        let _lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        let layout = enable(root);
+
+        // 磁盘与锁文件都没有：不拦截，交给普通查找报文件不存在。
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ghost"),
+            ScopeCheck::Allowed
+        ));
+
+        // 磁盘存在、锁里没有：未登记，且所属域已登记。
+        fs::write(root.join("alias").join("added.byk.json"), "{}").unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "added"),
+            ScopeCheck::NotRecorded {
+                domain_recorded: true,
+                ..
+            }
+        ));
+
+        // 锁里有记录、磁盘缺失：单独区分，不再归入 Mismatch。
+        fs::remove_file(&ops).unwrap();
+        assert!(matches!(
+            check_scope_at(&layout, "alias", "ops"),
+            ScopeCheck::Missing { .. }
+        ));
+
+        // 锁开启后新登记的域：域和文件都不在锁里。
+        let extra = root.join("extra");
+        fs::create_dir_all(&extra).unwrap();
+        fs::write(extra.join("x.byk.json"), "{}").unwrap();
+        let mut config_value: Value =
+            serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
+        config_value
+            .as_object_mut()
+            .unwrap()
+            .insert("domains".into(), json!({"extra": {"path": extra}}));
+        write_config(root, &config_value);
+        let layout = layout_at(root);
+        assert!(matches!(
+            check_scope_at(&layout, "extra", "x"),
+            ScopeCheck::NotRecorded {
+                domain_recorded: false,
+                ..
+            }
+        ));
     }
 
     #[test]

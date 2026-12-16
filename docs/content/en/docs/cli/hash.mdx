@@ -67,7 +67,7 @@ Ordinary commands, `-V`, and all built-ins (`config` / `file` / `print` / `skill
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.
 - **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
-- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group.
+- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
 - **`--scope work@...`**: never checked or intercepted, loaded directly.
 - An invalid `--scope` value still reports `Invalid scope` and never reaches the check.
 
@@ -109,11 +109,11 @@ To disable the lock, run `byk -c hash unlock`.
 When the lock file itself is missing or its hash mismatches (its contents are not trusted, and no difference list is parsed or shown):
 
 ```text
-Alias execution blocked: the lock file is missing or was modified.
-It may have been tampered with or changed by another program.
+Alias execution blocked: the lock file could not be verified.
+It may be missing, invalid, or changed by another program.
 
 Run `byk -c hash verify` for details.
-If the lock file was changed legitimately, run `byk -c hash lock --new`.
+If the lock file or the lock setting was changed legitimately, run `byk -c hash lock --new`.
 To disable the lock, run `byk -c hash unlock`.
 ```
 
@@ -128,8 +128,10 @@ If the change is legitimate, run `byk -c hash lock --new`.
 To disable the lock, run `byk -c hash unlock`.
 ```
 
-- The first line carries the state and a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure only says the file is missing or was modified.
-- An unrecorded target puts `<domain>: <filename> is not recorded in the lock file.` on the first line, with the same three hints below.
+- The first line carries the state and a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure only says the lock file could not be verified.
+- An unrecorded target puts `<domain>: <filename> is not recorded in the lock file.` on the first line, followed by `Path: <path>` and a note that the file exists on disk but has no lock record (also stating when the whole domain is unrecorded).
+- A recorded target missing from disk puts `<domain>: <filename> is missing from disk.` on the first line, noting that the file is recorded in the lock file but no longer exists on disk.
+- A target absent from both disk and the lock file is not blocked; ordinary lookup reports `Alias file not found: <domain@file>`.
 - The suggested `byk -c hash unlock` asks for confirmation again, so the lock cannot be turned off before reviewing the changes; `--yes` is only for scripts after review.
 
 `byk -c hash verify` is the detailed output:

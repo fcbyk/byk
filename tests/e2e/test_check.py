@@ -197,8 +197,14 @@ def test_check_reports_file_level_metadata_types(runner, tmp_path):
     result = runner.run("-c", "print", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert '$private must be a boolean; "ture" is treated as false' in result.stdout
-    assert '$clone must be a boolean; "nope" is treated as true' in result.stdout
+    assert (
+        '$private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "ture" is treated as false'
+        in result.stdout
+    )
+    assert (
+        '$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "nope" is treated as true'
+        in result.stdout
+    )
     assert "$cwd must be a string" in result.stdout
     assert "$paths must be an array of strings" in result.stdout
 
@@ -245,7 +251,7 @@ def test_print_requests_are_completed_with_description(runner, tmp_path):
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
-        "check\tAlias file diagnostics; problems exit 1"
+        "check\tAlias file diagnostics; text mode exits 1 on problems"
     ]
 
 

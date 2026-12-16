@@ -75,8 +75,8 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let prefix = scope.token();
                 return Err(trf!(
-                    "File not found: {}\nHint: create it with {}{} init --link {}",
-                    "文件不存在：{}\n提示：用 {}{} init --link {} 创建它",
+                    "File not found: {}\nHint: create it with `byk -c file {}{} init --link {}`",
+                    "文件不存在：{}\n提示：用 `byk -c file {}{} init --link {}` 创建它",
                     path.display(),
                     prefix,
                     stem,
@@ -122,8 +122,8 @@ mod imp {
             || matches!(&current, Value::Object(map) if map.is_empty());
         if !convertible {
             return Err(trf!(
-                "Not a link: {}\nHint: link works on a link file or an empty `{{}}` file",
-                "不是链接：{}\n提示：link 适用于链接文件或空的 `{{}}` 文件",
+                "Not a link: {}\nHint: link overwrites a link file (a JSON array) or an empty `{{}}` file",
+                "不是链接：{}\n提示：link 只改写链接文件（JSON 数组）或空的 `{{}}` 文件",
                 path.display()
             ));
         }
@@ -276,7 +276,7 @@ mod imp {
             .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
-            assert!(err.contains("alias@tools init --link"));
+            assert!(err.contains("byk -c file alias@tools init --link"), "{err}");
         }
 
         #[test]

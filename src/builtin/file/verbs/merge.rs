@@ -29,8 +29,8 @@ pub(crate) fn run(
     let source = parse_args(args)?;
     let key = build_file_key(stem, scope);
     let hint = Some(trf!(
-        "Hint: run `byk {} init`",
-        "提示：运行 `byk {} init`",
+        "Hint: run `byk -c file {} init`",
+        "提示：运行 `byk -c file {} init`",
         key
     ));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
@@ -321,14 +321,20 @@ fn absolutize_one(raw: &mut String, dir: Option<&str>, relative_left: &mut bool)
 
 fn report(ctx: &Ctx, outcome: &Outcome) {
     if !outcome.changed {
-        eprintln!(
-            "{}",
+        let message = if outcome.skipped_aliases.is_empty() {
+            trf!(
+                "Nothing to merge: {} has no aliases",
+                "没有可合并的内容：{} 没有别名",
+                ctx.source_label
+            )
+        } else {
             trf!(
                 "Nothing to merge: every alias already exists in {}",
                 "没有可合并的内容：所有别名都已存在于 {}",
                 ctx.target_path.display()
             )
-        );
+        };
+        eprintln!("{message}");
         return;
     }
 

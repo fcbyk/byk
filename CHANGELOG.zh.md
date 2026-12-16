@@ -13,6 +13,10 @@
 - **依赖变量**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 照旧，新增 `${py_venv_init}`——用 `${python}` 建 venv 的成品命令
 - **`skill`**: `byk -c skill` 把内嵌的 agent skill 写到 `<目录>/byk/SKILL.md`，`stdout` 原样打印；文件里记录生成它的版本、提交与构建日期；不是 byk 生成的文件默认不覆盖，加 `--force` 才写入
 
+### 问题修复
+
+- **提示与描述**: `file` 的缺文件提示补全 `byk -c file ...` 命令；merge、远程加载、`print check`、config、tap 与锁的提示按实际行为描述
+
 ## v0.12.0 (2026-12-12)
 
 ### 破坏性变更

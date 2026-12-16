@@ -125,8 +125,8 @@ fn valid_repo(value: &str) -> bool {
 
 fn invalid_user(value: &str) -> String {
     trf!(
-        "Invalid GitHub tap user: {:?}\nHint: usernames use letters, digits, and hyphens, and cannot start or end with a hyphen",
-        "GitHub tap 用户名无效：{:?}\n提示：用户名只能含字母、数字和连字符，不能以连字符开头或结尾",
+        "Invalid GitHub tap user: {:?}\nHint: usernames use letters, digits, and hyphens, cannot start or end with a hyphen, and are at most 39 characters",
+        "GitHub tap 用户名无效：{:?}\n提示：用户名只能含字母、数字和连字符，不能以连字符开头或结尾，最长 39 个字符",
         value
     )
 }

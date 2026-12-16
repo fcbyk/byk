@@ -416,9 +416,10 @@ def test_clone_url_reports_curl_failure(runner, tmp_path):
     result = runner.run("-c", "file", "alias@ops", "clone", "https://example.com/x.byk.json", env=env)
 
     assert result.returncode == 1
-    assert "Remote source not found: https://example.com/x.byk.json" in result.stderr
-    assert "boom" in result.stderr
+    assert "Remote source request failed: https://example.com/x.byk.json" in result.stderr
+    assert "Server said: boom" in result.stderr
     assert "a directory path must end with `/`" in result.stderr
+    assert "rate-limiting or failing" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_clone_url_requires_curl(runner, tmp_path):
@@ -432,7 +433,7 @@ def test_clone_url_requires_curl(runner, tmp_path):
     )
 
     assert result.returncode == 1
-    assert "Remote clone requires curl" in result.stderr
+    assert "Remote sources require curl" in result.stderr
     assert "install curl" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
@@ -488,7 +489,7 @@ def test_link_rejects_url(runner):
 
     assert result.returncode == 1
     assert "Remote source is not supported here" in result.stderr
-    assert "use `byk <file> clone`" in result.stderr
+    assert "use `byk -c file <file> clone <url>`" in result.stderr
 
 def test_clone_github_shorthand(runner, tmp_path):
     payload = b'{"build": "echo hi"}'
@@ -551,7 +552,7 @@ def test_clone_github_requires_curl(runner, tmp_path):
     )
 
     assert result.returncode == 1
-    assert "Remote clone requires curl" in result.stderr
+    assert "Remote sources require curl" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_clone_github_invalid_spec_skips_curl(runner, tmp_path):

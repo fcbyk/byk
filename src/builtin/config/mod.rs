@@ -50,8 +50,8 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "edit",
         description: Text {
-            en: "Open the settings file in $EDITOR",
-            zh: "用 $EDITOR 打开设置文件",
+            en: "Open the settings file in $VISUAL / $EDITOR",
+            zh: "用 $VISUAL / $EDITOR 打开设置文件",
         },
         usage: Text::new("", ""),
     },

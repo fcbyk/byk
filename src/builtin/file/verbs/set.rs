@@ -324,8 +324,8 @@ mod imp {
     ) -> Result<(PathBuf, Option<String>), String> {
         let prefix = scope.token();
         let hint = trf!(
-            "Hint: create it with {}{} init",
-            "提示：用 {}{} init 创建它",
+            "Hint: create it with `byk -c file {}{} init`",
+            "提示：用 `byk -c file {}{} init` 创建它",
             prefix,
             stem
         );

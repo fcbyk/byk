@@ -151,7 +151,7 @@ def test_destroy_hints_other_scope(runner, tmp_path):
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "use work@ops destroy" in result.stderr
+    assert "use `byk -c file work@ops destroy`" in result.stderr
 
 
 def test_destroy_rejects_extra_arguments(runner):

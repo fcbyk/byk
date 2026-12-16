@@ -204,7 +204,7 @@ def test_link_missing_file_hints_init(runner, tmp_path):
 
     assert result.returncode == 1
     assert "File not found" in result.stderr
-    assert "alias@tools init --link" in result.stderr
+    assert "byk -c file alias@tools init --link" in result.stderr
 
 
 def test_link_refuses_self_link(runner, tmp_path):

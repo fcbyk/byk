@@ -247,16 +247,16 @@ fn block(first: &str, detail: &str, accept_hint: &str) -> String {
 fn lock_file_failure_block() -> String {
     block(
         tr!(
-            "Alias execution blocked: the lock file is missing or was modified.",
-            "别名执行被拦截：锁文件缺失或已被修改。"
+            "Alias execution blocked: the lock file could not be verified.",
+            "别名执行被拦截：锁文件校验失败。"
         ),
         tr!(
-            "It may have been tampered with or changed by another program.",
-            "它可能被篡改，或被其他程序改动过。"
+            "It may be missing, invalid, or changed by another program.",
+            "它可能缺失、无效，或被其他程序改动过。"
         ),
         tr!(
-            "If the lock file was changed legitimately, run `byk -c hash lock --new`.",
-            "如果锁文件的变更是合法的，运行 `byk -c hash lock --new`。"
+            "If the lock file or the lock setting was changed legitimately, run `byk -c hash lock --new`.",
+            "如果锁文件或锁设置的变更是合法的，运行 `byk -c hash lock --new`。"
         ),
     )
 }
@@ -290,39 +290,86 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
         ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
-        ScopeCheck::NotRecorded { label } => Some(block(
+        ScopeCheck::NotRecorded {
+            label,
+            path,
+            domain_recorded,
+        } => {
+            let detail = if *domain_recorded {
+                tr!(
+                    "The file exists on disk, but the lock file has no record of it.",
+                    "该文件在磁盘上存在，但锁文件中没有它的记录。"
+                )
+            } else {
+                tr!(
+                    "The file exists on disk, but neither the file nor its domain is recorded in the lock file.",
+                    "该文件在磁盘上存在，但锁文件中既没有它的记录，也没有它所在域的记录。"
+                )
+            };
+            Some(block(
+                &trf!(
+                    "Alias execution blocked: {} is not recorded in the lock file.",
+                    "别名执行被拦截：{} 未记录在锁文件中。",
+                    label
+                ),
+                &format!(
+                    "{}\n{}",
+                    trf!("Path: {}", "路径：{}", display_path(path)),
+                    detail
+                ),
+                tr!(
+                    "If this file is legitimate, run `byk -c hash lock --new`.",
+                    "如果这个文件是合法的，运行 `byk -c hash lock --new`。"
+                ),
+            ))
+        }
+        ScopeCheck::Missing { label, path } => Some(block(
             &trf!(
-                "Alias execution blocked: {} is not recorded in the lock file.",
-                "别名执行被拦截：{} 未记录在锁文件中。",
+                "Alias execution blocked: {} is missing from disk.",
+                "别名执行被拦截：{} 在磁盘上已缺失。",
                 label
             ),
-            tr!(
-                "It was added after the lock was enabled.",
-                "它是在开启哈希锁之后新增的。"
+            &format!(
+                "{}\n{}",
+                trf!("Path: {}", "路径：{}", display_path(path)),
+                tr!(
+                    "The file is recorded in the lock file but no longer exists on disk.",
+                    "锁文件中有该文件的记录，但磁盘上已不存在。"
+                )
             ),
             tr!(
-                "If this file is legitimate, run `byk -c hash lock --new`.",
-                "如果这个文件是合法的，运行 `byk -c hash lock --new`。"
+                "If the file was deleted intentionally, run `byk -c hash lock --new`.",
+                "如果这个文件是有意删除的，运行 `byk -c hash lock --new`。"
             ),
         )),
-        ScopeCheck::Mismatch { label, reason } => Some(block(
-            &trf!(
-                "Alias execution blocked: {} failed the integrity check ({}).",
-                "别名执行被拦截：{} 未通过完整性校验（{}）。",
-                label,
-                reason
-                    .as_deref()
-                    .unwrap_or_else(|| tr!("hash mismatch", "哈希不匹配"))
-            ),
-            tr!(
-                "The file may have been modified or tampered with since the lock was enabled.",
-                "该文件可能在开启哈希锁后被修改或篡改。"
-            ),
-            tr!(
-                "If the change is legitimate, run `byk -c hash lock --new`.",
-                "如果变更是合法的，运行 `byk -c hash lock --new`。"
-            ),
-        )),
+        ScopeCheck::Mismatch { label, reason } => {
+            let detail = if reason.is_some() {
+                tr!(
+                    "The file or its link target cannot be read, or no longer matches its lock record.",
+                    "该文件或其链接目标无法读取，或与锁文件中的记录不一致。"
+                )
+            } else {
+                tr!(
+                    "The file may have been modified or tampered with since the lock was enabled.",
+                    "该文件可能在开启哈希锁后被修改或篡改。"
+                )
+            };
+            Some(block(
+                &trf!(
+                    "Alias execution blocked: {} failed the integrity check ({}).",
+                    "别名执行被拦截：{} 未通过完整性校验（{}）。",
+                    label,
+                    reason
+                        .as_deref()
+                        .unwrap_or_else(|| tr!("hash mismatch", "哈希不匹配"))
+                ),
+                detail,
+                tr!(
+                    "If the change is legitimate, run `byk -c hash lock --new`.",
+                    "如果变更是合法的，运行 `byk -c hash lock --new`。"
+                ),
+            ))
+        }
     }
 }
 
@@ -372,5 +419,89 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
         assert_eq!(strip_ansi(&hash_line(&layout)), "Hash: unlocked");
+    }
+
+    #[test]
+    fn scope_block_reports_file_state_without_guessing() {
+        let path = std::path::PathBuf::from("/nonexistent/byk/alias/heyy.byk.json");
+
+        let unrecorded = ScopeCheck::NotRecorded {
+            label: "alias: heyy.byk.json".into(),
+            path: path.clone(),
+            domain_recorded: true,
+        };
+        let text = strip_ansi(&scope_block(&unrecorded).unwrap());
+        assert!(
+            text.contains("alias: heyy.byk.json is not recorded in the lock file."),
+            "{text}"
+        );
+        assert!(
+            text.contains("The file exists on disk, but the lock file has no record of it."),
+            "{text}"
+        );
+        assert!(
+            text.contains("Path: /nonexistent/byk/alias/heyy.byk.json"),
+            "{text}"
+        );
+        assert!(!text.contains("added after the lock"), "{text}");
+
+        let new_domain = ScopeCheck::NotRecorded {
+            label: "extra: x.byk.json".into(),
+            path: path.clone(),
+            domain_recorded: false,
+        };
+        let text = strip_ansi(&scope_block(&new_domain).unwrap());
+        assert!(
+            text.contains("neither the file nor its domain is recorded in the lock file"),
+            "{text}"
+        );
+
+        let missing = ScopeCheck::Missing {
+            label: "alias: heyy.byk.json".into(),
+            path,
+        };
+        let text = strip_ansi(&scope_block(&missing).unwrap());
+        assert!(
+            text.contains("alias: heyy.byk.json is missing from disk."),
+            "{text}"
+        );
+        assert!(
+            text.contains("The file is recorded in the lock file but no longer exists on disk."),
+            "{text}"
+        );
+        assert!(!text.contains("not recorded"), "{text}");
+        assert!(!text.contains("tampered"), "{text}");
+
+        let lock_failed = scope_block(&ScopeCheck::LockFileFailed).unwrap();
+        let text = strip_ansi(&lock_failed);
+        assert!(
+            text.contains("the lock file could not be verified."),
+            "{text}"
+        );
+        assert!(
+            text.contains("may be missing, invalid, or changed by another program"),
+            "{text}"
+        );
+
+        let unreadable = ScopeCheck::Mismatch {
+            label: "alias: heyy.byk.json".into(),
+            reason: Some("cannot read file: permission denied".into()),
+        };
+        let text = strip_ansi(&scope_block(&unreadable).unwrap());
+        assert!(
+            text.contains("cannot be read, or no longer matches its lock record"),
+            "{text}"
+        );
+        assert!(!text.contains("tampered"), "{text}");
+
+        let hash_mismatch = ScopeCheck::Mismatch {
+            label: "alias: heyy.byk.json".into(),
+            reason: None,
+        };
+        let text = strip_ansi(&scope_block(&hash_mismatch).unwrap());
+        assert!(
+            text.contains("may have been modified or tampered with since the lock was enabled"),
+            "{text}"
+        );
     }
 }

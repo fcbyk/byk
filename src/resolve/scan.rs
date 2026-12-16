@@ -416,8 +416,8 @@ fn parse_alias_file(
                 owner,
                 doc,
                 trf!(
-                    "$private must be a boolean; {} is treated as false",
-                    "$private 必须是布尔值；{} 按 false 处理",
+                    "$private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
+                    "$private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
                     raw
                 ),
             );
@@ -435,8 +435,8 @@ fn parse_alias_file(
             owner,
             doc,
             trf!(
-                "$clone must be a boolean; {} is treated as true",
-                "$clone 必须是布尔值；{} 按 true 处理",
+                "$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
+                "$clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
                 raw
             ),
         );
@@ -595,9 +595,9 @@ mod tests {
 
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.level == Level::Warning
-                && diagnostic
-                    .message
-                    .contains("$clone must be a boolean; \"ture\" is treated as true")
+                && diagnostic.message.contains(
+                    "$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); \"ture\" is treated as true",
+                )
         }));
     }
 

@@ -390,7 +390,7 @@ def test_api_complete_after_space_flag(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
-        "edit\tOpen the settings file in $EDITOR",
+        "edit\tOpen the settings file in $VISUAL / $EDITOR",
     ]
 
     # 别名只补第一个词：空词位置本来就没有候选
@@ -411,7 +411,7 @@ def test_api_complete_builtin_verbs(runner):
         "get\tPrint one value",
         "set\tChange one value",
         "unset\tReset one value to its default",
-        "edit\tOpen the settings file in $EDITOR",
+        "edit\tOpen the settings file in $VISUAL / $EDITOR",
     ]
 
 

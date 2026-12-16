@@ -45,8 +45,8 @@ impl Origin {
 pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
     match classify(spec)? {
         SourceKind::Url(_) | SourceKind::Forge(..) => Err(trf!(
-            "Remote source is not supported here: {}\nHint: use `byk <file> clone` for URLs",
-            "这里不支持远程来源：{}\n提示：URL 请用 `byk <file> clone`",
+            "Remote source is not supported here: {}\nHint: use `byk -c file <file> clone <url>` for URLs",
+            "这里不支持远程来源：{}\n提示：URL 请用 `byk -c file <文件> clone <url>`",
             spec
         )),
         SourceKind::Local => load_local(spec, layout).map(|(path, _)| path),
@@ -616,8 +616,8 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
         .map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
                 tr!(
-                    "Remote clone requires curl\nHint: install curl and retry",
-                    "远程 clone 需要 curl\n提示：安装 curl 后重试"
+                    "Remote sources require curl\nHint: install curl and retry",
+                    "远程来源需要 curl\n提示：安装 curl 后重试"
                 )
                 .to_string()
             } else {
@@ -629,16 +629,23 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
         let code = output.status.code().unwrap_or(-1);
         let stderr = String::from_utf8_lossy(&output.stderr);
         let reason = stderr.trim();
-        // 22 是 `-f` 下的 HTTP 错误，远程来源几乎总是 404：仓库/ref/路径三者
-        // 有一个不对。裸 `curl failed (exit 22)` 只会让人去查网络。
+        // 22 是 `-f` 下的 HTTP 错误（4xx/5xx），不能断言是 404：保留服务器原话，提示检查或稍后重试。
         let shown = crate::net::mirror::display_url(&target);
         if code == 22 {
             let mut message = match kind {
                 FetchKind::Source => {
-                    trf!("Remote source not found: {}", "找不到远程来源：{}", shown)
+                    trf!(
+                        "Remote source request failed: {}",
+                        "远程来源请求失败：{}",
+                        shown
+                    )
                 }
                 FetchKind::TapIndex => {
-                    trf!("Tap index not found: {}", "找不到 Tap 索引：{}", shown)
+                    trf!(
+                        "Tap index request failed: {}",
+                        "Tap 索引请求失败：{}",
+                        shown
+                    )
                 }
             };
             if !reason.is_empty() {
@@ -646,12 +653,12 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
             }
             message.push_str(match kind {
                 FetchKind::Source => tr!(
-                    "\nHint: check the repository, ref, and path; a directory path must end with `/`",
-                    "\n提示：检查仓库、ref 和路径；目录路径必须以 `/` 结尾"
+                    "\nHint: check the repository, ref, and path (a directory path must end with `/`), or retry if the server is rate-limiting or failing",
+                    "\n提示：检查仓库、ref 和路径（目录路径必须以 `/` 结尾）；若服务器限流或出错，稍后重试"
                 ),
                 FetchKind::TapIndex => tr!(
-                    "\nHint: add byk.tap.json at the repository root",
-                    "\n提示：在仓库根目录添加 byk.tap.json"
+                    "\nHint: check that byk.tap.json exists at the repository root, or retry if the server is failing",
+                    "\n提示：确认仓库根目录有 byk.tap.json；若服务器出错，稍后重试"
                 ),
             });
             return Err(message);
@@ -964,12 +971,12 @@ mod tests {
         let err = resolve("https://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("clone` for URLs"));
+        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
 
         // 前缀来源同样是远程，链接只接本地文件
         let err = resolve("github:aaa/bb", &layout(&temp)).unwrap_err();
         assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("clone` for URLs"));
+        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
     }
 
     #[test]

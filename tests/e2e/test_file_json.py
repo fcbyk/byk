@@ -148,7 +148,7 @@ def test_json_hints_other_scope(runner, tmp_path):
     result = runner.run("-c", "file", "alias@ops", "json", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "use work@ops json" in result.stderr
+    assert "use `byk -c file work@ops json`" in result.stderr
 
 
 def test_json_refuses_directory(runner):

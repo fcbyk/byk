@@ -31,11 +31,11 @@ byk -c file alias@ops -h                           # list all commands
 | `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
 - `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config`, `tap`, and `shell` are not domains either — they are not targets at all, only commands of their own.
-- A file name cannot contain `.`, `@`, `/`, or spaces; letters, digits, `-`, `_`, and CJK are allowed.
+- A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed.
 - Anything but a file address — `byk -c file ops`, `byk -c file alias@ops.build` — is refused with `Unknown target`.
 - A missing command, `-h`, or `--help` prints this file's command help; `byk -c file` without a target lists the address forms and the commands.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
-- `set` and `remove` refuse to rewrite a link file (single-element array); edit the link target instead. `clear` empties the link file itself.
+- `set` and `remove` refuse to rewrite a link file (a JSON array); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
 - Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
 
@@ -193,7 +193,7 @@ byk -c file alias@ops set -h       # usage and options for set
 byk -c file alias@ops set build -h # also shows help for set
 ```
 
-The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
+The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, `(broken symlink)` when a symlink's target is missing, or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
 
 ## Cloning, Merging, and Linking
 
@@ -282,7 +282,7 @@ Local path resolution:
 - A local source is validated first: it must be a JSON object, and a link file (array) is rejected.
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
 - Aliases and groups marked `$clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `$clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `$private` does not affect cloning.
-- Remote sources require `curl`; without it you get an install hint. A 404 reports `Remote source not found: <url>` with a hint to check the repository, ref, and path — a directory path missing its trailing `/` lands here too.
+- Remote sources require `curl`; without it you get an install hint. An HTTP error (curl exit 22) reports `Remote source request failed: <url>`, keeps `Server said: …`, and hints to check the repository, ref, and path — a directory path missing its trailing `/` also lands here — or retry if the server is rate-limiting or failing.
 - The source is a single positional value: `clone tap:user/repo/build`, never `clone --tap …`.
 
 #### Tap index
@@ -317,7 +317,7 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 - Inline values are cloned like pointer targets: `$clone` filtering runs unchanged.
 - Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
 - `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
-- A missing index reports `Tap index not found: …` with a hint to add `byk.tap.json`; a missing key lists the available keys.
+- A failed index request reports `Tap index request failed: …` and hints to check that `byk.tap.json` exists at the repository root or retry if the server is failing; a missing key lists the available keys.
 - Byk prints which index it used before routing: `Tap index: <url>`, followed by `Tap <key> -> <target>`. An inline target is shown as `<index>#<key>`.
 
 ### `merge <source>`

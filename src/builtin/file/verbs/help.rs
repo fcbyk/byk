@@ -78,19 +78,24 @@ fn base(scope: &Scope, stem: &str) -> String {
     format!("byk -c file {}{}", scope.token(), stem)
 }
 
-/// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 链接文件）。
+/// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 断链 / 链接文件）。
 fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let Ok(path) = resolve_target(scope, stem, layout) else {
         return "-".to_string();
     };
-    let marker = if !path.exists() {
-        tr!(" (not created yet)", "（尚未创建）")
-            .yellow()
-            .to_string()
-    } else if is_link_file(&path) {
-        tr!(" (link)", "（链接）").yellow().to_string()
-    } else {
-        String::new()
+    let marker = match std::fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            tr!(" (not created yet)", "（尚未创建）")
+                .yellow()
+                .to_string()
+        }
+        Ok(metadata) if metadata.file_type().is_symlink() && !path.exists() => {
+            tr!(" (broken symlink)", "（断开的符号链接）")
+                .yellow()
+                .to_string()
+        }
+        Ok(_) if is_link_file(&path) => tr!(" (link)", "（链接）").yellow().to_string(),
+        _ => String::new(),
     };
     format!("{}{}", path.display(), marker)
 }
@@ -346,6 +351,21 @@ mod tests {
         .unwrap();
         let link = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
         assert!(link.contains("ops.byk.json (link)"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+
+            std::fs::remove_file(layout.alias_dir().join("ops.byk.json")).unwrap();
+            symlink(
+                temp.path().join("missing.byk.json"),
+                layout.alias_dir().join("ops.byk.json"),
+            )
+            .unwrap();
+            let broken =
+                strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
+            assert!(broken.contains("ops.byk.json (broken symlink)"), "{broken}");
+        }
     }
 
     #[test]

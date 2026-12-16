@@ -89,7 +89,21 @@ def test_merge_is_idempotent(runner, tmp_path):
 
     assert second.returncode == 0
     assert "Nothing to merge" in second.stderr
+    assert "every alias already exists" in second.stderr
     assert path.read_text(encoding="utf-8") == before
+
+
+def test_merge_empty_source_reports_no_aliases(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"run": "echo run"})
+    source = write_source(tmp_path, {})
+
+    result = runner.run("-c", "file", "alias@ops", "merge", str(source))
+
+    assert result.returncode == 0
+    assert "Nothing to merge:" in result.stderr
+    assert f"{source} has no aliases" in result.stderr
+    assert "already exists" not in result.stderr
+    assert read(runner.byk_dir / "alias" / "ops.byk.json") == {"run": "echo run"}
 
 
 def test_merge_requires_an_existing_object_file(runner, tmp_path):

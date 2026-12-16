@@ -37,8 +37,8 @@ pub(crate) fn validate(key: &str) -> Result<(), String> {
         }
         if segment.starts_with('$') {
             return Err(trf!(
-                "Invalid alias key: {:?} is a metadata field\nHint: remove metadata with `set <key> --unset`",
-                "别名 key 无效：{:?} 是元数据字段\n提示：用 `set <key> --unset` 移除元数据",
+                "Invalid alias key: {:?} is a metadata field\nHint: remove metadata with `byk -c file <file> set <key> --unset <fields>`",
+                "别名 key 无效：{:?} 是元数据字段\n提示：用 `byk -c file <文件> set <key> --unset <字段>` 移除元数据",
                 segment
             ));
         }
@@ -90,6 +90,6 @@ mod tests {
     fn rejects_metadata_fields_with_unset_hint() {
         let err = validate("web.$cwd").unwrap_err();
         assert!(err.contains("is a metadata field"));
-        assert!(err.contains("--unset"));
+        assert!(err.contains("byk -c file <file> set <key> --unset <fields>"));
     }
 }

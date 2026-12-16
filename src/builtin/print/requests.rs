@@ -68,8 +68,8 @@ pub(crate) const REQUESTS: &[RequestInfo] = &[
         shape: Shape::Report,
         usage: Text::new("[--json]", "[--json]"),
         description: Text {
-            en: "Alias file diagnostics; problems exit 1",
-            zh: "别名文件诊断；有问题时退出码 1",
+            en: "Alias file diagnostics; text mode exits 1 on problems",
+            zh: "别名文件诊断；文本形态有问题时退出码 1",
         },
     },
     RequestInfo {

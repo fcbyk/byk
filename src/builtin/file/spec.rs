@@ -372,8 +372,8 @@ impl Verb {
 
 pub(crate) fn invalid_stem_message(stem: &str) -> String {
     trf!(
-        "Invalid file name: {:?}\nHint: file name cannot contain `.`, `@`, `/` or spaces",
-        "文件名无效：{:?}\n提示：文件名不能含 `.`、`@`、`/` 或空格",
+        "Invalid file name: {:?}\nHint: file name may contain only ASCII letters, digits, `-`, `_`, or CJK ideographs",
+        "文件名无效：{:?}\n提示：文件名只能包含 ASCII 字母、数字、`-`、`_` 或中日韩表意文字",
         stem
     )
 }

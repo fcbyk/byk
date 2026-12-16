@@ -353,12 +353,16 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     r = runner.run("--scope", "alias@new", "y", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: alias: new.byk.json is not recorded in the lock file." in r.stderr
+    assert "The file exists on disk, but the lock file has no record of it." in r.stderr
+    assert "Path: " in r.stderr
+    assert "added after the lock" not in r.stderr
 
     # 锁文件被篡改：非 work scope 也拦截。
     lock_file(runner).write_bytes(lock_file(runner).read_bytes() + b" ")
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: the lock file is missing or was modified." in r.stderr
+    assert "Alias execution blocked: the lock file could not be verified." in r.stderr
+    assert "It may be missing, invalid, or changed by another program." in r.stderr
 
     # 域配置变化不影响单文件精确执行。
     raw = lock_file(runner).read_bytes()[:-1]
@@ -369,6 +373,26 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
+
+
+def test_scope_route_distinguishes_absent_and_deleted_files(runner, tmp_path):
+    runner.prepare_alias_json("ops", {"build": "echo hi"})
+    enable_lock(runner)
+
+    # 从未创建过、锁里也没有：不当作完整性冲突，走普通查找报文件不存在。
+    r = runner.run("--scope", "alias@ghost", "x", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Alias file not found: alias@ghost" in r.stderr
+    assert "Alias execution blocked" not in r.stderr
+
+    # 锁里有记录、磁盘上被删除：报告缺失，而不是修改或篡改。
+    (runner.byk_dir / "alias" / "ops.byk.json").unlink()
+    r = runner.run("--scope", "alias@ops", "build", cwd=str(tmp_path))
+    assert r.returncode == 1
+    assert "Alias execution blocked: alias: ops.byk.json is missing from disk." in r.stderr
+    assert "The file is recorded in the lock file but no longer exists on disk." in r.stderr
+    assert "not recorded" not in r.stderr
+    assert "tampered" not in r.stderr
 
 
 def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
@@ -389,7 +413,7 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
 
     r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Alias execution blocked: the lock file is missing or was modified." in r.stderr
+    assert "Alias execution blocked: the lock file could not be verified." in r.stderr
 
 
 def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_path):

@@ -323,7 +323,7 @@ fn walk(path: &str) -> Result<(Target, Option<String>), String> {
                         "Invalid setting: {:?}\nHint: {:?} has no settings below it",
                         "无效设置：{:?}\n提示：{:?} 下面没有设置项",
                         path,
-                        field.name
+                        seen.join(".")
                     ));
                 }
                 return Ok((
@@ -659,6 +659,15 @@ mod tests {
         let field = resolve("domains.proj.merge", &with_proj(), Intent::Read).unwrap();
         assert_eq!(field.path(), "domains.proj.merge");
         assert_eq!(field.field().map(|field| field.name), Some("merge"));
+    }
+
+    #[test]
+    fn a_leaf_field_hint_names_the_full_field_path() {
+        let error = resolve("domains.proj.path.extra", &with_proj(), Intent::Read).unwrap_err();
+        assert!(
+            error.contains("Hint: \"domains.proj.path\" has no settings below it"),
+            "{error}"
+        );
     }
 
     #[test]

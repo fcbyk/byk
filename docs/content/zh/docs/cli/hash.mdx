@@ -67,7 +67,7 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。
 - **全局合并空间路由**（`Route::Alias`，任何裸别名或分组调用）：进入路由即完整校验，**不先查找别名、不先解析别名文件**；不通过就拦截并退出 1，分组帮助/列表同样适用。
-- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。
+- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。磁盘与锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found`。
 - **`--scope work@...`**：任何情况都不校验、不拦截，直接加载。
 - `--scope` 值本身非法时照旧报 `Invalid scope`，不进入校验。
 
@@ -109,11 +109,11 @@ To disable the lock, run `byk -c hash unlock`.
 锁文件本身缺失或哈希不一致时（不信任锁文件内容，也不在拦截页里解析或列出差异）：
 
 ```text
-Alias execution blocked: the lock file is missing or was modified.
-It may have been tampered with or changed by another program.
+Alias execution blocked: the lock file could not be verified.
+It may be missing, invalid, or changed by another program.
 
 Run `byk -c hash verify` for details.
-If the lock file was changed legitimately, run `byk -c hash lock --new`.
+If the lock file or the lock setting was changed legitimately, run `byk -c hash lock --new`.
 To disable the lock, run `byk -c hash unlock`.
 ```
 
@@ -128,8 +128,10 @@ If the change is legitimate, run `byk -c hash lock --new`.
 To disable the lock, run `byk -c hash unlock`.
 ```
 
-- 第一行只给状态与计数摘要（modified / deleted / added / domain config changed），不罗列具体文件；锁文件校验失败时第一行只说明锁文件缺失或被改。
-- 目标文件未登记时第一行是 `<domain>: <filename> is not recorded in the lock file.`，下面三行相同。
+- 第一行只给状态与计数摘要（modified / deleted / added / domain config changed），不罗列具体文件；锁文件校验失败时第一行只说明锁文件校验失败。
+- 目标文件未登记时第一行是 `<domain>: <filename> is not recorded in the lock file.`，随后给出 `Path: <路径>` 和「文件在磁盘上存在但锁文件中没有记录」的说明；整个域都未登记时一并说明。
+- 锁文件有记录但磁盘上文件缺失时第一行是 `<domain>: <filename> is missing from disk.`，说明文件在开启哈希锁后被删除或丢失。
+- 磁盘和锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found: <domain@file>`。
 - 上述提示里的 `byk -c hash unlock` 也会再次要求确认，避免在未核对改动时直接关锁；`--yes` 只用于已经确认的脚本场景。
 
 `byk -c hash verify` 才是详细输出：
