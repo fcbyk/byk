@@ -68,6 +68,14 @@
             "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"go run ./cmd/api\""
           },
           {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "数组形式：命令片段按一个空格拼接成单个命令字符串"
+          },
+          {
             "$ref": "#/$defs/AliasObject"
           },
           {
@@ -93,8 +101,20 @@
       "type": "object",
       "properties": {
         "$cmd": {
-          "description": "执行命令（可选）。示例：\"go build -o bin/api ./cmd/api\"",
-          "type": "string"
+          "description": "执行命令（可选）：字符串，或字符串数组（按一个空格拼接成单个命令字符串）。示例：\"go build -o bin/api ./cmd/api\" 或 [\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"]",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "命令片段数组：按顺序以一个空格拼接，连接符写在片段里"
+            }
+          ]
         },
         "$private": {
           "description": "为 true 时不进入合并空间，只能精确调用；子级自动继承，写 false 可重新暴露。",
@@ -138,6 +158,13 @@
         "oneOf": [
           {
             "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
           },
           {
             "$ref": "#/$defs/AliasObject"

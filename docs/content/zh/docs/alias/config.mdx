@@ -12,14 +12,14 @@ import { Tab, Tabs } from '@rspress/core/theme';
 ```ts title="alias.types.ts"
 // 别名对象（带元数据的形式）
 type AliasObject = {
-  $cmd?: string;
+  $cmd?: string | string[];
   $cwd?: string;
   $mode?: 'normal' | 'interactive' | 'silent';
   $desc?: string;
   $recursive?: boolean;
   $private?: boolean;
   $clone?: boolean;
-  [key: string]: string | AliasObject | boolean | undefined;
+  [key: string]: string | string[] | AliasObject | boolean | undefined;
 }
 
 // 一个 *.byk.json 文件：别名对象，或单链接数组
@@ -31,7 +31,7 @@ type AliasFileJSON =
       $clone?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进  clone 的副本
       $paths?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
       $var?: Record<string, string | Record<string, string>>;  // 文件级变量
-      [key: string]: string | AliasObject | number | boolean | undefined;
+      [key: string]: string | string[] | AliasObject | number | boolean | undefined;
     }
   | [string];  // 单链接：只含一个路径的数组
 ```
@@ -50,7 +50,7 @@ type AliasFileJSON =
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `$cmd` | string | 执行命令 |
+| `$cmd` | string \| string[] | 执行命令；数组元素按一个空格拼接 |
 | `$cwd` | string | 工作目录（可继承） |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `$desc` | string | 仪表盘描述文本（不可继承） |
@@ -61,6 +61,25 @@ type AliasFileJSON =
 :::note
 含 `$cmd` 的 object 是别名叶子节点。只有 `$cwd` / `$mode` / `$private` / `$clone` 而没有 `$cmd` 的 object 是**带继承属性的分组**，本身不可执行。
 :::
+
+### 命令数组
+
+`$cmd` 和简写叶子值都可以写字符串数组：元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
+
+```json title="run.byk.json"
+{
+  "hello": [
+    "echo hello &&",
+    "echo world"
+  ]
+}
+```
+
+等价于 `"hello": "echo hello && echo world"`。数组只是书写的语法糖：
+
+- 连接符写在片段里（`&&`、`||`、`;`、`|` 等，按当前 shell 解释）
+- 元素不裁剪：除第一个元素外，每个元素前补一个空格拼上
+- 空数组、或元素不是字符串的数组会报错并忽略该别名
 
 ### 工作目录 cwd
 

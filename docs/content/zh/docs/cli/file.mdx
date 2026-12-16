@@ -134,7 +134,7 @@ byk -c file alias@ops set build --unset mode
 byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
-- 给字符串别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回字符串。
+- 给字符串或数组别名加元数据时，会转成 `{ "$cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回原来的字符串或数组。
 - `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/docs/alias/config#可见性)。
 - key 不能以 `$` 开头；元数据字段请用上面的选项，不要直接写进 key。
 

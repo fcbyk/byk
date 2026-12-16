@@ -15,7 +15,8 @@ use crate::builtin::file::verbs::source_load;
 use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
-    FILE_DIR_VAR, VarTable, describe_issue, expand_with, parse_paths, parse_private,
+    FILE_DIR_VAR, VarTable, describe_issue, expand_with, is_command_array, parse_paths,
+    parse_private,
 };
 use crate::utils::path::dir_of;
 
@@ -234,30 +235,38 @@ fn sinks_for(source: &Level, target: &Level) -> Vec<(&'static str, Value)> {
     sinks
 }
 
-/// 字符串别名转成对象形式；节点自己写过的属性不覆盖。
+/// 裸别名（字符串或命令数组）转成对象形式；节点自己写过的属性不覆盖。
 fn apply_sinks(value: &mut Value, sinks: &[(&'static str, Value)]) {
     if sinks.is_empty() {
         return;
     }
-    match value {
-        Value::String(cmd) => {
-            let cmd = std::mem::take(cmd);
-            let mut object = Map::new();
-            object.insert("$cmd".to_string(), Value::String(cmd));
-            for (key, sink) in sinks {
-                object.insert((*key).to_string(), sink.clone());
-            }
-            *value = Value::Object(object);
-        }
-        Value::Object(inner) => {
-            for (key, sink) in sinks {
-                inner
-                    .entry((*key).to_string())
-                    .or_insert_with(|| sink.clone());
-            }
-        }
-        _ => {}
+    if let Value::String(cmd) = value {
+        let cmd = Value::String(std::mem::take(cmd));
+        *value = alias_with_metadata(cmd, sinks);
+        return;
     }
+    if is_command_array(value) {
+        let cmd = value.clone();
+        *value = alias_with_metadata(cmd, sinks);
+        return;
+    }
+    if let Value::Object(inner) = value {
+        for (key, sink) in sinks {
+            inner
+                .entry((*key).to_string())
+                .or_insert_with(|| sink.clone());
+        }
+    }
+}
+
+/// 把命令值（字符串或数组）包装成带下沉属性的对象。
+fn alias_with_metadata(cmd: Value, sinks: &[(&'static str, Value)]) -> Value {
+    let mut object = Map::new();
+    object.insert("$cmd".to_string(), cmd);
+    for (key, sink) in sinks {
+        object.insert((*key).to_string(), sink.clone());
+    }
+    Value::Object(object)
 }
 
 /// 递归把 `$cwd` / `$paths` 里的相对值按来源目录绝对化。
@@ -592,5 +601,31 @@ mod tests {
 
     fn layout(root: &Path) -> PathLayout {
         PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
+    }
+
+    #[test]
+    fn sinks_file_properties_into_command_array_aliases() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = ctx(temp.path(), None);
+
+        let (target, _) = merge(
+            json!({}),
+            json!({
+                "$cwd": "/app",
+                "$mode": "silent",
+                "build": ["cargo build &&", "cargo test"]
+            }),
+            &ctx,
+        )
+        .unwrap();
+
+        assert_eq!(
+            target["build"],
+            json!({
+                "$cmd": ["cargo build &&", "cargo test"],
+                "$cwd": "/app",
+                "$mode": "silent"
+            })
+        );
     }
 }

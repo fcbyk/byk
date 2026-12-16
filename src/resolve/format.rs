@@ -159,10 +159,62 @@ pub(crate) fn is_meta_only(object: &serde_json::Map<String, serde_json::Value>) 
     object.keys().all(|key| key.starts_with('$'))
 }
 
-/// string 或含 `$` 前缀 key 的 object 都是叶子。
+/// 数组形式的命令：非空且元素全为字符串。
+pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
+    raw.as_array()
+        .is_some_and(|items| !items.is_empty() && items.iter().all(serde_json::Value::is_string))
+}
+
+/// 数组形式的命令按一个空格拼成单串；空数组或含非字符串元素时返回 `None`。
+///
+/// 等价于 `items.join(" ")`：只有拼接处补空格，不裁剪元素。
+pub(crate) fn join_command_array(raw: &serde_json::Value) -> Option<String> {
+    if !is_command_array(raw) {
+        return None;
+    }
+    let items = raw.as_array()?;
+    let mut out = String::new();
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        out.push_str(item.as_str()?);
+    }
+    Some(out)
+}
+
+/// 把别名树里的合法命令数组原地归一为字符串。
+///
+/// 只处理别名叶子位置与别名对象的 `$cmd`；非法数组保持原样，留给过滤阶段丢弃。
+pub(crate) fn normalize_command_arrays(object: &mut serde_json::Map<String, serde_json::Value>) {
+    for (key, value) in object.iter_mut() {
+        if key.starts_with('$') {
+            continue;
+        }
+        match value {
+            serde_json::Value::Array(_) => {
+                if let Some(joined) = join_command_array(value) {
+                    *value = serde_json::Value::String(joined);
+                }
+            }
+            serde_json::Value::Object(inner) => {
+                if let Some(cmd) = inner.get("$cmd").cloned()
+                    && let Some(joined) = join_command_array(&cmd)
+                {
+                    inner.insert("$cmd".to_string(), serde_json::Value::String(joined));
+                }
+                normalize_command_arrays(inner);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// string、合法命令数组，或含 `$` 前缀 key 的 object 都是叶子。
 pub(crate) fn is_alias_value(val: &serde_json::Value) -> bool {
     match val {
         serde_json::Value::String(_) => true,
+        serde_json::Value::Array(_) => is_command_array(val),
         serde_json::Value::Object(obj) => is_meta_object(obj),
         _ => false,
     }
@@ -171,6 +223,7 @@ pub(crate) fn is_alias_value(val: &serde_json::Value) -> bool {
 pub(crate) fn to_alias_value(val: &serde_json::Value) -> Option<AliasValue> {
     match val {
         serde_json::Value::String(s) => Some(AliasValue::Str(s.clone())),
+        serde_json::Value::Array(_) => join_command_array(val).map(AliasValue::Str),
         serde_json::Value::Object(_) => serde_json::from_value(val.clone()).ok(),
         _ => None,
     }
@@ -640,5 +693,47 @@ mod tests {
         let result = filter_invalid_keys(&data);
         let group = result["group"].as_object().unwrap();
         assert!(!group.contains_key("$custom"));
+    }
+
+    #[test]
+    fn joins_command_array_with_single_spaces() {
+        assert_eq!(
+            join_command_array(&json!(["echo hello &&", "echo world"])).as_deref(),
+            Some("echo hello && echo world")
+        );
+        assert_eq!(
+            join_command_array(&json!(["only"])).as_deref(),
+            Some("only")
+        );
+        assert_eq!(
+            join_command_array(&json!(["a ", "b"])).as_deref(),
+            Some("a  b")
+        );
+        assert_eq!(join_command_array(&json!([])), None);
+        assert_eq!(join_command_array(&json!(["ok", 42])), None);
+        assert_eq!(join_command_array(&json!("plain")), None);
+    }
+
+    #[test]
+    fn normalizes_command_arrays_recursively() {
+        let mut data = json!({
+            "hello": ["echo hello &&", "echo world"],
+            "meta": {"$cmd": ["a", "b"], "$desc": "x"},
+            "group": {"nested": ["echo", "{name}"]},
+            "bad": ["ok", 1],
+            "empty": [],
+            "$paths": ["./bin"]
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        normalize_command_arrays(&mut data);
+
+        assert_eq!(data["hello"], json!("echo hello && echo world"));
+        assert_eq!(data["meta"]["$cmd"], json!("a b"));
+        assert_eq!(data["group"]["nested"], json!("echo {name}"));
+        assert_eq!(data["bad"], json!(["ok", 1]));
+        assert_eq!(data["empty"], json!([]));
+        assert_eq!(data["$paths"], json!(["./bin"]));
     }
 }

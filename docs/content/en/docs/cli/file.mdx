@@ -134,7 +134,7 @@ File-root options (no key):
 byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
-- Adding metadata to a string alias converts it to the `{ "$cmd": ... }` object form; removing the extra metadata folds it back to a string.
+- Adding metadata to a string or array alias converts it to the `{ "$cmd": ... }` object form; removing the extra metadata folds it back to the original string or array.
 - `--private` is inheritable; `--no-private` writes `false` on a child to re-expose it inside a private group. See [Visibility](/docs/alias/config#visibility).
 - A key cannot start with `$`; use the options above for metadata instead of writing it into the key.
 

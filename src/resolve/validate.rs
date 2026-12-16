@@ -59,13 +59,8 @@ pub(super) fn validate_aliases(
             continue;
         }
         let serde_json::Value::Object(inner) = value else {
-            continue;
-        };
-        let is_alias = inner.contains_key("$cmd");
-
-        if is_alias {
-            if let Some(cmd) = inner.get("$cmd")
-                && !cmd.is_string()
+            if value.is_array()
+                && let Some(issue) = command_array_issue(value)
             {
                 push_doc_diagnostic(
                     diagnostics,
@@ -73,11 +68,47 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": $cmd must be a string; alias ignored",
-                        "别名 \"{}\"：$cmd 必须是字符串；已忽略该别名",
-                        path
+                        "alias \"{}\": array command {}; alias ignored",
+                        "别名 \"{}\": 数组命令{}；已忽略该别名",
+                        path,
+                        issue
                     ),
                 );
+            }
+            continue;
+        };
+        let is_alias = inner.contains_key("$cmd");
+
+        if is_alias {
+            if let Some(cmd) = inner.get("$cmd") {
+                if cmd.is_array() {
+                    if let Some(issue) = command_array_issue(cmd) {
+                        push_doc_diagnostic(
+                            diagnostics,
+                            Level::Error,
+                            owner,
+                            doc,
+                            trf!(
+                                "alias \"{}\": $cmd array {}; alias ignored",
+                                "别名 \"{}\": $cmd 数组{}；已忽略该别名",
+                                path,
+                                issue
+                            ),
+                        );
+                    }
+                } else if !cmd.is_string() {
+                    push_doc_diagnostic(
+                        diagnostics,
+                        Level::Error,
+                        owner,
+                        doc,
+                        trf!(
+                            "alias \"{}\": $cmd must be a string or an array of strings; alias ignored",
+                            "别名 \"{}\": $cmd 必须是字符串或字符串数组；已忽略该别名",
+                            path
+                        ),
+                    );
+                }
             }
             if let Some(cwd) = inner.get("$cwd")
                 && !cwd.is_string()
@@ -179,6 +210,18 @@ pub(super) fn validate_aliases(
 
         validate_aliases(inner, &path, doc, owner, diagnostics);
     }
+}
+
+/// 数组形式命令的问题：空数组或含非字符串元素。合法数组返回 `None`。
+fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
+    let items = raw.as_array()?;
+    if items.is_empty() {
+        return Some(tr!("must not be empty", "不能为空").to_string());
+    }
+    if items.iter().any(|item| !item.is_string()) {
+        return Some(tr!("may contain only strings", "只能包含字符串").to_string());
+    }
+    None
 }
 
 /// 扫描期不允许的 key：空格、`@`、`.`。过滤阶段会整条丢弃，所以先在这里报出来。

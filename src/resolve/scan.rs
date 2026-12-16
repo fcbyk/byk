@@ -9,7 +9,8 @@ use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode, Scope};
 use crate::resolve::{
     Diagnostic, FILE_DIR_VAR, Level, VarTable, describe_issue, filter_invalid_keys, is_valid_clone,
-    is_valid_private, parse_paths, parse_private, preprocess_vars, validate_filename,
+    is_valid_private, normalize_command_arrays, parse_paths, parse_private, preprocess_vars,
+    validate_filename,
 };
 use crate::utils::path::{canonical, dir_of, expand_home};
 
@@ -486,6 +487,7 @@ fn parse_alias_file(
 
     let file_key = build_file_key(stem, scope);
     validate_aliases(obj, &file_key, doc, owner, diagnostics);
+    normalize_command_arrays(obj);
 
     let filtered = filter_invalid_keys(obj);
 
@@ -694,5 +696,56 @@ mod tests {
 
         let files = list_alias_files(dir.path(), &Scope::Work);
         assert_eq!(files[0].0, "work@ops");
+    }
+
+    #[test]
+    fn command_arrays_join_before_filtering() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(
+            &file,
+            r#"{
+                "$var": {"VER": "1.2.0"},
+                "hello": ["echo hello &&", "echo world"],
+                "shorthand": "echo plain",
+                "meta": {"$cmd": ["tool ${VER} &&", "echo done"], "$desc": "x"},
+                "group": {"nested": ["echo {name}", "&& echo tail"]},
+                "bad": ["echo ok", 42],
+                "empty": [],
+                "$paths": ["./bin"]
+            }"#,
+        )
+        .unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+
+        assert_eq!(result.files.len(), 1);
+        let aliases = &result.files[0].aliases;
+        assert_eq!(
+            aliases["hello"],
+            serde_json::json!("echo hello && echo world")
+        );
+        assert_eq!(aliases["shorthand"], serde_json::json!("echo plain"));
+        assert_eq!(
+            aliases["meta"]["$cmd"],
+            serde_json::json!("tool 1.2.0 && echo done")
+        );
+        assert_eq!(
+            aliases["group"]["nested"],
+            serde_json::json!("echo {name} && echo tail")
+        );
+        assert!(!aliases.contains_key("bad"));
+        assert!(!aliases.contains_key("empty"));
+        assert!(result.diagnostics.iter().any(|diagnostic| {
+            diagnostic.level == Level::Error
+                && diagnostic
+                    .message
+                    .contains("array command may contain only strings")
+        }));
+        assert!(result.diagnostics.iter().any(|diagnostic| {
+            diagnostic.level == Level::Error
+                && diagnostic
+                    .message
+                    .contains("array command must not be empty")
+        }));
     }
 }

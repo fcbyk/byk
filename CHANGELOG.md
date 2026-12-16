@@ -12,6 +12,7 @@
 
 - **`lang`**: a top-level setting switches messages, help pages and settings descriptions between English and Chinese — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG` and uses `en` when none is set
 - **`hash`**: an optional SHA-256 integrity hash lock for non-`work` alias files and file-domain config — `byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`, `-h` shows the `Hash: locked` / `Hash: unlocked` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
+- **Command arrays**: `$cmd` and shorthand leaf values may be arrays of strings, joined in order with a single space into one command string — write operators such as `&&` inside the fragments themselves; empty arrays or non-string entries are reported and the alias ignored
 
 ## v0.12.0 (2026-12-12)
 

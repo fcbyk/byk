@@ -292,6 +292,7 @@ mod imp {
     use crate::model::Mode;
     use crate::model::PathLayout;
     use crate::model::Scope;
+    use crate::resolve::is_command_array;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum UnsetField {
@@ -431,50 +432,89 @@ mod imp {
                     object.insert(key.to_string(), Value::String(cmd.clone()));
                 }
             }
-            Some(value) => match value {
-                Value::String(old) => {
-                    let has_metadata = args.cwd.is_some()
-                        || args.mode.is_some()
-                        || args.description.is_some()
-                        || args.recursive.is_some()
-                        || args.private.is_some()
-                        || !args.unset.is_empty();
-                    if !has_metadata {
-                        *value = Value::String(args.cmd.clone().expect("validated change"));
-                        return Ok(());
-                    }
-                    if args.cmd.is_none()
-                        && args.cwd.is_none()
-                        && args.mode.is_none()
-                        && args.description.is_none()
-                        && args.recursive.is_none()
-                        && args.private.is_none()
-                    {
-                        return Err(tr!(
-                            "String aliases have no metadata to unset",
-                            "字符串别名没有可 unset 的元数据"
-                        )
-                        .to_string());
-                    }
-                    let cmd = args.cmd.clone().unwrap_or_else(|| old.clone());
-                    let mut node = Map::new();
-                    node.insert("$cmd".to_string(), Value::String(cmd));
-                    apply_metadata(&mut node, args, true)?;
-                    *value = collapse(node);
+            Some(value) => {
+                if is_command_array(value) {
+                    apply_to_command_array(value, args)?;
+                    return Ok(());
                 }
-                Value::Object(node) => {
-                    apply_to_object(node, args)?;
-                    let taken = std::mem::take(node);
+                match value {
+                    Value::String(old) => {
+                        let has_metadata = args.cwd.is_some()
+                            || args.mode.is_some()
+                            || args.description.is_some()
+                            || args.recursive.is_some()
+                            || args.private.is_some()
+                            || !args.unset.is_empty();
+                        if !has_metadata {
+                            *value = Value::String(args.cmd.clone().expect("validated change"));
+                            return Ok(());
+                        }
+                        if args.cmd.is_none()
+                            && args.cwd.is_none()
+                            && args.mode.is_none()
+                            && args.description.is_none()
+                            && args.recursive.is_none()
+                            && args.private.is_none()
+                        {
+                            return Err(tr!(
+                                "String aliases have no metadata to unset",
+                                "字符串别名没有可 unset 的元数据"
+                            )
+                            .to_string());
+                        }
+                        let cmd = args.cmd.clone().unwrap_or_else(|| old.clone());
+                        let mut node = Map::new();
+                        node.insert("$cmd".to_string(), Value::String(cmd));
+                        apply_metadata(&mut node, args, true)?;
+                        *value = collapse(node);
+                    }
+                    Value::Object(node) => {
+                        apply_to_object(node, args)?;
+                        let taken = std::mem::take(node);
+                        *value = collapse(taken);
+                    }
+                    _ => {
+                        return Err(trf!(
+                            "Cannot set alias at non-object value: {}",
+                            "无法在非对象值上设置别名：{}",
+                            key
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 数组叶子：`--cmd` 替换为字符串；只改元数据时转成对象并保留 `$cmd` 数组。
+    fn apply_to_command_array(value: &mut Value, args: &SetArgs) -> Result<(), String> {
+        let has_metadata = args.cwd.is_some()
+            || args.mode.is_some()
+            || args.description.is_some()
+            || args.recursive.is_some()
+            || args.private.is_some()
+            || !args.unset.is_empty();
+        match &args.cmd {
+            Some(cmd) => {
+                if !has_metadata {
+                    *value = Value::String(cmd.clone());
+                    return Ok(());
+                }
+                let mut node = Map::new();
+                node.insert("$cmd".to_string(), Value::String(cmd.clone()));
+                apply_metadata(&mut node, args, true)?;
+                *value = collapse(node);
+            }
+            None => {
+                if has_metadata {
+                    let cmd = value.clone();
+                    let mut node = Map::new();
+                    node.insert("$cmd".to_string(), cmd);
+                    apply_metadata(&mut node, args, true)?;
+                    let taken = std::mem::take(&mut node);
                     *value = collapse(taken);
                 }
-                _ => {
-                    return Err(trf!(
-                        "Cannot set alias at non-object value: {}",
-                        "无法在非对象值上设置别名：{}",
-                        key
-                    ));
-                }
-            },
+            }
         }
         Ok(())
     }
@@ -485,16 +525,19 @@ mod imp {
                 node.insert("$cmd".to_string(), Value::String(cmd.clone()));
             }
             (None, Some(Value::String(_))) | (None, None) => {}
+            (None, Some(raw)) if is_command_array(raw) => {}
             (None, Some(_)) => {
                 return Err(tr!(
-                    "Existing $cmd is not a string; pass --cmd to replace it",
-                    "已有的 $cmd 不是字符串；请用 --cmd 替换"
+                    "Existing $cmd is not a string or an array of strings; pass --cmd to replace it",
+                    "已有的 $cmd 不是字符串或字符串数组；请用 --cmd 替换"
                 )
                 .to_string());
             }
         }
 
-        let has_command = matches!(node.get("$cmd"), Some(Value::String(_)));
+        let has_command = node
+            .get("$cmd")
+            .is_some_and(|raw| raw.is_string() || is_command_array(raw));
         apply_metadata(node, args, has_command)
     }
 
@@ -547,12 +590,17 @@ mod imp {
         Ok(())
     }
 
-    /// 只剩 `$cmd` 的对象折叠回字符串，保持文件简洁。
+    /// 只剩 `$cmd` 的对象折叠回原始形态（字符串或数组），保持文件简洁。
     fn collapse(node: Map<String, Value>) -> Value {
         if node.len() == 1
-            && let Some(Value::String(cmd)) = node.get("$cmd")
+            && let Some(cmd) = node.get("$cmd")
         {
-            return Value::String(cmd.clone());
+            if let Value::String(cmd) = cmd {
+                return Value::String(cmd.clone());
+            }
+            if is_command_array(cmd) {
+                return cmd.clone();
+            }
         }
         Value::Object(node)
     }
@@ -1062,5 +1110,63 @@ mod tests {
     fn parse_args_requires_a_change() {
         let err = parse_args(&args(&["build"])).unwrap_err();
         assert_eq!(err, "set requires an alias key or a metadata change");
+    }
+
+    #[test]
+    fn array_leaf_keeps_array_when_adding_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, r#"{"hello":["echo hello &&","echo world"]}"#);
+
+        let value = run_ok(&layout, &["hello", "--desc", "greet"]);
+
+        assert_eq!(
+            value["hello"],
+            json!({"$cmd": ["echo hello &&", "echo world"], "$desc": "greet"})
+        );
+    }
+
+    #[test]
+    fn array_leaf_collapses_back_after_unset() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, r#"{"hello":["echo hello &&","echo world"]}"#);
+
+        run_ok(&layout, &["hello", "--desc", "greet"]);
+        let value = run_ok(&layout, &["hello", "--unset", "desc"]);
+
+        assert_eq!(value["hello"], json!(["echo hello &&", "echo world"]));
+    }
+
+    #[test]
+    fn array_leaf_replaced_by_string_with_cmd() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(&layout, r#"{"hello":["echo hello &&","echo world"]}"#);
+
+        let value = run_ok(&layout, &["hello", "--cmd", "echo new"]);
+
+        assert_eq!(value["hello"], json!("echo new"));
+    }
+
+    #[test]
+    fn array_cmd_object_updates_metadata_and_command() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = test_layout(&temp);
+        prepare(
+            &layout,
+            r#"{"hello":{"$cmd":["echo a","&& echo b"],"$desc":"greet"}}"#,
+        );
+
+        let value = run_ok(&layout, &["hello", "--cwd", "./web"]);
+
+        assert_eq!(value["hello"]["$cmd"], json!(["echo a", "&& echo b"]));
+        assert_eq!(value["hello"]["$cwd"], json!("./web"));
+        assert_eq!(value["hello"]["$desc"], json!("greet"));
+
+        let value = run_ok(&layout, &["hello", "--cmd", "echo new"]);
+
+        assert_eq!(value["hello"]["$cmd"], json!("echo new"));
+        assert_eq!(value["hello"]["$desc"], json!("greet"));
     }
 }

@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::i18n::{tr, trf};
+use crate::resolve::is_command_array;
 use crate::utils::json;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,7 @@ pub(crate) fn aliases_label(count: usize) -> String {
 fn count_object(map: &serde_json::Map<String, Value>) -> usize {
     match map.get("$cmd") {
         Some(Value::String(_)) => 1 + count_children(map),
+        Some(raw) if is_command_array(raw) => 1 + count_children(map),
         Some(_) => 0,
         None => count_children(map),
     }
@@ -54,6 +56,7 @@ fn count_children(map: &serde_json::Map<String, Value>) -> usize {
 fn count_value(value: &Value) -> usize {
     match value {
         Value::String(_) => 1,
+        Value::Array(_) if is_command_array(value) => 1,
         Value::Object(map) => count_object(map),
         _ => 0,
     }
@@ -136,5 +139,23 @@ mod tests {
         assert_eq!(aliases_label(0), "(0 aliases)");
         assert_eq!(aliases_label(1), "(1 alias)");
         assert_eq!(aliases_label(3), "(3 aliases)");
+    }
+
+    #[test]
+    fn summary_counts_command_arrays() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = write(
+            &temp,
+            r#"{
+                "hello": ["echo a", "echo b"],
+                "meta": {"$cmd": ["echo c", "echo d"]},
+                "group": {"nested": ["echo e", "echo f"]},
+                "bad": ["echo g", 42],
+                "empty": [],
+                "flag": true
+            }"#,
+        );
+
+        assert_eq!(summarize(&path), ContentSummary::Aliases(3));
     }
 }

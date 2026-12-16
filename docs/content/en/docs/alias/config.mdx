@@ -12,14 +12,14 @@ import { Tab, Tabs } from '@rspress/core/theme';
 ```ts title="alias.types.ts"
 // Alias object (the metadata-carrying form)
 type AliasObject = {
-  $cmd?: string;
+  $cmd?: string | string[];
   $cwd?: string;
   $mode?: 'normal' | 'interactive' | 'silent';
   $desc?: string;
   $recursive?: boolean;
   $private?: boolean;
   $clone?: boolean;
-  [key: string]: string | AliasObject | boolean | undefined;
+  [key: string]: string | string[] | AliasObject | boolean | undefined;
 }
 
 // A single *.byk.json file: an alias object, or a one-entry link array
@@ -31,7 +31,7 @@ type AliasFileJSON =
       $clone?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of  clone copies
       $paths?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
       $var?: Record<string, string | Record<string, string>>;  // file-level variables
-      [key: string]: string | AliasObject | number | boolean | undefined;
+      [key: string]: string | string[] | AliasObject | number | boolean | undefined;
     }
   | [string];  // single link: an array holding exactly one path
 ```
@@ -63,7 +63,7 @@ byk 开发 测试
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `$cmd` | string | The command to execute |
+| `$cmd` | string \| string[] | The command to execute; array elements are joined with a single space |
 | `$cwd` | string | Working directory (inheritable) |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `$desc` | string | Dashboard description text (not inheritable) |
@@ -74,6 +74,25 @@ byk 开发 测试
 :::note
 An object containing `$cmd` is an alias leaf node. An object with only `$cwd` / `$mode` / `$private` / `$clone` but no `$cmd` is a **group with inherited properties** and is not executable itself.
 :::
+
+### Command Arrays
+
+`$cmd` and shorthand leaf values may also be arrays of strings: elements are joined in order with a **single space** into one command string, after which placeholders, variables, the banner and execution behave exactly as if that string had been written inline.
+
+```json title="run.byk.json"
+{
+  "hello": [
+    "echo hello &&",
+    "echo world"
+  ]
+}
+```
+
+This is equivalent to `"hello": "echo hello && echo world"`. The array is only syntax sugar:
+
+- Put operators in the fragments themselves (`&&`, `||`, `;`, `|`, etc. — interpreted by the current shell)
+- Elements are not trimmed: every element after the first is joined with one space prepended
+- An empty array, or an array containing non-strings, is reported and the alias is ignored
 
 ### Working Directory (cwd)
 

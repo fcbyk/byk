@@ -9,6 +9,20 @@ function isGroup(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !('$cmd' in value);
 }
 
+/** Join a valid command array into one shell string; null when invalid. */
+function commandArrayText(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  if (!value.every((item): item is string => typeof item === 'string')) return null;
+  return value.join(' ');
+}
+
+/** Text of a command value: a plain string or a valid command array. */
+function commandValueText(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() ? value : null;
+  const joined = commandArrayText(value);
+  return joined && joined.trim() ? joined : null;
+}
+
 function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
   let curr: unknown = obj;
   for (const part of dotPath.split('.')) {
@@ -78,10 +92,20 @@ function flattenAliases(
         scope,
         words,
       });
+    } else if (Array.isArray(value)) {
+      const cmd = commandArrayText(value);
+      if (cmd) {
+        items.push({
+          label: addressText({ scope, words }),
+          description: cmd,
+          scope,
+          words,
+        });
+      }
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
       // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
       const v = value as Record<string, unknown>;
-      const cmd = typeof v.$cmd === 'string' ? v.$cmd : '';
+      const cmd = commandValueText(v.$cmd) ?? '';
       const desc = typeof v.$desc === 'string' ? v.$desc : '';
       const parts = desc ? [desc] : [cmd];
       if (v.$cwd) parts.push(`cwd:${v.$cwd}`);
@@ -145,6 +169,7 @@ function getAliasAtCursor(
   const value = resolvePath(config, execPath);
   const address = { scope: fileKey, words: execPath.split('.') };
   if (typeof value === 'string') return { ...address, value };
+  if (commandArrayText(value) !== null) return { ...address, value };
   if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) return { ...address, value };
   return null; // group — not executable
 }
@@ -1098,11 +1123,16 @@ function rawValueToCommand(
   if (typeof value === 'string') {
     return value.trim() ? { command: value, mode: 'normal' } : null;
   }
+  const arrayCmd = commandArrayText(value);
+  if (arrayCmd !== null) {
+    return arrayCmd.trim() ? { command: arrayCmd, mode: 'normal' } : null;
+  }
   if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
     const v = value as Record<string, unknown>;
-    if (typeof v.$cmd !== 'string' || !v.$cmd.trim()) return null;
+    const cmd = commandValueText(v.$cmd);
+    if (!cmd) return null;
     return {
-      command: v.$cmd,
+      command: cmd,
       cwd: typeof v.$cwd === 'string' && v.$cwd.trim() ? v.$cwd : undefined,
       mode: readMode(v.$mode),
     };
