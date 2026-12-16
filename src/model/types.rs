@@ -54,6 +54,51 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
+/// `$desc` 的取值：一段通用描述，或按界面语言分开的 `{ "zh": ..., "en": ... }`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Description {
+    /// 字符串写法：所有界面语言共用。
+    Plain(String),
+    /// 对象写法：`zh` / `en` 各给一段，缺一种时回落到另一种。
+    Localized {
+        zh: Option<String>,
+        en: Option<String>,
+    },
+}
+
+impl Description {
+    /// 从 JSON 值解析；字符串或含 `zh` / `en` 字符串字段的对象之外一律 `None`。
+    pub fn from_json(raw: &serde_json::Value) -> Option<Self> {
+        if let Some(text) = raw.as_str() {
+            return Some(Self::Plain(text.to_string()));
+        }
+        let object = raw.as_object()?;
+        let zh = object
+            .get("zh")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        let en = object
+            .get("en")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        if zh.is_none() && en.is_none() {
+            return None;
+        }
+        Some(Self::Localized { zh, en })
+    }
+
+    /// 当前界面语言下的文本；缺这一语言时回落到另一种，两种都没有才返回 `None`。
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Self::Plain(text) => Some(text),
+            Self::Localized { zh, en } => match crate::i18n::current() {
+                crate::i18n::Lang::Zh => zh.as_deref().or(en.as_deref()),
+                crate::i18n::Lang::En => en.as_deref().or(zh.as_deref()),
+            },
+        }
+    }
+}
+
 /// 别名值类型（叶子节点）。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -70,13 +115,25 @@ pub enum AliasValue {
         #[serde(default)]
         mode: Option<Mode>,
         #[serde(rename = "$desc")]
-        #[serde(default)]
-        description: Option<String>,
+        #[serde(default, deserialize_with = "deserialize_description")]
+        description: Option<Description>,
         /// 允许该别名在调用链上重复进入，用于刻意自调用（如 `FOO=1 byk build`）
         #[serde(rename = "$recursive")]
         #[serde(default, deserialize_with = "deserialize_recursive")]
         recursive: Option<bool>,
     },
+}
+
+/// `$desc` 的解析：字符串或 `{ "zh": ..., "en": ... }`；其他形状让整条别名不成立，
+/// 与校验层给出的「已忽略该别名」保持一致。
+fn deserialize_description<'de, D>(deserializer: D) -> Result<Option<Description>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Description::from_json(&raw)
+        .map(Some)
+        .ok_or_else(|| serde::de::Error::custom("$desc must be a string or a { zh, en } object"))
 }
 
 /// `$recursive` 的宽容解析：布尔为准，`"true"` / `1` 之类也认，其余按假处理。
@@ -105,7 +162,7 @@ pub struct AliasDefinition {
     pub cwd: Option<String>,
     /// 执行方式，默认 `Mode::Normal`
     pub mode: Mode,
-    pub description: Option<String>,
+    pub description: Option<Description>,
     /// 是否放行调用链上的重复进入（`$recursive`）
     pub recursive: bool,
 }
@@ -173,7 +230,7 @@ pub struct MergedNode {
     pub alias: Option<ResolvedAlias>,
     pub children: HashMap<String, MergedNode>,
     /// 分组级 `$desc`：只描述本组，不继承给子别名；被多个文件贡献时丢弃。
-    pub description: Option<String>,
+    pub description: Option<Description>,
     /// 贡献过这个节点的文件 key。多个来源时说明分组发生了合并。
     pub sources: Vec<String>,
     /// 该路径冲突：叶子被重复定义，或叶子与分组并存。
@@ -181,3 +238,67 @@ pub struct MergedNode {
 }
 
 pub type MergedConfig = HashMap<String, MergedNode>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{Lang, set};
+    use serde_json::json;
+
+    #[test]
+    fn description_plain_is_shared_by_every_language() {
+        let description = Description::from_json(&json!("Build the app")).unwrap();
+        set(Lang::Zh);
+        assert_eq!(description.text(), Some("Build the app"));
+        set(Lang::En);
+        assert_eq!(description.text(), Some("Build the app"));
+    }
+
+    #[test]
+    fn description_object_follows_the_current_language() {
+        let description =
+            Description::from_json(&json!({"zh": "构建应用", "en": "Build the app"})).unwrap();
+        set(Lang::Zh);
+        assert_eq!(description.text(), Some("构建应用"));
+        set(Lang::En);
+        assert_eq!(description.text(), Some("Build the app"));
+    }
+
+    #[test]
+    fn description_object_falls_back_to_the_other_language() {
+        let description = Description::from_json(&json!({"zh": "仅中文"})).unwrap();
+        set(Lang::En);
+        assert_eq!(description.text(), Some("仅中文"));
+    }
+
+    #[test]
+    fn description_rejects_other_shapes() {
+        assert!(Description::from_json(&json!(42)).is_none());
+        assert!(Description::from_json(&json!({})).is_none());
+        assert!(Description::from_json(&json!({"zh": 42})).is_none());
+        assert!(Description::from_json(&json!({"fr": "bonjour"})).is_none());
+    }
+
+    #[test]
+    fn meta_accepts_a_localized_description() {
+        let value: AliasValue = serde_json::from_value(json!({
+            "$cmd": "make",
+            "$desc": {"zh": "构建", "en": "Build"}
+        }))
+        .unwrap();
+        let definition = to_alias_definition(&value);
+        set(Lang::Zh);
+        assert_eq!(
+            definition.description.as_ref().and_then(Description::text),
+            Some("构建")
+        );
+        set(Lang::En);
+    }
+
+    #[test]
+    fn meta_with_an_invalid_description_is_rejected() {
+        assert!(
+            serde_json::from_value::<AliasValue>(json!({"$cmd": "make", "$desc": 42})).is_err()
+        );
+    }
+}

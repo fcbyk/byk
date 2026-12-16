@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::model::{AliasFile, MergedConfig, MergedNode, Mode, ResolvedAlias};
+use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
 use crate::resolve::{
     apply_inherited, is_alias_value, parse_paths, to_alias_definition, to_alias_value,
 };
@@ -235,10 +235,7 @@ fn build_group_children(
                         group_mode,
                         group_paths.clone(),
                     ),
-                    description: inner
-                        .get("$desc")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string),
+                    description: inner.get("$desc").and_then(Description::from_json),
                     ..Default::default()
                 },
             );

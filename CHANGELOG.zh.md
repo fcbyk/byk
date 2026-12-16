@@ -12,6 +12,7 @@
 
 - **依赖变量**: `${deps_dir}`（`<文件所在目录>/.byk_deps/<stem>`，匿名文件用 `@`）、`${deps_pip_bin}`（`.venv/bin` 或 `Scripts`）、`${deps_npm_bin}`（`node_modules/.bin`）与新增的 `${py_venv_init}`——用 `${python}` 在 `${deps_dir}/.venv` 建 venv 的成品命令，路径已带引号——是别名文件的内置变量，例如 `test -d "${deps_pip_bin}" || ${py_venv_init}`；它们只给地址，byk 不创建、不安装、不清理
 - **`lang`**: 顶层设置项切换界面语言（英文 / 中文）——`byk -c config set lang zh`；`auto`（默认）跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`，都没有时用 `en`
+- **`$desc`**: 描述支持多语言——写成 `{ "zh": "...", "en": "..." }` 后仪表盘、帮助、补全与 `resolve` 按 `lang` 取用；直接写字符串时中英文共用
 - **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置——`byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`；`-h` 显示 `Hash: locked` / `Hash: unlocked` 状态，不一致时在解析前拦截别名路由，锁开启后 `work@` 退出合并空间
 - **命令数组**: `$cmd` 与简写叶子值支持字符串数组，按顺序以一个空格拼接成单条命令——连接符（如 `&&`）自己写在片段里；空数组或非字符串元素会被报告并忽略该别名
 

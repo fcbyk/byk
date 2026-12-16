@@ -145,8 +145,27 @@
           }
         },
         "$desc": {
-          "description": "描述文本，在帮助页中替代命令映射显示。仅对当前别名生效，不可继承。",
-          "type": "string"
+          "description": "描述文本，在帮助页中替代命令映射显示；字符串中英文共用，或写成 { zh, en } 对象按界面语言取用。仅对当前别名生效，不可继承。",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "zh": {
+                  "description": "中文界面下显示的描述",
+                  "type": "string"
+                },
+                "en": {
+                  "description": "英文界面下显示的描述",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          ]
         },
         "$recursive": {
           "description": "为 true 时允许该别名在调用链上重复进入，用于刻意自调用（如 FOO=1 byk build）。仅对当前别名生效，不可继承，默认 false。BYK_ALLOW_RECURSION=1 可临时全局放行，链深超过 32 层始终会被拦截。",

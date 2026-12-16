@@ -7,7 +7,7 @@ use colored::Colorize;
 use std::collections::HashMap;
 
 use crate::i18n::tr;
-use crate::model::MergedConfig;
+use crate::model::{Description, MergedConfig};
 use crate::resolve::{alias_display_text, count_direct_aliases};
 use crate::utils::display;
 
@@ -78,7 +78,11 @@ fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
                 indent,
                 name: key.clone(),
                 count: count_direct_aliases(node),
-                description: node.description.clone(),
+                description: node
+                    .description
+                    .as_ref()
+                    .and_then(Description::text)
+                    .map(str::to_string),
                 merged: node.sources.len() > 1,
             });
         }
@@ -448,7 +452,7 @@ mod tests {
         let mut merged: MergedConfig = HashMap::new();
         insert_nested_alias(&mut merged, "win", "创建目录", "cmd /c mkdir");
         if let Some(node) = merged.get_mut("win") {
-            node.description = Some("创建软链接，需要管理员权限".into());
+            node.description = Some(Description::Plain("创建软链接，需要管理员权限".into()));
         }
         let result = format_lines(&merged);
         assert_eq!(
@@ -541,7 +545,7 @@ mod tests {
                     cmd: "echo hello".into(),
                     cwd: None,
                     mode: None,
-                    description: Some("Say hello".into()),
+                    description: Some(Description::Plain("Say hello".into())),
                     recursive: None,
                 }),
                 source: "work@test".into(),
@@ -565,7 +569,7 @@ mod tests {
                     cmd: "venv/bin/sprout".into(),
                     cwd: Some("/path/to/project".into()),
                     mode: None,
-                    description: Some("A general-purpose AI agent".into()),
+                    description: Some(Description::Plain("A general-purpose AI agent".into())),
                     recursive: None,
                 }),
                 source: "work@test".into(),

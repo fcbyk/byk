@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::scan::scan_alias_files;
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, MergedNode, Mode, ResolvedAlias, Scope};
+use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias, Scope};
 use crate::resolve::{
     Diagnostic, DiagnosticReport, Level, apply_inherited, build_builtin_table, is_alias_value,
     parse_paths, parse_private, to_alias_definition, to_alias_value,
@@ -108,8 +108,8 @@ fn deep_merge_dict(
         } else if let serde_json::Value::Object(inner) = val {
             let entry = target.entry(key.clone()).or_default();
             // 分组级 $desc 只描述本组，不继承给子别名；有则写入，无则保留已有值。
-            if let Some(desc) = inner.get("$desc").and_then(|v| v.as_str()) {
-                entry.description = Some(desc.to_string());
+            if let Some(desc) = inner.get("$desc").and_then(Description::from_json) {
+                entry.description = Some(desc);
             }
             deep_merge_dict(
                 &mut entry.children,
@@ -891,7 +891,7 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("win").unwrap();
         assert_eq!(
-            node.description.as_deref(),
+            node.description.as_ref().and_then(Description::text),
             Some("创建软链接，需要管理员权限")
         );
         // 描述只落在分组节点上，不继承给叶子别名
@@ -984,7 +984,12 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
-            merged.get("dev").unwrap().description.as_deref(),
+            merged
+                .get("dev")
+                .unwrap()
+                .description
+                .as_ref()
+                .and_then(Description::text),
             Some("别名组")
         );
     }

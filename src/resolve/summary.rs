@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::i18n::tr;
-use crate::model::{MergedNode, ResolvedAlias};
+use crate::model::{Description, MergedNode, ResolvedAlias};
 use crate::utils::display;
 use crate::utils::path::display_path;
 
@@ -17,7 +17,9 @@ pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
     } else {
         let text = node
             .description
-            .clone()
+            .as_ref()
+            .and_then(Description::text)
+            .map(str::to_string)
             .unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
         let suffix = if node.sources.len() > 1 {
             format!("#merge-{}", count_direct_aliases(node))
@@ -44,8 +46,8 @@ pub(crate) fn alias_display_text(resolved: &ResolvedAlias) -> String {
     let base_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
     // 有描述时描述就是用户挑好的一行摘要，cwd 属于实现细节；
     // 无描述时回退显示命令，此时路径才有辨识价值。
-    if let Some(ref desc) = definition.description {
-        desc.clone()
+    if let Some(desc) = definition.description.as_ref().and_then(Description::text) {
+        desc.to_string()
     } else {
         let command = display::escape_for_display(&definition.command);
         match definition.cwd.as_ref() {

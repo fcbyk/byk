@@ -12,6 +12,7 @@
 
 - **Dependency variables**: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`, anonymous `@`), `${deps_pip_bin}` (`.venv/bin` or `Scripts`), `${deps_npm_bin}` (`node_modules/.bin`) and the new `${py_venv_init}` — a ready command that creates the venv at `${deps_dir}/.venv` with `${python}`, path already quoted — are built-ins for alias files, e.g. `test -d "${deps_pip_bin}" || ${py_venv_init}`; they only give addresses, byk creates, installs and cleans up nothing
 - **`lang`**: a top-level setting switches messages, help pages and settings descriptions between English and Chinese — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG` and uses `en` when none is set
+- **`$desc`**: a description may be localized — write `{ "zh": "...", "en": "..." }` and the dashboard, help, completion and `resolve` pick the language from `lang`; a plain string still serves both
 - **`hash`**: an optional SHA-256 integrity hash lock for non-`work` alias files and file-domain config — `byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`, `-h` shows the `Hash: locked` / `Hash: unlocked` status, and a mismatch blocks alias routes before resolution while `work@` leaves the merged space
 - **Command arrays**: `$cmd` and shorthand leaf values may be arrays of strings, joined in order with a single space into one command string — write operators such as `&&` inside the fragments themselves; empty arrays or non-string entries are reported and the alias ignored
 

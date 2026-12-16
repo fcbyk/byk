@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use crate::builtin;
 use crate::i18n::{tr, trf};
-use crate::model::{MergedNode, Mode, PathLayout};
+use crate::model::{Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
 
@@ -345,9 +345,10 @@ fn alias_summary(value: &serde_json::Value) -> Option<String> {
     if let Some(description) = value
         .as_object()
         .and_then(|object| object.get("$desc"))
-        .and_then(|value| value.as_str())
+        .and_then(Description::from_json)
+        .and_then(|description| description.text().map(str::to_string))
     {
-        return Some(description.to_string());
+        return Some(description);
     }
 
     match value {

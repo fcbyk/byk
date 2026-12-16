@@ -186,7 +186,7 @@ Text output puts the command first, then the other fields; `byk -c print resolve
 | `paths` | Directories actually prepended to `PATH` |
 | `mode` | `normal` / `interactive` / `silent` |
 | `interactive` | Derived boolean for `mode == "interactive"`, kept for callers that only know the boolean |
-| `description` | `$desc`, or `null` |
+| `description` | `$desc` in the current language, or `null` |
 
 Two fields deserve their own explanation, because a plugin's correctness rests on them:
 

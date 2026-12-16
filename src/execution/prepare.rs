@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use crate::model::{Mode, ResolvedAlias};
+use crate::model::{Description, Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
 
 use super::environment::{absolutize_paths, build_path_prefixes, resolve_runtime_paths};
@@ -53,7 +53,11 @@ pub(crate) fn prepare(resolved: &ResolvedAlias, args: &[String]) -> ResolvedComm
         cwd: working_dir,
         paths,
         mode: definition.mode,
-        description: definition.description.clone(),
+        description: definition
+            .description
+            .as_ref()
+            .and_then(Description::text)
+            .map(str::to_string),
     }
 }
 
@@ -100,7 +104,7 @@ mod tests {
                 cmd: "deploy --env {env}".into(),
                 cwd: None,
                 mode: Some(Mode::Interactive),
-                description: Some("部署".into()),
+                description: Some(Description::Plain("部署".into())),
                 recursive: None,
             }),
             source: "work@t".into(),

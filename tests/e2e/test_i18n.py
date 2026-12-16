@@ -1,5 +1,7 @@
 """`lang` 设置：界面语言在启动时按配置定一次，默认 auto 跟随 Unix locale"""
 
+import json
+
 
 def test_default_is_auto(runner):
     r = runner.run("-c", "config", "get", "lang")
@@ -117,6 +119,37 @@ def test_invalid_lang_falls_back_to_auto(runner):
     r = runner.run("-c", "config", "get", "net.githb", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
     assert "未知设置" in r.stderr
+
+
+def test_alias_desc_follows_lang(runner, tmp_path):
+    runner.prepare_alias_json(
+        "i18n",
+        {
+            "build": {"$cmd": "echo build", "$desc": {"zh": "构建", "en": "Build"}},
+            "dev": {"$desc": {"zh": "开发", "en": "Development"}, "run": "echo run"},
+        },
+    )
+
+    r = runner.run(cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "Build" in r.stdout
+    assert "Development" in r.stdout
+    assert "构建" not in r.stdout
+
+    r = runner.run("-c", "print", "resolve", "--json", "build", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["description"] == "Build"
+
+    runner.set_config({"lang": "zh"})
+    r = runner.run(cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert "构建" in r.stdout
+    assert "开发" in r.stdout
+    assert "Development" not in r.stdout
+
+    r = runner.run("-c", "print", "resolve", "--json", "build", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["description"] == "构建"
 
 
 def test_zh_covers_help_pages_and_diagnostics(runner):

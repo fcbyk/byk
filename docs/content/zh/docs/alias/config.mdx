@@ -10,16 +10,19 @@ import { Tab, Tabs } from '@rspress/core/theme';
 ## 类型定义
 
 ```ts title="alias.types.ts"
+// 描述：字符串中英文共用，或 { zh, en } 按界面语言取用
+type AliasDesc = string | { zh?: string; en?: string };
+
 // 别名对象（带元数据的形式）
 type AliasObject = {
   $cmd?: string | string[];
   $cwd?: string;
   $mode?: 'normal' | 'interactive' | 'silent';
-  $desc?: string;
+  $desc?: AliasDesc;
   $recursive?: boolean;
   $private?: boolean;
   $clone?: boolean;
-  [key: string]: string | string[] | AliasObject | boolean | undefined;
+  [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
 }
 
 // 一个 *.byk.json 文件：别名对象，或单链接数组
@@ -53,7 +56,7 @@ type AliasFileJSON =
 | `$cmd` | string \| string[] | 执行命令；数组元素按一个空格拼接 |
 | `$cwd` | string | 工作目录（可继承） |
 | `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
-| `$desc` | string | 仪表盘描述文本（不可继承） |
+| `$desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
 | `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `$private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
@@ -284,14 +287,17 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 
 ### 描述文本
 
-`$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
+`$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。直接写字符串时中英文界面共用；写成 `{ "zh": ..., "en": ... }` 时按界面语言（`lang` 设置）取用，缺一种语言就回落到另一种。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
 
 ```json
 {
   "更新版本号": {
     "$mode": "interactive",
     "$cmd": "cz bump {version}",
-    "$desc": "交互式更新版本号"
+    "$desc": {
+      "zh": "交互式更新版本号",
+      "en": "Bump the version interactively"
+    }
   }
 }
 ```

@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use crate::i18n::{tr, trf};
+use crate::model::Description;
 use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -126,7 +127,7 @@ pub(super) fn validate_aliases(
                 );
             }
             if let Some(description) = inner.get("$desc")
-                && !description.is_string()
+                && Description::from_json(description).is_none()
             {
                 push_doc_diagnostic(
                     diagnostics,
@@ -134,8 +135,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": $desc must be a string; alias ignored",
-                        "别名 \"{}\"：$desc 必须是字符串；已忽略该别名",
+                        "alias \"{}\": $desc must be a string or an object with `zh` / `en` strings; alias ignored",
+                        "别名 \"{}\"：$desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略该别名",
                         path
                     ),
                 );
@@ -154,20 +155,38 @@ pub(super) fn validate_aliases(
                     ),
                 );
             }
-        } else if let Some(cwd) = inner.get("$cwd")
-            && !cwd.is_string()
-        {
-            push_doc_diagnostic(
-                diagnostics,
-                Level::Warning,
-                owner,
-                doc,
-                trf!(
-                    "group \"{}\": $cwd must be a string; ignored",
-                    "分组 \"{}\"：$cwd 必须是字符串；已忽略",
-                    path
-                ),
-            );
+        } else {
+            if let Some(cwd) = inner.get("$cwd")
+                && !cwd.is_string()
+            {
+                push_doc_diagnostic(
+                    diagnostics,
+                    Level::Warning,
+                    owner,
+                    doc,
+                    trf!(
+                        "group \"{}\": $cwd must be a string; ignored",
+                        "分组 \"{}\"：$cwd 必须是字符串；已忽略",
+                        path
+                    ),
+                );
+            }
+
+            if let Some(description) = inner.get("$desc")
+                && Description::from_json(description).is_none()
+            {
+                push_doc_diagnostic(
+                    diagnostics,
+                    Level::Warning,
+                    owner,
+                    doc,
+                    trf!(
+                        "group \"{}\": $desc must be a string or an object with `zh` / `en` strings; ignored",
+                        "分组 \"{}\"：$desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略",
+                        path
+                    ),
+                );
+            }
         }
 
         if let Some(private) = inner.get("$private")

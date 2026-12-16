@@ -23,6 +23,16 @@ function commandValueText(value: unknown): string | null {
   return joined && joined.trim() ? joined : null;
 }
 
+/** Text of a `$desc` value: a plain string, or a `{ zh, en }` object for the editor language. */
+function descriptionText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return '';
+  const desc = value as Record<string, unknown>;
+  const zh = typeof desc.zh === 'string' ? desc.zh : '';
+  const en = typeof desc.en === 'string' ? desc.en : '';
+  return vscode.env.language.toLowerCase().startsWith('zh') ? zh || en : en || zh;
+}
+
 function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
   let curr: unknown = obj;
   for (const part of dotPath.split('.')) {
@@ -106,7 +116,7 @@ function flattenAliases(
       // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
       const v = value as Record<string, unknown>;
       const cmd = commandValueText(v.$cmd) ?? '';
-      const desc = typeof v.$desc === 'string' ? v.$desc : '';
+      const desc = descriptionText(v.$desc);
       const parts = desc ? [desc] : [cmd];
       if (v.$cwd) parts.push(`cwd:${v.$cwd}`);
       const mode = readMode(v.$mode);
