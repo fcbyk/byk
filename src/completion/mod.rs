@@ -1647,6 +1647,14 @@ mod tests {
             .definition
             .command;
         let literal = expanded.split_whitespace().next().unwrap();
+        // Windows 的路径带反斜杠，不是字面命令词，zsh 也派发不到
+        #[cfg(windows)]
+        assert_eq!(
+            delegation_target(&words(&["dir", ""]), &env.layout),
+            None,
+            "{literal}"
+        );
+        #[cfg(unix)]
         assert_eq!(
             delegation_target(&words(&["dir", ""]), &env.layout),
             Some(words(&[literal]))
