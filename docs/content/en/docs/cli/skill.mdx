@@ -1,0 +1,45 @@
+---
+title: Skill
+description: byk -c skill — install the embedded agent skill into a skills root, or print it
+---
+
+# Skill
+
+`byk -c skill` carries byk's agent skill inside the binary: `install` writes it into a skills directory, `stdout` prints it. The skill explains how to run aliases, how to write alias configuration, and where the remote docs are.
+
+```bash
+byk -c skill                           # help, with the embedded version
+byk -c skill install ~/.claude/skills  # lands at ~/.claude/skills/byk/SKILL.md
+byk -c skill stdout > SKILL.md         # raw content on stdout
+```
+
+## install
+
+`install <dir>` treats the argument as a directory, not as the skill itself: the file always lands at `<dir>/byk/SKILL.md`. Missing directories are created; `~` expands and a relative path resolves from the current directory.
+
+| Situation | Result |
+|---|---|
+| File missing | Written, `Created <path>` |
+| Byte-identical to the embedded copy | Untouched, `Up to date: <path>` |
+| Carries the managed marker | Overwritten, `Updated <path>` |
+| No marker (user content) | Refused; `--force` overwrites it |
+| Directory already contains a `SKILL.md` | Refused; pass its parent instead |
+| `<dir>/byk` or its `SKILL.md` is a symlink | Refused; `--force` follows it and reports the real path |
+
+The marker is the line right after the frontmatter:
+
+```markdown
+<!-- managed by byk 0.12.0 (26b0577f0 2026-12-16): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
+```
+
+Deleting it turns the file into user content, so later installs stop at a refusal. A directory that already contains a `SKILL.md` is refused as a skill directory itself; pass its parent instead.
+
+## stdout
+
+`stdout` writes the embedded file byte for byte: no color, no extra newline. `install` reports on stderr, so `byk -c skill stdout > SKILL.md` and pipes stay clean.
+
+The content is English and does not follow the `lang` setting: it is an artifact for agents, not UI text.
+
+## Version
+
+The first comment records the build that generated the file: byk version, commit, and build date. Compare it with `byk -V`; when they differ, the copy is stale and `byk -c skill install` refreshes it. Remote documentation can lag behind too — the skill tells its reader to trust `byk -h` when the two disagree.

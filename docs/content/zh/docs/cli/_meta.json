@@ -28,5 +28,10 @@
     "type": "file",
     "name": "shell",
     "label": "Shell"
+  },
+  {
+    "type": "file",
+    "name": "skill",
+    "label": "Skill"
   }
 ]

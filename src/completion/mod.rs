@@ -283,6 +283,7 @@ fn builtin_candidates(
         "file" => builtin::file::complete::complete(args, partial, layout),
         "hash" => Some(builtin::hash::complete(args, partial)),
         "print" => builtin::print::complete(args, partial),
+        "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "shell" => Some(builtin::shell::complete(args, partial, layout)),
         _ => None,
     }

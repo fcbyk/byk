@@ -11,6 +11,7 @@
 - **`hash`**: an optional SHA-256 integrity lock over non-`work` alias files and domain config — `byk -c hash lock` / `unlock` / `verify`; a mismatch blocks alias routes before resolution
 - **Command arrays**: `$cmd` and shorthand leaf values may be arrays, joined in order into one command
 - **Dependency variables**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay, and `${py_venv_init}` is new — a ready command that creates the venv with `${python}`
+- **`skill`**: `byk -c skill` writes the embedded agent skill to `<dir>/byk/SKILL.md`, or prints it with `stdout`; the file records the version, commit, and build date that generated it, and a file byk did not generate is left alone unless `--force` is passed
 
 ## v0.12.0 (2026-12-12)
 

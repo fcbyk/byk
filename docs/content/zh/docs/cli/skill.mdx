@@ -1,0 +1,45 @@
+---
+title: Skill
+description: byk -c skill —— 把内嵌的 agent skill 装进一个 skills 根目录，或打印它
+---
+
+# Skill
+
+`byk -c skill` 把 byk 的 agent skill 带在二进制里：`install` 写进一个 skills 目录，`stdout` 直接打印。这份 skill 讲怎么跑别名、怎么写别名配置，以及远程文档在哪里。
+
+```bash
+byk -c skill                           # 帮助，附带内嵌版本
+byk -c skill install ~/.claude/skills  # 落在 ~/.claude/skills/byk/SKILL.md
+byk -c skill stdout > SKILL.md         # 原样输出到 stdout
+```
+
+## install
+
+`install <目录>` 把参数当作一个目录，而不是 skill 本身：文件总是落在 `<目录>/byk/SKILL.md`。缺失的目录会自动创建；`~` 展开，相对路径按当前目录解析。
+
+| 情况 | 结果 |
+|---|---|
+| 文件不存在 | 写入，`Created <路径>` |
+| 与内嵌副本逐字节相同 | 不动，`Up to date: <路径>` |
+| 带 managed 标记 | 覆盖，`Updated <路径>` |
+| 没有标记（用户内容） | 拒绝；加 `--force` 才覆盖 |
+| 目录里已经有 `SKILL.md` | 拒绝；改传它的父目录 |
+| `<目录>/byk` 或其 `SKILL.md` 是符号链接 | 拒绝；加 `--force` 才跟随，并打印真实路径 |
+
+标记是 frontmatter 之后的第一行：
+
+```markdown
+<!-- managed by byk 0.12.0 (26b0577f0 2026-12-16): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
+```
+
+删掉它，文件就变成用户内容，之后的 install 会停在拒绝上。目录里已经有 `SKILL.md` 时会被拒绝——那说明它本身就是一个 skill 目录，改传它的父目录。
+
+## stdout
+
+`stdout` 逐字节输出内嵌文件：不加颜色、不加额外换行。`install` 的提示都走 stderr，所以 `byk -c skill stdout > SKILL.md` 和管道里只有内容。
+
+正文是英文，也不随 `lang` 设置切换：它是给 agent 的产物，不是界面文案。
+
+## 版本
+
+第一行注释记录生成它的构建：byk 版本、提交与构建日期。与 `byk -V` 对照，不一致就说明这份副本过期了，重跑 `byk -c skill install` 即可刷新。远程文档也可能滞后——skill 里已写明两者冲突时以 `byk -h` 为准。

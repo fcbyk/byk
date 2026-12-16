@@ -62,7 +62,7 @@ byk -c hash lock --new --yes                        # accept current files, rebu
 
 ## Checkpoints and interception
 
-Ordinary commands, `-V`, and all built-ins (`config` / `file` / `print` / `shell`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
+Ordinary commands, `-V`, and all built-ins (`config` / `file` / `print` / `skill` / `shell`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.

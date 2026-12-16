@@ -1,8 +1,9 @@
-//! 内置命令：`config`、`file`、`hash`、`print`、`shell`。
+//! 内置命令：`config`、`file`、`hash`、`print`、`skill`、`shell`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
-//! `shell` 管当前 shell 启动文件里的补全块；`print` 只读地打印 byk 知道的事。
+//! `skill` 装内嵌的 agent skill；`shell` 管当前 shell 启动文件里的补全块；
+//! `print` 只读地打印 byk 知道的事。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod config;
@@ -10,6 +11,7 @@ pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod print;
 pub(crate) mod shell;
+pub(crate) mod skill;
 
 use crate::i18n::{Text, trf};
 use crate::model::PathLayout;
@@ -46,6 +48,13 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "print what byk knows",
             zh: "打印 byk 知道的信息",
+        },
+    ),
+    (
+        "skill",
+        Text {
+            en: "install or print the agent skill",
+            zh: "安装或打印 agent skill",
         },
     ),
     (
@@ -91,6 +100,7 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
         "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
         "print" => print::describe(context, candidate),
+        "skill" => skill::describe(candidate),
         "shell" => shell::describe(candidate),
         _ => None,
     }
@@ -116,6 +126,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
         "print" => print::run(args, layout).map(Outcome::from_code),
+        "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         "shell" => shell::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
@@ -139,7 +150,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "file", "hash", "print", "shell"] {
+        for name in ["config", "file", "hash", "print", "skill", "shell"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -153,7 +164,10 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["config", "file", "hash", "print", "shell"]);
+        assert_eq!(
+            names,
+            vec!["config", "file", "hash", "print", "skill", "shell"]
+        );
     }
 
     #[test]
