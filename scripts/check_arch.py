@@ -13,6 +13,8 @@ Rules:
   and `print`. It reaches output for help primitives, completion for the
   `print completion` and `print candidates` requests, execution for
   `print resolve`, and net for `clone`.
+- integrity owns the alias file hash/lock file; it reads model/resolve/utils and is
+  consumed by app (route checks), builtin (the lock command), and output (`-h` Lock line).
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (print requests) and `completion -> builtin`
   (command names/descriptions) is a known two-way edge; it is listed here
@@ -34,12 +36,22 @@ SRC = ROOT / "src"
 
 ALLOWED = {
     "main": {"app", "cli", "model"},
-    "app": {"alias", "builtin", "cli", "model", "outcome", "output", "resolve"},
+    "app": {
+        "alias",
+        "builtin",
+        "cli",
+        "integrity",
+        "model",
+        "outcome",
+        "output",
+        "resolve",
+    },
     "cli": {"builtin"},
     "builtin": {
         "builtin",
         "completion",
         "execution",
+        "integrity",
         "model",
         "net",
         "outcome",
@@ -47,9 +59,10 @@ ALLOWED = {
         "resolve",
         "utils",
     },
-    "output": {"model", "resolve", "utils"},
+    "output": {"integrity", "model", "resolve", "utils"},
     "completion": {"builtin", "completion", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "model", "outcome", "resolve"},
+    "integrity": {"integrity", "model", "resolve", "utils"},
     "outcome": {"resolve"},
     "execution": {"execution", "model", "utils"},
     "resolve": {"model", "resolve", "utils"},

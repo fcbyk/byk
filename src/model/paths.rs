@@ -15,6 +15,9 @@ const CLI_DIR: &str = "cli";
 /// `cli` 目录下的设置文件；`byk.*.json` 是特殊文件的命名族。
 const CONFIG_FILE: &str = "byk.config.json";
 
+/// 锁文件与设置文件同目录，命名同属 `byk.*.json` 特殊族。
+const LOCK_FILE: &str = "byk.lock.json";
+
 pub struct PathLayout {
     pub root_dir: PathBuf,
     config: Config,
@@ -102,6 +105,11 @@ impl PathLayout {
     pub fn config_path(&self) -> PathBuf {
         self.root_dir.join(CLI_DIR).join(CONFIG_FILE)
     }
+
+    /// 完整性锁文件：`~/.byk/cli/byk.lock.json`。
+    pub fn lock_path(&self) -> PathBuf {
+        self.root_dir.join(CLI_DIR).join(LOCK_FILE)
+    }
 }
 
 /// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
@@ -149,6 +157,12 @@ mod tests {
             home.join(".fcbyk_test_paths3")
                 .join("cli")
                 .join("byk.config.json")
+        );
+        assert_eq!(
+            layout.lock_path(),
+            home.join(".fcbyk_test_paths3")
+                .join("cli")
+                .join("byk.lock.json")
         );
     }
 

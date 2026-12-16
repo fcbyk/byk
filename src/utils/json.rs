@@ -37,14 +37,18 @@ pub fn write_value<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 
 /// 原子写入：先写临时文件再改名，中途失败不会留下半截 JSON。
 pub(crate) fn write_object(path: &Path, object: &Map<String, Value>) -> Result<(), String> {
+    let mut text = serde_json::to_string_pretty(object)
+        .map_err(|e| format!("Failed to render {}: {}", path.display(), e))?;
+    text.push('\n');
+    write_text_atomic(path, &text)
+}
+
+/// 文本原子写入；目标文件里要么是旧内容，要么是完整新内容。
+pub(crate) fn write_text_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create {}: {}", parent.display(), e))?;
     }
-
-    let mut text = serde_json::to_string_pretty(object)
-        .map_err(|e| format!("Failed to render {}: {}", path.display(), e))?;
-    text.push('\n');
 
     let temp = temp_path(path);
     fs::write(&temp, text).map_err(|e| format!("Failed to write {}: {}", temp.display(), e))?;

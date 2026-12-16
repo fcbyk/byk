@@ -1,0 +1,174 @@
+---
+title: Hash
+description: byk -c hash — an optional SHA-256 integrity hash lock for non-work alias files and file-domain config
+---
+
+# Hash
+
+`byk -c hash` optionally protects alias files in non-`work` domains and the file-domain config: once locked it records SHA-256 hashes of each domain's `*.byk.json`, link targets, and the `domains` config in a lock file, then recomputes and compares them at a small set of checkpoints.
+
+```bash
+byk -c hash lock               # lock: create the file if missing, reuse it otherwise; no interaction
+byk -c hash lock --new         # rebuild from the current files and lock (confirmed only when a lock file exists)
+byk -c hash unlock             # unlock, keep the lock file (confirmed interactively)
+byk -c hash verify             # verify and print full details or differences
+```
+
+## Files and hashes
+
+- **Lock file**: `~/.byk/cli/byk.lock.json`, storing `version`, `generated_at`, `config`, `domains`, and `total`.
+- **Switch**: the top-level `lock` field of `~/.byk/cli/byk.config.json` stores the SHA-256 of the lock file's **raw bytes**; its presence means locked. `unlock` removes only that field and keeps the lock file; `unlock --remove` deletes the file too.
+- **Domain config hash**: computed from the `domains` subtree of `byk.config.json` serialized compactly on one line. It excludes `lock`, `net.github`, and other top-level keys; whitespace and key order do not matter.
+- **Protected files**: every valid `*.byk.json` under every registered non-`work` domain (including `alias` and `merge=false` domains), hashed from raw bytes; invalid JSON files still get their bytes recorded.
+- **Link files**: a JSON array link file records the pointer file hash, the canonical absolute target path, and the target file hash; targets outside the domain are included.
+- **Total hash**: the domain config hash plus file records sorted by domain and filename (with link target records) joined with fixed delimiters and hashed with SHA-256; `generated_at` is not part of it.
+- **Time**: `generated_at` is a Unix timestamp, displayed in the local time zone as `yymmdd-hhmm`.
+
+The lock file is derived data managed by byk: any byte change (including reformatting) counts as tampering. Its raw-byte hash is checked against the config `lock` value before parsing; missing, mismatched, or unparseable lock files are all "lock file verification failed" and none of their fields are trusted.
+
+## Commands
+
+| Command | Behavior |
+|---------|----------|
+| `lock` | Lock: create the lock file from disk if missing, otherwise reuse the existing one; when already locked it is a no-op and does not re-sign |
+| `lock --new [--yes\|-y]` | Rebuild the lock file from the current files and lock; asks you to type `new` when a lock file already exists, and `--yes` / `-y` skips it; without a lock file it generates and locks immediately; overwrites corrupt or invalid-JSON lock files |
+| `unlock [--yes\|-y]` | Unlock: remove the config `lock` field, keep the lock file unchanged; asks you to type `unlock` |
+| `unlock --remove [--yes\|-y]` | Unlock and delete the lock file; asks you to type `remove`; `--rm` is the same as `--remove` |
+| `verify` | Full verification; prints detailed differences or info; while unlocked it prints `Hash: unlocked` |
+| `-h` / `--help` | Show `hash` help; works alone or after any command (`hash lock -h`) |
+
+`-y` / `--yes` belongs to `lock` and `unlock` only: plain `lock` has no confirmation, so it does nothing there; `lock --new`, `unlock`, and `unlock --remove` use it to skip confirmation. `verify` does not accept it.
+
+Locking checks the lock file first:
+
+- If the lock file is corrupt or not valid JSON, `lock` reports it and points at `lock --new`; it never locks a broken file.
+- If the lock file is valid but already conflicts with the current files, `lock` refuses and points at `lock --new`; with `--yes` it locks anyway and then states that the current files conflict.
+
+Confirmation rules:
+
+- **Only the downgrade direction confirms**: `unlock`, `unlock --remove`, and `lock --new` when a lock file already exists, ask you to type the target word (`unlock` / `remove` / `new`) in an interactive terminal; `--yes` / `-y` skips it; without a TTY and without `--yes`, the command refuses.
+- **Locking never confirms**: `lock` is non-interactive and simply makes the current lock file or a fresh snapshot the baseline; `lock --new` without a lock file generates it immediately too.
+- The unlock warning explains that verification stops; **unlock only after confirming the current changes are legitimate**.
+- If the target state already matches (already locked and `lock`, already unlocked and `unlock`), it is a no-op.
+- `lock` / `unlock` status messages go to stderr; `verify` and `-h` go to stdout; errors exit with code 1.
+
+`hash` only checks and intercepts alias execution. It never prevents built-in commands from editing alias files or config, and never refreshes itself automatically:
+
+```bash
+byk -c file alias@ops set build --cmd "make build"  # now out of sync with the lock
+byk -c hash verify                                  # prints differences, exits 1
+byk -c hash lock --new --yes                        # accept current files, rebuild
+```
+
+## Checkpoints and interception
+
+Ordinary commands, `-V`, and all built-ins (`config` / `file` / `print` / `shell`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
+
+- `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
+- `byk -c hash verify`: full verification.
+- **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
+- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group.
+- **`--scope work@...`**: never checked or intercepted, loaded directly.
+- An invalid `--scope` value still reports `Invalid scope` and never reaches the check.
+
+While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk -c print alias`, and completion omit current-directory `work@` files. `--scope work@...` still calls them directly, and `unlock` restores the original behavior. `$private` in non-`work` domains keeps its original meaning.
+
+### The `Hash:` line in `-h`
+
+Placed between the banner and `Usage:`:
+
+| State | Display |
+|-------|---------|
+| Unlocked | `Hash: unlocked` |
+| Lock file verification failed | `Hash: verification failed` |
+| Locked and fully consistent | `Hash: locked <first 20 chars of current total> (261215-1818)` |
+| Locked, lock file valid, content mismatch | `Hash: locked <first 20 chars of current total> (conflict)` |
+
+Color rules:
+
+- `Hash:` matches `Usage:`: green and bold. The hash, time, and `unlocked` keep the default color.
+- Only `verification failed` and `(conflict)` are yellow.
+
+The time in parentheses is `generated_at` in local time; conflicts replace it with the conflict note. If unreadable files make the current total unavailable it degrades to `Hash: locked (conflict)`.
+
+### Block messages and `verify` details
+
+The two outputs have different jobs: when a route is blocked, the message is a **concise explanation** of what happened, that files may have been tampered with, how to see details, and how to recover; the full difference list belongs to `byk -c hash verify`.
+
+Global merged-space alias blocked (lock file valid, content differs); the first line is the key takeaway and is yellow and bold in a terminal:
+
+```text
+Alias execution blocked: protected files changed (1 added).
+They may have been modified or tampered with by another program.
+
+Run `byk -c hash verify` for details.
+If the changes are legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
+```
+
+When the lock file itself is missing or its hash mismatches (its contents are not trusted, and no difference list is parsed or shown):
+
+```text
+Alias execution blocked: the lock file is missing or was modified.
+It may have been tampered with or changed by another program.
+
+Run `byk -c hash verify` for details.
+If the lock file was changed legitimately, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
+```
+
+A blocked `--scope` non-`work` call is equally concise and prints no full diff:
+
+```text
+Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
+The file may have been modified or tampered with since the lock was enabled.
+
+Run `byk -c hash verify` for details.
+If the change is legitimate, run `byk -c hash lock --new`.
+To disable the lock, run `byk -c hash unlock`.
+```
+
+- The first line carries the state and a count summary (modified / deleted / added / domain config changed), not a file list; a lock file failure only says the file is missing or was modified.
+- An unrecorded target puts `<domain>: <filename> is not recorded in the lock file.` on the first line, with the same three hints below.
+- The suggested `byk -c hash unlock` asks for confirmation again, so the lock cannot be turned off before reviewing the changes; `--yes` is only for scripts after review.
+
+`byk -c hash verify` is the detailed output:
+
+```text
+Integrity verification failed!
+
+Modified:
+  - alias: git.byk.json
+
+Deleted:
+  - alias: network.byk.json
+
+Added:
+  - alias: docker.byk.json
+
+Config:
+  - domains
+
+Expected total: <expected full 64-char total>
+Current total: <current full 64-char total>
+Generated: 261215-1818
+Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.
+```
+
+- File entries are domain-qualified as `<domain>: <filename>`; only non-empty sections appear. `Config` means the `domains` config hash changed; a link target path or hash change appears under `Modified`.
+- A lock file verification failure prints `Lock file verification failed: <path>`, the reason, expected/actual hashes, and the repair hint; it never parses or prints contents of the untrusted lock file.
+- When consistent it lists the full `total`, generation time, lock file hash, config hash, and each domain's file/link records, exiting 0; differences or a lock file failure exit 1.
+
+## Example flow
+
+```bash
+byk -c hash lock               # lock, no interaction
+byk -c hash verify             # consistent: full details, exit 0
+byk -c hash lock --new --yes   # accept the current changes, rebuild the baseline
+byk -c hash unlock --yes       # unlock; the lock file stays, -h shows Hash: unlocked
+byk -c hash lock               # lock again against the existing file
+byk -c hash unlock --remove    # type remove: unlock and delete the lock file
+byk -c hash unlock --rm --yes  # delete the file while already unlocked
+```
+
+The `-h` Hash line, `hash verify`, route interception, and the lock file check all share the same hash definitions. Editing files or config while locked turns the state into a conflict; the lock file is never refreshed automatically.

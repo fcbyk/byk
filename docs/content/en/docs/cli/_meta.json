@@ -11,6 +11,11 @@
   },
   {
     "type": "file",
+    "name": "hash",
+    "label": "Hash"
+  },
+  {
+    "type": "file",
     "name": "print",
     "label": "Print"
   },

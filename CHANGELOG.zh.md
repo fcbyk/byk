@@ -8,6 +8,10 @@
 - **`byk.tap.json` 脚本条目**: 移除——条目改为指向别名文件而不是 `.py` / `.js` 文件；`clone --tap` 与 `merge --tap` 只按 JSON 读取目标
 - **`tap` / `--tap`**: 移除 `tap` 内置命令、`tap.default` 设置与 `--tap` / `-t` 选项；路由改为来源前缀 `tap:<user>/<repo>[@<ref>]/<key>`，永远读取 GitHub 上的远程索引——本地 `~/.byk/tap/` 缓存与单 key 简写一并移除，例如 `clone --tap aaa/bb/hello` → `clone tap:aaa/bb/hello`
 
+### 新功能
+
+- **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置——`byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`；`-h` 显示 `Hash: locked` / `Hash: unlocked` 状态，不一致时在解析前拦截别名路由，锁开启后 `work@` 退出合并空间
+
 ## v0.12.0 (2026-12-12)
 
 ### 破坏性变更

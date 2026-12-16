@@ -268,6 +268,7 @@ fn builtin_candidates(
     match command {
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
+        "hash" => Some(builtin::hash::complete(args, partial)),
         "print" => builtin::print::complete(args, partial),
         "shell" => Some(builtin::shell::complete(args, partial, layout)),
         _ => None,
@@ -1646,6 +1647,14 @@ mod tests {
             .definition
             .command;
         let literal = expanded.split_whitespace().next().unwrap();
+        // Windows 的路径带反斜杠，不是字面命令词，zsh 也派发不到
+        #[cfg(windows)]
+        assert_eq!(
+            delegation_target(&words(&["dir", ""]), &env.layout),
+            None,
+            "{literal}"
+        );
+        #[cfg(unix)]
         assert_eq!(
             delegation_target(&words(&["dir", ""]), &env.layout),
             Some(words(&[literal]))

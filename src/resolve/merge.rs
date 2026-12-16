@@ -247,7 +247,11 @@ pub(crate) fn load_merged_aliases_at(
 fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scans = vec![scan_alias_files(cwd, &Scope::Work, &vars)];
+    let mut scans = Vec::new();
+    // 锁开启时 work@ 整体退出合并空间；`all`（检查路径）仍要扫到它。
+    if all || !layout.config().lock_enabled() {
+        scans.push(scan_alias_files(cwd, &Scope::Work, &vars));
+    }
     for domain in scanned_domains(layout, all) {
         let scope = Scope::Named(domain.name.clone());
         scans.push(scan_alias_files(&domain.root, &scope, &vars));
