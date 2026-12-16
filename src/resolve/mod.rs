@@ -1,6 +1,7 @@
 //! 唯一读取和解析 byk.json 的模块：扫描、合并、校验、查找，
 //! 以及文件契约、变量展开、继承与诊断。
 
+mod deps_dir;
 mod diagnostic;
 mod file_path;
 mod format;
@@ -28,6 +29,7 @@ pub(crate) use scope::parse_scope;
 pub use scope::{load_scope_file, parse_scope_value};
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
 pub(crate) use vars::expand_with;
+pub(crate) use vars::inject_file_vars;
 pub use vars::{
     FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document, preprocess_vars,
 };

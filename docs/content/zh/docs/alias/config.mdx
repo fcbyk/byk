@@ -328,16 +328,16 @@ Aliases:
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
 - **不存在的目录静默跳过**，不会出现在子进程的 `PATH` 里
 - `$paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
-- byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来（见[变量](#变量)）
+- byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来，文件自己的依赖 bin 用 `${deps_pip_bin}` / `${deps_npm_bin}`（见[变量](#变量)）
 - 因此空数组 `[]` 表示不给子进程额外加任何目录
 
 ### 变量
 
-变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量都是目录，值是绝对路径：
+变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量里，路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，值是可直接放进 `$cmd` 的 shell 文本：
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin` |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `$paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令 |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -363,7 +363,7 @@ Aliases:
 | 语法 | `${name}`，花括号是定界符，必须写 |
 | 裸 `$xx` | 不识别，原样交给 shell（`$HOME`、`$PATH` 照常由 shell 展开） |
 | 生效范围 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
-| 展开结果 | 目录类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值 |
+| 展开结果 | 路径类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值。`${python}` / `${py_venv_init}` 展开为命令文本 |
 | 覆盖 | `$var` 与内置同名时取 `$var` 的值 |
 | 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
 | 转义 | `\${byk_dir}` 原样交给 shell，最终打印字面量 `${byk_dir}` |
@@ -373,6 +373,16 @@ Aliases:
 | 非法名 | 不符合标识符规则的名字被忽略，并在 stderr 提示 |
 
 `${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
+
+**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`）；byk 不创建目录、不下载、不安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `$paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `$cmd`，不要再整体加引号。`$var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file json --expand` 不跟随链接，按链接文件自己的名字算）。
+
+```json title="tool.byk.json"
+{
+  "$paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
+  "setup": "test -d \"${deps_pip_bin}\" || ${py_venv_init}",
+  "run": { "$cmd": "tool --version", "$paths": ["${deps_dir}/bin"] }
+}
+```
 
 :::tip 为什么必须写花括号
 裸 `$byk_dir` 没有结束符，`$byk_dirfoo` 到底是变量 `byk_dirfoo` 还是 `byk_dir` 接上 `foo`，无法判断。`${byk_dir}foo` 没有这个歧义——这也是它和 shell 写法一致的原因。

@@ -333,16 +333,16 @@ A resolved `$cwd` is appended in parentheses only when no description is set —
 - Relative paths are resolved against the directory containing the config file, and `~` expands
 - **Nonexistent directories are silently skipped** — they never reach the child process's `PATH`
 - The order of `$paths` is the order in `PATH`, so earlier entries win
-- byk **no longer prepends anything automatically**: the working directory's `node_modules/.bin` is opted in explicitly through `${cwd_node_bin}` (see [Variables](#variables))
+- byk **no longer prepends anything automatically**: the working directory's `node_modules/.bin` is opted in explicitly through `${cwd_node_bin}`, and the file's own dependency bins through `${deps_pip_bin}` / `${deps_npm_bin}` (see [Variables](#variables))
 - An empty array therefore means no extra directories at all
 
 ### Variables
 
-Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins are all directories with absolute paths:
+Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins split by value: path variables end with `_dir` / `_bin` and hold absolute paths; command variables carry no suffix and hold shell text you can put straight into `$cmd`:
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory |
+| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${deps_dir}` → this file's dedicated dependency directory; `${deps_pip_bin}` → its venv's `bin` / `Scripts`; `${deps_npm_bin}` → its `node_modules/.bin`; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory (resolved at execution time only inside `$paths`); `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows; `${py_venv_init}` → a ready command that creates the venv |
 | `$var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
@@ -368,7 +368,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 | Syntax | `${name}` — the braces are the delimiter and are required |
 | Bare `$xx` | Not recognized; passed to the shell as-is (`$HOME`, `$PATH` are still expanded by the shell) |
 | Reach | File-level: applies to all string values including `$cmd` / `$cwd` / `$paths`; JSON keys are untouched |
-| Result | Directory built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value |
+| Result | Path built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value. `${python}` / `${py_venv_init}` expand to command text |
 | Override | A `$var` entry with a built-in's name takes that built-in's place |
 | Self-reference | In `"byk_dir": "${byk_dir}/tools"` the right-hand side is the built-in value, yielding `~/.byk/tools` |
 | Escaping | `\${byk_dir}` is passed to the shell untouched, printing the literal `${byk_dir}` |
@@ -378,6 +378,16 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 | Invalid names | Names that are not valid identifiers are ignored with a warning on stderr |
 
 `${cwd_node_bin}` depends on the alias's actual working directory (`$cwd` can be overridden at file, group, and alias level), so it is not part of the scan-time table and is substituted at execution time only inside `$paths`. In any other field, including `$cmd`, it stays literal and the shell treats it as an ordinary variable.
+
+**The dependency directory is only an address.** `${deps_dir}` is derived from the file's location as `<file-dir>/.byk_deps/<stem>/` (anonymous `.byk.json` uses `@`); byk does not create it, download anything, install anything, or record what is installed — do it yourself in the alias with `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`. `${deps_pip_bin}` points at `${deps_dir}/.venv`'s `bin` (or `Scripts` on Windows) and `${deps_npm_bin}` at `${deps_dir}/node_modules/.bin`; both can go straight into `$paths` (nonexistent directories are still skipped silently). `${py_venv_init}` is `<python> -m venv <deps_dir>/.venv` with the venv path already quoted for the target shell — put it straight into `$cmd` and do not wrap it in another pair of quotes. Overriding `${deps_dir}` in `$var` does not change `${deps_pip_bin}` / `${py_venv_init}`, which stay derived from the file's location. A link file's content comes from its target, so `${deps_dir}` and friends point at the target file's location (`file json --expand` does not follow links and computes them from the link file's own name).
+
+```json title="tool.byk.json"
+{
+  "$paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
+  "setup": "test -d \"${deps_pip_bin}\" || ${py_venv_init}",
+  "run": { "$cmd": "tool --version", "$paths": ["${deps_dir}/bin"] }
+}
+```
 
 :::tip Why the braces are mandatory
 A bare `$byk_dir` has no terminator: there is no way to tell whether `$byk_dirfoo` means the variable `byk_dirfoo` or `byk_dir` followed by `foo`. `${byk_dir}foo` has no such ambiguity — which is also why it matches the shell syntax you already know.

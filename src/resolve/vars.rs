@@ -12,7 +12,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use crate::i18n::trf;
+use crate::utils::path::dir_of;
 use serde_json::Value;
+
+use super::deps_dir;
 
 /// 当前平台（编译期注入，对齐 GitHub Release 命名）。
 const PLATFORM: &str = env!("PLATFORM");
@@ -29,10 +32,35 @@ pub type VarTable = BTreeMap<String, String>;
 /// 而这个值逐文件不同，由扫描阶段克隆一份局部表再注入。
 pub const FILE_DIR_VAR: &str = "file_dir";
 
+/// 别名文件专属依赖目录的变量名（`<文件所在目录>/.byk_deps/<stem>`）。
+pub const DEPS_DIR_VAR: &str = "deps_dir";
+
+/// 专属目录里 venv 的 `bin`（Windows 是 `Scripts`）目录变量名。
+pub const DEPS_PIP_BIN_VAR: &str = "deps_pip_bin";
+
+/// 专属目录里 `node_modules/.bin` 的变量名。
+pub const DEPS_NPM_BIN_VAR: &str = "deps_npm_bin";
+
+/// 跨平台 Python 命令名：Unix 是 `python3`，Windows 是 `python`。
+pub const PYTHON_VAR: &str = "python";
+
+/// 建 venv 的成品命令（`python -m venv '<deps_dir>/.venv'`）。
+pub const PY_VENV_INIT_VAR: &str = "py_venv_init";
+
 /// 允许被 `$var` 覆盖的内置变量名。
 ///
-/// 内置变量都是目录，名字以 `_dir` 结尾、值是绝对路径。
-pub const BUILTIN_NAMES: &[&str] = &["byk_dir", "work_dir", FILE_DIR_VAR];
+/// 路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，
+/// 值是可直接放进 `$cmd` 的 shell 文本。
+pub const BUILTIN_NAMES: &[&str] = &[
+    "byk_dir",
+    "work_dir",
+    FILE_DIR_VAR,
+    DEPS_DIR_VAR,
+    DEPS_PIP_BIN_VAR,
+    DEPS_NPM_BIN_VAR,
+    PYTHON_VAR,
+    PY_VENV_INIT_VAR,
+];
 
 /// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
 pub const RESERVED_DECL_NAMES: &[&str] = &["args"];
@@ -81,9 +109,9 @@ pub fn is_valid_var_name(name: &str) -> bool {
 
 /// 构建内置变量表。
 ///
-/// 放与文件无关的内置变量：`byk_dir`（byk 的资源根，`~/.byk`，不是二进制目录）
-/// 与 `work_dir`（调用 byk 时的进程工作目录，不受别名 `$cwd` 影响）；
-/// `file_dir` 由扫描阶段按文件注入。
+/// 放与文件无关的内置变量：`byk_dir`（byk 的资源根，`~/.byk`，不是二进制目录）、
+/// `work_dir`（调用 byk 时的进程工作目录，不受别名 `$cwd` 影响）与 `python`；
+/// 其余按文件位置注入。
 pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     let mut table = VarTable::new();
     table.insert(
@@ -94,7 +122,32 @@ pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
         "work_dir".to_string(),
         work_dir.to_string_lossy().into_owned(),
     );
+    table.insert(
+        PYTHON_VAR.to_string(),
+        deps_dir::python_command().to_string(),
+    );
     table
+}
+
+/// 注入逐文件变量：`file_dir` 与从文件位置推导的依赖地址；非 `*.byk.json` 只有 `file_dir`。
+pub(crate) fn inject_file_vars(vars: &mut VarTable, path: &Path) {
+    vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
+    let Some(deps) = deps_dir::deps_dir(path) else {
+        return;
+    };
+    vars.insert(
+        DEPS_DIR_VAR.to_string(),
+        deps.to_string_lossy().into_owned(),
+    );
+    vars.insert(
+        DEPS_PIP_BIN_VAR.to_string(),
+        deps_dir::pip_bin(&deps).to_string_lossy().into_owned(),
+    );
+    vars.insert(
+        DEPS_NPM_BIN_VAR.to_string(),
+        deps_dir::npm_bin(&deps).to_string_lossy().into_owned(),
+    );
+    vars.insert(PY_VENV_INIT_VAR.to_string(), deps_dir::venv_init(&deps));
 }
 
 /// 单遍展开：只认 `${name}`，命中则替换，其余原样保留。
@@ -282,17 +335,17 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     issues
 }
 
-/// 文档级展开：内置变量加 `file_dir`，随后移除顶层 `$var`。
+/// 文档级展开：内置变量加 `file_dir` 与依赖地址，随后移除顶层 `$var`。
 ///
-/// `file_dir` 由调用方按被处理文件的位置给出。返回值是声明问题，供调用方提示。
+/// 文件位置由调用方按被处理文件给出。返回值是声明问题，供调用方提示。
 pub fn expand_document(
     value: &mut Value,
     byk_root: &Path,
     work_dir: &Path,
-    file_dir: &str,
+    file_path: &Path,
 ) -> Vec<VarIssue> {
     let mut vars = build_builtin_table(byk_root, work_dir);
-    vars.insert(FILE_DIR_VAR.to_string(), file_dir.to_string());
+    inject_file_vars(&mut vars, file_path);
     expand_with(value, &vars)
 }
 
@@ -339,7 +392,7 @@ mod tests {
             &mut v,
             Path::new("/home/u/.byk"),
             Path::new("/home/u/invoke"),
-            "/home/u/proj/conf",
+            Path::new("/home/u/proj/conf.byk.json"),
         );
         (v, issues)
     }
@@ -561,10 +614,49 @@ mod tests {
             v,
             json!([
                 "/home/u/.byk/bin",
-                {"p": "/home/u/proj/conf"},
+                {"p": "/home/u/proj"},
                 "${nope}"
             ])
         );
+    }
+
+    #[test]
+    fn expand_document_injects_deps_vars() {
+        let deps = Path::new("/home/u/proj")
+            .join(".byk_deps")
+            .join("conf")
+            .to_string_lossy()
+            .into_owned();
+        let venv = Path::new(&deps)
+            .join(".venv")
+            .to_string_lossy()
+            .into_owned();
+        let bin = if cfg!(windows) { "Scripts" } else { "bin" };
+        let pip = Path::new(&venv).join(bin).to_string_lossy().into_owned();
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        let init = format!("{python} -m venv {}", crate::utils::quote::quote(&venv));
+
+        let (v, issues) = expand_doc(json!({
+            "deps": "${deps_dir}",
+            "pip": "${deps_pip_bin}",
+            "init": "${py_venv_init}"
+        }));
+        assert!(issues.is_empty());
+        assert_eq!(v["deps"], json!(deps));
+        assert_eq!(v["pip"], json!(pip));
+        assert_eq!(v["init"], json!(init));
+    }
+
+    #[test]
+    fn inject_file_vars_skips_non_alias_files() {
+        let mut vars = build_builtin_table(Path::new("/r/.byk"), Path::new("/r/proj"));
+        inject_file_vars(&mut vars, Path::new("/r/proj/run.json"));
+
+        assert_eq!(vars[FILE_DIR_VAR], "/r/proj");
+        assert!(!vars.contains_key(DEPS_DIR_VAR));
+        assert!(!vars.contains_key(DEPS_PIP_BIN_VAR));
+        assert!(!vars.contains_key(DEPS_NPM_BIN_VAR));
+        assert!(!vars.contains_key(PY_VENV_INIT_VAR));
     }
 
     #[test]
@@ -633,17 +725,25 @@ mod tests {
         let t = build_builtin_table(&PathBuf::from("/r/.byk"), &PathBuf::from("/r/proj"));
         assert_eq!(t["byk_dir"], "/r/.byk");
         assert_eq!(t["work_dir"], "/r/proj");
-        // file_dir 逐文件不同，不能出现在共享表里
-        assert_eq!(t.len(), 2);
+        assert_eq!(
+            t[PYTHON_VAR],
+            if cfg!(windows) { "python" } else { "python3" }
+        );
+        // 逐文件变量不在共享表里
+        assert_eq!(t.len(), 3);
         assert!(!t.contains_key("file_dir"));
+        assert!(!t.contains_key(DEPS_DIR_VAR));
     }
 
     #[test]
-    fn every_builtin_name_is_a_directory() {
+    fn builtin_names_are_directories_or_commands() {
         for name in BUILTIN_NAMES {
             assert!(
-                name.ends_with("_dir"),
-                "{name} should be a directory variable"
+                name.ends_with("_dir")
+                    || name.ends_with("_bin")
+                    || *name == PYTHON_VAR
+                    || *name == PY_VENV_INIT_VAR,
+                "{name} should be a directory or command variable"
             );
         }
     }

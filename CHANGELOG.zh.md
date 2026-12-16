@@ -4,12 +4,13 @@
 
 - **`config`**: 设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取，搬运一次即可
 - **`add` / `remove`**: 移除——`byk -c add aaa/bb/hello` → `byk -c file alias@hello clone --tap aaa/bb/hello`；`byk -c remove aaa/bb/hello` → `byk -c file alias@hello destroy`；`--scripts` 与 `add.json` 账本一并移除
-- **`$deps` / `file deps`**: 移除——删掉该字段、需要什么自己装；`$deps` 现在只是一个普通的 `$` 键，保留但不再解释，`byk -c file alias@ops deps ...` 不再存在。`${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 一并移除，`clone` 也不再改写 `$deps.files[].src`
+- **`$deps` / `file deps`**: 移除——删掉该字段、需要什么自己装；`$deps` 现在只是一个普通的 `$` 键，保留但不再解释，`byk -c file alias@ops deps ...` 不再存在，`rename` / `destroy` 也不再搬动或删除 `.byk_deps`。内置变量保留：`${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 不变，`clone` 也不再改写 `$deps.files[].src`
 - **`byk.tap.json` 脚本条目**: 移除——条目改为指向别名文件而不是 `.py` / `.js` 文件；`clone --tap` 与 `merge --tap` 只按 JSON 读取目标
 - **`tap` / `--tap`**: 移除 `tap` 内置命令、`tap.default` 设置与 `--tap` / `-t` 选项；路由改为来源前缀 `tap:<user>/<repo>[@<ref>]/<key>`，永远读取 GitHub 上的远程索引——本地 `~/.byk/tap/` 缓存与单 key 简写一并移除，例如 `clone --tap aaa/bb/hello` → `clone tap:aaa/bb/hello`
 
 ### 新功能
 
+- **依赖变量**: `${deps_dir}`（`<文件所在目录>/.byk_deps/<stem>`，匿名文件用 `@`）、`${deps_pip_bin}`（`.venv/bin` 或 `Scripts`）、`${deps_npm_bin}`（`node_modules/.bin`）与新增的 `${py_venv_init}`——用 `${python}` 在 `${deps_dir}/.venv` 建 venv 的成品命令，路径已带引号——是别名文件的内置变量，例如 `test -d "${deps_pip_bin}" || ${py_venv_init}`；它们只给地址，byk 不创建、不安装、不清理
 - **`lang`**: 顶层设置项切换界面语言（英文 / 中文）——`byk -c config set lang zh`；`auto`（默认）跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`，都没有时用 `en`
 - **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置——`byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`；`-h` 显示 `Hash: locked` / `Hash: unlocked` 状态，不一致时在解析前拦截别名路由，锁开启后 `work@` 退出合并空间
 - **命令数组**: `$cmd` 与简写叶子值支持字符串数组，按顺序以一个空格拼接成单条命令——连接符（如 `&&`）自己写在片段里；空数组或非字符串元素会被报告并忽略该别名

@@ -8,11 +8,11 @@ use crate::i18n::{tr, trf};
 use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode, Scope};
 use crate::resolve::{
-    Diagnostic, FILE_DIR_VAR, Level, VarTable, describe_issue, filter_invalid_keys, is_valid_clone,
-    is_valid_private, normalize_command_arrays, parse_paths, parse_private, preprocess_vars,
-    validate_filename,
+    Diagnostic, Level, VarTable, describe_issue, filter_invalid_keys, inject_file_vars,
+    is_valid_clone, is_valid_private, normalize_command_arrays, parse_paths, parse_private,
+    preprocess_vars, validate_filename,
 };
-use crate::utils::path::{canonical, dir_of, expand_home};
+use crate::utils::path::{canonical, expand_home};
 
 use super::validate::{push_doc_diagnostic, validate_aliases, warn_invalid_modes};
 
@@ -172,10 +172,10 @@ pub(crate) fn list_alias_files(dir: &Path, scope: &Scope) -> Vec<(String, PathBu
     files
 }
 
-/// 读取一个别名文件：注入它自己的 `file_dir`，完成变量替换与告警。
+/// 读取一个别名文件：注入它自己的 `file_dir` 与依赖地址，完成变量替换与告警。
 ///
 /// 返回 `(文档, 文件路径)`。链接文件和链接目标都走这里，所以两者的
-/// `${file_dir}` 都指向各自的位置。
+/// `${file_dir}` 与 `${deps_dir}` 都指向各自的位置。
 pub(crate) fn load_document(
     path: &Path,
     vars: &VarTable,
@@ -187,9 +187,9 @@ pub(crate) fn load_document(
     let mut data: serde_json::Value =
         serde_json::from_str(&content).map_err(|e| trf!("invalid JSON: {}", "JSON 无效：{}", e))?;
 
-    // 内置表是全局共用的，file_dir 逐文件不同：克隆一份局部表再注入
+    // 内置表是全局共用的，file_dir 与依赖地址逐文件不同：克隆一份局部表再注入
     let mut file_vars = vars.clone();
-    file_vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
+    inject_file_vars(&mut file_vars, path);
 
     // 变量替换：内置变量与文件 $var 合成一张表，扫描期一次替换完成
     for issue in preprocess_vars(&mut data, &file_vars) {

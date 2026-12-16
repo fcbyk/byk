@@ -52,7 +52,6 @@ mod imp {
     use crate::model::Scope;
     use crate::resolve::{describe_issue, expand_document};
     use crate::utils::json;
-    use crate::utils::path::dir_of;
 
     pub(crate) fn apply(
         scope: &Scope,
@@ -122,7 +121,7 @@ mod imp {
         }
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let issues = expand_document(&mut value, &layout.root_dir, &cwd, &dir_of(&target));
+        let issues = expand_document(&mut value, &layout.root_dir, &cwd, &target);
 
         for issue in issues {
             eprintln!(

@@ -331,3 +331,40 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
         help_view = runner.run("ops", flag, cwd=str(tmp_path))
         assert help_view.returncode == 0, help_view.stderr
         assert help_view.stdout == runner.run("ops", cwd=str(tmp_path)).stdout
+
+def test_deps_vars_follow_the_alias_file(runner, tmp_path):
+    """${deps_dir} 等按当前别名文件位置推导，${py_venv_init} 是包好引号的成品命令"""
+    import json
+    import os
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    commands = {
+        "deps": "echo ${deps_dir}",
+        "pip": "echo ${deps_pip_bin}",
+        "npm": "echo ${deps_npm_bin}",
+        "venv": "echo ${py_venv_init}",
+        "py": "echo ${python}",
+    }
+    (proj / "tool.byk.json").write_text(json.dumps(commands), encoding="utf-8")
+
+    deps = proj / ".byk_deps" / "tool"
+    bin_name = "Scripts" if os.name == "nt" else "bin"
+    python = "python" if os.name == "nt" else "python3"
+
+    expected = {
+        "deps": str(deps),
+        "pip": str(deps / ".venv" / bin_name),
+        "npm": str(deps / "node_modules" / ".bin"),
+        "py": python,
+    }
+    for key, value in expected.items():
+        r = runner.run("--scope", "work@tool", key, cwd=str(proj))
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.strip() == value
+
+    r = runner.run("--scope", "work@tool", "venv", cwd=str(proj))
+    assert r.returncode == 0, r.stderr
+    out = r.stdout.strip()
+    assert out.startswith(f"{python} -m venv ")
+    assert str(deps / ".venv") in out
