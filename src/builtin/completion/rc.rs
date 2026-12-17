@@ -69,13 +69,19 @@ impl State {
 /// 补全块的内容。
 pub(crate) fn snippet(shell: &str) -> String {
     // PowerShell 的块不是 POSIX 语法：检查命令用 Get-Command，求值用 Invoke-Expression；
-    // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本
+    // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本。
+    // 每条 body 都吞掉生成命令的 stderr：旧版 byk 没有 `-c completion`（或接口不同），
+    // 会把「无法识别的命令/选项」打到 stderr；补全是可选项，启动 shell 不该为此报错。
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c completion {shell} | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c completion {shell} 2>$null | Out-String | Invoke-Expression }}"
+        ),
+        // fish 不支持 `<(...)` 进程替换，也没有 `then`：把脚本接进 `source` 的 stdin
+        "fish" => format!(
+            "if command -v byk >/dev/null 2>&1\n    byk -c completion {shell} 2>/dev/null | source\nend"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell}); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell} 2>/dev/null); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -327,7 +333,10 @@ fn temp_path(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    const ZSH: &str = "if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi";
+    const ZSH: &str =
+        "if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi";
+    const FISH: &str =
+        "if command -v byk >/dev/null 2>&1\n    byk -c completion fish 2>/dev/null | source\nend";
 
     #[test]
     fn missing_on_empty_file() {
@@ -383,7 +392,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi\n\
              # End of byk cli completions"
         );
     }
@@ -393,13 +402,21 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh 2>$null | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
             snippet("powershell")
-                .contains("completion powershell | Out-String | Invoke-Expression")
+                .contains("completion powershell 2>$null | Out-String | Invoke-Expression")
         );
+    }
+
+    #[test]
+    fn fish_snippet_uses_fish_syntax() {
+        // fish 没有 `<(...)` 进程替换，也没有 `then`：得用 `| source`
+        assert_eq!(snippet("fish"), format!("{BEGIN}\n{FISH}\n{END}"));
+        assert!(snippet("fish").contains("| source"));
+        assert!(!snippet("fish").contains("<("));
     }
 
     #[test]
@@ -442,10 +459,7 @@ mod tests {
     fn ensure_creates_the_block_in_an_empty_file() {
         assert_eq!(
             ensure("", "fish").unwrap(),
-            format!(
-                "{BEGIN}\n{}\n{END}\n",
-                snippet("fish").lines().nth(1).unwrap()
-            )
+            format!("{BEGIN}\n{FISH}\n{END}\n")
         );
     }
 

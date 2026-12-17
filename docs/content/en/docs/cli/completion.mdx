@@ -181,7 +181,7 @@ Each call is a read-only scan, and scan-time warnings about alias files still go
 
 ```bash
 # The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi
+if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi
 # End of byk cli completions
 ```
 
@@ -189,7 +189,7 @@ PowerShell gets its own syntax; the block in `$PROFILE` looks like this:
 
 ```powershell
 # The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion powershell | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion powershell 2>$null | Out-String | Invoke-Expression }
 # End of byk cli completions
 ```
 

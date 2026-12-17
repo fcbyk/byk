@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn render_alias_files_separates_domains() {
-        let groups = vec![
+        let groups = [
             DomainGroup {
                 name: "alias".to_string(),
                 files: vec![(

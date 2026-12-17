@@ -689,6 +689,10 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
             $arguments += '--'
             $arguments += $words
             $lines = @(& byk @arguments 2>$null)
+        } catch {
+            # byk is gone mid-session: a missing native command throws
+            # CommandNotFoundException, which 2>$null does not hide. Offer nothing.
+            return
         } finally {
             if ($switched) { try { [Console]::OutputEncoding = $previous } catch {} }
         }
@@ -843,8 +847,10 @@ mod tests {
     #[test]
     fn command_option_hands_the_rest_to_a_uniquely_prefixed_builtin() {
         let env = TestEnv::new();
-        let completions =
-            candidates(&["-c".to_string(), "f".to_string(), String::new()], &env.layout);
+        let completions = candidates(
+            &["-c".to_string(), "f".to_string(), String::new()],
+            &env.layout,
+        );
 
         // `f` 唯一前缀命中 `file`，之后照常补 `file` 自己的目标语法
         assert!(completions.iter().any(|c| c.starts_with("alias@")));

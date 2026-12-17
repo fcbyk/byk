@@ -15,16 +15,23 @@ import pytest
 BASH_PROFILE = "export PATH=/usr/local/bin:$PATH\n"
 
 BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell}); fi
+if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell} 2>/dev/null); fi
 # End of byk cli completions
 """
 
 PWSH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh 2>$null | Out-String | Invoke-Expression }
 # End of byk cli completions
 """
 
 WINDOWS_POWERSHELL_BLOCK = PWSH_BLOCK.replace("completion pwsh", "completion powershell")
+
+FISH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
+if command -v byk >/dev/null 2>&1
+    byk -c completion fish 2>/dev/null | source
+end
+# End of byk cli completions
+"""
 
 
 def completion_cmd(runner, *args, env=None, shell="/bin/zsh"):
@@ -257,7 +264,7 @@ def test_fish_follows_xdg_config_home(runner):
     )
 
     assert result.returncode == 0
-    assert read(xdg / "fish" / "config.fish") == BLOCK.format(shell="fish")
+    assert read(xdg / "fish" / "config.fish") == FISH_BLOCK
 
 
 def test_powershell_writes_the_profile(runner):
