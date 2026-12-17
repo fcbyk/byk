@@ -193,7 +193,7 @@ def test_destroy_yes_option_is_completed_with_description(runner):
 def test_resolve_rejects_destroy_without_deleting(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "destroy")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "destroy")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

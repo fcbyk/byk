@@ -149,7 +149,7 @@ def test_complete_offers_verbs_after_file_token(runner):
 
 
 def test_resolve_rejects_the_file_command_without_creating_file(runner):
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "init")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "init")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

@@ -36,7 +36,7 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "file", "list", "paths", "print"):
+    for name in ("check", "completion", "config", "file", "list", "paths", "resolve"):
         assert name in r.stdout
 
 
@@ -50,7 +50,7 @@ def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
 
 
 def test_command_option_and_scope_are_mutually_exclusive(runner):
-    r = runner.run("--scope", "alias@ops", "-c", "print")
+    r = runner.run("--scope", "alias@ops", "-c", "resolve")
 
     assert r.returncode == 1
     assert "--scope and -c cannot be combined" in r.stderr

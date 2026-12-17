@@ -31,8 +31,8 @@
   },
   {
     "type": "file",
-    "name": "print",
-    "label": "Print"
+    "name": "resolve",
+    "label": "Resolve"
   },
   {
     "type": "file",

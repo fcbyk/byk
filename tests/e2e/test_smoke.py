@@ -69,7 +69,7 @@ def test_command_section_lists_aliases_only(runner, tmp_path):
 
 
 def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
-    """`file` / `print` 只在 `-c` 之后：帮助页只把入口写在选项里"""
+    """`file` / `resolve` 只在 `-c` 之后：帮助页只把入口写在选项里"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
     runner.set_config({"command": {"add": True, "remove": True}})
 

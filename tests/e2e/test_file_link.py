@@ -265,7 +265,7 @@ def test_link_is_completed_with_description(runner):
 
 
 def test_resolve_rejects_link(runner):
-    result = runner.run("-c", "print", "resolve", "file", "alias@tools", "link")
+    result = runner.run("-c", "resolve", "file", "alias@tools", "link")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

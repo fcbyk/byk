@@ -187,7 +187,7 @@ def test_clear_is_completed_with_description(runner):
 
 
 def test_resolve_rejects_clear(runner):
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "clear")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "clear")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

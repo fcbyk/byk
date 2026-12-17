@@ -11,10 +11,10 @@ Rules:
 - alias is the default route: lookup and execute, so it reaches execution and resolve.
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
-- builtin is the built-in command layer: `config` / `file` / `hash` / `print` /
-  `skill` / `completion`. It reaches output for help primitives, completion for
-  the generated scripts and candidate protocol, execution for `print resolve`,
-  and net for `clone`.
+- builtin is the built-in command layer: `check` / `completion` / `config` /
+  `file` / `hash` / `list` / `paths` / `resolve` / `skill`. It reaches output for
+  help primitives, completion for the generated scripts and candidate protocol,
+  execution for `resolve`, and net for `clone`.
 - integrity owns the alias file hash/lock file; it reads model/resolve/utils and is
   consumed by app (route checks), builtin (the lock command), and output (`-h` Lock line).
 - completion answers shell completion; it reads the builtin registry and specs.

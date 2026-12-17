@@ -223,7 +223,7 @@ def test_json_options_are_not_offered_without_dash(runner):
 def test_resolve_rejects_json_without_output(runner):
     runner.prepare_alias_file("ops", RAW)
 
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "json")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "json")
 
     assert result.returncode == 1
     assert result.stdout == ""

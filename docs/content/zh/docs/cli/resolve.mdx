@@ -1,0 +1,59 @@
+---
+title: Resolve
+description: byk -c resolve —— 别名会执行什么，但不执行
+---
+
+# Resolve
+
+`byk -c resolve` 打印一个别名的最终命令、工作目录、PATH 前缀与执行方式，但不执行任何东西：只读，不跑别名，也不写磁盘。
+
+```bash
+byk -c resolve dev build --env staging
+byk -c resolve --scope work@run build --env staging
+```
+
+寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。旧的点号写法仍然可用：第一个 `.` 把文件 key 与别名路径分开，所以 `byk -c resolve work@run.build` 与 `--scope work@run build` 指向同一个别名。
+
+`--json` 必须写在 `<key>` 前面：key 之后全是这个别名的参数，`byk -c resolve build --env --json` 里的 `--json` 是给别名的。
+
+路径段以 `$` 开头的是保留字段或自定义元数据，不是别名，退出码 1；落到分组也不是可执行别名，同样退出 1。
+
+文本形态第一行就是那条命令，其余字段逐行标注；`byk -c resolve dev | head -1` 可以直接拿到它。
+
+| 字段 | 说明 |
+|------|------|
+| `key` | 命中别名在文件内的路径（不含 `--scope` 的值与参数），点连接：`build`、`dev.build` |
+| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
+| `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
+| `command` | 非交互别名：占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互别名：**未解析的模板** |
+| `cwd` | 执行时的工作目录（绝对路径） |
+| `paths` | 实际前置到 `PATH` 的目录 |
+| `mode` | `normal` / `interactive` / `silent` |
+| `interactive` | `mode == "interactive"` 的派生布尔，保留给只认布尔值的调用方 |
+| `description` | 当前语言下的 `$desc`，未设置为 `null` |
+
+两个字段的语义值得单独说清，插件的正确性基本都压在它们身上：
+
+- **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
+- **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
+
+```json title="byk -c resolve --scope work@i int --json"
+{
+  "key": "int",
+  "source": "work@i",
+  "sourcePath": "/Users/you/proj/i.byk.json",
+  "command": "deploy --env {env}",
+  "cwd": "/Users/you/proj",
+  "paths": ["/Users/you/proj/scripts"],
+  "mode": "interactive",
+  "interactive": true,
+  "description": null
+}
+```
+
+## 版本与兼容
+
+字段可能随版本增加。写集成时：
+
+- 解析 JSON 时容忍未知字段，字段只会增加
+- 动手前用 `byk -V` 确认版本，旧版本上没有 `resolve` 会直接以退出码 1 失败

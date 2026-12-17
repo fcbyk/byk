@@ -229,7 +229,7 @@ def test_help_for_remove_shows_usage(runner):
 
 
 def test_resolve_rejects_remove(runner):
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "remove")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "remove")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

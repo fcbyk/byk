@@ -797,7 +797,7 @@ def test_clone_rejects_unknown_option(runner):
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_resolve_rejects_clone(runner):
-    result = runner.run("-c", "print", "resolve", "file", "alias@ops", "clone")
+    result = runner.run("-c", "resolve", "file", "alias@ops", "clone")
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr

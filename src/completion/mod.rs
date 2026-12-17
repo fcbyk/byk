@@ -103,14 +103,8 @@ fn dynamic_descriptions(
     if let Some(words) = command_words(args)
         && let Some(command) = words.first().and_then(|token| builtin::parse_name(token))
     {
-        // 命令名与正在补的那个词都不算上下文
-        let context = if words.len() > 1 {
-            &words[1..words.len() - 1]
-        } else {
-            &[][..]
-        };
         for candidate in candidates {
-            if let Some(description) = builtin::describe(command, context, candidate) {
+            if let Some(description) = builtin::describe(command, candidate) {
                 descriptions.insert(candidate.clone(), description.to_string());
             }
         }
@@ -279,7 +273,7 @@ fn builtin_candidates(
         "hash" => Some(builtin::hash::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
-        "print" => builtin::print::complete(args, partial),
+        "resolve" => Some(builtin::resolve::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
@@ -1168,7 +1162,7 @@ mod tests {
             get_completions("--s", &env.layout),
             vec!["--scope".to_string()]
         );
-        // `--paths` / `--check` 移到了 `byk -c print`：第一词位置不再有它们
+        // `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
         // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
         assert!(get_completions("--c", &env.layout).is_empty());

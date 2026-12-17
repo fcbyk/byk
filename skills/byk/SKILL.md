@@ -24,7 +24,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 |---|---|
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `print`, `skill` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `resolve`, `skill` |
 
 Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files.
 
@@ -87,7 +87,7 @@ byk -c file alias@ops init
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
 byk -c file alias@ops json
 byk -c check                  # exit 1 when there are problems
-byk -c print resolve build    # final command, cwd, mode — without running
+byk -c resolve build    # final command, cwd, mode — without running
 ```
 
 `set` rewrites a shorthand string into `{ "$cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
@@ -107,5 +107,5 @@ Details live remotely; fetch only the page you need:
 
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
-- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/print.md`
+- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
 - Installed binary: `byk -h`, `byk -c file -h`, `byk -c file alias@ops set -h`

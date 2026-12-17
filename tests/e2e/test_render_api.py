@@ -1,4 +1,4 @@
-"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与 `print` 契约"""
+"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与只读输出契约"""
 
 import json
 import os
@@ -87,20 +87,6 @@ def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
     assert len(lines) == 5
     assert not any("@" in line for line in lines)
     assert str(tmp_path) not in r.stdout
-
-
-def test_print_page_lists_requests(runner):
-    """无参 print 就是它的帮助页：每个请求都在，且与 -h 一字不差"""
-    r = runner.run("-c", "print")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout == runner.run("-c", "print", "-h").stdout
-
-    assert "  resolve " in r.stdout
-    # 索引只列请求，选项与 JSON 形态写在每个请求自己的帮助页里
-    assert "--json" not in r.stdout
-    assert "print <REQUEST> -h" in r.stdout
-    for removed in ["alias", "check", "completion", "candidates", "paths"]:
-        assert f"  {removed} " not in r.stdout, removed
 
 
 def test_api_paths_json(runner):
@@ -374,19 +360,6 @@ def test_api_complete_system_settings(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["direct", "ghproxy"]
 
-
-
-def test_api_rejects_unknown_request(runner):
-    r = runner.run("-c", "print", "nope")
-    assert r.returncode == 1
-    assert "unknown request" in r.stderr
-
-def test_api_print_json_must_follow_the_request(runner):
-    """--json 属于子命令，写在前面直接报错"""
-    r = runner.run("-c", "print", "--json", "resolve", "dev")
-    assert r.returncode == 1
-    assert "must follow the request" in r.stderr
-    assert r.stdout == ""
 
 
 def test_list_rejects_json(runner):

@@ -136,7 +136,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("-c", "print", "resolve", "--json", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "--json", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -147,7 +147,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("-c", "print", "resolve", "--json", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "--json", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
@@ -173,12 +173,9 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "用法: byk -c config get [选项] <设置项>" in r.stdout
 
-    r = runner.run("-c", "print", "resolve", "-h")
+    r = runner.run("-c", "resolve", "-h")
     assert r.returncode == 0, r.stderr
-    assert (
-        "用法: byk -c print resolve [--scope <file>] [--json] <键> [参数...]"
-        in r.stdout
-    )
+    assert "用法: byk -c resolve [选项] <键> [参数...]" in r.stdout
 
     r = runner.run("-c", "hash", "-h")
     assert r.returncode == 0, r.stderr
