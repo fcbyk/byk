@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -67,10 +67,11 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`config`、`completion`、`file`、`hash`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`file`、`hash`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
+| `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
@@ -79,7 +80,7 @@ installed at /opt/homebrew/bin/byk
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
 - 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`print` 的分层一样。
+- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`print` 的分层一样；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
 - 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址，`completion ` 之后是它的命令与 shell 名）。
 
@@ -102,6 +103,7 @@ $ byk -c
 Usage: byk -c [COMMAND] [ARGS]...
 
 Commands:
+  check       check alias files for problems
   config      edit byk's settings
   completion  manage shell completion
   file        edit alias files
@@ -154,7 +156,7 @@ Sub Aliases:
 查找失败只报这个文件里的情况，不做 fallback：
 
 - 文件不存在 → `Alias file not found: work@run`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk -c print check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@run: deploy prd`，并列出同层可替换的 key
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run $cmd`
 
@@ -183,11 +185,11 @@ Domains:
 ```text
 -----------------------------
 1 alias file has problems
-Run byk -c print check for details
+Run byk -c check for details
 -----------------------------
 ```
 
-按文件看明细用 `byk -c print check`，结构化数据用 `byk -c print check --json`。见 [Print](/docs/cli/print#check)。
+按文件看明细用 `byk -c check`，结构化数据用 `byk -c check --json`。见 [Check](/docs/cli/check)。
 
 ### 网络代理
 

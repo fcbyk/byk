@@ -6,6 +6,11 @@
   },
   {
     "type": "file",
+    "name": "check",
+    "label": "Check"
+  },
+  {
+    "type": "file",
     "name": "file",
     "label": "File"
   },

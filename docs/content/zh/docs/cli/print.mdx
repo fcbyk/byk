@@ -11,11 +11,10 @@ description: byk -c print —— 给人、脚本与编辑器插件的只读输�
 byk -c print            # 列出请求
 byk -c print alias      # 合并空间里的全部别名
 byk -c print paths      # 目录与别名文件
-byk -c print check      # 扫描诊断
 byk -c print resolve    # 别名会执行什么
 ```
 
-每个请求只拥有自己的选项：`paths`、`check` 与 `resolve` 接受 `--json`，默认文本、加 `--json` 输出同一份数据；`alias` 只有文本一种形态，写 `--json` 会报错，而不是被忽略。具体选项与参数用 `byk -c print <请求> -h` 查看。
+每个请求只拥有自己的选项：`paths` 与 `resolve` 接受 `--json`，默认文本、加 `--json` 输出同一份数据；`alias` 只有文本一种形态，写 `--json` 会报错，而不是被忽略。具体选项与参数用 `byk -c print <请求> -h` 查看。诊断别名文件用独立的 [Check](/docs/cli/check) 命令。
 
 三条约定，所有请求通用：
 
@@ -29,10 +28,9 @@ byk -c print resolve    # 别名会执行什么
 |------|------|
 | `print alias` | 合并空间里的全部别名与描述 |
 | `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
-| `print check` | 扫描诊断；文本形态有问题就退出 1 |
 | `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
 
-`paths`、`check` 与 `resolve` 接受 `--json`：默认文本，加 `--json` 输出同一份数据。`alias` 只有文本一种形态，没有 `--json`。
+`paths` 与 `resolve` 接受 `--json`：默认文本，加 `--json` 输出同一份数据。`alias` 只有文本一种形态，没有 `--json`。扫描诊断见 [Check](/docs/cli/check)。
 
 ## alias
 
@@ -69,7 +67,7 @@ work@run: /Users/you/proj/run.byk.json
 
 `CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是 `byk -c config` 改的设置文件，`Workdir` 是扫描本地文件时使用的当前目录。分隔线下面每个文件域一组，列出该域顶层的别名文件；`alias@` / `work@` 前缀区分域与当前目录。
 
-只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 `print check` 查。空分组连同分隔线一起不打印。
+只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 [Check](/docs/cli/check) 查。空分组连同分隔线一起不打印。
 
 ```json title="byk -c print paths --json"
 {
@@ -104,56 +102,6 @@ paths: unknown name "bin" (expected one of: root, alias, workdir, config)
 ```
 
 之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。
-
-## check
-
-`check [--json]`
-
-`check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。
-
-```text
-$ byk -c print check
-Scanned 2 alias files; 1 has problems (1 error).
-
-/Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
-```
-
-没有任何问题时输出 `Scanned N alias files; no problems.` 并返回 0——如果有设置文件的告警走了 stderr，这句话会收窄成 `no problems in alias files.`。有问题时**文本形态返回 1**，所以 `byk -c print check` 可以直接进 CI。`Scanned` 统计的是遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`$mode`、`$var`。它只查配置本身，不带别名参数。
-
-JSON 形态恒退出 0：只要请求跑完就算成功，stdout 一定是一份完整数据，调用方读 `items`。这样「有问题」和「请求失败」从一开始就是两件事。
-
-```json title="byk -c print check --json"
-{
-  "scanned": 2,
-  "errors": 1,
-  "warnings": 1,
-  "configWarnings": [],
-  "items": [
-    {
-      "level": "error",
-      "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
-    },
-    {
-      "level": "warning",
-      "path": "/Users/you/proj/env.byk.json",
-      "message": "$mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
-    }
-  ]
-}
-```
-
-| 字段 | 含义 |
-|------|------|
-| `scanned` | 遇到的候选 `*.byk.json` 目录项数量，包括非法文件名与断链符号链接 |
-| `errors` / `warnings` | 条目数量，调用方不必遍历列表就能出徽标 |
-| `configWarnings` | `byk.config.json` 里被跳过的条目（文本形态把它们打在 stderr） |
-| `items[].level` | `error`（文件或别名不可用）或 `warning`（仍可用但可疑） |
-| `items[].path` | 问题所属文件的绝对路径 |
-| `items[].message` | 与人读报告里完全相同的文本 |
-
-扫描和正常执行一样不递归：只覆盖进程工作目录与每个文件域，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
 
 ## resolve
 

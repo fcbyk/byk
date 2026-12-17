@@ -1,7 +1,7 @@
 //! 那一页顶部的框。
 //!
 //! 正常：两条等宽虚线夹住版本号与文档地址。
-//! 扫描有问题：同样的框，中间换成问题数量与 `print check` 提示。
+//! 扫描有问题：同样的框，中间换成问题数量与 `check` 提示。
 
 use colored::Colorize;
 
@@ -42,18 +42,14 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} 个别名文件有问题", problem_files),
-                tr!(
-                    "Run byk -c print check for details",
-                    "运行 byk -c print check 查看详情"
-                )
-                .to_string(),
+                tr!("Run byk -c check for details", "运行 byk -c check 查看详情").to_string(),
             ],
             vec![
                 format!("{} 个别名文件{}", problem_files, "有问题".yellow().bold()),
                 trf!(
                     "Run {} for details",
                     "运行 {} 查看详情",
-                    "byk -c print check".cyan().bold()
+                    "byk -c check".cyan().bold()
                 ),
             ],
         )
@@ -63,7 +59,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} alias file{} {} problems", problem_files, plural, has),
-                "Run byk -c print check for details".to_string(),
+                "Run byk -c check for details".to_string(),
             ],
             vec![
                 format!(
@@ -73,7 +69,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     has,
                     "problems".yellow().bold()
                 ),
-                format!("Run {} for details", "byk -c print check".cyan().bold()),
+                format!("Run {} for details", "byk -c check".cyan().bold()),
             ],
         )
     };
@@ -145,7 +141,7 @@ mod tests {
 
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], "4 alias files have problems");
-        assert_eq!(plain[2], "Run byk -c print check for details");
+        assert_eq!(plain[2], "Run byk -c check for details");
         assert!(!plain.iter().any(|line| line.contains("BYK")));
         assert!(!plain.iter().any(|line| line.contains("Docs")));
     }

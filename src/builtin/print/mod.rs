@@ -6,7 +6,6 @@
 //! stdout 只放数据，错误与警告走 stderr 并以非零码退出。
 
 mod alias;
-mod check;
 mod layout;
 mod page;
 mod paths;
@@ -67,7 +66,6 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
     match info.name {
         "alias" => alias::run(&args, layout),
         "paths" => paths::run(&args, json, layout),
-        "check" => check::run(&args, json, layout),
         "resolve" => resolve::run(&args, json, layout),
         name => unreachable!("unregistered print request: {name}"),
     }

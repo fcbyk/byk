@@ -97,7 +97,7 @@ The middle segment is the domain name; the last one is its field: `domains.<name
 
 The default domain (`alias`) can be repointed, but its `merge` is always true (writing `false` is an error); `unset domains.alias` drops the override and puts the root back at `~/.byk/alias`.
 
-Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk -c print check` counts them in its exit code. `byk -c print paths` lists files per domain, and `byk -c print check` scans domains that do not merge too.
+Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk -c check` counts them in its exit code. `byk -c print paths` lists files per domain, and `byk -c check` scans domains that do not merge too.
 
 ## Completion
 

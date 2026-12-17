@@ -105,7 +105,7 @@ def test_paths_lists_alias_and_local_alias_files(runner, tmp_path):
 
 
 def test_paths_lists_broken_symlink(runner, tmp_path):
-    """断链仍是可寻址的目录项，位置清单列出它；内容问题交给 --check"""
+    """断链仍是可寻址的目录项，位置清单列出它；内容问题交给 byk -c check"""
     link = tmp_path / "ops.byk.json"
     link.symlink_to(tmp_path / "missing.byk.json")
 
@@ -149,12 +149,12 @@ def test_print_page_lists_requests(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout == runner.run("-c", "print", "-h").stdout
 
-    for name in ["alias", "paths", "check", "resolve"]:
+    for name in ["alias", "paths", "resolve"]:
         assert f"  {name} " in r.stdout, name
     # 索引只列请求，选项与 JSON 形态写在每个请求自己的帮助页里
     assert "--json" not in r.stdout
     assert "print <REQUEST> -h" in r.stdout
-    for removed in ["completion", "candidates"]:
+    for removed in ["check", "completion", "candidates"]:
         assert f"  {removed} " not in r.stdout, removed
     assert "path " not in r.stdout  # 取值是 paths <name>，不是独立子命令
 

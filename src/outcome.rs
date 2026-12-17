@@ -8,7 +8,7 @@ use crate::resolve::GroupView;
 pub(crate) enum Outcome {
     /// 干完了，退出码 0。
     Done,
-    /// 命令自己决定的非零退出码，如 `print check` 发现问题。
+    /// 命令自己决定的非零退出码，如 `check` 发现问题。
     Exit(i32),
     /// 停在分组上，由页面列出子别名。
     Group(GroupView),

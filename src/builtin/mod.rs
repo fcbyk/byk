@@ -1,11 +1,12 @@
-//! 内置命令：`config`、`completion`、`file`、`hash`、`print`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`file`、`hash`、`print`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
-//! `skill` 装内嵌的 agent skill；`completion` 管当前 shell 的补全集成；
-//! `print` 只读地打印 byk 知道的事。
+//! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
+//! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
+//! shell 的补全集成；`print` 只读地打印 byk 知道的事。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
+pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
 pub(crate) mod file;
@@ -22,6 +23,13 @@ use crate::outcome::{CommandResult, Outcome};
 /// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, Text)] = &[
+    (
+        "check",
+        Text {
+            en: "check alias files for problems",
+            zh: "检查别名文件的问题",
+        },
+    ),
     (
         "config",
         Text {
@@ -96,6 +104,7 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 /// `config set` 与 `work@ops set` 的 `set` 不是同一套动词。
 pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match command {
+        "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "file" => file::describe(candidate),
@@ -122,6 +131,7 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
 
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
+        "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
@@ -150,7 +160,15 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "completion", "file", "hash", "print", "skill"] {
+        for name in [
+            "check",
+            "config",
+            "completion",
+            "file",
+            "hash",
+            "print",
+            "skill",
+        ] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -166,7 +184,15 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec!["config", "completion", "file", "hash", "print", "skill"]
+            vec![
+                "check",
+                "config",
+                "completion",
+                "file",
+                "hash",
+                "print",
+                "skill"
+            ]
         );
     }
 

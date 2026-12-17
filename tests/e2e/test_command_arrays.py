@@ -34,7 +34,7 @@ def test_invalid_command_arrays_are_reported_and_ignored(runner):
         },
     )
 
-    r = runner.run("-c", "print", "check")
+    r = runner.run("-c", "check")
     assert r.returncode == 1
     assert "array command may contain only strings" in r.stdout
     assert "array command must not be empty" in r.stdout

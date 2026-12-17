@@ -848,7 +848,7 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk print check --json` scans the working directory and the alias
+// `byk -c check --json` scans the working directory and the alias
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
 // and merged by file: two directories that both scan the alias dir
@@ -877,7 +877,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk print check --json` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk -c check --json` in `root` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -889,7 +889,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['print', 'check', '--json'], {
+      child = spawn('byk', ['-c', 'check', '--json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -1121,7 +1121,7 @@ function validateStem(stem: string): boolean {
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
- * names through `print check --json`. Here the same rule only decides whether the
+ * names through `-c check --json`. Here the same rule only decides whether the
  * editor can address the file at all.
  */
 function aliasFileKey(uri: vscode.Uri): string | null {

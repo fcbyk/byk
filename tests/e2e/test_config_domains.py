@@ -144,7 +144,7 @@ def test_hand_written_entries_are_validated(runner, tmp_path):
     assert "proj" in listed.stdout
     assert "Bad" not in listed.stdout
 
-    checked = runner.run("-c", "print", "check", cwd=str(tmp_path))
+    checked = runner.run("-c", "check", cwd=str(tmp_path))
     assert checked.returncode == 1
     assert "invalid domain name" in checked.stderr
     assert "absolute path" in checked.stderr

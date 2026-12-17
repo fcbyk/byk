@@ -199,7 +199,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 1
     assert "无法识别的命令或别名：missing" in r.stderr
 
-    r = runner.run("-c", "print", "check")
+    r = runner.run("-c", "check")
     assert r.returncode == 0, r.stderr
     assert "已扫描" in r.stdout
     assert "没有问题。" in r.stdout

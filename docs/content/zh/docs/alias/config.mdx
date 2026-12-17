@@ -45,7 +45,7 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c print check` 会报告
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
 - 支持中文 key 名
 - 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
@@ -625,7 +625,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c print check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
 - 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
 - 以上都以退出码 1 结束

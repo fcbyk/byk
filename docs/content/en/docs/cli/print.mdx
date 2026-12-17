@@ -11,11 +11,10 @@ description: byk -c print — read-only output for humans, scripts, and editor p
 byk -c print            # list requests
 byk -c print alias      # every alias in the merged space
 byk -c print paths      # directories and alias files
-byk -c print check      # scan diagnostics
 byk -c print resolve    # what an alias would run
 ```
 
-Every request owns its own options: `paths`, `check`, and `resolve` accept `--json` — text by default, the same data as JSON with the flag. `alias` has one text form only, so `--json` there is an error rather than being ignored. Run `byk -c print <REQUEST> -h` for a request's options and arguments.
+Every request owns its own options: `paths` and `resolve` accept `--json` — text by default, the same data as JSON with the flag. `alias` has one text form only, so `--json` there is an error rather than being ignored. Run `byk -c print <REQUEST> -h` for a request's options and arguments. Alias file diagnostics live in the separate [Check](/docs/cli/check) command.
 
 Three rules apply to every request:
 
@@ -29,10 +28,9 @@ Three rules apply to every request:
 |---------|--------|
 | `print alias` | Every alias in the merged space, with descriptions |
 | `print paths [<name>]` | CLI directories and alias files; `<name>` prints one bare path |
-| `print check` | Scan diagnostics; the text form exits 1 when there are problems |
 | `print resolve [--scope <file>] <key> [args...]` | What an alias would run, without running it |
 
-`paths`, `check`, and `resolve` accept `--json`: text by default, the same data as JSON with the flag. `alias` has one text form only, no `--json`.
+`paths` and `resolve` accept `--json`: text by default, the same data as JSON with the flag. `alias` has one text form only, no `--json`. For scan diagnostics see [Check](/docs/cli/check).
 
 ## alias
 
@@ -69,7 +67,7 @@ work@run: /Users/you/proj/run.byk.json
 
 `CLI Home` is byk's home directory, `Alias` is where alias-domain files live, `Config` is the settings file behind `byk -c config`, and `Workdir` is the current directory scanned for local files. Each group below the separator lists the top-level alias files in one file domain; the `alias@` / `work@` key prefix tells the domain from the current directory.
 
-File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use `print check` to find content problems. Empty groups are omitted, including their separator.
+File names are validated, but contents are not parsed: a file with broken JSON still appears here, and so do `$private` files and broken symlinks. Use [Check](/docs/cli/check) to find content problems. Empty groups are omitted, including their separator.
 
 ```json title="byk -c print paths --json"
 {
@@ -104,56 +102,6 @@ paths: unknown name "bin" (expected one of: root, alias, workdir, config)
 ```
 
 `paths <name>` deliberately does not wrap its answer in JSON: its caller is a shell script, and wrapping would force `jq` or `sed` to strip the quotes, while `"$(...)"` gets a clean value for free. Programs that want structure call `paths` with no argument.
-
-## check
-
-`check [--json]`
-
-`check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file.
-
-```text
-$ byk -c print check
-Scanned 2 alias files; 1 has problems (1 error).
-
-/Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
-```
-
-With no problems it prints `Scanned N alias files; no problems.` and exits 0 — if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.` Otherwise the **text form exits 1**, so `byk -c print check` works directly in CI. `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, and `$var`. It only looks at configuration and takes no alias argument.
-
-The JSON form always exits 0: as long as the request ran, stdout carries a complete payload, and the caller reads `items`. That keeps "there are problems" apart from "the request failed".
-
-```json title="byk -c print check --json"
-{
-  "scanned": 2,
-  "errors": 1,
-  "warnings": 1,
-  "configWarnings": [],
-  "items": [
-    {
-      "level": "error",
-      "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
-    },
-    {
-      "level": "warning",
-      "path": "/Users/you/proj/env.byk.json",
-      "message": "$mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
-    }
-  ]
-}
-```
-
-| Field | Meaning |
-|-------|---------|
-| `scanned` | Number of candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks |
-| `errors` / `warnings` | Item counts, so a caller can badge without walking the list |
-| `configWarnings` | Entries in `byk.config.json` that were skipped (the text form prints them on stderr) |
-| `items[].level` | `error` (file or alias unusable) or `warning` (still usable, but suspicious) |
-| `items[].path` | Absolute path of the file the problem belongs to |
-| `items[].message` | Same text the human-readable report prints |
-
-The scan is not recursive, exactly like execution: it covers the process working directory plus each file domain, so an editor plugin runs one request per directory it wants covered.
 
 ## resolve
 
