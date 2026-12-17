@@ -12,7 +12,7 @@
 byk 只有两件事：
 
 - `byk <别名...>` —— 执行别名
-- `byk -c <内置命令>` —— 跑内置命令：`check` 查别名文件的问题，`config` 管设置，`completion` 管 shell 补全，`file` 管别名文件，`hash` 管完整性哈希锁，`list` 列别名，`skill` 装 agent skill，`print` 输出 byk 的信息
+- `byk -c <内置命令>` —— 跑内置命令：`check` 查别名文件的问题，`config` 管设置，`completion` 管 shell 补全，`file` 管别名文件，`hash` 管完整性哈希锁，`list` 列别名，`paths` 打印 byk 使用的目录，`skill` 装 agent skill，`print` 输出 byk 的信息
 
 选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
 
@@ -76,6 +76,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 - [检查](https://cli.fcbyk.com/zh/docs/cli/check)
 - [文件](https://cli.fcbyk.com/zh/docs/cli/file)
 - [列表](https://cli.fcbyk.com/zh/docs/cli/list)
+- [目录](https://cli.fcbyk.com/zh/docs/cli/paths)
 - [输出](https://cli.fcbyk.com/zh/docs/cli/print)
 - [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)
 

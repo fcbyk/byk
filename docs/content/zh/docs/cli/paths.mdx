@@ -1,0 +1,42 @@
+---
+title: Paths
+description: byk -c paths —— byk 在 CLI 主目录里使用的目录
+---
+
+# Paths
+
+`byk -c paths` 打印 byk 在 CLI 主目录里使用的三个目录，仅此而已：
+
+```text title="byk -c paths"
+CLI Home: /Users/you/.byk
+Alias: /Users/you/.byk/alias
+Config: /Users/you/.byk/cli/byk.config.json
+```
+
+- `CLI Home` 是 byk 的家目录 `~/.byk`
+- `Alias` 是默认别名域的根目录，可用 `domains.alias.path` 改到别处
+- `Config` 是 `byk -c config` 改的设置文件
+
+它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——三个值只回答「在哪」。
+
+## JSON
+
+```json title="byk -c paths --json"
+{
+  "root": "/Users/you/.byk",
+  "alias": "/Users/you/.byk/alias",
+  "config": "/Users/you/.byk/cli/byk.config.json"
+}
+```
+
+字段与文本标签一一对应，脚本要结构化数据就用 `byk -c paths --json`。
+
+## 取一个别名文件的路径
+
+`paths` 不接受参数，也没有名字可取。要某个别名文件的绝对路径，用 [File](/docs/cli/file) 的 `path` 动词：
+
+```bash
+byk -c file alias@ops path
+```
+
+除 `--json` 与 `-h` 之外的参数都是错误，退出码 1。

@@ -1,0 +1,42 @@
+---
+title: Paths
+description: byk -c paths — the directories byk uses under its CLI home
+---
+
+# Paths
+
+`byk -c paths` prints the three directories byk uses inside its CLI home — nothing else:
+
+```text title="byk -c paths"
+CLI Home: /Users/you/.byk
+Alias: /Users/you/.byk/alias
+Config: /Users/you/.byk/cli/byk.config.json
+```
+
+- `CLI Home` is byk's home directory, `~/.byk`
+- `Alias` is where the default alias domain keeps its files; a `domains.alias.path` setting can move it
+- `Config` is the settings file behind `byk -c config`
+
+The command does not scan alias files and does not report the current directory. It never creates anything either: the values only answer "where is it".
+
+## JSON
+
+```json title="byk -c paths --json"
+{
+  "root": "/Users/you/.byk",
+  "alias": "/Users/you/.byk/alias",
+  "config": "/Users/you/.byk/cli/byk.config.json"
+}
+```
+
+The fields match the text labels one-to-one, so `byk -c paths --json` is the structured form for scripts.
+
+## One alias file's path
+
+`paths` takes no arguments and no names. For the absolute path of one alias file, use [File](/docs/cli/file)'s `path` verb:
+
+```bash
+byk -c file alias@ops path
+```
+
+Anything other than `--json` and `-h` is an error and exits 1.

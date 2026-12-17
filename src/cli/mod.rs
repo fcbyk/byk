@@ -206,10 +206,10 @@ mod tests {
     #[test]
     fn command_option_names_a_builtin_explicitly() {
         assert_eq!(
-            parse(&["-c", "print", "paths"]),
+            parse(&["-c", "print", "resolve", "dev"]),
             Route::Command {
                 name: "print".into(),
-                args: vec!["paths".into()],
+                args: vec!["resolve".into(), "dev".into()],
             }
         );
     }
@@ -218,9 +218,9 @@ mod tests {
     fn long_command_option_is_a_plain_word_now() {
         // 只剩 `-c`：`--command` 回到普通词，与 `--paths` 一样不再有第二种形态
         assert_eq!(
-            parse(&["--command", "print", "paths"]),
+            parse(&["--command", "paths"]),
             Route::Alias {
-                words: vec!["--command".into(), "print".into(), "paths".into()]
+                words: vec!["--command".into(), "paths".into()]
             }
         );
     }

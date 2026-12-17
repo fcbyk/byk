@@ -26,9 +26,4 @@ impl Scope {
     pub(crate) fn token(&self) -> String {
         format!("{}@", self.name())
     }
-
-    /// 面向 `print` 的 JSON 与裸值的小写名。
-    pub(crate) fn as_str(&self) -> &str {
-        self.name()
-    }
 }

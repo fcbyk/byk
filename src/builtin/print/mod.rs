@@ -1,13 +1,11 @@
 //! `byk -c print`：打印 byk 自己知道的事，从不运行别名、从不写磁盘。
 //!
 //! `print` 只列请求与分发；每个请求自己的参数和选项写在 `print <请求> -h` 里，
-//! `--json` 只是报告类请求自己的开关（见 [`requests::Shape`]）。
+//! `--json` 只是请求自己的开关。
 //!
 //! stdout 只放数据，错误与警告走 stderr 并以非零码退出。
 
-mod layout;
 mod page;
-mod paths;
 mod requests;
 mod resolve;
 
@@ -18,7 +16,7 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-use requests::{PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, find, json_option};
+use requests::{REQUESTS, RequestInfo, find, json_option};
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let Some((request, args)) = args.split_first() else {
@@ -48,7 +46,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
 }
 
 fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<i32, String> {
-    let (json, args) = strip_json(info, args);
+    // `resolve` 在 `<key>` 之后把词递给别名，所以只剥 key 之前的 `--json`
+    let (json, args) = strip_json_until_key(args);
 
     if args.first().is_some_and(|token| is_help_flag(token)) {
         if args.len() > 1 {
@@ -58,7 +57,6 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
     }
 
     match info.name {
-        "paths" => paths::run(&args, json, layout),
         "resolve" => resolve::run(&args, json, layout),
         name => unreachable!("unregistered print request: {name}"),
     }
@@ -66,26 +64,7 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
 
 /// 剥掉 `--json` 并报出有没有要求过它。
 ///
-/// 边界随请求而异：`resolve` 在 `<key>` 之后把词递给别名，所以只剥 key 之前。
-fn strip_json(info: &RequestInfo, args: &[String]) -> (bool, Vec<String>) {
-    match info.name {
-        "resolve" => strip_json_until_key(args),
-        _ => {
-            let mut json = false;
-            let mut rest = Vec::with_capacity(args.len());
-            for arg in args {
-                if arg == json_option().0 {
-                    json = true;
-                } else {
-                    rest.push(arg.clone());
-                }
-            }
-            (json, rest)
-        }
-    }
-}
-
-/// `resolve` 的边界：`--scope <file>` 成对跳过，第一个非开关是 key，之后不再剥。
+/// 边界：`--scope <file>` 成对跳过，第一个非开关是 key，之后不再剥。
 fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
     let mut json = false;
     let mut rest = Vec::new();
@@ -145,25 +124,19 @@ pub(super) fn out_json<T: Serialize>(value: &T) -> Result<i32, String> {
     Ok(0)
 }
 
-/// 补全说明：请求名、`--json`、`paths` 的取值。
+/// 补全说明：请求名与某个请求自己的开关。
 pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
     let Some(request) = context.first() else {
         return requests::describe(candidate);
     };
 
-    match request.as_str() {
-        "paths" | "path" => PATH_DESCRIPTIONS
-            .iter()
-            .find(|(name, _)| *name == candidate)
-            .map(|(_, description)| description.get()),
-        _ => requests::options(request)
-            .into_iter()
-            .find(|(flag, _)| flag.split(' ').next() == Some(candidate))
-            .map(|(_, description)| description),
-    }
+    requests::options(request)
+        .into_iter()
+        .find(|(flag, _)| flag.split(' ').next() == Some(candidate))
+        .map(|(_, description)| description)
 }
 
-/// `print` 之后的补全候选：请求名，或某个请求的取值。
+/// `print` 之后的补全候选：请求名，或某个请求自己的开关。
 ///
 /// 返回值是 `Some(..)` 就表示这些词归 `print` 解释，调用方不再按别名补全。
 pub(crate) fn complete(args: &[String], partial: &str) -> Option<Vec<String>> {
@@ -180,18 +153,7 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Option<Vec<String>> {
         });
     };
 
-    if partial.starts_with('-') {
-        return Some(candidate_flags(Some(request), partial));
-    }
-
-    Some(match request.as_str() {
-        "paths" => PATH_NAMES
-            .iter()
-            .filter(|name| name.starts_with(partial))
-            .map(|name| (*name).to_string())
-            .collect(),
-        _ => Vec::new(),
-    })
+    Some(candidate_flags(Some(request), partial))
 }
 
 /// `-` 开头的候选：请求自己的开关，或 `print` 这一层只有帮助。
@@ -217,39 +179,28 @@ fn candidate_flags(request: Option<&String>, partial: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn strip_json_call(args: &[&str], name: &str) -> (bool, Vec<String>) {
-        let info = find(name).unwrap();
+    fn strip_json_call(args: &[&str]) -> (bool, Vec<String>) {
         let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-        strip_json(info, &owned)
-    }
-
-    #[test]
-    fn reports_strip_json_anywhere() {
-        let (json, rest) = strip_json_call(&["--json", "root"], "paths");
-        assert!(json);
-        assert_eq!(rest, ["root"]);
+        strip_json_until_key(&owned)
     }
 
     #[test]
     fn resolve_stops_at_the_key() {
-        let (json, rest) = strip_json_call(&["--json", "dev", "--json"], "resolve");
+        let (json, rest) = strip_json_call(&["--json", "dev", "--json"]);
         assert!(json);
         assert_eq!(rest, ["dev", "--json"]);
     }
 
     #[test]
     fn resolve_keeps_scope_value_intact() {
-        let (json, rest) = strip_json_call(
-            &["--scope", "work@ops", "--json", "dev", "build"],
-            "resolve",
-        );
+        let (json, rest) = strip_json_call(&["--scope", "work@ops", "--json", "dev", "build"]);
         assert!(json);
         assert_eq!(rest, ["--scope", "work@ops", "dev", "build"]);
     }
 
     #[test]
     fn resolve_passes_alias_args_through() {
-        let (json, rest) = strip_json_call(&["dev", "build", "--env", "--json"], "resolve");
+        let (json, rest) = strip_json_call(&["dev", "build", "--env", "--json"]);
         assert!(!json);
         assert_eq!(rest, ["dev", "build", "--env", "--json"]);
     }
@@ -257,7 +208,7 @@ mod tests {
     #[test]
     fn json_before_the_request_is_an_error() {
         let error = run(
-            &["--json".into(), "paths".into()],
+            &["--json".into(), "resolve".into()],
             &PathLayout::with_name("fcbyk_test_print"),
         )
         .unwrap_err();
@@ -273,7 +224,7 @@ mod tests {
     #[test]
     fn help_takes_no_arguments() {
         let error = run(
-            &["paths".into(), "-h".into(), "x".into()],
+            &["resolve".into(), "-h".into(), "x".into()],
             &PathLayout::with_name("fcbyk_test_print"),
         )
         .unwrap_err();

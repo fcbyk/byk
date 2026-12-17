@@ -26,6 +26,11 @@
   },
   {
     "type": "file",
+    "name": "paths",
+    "label": "Paths"
+  },
+  {
+    "type": "file",
     "name": "print",
     "label": "Print"
   },

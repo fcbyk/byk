@@ -2,14 +2,14 @@
 
 
 def test_command_option_runs_a_builtin(runner):
-    r = runner.run("-c", "print", "paths")
+    r = runner.run("-c", "paths")
     assert r.returncode == 0, r.stderr
     assert "CLI Home:" in r.stdout
 
 
 def test_long_command_option_is_not_an_option(runner):
     # 只剩 `-c`：`--command` 回到普通词，不再有第二种形态
-    r = runner.run("--command", "print", "paths")
+    r = runner.run("--command", "paths")
 
     assert r.returncode == 1
     assert "Unrecognized command, alias, or option" in r.stderr
@@ -36,7 +36,7 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "file", "list", "print"):
+    for name in ("check", "completion", "config", "file", "list", "paths", "print"):
         assert name in r.stdout
 
 

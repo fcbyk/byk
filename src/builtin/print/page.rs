@@ -12,8 +12,8 @@ use super::requests::{REQUESTS, RequestInfo, options};
 pub(super) fn index() -> String {
     let mut output = String::from("\n");
     output.push_str(tr!(
-        "Print what byk knows: where its files are and how an alias resolves.\n",
-        "打印 byk 知道的信息：文件在哪、别名如何解析。\n"
+        "Print what byk knows: how an alias resolves.\n",
+        "打印 byk 知道的信息：别名如何解析。\n"
     ));
     output.push_str(tr!(
         "Never runs an alias and never writes to disk.\n\n",
@@ -118,10 +118,8 @@ mod tests {
 
     #[test]
     fn report_pages_list_json() {
-        for name in ["paths", "resolve"] {
-            let info = super::super::requests::find(name).unwrap();
-            let text = strip_ansi(&request(info));
-            assert!(text.contains("--json"), "{name}: {text}");
-        }
+        let info = super::super::requests::find("resolve").unwrap();
+        let text = strip_ansi(&request(info));
+        assert!(text.contains("--json"), "{text}");
     }
 }

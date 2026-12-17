@@ -74,7 +74,7 @@ Hint: did you mean net.github?
 - 写入是原子的，并且保留读到的全部键——每一层都保留，包括域条目里当前版本不认识的字段。
 - 布尔与整数写 JSON 原生类型（`true`、`5`），读的时候也认字符串（`"true"`、`"5"`）。
 - 键按字母顺序写回，手写的顺序会被规范化。
-- `byk -c print paths` 的 `Config:` 一行就是这个文件的位置，`byk -c print paths config` 只打印这个路径。
+- `byk -c paths` 的 `Config:` 一行就是这个文件的位置，`byk -c paths --json` 里对应 `config` 字段。
 
 ## 文件域
 
@@ -97,7 +97,7 @@ byk -c config unset domains.proj           # 注销；磁盘上的文件不动
 
 默认域（`alias`）可以改根，但 `merge` 恒为真（写 `false` 会报错）；`unset domains.alias` 删掉这条覆盖，根回到 `~/.byk/alias`。
 
-手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`byk -c check` 会把它算进退出码。`byk -c print paths` 按域列出文件，`byk -c check` 连不参与合并的域一起扫。
+手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`byk -c check` 会把它算进退出码。`byk -c check` 连不参与合并的域一起扫。
 
 ## 补全
 

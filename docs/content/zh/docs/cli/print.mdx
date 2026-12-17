@@ -9,82 +9,24 @@ description: byk -c print —— 给人、脚本与编辑器插件的只读输�
 
 ```bash
 byk -c print            # 列出请求
-byk -c print paths      # 目录与别名文件
 byk -c print resolve    # 别名会执行什么
 ```
 
-每个请求都接受 `--json`，默认文本、加 `--json` 输出同一份数据。具体选项与参数用 `byk -c print <请求> -h` 查看。全量别名清单用 [List](/docs/cli/list)，诊断别名文件用独立的 [Check](/docs/cli/check) 命令。
+每个请求都接受 `--json`，默认文本、加 `--json` 输出同一份数据。具体选项与参数用 `byk -c print <请求> -h` 查看。全量别名清单用 [List](/docs/cli/list)，byk 的目录用 [Paths](/docs/cli/paths)，诊断别名文件用独立的 [Check](/docs/cli/check) 命令。
 
 三条约定，所有请求通用：
 
 - **stdout 只有数据**：告警、错误一律写 stderr，所以 `$(byk -c print …)` 拿到的永远是干净的值
-- **用法错误退出码 1**：未知请求、缺参数、未知的路径名
+- **用法错误退出码 1**：未知请求、缺参数
 - **表外的参数位不存在**：多写一个参数是错误，不会被忽略
 
 ## 请求一览
 
 | 请求 | 输出 |
 |------|------|
-| `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
 | `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
 
-两个请求都接受 `--json`：默认文本，加 `--json` 输出同一份数据。别名清单见 [List](/docs/cli/list)，扫描诊断见 [Check](/docs/cli/check)。
-
-## paths
-
-`paths [<name>] [--json]`
-
-不带名字返回目录与别名文件清单：
-
-```text title="byk -c print paths"
-CLI Home: /Users/you/.byk
-Alias: /Users/you/.byk/alias
-Config: /Users/you/.byk/cli/byk.config.json
-Workdir: /Users/you/proj
----------------------------
-alias@ops: /Users/you/.byk/alias/ops.byk.json
----------------------------
-work@: /Users/you/proj/.byk.json
-work@run: /Users/you/proj/run.byk.json
-```
-
-`CLI Home` 是 byk 的家目录，`Alias` 是 `alias` 域的别名文件所在目录，`Config` 是 `byk -c config` 改的设置文件，`Workdir` 是扫描本地文件时使用的当前目录。分隔线下面每个文件域一组，列出该域顶层的别名文件；`alias@` / `work@` 前缀区分域与当前目录。
-
-只校验文件名，不解析内容：JSON 损坏的文件、标了 `$private` 的文件、断链的符号链接也会出现在这里。内容问题用 [Check](/docs/cli/check) 查。空分组连同分隔线一起不打印。
-
-```json title="byk -c print paths --json"
-{
-  "root": "/Users/you/.byk",
-  "alias": "/Users/you/.byk/alias",
-  "config": "/Users/you/.byk/cli/byk.config.json",
-  "workdir": "/Users/you/proj",
-  "aliasFiles": [
-    "/Users/you/.byk/alias/ops.byk.json",
-    "/Users/you/proj/.byk.json",
-    "/Users/you/proj/run.byk.json"
-  ]
-}
-```
-
-`aliasFiles` 先列每个文件域，再列当前目录，各自按 key 排序；同一目录同时是两种作用域的根时只列一次。所有值都只回答「在哪」，**不会顺手创建任何东西**。
-
-### 取一个路径
-
-shell 脚本用 `paths <name>`：它只打印那个值的裸字符串，不带引号、不带标签、结尾只有一个换行，正好是 `$()` 想要的形状。`<name>` 可取 `root`、`alias`、`workdir`、`config`，与 JSON 字段一一对应。
-
-```bash
-INSTALL_DIR="$(byk -c print paths root)/bin"
-ALIAS_DIR="$(byk -c print paths alias)"
-CONFIG="$(byk -c print paths config)"
-```
-
-名字写错时列出可选值并退出 1：
-
-```text
-paths: unknown name "bin" (expected one of: root, alias, workdir, config)
-```
-
-之所以不给 `paths <name>` 也套 JSON：它的调用方是 shell 脚本，套一层就得靠 `jq` 或 `sed` 剥引号，而 `"$(...)"` 天然拿到干净的值；需要结构化数据的程序走无参 `paths`。
+`resolve` 接受 `--json`：默认文本，加 `--json` 输出同一份数据。别名清单见 [List](/docs/cli/list)，扫描诊断见 [Check](/docs/cli/check)。
 
 ## resolve
 

@@ -12,27 +12,17 @@ pub(crate) struct RequestInfo {
 }
 
 /// 全部请求；顺序即索引页各分组内的顺序。
-pub(crate) const REQUESTS: &[RequestInfo] = &[
-    RequestInfo {
-        name: "paths",
-        usage: Text::new("[<name>] [--json]", "[<name>] [--json]"),
-        description: Text {
-            en: "CLI directories and alias files; <name> prints one bare path",
-            zh: "CLI 目录与别名文件；<name> 打印单个裸路径",
-        },
+pub(crate) const REQUESTS: &[RequestInfo] = &[RequestInfo {
+    name: "resolve",
+    usage: Text::new(
+        "[--scope <file>] [--json] <key> [args...]",
+        "[--scope <file>] [--json] <键> [参数...]",
+    ),
+    description: Text {
+        en: "What an alias would run, without running it",
+        zh: "查看别名会运行什么，但不实际运行",
     },
-    RequestInfo {
-        name: "resolve",
-        usage: Text::new(
-            "[--scope <file>] [--json] <key> [args...]",
-            "[--scope <file>] [--json] <键> [参数...]",
-        ),
-        description: Text {
-            en: "What an alias would run, without running it",
-            zh: "查看别名会运行什么，但不实际运行",
-        },
-    },
-];
+}];
 
 pub(crate) fn find(name: &str) -> Option<&'static RequestInfo> {
     REQUESTS.iter().find(|info| info.name == name)
@@ -42,41 +32,6 @@ pub(crate) fn find(name: &str) -> Option<&'static RequestInfo> {
 pub(crate) fn describe(name: &str) -> Option<&'static str> {
     find(name).map(|info| info.description.get())
 }
-
-/// `path <name>` 的取值，顺序即错误提示里的顺序。
-pub(crate) const PATH_NAMES: &[&str] = &["root", "alias", "workdir", "config"];
-
-/// `path <name>` 的补全说明，与上面的名单一一对应。
-pub(crate) const PATH_DESCRIPTIONS: &[(&str, Text)] = &[
-    (
-        "root",
-        Text {
-            en: "The CLI home, ~/.byk",
-            zh: "CLI 主目录，~/.byk",
-        },
-    ),
-    (
-        "alias",
-        Text {
-            en: "The default alias directory",
-            zh: "默分别名目录",
-        },
-    ),
-    (
-        "workdir",
-        Text {
-            en: "The working directory",
-            zh: "工作目录",
-        },
-    ),
-    (
-        "config",
-        Text {
-            en: "The byk settings file",
-            zh: "byk 的设置文件",
-        },
-    ),
-];
 
 /// `--json` 这个开关与它的说明：`print` 的每个请求都有两种形态。
 pub(crate) fn json_option() -> (&'static str, &'static str) {

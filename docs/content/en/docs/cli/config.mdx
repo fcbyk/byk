@@ -74,7 +74,7 @@ One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always
 - Writes are atomic and keep every key they read — at every level, including fields inside a domain entry that this version does not know yet.
 - Booleans and integers are written as native JSON (`true`, `5`); strings (`"true"`, `"5"`) are accepted when reading.
 - Keys are written back in alphabetical order, so a hand-written order gets normalized.
-- `byk -c print paths` names this file on its `Config:` line, and `byk -c print paths config` prints just the path.
+- `byk -c paths` names this file on its `Config:` line, and `byk -c paths --json` gives it as the `config` field.
 
 ## File domains
 
@@ -97,7 +97,7 @@ The middle segment is the domain name; the last one is its field: `domains.<name
 
 The default domain (`alias`) can be repointed, but its `merge` is always true (writing `false` is an error); `unset domains.alias` drops the override and puts the root back at `~/.byk/alias`.
 
-Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk -c check` counts them in its exit code. `byk -c print paths` lists files per domain, and `byk -c check` scans domains that do not merge too.
+Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk -c check` counts them in its exit code. `byk -c check` scans domains that do not merge too.
 
 ## Completion
 

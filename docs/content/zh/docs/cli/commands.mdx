@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -67,7 +67,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`file`、`hash`、`list`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
@@ -77,6 +77,7 @@ installed at /opt/homebrew/bin/byk
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
+| `byk -c paths [--json]` | 打印 byk 在 CLI 主目录里使用的目录——见 [Paths](/docs/cli/paths) |
 | `byk -c print <请求>` | 输出 byk 的信息——见 [Print](/docs/cli/print) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
@@ -87,7 +88,7 @@ installed at /opt/homebrew/bin/byk
 
 ### 运行内置命令 `-c`
 
-`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c print paths`、`byk -c file alias@ops set build --cmd "echo hi"`。
+`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c print resolve dev`、`byk -c file alias@ops set build --cmd "echo hi"`。
 
 名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
@@ -110,6 +111,7 @@ Commands:
   file        edit alias files
   hash        manage the alias integrity hash lock
   list        list aliases in the merge space
+  paths       print the directories byk uses
   print       print what byk knows
   skill       install or print the agent skill
 

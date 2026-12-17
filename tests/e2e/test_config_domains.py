@@ -86,15 +86,6 @@ def test_unsetting_a_domain_makes_its_key_unknown(runner, tmp_path):
     assert "proj" in after.stderr
 
 
-def test_paths_lists_files_from_every_domain(runner, tmp_path):
-    directory = prepare_domain(runner, tmp_path)
-    assert register(runner, "proj", directory).returncode == 0
-
-    paths = runner.run("-c", "print", "paths", cwd=str(tmp_path))
-    assert paths.returncode == 0
-    assert f"proj@run: {directory / 'run.byk.json'}" in paths.stdout
-
-
 def test_rejects_bad_names_duplicates_and_missing_directories(runner, tmp_path):
     directory = prepare_domain(runner, tmp_path)
 
@@ -159,7 +150,7 @@ def test_the_default_domain_can_be_repointed_and_reset(runner, tmp_path):
     moved = runner.run("-c", "config", "set", "domains.alias.path", str(directory))
     assert moved.returncode == 0, moved.stderr
 
-    paths = runner.run("-c", "print", "paths", cwd=str(tmp_path))
+    paths = runner.run("-c", "paths", cwd=str(tmp_path))
     assert f"Alias: {directory}" in paths.stdout
 
     run = runner.run("hi", cwd=str(tmp_path))
@@ -174,7 +165,7 @@ def test_the_default_domain_can_be_repointed_and_reset(runner, tmp_path):
     # 删掉那条就回到内置根，这是「改回默认」的唯一写法
     reset = runner.run("-c", "config", "unset", "domains.alias")
     assert reset.returncode == 0, reset.stderr
-    paths = runner.run("-c", "print", "paths", cwd=str(tmp_path))
+    paths = runner.run("-c", "paths", cwd=str(tmp_path))
     assert f"Alias: {builtin}" in paths.stdout
 
 
@@ -184,7 +175,7 @@ def test_a_hand_written_alias_entry_overrides_the_built_in_one(runner, tmp_path)
     )
     write_config(runner, {"domains": {"alias": {"path": str(directory)}}})
 
-    paths = runner.run("-c", "print", "paths", cwd=str(tmp_path))
+    paths = runner.run("-c", "paths", cwd=str(tmp_path))
     assert f"Alias: {directory}" in paths.stdout
 
     run = runner.run("hi", cwd=str(tmp_path))

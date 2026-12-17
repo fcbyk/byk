@@ -24,7 +24,7 @@ Aliases in MergeSpace:
   ...  run `byk -c list` to see all aliases
 ```
 
-Without a count the list is never truncated — ten thousand aliases are printed in full. The count must be a positive integer; `0`, a non-number, or a second argument is an error. `--json` does not apply: this is a list for humans, and structured data comes from the `byk -c print` reports.
+Without a count the list is never truncated — ten thousand aliases are printed in full. The count must be a positive integer; `0`, a non-number, or a second argument is an error. `--json` does not apply: this is a list for humans.
 
 The scan is read-only; alias-file warnings still go to stderr. An empty merged space prints just `none`, with no heading.
 

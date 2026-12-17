@@ -1,10 +1,10 @@
-//! 内置命令：`check`、`config`、`completion`、`file`、`hash`、`list`、`print`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`print`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
 //! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
-//! shell 的补全集成；`list` 列出合并空间的别名；`print` 只读地打印 byk 知道的事。
-//! 名字之后有什么、`-h` 算什么，归各自的模块定。
+//! shell 的补全集成；`list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；
+//! `print` 只读地打印 byk 知道的事。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -12,6 +12,7 @@ pub(crate) mod config;
 pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod list;
+pub(crate) mod paths;
 pub(crate) mod print;
 pub(crate) mod skill;
 
@@ -67,6 +68,13 @@ const COMMANDS: &[(&str, Text)] = &[
         },
     ),
     (
+        "paths",
+        Text {
+            en: "print the directories byk uses",
+            zh: "打印 byk 使用的目录",
+        },
+    ),
+    (
         "print",
         Text {
             en: "print what byk knows",
@@ -118,6 +126,7 @@ pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Op
         "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
         "list" => list::describe(candidate),
+        "paths" => paths::describe(candidate),
         "print" => print::describe(context, candidate),
         "skill" => skill::describe(candidate),
         _ => None,
@@ -146,6 +155,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
+        "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "print" => print::run(args, layout).map(Outcome::from_code),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
@@ -177,6 +187,7 @@ mod tests {
             "file",
             "hash",
             "list",
+            "paths",
             "print",
             "skill",
         ] {
@@ -202,6 +213,7 @@ mod tests {
                 "file",
                 "hash",
                 "list",
+                "paths",
                 "print",
                 "skill"
             ]
@@ -224,7 +236,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("print", &["paths".into()], &layout).is_ok());
+        assert!(run("paths", &[], &layout).is_ok());
     }
 
     #[test]
@@ -232,6 +244,10 @@ mod tests {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
         assert_eq!(describe_name("file"), Some("edit alias files"));
         assert_eq!(describe_name("config"), Some("edit byk's settings"));
+        assert_eq!(
+            describe_name("paths"),
+            Some("print the directories byk uses")
+        );
         assert_eq!(describe_name("sprout"), None);
     }
 }
