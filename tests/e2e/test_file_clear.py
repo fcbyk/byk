@@ -166,7 +166,7 @@ def test_clear_rejects_extra_arguments(runner):
 
 def test_clear_yes_option_is_completed_with_description(runner):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "clear", "--"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "clear", "--"
     )
 
     assert result.returncode == 0
@@ -177,7 +177,7 @@ def test_clear_yes_option_is_completed_with_description(runner):
 
 
 def test_clear_is_completed_with_description(runner):
-    result = runner.run("-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "c")
+    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "c")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [

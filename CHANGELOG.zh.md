@@ -4,6 +4,8 @@
 
 - **`config`**: 设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取
 - **内置依赖管理**: 移除 `add` / `remove`、`$deps`、`tap` 命令与 `tap.default` / `--tap` / `-t`、`byk.tap.json` 脚本条目——需要什么自己装；远程来源改用 `tap:` 前缀，如 `clone tap:aaa/bb/hello`
+- **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`，`byk -c shell remove completion` → `byk -c completion uninstall`，`byk -c print completion <shell>` → `byk -c completion <shell>`，`byk -c print candidates ...` → `byk -c completion candidates -- ...`；`install` 原地更新过期块，旧安装器写的无标记行不再识别。升级后重跑一次 `byk -c completion install` 刷新启动文件里的块
+- **`print`**: `candidates` 与 `completion` 移到 `completion` 内置命令；索引只列请求，每个请求的选项与参数写在 `byk -c print <请求> -h`（`--json` 仍是 `paths` / `check` / `resolve` 各自的选项）
 
 ### 新功能
 

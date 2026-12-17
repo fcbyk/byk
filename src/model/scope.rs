@@ -4,7 +4,7 @@
 //! 那条目录记录，两者不是一回事。
 //!
 //! 名字到根目录的映射在 [`crate::model::Domains`]；`work` 是结构性的内置域，
-//! 其余由注册表提供，名字可以随时改。`config` / `shell` 不是域，是 `-c file` 的目标。
+//! 其余由注册表提供，名字可以随时改。`config`、`completion` 等内置命令不是域。
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {

@@ -7,7 +7,7 @@ use crate::i18n::{Text, tr};
 /// 一个请求的输出形态。
 ///
 /// `--json` 只属于 `Report`：它有两套形态可切换。`Direct` 只有一种，
-/// 再要求 JSON 就是要求把脚本文本或逐行候选包一层，所以那里 `--json` 是错误。
+/// 再要求 JSON 就是要求把纯文本清单包一层，所以那里 `--json` 是错误。
 ///
 /// `paths <name>` 是一个例外：它从 `Report` 请求里取一个裸值，
 /// 由 [`crate::builtin::print::paths`] 自己拒绝 `--json`。
@@ -15,24 +15,8 @@ use crate::i18n::{Text, tr};
 pub(crate) enum Shape {
     /// 多字段结果：文本给人读，`--json` 给程序读。
     Report,
-    /// 只有一种形态：人读的清单、脚本文本或逐行候选。
+    /// 只有一种形态：人读的清单。
     Direct,
-}
-
-impl Shape {
-    /// 索引页的分组标题。
-    pub(crate) fn heading(self) -> &'static str {
-        match self {
-            Self::Report => tr!(
-                "Reports — text by default, --json for the same data:",
-                "报告类——默认文本，加 --json 输出同样的数据:"
-            ),
-            Self::Direct => tr!(
-                "Direct — one output form only, no --json:",
-                "直出类——只有一种形态，不支持 --json:"
-            ),
-        }
-    }
 }
 
 pub(crate) struct RequestInfo {
@@ -84,27 +68,6 @@ pub(crate) const REQUESTS: &[RequestInfo] = &[
             zh: "查看别名会运行什么，但不实际运行",
         },
     },
-    RequestInfo {
-        name: "candidates",
-        shape: Shape::Direct,
-        usage: Text::new(
-            "[--with-descriptions] [--after-space] <words...>",
-            "[--with-descriptions] [--after-space] <词...>",
-        ),
-        description: Text {
-            en: "Completion candidates, one per line",
-            zh: "补全候选，每行一个",
-        },
-    },
-    RequestInfo {
-        name: "completion",
-        shape: Shape::Direct,
-        usage: Text::new("<shell>", "<shell>"),
-        description: Text {
-            en: "Shell registration script",
-            zh: "shell 注册脚本",
-        },
-    },
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static RequestInfo> {
@@ -151,9 +114,6 @@ pub(crate) const PATH_DESCRIPTIONS: &[(&str, Text)] = &[
     ),
 ];
 
-/// `completion <shell>` 的取值。
-pub(crate) const SHELLS: &[&str] = &["zsh", "bash", "fish", "powershell"];
-
 /// `--json` 这个开关与它的说明：只有报告类挂得上它。
 pub(crate) fn json_option() -> (&'static str, &'static str) {
     (
@@ -168,38 +128,14 @@ pub(crate) fn json_option() -> (&'static str, &'static str) {
 /// 逐请求页与补全共用的开关表；报告类多一行 `--json`。
 pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
     let mut options = Vec::new();
-    match name {
-        "resolve" => options.push((
+    if name == "resolve" {
+        options.push((
             "--scope <file>".to_string(),
             tr!(
                 "Resolve inside one alias file; everything after <key> goes to the alias",
                 "只在一个别名文件里解析；<键> 之后的参数都传给别名"
             ),
-        )),
-        "candidates" => {
-            options.push((
-                "--with-descriptions".to_string(),
-                tr!(
-                    "Append a tab-separated hint after each candidate",
-                    "每个候选后附一段制表符分隔的说明"
-                ),
-            ));
-            options.push((
-                "--after-space".to_string(),
-                tr!(
-                    "Treat the cursor as sitting after a space",
-                    "把光标视为停在一个空格之后"
-                ),
-            ));
-            options.push((
-                "--delegate".to_string(),
-                tr!(
-                    "Hand a trailing-passthrough alias to the target command (zsh)",
-                    "把透传尾参的别名交给目标命令处理（zsh）"
-                ),
-            ));
-        }
-        _ => {}
+        ));
     }
     if find(name).is_some_and(|info| info.shape == Shape::Report) {
         let (flag, description) = json_option();

@@ -57,7 +57,7 @@ def tab(runner, tmp_path, line: str, expect: str = "", tries: int = 6) -> str:
 
     try:
         drain(0.5)
-        os.write(fd, b"source <(byk -c print completion zsh)\r")
+        os.write(fd, b"source <(byk -c completion zsh)\r")
         drain(1.0)
         screen = b""
         os.write(fd, line.encode())

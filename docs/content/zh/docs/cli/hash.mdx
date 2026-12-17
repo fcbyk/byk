@@ -62,7 +62,7 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 
 ## 校验点与拦截
 
-普通命令、`-V` 以及所有内置命令（`config` / `file` / `print` / `skill` / `shell`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
+普通命令、`-V` 以及所有内置命令（`config` / `completion` / `file` / `hash` / `print` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
 
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。

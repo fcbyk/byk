@@ -165,14 +165,14 @@ def test_destroy_rejects_extra_arguments(runner):
 
 
 def test_destroy_command_still_completes(runner):
-    result = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "")
+    result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "")
 
     assert result.returncode == 0
     assert "destroy" in result.stdout.splitlines()
 
 
 def test_destroy_yes_option_is_completed(runner):
-    result = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "destroy", "--")
+    result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "destroy", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["--help", "--yes"]
@@ -180,7 +180,7 @@ def test_destroy_yes_option_is_completed(runner):
 
 def test_destroy_yes_option_is_completed_with_description(runner):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "destroy", "--"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "destroy", "--"
     )
 
     assert result.returncode == 0

@@ -25,17 +25,14 @@ pub(crate) enum State {
         /// 只找到开头没找到结尾：用户删过结尾行，或者手抄漏了。
         closed: bool,
     },
-    /// `install.sh` 写的裸行，没有标记。
-    Legacy { line: usize },
 }
 
 impl State {
     /// 补全在文件里的位置；没有补全时返回 `None`。拆出来是因为状态表要整句、
-    /// `add` 的提示只要括号里那半句。
+    /// 已安装提示只要括号里那半句。
     pub(crate) fn location(&self) -> Option<String> {
         match self {
             State::Missing => None,
-            State::Legacy { line } => Some(trf!("line {}, no markers", "第 {} 行，无标记", line)),
             State::Block {
                 start,
                 closed: false,
@@ -67,11 +64,6 @@ impl State {
             None => tr!("not installed", "未安装").to_string(),
         }
     }
-
-    /// 装是装了，但没有标记：`add` 该劝一次「摘了重装」。
-    pub(crate) fn is_outdated(&self) -> bool {
-        matches!(self, State::Legacy { .. })
-    }
 }
 
 /// 补全块的内容。
@@ -80,10 +72,10 @@ pub(crate) fn snippet(shell: &str) -> String {
     // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c print completion {shell} | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c completion {shell} | Out-String | Invoke-Expression }}"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk -c print completion {shell}); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell}); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -119,29 +111,25 @@ pub(crate) fn inspect(text: &str) -> State {
         };
     }
 
-    for (index, line) in lines.iter().enumerate() {
-        if is_legacy(line) {
-            return State::Legacy { line: index + 1 };
-        }
-    }
-
     State::Missing
 }
 
-/// 追加补全块；已经装过（块或旧裸行）时返回 `None`，让调用方报「已装」。
-pub(crate) fn add(text: &str, shell: &str) -> Option<String> {
-    if inspect(text) != State::Missing {
-        return None;
+/// 保证文件里有当前 shell 的补全块：没有就追加，块内容旧了就原地换掉。
+///
+/// 已经是当前内容时返回 `None`；文件没有可加的空行或块体变化时返回新全文。
+pub(crate) fn ensure(text: &str, shell: &str) -> Option<String> {
+    let block = snippet(shell);
+    match inspect(text) {
+        State::Missing => Some(append(text, &block)),
+        State::Block { start, end, .. } => replace(text, start, end, &block),
     }
-    Some(append(text, &snippet(shell)))
 }
 
-/// 摘掉补全块或旧裸行；本来就没有时返回 `None`。
+/// 摘掉补全块；本来就没有时返回 `None`。
 pub(crate) fn remove(text: &str) -> Option<String> {
     let (start, end) = match inspect(text) {
         State::Missing => return None,
         State::Block { start, end, .. } => (start, end),
-        State::Legacy { line } => (line, line),
     };
 
     let lines = split_lines(text);
@@ -308,24 +296,25 @@ fn is_blank(line: &str) -> bool {
     trim(line).is_empty()
 }
 
-/// `install.sh` 写过的裸行；判定与 `uninstall.sh` 的正则同源。标记行要先排除，
-/// 否则未闭合的块会被当成裸行。
-fn is_legacy(line: &str) -> bool {
-    let text = trim(line);
-    if text.is_empty() || [BEGIN, END].contains(&text) {
-        return false;
+/// 把 `start..end` 行（1 起始、含端点）换成当前块；内容没变时返回 `None`。
+fn replace(text: &str, start: usize, end: usize, block: &str) -> Option<String> {
+    let lines = split_lines(text);
+    if start == 0 || start > lines.len() {
+        return None;
     }
-    text.contains("byk")
-        && (text.contains("__api__ completion")
-            || text.contains("print completion")
-            || text.contains("byk completion"))
-}
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let body = format!("{}\n", block.replace('\n', eol));
 
-/// 装过的块里还写着旧的调用形式（`byk print candidates` / `byk print completion`）。
-///
-/// 内置命令这一版起只从 `-c` 进入，块里的命令会失败，得重装一次才恢复补全。
-pub(crate) fn calls_the_old_form(text: &str) -> bool {
-    text.contains("byk print candidates") || text.contains("byk print completion")
+    let mut output = String::with_capacity(text.len() + body.len());
+    for line in &lines[..start - 1] {
+        output.push_str(line);
+    }
+    output.push_str(&body);
+    for line in &lines[end.min(lines.len())..] {
+        output.push_str(line);
+    }
+
+    (output != text).then_some(output)
 }
 
 fn temp_path(path: &Path) -> PathBuf {
@@ -338,10 +327,7 @@ fn temp_path(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    const ZSH: &str =
-        "if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi";
-    const ZSH_LEGACY: &str =
-        "if command -v byk >/dev/null 2>&1; then source <(byk completion zsh); fi";
+    const ZSH: &str = "if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi";
 
     #[test]
     fn missing_on_empty_file() {
@@ -397,7 +383,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi\n\
              # End of byk cli completions"
         );
     }
@@ -407,7 +393,7 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c print completion pwsh | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
@@ -417,32 +403,8 @@ mod tests {
     }
 
     #[test]
-    fn recognises_the_install_script_line() {
-        let state = inspect(&format!("export A=1\n{ZSH}\n"));
-        assert_eq!(state, State::Legacy { line: 2 });
-        assert_eq!(state.label(), "installed (line 2, no markers)");
-
-        // 更老的 install.sh 写的是不带 `__api__` 的形式；两代都还能认出来
-        assert_eq!(
-            inspect(&format!("{ZSH_LEGACY}\n")),
-            State::Legacy { line: 1 }
-        );
-    }
-
-    #[test]
-    fn only_the_old_call_form_counts_as_stale() {
-        // 上一代块里写的是 `byk print completion` / `byk print candidates`
-        assert!(calls_the_old_form(
-            "if command -v byk >/dev/null 2>&1; then source <(byk print completion zsh); fi"
-        ));
-        assert!(calls_the_old_form(
-            "byk print candidates --delegate 2>/dev/null"
-        ));
-        // 再老的一代（`byk completion`）没有标记，由 `is_outdated` 那条路管
-        assert!(!calls_the_old_form(ZSH_LEGACY));
-        // 现在生成的块走 `-c`，不该被误判
-        assert!(!calls_the_old_form(ZSH));
-        assert!(!calls_the_old_form(&snippet("zsh")));
+    fn an_unmarked_line_is_just_user_content() {
+        assert_eq!(inspect(&format!("export A=1\n{ZSH}\n")), State::Missing);
     }
 
     #[test]
@@ -459,27 +421,27 @@ mod tests {
     }
 
     #[test]
-    fn add_appends_a_block_after_a_blank_line() {
-        let text = add("export A=1\n", "zsh").unwrap();
+    fn ensure_appends_a_block_after_a_blank_line() {
+        let text = ensure("export A=1\n", "zsh").unwrap();
         assert_eq!(text, format!("export A=1\n\n{BEGIN}\n{ZSH}\n{END}\n"));
     }
 
     #[test]
-    fn add_does_not_double_the_blank_line() {
-        let text = add("export A=1\n\n", "zsh").unwrap();
+    fn ensure_does_not_double_the_blank_line() {
+        let text = ensure("export A=1\n\n", "zsh").unwrap();
         assert_eq!(text, format!("export A=1\n\n{BEGIN}\n{ZSH}\n{END}\n"));
     }
 
     #[test]
-    fn add_fixes_a_missing_final_newline() {
-        let text = add("export A=1", "zsh").unwrap();
+    fn ensure_fixes_a_missing_final_newline() {
+        let text = ensure("export A=1", "zsh").unwrap();
         assert_eq!(text, format!("export A=1\n\n{BEGIN}\n{ZSH}\n{END}\n"));
     }
 
     #[test]
-    fn add_creates_the_block_in_an_empty_file() {
+    fn ensure_creates_the_block_in_an_empty_file() {
         assert_eq!(
-            add("", "fish").unwrap(),
+            ensure("", "fish").unwrap(),
             format!(
                 "{BEGIN}\n{}\n{END}\n",
                 snippet("fish").lines().nth(1).unwrap()
@@ -488,15 +450,34 @@ mod tests {
     }
 
     #[test]
-    fn add_is_idempotent() {
-        let once = add("", "zsh").unwrap();
-        assert!(add(&once, "zsh").is_none());
-        assert!(add(&format!("{ZSH}\n"), "zsh").is_none());
+    fn ensure_is_idempotent() {
+        let once = ensure("", "zsh").unwrap();
+        assert!(ensure(&once, "zsh").is_none());
+        assert!(ensure(&format!("{BEGIN}\n{ZSH}\n{END}\n"), "zsh").is_none());
     }
 
     #[test]
-    fn add_keeps_crlf_files_crlf() {
-        let text = add("export A=1\r\n", "zsh").unwrap();
+    fn ensure_replaces_an_outdated_block_in_place() {
+        let old = format!(
+            "export A=1\n\n{BEGIN}\nif command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi\n{END}\nexport B=2\n"
+        );
+        let updated = ensure(&old, "zsh").unwrap();
+        assert_eq!(
+            updated,
+            format!("export A=1\n\n{BEGIN}\n{ZSH}\n{END}\nexport B=2\n")
+        );
+    }
+
+    #[test]
+    fn ensure_closes_an_unclosed_block() {
+        let old = format!("export A=1\n\n{BEGIN}\n{ZSH}\n");
+        let updated = ensure(&old, "zsh").unwrap();
+        assert_eq!(updated, format!("export A=1\n\n{BEGIN}\n{ZSH}\n{END}\n"));
+    }
+
+    #[test]
+    fn ensure_keeps_crlf_files_crlf() {
+        let text = ensure("export A=1\r\n", "zsh").unwrap();
         assert!(!text.replace("\r\n", "").contains('\n'), "{text:?}");
         assert!(text.ends_with("\r\n"));
     }
@@ -508,18 +489,10 @@ mod tests {
     }
 
     #[test]
-    fn remove_round_trips_with_add() {
+    fn remove_round_trips_with_ensure() {
         let original = "export A=1\nexport B=2\n";
-        let with_block = add(original, "zsh").unwrap();
+        let with_block = ensure(original, "zsh").unwrap();
         assert_eq!(remove(&with_block).unwrap(), original);
-    }
-
-    #[test]
-    fn remove_takes_the_legacy_line() {
-        assert_eq!(
-            remove(&format!("export A=1\n{ZSH}\nexport B=2\n")).unwrap(),
-            "export A=1\nexport B=2\n"
-        );
     }
 
     #[test]

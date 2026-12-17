@@ -373,7 +373,7 @@ def test_set_rejects_empty_path(runner):
 
 
 def test_set_is_completed_with_description(runner):
-    result = runner.run("-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "se")
+    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "se")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -383,7 +383,7 @@ def test_set_is_completed_with_description(runner):
 
 def test_set_options_are_completed_with_descriptions(runner):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "set", "--"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "set", "--"
     )
 
     assert result.returncode == 0
@@ -403,7 +403,7 @@ def test_set_options_are_completed_with_descriptions(runner):
 
 
 def test_set_options_are_completed_after_key(runner):
-    result = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "set", "build", "--")
+    result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "set", "build", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -423,7 +423,7 @@ def test_set_options_are_completed_after_key(runner):
 
 def test_set_options_are_completed_after_key_with_descriptions(runner):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "set", "build", "--c"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "set", "build", "--c"
     )
 
     assert result.returncode == 0

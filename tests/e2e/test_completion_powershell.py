@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 # 用成员枚举代替 ForEach-Object，模板里就不必跟 PowerShell 的 `{}` 打交道
-SCRIPT = """byk -c print completion powershell | Out-String | Invoke-Expression
+SCRIPT = """byk -c completion powershell | Out-String | Invoke-Expression
 $line = '__LINE__'
 $result = TabExpansion2 $line $line.Length
 ($result.CompletionMatches.__FIELD__ -join "`n")

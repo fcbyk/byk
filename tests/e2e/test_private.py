@@ -83,7 +83,7 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
         },
     )
 
-    result = runner.run("-c", "print", "candidates", "", cwd=str(tmp_path))
+    result = runner.run("-c", "completion", "candidates", "", cwd=str(tmp_path))
 
     assert result.returncode == 0
     # 私有别名与分组不出现在合并空间；`--scope` 之后才补得出来

@@ -1,14 +1,12 @@
 //! `byk -c print`：打印 byk 自己知道的事，从不运行别名、从不写磁盘。
 //!
-//! 请求分两种输出形态（见 [`requests::Shape`]）：报告有两套形态、`--json` 可切；
-//! 直出只有一种，`--json` 在那里是错误。`paths <name>` 从报告里取一个裸值，
-//! 同样拒绝 `--json`。
+//! `print` 只列请求与分发；每个请求自己的参数和选项写在 `print <请求> -h` 里，
+//! `--json` 只是报告类请求自己的开关（见 [`requests::Shape`]）。
 //!
 //! stdout 只放数据，错误与警告走 stderr 并以非零码退出。
 
 mod alias;
 mod check;
-mod direct;
 mod layout;
 mod page;
 mod paths;
@@ -22,9 +20,7 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-use requests::{
-    PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, SHELLS, Shape, find, json_option,
-};
+use requests::{PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, Shape, find, json_option};
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let Some((request, args)) = args.split_first() else {
@@ -73,19 +69,15 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
         "paths" => paths::run(&args, json, layout),
         "check" => check::run(&args, json, layout),
         "resolve" => resolve::run(&args, json, layout),
-        "completion" => direct::completion(&args),
-        "candidates" => direct::candidates(&args, layout),
         name => unreachable!("unregistered print request: {name}"),
     }
 }
 
 /// 剥掉 `--json` 并报出有没有要求过它。
 ///
-/// 边界随请求而异：`resolve` 在 `<key>` 之后把词递给别名，所以只剥 key 之前；
-/// `candidates` 收到的每个词都可能是正在补的那个，`--json` 在那里只是一个候选。
+/// 边界随请求而异：`resolve` 在 `<key>` 之后把词递给别名，所以只剥 key 之前。
 fn strip_json(info: &RequestInfo, args: &[String]) -> (bool, Vec<String>) {
     match info.name {
-        "candidates" => (false, args.to_vec()),
         "resolve" => strip_json_until_key(args),
         _ => {
             let mut json = false;
@@ -137,20 +129,13 @@ fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
     (json, rest)
 }
 
-/// 值/直出请求被塞了 `--json`：说清楚没有第二种形态，并指一条有 JSON 的路。
+/// 单形态请求被塞了 `--json`：说清楚它没有第二种形态。
 fn json_refusal(name: &str) -> String {
-    let why = match name {
-        "completion" => tr!(
-            "a shell script has no JSON form",
-            "shell 脚本没有 JSON 形态"
-        ),
-        "candidates" => tr!(
-            "one candidate per line has no JSON form",
-            "逐行候选没有 JSON 形态"
-        ),
-        _ => tr!("this request has no JSON form", "这个请求没有 JSON 形态"),
-    };
-    trf!("{}; --json does not apply", "{}；--json 不适用", why)
+    trf!(
+        "{} has no JSON form; --json does not apply",
+        "{} 没有 JSON 形态；--json 不适用",
+        name
+    )
 }
 
 fn unknown_request(name: &str) -> String {
@@ -178,12 +163,9 @@ pub(super) fn out_json<T: Serialize>(value: &T) -> Result<i32, String> {
     Ok(0)
 }
 
-/// 补全说明：请求名、`--json`、`paths` 的取值与 `completion` 的 shell。
+/// 补全说明：请求名、`--json`、`paths` 的取值。
 pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static str> {
     let Some(request) = context.first() else {
-        if candidate == json_option().0 {
-            return Some(json_option().1);
-        }
         return requests::describe(candidate);
     };
 
@@ -192,10 +174,6 @@ pub(crate) fn describe(context: &[String], candidate: &str) -> Option<&'static s
             .iter()
             .find(|(name, _)| *name == candidate)
             .map(|(_, description)| description.get()),
-        "completion" => SHELLS.contains(&candidate).then_some(tr!(
-            "A shell byk can register completion for",
-            "byk 可注册补全的 shell"
-        )),
         _ => requests::options(request)
             .into_iter()
             .find(|(flag, _)| flag.split(' ').next() == Some(candidate))
@@ -230,23 +208,18 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Option<Vec<String>> {
             .filter(|name| name.starts_with(partial))
             .map(|name| (*name).to_string())
             .collect(),
-        "completion" => SHELLS
-            .iter()
-            .filter(|shell| shell.starts_with(partial))
-            .map(|shell| (*shell).to_string())
-            .collect(),
         _ => Vec::new(),
     })
 }
 
-/// `-` 开头的候选：请求自己的开关，或 `print` 这一层只有 `--json` 与帮助。
+/// `-` 开头的候选：请求自己的开关，或 `print` 这一层只有帮助。
 fn candidate_flags(request: Option<&String>, partial: &str) -> Vec<String> {
     let flags: Vec<String> = match request {
         Some(request) => requests::options(request)
             .into_iter()
             .map(|(flag, _)| flag)
             .collect(),
-        None => vec![json_option().0.to_string(), "--help, -h".to_string()],
+        None => vec!["--help, -h".to_string()],
     };
 
     // `--help, -h` 是一条说明里的两种写法，逐个拆开再过滤
@@ -300,13 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn candidates_never_treats_json_as_a_flag() {
-        let (json, rest) = strip_json_call(&["--json"], "candidates");
-        assert!(!json);
-        assert_eq!(rest, ["--json"]);
-    }
-
-    #[test]
     fn json_before_the_request_is_an_error() {
         let error = run(
             &["--json".into(), "paths".into()],
@@ -319,11 +285,12 @@ mod tests {
     #[test]
     fn refusals_name_the_request() {
         let error = run(
-            &["completion".into(), "zsh".into(), "--json".into()],
+            &["alias".into(), "--json".into()],
             &PathLayout::with_name("fcbyk_test_print"),
         )
         .unwrap_err();
         assert!(error.contains("--json does not apply"), "{error}");
+        assert!(error.contains("alias"), "{error}");
     }
 
     #[test]

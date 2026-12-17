@@ -332,11 +332,11 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
     runner.prepare_alias_json("src", {"build": "echo hi"})
     (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
 
-    alias_only = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "alias@")
+    alias_only = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "alias@")
     local_only = runner.run(
-        "-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "work@", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "work@", cwd=str(tmp_path)
     )
-    path_partial = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "./")
+    path_partial = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "./")
 
     assert alias_only.returncode == 0
     assert alias_only.stdout.splitlines() == ["alias@src"]
@@ -348,8 +348,8 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
 def test_link_and_init_link_complete_sources(runner):
     runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    link = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "link", "alias@")
-    init = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "init", "--link", "alias@")
+    link = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "link", "alias@")
+    init = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "init", "--link", "alias@")
 
     assert link.returncode == 0
     assert link.stdout.splitlines() == ["alias@src"]
@@ -772,11 +772,11 @@ def curl_urls(log):
 
 
 def test_clone_source_prefixes_are_completed(runner):
-    prefixes = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "git")
-    short = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "-g")
-    long = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "clone", "--")
+    prefixes = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "git")
+    short = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "-g")
+    long = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "clone", "--")
     both = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "clone", "-"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "clone", "-"
     )
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]

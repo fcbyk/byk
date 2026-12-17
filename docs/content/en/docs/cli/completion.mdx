@@ -1,0 +1,215 @@
+---
+title: Completion
+description: byk -c completion — inspect, install, or remove shell completion; print registration scripts and completion candidates
+---
+
+# Completion
+
+`byk -c completion` manages shell completion: inspect the current shell, install completion into its startup file or remove it, or print the registration script for any supported shell. `install` / `uninstall` are the only built-in actions that edit **someone else's file**, so they follow stricter write rules than `config`.
+
+```bash
+byk -c completion                 # same as -h: shell, file, state, and usage in one screen
+byk -c completion install         # install into the current shell's startup file
+byk -c completion uninstall       # remove it
+byk -c completion zsh             # print the zsh registration script
+byk -c completion candidates -- <words...>  # completion protocol used by the scripts
+```
+
+| Command | What it does |
+|---------|--------------|
+| `install` | Write the completion block into the current shell's startup file; reports and stops when current, updates an outdated block in place |
+| `uninstall` | Take the block out; every other byte of the file stays put |
+| `<shell>` | Print that shell's registration script: `zsh` / `bash` / `fish` / `powershell` (`pwsh` is equivalent to `powershell`) |
+| `candidates` | Serve completion candidates to the generated scripts; not normally typed by hand |
+
+`install` / `uninstall` target whichever shell is running byk and take no shell argument; `<shell>` is pure output and does not depend on the current shell.
+
+## Status and help
+
+No argument and `-h` are the same screen, byte for byte: first which shell, which file, and whether completion is installed, then usage, options, and commands.
+
+```bash
+$ byk -c completion
+
+Shell: zsh (from parent process)
+FilePath: /Users/coke/.zshrc
+Completion: installed (lines 3-5)
+
+Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]
+
+Options:
+  --help, -h  Show this help
+
+Commands:
+  install     Install shell completion into the current shell's startup file
+  uninstall   Remove shell completion from the current shell's startup file
+  candidates  Print completion candidates for the generated scripts
+
+Shells:
+  zsh, bash, fish, powershell  Print that shell's registration script
+```
+
+The first three fields are one level: same label colour, one space after the colon and then the value — no padding for alignment, since paths differ so much in length that the filler would outweigh the information. When `.zshrc` is a symlink into a dotfiles repository, a `Target:` line in the same column names the file that is really written — and that is where the write goes, so the link itself never turns into a regular file.
+
+`Completion:` reads `not installed`, `installed (lines 3-5)`, `installed (line 3, block not closed)`, and so on; it comes from a read-only inspection and changes nothing.
+
+## install / uninstall
+
+`install` writes the marked block into the current shell's startup file; `uninstall` takes it out:
+
+```bash
+byk -c completion install
+byk -c completion uninstall
+```
+
+What `install` does:
+
+| Situation | Result |
+|-----------|--------|
+| File missing or no block | Append the block; reports `Created <path>` first when the file did not exist |
+| Block already current | Touches nothing, reports `already installed` |
+| Block present but outdated (for example, commands from an older version) | Replaces the block body in place, reports `Updated` |
+
+Messages go to stderr; stdout stays empty. After installing it tells you to `source <startup file>` (or `. <profile>` in PowerShell) or restart the shell. `uninstall` with no block also exits 0 and only says `not installed`.
+
+`install` / `uninstall` take no shell argument: they always update the startup file of the shell running byk. Naming another shell is refused and tells you where to run it instead:
+
+```bash
+$ byk -c completion install bash
+`install` takes no arguments: it always updates the startup file of the shell running byk
+Hint: run `byk -c completion install` from bash to change bash completion
+```
+
+The reason is that this kind of mismatch **fails silently**: install into `.bash_profile` from a zsh terminal and the terminal in front of you does nothing, with no message saying it went to the wrong place. To set up bash, run the command in bash — then there is exactly one answer to "which file am I changing".
+
+## Which file it targets
+
+Not by operating system — by environment. macOS defaults to zsh but `/bin/bash` is always there, and Windows has Git Bash. Guessing by OS guesses wrong; identifying the shell does not. PowerShell is the one place where the OS does come in: its `$PROFILE` location differs per operating system — that is PowerShell's own rule, not guessing the shell.
+
+| shell | Startup file |
+|-------|--------------|
+| zsh | `$ZDOTDIR/.zshrc`, else `~/.zshrc` |
+| bash | the first existing of `.bash_profile` → `.bash_login` → `.profile` → `.bashrc`; otherwise `.bash_profile` is created |
+| fish | `$XDG_CONFIG_HOME/fish/config.fish`, else `~/.config/fish/config.fish` |
+| pwsh | `$PROFILE`: `$XDG_CONFIG_HOME/powershell/Microsoft.PowerShell_profile.ps1` on mac / Linux (else `~/.config/powershell/…`), `PowerShell\Microsoft.PowerShell_profile.ps1` under Documents on Windows |
+| powershell | Windows PowerShell 5.1's `$PROFILE`: `WindowsPowerShell\Microsoft.PowerShell_profile.ps1` under Documents |
+
+The bash order is deliberate: a login shell only reads the first three, while `.bashrc` is read by non-login interactive shells — so it comes last, and only when nothing else exists does it tell you which path you are on. Creating `.bash_profile` when none exist is safe, because there is nothing for it to shadow; creating it while `.profile` exists would shadow that file entirely.
+
+The shell is identified as **parent process name → `$SHELL`**. `$SHELL` names the login shell, so after `exec bash` it still says zsh; the parent process is what is actually running. The name comes from `/proc` or `ps` on Unix and a Toolhelp snapshot on Windows, so `powershell.exe` / `pwsh.exe` / `bash.exe` are recognised the same way. Only when that is unavailable (restricted environments, editors that spawn byk directly) does the environment variable take over. The status screen prints the answer together with where it came from:
+
+```
+Shell: zsh (from parent process)
+```
+
+## No `switch`, no naming a shell
+
+The target follows the environment, so there is neither a "change the startup file" subcommand nor an argument to name a shell for `install` / `uninstall`. To change another shell's startup file, run byk from that shell.
+
+## Other shells: cmd, sh
+
+Completion generators cover `zsh`, `bash`, `fish`, and PowerShell (`pwsh` / Windows PowerShell 5.1). Running `byk -c completion` in any other shell is not an error — it simply answers that the current shell points at no file:
+
+```bash
+$ byk -c completion
+
+Shell: sh (from $SHELL)
+FilePath: (none)
+Completion: not available
+Only zsh, bash, fish and PowerShell have a startup file byk can edit
+
+Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]
+...
+```
+
+The screen still lists Usage and Commands, and exits 0: `<shell>` scripts and `candidates` do not depend on the current shell. Only actually running `install` / `uninstall` fails, with exit code 1 and those same two sentences:
+
+```bash
+$ byk -c completion install
+No startup file for sh (from $SHELL)
+Only zsh, bash, fish and PowerShell have a startup file byk can edit
+```
+
+When neither the parent process nor `$SHELL` gives an answer (common in Windows cmd), the `Shell:` line reads `unknown` and the note becomes `Only zsh, bash, fish and PowerShell are supported; run byk from one of them`.
+
+## Printing a registration script: `<shell>`
+
+`byk -c completion <shell>` writes that shell's registration script to stdout, without reading the environment or editing any file:
+
+```bash
+source <(byk -c completion zsh)   # enable in the current zsh for now
+byk -c completion bash > ~/.local/share/bash-completion/completions/byk
+```
+
+Shell names are exactly `zsh`, `bash`, `fish`, and `powershell` (`pwsh` is equivalent to `powershell`); any other name exits 1 and lists the four that work:
+
+```text
+Unsupported shell: nushell
+  Supported: zsh, bash, fish, powershell
+```
+
+On Tab the registration script calls `byk -c completion candidates -- <words...>`; see the protocol below.
+
+## The `candidates` protocol
+
+`candidates [--with-descriptions] [--after-space] [--delegate] -- <words...>`
+
+Hand it the words already typed on the command line and it returns candidates, one per line. This is what the generated completion scripts call; options are parsed only up to the first payload word or `--`, and everything after `--` is a candidate word even when it starts with `-`, so the scripts always put the words after `--`.
+
+An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk -c file`, `byk -c print`, and `byk -c completion` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `print` completes request names and values, and `completion` completes command names and shell names.
+
+With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+
+```bash
+$ byk -c completion candidates -- grp ''
+inner
+
+$ byk -c completion candidates -- --scope work@ops dev
+build
+test
+```
+
+The empty word at the end marks a cursor that sits after a space: `candidates -- grp ''` (Tab after `byk grp `) returns `grp`'s children, because the merged space is walked by words. `--after-space` appends that empty word for you, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
+
+`--delegate` is only passed by the zsh script. When the matched leaf ends with `${args}` or `${...args}`, it returns no candidates: it prints `\x01delegate` on the first line, then one target word per line; the script swaps `byk` and the alias path for those words and hands the line to zsh's own completion. Placeholders like `{name}` and `${N}` take values by name or index, so their position is not fixed and they are never delegated. A target that is byk's own command line gets no marker: the words after `byk` are completed as candidates here, with or without `--delegate`.
+
+Each call is a read-only scan, and scan-time warnings about alias files still go to stderr — stdout holds candidates only, which is why the completion script can wrap it in `$(...)`.
+
+## How completion hooks up
+
+`byk -c completion install` writes a marked block into the startup file:
+
+```bash
+# The following lines have been added by byk to enable byk cli completions.
+if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh); fi
+# End of byk cli completions
+```
+
+PowerShell gets its own syntax; the block in `$PROFILE` looks like this:
+
+```powershell
+# The following lines have been added by byk to enable byk cli completions.
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion powershell | Out-String | Invoke-Expression }
+# End of byk cli completions
+```
+
+In PowerShell the completion covers the global options and byk's own arguments — merged aliases, file keys, built-in commands, and the verbs, options and keys behind them. Arguments meant for the target command are left alone, as in the other shells.
+
+:::note Windows PowerShell 5.1 and single-dash words
+5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.
+:::
+
+## Write rules
+
+This is the only builtin that edits **someone else's** file, so its rules differ from `byk.config.json`:
+
+- only the marked block (`# The following lines have been added by byk to enable byk cli completions.` through `# End of byk cli completions`) is inserted or removed — every other byte stays, including hand-written order and CRLF endings. The markers are full sentences rather than `# >>> ... >>>` because a startup file is read by people;
+- symlinks are written through, and stay symlinks;
+- lines without markers are user content: they are never treated as byk's block and `uninstall` does not remove them; run `install` if you want completion and clean up any stale lines yourself;
+- idempotent: a second `install` adds nothing; an outdated block is updated in place; `uninstall` with nothing installed does nothing and exits 0.
+
+The installer no longer writes that line — like pip, it only puts the binary in place. Turn completion on once, yourself:
+
+```bash
+byk -c completion install
+```

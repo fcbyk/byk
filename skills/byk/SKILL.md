@@ -24,7 +24,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 |---|---|
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `config`, `file`, `hash`, `print`, `shell` |
+| `byk -c <builtin> <args...>` | Run a builtin: `completion`, `config`, `file`, `hash`, `print`, `skill` |
 
 Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files.
 

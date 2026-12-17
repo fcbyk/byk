@@ -26,8 +26,8 @@
   },
   {
     "type": "file",
-    "name": "shell",
-    "label": "Shell"
+    "name": "completion",
+    "label": "Completion"
   },
   {
     "type": "file",

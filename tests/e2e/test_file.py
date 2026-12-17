@@ -104,7 +104,7 @@ def test_file_without_a_target_lists_the_addresses(runner):
     assert "Usage: byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]..." in bare.stdout
     assert "  work@<name>" in bare.stdout
     assert "  alias@<name>" in bare.stdout
-    # `config` / `shell` 与 `file` 平级，不是它的目标
+    # `config` / `completion` 与 `file` 平级，不是它的目标
     assert "  config " not in bare.stdout
     assert "  init" in bare.stdout
 
@@ -141,7 +141,7 @@ def test_help_flag_after_verb_shows_verb_help(runner):
 def test_complete_offers_verbs_after_file_token(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
-    verbs = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "")
+    verbs = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "")
 
     assert verbs.returncode == 0
     assert "init" in verbs.stdout.splitlines()

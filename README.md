@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in: `config` for byk's settings, `file` for alias files, `hash` for the integrity hash lock, `skill` for the agent skill, `shell` for completion, `print` for byk's info
+- `byk -c <builtin>` — runs a built-in: `config` for byk's settings, `completion` for shell completion, `file` for alias files, `hash` for the integrity hash lock, `skill` for the agent skill, `print` for byk's info
 
 Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 

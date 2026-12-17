@@ -143,9 +143,9 @@ def test_unknown_command_lists_available_commands(runner):
 
 
 def test_help_flags_are_completed(runner):
-    verbs = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "")
-    short = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "-")
-    options = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "set", "--")
+    verbs = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "")
+    short = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "-")
+    options = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "set", "--")
 
     assert verbs.returncode == 0
     assert "help" not in verbs.stdout.splitlines()

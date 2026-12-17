@@ -185,16 +185,16 @@ def test_json_rejects_arguments(runner):
 
 
 def test_json_command_is_completed(runner):
-    result = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "")
+    result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "")
 
     assert result.returncode == 0
     assert "json" in result.stdout.splitlines()
 
 
 def test_json_options_are_completed(runner):
-    both = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "json", "--")
-    expand = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "json", "--e")
-    no_check = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "json", "--n")
+    both = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "json", "--")
+    expand = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "json", "--e")
+    no_check = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "json", "--n")
 
     assert both.stdout.splitlines() == ["--help", "--expand", "--no-check"]
     assert expand.stdout.splitlines() == ["--expand"]
@@ -203,7 +203,7 @@ def test_json_options_are_completed(runner):
 
 def test_json_options_are_completed_with_descriptions(runner):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "json", "--"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "json", "--"
     )
 
     assert result.stdout.splitlines() == [
@@ -214,7 +214,7 @@ def test_json_options_are_completed_with_descriptions(runner):
 
 
 def test_json_options_are_not_offered_without_dash(runner):
-    result = runner.run("-c", "print", "candidates", "-c", "file", "alias@ops", "json", "")
+    result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "json", "")
 
     assert result.returncode == 0
     assert result.stdout == ""

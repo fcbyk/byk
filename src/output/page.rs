@@ -345,16 +345,16 @@ mod tests {
     #[test]
     fn command_page_lists_every_builtin() {
         const TEST_BUILTINS: &[(&str, &str)] = &[
+            ("completion", "manage shell completion"),
             ("file", "edit byk's files"),
             ("print", "print what byk knows"),
-            ("shell", "manage shell completion"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["file", "print", "shell"] {
+        for name in ["completion", "file", "print"] {
             assert!(
                 lines
                     .iter()

@@ -186,10 +186,10 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "按完整性哈希锁校验别名文件。" in r.stdout
     assert "用法: byk -c hash [命令 [选项]]" in r.stdout
 
-    r = runner.run("-c", "shell")
+    r = runner.run("-c", "completion")
     assert r.returncode == 0, r.stderr
     assert "补全:" in r.stdout
-    assert "用法: byk -c shell [选项] [命令] [项]" in r.stdout
+    assert "用法: byk -c completion [选项] [命令 | <shell>]" in r.stdout
 
     r = runner.run("-c", "file", "nope@x", "bogus")
     assert r.returncode == 1

@@ -1,16 +1,16 @@
-//! 内置命令：`config`、`file`、`hash`、`print`、`skill`、`shell`。
+//! 内置命令：`config`、`completion`、`file`、`hash`、`print`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
-//! `skill` 装内嵌的 agent skill；`shell` 管当前 shell 启动文件里的补全块；
+//! `skill` 装内嵌的 agent skill；`completion` 管当前 shell 的补全集成；
 //! `print` 只读地打印 byk 知道的事。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
+pub(crate) mod completion;
 pub(crate) mod config;
 pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod print;
-pub(crate) mod shell;
 pub(crate) mod skill;
 
 use crate::i18n::{Text, trf};
@@ -27,6 +27,13 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "edit byk's settings",
             zh: "编辑 byk 的设置",
+        },
+    ),
+    (
+        "completion",
+        Text {
+            en: "manage shell completion",
+            zh: "管理 shell 补全",
         },
     ),
     (
@@ -55,13 +62,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "install or print the agent skill",
             zh: "安装或打印 agent skill",
-        },
-    ),
-    (
-        "shell",
-        Text {
-            en: "manage shell completion",
-            zh: "管理 shell 补全",
         },
     ),
 ];
@@ -96,12 +96,12 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 /// `config set` 与 `work@ops set` 的 `set` 不是同一套动词。
 pub(crate) fn describe(command: &str, context: &[String], candidate: &str) -> Option<&'static str> {
     match command {
+        "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
         "print" => print::describe(context, candidate),
         "skill" => skill::describe(candidate),
-        "shell" => shell::describe(candidate),
         _ => None,
     }
 }
@@ -122,12 +122,12 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
 
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
+        "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
         "print" => print::run(args, layout).map(Outcome::from_code),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
-        "shell" => shell::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "file", "hash", "print", "skill", "shell"] {
+        for name in ["config", "completion", "file", "hash", "print", "skill"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -166,7 +166,7 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec!["config", "file", "hash", "print", "skill", "shell"]
+            vec!["config", "completion", "file", "hash", "print", "skill"]
         );
     }
 
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn descriptions_come_from_the_same_table() {
-        assert_eq!(describe_name("shell"), Some("manage shell completion"));
+        assert_eq!(describe_name("completion"), Some("manage shell completion"));
         assert_eq!(describe_name("file"), Some("edit alias files"));
         assert_eq!(describe_name("config"), Some("edit byk's settings"));
         assert_eq!(describe_name("sprout"), None);

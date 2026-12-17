@@ -121,7 +121,7 @@ def test_rename_refuses_dangling_symlink_target(runner, tmp_path):
 
 
 def test_rename_is_completed_with_description(runner):
-    result = runner.run("-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "r")
+    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "r")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [

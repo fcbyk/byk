@@ -246,7 +246,7 @@ def test_check_findings_stay_silent_on_execution(runner, tmp_path):
 
 def test_print_requests_are_completed_with_description(runner, tmp_path):
     result = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "print", "ch", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "print", "ch", cwd=str(tmp_path)
     )
 
     assert result.returncode == 0

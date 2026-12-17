@@ -7,7 +7,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
 
-它的命令行只有三层——**别名**、**六个内置命令**（`config`、`file`、`hash`、`print`、`skill`、`shell`）和**四个选项**。除了保留字，任何一个词都可以是别名。
+它的命令行只有三层——**别名**、**六个内置命令**（`config`、`completion`、`file`、`hash`、`print`、`skill`）和**四个选项**。除了保留字，任何一个词都可以是别名。
 
 ## 安装
 
@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 安装脚本只负责把二进制放进 `PATH`。补全单独装一次：
 
 ```bash
-byk -c shell add completion
+byk -c completion install
 ```
 
 ## 快速开始
@@ -74,7 +74,7 @@ byk --scope work@hello hello
 - [Print](/docs/cli/print) —— `byk -c print <请求>`：byk 的信息
 - [Config](/docs/cli/config) —— `byk -c config`：设置项与额外的文件域
 - [Hash](/docs/cli/hash) —— `byk -c hash`：别名文件完整性哈希锁
-- [Shell](/docs/cli/shell) —— `byk -c shell`：启动文件里的补全块
+- [Completion](/docs/cli/completion) —— `byk -c completion`：安装补全与注册脚本
 - [快速开始](/docs/alias/start) —— 三分钟写出第一个别名文件
 - [别名配置](/docs/alias/config) —— 字段、继承、冲突、文件作用域
 - [参数处理](/docs/alias/placeholders) —— 占位符与参数消耗规则

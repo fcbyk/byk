@@ -7,7 +7,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
 
-Its command line has only three layers — **aliases**, **six built-in commands** (`config`, `file`, `hash`, `print`, `skill`, and `shell`), and **four options**. Everything that is not reserved is an alias name.
+Its command line has only three layers — **aliases**, **six built-in commands** (`config`, `completion`, `file`, `hash`, `print`, and `skill`), and **four options**. Everything that is not reserved is an alias name.
 
 ## Installation
 
@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 The install script puts the binary on `PATH`. Completion is installed separately, once:
 
 ```bash
-byk -c shell add completion
+byk -c completion install
 ```
 
 ## Quick Start
@@ -74,7 +74,7 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 - [Print](/docs/cli/print) — `byk -c print <request>`: byk's info
 - [Config](/docs/cli/config) — `byk -c config`: settings and extra file domains
 - [Hash](/docs/cli/hash) — `byk -c hash`: alias file integrity hash lock
-- [Shell](/docs/cli/shell) — `byk -c shell`: the completion block in your startup file
+- [Completion](/docs/cli/completion) — `byk -c completion`: install completion and print registration scripts
 - [Quick Start](/docs/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file scope
 - [Placeholders](/docs/alias/placeholders) — placeholder syntax and argument consumption rules

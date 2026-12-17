@@ -270,7 +270,7 @@ mod tests {
             complete(&words(&[]), "a", &layout),
             Some(vec!["alias@".to_string()])
         );
-        // `config` / `tap` / `shell` 不再是 `file` 的目标
+        // `config` / `tap` / `completion` 不再是 `file` 的目标
         assert_eq!(complete(&words(&[]), "c", &layout), Some(Vec::new()));
         assert_eq!(complete(&words(&[]), "nope", &layout), Some(Vec::new()));
     }

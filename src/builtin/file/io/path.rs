@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_bare_word_is_not_a_file() {
-        // 文件地址必须带 `@`：`config` / `shell` 由 `file` 自己接走，裸词到这里就是错
+        // 文件地址必须带 `@`：内置命令（`config` / `completion` 等）由 `-c` 接走，裸词到这里就是错
         assert_eq!(
             parse(&layout(), "file", &args(&["list"])),
             Err(UsageError::UnknownTarget("file".to_string()))

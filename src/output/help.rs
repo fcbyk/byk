@@ -1,8 +1,5 @@
 //! 内置命令帮助页的公共骨架：动词描述、Usage 与 Options。
 
-use colored::Colorize;
-
-use super::table;
 use crate::i18n::{Text, tr};
 
 /// 一个内置命令动词：名字、描述与位置参数片段。
@@ -67,23 +64,6 @@ pub(crate) fn requested_verb_help(
     rest.iter()
         .any(|arg| arg == "-h" || arg == "--help")
         .then_some(info)
-}
-
-/// 逐动词页的公共骨架：描述、命令自己的上下文行、Usage、Options。
-///
-/// 返回文本停在 Options 段的末尾换行上，调用方还能追加自己的段，最后再补空行。
-pub(crate) fn render_verb_page(base: &str, info: &VerbInfo, context: &str) -> String {
-    let mut output = String::from("\n");
-    output.push_str(info.description.get());
-    output.push_str("\n\n");
-    output.push_str(context);
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        info.usage_line(base)
-    ));
-    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
-    output
 }
 
 #[cfg(test)]

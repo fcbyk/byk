@@ -1,11 +1,11 @@
 ---
 title: Print
-description: byk -c print — read-only output for humans, scripts, shell completion, and editor plugins
+description: byk -c print — read-only output for humans, scripts, and editor plugins
 ---
 
 # Print
 
-`byk -c print` is byk's read-only side: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It outputs what byk knows, for you to read as well as for scripts, shell completion, and editor plugins.
+`byk -c print` is byk's read-only side: **it never runs an alias and never writes to disk**, so you can call it as often as you like. It outputs what byk knows, for you to read as well as for scripts and editor plugins.
 
 ```bash
 byk -c print            # list requests
@@ -15,12 +15,12 @@ byk -c print check      # scan diagnostics
 byk -c print resolve    # what an alias would run
 ```
 
-`--json` belongs to the request: it must come after the request name (never before it). It is available only on the three report requests; `alias`, `candidates`, and `completion` have one output form, so `--json` there is an error rather than being ignored.
+Every request owns its own options: `paths`, `check`, and `resolve` accept `--json` — text by default, the same data as JSON with the flag. `alias` has one text form only, so `--json` there is an error rather than being ignored. Run `byk -c print <REQUEST> -h` for a request's options and arguments.
 
 Three rules apply to every request:
 
 - **stdout carries data only** — warnings and errors go to stderr, so `$(byk -c print …)` always yields a clean value
-- **usage errors exit 1** — unknown request, missing argument, unsupported shell, unknown path name
+- **usage errors exit 1** — unknown request, missing argument, unknown path name
 - **no argument slots beyond the table** — one extra argument is an error, not something silently ignored
 
 ## Requests
@@ -31,10 +31,8 @@ Three rules apply to every request:
 | `print paths [<name>]` | CLI directories and alias files; `<name>` prints one bare path |
 | `print check` | Scan diagnostics; the text form exits 1 when there are problems |
 | `print resolve [--scope <file>] <key> [args...]` | What an alias would run, without running it |
-| `print candidates [--with-descriptions] [--after-space] [--delegate] <words...>` | Completion candidates, one per line |
-| `print completion <shell>` | Shell registration script (`zsh` / `bash` / `fish` / `powershell`) |
 
-`paths`, `check`, and `resolve` are **reports**: text by default, `--json` for the same data. `alias`, `candidates`, and `completion` are **direct**: one output form only, no `--json`.
+`paths`, `check`, and `resolve` accept `--json`: text by default, the same data as JSON with the flag. `alias` has one text form only, no `--json`.
 
 ## alias
 
@@ -206,76 +204,6 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
   "description": null
 }
 ```
-
-## candidates
-
-`candidates [--with-descriptions] [--after-space] [--delegate] <words...>`
-
-Hand it the words already typed on the command line and it returns candidates, one per line. This is what the generated completion scripts call.
-
-An empty word lists merged aliases and built-in commands only — a file address is never a first word, it only follows `--scope` or `file`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file address>` only that file's keys are completed. `byk -c file` and `byk -c print` have their own grammars: `remove` completes existing keys, `clone` / `link` / `init --link` complete source files, `print` completes request names and values.
-
-With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
-
-```bash
-$ byk -c print candidates grp ''
-inner
-
-$ byk -c print candidates --scope work@ops dev
-build
-test
-```
-
-The empty word at the end marks a cursor that sits after a space: `candidates grp ''` (Tab after `byk grp `) returns `grp`'s children, because the merged space is walked by words. `--after-space` appends that empty word for you, for shells that cannot pass an empty argument (Windows PowerShell 5.1).
-
-`--delegate` is only passed by the zsh script. When the matched leaf ends with `${args}` or `${...args}`, it returns no candidates: it prints `\x01delegate` on the first line, then one target word per line; the script swaps `byk` and the alias path for those words and hands the line to zsh's own completion. Placeholders like `{name}` and `${N}` take values by name or index, so their position is not fixed and they are never delegated. A target that is byk's own command line gets no marker: the words after `byk` are completed as candidates here, with or without `--delegate`.
-
-Each call is a read-only scan, and scan-time warnings about alias files still go to stderr — stdout holds candidates only, which is why the completion script can wrap it in `$(...)`.
-
-## completion
-
-`completion <shell>`
-
-Prints the completion registration script for a shell, which in turn calls `candidates` on Tab. `pwsh` and `powershell` are the same thing here — one script serves both. An unsupported shell exits 1 and lists the four that work:
-
-```text
-Unsupported shell: nushell
-  Supported: zsh, bash, fish, powershell
-```
-
-You do not need to call this by hand: `byk -c shell add completion` writes it into your startup file. See [Shell](/docs/cli/shell).
-
-## How completion hooks up
-
-`shell` installs completion into your current shell's startup file:
-
-```bash
-byk -c shell add completion
-```
-
-What it writes is a marked block like this:
-
-```bash
-# The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi
-# End of byk cli completions
-```
-
-PowerShell gets its own syntax; the block in `$PROFILE` looks like this:
-
-```powershell
-# The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c print completion powershell | Out-String | Invoke-Expression }
-# End of byk cli completions
-```
-
-In PowerShell the completion covers the global options and byk's own arguments — merged aliases, file keys, built-in commands, and the verbs, options and keys behind them. Arguments meant for the target command are left alone, as in the other shells.
-
-:::note Windows PowerShell 5.1 and single-dash words
-5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.
-:::
-
-`byk -c shell` tells you which file it will touch, and `remove completion` takes the block out without changing anything else. See [Shell](/docs/cli/shell).
 
 ## Versions and compatibility
 

@@ -10,7 +10,7 @@ use crate::model::{Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
 
-pub fn generate(shell: &str) {
+pub fn generate(shell: &str) -> Result<(), String> {
     match shell {
         "zsh" => print_zsh(),
         "bash" => print_bash(),
@@ -18,20 +18,14 @@ pub fn generate(shell: &str) {
         // pwsh 与 Windows PowerShell 共用一份脚本，注册机制相同
         "powershell" | "pwsh" => print_powershell(),
         other => {
-            eprintln!(
-                "{}",
-                trf!("Unsupported shell: {}", "不支持的 shell：{}", other)
-            );
-            eprintln!(
-                "{}",
-                tr!(
-                    "  Supported: zsh, bash, fish, powershell",
-                    "  支持：zsh、bash、fish、powershell"
-                )
-            );
-            std::process::exit(1);
+            return Err(trf!(
+                "Unsupported shell: {}\n  Supported: zsh, bash, fish, powershell",
+                "不支持的 shell：{}\n  支持：zsh、bash、fish、powershell",
+                other
+            ));
         }
     }
+    Ok(())
 }
 
 /// 输出补全候选，一行一个。
@@ -284,7 +278,7 @@ fn builtin_candidates(
         "hash" => Some(builtin::hash::complete(args, partial)),
         "print" => builtin::print::complete(args, partial),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
-        "shell" => Some(builtin::shell::complete(args, partial, layout)),
+        "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
     }
 }
@@ -558,7 +552,7 @@ const ZSH: &str = r##"_byk() {
     local -a lines target items
     local line value desc tab=$'\t'
 
-    lines=( ${(f)"$(byk -c print candidates --delegate --with-descriptions "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
+    lines=( ${(f)"$(byk -c completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
     if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
         target=( "${(@)lines[2,-1]}" )
@@ -641,7 +635,7 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk -c print candidates "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=($(compgen -W "$(byk -c completion candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -666,7 +660,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk -c print candidates "$words" 2>/dev/null
+    byk -c completion candidates -- "$words" 2>/dev/null
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -691,10 +685,11 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('-c', 'print', 'candidates', '--with-descriptions')
+            $arguments = @('-c', 'completion', 'candidates', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }
+            $arguments += '--'
             $arguments += $words
             $lines = @(& byk @arguments 2>$null)
         } finally {
@@ -822,7 +817,7 @@ mod tests {
         let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
 
         assert!(resolved.candidates.contains(&"file".to_string()));
-        assert!(resolved.candidates.contains(&"shell".to_string()));
+        assert!(resolved.candidates.contains(&"completion".to_string()));
         assert!(!resolved.candidates.contains(&"add".to_string()));
         assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
     }
@@ -834,8 +829,8 @@ mod tests {
 
         // `file` 之后是它自己的目标语法，不回到别名查找
         assert!(completions.iter().any(|c| c.starts_with("alias@")));
-        // `config` / `shell` 与 `file` 平级，不再是它的目标
-        for name in ["config", "shell"] {
+        // `config` / `completion` 与 `file` 平级，不再是它的目标
+        for name in ["config", "completion"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
     }
@@ -1610,18 +1605,25 @@ mod tests {
 
     #[test]
     fn delegate_to_byk_resolves_inside() {
-        // `byk csh <TAB>` 等同 `byk -c shell <TAB>`：byk 的命令行只能原地补
+        // `byk csh <TAB>` 等同 `byk -c completion <TAB>`：byk 的命令行只能原地补
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"csh": "byk -c shell ${...args}"}));
+        env.add_alias_file("tools", &json!({"csh": "byk -c completion ${...args}"}));
 
         let args = words(&["csh", ""]);
         let target = delegation_target(&args, &env.layout).expect("target");
-        assert_eq!(target, words(&["byk", "-c", "shell"]));
+        assert_eq!(target, words(&["byk", "-c", "completion"]));
         let inner = byk_target_words(&target, &args).expect("inner words");
-        assert_eq!(inner, words(&["-c", "shell", ""]));
+        assert_eq!(inner, words(&["-c", "completion", ""]));
         assert_eq!(
             candidates(&inner, &env.layout),
-            vec!["add".to_string(), "remove".to_string()]
+            vec![
+                "install".to_string(),
+                "uninstall".to_string(),
+                "zsh".to_string(),
+                "bash".to_string(),
+                "fish".to_string(),
+                "powershell".to_string(),
+            ]
         );
     }
 
@@ -1718,13 +1720,9 @@ mod tests {
     }
 
     #[test]
-    fn generate_zsh_does_not_panic() {
-        // print! 宏输出到 stdout，在测试中由 test runner 自动捕获。
-        // 此处验证 generate 不会因不支持的 shell 等边界条件 panic。
-    }
-
-    #[test]
-    fn generate_unsupported_shell_does_not_panic() {
-        // generate("invalid") 向 stderr 输出错误信息，不应 panic
+    fn generate_unsupported_shell_reports_an_error() {
+        let error = generate("nushell").unwrap_err();
+        assert!(error.contains("Unsupported shell: nushell"), "{error}");
+        assert!(error.contains("zsh, bash, fish, powershell"), "{error}");
     }
 }

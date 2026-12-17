@@ -254,17 +254,17 @@ def test_hash_help_and_completion(runner, tmp_path):
     assert r.returncode == 1
     assert "Unknown hash command" in r.stderr
 
-    r = runner.run("-c", "print", "candidates", "-c", "hash", "")
+    r = runner.run("-c", "completion", "candidates", "-c", "hash", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["lock", "unlock", "verify"]
 
     r = runner.run(
-        "-c", "print", "candidates", "--with-descriptions", "-c", "hash", "un"
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "hash", "un"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["unlock\tDisable the lock"]
 
-    r = runner.run("-c", "print", "candidates", "-c", "hash", "unlock", "--r")
+    r = runner.run("-c", "completion", "candidates", "-c", "hash", "unlock", "--r")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--remove", "--rm"]
 
@@ -449,7 +449,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
     assert "global" in aliases.stdout
     assert "local" not in aliases.stdout
 
-    completion = runner.run("-c", "print", "candidates", "", cwd=str(tmp_path))
+    completion = runner.run("-c", "completion", "candidates", "", cwd=str(tmp_path))
     assert completion.returncode == 0, completion.stderr
     lines = completion.stdout.splitlines()
     assert "global" in lines

@@ -55,7 +55,7 @@ def test_path_rejects_arguments(runner):
 
 
 def test_path_is_completed_with_description(runner):
-    result = runner.run("-c", "print", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "p")
+    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "p")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
