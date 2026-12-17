@@ -14,11 +14,11 @@ byk -c resolve --scope work@run build --env staging
 
 Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file address>` it looks in that file only; without it, in the merged space. The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk -c resolve work@run.build` and `--scope work@run build` reach the same alias.
 
-`--json` must come before `<key>`: everything after the key belongs to the alias, so in `byk -c resolve build --env --json` the `--json` is passed to the alias.
-
 A path segment that starts with `$` is a reserved field or custom metadata, not an alias, and exits 1. Landing on a group is not an executable alias and exits 1 too.
 
-Text output puts the command first, then the other fields; `byk -c resolve dev | head -1` is a quick way to see what will run.
+To resolve a key that starts with `-` (such as `--json`), end option parsing with `--`; every word after it is treated as the key: `byk -c resolve -- --json`.
+
+The result is always JSON, with the fields listed below.
 
 | Field | Meaning |
 |-------|---------|
@@ -37,7 +37,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **`command` is a template when `mode` is `interactive`.** The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation.
 - **`paths` is the effective value, not the configured one.** It comes from `$paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk -c resolve --scope work@i int --json"
+```json title="byk -c resolve --scope work@i int"
 {
   "key": "int",
   "source": "work@i",

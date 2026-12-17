@@ -1,8 +1,6 @@
 //! `byk -c resolve`：别名解析后的完整信息，供人核对、供编辑器直接执行。
 //!
-//! 只读：从不运行别名、从不写磁盘。`--json` 只能写在 `<key>` 之前：key 之后
-//! 全是这个别名的参数，`byk -c resolve build --env --json` 里的 `--json`
-//! 是给别名的。
+//! 只读：从不运行别名、从不写磁盘。解析结果始终以 JSON 输出。
 
 use std::path::PathBuf;
 
@@ -44,9 +42,9 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
             "Resolve inside one alias file; everything after <key> goes to the alias",
             "只在一个别名文件里解析；<键> 之后的参数都传给别名"
         )),
-        "--json" => Some(tr!(
-            "Print the same data as JSON instead of text",
-            "以 JSON 打印同样的数据，而不是文本"
+        "--" => Some(tr!(
+            "End of options: everything after is the key, even if it starts with `-`",
+            "选项结束：其后的词都当作 <键>，即使以 `-` 开头"
         )),
         "--help" | "-h" => Some(tr!("Show this help", "显示此帮助")),
         _ => None,
@@ -58,17 +56,20 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
     if !partial.starts_with('-') || key_present(args) {
         return Vec::new();
     }
-    ["--scope", "--json", "--help", "-h"]
+    ["--scope", "--", "--help", "-h"]
         .into_iter()
         .filter(|flag| flag.starts_with(partial))
         .map(str::to_string)
         .collect()
 }
 
-/// 已经出现过 `<key>` 了吗：`--scope` 连同它的值一起跳过。
+/// 已经出现过 `<key>` 了吗：`--scope` 连同它的值一起跳过，`--` 之后也全是 key。
 fn key_present(args: &[String]) -> bool {
     let mut index = 0;
     while let Some(word) = args.get(index) {
+        if word == "--" {
+            return true;
+        }
         if word == "--scope" {
             index += 2;
             continue;
@@ -88,7 +89,6 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         return write_stdout(help().as_bytes());
     }
 
-    let (json, args) = strip_json_until_key(args);
     let Some((first, rest)) = args.split_first() else {
         return Err(tr!("missing <key>", "缺少 <键>").to_string());
     };
@@ -103,8 +103,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         return write_stdout(help().as_bytes());
     }
 
-    let (scope, words) = split_target(layout, &args)?;
-    if let Some(flag) = words.first().filter(|word| word.starts_with('-')) {
+    let (scope, words, end_of_options) = split_args(layout, args)?;
+    if !end_of_options && let Some(flag) = words.first().filter(|word| word.starts_with('-')) {
         return Err(trf!(
             "Unknown option: {}\nHint: run `byk -c resolve -h`",
             "未知选项：{}\n提示：运行 `byk -c resolve -h`",
@@ -138,47 +138,23 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         description: rc.description,
     };
 
-    if json {
-        return write_stdout(json::pretty_line(&response)?.as_bytes());
-    }
-    write_stdout(render(&response).as_bytes())
+    write_stdout(json::pretty_line(&response)?.as_bytes())
 }
 
-/// 剥掉 `<key>` 之前的 `--json` 并报出有没有要求过它。
+/// 拆开本命令的开关与查找词：`--scope`、旧式点号照旧，`--` 之后的词一律是 key。
 ///
-/// `--scope <file>` 成对跳过，第一个非开关是 key，之后不再剥。
-fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
-    let mut json = false;
-    let mut rest = Vec::new();
-    let mut index = 0;
-    while index < args.len() {
-        let arg = &args[index];
-        if arg == "--json" {
-            json = true;
-            index += 1;
-            continue;
-        }
-        if arg == "--scope" {
-            rest.push(arg.clone());
-            if let Some(value) = args.get(index + 1) {
-                rest.push(value.clone());
-                index += 2;
-            } else {
-                index += 1;
-            }
-            continue;
-        }
-        if arg.starts_with('-') {
-            rest.push(arg.clone());
-            index += 1;
-            continue;
-        }
-        // 第一个非开关词是 key（对未知的 `--scope` 取值也一样）：
-        // 从这里往后全是别名的参数，原样交出去
-        rest.extend_from_slice(&args[index..]);
-        break;
-    }
-    (json, rest)
+/// 返回 `(scope, words, end_of_options)`；`end_of_options` 为真时 `words` 就是
+/// `--` 后面的原文（含可能以 `-` 开头的 key 与别名参数），不再按开关解释。
+fn split_args(
+    layout: &PathLayout,
+    args: &[String],
+) -> Result<(Option<String>, Vec<String>, bool), String> {
+    let Some(pos) = args.iter().position(|arg| arg == "--") else {
+        let (scope, words) = split_target(layout, args)?;
+        return Ok((scope, words, false));
+    };
+    let (scope, _) = split_target(layout, &args[..pos])?;
+    Ok((scope, args[pos + 1..].to_vec(), true))
 }
 
 /// 解析 `--scope` 与旧式点号写法，返回文件 key 与空格分隔的查找词。
@@ -228,50 +204,13 @@ fn split_target(
     Ok((scope, tokens))
 }
 
-/// 文本形态：第一行就是那条命令，其余字段逐行标注。
-///
-/// 命令放第一行是为了 `byk -c resolve dev | head -1` 直接拿到它——人读这个
-/// 命令，多半是想看「到底会跑什么」。
-fn render(response: &ResolveResponse) -> String {
-    let mut text = format!("{}\n", response.command);
-    text.push_str(&field(tr!("Cwd:", "工作目录:"), response.cwd.display()));
-    if !response.paths.is_empty() {
-        text.push_str(&field(tr!("Paths:", "路径:"), join_paths(&response.paths)));
-    }
-    text.push_str(&field(tr!("Mode:", "模式:"), response.mode));
-    match &response.source_path {
-        Some(path) => text.push_str(&field(
-            tr!("Source:", "来源:"),
-            format!("{} ({})", response.source, path.display()),
-        )),
-        None => text.push_str(&field(tr!("Source:", "来源:"), &response.source)),
-    }
-    if let Some(description) = &response.description {
-        text.push_str(&field(tr!("Desc:", "描述:"), description));
-    }
-    text
-}
-
-/// 标签补齐到同一列，值跟在后面；再长也至少留一个空格。
-fn field(label: &str, value: impl std::fmt::Display) -> String {
-    format!("{:<6} {}\n", label.yellow(), value)
-}
-
-/// PATH 是列表：按平台的列表分隔符拼回一行。
-fn join_paths(paths: &[String]) -> String {
-    match std::env::join_paths(paths) {
-        Ok(joined) => joined.to_string_lossy().into_owned(),
-        Err(_) => paths.join(if cfg!(windows) { ";" } else { ":" }),
-    }
-}
-
 fn options() -> Vec<(String, &'static str)> {
     vec![
         (
             "--scope <file>".to_string(),
             describe("--scope").unwrap_or_default(),
         ),
-        ("--json".to_string(), describe("--json").unwrap_or_default()),
+        ("--".to_string(), describe("--").unwrap_or_default()),
         (
             "--help, -h".to_string(),
             tr!("Show this help", "显示此帮助"),
@@ -307,43 +246,6 @@ fn help() -> String {
 mod tests {
     use super::*;
 
-    fn response() -> ResolveResponse {
-        ResolveResponse {
-            key: "dev.build".to_string(),
-            source: "alias@ops".to_string(),
-            source_path: Some(PathBuf::from("/tmp/ops.byk.json")),
-            command: "docker run --rm app".to_string(),
-            cwd: PathBuf::from("/tmp/app"),
-            paths: Vec::new(),
-            mode: "normal",
-            interactive: false,
-            description: Some("build the image".to_string()),
-        }
-    }
-
-    fn strip_ansi(s: &str) -> String {
-        let mut result = String::new();
-        let mut chars = s.chars().peekable();
-        while let Some(&c) = chars.peek() {
-            if c == '\x1b' {
-                chars.next();
-                if chars.peek() == Some(&'[') {
-                    chars.next();
-                    while let Some(&inner) = chars.peek() {
-                        chars.next();
-                        if inner.is_alphabetic() {
-                            break;
-                        }
-                    }
-                }
-            } else {
-                result.push(c);
-                chars.next();
-            }
-        }
-        result
-    }
-
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
     }
@@ -353,36 +255,8 @@ mod tests {
     }
 
     #[test]
-    fn command_comes_first() {
-        let text = strip_ansi(&render(&response()));
-        assert_eq!(text.lines().next(), Some("docker run --rm app"));
-    }
-
-    #[test]
-    fn every_field_is_labelled() {
-        let text = strip_ansi(&render(&response()));
-        assert!(text.contains("Cwd:   /tmp/app"), "{text}");
-        assert!(text.contains("Mode:  normal"), "{text}");
-        assert!(
-            text.contains("Source: alias@ops (/tmp/ops.byk.json)"),
-            "{text}"
-        );
-        assert!(text.contains("Desc:  build the image"), "{text}");
-    }
-
-    #[test]
-    fn empty_fields_are_skipped() {
-        let mut value = response();
-        value.paths.clear();
-        value.description = None;
-        let text = strip_ansi(&render(&value));
-        assert!(!text.contains("Paths:"), "{text}");
-        assert!(!text.contains("Desc:"), "{text}");
-    }
-
-    #[test]
     fn resolve_needs_a_key() {
-        let error = run(&args(&["--json"]), &layout()).unwrap_err();
+        let error = run(&args(&["--scope", "work@ops"]), &layout()).unwrap_err();
         assert_eq!(error, "missing <key>");
     }
 
@@ -403,20 +277,6 @@ mod tests {
     fn unknown_options_before_the_key_are_refused() {
         let error = run(&args(&["--bogus", "dev"]), &layout()).unwrap_err();
         assert!(error.contains("Unknown option: --bogus"), "{error}");
-    }
-
-    #[test]
-    fn json_after_the_key_belongs_to_the_alias() {
-        let (json, rest) = strip_json_until_key(&args(&["dev", "build", "--json"]));
-        assert!(!json);
-        assert_eq!(rest, ["dev", "build", "--json"]);
-    }
-
-    #[test]
-    fn scope_value_is_not_stripped() {
-        let (json, rest) = strip_json_until_key(&args(&["--scope", "work@ops", "--json", "dev"]));
-        assert!(json);
-        assert_eq!(rest, ["--scope", "work@ops", "dev"]);
     }
 
     #[test]
@@ -461,14 +321,55 @@ mod tests {
 
     #[test]
     fn completion_offers_flags_until_the_key() {
-        assert_eq!(
-            complete(&[], "-"),
-            vec!["--scope", "--json", "--help", "-h"]
-        );
-        assert_eq!(complete(&[], "--j"), vec!["--json"]);
+        assert_eq!(complete(&[], "-"), vec!["--scope", "--", "--help", "-h"]);
+        assert_eq!(complete(&[], "--s"), vec!["--scope"]);
+        assert_eq!(complete(&[], "--"), vec!["--scope", "--", "--help"]);
         // key 之后是别名的参数，byk 不补
         assert!(complete(&args(&["dev"]), "-").is_empty());
         assert!(complete(&args(&["--scope", "work@ops", "dev"]), "-").is_empty());
+        assert!(complete(&args(&["--"]), "-").is_empty());
         assert!(complete(&[], "dev").is_empty());
+    }
+
+    #[test]
+    fn double_dash_makes_everything_a_key() {
+        let (scope, words, end) = split_args(&layout(), &args(&["--", "--json"])).unwrap();
+        assert!(end);
+        assert_eq!(scope, None);
+        assert_eq!(words, args(&["--json"]));
+    }
+
+    #[test]
+    fn double_dash_keeps_scope_before_it() {
+        let (scope, words, end) =
+            split_args(&layout(), &args(&["--scope", "work@ops", "--", "--json"])).unwrap();
+        assert!(end);
+        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(words, args(&["--json"]));
+    }
+
+    #[test]
+    fn double_dash_alone_has_no_key() {
+        let (_, words, end) = split_args(&layout(), &args(&["--"])).unwrap();
+        assert!(end);
+        assert!(words.is_empty());
+    }
+
+    #[test]
+    fn without_double_dash_flags_are_still_interpreted() {
+        let (scope, words, end) =
+            split_args(&layout(), &args(&["--scope", "work@ops", "dev"])).unwrap();
+        assert!(!end);
+        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(words, args(&["dev"]));
+    }
+
+    #[test]
+    fn double_dash_bypasses_the_unknown_option_guard() {
+        // `--json` 可能真是一条别名（命中）或查无此名（报错），两种情况都不该是「未知选项」。
+        match run(&args(&["--", "--json"]), &layout()) {
+            Ok(()) => {}
+            Err(message) => assert!(!message.contains("Unknown option"), "{message}"),
+        }
     }
 }
