@@ -345,6 +345,7 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
         "npm": "echo ${deps_npm_bin}",
         "venv": "echo ${py_venv_init}",
         "py": "echo ${python}",
+        "stem": "echo ${file_stem}",
     }
     (proj / "tool.byk.json").write_text(json.dumps(commands), encoding="utf-8")
 
@@ -357,6 +358,7 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
         "pip": str(deps / ".venv" / bin_name),
         "npm": str(deps / "node_modules" / ".bin"),
         "py": python,
+        "stem": "tool",
     }
     for key, value in expected.items():
         r = runner.run("--scope", "work@tool", key, cwd=str(proj))
@@ -368,3 +370,28 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
     out = r.stdout.strip()
     assert out.startswith(f"{python} -m venv ")
     assert str(deps / ".venv") in out
+
+
+def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
+    """${init_deps} 建目录并写 .gitignore（内容 *）"""
+    import json
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "tool.byk.json").write_text(
+        json.dumps({"init": "${init_deps}"}), encoding="utf-8"
+    )
+
+    r = runner.run("--scope", "work@tool", "init", cwd=str(proj))
+    assert r.returncode == 0, r.stderr
+
+    deps = proj / ".byk_deps" / "tool"
+    gitignore = proj / ".byk_deps" / ".gitignore"
+    assert deps.is_dir()
+    assert gitignore.read_text(encoding="utf-8").strip() == "*"
+
+    # 目录已存在时仍要写 .gitignore（Windows 上 if 的 & 链不能被条件吞掉）
+    gitignore.unlink()
+    r = runner.run("--scope", "work@tool", "init", cwd=str(proj))
+    assert r.returncode == 0, r.stderr
+    assert gitignore.read_text(encoding="utf-8").strip() == "*"

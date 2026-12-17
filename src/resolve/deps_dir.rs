@@ -15,10 +15,19 @@ const VENV_DIR: &str = ".venv";
 
 const NODE_MODULES: &str = "node_modules";
 
+/// 别名文件的 stem：`tool.byk.json` → `tool`；匿名 `.byk.json` → `@`；非 `.byk.json` 无 stem。
+pub(crate) fn file_stem(path: &Path) -> Option<String> {
+    let stem = path.file_name()?.to_str()?.strip_suffix(".byk.json")?;
+    Some(if stem.is_empty() {
+        "@".to_string()
+    } else {
+        stem.to_string()
+    })
+}
+
 /// `<文件所在目录>/.byk_deps/<stem>`；匿名 `.byk.json` 的叶子是 `@`。
 pub(crate) fn deps_dir(path: &Path) -> Option<PathBuf> {
-    let stem = path.file_name()?.to_str()?.strip_suffix(".byk.json")?;
-    let key = if stem.is_empty() { "@" } else { stem };
+    let key = file_stem(path)?;
     Some(PathBuf::from(dir_of(path)).join(DEPS_ROOT).join(key))
 }
 
@@ -68,9 +77,54 @@ pub(crate) fn venv_init(deps_dir: &Path) -> String {
     )
 }
 
+/// `.byk_deps` 容器里的 `.gitignore`；内容恒为 `*`，整个依赖目录都不进版本库。
+fn deps_gitignore(deps_dir: &Path) -> PathBuf {
+    deps_dir.parent().unwrap_or(deps_dir).join(".gitignore")
+}
+
+/// 初始化专属依赖目录的成品命令：建目录 + 在 `.byk_deps` 容器写 `.gitignore`（`*`）。
+///
+/// 幂等：目录已存在时静默跳过；`.gitignore` 每次都覆盖写同一个 `*`。
+pub(crate) fn init_deps(deps_dir: &Path) -> String {
+    #[cfg(windows)]
+    {
+        // cmd 的 `if` 作用域会吞掉整条 `&` 链，括号把条件收住，后面的 `echo` 才不受目录存在与否影响。
+        format!(
+            "(if not exist {dir} mkdir {dir}) & echo *> {gitignore}",
+            dir = quote(&deps_dir.to_string_lossy()),
+            gitignore = quote(&deps_gitignore(deps_dir).to_string_lossy())
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        format!(
+            "mkdir -p {} && printf '*\\n' > {}",
+            quote(&deps_dir.to_string_lossy()),
+            quote(&deps_gitignore(deps_dir).to_string_lossy())
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_stem_derives_from_file_name() {
+        assert_eq!(
+            file_stem(Path::new("/work/app/tool.byk.json")),
+            Some("tool".to_string())
+        );
+        assert_eq!(
+            file_stem(Path::new("/home/u/.byk/alias/ops.byk.json")),
+            Some("ops".to_string())
+        );
+        assert_eq!(
+            file_stem(Path::new("/home/u/.byk/alias/.byk.json")),
+            Some("@".to_string())
+        );
+        assert_eq!(file_stem(Path::new("/work/app/run.json")), None);
+    }
 
     #[test]
     fn files_live_beside_themselves() {
@@ -103,5 +157,37 @@ mod tests {
             venv_init(deps),
             format!("{python} -m venv {}", quote(&venv))
         );
+    }
+
+    #[test]
+    fn init_is_a_platform_command() {
+        let deps = Path::new("/work/app/.byk_deps/tool");
+        let gitignore = deps
+            .parent()
+            .unwrap()
+            .join(".gitignore")
+            .to_string_lossy()
+            .into_owned();
+
+        if cfg!(windows) {
+            assert_eq!(
+                init_deps(deps),
+                format!(
+                    "(if not exist {} mkdir {}) & echo *> {}",
+                    quote(&deps.to_string_lossy()),
+                    quote(&deps.to_string_lossy()),
+                    quote(&gitignore)
+                )
+            );
+        } else {
+            assert_eq!(
+                init_deps(deps),
+                format!(
+                    "mkdir -p {} && printf '*\\n' > {}",
+                    quote(&deps.to_string_lossy()),
+                    quote(&gitignore)
+                )
+            );
+        }
     }
 }

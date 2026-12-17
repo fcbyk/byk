@@ -378,6 +378,10 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   { name: 'work_dir', description: '调用 byk 时的目录，不受 `$cwd` 影响' },
   { name: 'file_dir', description: '当前别名文件所在目录' },
   {
+    name: 'file_stem',
+    description: '当前别名文件自身的主名（`tool.byk.json` → `tool`，匿名文件用 `@`），可直接拼进任意字段',
+  },
+  {
     name: 'deps_dir',
     description: '当前别名文件的专属依赖目录（`<文件目录>/.byk_deps/<文件名>`，匿名文件用 `@`）；byk 不创建也不安装',
   },
@@ -397,6 +401,10 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   {
     name: 'py_venv_init',
     description: '在 `${deps_dir}/.venv` 建 venv 的成品命令（路径已按目标 shell 加引号），写进 `$cmd`',
+  },
+  {
+    name: 'init_deps',
+    description: '建专属目录并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`）的成品命令，幂等、可反复执行，写进 `$cmd`',
   },
 ];
 

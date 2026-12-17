@@ -32,6 +32,9 @@ pub type VarTable = BTreeMap<String, String>;
 /// 而这个值逐文件不同，由扫描阶段克隆一份局部表再注入。
 pub const FILE_DIR_VAR: &str = "file_dir";
 
+/// 别名文件自身 stem 的变量名（`tool.byk.json` → `tool`；匿名 `.byk.json` → `@`）。
+pub const FILE_STEM_VAR: &str = "file_stem";
+
 /// 别名文件专属依赖目录的变量名（`<文件所在目录>/.byk_deps/<stem>`）。
 pub const DEPS_DIR_VAR: &str = "deps_dir";
 
@@ -47,19 +50,25 @@ pub const PYTHON_VAR: &str = "python";
 /// 建 venv 的成品命令（`python -m venv '<deps_dir>/.venv'`）。
 pub const PY_VENV_INIT_VAR: &str = "py_venv_init";
 
+/// 初始化专属依赖目录的成品命令（建目录 + 在 `.byk_deps` 容器写 `.gitignore`）。
+pub const INIT_DEPS_VAR: &str = "init_deps";
+
 /// 允许被 `$var` 覆盖的内置变量名。
 ///
 /// 路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，
-/// 值是可直接放进 `$cmd` 的 shell 文本。
+/// 值是可直接放进 `$cmd` 的 shell 文本；`file_stem` 是名字类，
+/// 展开为文件自身的 stem，既非路径也非命令。
 pub const BUILTIN_NAMES: &[&str] = &[
     "byk_dir",
     "work_dir",
     FILE_DIR_VAR,
+    FILE_STEM_VAR,
     DEPS_DIR_VAR,
     DEPS_PIP_BIN_VAR,
     DEPS_NPM_BIN_VAR,
     PYTHON_VAR,
     PY_VENV_INIT_VAR,
+    INIT_DEPS_VAR,
 ];
 
 /// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
@@ -129,9 +138,13 @@ pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     table
 }
 
-/// 注入逐文件变量：`file_dir` 与从文件位置推导的依赖地址；非 `*.byk.json` 只有 `file_dir`。
+/// 注入逐文件变量：`file_dir`、`file_stem` 与从文件位置推导的依赖地址；非 `*.byk.json` 只有 `file_dir`。
 pub(crate) fn inject_file_vars(vars: &mut VarTable, path: &Path) {
     vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
+    let Some(stem) = deps_dir::file_stem(path) else {
+        return;
+    };
+    vars.insert(FILE_STEM_VAR.to_string(), stem);
     let Some(deps) = deps_dir::deps_dir(path) else {
         return;
     };
@@ -148,6 +161,7 @@ pub(crate) fn inject_file_vars(vars: &mut VarTable, path: &Path) {
         deps_dir::npm_bin(&deps).to_string_lossy().into_owned(),
     );
     vars.insert(PY_VENV_INIT_VAR.to_string(), deps_dir::venv_init(&deps));
+    vars.insert(INIT_DEPS_VAR.to_string(), deps_dir::init_deps(&deps));
 }
 
 /// 单遍展开：只认 `${name}`，命中则替换，其余原样保留。
@@ -639,12 +653,16 @@ mod tests {
         let (v, issues) = expand_doc(json!({
             "deps": "${deps_dir}",
             "pip": "${deps_pip_bin}",
-            "init": "${py_venv_init}"
+            "init": "${py_venv_init}",
+            "init_deps": "${init_deps}",
+            "stem": "${file_stem}"
         }));
         assert!(issues.is_empty());
         assert_eq!(v["deps"], json!(deps));
         assert_eq!(v["pip"], json!(pip));
         assert_eq!(v["init"], json!(init));
+        assert_eq!(v["init_deps"], json!(deps_dir::init_deps(Path::new(&deps))));
+        assert_eq!(v["stem"], json!("conf"));
     }
 
     #[test]
@@ -653,10 +671,12 @@ mod tests {
         inject_file_vars(&mut vars, Path::new("/r/proj/run.json"));
 
         assert_eq!(vars[FILE_DIR_VAR], "/r/proj");
+        assert!(!vars.contains_key(FILE_STEM_VAR));
         assert!(!vars.contains_key(DEPS_DIR_VAR));
         assert!(!vars.contains_key(DEPS_PIP_BIN_VAR));
         assert!(!vars.contains_key(DEPS_NPM_BIN_VAR));
         assert!(!vars.contains_key(PY_VENV_INIT_VAR));
+        assert!(!vars.contains_key(INIT_DEPS_VAR));
     }
 
     #[test]
@@ -736,14 +756,16 @@ mod tests {
     }
 
     #[test]
-    fn builtin_names_are_directories_or_commands() {
+    fn builtin_names_are_paths_commands_or_names() {
         for name in BUILTIN_NAMES {
             assert!(
                 name.ends_with("_dir")
                     || name.ends_with("_bin")
                     || *name == PYTHON_VAR
-                    || *name == PY_VENV_INIT_VAR,
-                "{name} should be a directory or command variable"
+                    || *name == PY_VENV_INIT_VAR
+                    || *name == INIT_DEPS_VAR
+                    || *name == FILE_STEM_VAR,
+                "{name} should be a directory, command, or name variable"
             );
         }
     }
