@@ -101,7 +101,7 @@ fn dynamic_descriptions(
     let mut descriptions = file_key_descriptions(candidates, layout);
 
     if let Some(words) = command_words(args)
-        && let Some(command) = words.first().and_then(|token| builtin::parse_name(token))
+        && let Some(command) = words.first().and_then(|token| builtin::resolve_name(token))
     {
         for candidate in candidates {
             if let Some(description) = builtin::describe(command, candidate) {
@@ -248,7 +248,7 @@ fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Re
         };
     };
 
-    match builtin::parse_name(name)
+    match builtin::resolve_name(name)
         .and_then(|command| builtin_candidates(command, &words[1..], partial, layout))
     {
         Some(candidates) => ResolvedCompletion {
@@ -830,6 +830,24 @@ mod tests {
         for name in ["config", "completion"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
+    }
+
+    #[test]
+    fn command_option_completes_builtin_names_by_unique_prefix() {
+        let env = TestEnv::new();
+        let completions = candidates(&["-c".to_string(), "f".to_string()], &env.layout);
+
+        assert_eq!(completions, vec!["file".to_string()]);
+    }
+
+    #[test]
+    fn command_option_hands_the_rest_to_a_uniquely_prefixed_builtin() {
+        let env = TestEnv::new();
+        let completions =
+            candidates(&["-c".to_string(), "f".to_string(), String::new()], &env.layout);
+
+        // `f` 唯一前缀命中 `file`，之后照常补 `file` 自己的目标语法
+        assert!(completions.iter().any(|c| c.starts_with("alias@")));
     }
 
     #[test]

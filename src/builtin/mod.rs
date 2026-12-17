@@ -106,6 +106,40 @@ pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
         .map(|(command, _)| *command)
 }
 
+/// `-c` 的命名解析：全名优先，没命中再按最小唯一前缀。
+///
+/// 与域名的规矩一致：写了全名就命中自己，不跟更长的名字抢前缀；歧义与未知
+/// 都返回 `None`，由 [`ambiguous_name`] 区分两者。
+pub(crate) fn resolve_name(name: &str) -> Option<&'static str> {
+    if let Some(command) = parse_name(name) {
+        return Some(command);
+    }
+
+    let mut hit: Option<&'static str> = None;
+    for (command, _) in COMMANDS {
+        if command.starts_with(name) {
+            if hit.is_some() {
+                return None;
+            }
+            hit = Some(*command);
+        }
+    }
+    hit
+}
+
+/// 名字同时是多个命令的前缀时返回这些候选，供报错列出来。
+pub(crate) fn ambiguous_name(name: &str) -> Option<Vec<&'static str>> {
+    if parse_name(name).is_some() {
+        return None;
+    }
+    let matches: Vec<&'static str> = COMMANDS
+        .iter()
+        .map(|(command, _)| *command)
+        .filter(|command| command.starts_with(name))
+        .collect();
+    (matches.len() > 1).then_some(matches)
+}
+
 /// 补全说明：命令名自己（`file` → `edit byk's files`）。
 pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
     COMMANDS
@@ -134,13 +168,21 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
 ///
 /// 名字之后不回退：用户已经明说要内置命令，回落到别名就是在替他改主意。
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandResult {
-    match parse_name(name) {
+    match resolve_name(name) {
         Some(command) => dispatch(command, args, layout),
-        None => Err(trf!(
-            "Unknown builtin: {} (run `byk -c` to list them)",
-            "未知内置命令：{}（运行 `byk -c` 查看列表）",
-            name
-        )),
+        None => match ambiguous_name(name) {
+            Some(matches) => Err(trf!(
+                "Ambiguous builtin: {} (matches: {})\nHint: write the full name",
+                "内置命令有歧义：{}（匹配：{}）\n提示：写出完整名称",
+                name,
+                matches.join(", ")
+            )),
+            None => Err(trf!(
+                "Unknown builtin: {} (run `byk -c` to list them)",
+                "未知内置命令：{}（运行 `byk -c` 查看列表）",
+                name
+            )),
+        },
     }
 }
 
@@ -234,6 +276,59 @@ mod tests {
         let layout = layout(&temp);
 
         assert!(run("paths", &[], &layout).is_ok());
+    }
+
+    #[test]
+    fn unique_prefixes_resolve_to_their_command() {
+        for (typed, command) in [
+            ("ch", "check"),
+            ("con", "config"),
+            ("com", "completion"),
+            ("f", "file"),
+            ("h", "hash"),
+            ("l", "list"),
+            ("p", "paths"),
+            ("r", "resolve"),
+            ("s", "skill"),
+        ] {
+            assert_eq!(resolve_name(typed), Some(command), "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_unique_prefix_dispatches_like_the_full_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert!(run("p", &[], &layout).is_ok());
+    }
+
+    #[test]
+    fn ambiguous_prefix_reports_the_candidates() {
+        assert_eq!(resolve_name("c"), None);
+        assert_eq!(
+            ambiguous_name("c"),
+            Some(vec!["check", "config", "completion"])
+        );
+        assert_eq!(resolve_name("co"), None);
+        assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
+        // 全名与唯一前缀都不是歧义
+        assert_eq!(ambiguous_name("check"), None);
+        assert_eq!(ambiguous_name("com"), None);
+    }
+
+    #[test]
+    fn ambiguous_prefix_is_reported_instead_of_unknown() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let Err(error) = run("co", &[], &layout) else {
+            panic!("an ambiguous name must not run");
+        };
+        assert_eq!(
+            error,
+            "Ambiguous builtin: co (matches: config, completion)\nHint: write the full name"
+        );
     }
 
     #[test]
