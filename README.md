@@ -12,7 +12,7 @@ conventions for README, CHANGELOG, code comments and commit messages.
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in: `check` for alias file problems, `config` for byk's settings, `completion` for shell completion, `file` for alias files, `hash` for the integrity hash lock, `skill` for the agent skill, `print` for byk's info
+- `byk -c <builtin>` — runs a built-in: `check` for alias file problems, `config` for byk's settings, `completion` for shell completion, `file` for alias files, `hash` for the integrity hash lock, `list` for the merged aliases, `skill` for the agent skill, `print` for byk's info
 
 Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 
@@ -75,6 +75,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 - [Command line](https://cli.fcbyk.com/docs/cli/commands)
 - [Check](https://cli.fcbyk.com/docs/cli/check)
 - [File](https://cli.fcbyk.com/docs/cli/file)
+- [List](https://cli.fcbyk.com/docs/cli/list)
 - [Print](https://cli.fcbyk.com/docs/cli/print)
 - [Alias configuration](https://cli.fcbyk.com/docs/alias/config)
 

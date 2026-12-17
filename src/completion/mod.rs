@@ -277,6 +277,7 @@ fn builtin_candidates(
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
         "hash" => Some(builtin::hash::complete(args, partial)),
+        "list" => Some(builtin::list::complete(args, partial)),
         "print" => builtin::print::complete(args, partial),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),

@@ -9,12 +9,11 @@ description: byk -c print — read-only output for humans, scripts, and editor p
 
 ```bash
 byk -c print            # list requests
-byk -c print alias      # every alias in the merged space
 byk -c print paths      # directories and alias files
 byk -c print resolve    # what an alias would run
 ```
 
-Every request owns its own options: `paths` and `resolve` accept `--json` — text by default, the same data as JSON with the flag. `alias` has one text form only, so `--json` there is an error rather than being ignored. Run `byk -c print <REQUEST> -h` for a request's options and arguments. Alias file diagnostics live in the separate [Check](/docs/cli/check) command.
+Every request accepts `--json` — text by default, the same data as JSON with the flag. Run `byk -c print <REQUEST> -h` for a request's options and arguments. The full alias list is [List](/docs/cli/list); alias file diagnostics live in the separate [Check](/docs/cli/check) command.
 
 Three rules apply to every request:
 
@@ -26,26 +25,10 @@ Three rules apply to every request:
 
 | Request | Output |
 |---------|--------|
-| `print alias` | Every alias in the merged space, with descriptions |
 | `print paths [<name>]` | CLI directories and alias files; `<name>` prints one bare path |
 | `print resolve [--scope <file>] <key> [args...]` | What an alias would run, without running it |
 
-`paths` and `resolve` accept `--json`: text by default, the same data as JSON with the flag. `alias` has one text form only, no `--json`. For scan diagnostics see [Check](/docs/cli/check).
-
-## alias
-
-`alias`
-
-Prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `$desc`); leaves show their description, or the command when there is none.
-
-```text title="byk -c print alias"
-Aliases in MergeSpace:
-  build   make build
-  deploy  Alias group #2
-  greet   Say hello
-```
-
-`-h` stops after 20 aliases and points here, so this is the full list. The scan is read-only; alias-file warnings still go to stderr. An empty merged space prints just `none`, with no heading.
+Both requests accept `--json`: text by default, the same data as JSON with the flag. For the alias list see [List](/docs/cli/list); for scan diagnostics see [Check](/docs/cli/check).
 
 ## paths
 

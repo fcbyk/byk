@@ -5,7 +5,6 @@
 //!
 //! stdout 只放数据，错误与警告走 stderr 并以非零码退出。
 
-mod alias;
 mod layout;
 mod page;
 mod paths;
@@ -19,7 +18,7 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-use requests::{PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, Shape, find, json_option};
+use requests::{PATH_DESCRIPTIONS, PATH_NAMES, REQUESTS, RequestInfo, find, json_option};
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let Some((request, args)) = args.split_first() else {
@@ -34,7 +33,6 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         )
         .to_string());
     }
-
     if is_help_flag(request) {
         if !args.is_empty() {
             return Err(tr!("help takes no arguments", "help 不接受参数").to_string());
@@ -59,12 +57,7 @@ fn dispatch(info: &RequestInfo, args: &[String], layout: &PathLayout) -> Result<
         return out(&page::request(info));
     }
 
-    if json && info.shape != Shape::Report {
-        return Err(json_refusal(info.name));
-    }
-
     match info.name {
-        "alias" => alias::run(&args, layout),
         "paths" => paths::run(&args, json, layout),
         "resolve" => resolve::run(&args, json, layout),
         name => unreachable!("unregistered print request: {name}"),
@@ -125,15 +118,6 @@ fn strip_json_until_key(args: &[String]) -> (bool, Vec<String>) {
         break;
     }
     (json, rest)
-}
-
-/// 单形态请求被塞了 `--json`：说清楚它没有第二种形态。
-fn json_refusal(name: &str) -> String {
-    trf!(
-        "{} has no JSON form; --json does not apply",
-        "{} 没有 JSON 形态；--json 不适用",
-        name
-    )
 }
 
 fn unknown_request(name: &str) -> String {
@@ -278,17 +262,6 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("must follow the request"), "{error}");
-    }
-
-    #[test]
-    fn refusals_name_the_request() {
-        let error = run(
-            &["alias".into(), "--json".into()],
-            &PathLayout::with_name("fcbyk_test_print"),
-        )
-        .unwrap_err();
-        assert!(error.contains("--json does not apply"), "{error}");
-        assert!(error.contains("alias"), "{error}");
     }
 
     #[test]

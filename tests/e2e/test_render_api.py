@@ -149,12 +149,12 @@ def test_print_page_lists_requests(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout == runner.run("-c", "print", "-h").stdout
 
-    for name in ["alias", "paths", "resolve"]:
+    for name in ["paths", "resolve"]:
         assert f"  {name} " in r.stdout, name
     # 索引只列请求，选项与 JSON 形态写在每个请求自己的帮助页里
     assert "--json" not in r.stdout
     assert "print <REQUEST> -h" in r.stdout
-    for removed in ["check", "completion", "candidates"]:
+    for removed in ["alias", "check", "completion", "candidates"]:
         assert f"  {removed} " not in r.stdout, removed
     assert "path " not in r.stdout  # 取值是 paths <name>，不是独立子命令
 
@@ -479,9 +479,8 @@ def test_api_paths_value_rejects_json(runner):
     assert r.stdout == ""
 
 
-def test_api_direct_requests_reject_json(runner):
-    r = runner.run("-c", "print", "alias", "--json")
+def test_list_rejects_json(runner):
+    r = runner.run("-c", "list", "--json")
     assert r.returncode == 1
-    assert "--json does not apply" in r.stderr
-    assert "alias" in r.stderr
+    assert "list has no JSON form" in r.stderr
     assert r.stdout == ""

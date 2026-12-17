@@ -194,7 +194,7 @@ fn alias_root_moved(layout: &PathLayout) -> bool {
     layout.domains().root(DEFAULT_DOMAIN) != Some(default_root.as_path())
 }
 
-/// `-h` 的别名段最多列这么多条；超出时指向 `print alias`，那一页才是全量清单。
+/// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
 const HELP_ALIAS_LIMIT: usize = 20;
 
 /// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk -c`。
@@ -214,8 +214,8 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
             "  {}  {}",
             "...".dimmed(),
             tr!(
-                "run `byk -c print alias` to see all aliases",
-                "运行 `byk -c print alias` 查看全部别名"
+                "run `byk -c list` to see all aliases",
+                "运行 `byk -c list` 查看全部别名"
             )
             .dimmed()
         ));
@@ -554,7 +554,7 @@ mod tests {
             lines
                 .last()
                 .unwrap()
-                .contains("run `byk -c print alias` to see all aliases")
+                .contains("run `byk -c list` to see all aliases")
         );
     }
 
@@ -568,7 +568,7 @@ mod tests {
 
         // 标题 + 20 条别名
         assert_eq!(lines.len(), 21);
-        assert!(!lines.iter().any(|line| line.contains("byk -c print alias")));
+        assert!(!lines.iter().any(|line| line.contains("byk -c list")));
     }
 
     #[test]

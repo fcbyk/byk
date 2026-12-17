@@ -16,15 +16,15 @@ def test_long_command_option_is_not_an_option(runner):
 
 
 def test_command_option_passes_arguments_through(runner):
-    r = runner.run("-c", "print", "alias")
-    plain = runner.run("-c", "print", "alias")
+    r = runner.run("-c", "list")
+    plain = runner.run("-c", "list")
 
     assert r.returncode == plain.returncode
     assert r.stdout == plain.stdout
 
 
-def test_print_alias_says_none_when_the_space_is_empty(runner):
-    r = runner.run("-c", "print", "alias")
+def test_list_says_none_when_the_space_is_empty(runner):
+    r = runner.run("-c", "list")
 
     assert r.returncode == 0, r.stderr
     assert r.stdout == "none\n"
@@ -36,7 +36,7 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "file", "print"):
+    for name in ("check", "completion", "config", "file", "list", "print"):
         assert name in r.stdout
 
 

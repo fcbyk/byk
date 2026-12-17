@@ -21,6 +21,11 @@
   },
   {
     "type": "file",
+    "name": "list",
+    "label": "List"
+  },
+  {
+    "type": "file",
     "name": "print",
     "label": "Print"
   },

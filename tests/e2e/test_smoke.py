@@ -124,7 +124,7 @@ def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
 
 
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
-    """两个入口都只列 20 条，超出部分指向全量的 `-c print alias`"""
+    """两个入口都只列 20 条，超出部分指向全量的 `-c list`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h", cwd=str(tmp_path))
@@ -134,8 +134,8 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     assert "a19" in dashboard.stdout
     assert "a24" not in help_page.stdout
     assert "a24" not in dashboard.stdout
-    assert "run `byk -c print alias` to see all aliases" in help_page.stdout
-    assert "run `byk -c print alias` to see all aliases" in dashboard.stdout
+    assert "run `byk -c list` to see all aliases" in help_page.stdout
+    assert "run `byk -c list` to see all aliases" in dashboard.stdout
 
 
 def test_moving_the_default_domain_shows_its_path(runner, tmp_path):

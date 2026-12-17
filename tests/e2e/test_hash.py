@@ -444,7 +444,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
     assert "global" in help_page.stdout
     assert "local" not in help_page.stdout
 
-    aliases = runner.run("-c", "print", "alias", cwd=str(tmp_path))
+    aliases = runner.run("-c", "list", cwd=str(tmp_path))
     assert aliases.returncode == 0, aliases.stderr
     assert "global" in aliases.stdout
     assert "local" not in aliases.stdout
@@ -459,7 +459,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
     assert r.returncode == 0, r.stderr
     r = runner.run("local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    aliases = runner.run("-c", "print", "alias", cwd=str(tmp_path))
+    aliases = runner.run("-c", "list", cwd=str(tmp_path))
     assert "local" in aliases.stdout
 
 

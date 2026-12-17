@@ -9,12 +9,11 @@ description: byk -c print —— 给人、脚本与编辑器插件的只读输�
 
 ```bash
 byk -c print            # 列出请求
-byk -c print alias      # 合并空间里的全部别名
 byk -c print paths      # 目录与别名文件
 byk -c print resolve    # 别名会执行什么
 ```
 
-每个请求只拥有自己的选项：`paths` 与 `resolve` 接受 `--json`，默认文本、加 `--json` 输出同一份数据；`alias` 只有文本一种形态，写 `--json` 会报错，而不是被忽略。具体选项与参数用 `byk -c print <请求> -h` 查看。诊断别名文件用独立的 [Check](/docs/cli/check) 命令。
+每个请求都接受 `--json`，默认文本、加 `--json` 输出同一份数据。具体选项与参数用 `byk -c print <请求> -h` 查看。全量别名清单用 [List](/docs/cli/list)，诊断别名文件用独立的 [Check](/docs/cli/check) 命令。
 
 三条约定，所有请求通用：
 
@@ -26,26 +25,10 @@ byk -c print resolve    # 别名会执行什么
 
 | 请求 | 输出 |
 |------|------|
-| `print alias` | 合并空间里的全部别名与描述 |
 | `print paths [<name>]` | CLI 目录与别名文件；`<name>` 打印一个裸路径 |
 | `print resolve [--scope <文件>] <key> [参数...]` | 别名会执行什么，但不执行 |
 
-`paths` 与 `resolve` 接受 `--json`：默认文本，加 `--json` 输出同一份数据。`alias` 只有文本一种形态，没有 `--json`。扫描诊断见 [Check](/docs/cli/check)。
-
-## alias
-
-`alias`
-
-打印合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `$desc`）；叶子显示描述，没有描述时显示命令。
-
-```text title="byk -c print alias"
-Aliases in MergeSpace:
-  build   make build
-  deploy  Alias group #2
-  greet   Say hello
-```
-
-`-h` 列到 20 条就停下并指向这里，所以要看全量清单用它。扫描只读；别名文件的告警照旧走 stderr。合并空间为空时只打印 `none`，不带标题。
+两个请求都接受 `--json`：默认文本，加 `--json` 输出同一份数据。别名清单见 [List](/docs/cli/list)，扫描诊断见 [Check](/docs/cli/check)。
 
 ## paths
 

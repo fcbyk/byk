@@ -117,13 +117,6 @@ mod tests {
     }
 
     #[test]
-    fn direct_pages_have_no_json() {
-        let info = super::super::requests::find("alias").unwrap();
-        let text = strip_ansi(&request(info));
-        assert!(!text.contains("--json"), "{text}");
-    }
-
-    #[test]
     fn report_pages_list_json() {
         for name in ["paths", "resolve"] {
             let info = super::super::requests::find(name).unwrap();

@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`skill` 装 agent skill、`print` 输出 byk 的信息）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -31,7 +31,7 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 `--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`。四个全局选项都只在第一个 token 识别。
 
-`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk -c print alias`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk -c list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
@@ -55,7 +55,7 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk -c print alias` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk -c list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
 
 ```bash title="-V"
 $ byk -V
@@ -67,7 +67,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`file`、`hash`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`file`、`hash`、`list`、`print`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
@@ -76,6 +76,7 @@ installed at /opt/homebrew/bin/byk
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
+| `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk -c print <请求>` | 输出 byk 的信息——见 [Print](/docs/cli/print) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
@@ -108,6 +109,7 @@ Commands:
   completion  manage shell completion
   file        edit alias files
   hash        manage the alias integrity hash lock
+  list        list aliases in the merge space
   print       print what byk knows
   skill       install or print the agent skill
 

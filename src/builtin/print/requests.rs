@@ -1,27 +1,11 @@
-//! `print` 的请求表：名字、输出形态、完整用法与一句话说明。
+//! `print` 的请求表：名字、完整用法与一句话说明。
 //!
 //! 表而不是裸 `match`：索引页、逐请求页、补全与分发共用同一份名单。
 
 use crate::i18n::{Text, tr};
 
-/// 一个请求的输出形态。
-///
-/// `--json` 只属于 `Report`：它有两套形态可切换。`Direct` 只有一种，
-/// 再要求 JSON 就是要求把纯文本清单包一层，所以那里 `--json` 是错误。
-///
-/// `paths <name>` 是一个例外：它从 `Report` 请求里取一个裸值，
-/// 由 [`crate::builtin::print::paths`] 自己拒绝 `--json`。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Shape {
-    /// 多字段结果：文本给人读，`--json` 给程序读。
-    Report,
-    /// 只有一种形态：人读的清单。
-    Direct,
-}
-
 pub(crate) struct RequestInfo {
     pub(crate) name: &'static str,
-    pub(crate) shape: Shape,
     /// 逐请求帮助页与错误提示里的完整用法；索引页只写名字。
     pub(crate) usage: Text,
     pub(crate) description: Text,
@@ -30,17 +14,7 @@ pub(crate) struct RequestInfo {
 /// 全部请求；顺序即索引页各分组内的顺序。
 pub(crate) const REQUESTS: &[RequestInfo] = &[
     RequestInfo {
-        name: "alias",
-        shape: Shape::Direct,
-        usage: Text::new("", ""),
-        description: Text {
-            en: "Every alias in the merged space, with descriptions",
-            zh: "合并空间里的全部别名及其说明",
-        },
-    },
-    RequestInfo {
         name: "paths",
-        shape: Shape::Report,
         usage: Text::new("[<name>] [--json]", "[<name>] [--json]"),
         description: Text {
             en: "CLI directories and alias files; <name> prints one bare path",
@@ -49,7 +23,6 @@ pub(crate) const REQUESTS: &[RequestInfo] = &[
     },
     RequestInfo {
         name: "resolve",
-        shape: Shape::Report,
         usage: Text::new(
             "[--scope <file>] [--json] <key> [args...]",
             "[--scope <file>] [--json] <键> [参数...]",
@@ -105,7 +78,7 @@ pub(crate) const PATH_DESCRIPTIONS: &[(&str, Text)] = &[
     ),
 ];
 
-/// `--json` 这个开关与它的说明：只有报告类挂得上它。
+/// `--json` 这个开关与它的说明：`print` 的每个请求都有两种形态。
 pub(crate) fn json_option() -> (&'static str, &'static str) {
     (
         "--json",
@@ -116,7 +89,7 @@ pub(crate) fn json_option() -> (&'static str, &'static str) {
     )
 }
 
-/// 逐请求页与补全共用的开关表；报告类多一行 `--json`。
+/// 逐请求页与补全共用的开关表。
 pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
     let mut options = Vec::new();
     if name == "resolve" {
@@ -128,10 +101,8 @@ pub(crate) fn options(name: &str) -> Vec<(String, &'static str)> {
             ),
         ));
     }
-    if find(name).is_some_and(|info| info.shape == Shape::Report) {
-        let (flag, description) = json_option();
-        options.push((flag.to_string(), description));
-    }
+    let (flag, description) = json_option();
+    options.push((flag.to_string(), description));
     options.push((
         "--help, -h".to_string(),
         tr!("Show this help", "显示此帮助"),
