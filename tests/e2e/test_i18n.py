@@ -136,7 +136,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("-c", "resolve", "--json", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -147,7 +147,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("-c", "resolve", "--json", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
