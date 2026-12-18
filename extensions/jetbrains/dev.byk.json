@@ -1,0 +1,15 @@
+{
+  "$cwd": "${file_dir}",
+  "build": {
+    "$cmd": "gradle buildPlugin",
+    "$desc": "打包插件到 build/distributions/"
+  },
+  "run": {
+    "$cmd": "gradle runIde",
+    "$desc": "启动沙盒 IDE 调试"
+  },
+  "test": {
+    "$cmd": "gradle test",
+    "$desc": "运行测试"
+  }
+}

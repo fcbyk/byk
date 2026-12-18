@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+
+# IntelliJ Platform Gradle Plugin cache & sandbox (build-time generated)
+.intellijPlatform/
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
+replay_pid*
+
+# Generated schemas (copied from ../vscode/schemas at build time)
+src/main/resources/schemas/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
