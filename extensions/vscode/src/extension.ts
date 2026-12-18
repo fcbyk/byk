@@ -751,6 +751,52 @@ function isInsideBlockScalar(
   return false;
 }
 
+/** Key name of a sibling mapping line at the same indentation; null otherwise. */
+function keyNameFromSiblingLine(
+  text: string,
+  indent: number,
+  hasDash: boolean,
+): string | null {
+  if ((text.match(/^\s*/)?.[0].length ?? 0) !== indent) return null;
+  let rest = text.slice(indent);
+  if (hasDash) {
+    const dashMatch = /^-\s+/.exec(rest);
+    if (!dashMatch) return null;
+    rest = rest.slice(dashMatch[0].length);
+  } else if (/^-(?:\s|$)/.test(rest)) {
+    return null;
+  }
+  if (rest.startsWith('#')) return null;
+  const keyMatch = /^(_[A-Za-z0-9_-]*)\s*:/.exec(rest);
+  return keyMatch ? keyMatch[1] : null;
+}
+
+/** `_` keys already written in the same mapping block (siblings of the current line). */
+function collectSiblingMetadataKeys(
+  document: vscode.TextDocument,
+  lineNumber: number,
+  indent: number,
+  hasDash: boolean,
+): Set<string> {
+  const keys = new Set<string>();
+  const scan = (step: 1 | -1): void => {
+    for (let i = lineNumber + step; i >= 0 && i < document.lineCount; i += step) {
+      const text = document.lineAt(i).text;
+      const trimmed = text.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (trimmed === '---' || trimmed === '...') break;
+      const lineIndent = text.match(/^\s*/)?.[0].length ?? 0;
+      if (lineIndent < indent) break;
+      if (lineIndent > indent) continue;
+      const key = keyNameFromSiblingLine(text, indent, hasDash);
+      if (key) keys.add(key);
+    }
+  };
+  scan(-1);
+  scan(1);
+  return keys;
+}
+
 /**
  * Complete `_` metadata keys while the user types a key at the start of a line.
  *
@@ -784,9 +830,10 @@ function resolveMetadataKeyCompletions(
   const keyEnd = position.character + rest.length;
   const colonAlreadyPresent = /^\s*:/.test(afterKey);
   const isFileLevel = indent === 0 && dash === '';
+  const existing = collectSiblingMetadataKeys(document, position.line, indent, dash !== '');
 
   const fields = (isFileLevel ? FILE_METADATA_FIELDS : ALIAS_METADATA_FIELDS).filter(
-    (field) => field.name.startsWith(typed),
+    (field) => field.name.startsWith(typed) && !existing.has(field.name),
   );
   if (fields.length === 0) return undefined;
 
@@ -828,6 +875,45 @@ const bykCompletionProvider: vscode.CompletionItemProvider = {
     }
 
     return undefined;
+  },
+};
+
+function resolveMetadataHover(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.Hover | undefined {
+  const line = document.lineAt(position.line).text;
+  if (isInYamlComment(line, position.character)) return undefined;
+
+  const match = /^(\s*)(-\s+)?(_[A-Za-z0-9_-]*)(\s*:.*)$/.exec(line);
+  if (!match) return undefined;
+
+  const indent = match[1].length;
+  const dash = match[2] ?? '';
+  const key = match[3];
+  const keyStart = indent + dash.length;
+  const keyEnd = keyStart + key.length;
+  if (position.character < keyStart || position.character > keyEnd) return undefined;
+  if (!/^\s*:/.test(match[4])) return undefined;
+  if (isInsideBlockScalar(document, position.line, indent)) return undefined;
+
+  const isFileLevel = indent === 0 && dash === '';
+  const field = (isFileLevel ? FILE_METADATA_FIELDS : ALIAS_METADATA_FIELDS).find(
+    (candidate) => candidate.name === key,
+  );
+  if (!field) return undefined;
+
+  const markdown = new vscode.MarkdownString();
+  markdown.appendMarkdown(`**${field.name}** \`${field.type}\`\n\n${field.description}`);
+  return new vscode.Hover(
+    markdown,
+    new vscode.Range(position.line, keyStart, position.line, keyEnd),
+  );
+}
+
+const bykHoverProvider: vscode.HoverProvider = {
+  provideHover(document, position) {
+    return resolveMetadataHover(document, position);
   },
 };
 
@@ -1512,6 +1598,13 @@ export function activate(context: vscode.ExtensionContext) {
       '$',
       '{',
       '_',
+    ),
+  );
+
+  context.subscriptions.push(
+    vscode.languages.registerHoverProvider(
+      [{ pattern: '**/*.byk.yml' }],
+      bykHoverProvider,
     ),
   );
 
