@@ -4,7 +4,7 @@
     <vendor url="https://github.com/fcbyk/byk">fcbyk</vendor>
 
     <description><![CDATA[
-        JSON schema completion and validation for *.byk.json, byk.config.json, and byk.tap.json files.
+        Schema completion and validation for *.byk.yml (YAML), byk.config.json, and byk.tap.json files.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

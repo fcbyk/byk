@@ -12,7 +12,7 @@ public class BykAliasSchemaProvider extends BykSchemaProvider {
 
     @Override
     public boolean isAvailable(@NotNull VirtualFile file) {
-        return file.getName().endsWith(".byk.json");
+        return file.getName().endsWith(".byk.yml");
     }
 
     @NotNull
