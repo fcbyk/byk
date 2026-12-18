@@ -1,12 +1,12 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, $cmd/$cwd/$mode/$desc/$private/$clone/$paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.yml / .byk.yml alias file, turning long commands into short `byk <name>` aliases, $cmd/$cwd/$mode/$desc/$private/$clone/$paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
 # byk-use
 
-An alias runner: commands live in `*.byk.json`, you call them by short names.
+An alias runner: commands live in YAML files named `*.byk.yml`, you call them by short names.
 
 ## Version first
 
@@ -33,16 +33,17 @@ Builtins claim no alias names and are reachable only through `-c`: `byk file x` 
 The merged space is the current directory plus `~/.byk/alias/` (plus registered domains), scanned non-recursively. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk --scope work@run build` — one file only: `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
+- `byk --scope work@run build` — one file only: `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.yml`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
 
 ## Alias files
 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
-- `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
+- Only `*.byk.yml` files are read; a file is YAML.
+- `run.byk.yml` has file key `run`; `.byk.yml` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
 - Leaf value: a command string, an array of strings (joined with one space), or an object carrying `$cmd`.
 - Keys cannot contain `@`, `.` or spaces; a key starting with `$` is metadata, never an alias.
-- Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
+- Link file: the root is a YAML path string, e.g. `"~/proj/web/run.byk.yml"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
 
 ## `$` fields
@@ -80,26 +81,26 @@ An alias without placeholders accepts no arguments — extra words are dropped. 
 
 ## Editing and verifying
 
-Prefer the builtin for small edits; it keeps the JSON valid:
+Prefer the builtin for small edits; it keeps the YAML valid:
 
 ```bash
 byk -c file alias@ops init
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
-byk -c file alias@ops json
+byk -c file alias@ops yaml
 byk -c check                  # exit 1 when there are problems
 byk -c resolve build    # final command, cwd, mode — without running
 ```
 
-`set` rewrites a shorthand string into `{ "$cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
+`set` rewrites a shorthand string into a `$cmd` mapping once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
 
 ## Pitfalls
 
-1. Scans are non-recursive: running inside a subdirectory does not see the project root's `*.byk.json`.
-2. An illegally named file (`aaa.bbb.byk.json`) is skipped without any error.
+1. Scans are non-recursive: running inside a subdirectory does not see the project root's `*.byk.yml`.
+2. An illegally named file (`aaa.bbb.byk.yml`) is skipped without any error.
 3. A leaf and a group at the same path block the whole subtree, including tokens below it.
 4. A missing placeholder value silently disappears — no error.
 5. `$private` only hides aliases from the merged space; `--scope` still reaches them.
-6. `$mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
+6. `$mode: silent` only suppresses byk's hint lines; it never skips an interactive confirmation.
 
 ## Docs
 
