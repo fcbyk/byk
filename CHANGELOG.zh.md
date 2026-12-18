@@ -3,6 +3,7 @@
 ### 破坏性变更
 
 - **别名文件**: `*.byk.json` → `*.byk.yml`，内容改为 YAML——只扫描 `.byk.yml`，`byk -c file <目标> json` → `byk -c file <目标> yaml`；`byk.config.json` 与 `byk.tap.json` 保持 JSON
+- **元数据字段**: 元数据前缀由 `$` 改为 `_`——`$cmd` / `$cwd` / `$mode` / `$desc` / `$private` / `$clone` / `$paths` / `$recursive` / `$var` → `_cmd` / `_cwd` / `_mode` / `_desc` / `_private` / `_clone` / `_paths` / `_recursive` / `_var`，tap 索引根部的 `$desc` → `_desc`；别名 key 与 tap key 不能以 `_` 开头，`_` 开头的 key 一律按元数据解析
 - **`config`**: 设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取
 - **内置依赖管理**: 移除 `add` / `remove`、`$deps`、`tap` 命令与 `tap.default` / `--tap` / `-t`、`byk.tap.json` 脚本条目——需要什么自己装；远程来源改用 `tap:` 前缀，如 `clone tap:aaa/bb/hello`
 - **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`，`byk -c shell remove completion` → `byk -c completion uninstall`，`byk -c print completion <shell>` → `byk -c completion <shell>`，`byk -c print candidates ...` → `byk -c completion candidates -- ...`；`install` 原地更新过期块，旧安装器写的无标记行不再识别。升级后重跑一次 `byk -c completion install` 刷新启动文件里的块
@@ -13,9 +14,9 @@
 
 ### 新功能
 
-- **`i18n`**: 新增界面语言切换，只支持中文与英文——`byk -c config set lang zh`，`auto`（默认）跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`；`$desc` 可写成 `{ "zh": "...", "en": "..." }` 分别提供两种语言，直接写字符串时共用
+- **`i18n`**: 新增界面语言切换，只支持中文与英文——`byk -c config set lang zh`，`auto`（默认）跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`；`_desc` 可写成 `{ "zh": "...", "en": "..." }` 分别提供两种语言，直接写字符串时共用
 - **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置——`byk -c hash lock` / `unlock` / `verify`；不一致时在解析前拦截别名路由
-- **命令数组**: `$cmd` 与简写叶子值可以写成字符串数组，按顺序拼成一条命令
+- **命令数组**: `_cmd` 与简写叶子值可以写成字符串数组，按顺序拼成一条命令
 - **依赖变量**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 照旧，新增 `${py_venv_init}`——用 `${python}` 建 venv 的成品命令
 - **`skill`**: `byk -c skill` 把内嵌的 agent skill 写到 `<目录>/byk-use/SKILL.md`，`stdout` 原样打印；文件里记录生成它的版本、提交与构建日期；不是 byk 生成的文件默认不覆盖，加 `--force` 才写入
 

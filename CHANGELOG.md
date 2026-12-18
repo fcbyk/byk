@@ -3,6 +3,7 @@
 ### Breaking Changes
 
 - **Alias files**: `*.byk.json` → `*.byk.yml`, with YAML content — only `.byk.yml` is scanned, and `byk -c file <target> json` → `byk -c file <target> yaml`; `byk.config.json` and `byk.tap.json` stay JSON
+- **Metadata fields**: metadata prefixes move from `$` to `_` — `$cmd` / `$cwd` / `$mode` / `$desc` / `$private` / `$clone` / `$paths` / `$recursive` / `$var` → `_cmd` / `_cwd` / `_mode` / `_desc` / `_private` / `_clone` / `_paths` / `_recursive` / `_var`, and the tap index root `$desc` → `_desc`; alias keys and tap keys cannot start with `_`, and `_`-prefixed keys are metadata, never aliases
 - **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read
 - **Built-in dependency management**: `add` / `remove`, `$deps`, the `tap` command with `tap.default` and `--tap` / `-t`, and `byk.tap.json` script entries are removed — install what you need yourself; remote sources use the `tap:` prefix instead, e.g. `clone tap:aaa/bb/hello`
 - **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`, `byk -c shell remove completion` → `byk -c completion uninstall`, `byk -c print completion <shell>` → `byk -c completion <shell>`, `byk -c print candidates ...` → `byk -c completion candidates -- ...`; `install` updates an outdated block in place, and unmarked lines from old installers are no longer recognised. Re-run `byk -c completion install` after upgrading to refresh the block in your startup file
@@ -13,9 +14,9 @@
 
 ### Features
 
-- **`i18n`**: switch the UI language, English or Chinese only — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG`. A `$desc` may be `{ "zh": "...", "en": "..." }` for one per language; a plain string serves both
+- **`i18n`**: switch the UI language, English or Chinese only — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG`. A `_desc` may be `{ "zh": "...", "en": "..." }` for one per language; a plain string serves both
 - **`hash`**: an optional SHA-256 integrity lock over non-`work` alias files and domain config — `byk -c hash lock` / `unlock` / `verify`; a mismatch blocks alias routes before resolution
-- **Command arrays**: `$cmd` and shorthand leaf values may be arrays, joined in order into one command
+- **Command arrays**: `_cmd` and shorthand leaf values may be arrays, joined in order into one command
 - **Dependency variables**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay, and `${py_venv_init}` is new — a ready command that creates the venv with `${python}`
 - **`skill`**: `byk -c skill` writes the embedded agent skill to `<dir>/byk-use/SKILL.md`, or prints it with `stdout`; the file records the version, commit, and build date that generated it, and a file byk did not generate is left alone unless `--force` is passed
 
