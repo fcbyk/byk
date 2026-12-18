@@ -25,7 +25,7 @@ type AliasObject = {
   [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
 }
 
-// A single *.byk.json file: an alias object, or a one-entry link array
+// A single *.byk.json file: an alias object, or a link string
 type AliasFileJSON =
   | {
       $cwd?: string;           // file- or group-level working directory, inherited by child aliases
@@ -36,7 +36,7 @@ type AliasFileJSON =
       $var?: Record<string, string | Record<string, string>>;  // file-level variables
       [key: string]: string | string[] | AliasObject | number | boolean | undefined;
     }
-  | [string];  // single link: an array holding exactly one path
+  | string;  // single link: the path string of the target file
 ```
 
 Only these six `$`-prefixed keys are interpreted at file level; any other `$xxx` is never treated as an alias and never joins the merged space — it is kept for other tools to store configuration. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
@@ -511,10 +511,10 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 
 ### Single Link
 
-When the root is an **array holding one path**, the file is a link file: a pointer to another alias file:
+When the root is a **path string**, the file is a link file: a pointer to another alias file:
 
 ```json title="~/.byk/alias/ops.byk.json"
-["~/proj/web/run.byk.json"]
+"~/proj/web/run.byk.json"
 ```
 
 The link file gives up its own identity: the `work@` / `alias@` prefix and its key stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
@@ -534,15 +534,14 @@ byk --scope alias@ops build # goes through the link's key
 
 | Rule | Behavior |
 |---|---|
-| One entry only | Extra entries are ignored with a note on stderr; the first is used |
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
-| One level | The target may not itself be an array; that is an error and the file is skipped |
+| One level | The target may not itself be a string; that is an error and the file is skipped |
 | Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
 | `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
 
 :::note
-A missing target, broken JSON or an empty array only skips that one file — other aliases keep working.
+A missing target or broken JSON only skips that one file — other aliases keep working.
 :::
 
 ### Conflicts

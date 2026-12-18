@@ -9,7 +9,7 @@ def write_alias(path, data):
 
 
 def link_target(path):
-    return os.path.realpath(json.loads(path.read_text())[0])
+    return os.path.realpath(json.loads(path.read_text()))
 
 
 def test_link_accepts_alias_name(runner):
@@ -19,9 +19,7 @@ def test_link_accepts_alias_name(runner):
     result = runner.run("-c", "file", "alias@ops", "link", "alias@src")
 
     assert result.returncode == 0
-    assert os.path.realpath(json.loads(ops.read_text())[0]) == os.path.realpath(
-        source
-    )
+    assert os.path.realpath(json.loads(ops.read_text())) == os.path.realpath(source)
 
 
 def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
@@ -125,7 +123,7 @@ def test_init_link_refuses_non_object_target(runner, tmp_path):
 
 def test_init_link_refuses_link_target(runner, tmp_path):
     write_alias(tmp_path / "other.byk.json", {"a": "echo a"})
-    (tmp_path / "chain.byk.json").write_text('["other.byk.json"]\n', encoding="utf-8")
+    (tmp_path / "chain.byk.json").write_text('"other.byk.json"\n', encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@chain", cwd=str(tmp_path))
 

@@ -42,7 +42,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
 - Leaf value: a command string, an array of strings (joined with one space), or an object carrying `$cmd`.
 - Keys cannot contain `@`, `.` or spaces; a key starting with `$` is metadata, never an alias.
-- Link file: the root is a one-entry array, e.g. `["~/proj/web/run.byk.json"]`. The link keeps its key and domain prefix; aliases and declarations come from the target.
+- Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
 
 ## `$` fields

@@ -166,7 +166,7 @@ mod imp {
             let layout = test_layout(&temp);
             let target = temp.path().join("real.byk.json");
             fs::write(&target, "{\"hi\": \"echo hi\"}").unwrap();
-            let link = serde_json::to_string(&[target.to_string_lossy()]).unwrap();
+            let link = serde_json::to_string(&target.to_string_lossy()).unwrap();
             let path = prepare(&layout, &link);
 
             let outcome = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap();

@@ -27,6 +27,7 @@ impl Diagnostic {
         }
     }
 
+    #[cfg(test)]
     pub fn warning(path: &Path, message: impl Into<String>) -> Self {
         Self {
             level: Level::Warning,

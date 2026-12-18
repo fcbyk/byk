@@ -195,7 +195,7 @@ mod imp {
         fn link_file_is_output_as_is() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = "[\"shared.byk.json\"]\n";
+            let raw = "\"shared.byk.json\"\n";
             write_file(&layout, "ops", raw);
 
             let output =
@@ -229,7 +229,7 @@ mod imp {
         fn expand_works_for_link_file_without_following() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = r#"["${byk_dir}/shared.byk.json"]"#;
+            let raw = r#""${byk_dir}/shared.byk.json""#;
             write_file(&layout, "ops", raw);
 
             let output =
@@ -237,7 +237,7 @@ mod imp {
             let value: Value = serde_json::from_slice(&output).unwrap();
 
             assert_eq!(
-                value[0],
+                value,
                 serde_json::json!(format!("{}/shared.byk.json", layout.root_dir.display()))
             );
         }

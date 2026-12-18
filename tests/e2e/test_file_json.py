@@ -42,7 +42,7 @@ def test_json_does_not_add_trailing_newline(runner):
 
 def test_json_does_not_follow_link_file(runner):
     runner.prepare_alias_file("shared", "not json at all")
-    content = '["shared.byk.json"]\n'
+    content = '"shared.byk.json"\n'
     runner.prepare_alias_file("ops", content)
 
     result = runner.run("-c", "file", "alias@ops", "json")
@@ -83,12 +83,12 @@ def test_json_expand_reports_variable_warnings(runner):
 
 def test_json_expand_does_not_follow_link_file(runner):
     runner.prepare_alias_file("shared", "not json at all")
-    runner.prepare_alias_file("ops", '["${byk_dir}/shared.byk.json"]')
+    runner.prepare_alias_file("ops", '"${byk_dir}/shared.byk.json"')
 
     result = runner.run("-c", "file", "alias@ops", "json", "--expand")
 
     assert result.returncode == 0
-    assert json.loads(result.stdout) == [f"{runner.byk_dir}/shared.byk.json"]
+    assert json.loads(result.stdout) == f"{runner.byk_dir}/shared.byk.json"
 
 
 def test_json_expand_invalid_json_fails_without_output(runner):

@@ -349,7 +349,7 @@ mod tests {
     fn rejects_link_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", r#"["other.byk.json"]"#);
+        let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
 
         let err = run(
             &Scope::Named("alias".into()),

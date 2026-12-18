@@ -25,7 +25,7 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
-    runner.prepare_alias_file("gone", '["missing.byk.json"]')
+    runner.prepare_alias_file("gone", '"missing.byk.json"')
 
     result = runner.run(cwd=str(tmp_path))
 
@@ -46,7 +46,7 @@ def test_dashboard_banner_counts_problem_files(runner, tmp_path):
 
 def test_help_shows_the_problem_frame(runner, tmp_path):
     """`-h` 的框也换成问题汇总：装饰可以关，诊断不能关"""
-    runner.prepare_alias_file("gone", '["missing.byk.json"]')
+    runner.prepare_alias_file("gone", '"missing.byk.json"')
 
     result = runner.run("-h", cwd=str(tmp_path))
 
@@ -71,7 +71,7 @@ def test_check_clean_report(runner, tmp_path):
 
 
 def test_check_groups_details_and_counts_levels(runner, tmp_path):
-    runner.prepare_alias_file("gone", '["missing.byk.json"]')
+    runner.prepare_alias_file("gone", '"missing.byk.json"')
     runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hi", "$mode": "interactiv"}})
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
@@ -86,7 +86,7 @@ def test_check_groups_details_and_counts_levels(runner, tmp_path):
 
 def test_check_is_silent_during_normal_execution(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo still-works"})
-    runner.prepare_alias_file("gone", '["missing.byk.json"]')
+    runner.prepare_alias_file("gone", '"missing.byk.json"')
 
     result = runner.run("hi", cwd=str(tmp_path))
 
@@ -137,7 +137,7 @@ def test_check_reports_broken_symlink(runner, tmp_path):
 
 def test_check_reports_unloadable_files(runner, tmp_path):
     runner.prepare_alias_file("broken", "{not json")
-    runner.prepare_alias_file("root", '"just a string"')
+    runner.prepare_alias_file("root", "42")
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
@@ -228,7 +228,7 @@ def test_check_reports_invalid_link_target_json(runner, tmp_path):
     target = runner.home / "proj" / "target.byk.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("{not json", encoding="utf-8")
-    runner.prepare_alias_file("link", '["../../proj/target.byk.json"]')
+    runner.prepare_alias_file("link", '"../../proj/target.byk.json"')
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
@@ -293,7 +293,7 @@ def test_api_check_clean_report(runner, tmp_path):
 
 def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
     """有问题时退出码同样是 1，细节放在 items 里，路径是绝对路径"""
-    gone = runner.prepare_alias_file("gone", '["missing.byk.json"]')
+    gone = runner.prepare_alias_file("gone", '"missing.byk.json"')
     env = runner.prepare_alias_json(
         "env", {"hi": {"$cmd": "echo hi", "$mode": "activ"}}
     )
@@ -319,9 +319,3 @@ def test_api_check_rejects_arguments(runner, tmp_path):
     assert result.returncode == 1
     assert "takes no arguments" in result.stderr
     assert result.stdout == ""
-
-
-
-
-
-

@@ -46,7 +46,7 @@ def test_init_link_accepts_alias_name(runner):
 
     assert result.returncode == 0
     path = runner.byk_dir / "alias" / "ops.byk.json"
-    assert json.loads(path.read_text()) == [os.path.realpath(source)]
+    assert json.loads(path.read_text()) == os.path.realpath(source)
 
 
 def test_init_rejects_arguments(runner):

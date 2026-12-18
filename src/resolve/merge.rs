@@ -490,10 +490,10 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    /// 链接文件就是一个 JSON 数组。交给 serde_json 拼串，Windows 路径的
-    /// 反斜杠才会被正确转义——手写 `[\"{}\"]` 在 Windows 上不是合法 JSON。
+    /// 链接文件就是一个 JSON 字符串标量。交给 serde_json 拼串，Windows 路径的
+    /// 反斜杠才会被正确转义。
     fn link_file(target: &Path) -> String {
-        serde_json::to_string(&[target.to_string_lossy()]).unwrap()
+        serde_json::to_string(&target.to_string_lossy()).unwrap()
     }
 
     fn resolved<'a>(merged: &'a MergedConfig, path: &[&str]) -> Option<&'a ResolvedAlias> {

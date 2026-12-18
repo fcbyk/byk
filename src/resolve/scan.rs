@@ -207,48 +207,28 @@ pub(crate) fn load_document(
     Ok((data, path.to_path_buf()))
 }
 
-/// 根是数组时跟随链接指针，返回 `(目标文档, 目标路径)`。
+/// 根是字符串时跟随链接指针，返回 `(目标文档, 目标路径)`。
 ///
 /// 语义是「放弃自己的身份」：key 与优先级留在链接文件上，内容和相对基准
-/// 都来自目标，所以返回的路径会替换 `AliasFile.path`。链深只允许一层，目标是数组直接报错。
+/// 都来自目标，所以返回的路径会替换 `AliasFile.path`。链深只允许一层，目标是字符串直接报错。
 pub(crate) fn follow_link(
     data: serde_json::Value,
     link_path: &Path,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<(serde_json::Value, PathBuf)> {
-    let serde_json::Value::Array(items) = &data else {
+    let serde_json::Value::String(spec) = &data else {
+        if data.is_array() {
+            diagnostics.push(Diagnostic::error(
+                link_path,
+                tr!(
+                    "link file must be a JSON string, not an array",
+                    "链接文件必须是 JSON 字符串，而不是数组"
+                ),
+            ));
+            return None;
+        }
         return Some((data, link_path.to_path_buf()));
-    };
-
-    let Some(first) = items.first() else {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            tr!(
-                "link file lists no path; file skipped",
-                "链接文件未列出任何路径；已跳过该文件"
-            ),
-        ));
-        return None;
-    };
-
-    if items.len() > 1 {
-        diagnostics.push(Diagnostic::warning(
-            link_path,
-            trf!(
-                "only the first of {} link paths is used",
-                "只使用 {} 个链接路径中的第一个",
-                items.len()
-            ),
-        ));
-    }
-
-    let Some(spec) = first.as_str() else {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            tr!("link path must be a string", "链接路径必须是字符串"),
-        ));
-        return None;
     };
 
     let target = resolve_link_path(spec, link_path);
@@ -295,7 +275,7 @@ pub(crate) fn follow_link(
         }
     };
 
-    if target_data.is_array() {
+    if target_data.is_string() {
         diagnostics.push(Diagnostic::error(
             link_path,
             trf!(
@@ -339,7 +319,7 @@ fn resolve_link_path(spec: &str, link_path: &Path) -> PathBuf {
 
 /// 解析单个文件；文件名非法、读取失败或 JSON 损坏时静默返回 None。
 ///
-/// 根是对象时按别名文件处理；根是数组时视为**单链接指针**，转去解析它指向的
+/// 根是对象时按别名文件处理；根是字符串时视为**单链接指针**，转去解析它指向的
 /// 文件（见 `follow_link`）。
 fn parse_alias_file(
     path: &Path,
@@ -375,8 +355,8 @@ fn parse_alias_file(
         diagnostics.push(Diagnostic::error(
             owner,
             tr!(
-                "root must be a JSON object (or a link array)",
-                "根节点必须是 JSON 对象（或链接数组）"
+                "root must be a JSON object (or a link string)",
+                "根节点必须是 JSON 对象（或链接字符串）"
             ),
         ));
         return None;
@@ -665,7 +645,7 @@ mod tests {
     fn link_rejects_targets_that_are_not_alias_files() {
         let temp = tempfile::tempdir().unwrap();
         std::fs::write(temp.path().join("tool.json"), r#"{"dir": "echo hi"}"#).unwrap();
-        std::fs::write(temp.path().join("tools.byk.json"), r#"["tool.json"]"#).unwrap();
+        std::fs::write(temp.path().join("tools.byk.json"), r#""tool.json""#).unwrap();
 
         let result = scan_alias_files(temp.path(), &Scope::Named("alias".into()), &VarTable::new());
 

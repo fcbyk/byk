@@ -118,12 +118,12 @@ mod imp {
         }
 
         let current = json::read_value(&path)?;
-        let convertible = matches!(&current, Value::Array(_))
+        let convertible = matches!(&current, Value::String(_))
             || matches!(&current, Value::Object(map) if map.is_empty());
         if !convertible {
             return Err(trf!(
-                "Not a link: {}\nHint: link overwrites a link file (a JSON array) or an empty `{{}}` file",
-                "不是链接：{}\n提示：link 只改写链接文件（JSON 数组）或空的 `{{}}` 文件",
+                "Not a link: {}\nHint: link overwrites a link file (a JSON string) or an empty `{{}}` file",
+                "不是链接：{}\n提示：link 只改写链接文件（JSON 字符串）或空的 `{{}}` 文件",
                 path.display()
             ));
         }
@@ -134,7 +134,7 @@ mod imp {
         Ok((path, target))
     }
 
-    /// 生成链接文件内容：单元素数组。
+    /// 生成链接文件内容：字符串标量。
     pub(crate) fn content(target: &Path) -> Result<String, String> {
         let spec = target.to_str().ok_or_else(|| {
             trf!(
@@ -143,7 +143,7 @@ mod imp {
                 target.display()
             )
         })?;
-        let mut content = serde_json::to_string(&[spec])
+        let mut content = serde_json::to_string(spec)
             .map_err(|e| trf!("Failed to encode link: {}", "编码链接失败：{}", e))?;
         content.push('\n');
         Ok(content)
@@ -176,7 +176,7 @@ mod imp {
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
             let link_path = layout.alias_dir().join("tools.byk.json");
-            fs::write(&link_path, r#"["/old/tool.byk.json"]"#).unwrap();
+            fs::write(&link_path, r#""/old/tool.byk.json""#).unwrap();
             let target = object_file(temp.path(), "new.byk.json");
 
             let (path, linked) = apply(
@@ -190,8 +190,8 @@ mod imp {
             assert_eq!(path, link_path);
             assert_eq!(linked, canonical(&target));
             let raw = fs::read_to_string(&link_path).unwrap();
-            let items: Vec<String> = serde_json::from_str(&raw).unwrap();
-            assert_eq!(items, vec![linked.to_str().unwrap().to_string()]);
+            let spec: String = serde_json::from_str(&raw).unwrap();
+            assert_eq!(spec, linked.to_str().unwrap().to_string());
         }
 
         #[test]
@@ -212,8 +212,8 @@ mod imp {
             .unwrap();
 
             let raw = fs::read_to_string(&link_path).unwrap();
-            assert!(raw.starts_with("[\""));
-            assert!(raw.ends_with("\"]\n"));
+            assert!(raw.starts_with('"'));
+            assert!(raw.ends_with("\"\n"));
         }
 
         #[test]

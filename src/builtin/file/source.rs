@@ -541,7 +541,7 @@ pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
 pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
     match serde_json::from_slice::<Value>(data) {
         Ok(Value::Object(_)) => Ok(()),
-        Ok(Value::Array(_)) => Err(trf!(
+        Ok(Value::String(_)) => Err(trf!(
             "Source is itself a link: {}",
             "来源本身是链接：{}",
             label
@@ -946,7 +946,7 @@ mod tests {
     fn rejects_link_source() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("chain.byk.json");
-        fs::write(&path, r#"["other.byk.json"]"#).unwrap();
+        fs::write(&path, r#""other.byk.json""#).unwrap();
 
         let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
 

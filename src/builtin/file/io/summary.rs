@@ -22,7 +22,7 @@ pub(crate) fn summarize(path: &Path) -> ContentSummary {
     };
 
     match &value {
-        Value::Array(_) => ContentSummary::Link,
+        Value::String(_) => ContentSummary::Link,
         Value::Object(map) if map.is_empty() => ContentSummary::Empty,
         Value::Object(map) => ContentSummary::Aliases(count_object(map)),
         _ => ContentSummary::Unreadable,
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn summary_link_file() {
         let temp = tempfile::tempdir().unwrap();
-        let path = write(&temp, r#"["shared.byk.json"]"#);
+        let path = write(&temp, r#""shared.byk.json""#);
 
         assert_eq!(summarize(&path), ContentSummary::Link);
     }

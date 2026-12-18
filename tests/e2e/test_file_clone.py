@@ -255,9 +255,7 @@ def test_link_uses_the_same_bare_path_resolution(runner, tmp_path):
     result = runner.run("-c", "file", "alias@ops", "link", str(tmp_path / "src"), cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
-    assert read(runner.byk_dir / "alias" / "ops.byk.json") == [
-        str(source.resolve())
-    ]
+    assert read(runner.byk_dir / "alias" / "ops.byk.json") == str(source.resolve())
 
 def test_clone_refuses_existing_destination(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
@@ -270,7 +268,7 @@ def test_clone_refuses_existing_destination(runner):
     assert read(dest) == {"keep": "echo keep"}
 
 def test_clone_refuses_link_source(runner):
-    source = runner.prepare_alias_file("src", '["shared.byk.json"]')
+    source = runner.prepare_alias_file("src", '"shared.byk.json"')
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
 
     result = runner.run("-c", "file", "alias@ops", "clone", str(source))
@@ -801,4 +799,3 @@ def test_resolve_rejects_clone(runner):
 
     assert result.returncode == 1
     assert "Unrecognized command or alias" in result.stderr
-

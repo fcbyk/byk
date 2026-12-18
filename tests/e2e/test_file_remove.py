@@ -110,13 +110,13 @@ def test_remove_refuses_non_object_intermediate(runner):
 
 def test_remove_refuses_link_file(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '["shared.byk.json"]')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
 
     result = runner.run("-c", "file", "alias@ops", "remove", "build")
 
     assert result.returncode == 1
     assert "link file" in result.stderr
-    assert link_file.read_text(encoding="utf-8") == '["shared.byk.json"]'
+    assert link_file.read_text(encoding="utf-8") == '"shared.byk.json"'
     assert read(target) == {"build": "echo hi"}
 
 

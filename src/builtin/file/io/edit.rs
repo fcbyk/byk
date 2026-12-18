@@ -62,7 +62,7 @@ pub(crate) fn load_object(
     let root = json::read_value(&path)?;
     match &root {
         Value::Object(_) => Ok((path, root)),
-        Value::Array(_) => Err(trf!(
+        Value::String(_) => Err(trf!(
             "Cannot {} aliases in a link file: {}\nHint: edit the link target directly",
             "无法在链接文件里 {} 别名：{}\n提示：请直接编辑链接目标",
             action,

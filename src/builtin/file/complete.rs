@@ -511,7 +511,7 @@ mod tests {
         let (_temp, layout) = fixture();
         fs::write(
             layout.alias_dir().join("ops.byk.json"),
-            r#"["shared.byk.json"]"#,
+            r#""shared.byk.json""#,
         )
         .unwrap();
 

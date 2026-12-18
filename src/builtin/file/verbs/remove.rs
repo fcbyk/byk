@@ -242,7 +242,7 @@ mod imp {
         fn refuses_link_file() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            prepare(&layout, r#"["shared.byk.json"]"#);
+            prepare(&layout, r#""shared.byk.json""#);
 
             let err = apply(&Scope::Named("alias".into()), "ops", "build", &layout).unwrap_err();
 

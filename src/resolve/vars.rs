@@ -338,7 +338,7 @@ fn resolve_table(
 /// 返回被拒绝或冻结的声明，供调用方提示。
 pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     let Some(obj) = root.as_object() else {
-        // 根不是对象（单链接的数组）时没有 `$var` 可收集，
+        // 根不是对象（单链接的字符串）时没有 `$var` 可收集，
         // 但内置变量仍要展开，否则链接路径里的 `${file_dir}` 会用不上。
         substitute_value(root, builtin);
         return Vec::new();
@@ -608,30 +608,18 @@ mod tests {
     }
 
     #[test]
-    fn array_root_expands_builtin() {
-        // 链接文件根是数组，没有 $var，但 ${file_dir} 之类仍要展开
-        let (v, issues) = run(json!(["${byk_dir}/x.json", "${nope}/y.json"]));
+    fn string_root_expands_builtin() {
+        // 链接文件根是字符串，没有 $var，但 ${file_dir} 之类仍要展开
+        let (v, issues) = run(json!("${byk_dir}/x.json"));
         assert!(issues.is_empty());
-        assert_eq!(v[0], json!("/home/u/.byk/x.json"));
-        assert_eq!(v[1], json!("${nope}/y.json"));
+        assert_eq!(v, json!("/home/u/.byk/x.json"));
     }
 
     #[test]
-    fn expand_document_array_root_expands_without_var() {
-        let (v, issues) = expand_doc(json!([
-            "${byk_dir}/bin",
-            {"p": "${file_dir}"},
-            "${nope}"
-        ]));
+    fn expand_document_string_root_expands_without_var() {
+        let (v, issues) = expand_doc(json!("${byk_dir}/bin"));
         assert!(issues.is_empty());
-        assert_eq!(
-            v,
-            json!([
-                "/home/u/.byk/bin",
-                {"p": "/home/u/proj"},
-                "${nope}"
-            ])
-        );
+        assert_eq!(v, json!("/home/u/.byk/bin"));
     }
 
     #[test]

@@ -104,10 +104,7 @@ fn is_link_file(path: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return false;
     };
-    matches!(
-        serde_json::from_str::<Value>(&text),
-        Ok(Value::Array(items)) if items.len() == 1 && items[0].is_string()
-    )
+    matches!(serde_json::from_str::<Value>(&text), Ok(Value::String(_)))
 }
 
 fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
@@ -346,7 +343,7 @@ mod tests {
 
         std::fs::write(
             layout.alias_dir().join("ops.byk.json"),
-            "[\"/tmp/other.byk.json\"]\n",
+            "\"/tmp/other.byk.json\"\n",
         )
         .unwrap();
         let link = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());

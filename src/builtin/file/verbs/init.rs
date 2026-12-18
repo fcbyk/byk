@@ -117,8 +117,8 @@ mod tests {
         .unwrap();
 
         let raw = fs::read_to_string(&path).unwrap();
-        let items: Vec<String> = serde_json::from_str(&raw).unwrap();
-        assert_eq!(std::path::PathBuf::from(&items[0]), canonical);
+        let spec: String = serde_json::from_str(&raw).unwrap();
+        assert_eq!(std::path::PathBuf::from(spec), canonical);
     }
 
     #[test]

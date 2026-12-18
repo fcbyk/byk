@@ -122,7 +122,7 @@ def test_destroy_anonymous_interactive_token(runner):
 
 def test_destroy_link_file_keeps_target(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '["shared.byk.json"]')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
 
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes")
 

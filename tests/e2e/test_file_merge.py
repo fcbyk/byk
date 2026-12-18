@@ -114,7 +114,7 @@ def test_merge_requires_an_existing_object_file(runner, tmp_path):
     assert "File not found" in missing.stderr
     assert "init" in missing.stderr
 
-    runner.prepare_alias_file("ops", '["other.byk.json"]')
+    runner.prepare_alias_file("ops", '"other.byk.json"')
     linked = runner.run("-c", "file", "alias@ops", "merge", str(source))
     assert linked.returncode == 1
     assert "Cannot merge aliases in a link file" in linked.stderr

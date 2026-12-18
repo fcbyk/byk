@@ -303,16 +303,15 @@ fn link_spec(bytes: &[u8]) -> Result<Option<String>, String> {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return Ok(None);
     };
-    let Value::Array(items) = value else {
-        return Ok(None);
-    };
-    let Some(first) = items.first() else {
-        return Err(tr!("link file lists no path", "链接文件未列出任何路径").to_string());
-    };
-    let Some(spec) = first.as_str() else {
-        return Err(tr!("link path must be a string", "链接路径必须是字符串").to_string());
-    };
-    Ok(Some(spec.to_string()))
+    match value {
+        Value::String(spec) => Ok(Some(spec)),
+        Value::Array(_) => Err(tr!(
+            "link file must be a JSON string, not an array",
+            "链接文件必须是 JSON 字符串，而不是数组"
+        )
+        .to_string()),
+        _ => Ok(None),
+    }
 }
 
 fn resolve_link_target(spec: &str, link_path: &Path) -> Result<PathBuf, String> {
@@ -793,7 +792,11 @@ mod tests {
         fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
         fs::create_dir_all(root.join("alias")).unwrap();
         let linked = root.join("alias").join("linked.byk.json");
-        fs::write(&linked, serde_json::to_string(&json!([shared])).unwrap()).unwrap();
+        fs::write(
+            &linked,
+            serde_json::to_string(shared.to_str().unwrap()).unwrap(),
+        )
+        .unwrap();
         fs::write(root.join("alias").join(".byk.json"), "{}").unwrap();
         fs::write(root.join("alias").join("bad.byk.json"), "{not json").unwrap();
 
@@ -958,7 +961,11 @@ mod tests {
         let shared = root.join("shared.byk.json");
         fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
         let linked = root.join("alias").join("linked.byk.json");
-        fs::write(&linked, serde_json::to_string(&json!([shared])).unwrap()).unwrap();
+        fs::write(
+            &linked,
+            serde_json::to_string(shared.to_str().unwrap()).unwrap(),
+        )
+        .unwrap();
 
         let lock = write_lock(&layout, layout.config(), 1_800_000_000);
         let layout = enable(root);
