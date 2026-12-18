@@ -2,6 +2,7 @@
 
 ### Breaking Changes
 
+- **Alias files**: `*.byk.json` → `*.byk.yml`, with YAML content — only `.byk.yml` is scanned, and `byk -c file <target> json` → `byk -c file <target> yaml`; `byk.config.json` and `byk.tap.json` stay JSON
 - **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read
 - **Built-in dependency management**: `add` / `remove`, `$deps`, the `tap` command with `tap.default` and `--tap` / `-t`, and `byk.tap.json` script entries are removed — install what you need yourself; remote sources use the `tap:` prefix instead, e.g. `clone tap:aaa/bb/hello`
 - **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`, `byk -c shell remove completion` → `byk -c completion uninstall`, `byk -c print completion <shell>` → `byk -c completion <shell>`, `byk -c print candidates ...` → `byk -c completion candidates -- ...`; `install` updates an outdated block in place, and unmarked lines from old installers are no longer recognised. Re-run `byk -c completion install` after upgrading to refresh the block in your startup file
