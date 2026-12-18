@@ -1,7 +1,7 @@
 {
   "name": "byk",
   "displayName": "BYK",
-  "description": "Run byk aliases from *.byk.json files — right-click to run, with schema validation, path completion, and variable completion",
+  "description": "Run byk aliases from *.byk.yml files — right-click to run, with schema validation, path completion, and variable completion",
   "version": "0.12.0",
   "bykBinaryVersion": "0.12.0",
   "publisher": "fcbyk",
@@ -32,7 +32,7 @@
     "vscode": "^1.85.0"
   },
   "activationEvents": [
-    "workspaceContains:**/*.byk.json"
+    "workspaceContains:**/*.byk.yml"
   ],
   "contributes": {
     "configuration": {
@@ -88,11 +88,13 @@
         "title": "%command.runScript.title%"
       }
     ],
-    "jsonValidation": [
+    "yamlValidation": [
       {
-        "fileMatch": "*.byk.json",
+        "fileMatch": "*.byk.yml",
         "url": "./schemas/byk-alias.json"
-      },
+      }
+    ],
+    "jsonValidation": [
       {
         "fileMatch": "**/byk.config.json",
         "url": "./schemas/byk-config.json"
@@ -106,44 +108,47 @@
       "explorer/context": [
         {
           "command": "byk.runScript",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "command": "byk.runAtCursor",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@1"
         },
         {
           "command": "byk.runDirect",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@2"
         },
         {
           "command": "byk.runScript",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@3"
         }
       ],
       "editor/title/context": [
         {
           "command": "byk.runAtCursor",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@1"
         },
         {
           "command": "byk.runDirect",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@2"
         },
         {
           "command": "byk.runScript",
-          "when": "resourceFilename =~ /\\.byk\\.json$/",
+          "when": "resourceFilename =~ /\\.byk\\.yml$/",
           "group": "navigation@3"
         }
       ]
     }
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }

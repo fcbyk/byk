@@ -1,13 +1,13 @@
 # BYK
 
-VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from `*.byk.json` files without leaving the editor.
+VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from `*.byk.yml` files without leaving the editor.
 
 ## Features
 
 - **Right-click to run** — execute the alias under the cursor, from the editor or the Explorer
 - **Quick Pick** — search every alias in a file via the command palette
-- **JSON validation** — validates `*.byk.json` against the alias schema, `byk.config.json` against the settings schema, and `byk.tap.json` against the tap index schema
-- **Problems panel** — invalid JSON, bad metadata types, and broken links in `*.byk.json` show up as diagnostics while you edit
+- **YAML validation** — with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), validates `*.byk.yml` against the alias schema; `byk.config.json` and `byk.tap.json` are validated against their own JSON schemas
+- **Problems panel** — invalid YAML, bad metadata types, and broken links in `*.byk.yml` show up as diagnostics while you edit
 - **Path completion** — completes file paths in `$cwd` values and `$paths` entries, including inline `byk.tap.json` entries
 - **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${byk_dir}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `$var` declarations, and `${args}` / `${...args}`
 - **Task provider** — registers `byk` as a VS Code task type, so output lands in the task panel
@@ -15,30 +15,28 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 
 ## Usage
 
-**Step 1** — Create a `*.byk.json` file in your project:
+**Step 1** — Create a `*.byk.yml` file in your project:
 
-```jsonc
-{
-  "dev": "go run ./cmd/api",
-  "build": "go build -o bin/api ./cmd/api"
-}
+```yaml
+dev: go run ./cmd/api
+build: go build -o bin/api ./cmd/api
 ```
 
 **Step 2** — Open the file and **right-click anywhere → Run Alias** to run the alias at the cursor.
 
-Alternatively, **right-click → Alias List** to search all aliases in the file through the Quick Pick panel. You can also right-click a `*.byk.json` file in the Explorer and pick **Alias List**.
+Alternatively, **right-click → Alias List** to search all aliases in the file through the Quick Pick panel. You can also right-click a `*.byk.yml` file in the Explorer and pick **Alias List**.
 
-The extension activates automatically when the workspace contains any `*.byk.json`.
+The extension activates automatically when the workspace contains any `*.byk.yml`.
 
-Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is saved, created, changed, or deleted. They come from `byk -c check --json`, so this is the same data `byk -c check` prints in a terminal.
+Scan problems land in the **Problems** panel and refresh when a `*.byk.yml` is saved, created, changed, or deleted. They come from `byk -c check --json`, so this is the same data `byk -c check` prints in a terminal.
 
 ### Supported filenames
 
 | File               | Runs as                            |
 | ------------------ | ---------------------------------- |
-| `run.byk.json`     | `byk --scope work@run dev`         |
-| `release.byk.json` | `byk --scope work@release publish` |
-| `.byk.json`        | `byk --scope work@ build`          |
+| `run.byk.yml`     | `byk --scope work@run dev`         |
+| `release.byk.yml` | `byk --scope work@release publish` |
+| `.byk.yml`        | `byk --scope work@ build`          |
 
 The `--scope work@<file>` form calls the alias in that exact file. Project files also join bare lookups now, so `--scope` pins the run to the file you are editing instead of hitting a merged-space conflict when several files define the same name.
 
@@ -111,14 +109,14 @@ Packaging also cross-checks the repository's `Cargo.toml`, which is the source o
 
 # BYK（简体中文）
 
-VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑器就能跑 `*.byk.json` 里的别名。
+VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑器就能跑 `*.byk.yml` 里的别名。
 
 ## 功能
 
 - **右键运行** —— 在编辑器或资源管理器里执行光标所在的别名
 - **快速选择** —— 通过命令面板搜索文件里的每一个别名
-- **JSON 校验** —— 按别名 schema 校验 `*.byk.json`，按设置 schema 校验 `byk.config.json`，按 tap 索引 schema 校验 `byk.tap.json`
-- **问题面板** —— `*.byk.json` 里的 JSON 错误、元数据类型错误与链接问题会作为诊断实时显示
+- **YAML 校验** —— 配合 [YAML 扩展](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml)，按别名 schema 校验 `*.byk.yml`；`byk.config.json` 与 `byk.tap.json` 仍按各自的 JSON schema 校验
+- **问题面板** —— `*.byk.yml` 里的 YAML 解析错误、元数据类型错误与链接问题会作为诊断实时显示
 - **路径补全** —— 为 `$cwd` 的值和 `$paths` 的条目补全文件路径，包括 `byk.tap.json` 里的内联对象
 - **变量补全** —— 在字符串里输入 `$` 或 `${` 即可补全内置变量（`${byk_dir}`、`${file_dir}`、`${cwd_node_bin}` 等）、文件里 `$var` 声明的自定义变量，以及 `${args}` / `${...args}`
 - **任务提供器** —— 把 `byk` 注册成 VS Code 的任务类型，输出落在任务面板里
@@ -126,30 +124,28 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 ## 使用
 
-**第一步** —— 在项目里新建一个 `*.byk.json`：
+**第一步** —— 在项目里新建一个 `*.byk.yml`：
 
-```jsonc
-{
-  "dev": "go run ./cmd/api",
-  "build": "go build -o bin/api ./cmd/api"
-}
+```yaml
+dev: go run ./cmd/api
+build: go build -o bin/api ./cmd/api
 ```
 
 **第二步** —— 打开这个文件，**在任意位置右键 → 运行别名**，光标所在的别名就会执行。
 
-也可以**右键 → 别名列表**，用快速选择面板搜索该文件里的全部别名；在资源管理器里右键一个 `*.byk.json`，同样能选**别名列表**。
+也可以**右键 → 别名列表**，用快速选择面板搜索该文件里的全部别名；在资源管理器里右键一个 `*.byk.yml`，同样能选**别名列表**。
 
-工作区里存在任何 `*.byk.json` 时，插件会自动激活。
+工作区里存在任何 `*.byk.yml` 时，插件会自动激活。
 
-扫描问题会出现在**问题**面板，并在 `*.byk.json` 保存、新建、改动或删除后刷新。数据来自 `byk -c check --json`，与终端里 `byk -c check` 的报告是同一份。
+扫描问题会出现在**问题**面板，并在 `*.byk.yml` 保存、新建、改动或删除后刷新。数据来自 `byk -c check --json`，与终端里 `byk -c check` 的报告是同一份。
 
 ### 支持的文件名
 
 | 文件               | 实际执行                           |
 | ------------------ | ---------------------------------- |
-| `run.byk.json`     | `byk --scope work@run dev`         |
-| `release.byk.json` | `byk --scope work@release publish` |
-| `.byk.json`        | `byk --scope work@ build`          |
+| `run.byk.yml`     | `byk --scope work@run dev`         |
+| `release.byk.yml` | `byk --scope work@release publish` |
+| `.byk.yml`        | `byk --scope work@ build`          |
 
 `--scope work@文件` 形式只调用该文件里的别名。项目内的文件现在也会参与裸调用，所以 `--scope` 用于把运行固定在正在编辑的这份文件上，而不是在多个文件定义了同名别名时撞上合并冲突。
 

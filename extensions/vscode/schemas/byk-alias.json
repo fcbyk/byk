@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://cli.fcbyk.com/schemas/byk-alias.json",
   "title": "byk CLI Alias Configuration",
-  "description": "Schema for *.byk.json alias configuration files",
+  "description": "Schema for *.byk.yml alias configuration files",
   "oneOf": [
     {
       "$ref": "#/$defs/AliasFileObject"
@@ -46,7 +46,7 @@
           }
         },
         "$var": {
-          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${deps_dir}（该文件的专属依赖目录）、${deps_pip_bin}（其 venv 的 bin / Scripts）、${deps_npm_bin}（其 node_modules/.bin）、${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）、${python}（跨平台 Python 命令名）与 ${py_venv_init}（建 venv 的成品命令）也在这张表里，同名声明覆盖它们。路径类变量展开为绝对路径，命令类展开为命令文本。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
+          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（YAML key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${deps_dir}（该文件的专属依赖目录）、${deps_pip_bin}（其 venv 的 bin / Scripts）、${deps_npm_bin}（其 node_modules/.bin）、${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）、${python}（跨平台 Python 命令名）与 ${py_venv_init}（建 venv 的成品命令）也在这张表里，同名声明覆盖它们。路径类变量展开为绝对路径，命令类展开为命令文本。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
           "type": "object",
           "additionalProperties": {
             "oneOf": [

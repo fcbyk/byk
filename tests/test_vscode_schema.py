@@ -62,6 +62,14 @@ def test_var_values_may_be_a_platform_map():
     assert value[1]["$ref"] == "#/$defs/PlatformMap"
 
 
+def test_package_validates_yaml_alias_files():
+    package = json.loads(PACKAGE.read_text(encoding="utf-8"))
+    contributes = package["contributes"]
 
-
-
+    assert contributes["yamlValidation"] == [
+        {"fileMatch": "*.byk.yml", "url": "./schemas/byk-alias.json"}
+    ]
+    assert [entry["fileMatch"] for entry in contributes["jsonValidation"]] == [
+        "**/byk.config.json",
+        "**/byk.tap.json",
+    ]
