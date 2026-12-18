@@ -636,8 +636,178 @@ function resolveVariableCompletions(
   return items.length > 0 ? items : undefined;
 }
 
+interface MetadataField {
+  name: string;
+  type: string;
+  description: string;
+}
+
+/** File-level `_` fields interpreted at the root of an alias file. */
+const FILE_METADATA_FIELDS: ReadonlyArray<MetadataField> = [
+  {
+    name: '_cwd',
+    type: 'string',
+    description:
+      '文件级工作目录，所有未单独指定 `_cwd` 的子别名自动继承。支持 `~`，相对路径以别名文件所在目录为基准；写 `${work_dir}` 可回到调用 byk 时的目录。',
+  },
+  {
+    name: '_mode',
+    type: "'normal' | 'interactive' | 'silent'",
+    description:
+      '文件级执行方式，子别名自动继承，默认 `normal`：`normal` 打印提示行后直接执行，`interactive` 逐项确认后执行，`silent` 不打印 byk 自己的提示行。',
+  },
+  {
+    name: '_paths',
+    type: 'string[]',
+    description:
+      '文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；子级写自己的 `_paths` 会整体覆盖。支持 `~`、相对路径与 `${...}` 变量。',
+  },
+  {
+    name: '_private',
+    type: 'boolean',
+    description:
+      '为 `true` 时整份文件不进入合并空间，只能通过 `byk --scope <文件key> ...` 精确调用；子别名自动继承，默认 `false`。',
+  },
+  {
+    name: '_clone',
+    type: 'boolean',
+    description:
+      '为 `false` 时整份文件不进入 `clone` 的副本；子别名自动继承，写 `true` 可重新暴露。默认 `true`，只影响 clone。',
+  },
+  {
+    name: '_var',
+    type: 'Record<string, string | PlatformMap>',
+    description:
+      '文件级变量，与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（YAML key 不动）。同名时覆盖内置变量；值可为字符串或平台映射。',
+  },
+];
+
+/** `_` fields interpreted on an alias or group object. */
+const ALIAS_METADATA_FIELDS: ReadonlyArray<MetadataField> = [
+  {
+    name: '_cmd',
+    type: 'string | string[]',
+    description:
+      '执行命令（可选）：字符串，或字符串数组（按一个空格拼接成单个命令）。含 `_cmd` 的对象是别名叶子节点，不要再混写普通子别名。',
+  },
+  {
+    name: '_cwd',
+    type: 'string',
+    description:
+      '工作目录，覆盖继承的 `_cwd`。支持 `~`，相对路径以别名文件所在目录为基准；写 `${work_dir}` 可回到调用 byk 时的目录。',
+  },
+  {
+    name: '_mode',
+    type: "'normal' | 'interactive' | 'silent'",
+    description:
+      '执行方式，覆盖继承的 `_mode`，默认 `normal`：`normal` 直接执行，`interactive` 交互确认后执行，`silent` 不打印 byk 自己的提示行。',
+  },
+  {
+    name: '_desc',
+    type: 'string | { zh?: string; en?: string }',
+    description:
+      '描述文本，在帮助/仪表盘中替代命令显示。字符串中英文共用，或写 `{ zh, en }` 按界面语言取用。仅对当前别名生效，不可继承。',
+  },
+  {
+    name: '_paths',
+    type: 'string[]',
+    description:
+      'PATH 目录列表，整体覆盖继承的 `_paths`（不合并）；空数组 `[]` 表示清空。支持 `~`、相对路径与 `${...}` 变量。',
+  },
+  {
+    name: '_private',
+    type: 'boolean',
+    description:
+      '为 `true` 时该别名/分组不进入合并空间，只能精确调用；子级自动继承，写 `false` 可重新暴露。默认 `false`。',
+  },
+  {
+    name: '_clone',
+    type: 'boolean',
+    description:
+      '为 `false` 时不进入 `clone` 的副本；子级自动继承，写 `true` 可重新暴露。默认 `true`，只影响 clone。',
+  },
+  {
+    name: '_recursive',
+    type: 'boolean',
+    description:
+      '为 `true` 时允许该别名在调用链上重复进入（刻意自调用），仅对当前别名生效，不可继承，默认 `false`。',
+  },
+];
+
+/** True when the current line sits inside a `|` / `>` block scalar started above it. */
+function isInsideBlockScalar(
+  document: vscode.TextDocument,
+  lineNumber: number,
+  indent: number,
+): boolean {
+  for (let i = lineNumber - 1; i >= 0; i--) {
+    const text = document.lineAt(i).text;
+    if (!text.trim()) continue;
+    const prevIndent = text.match(/^\s*/)?.[0].length ?? 0;
+    if (prevIndent >= indent) continue;
+    const withoutComment = text.replace(/\s+#.*$/, '').trimEnd();
+    return /(?:^|[:\-])\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?$/.test(withoutComment);
+  }
+  return false;
+}
+
+/**
+ * Complete `_` metadata keys while the user types a key at the start of a line.
+ *
+ * YAML parses a bare `_` on its own line as a plain scalar continuation of the
+ * previous key, so the schema server cannot offer property completions here.
+ * File-root keys expose only the file-level fields; nested mappings expose the
+ * alias/group fields.
+ */
+function resolveMetadataKeyCompletions(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.CompletionItem[] | undefined {
+  const line = document.lineAt(position.line).text;
+  if (isInYamlComment(line, position.character)) return undefined;
+
+  const before = line.substring(0, position.character);
+  const match = /^(\s*)(-\s+)?(_[A-Za-z0-9_]*)$/.exec(before);
+  if (!match) return undefined;
+
+  const indent = match[1].length;
+  const dash = match[2] ?? '';
+  const typed = match[3];
+  const keyStart = indent + dash.length;
+
+  const suffix = line.substring(position.character);
+  const rest = /^[A-Za-z0-9_-]*/.exec(suffix)?.[0] ?? '';
+  const afterKey = suffix.substring(rest.length);
+  if (!/^(?:\s*:.*|\s*(?:#.*)?)$/.test(afterKey)) return undefined;
+  if (isInsideBlockScalar(document, position.line, indent)) return undefined;
+
+  const keyEnd = position.character + rest.length;
+  const colonAlreadyPresent = /^\s*:/.test(afterKey);
+  const isFileLevel = indent === 0 && dash === '';
+
+  const fields = (isFileLevel ? FILE_METADATA_FIELDS : ALIAS_METADATA_FIELDS).filter(
+    (field) => field.name.startsWith(typed),
+  );
+  if (fields.length === 0) return undefined;
+
+  return fields.map((field, index) => {
+    const item = new vscode.CompletionItem(field.name, vscode.CompletionItemKind.Property);
+    item.detail = field.type;
+    item.documentation = new vscode.MarkdownString(field.description);
+    item.filterText = field.name;
+    item.insertText = colonAlreadyPresent ? field.name : `${field.name}: `;
+    item.range = new vscode.Range(position.line, keyStart, position.line, keyEnd);
+    item.sortText = `0${index}${field.name}`;
+    item.preselect = index === 0;
+    return item;
+  });
+}
+
 const bykCompletionProvider: vscode.CompletionItemProvider = {
   provideCompletionItems(document, position) {
+    const metadata = resolveMetadataKeyCompletions(document, position);
+    if (metadata) return metadata;
+
     const variables = resolveVariableCompletions(document, position);
     if (variables) return variables;
 
@@ -1341,6 +1511,7 @@ export function activate(context: vscode.ExtensionContext) {
       '/',
       '$',
       '{',
+      '_',
     ),
   );
 
