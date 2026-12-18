@@ -8,8 +8,8 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 - **Quick Pick** — search every alias in a file via the command palette
 - **YAML validation** — with the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), validates `*.byk.yml` against the alias schema; `byk.config.json` and `byk.tap.json` are validated against their own JSON schemas
 - **Problems panel** — invalid YAML, bad metadata types, and broken links in `*.byk.yml` show up as diagnostics while you edit
-- **Path completion** — completes file paths in `$cwd` values and `$paths` entries, including inline `byk.tap.json` entries
-- **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${byk_dir}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `$var` declarations, and `${args}` / `${...args}`
+- **Path completion** — completes file paths in `_cwd` values and `_paths` entries, including inline `byk.tap.json` entries
+- **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${byk_dir}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `_var` declarations, and `${args}` / `${...args}`
 - **Task provider** — registers `byk` as a VS Code task type, so output lands in the task panel
 - **Bundled binary** — ships with platform binaries and uses them by default; two settings reorder the lookup when you need a system or development build instead
 
@@ -101,7 +101,7 @@ Packaging also cross-checks the repository's `Cargo.toml`, which is the source o
 ## Learn more
 
 - [byk CLI docs](https://cli.fcbyk.com)
-- [Alias syntax](https://cli.fcbyk.com/docs/alias/start) — nested groups, `$cwd`, `$mode`, placeholders, etc.
+- [Alias syntax](https://cli.fcbyk.com/docs/alias/start) — nested groups, `_cwd`, `_mode`, placeholders, etc.
 
 ---
 
@@ -117,8 +117,8 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 - **快速选择** —— 通过命令面板搜索文件里的每一个别名
 - **YAML 校验** —— 配合 [YAML 扩展](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml)，按别名 schema 校验 `*.byk.yml`；`byk.config.json` 与 `byk.tap.json` 仍按各自的 JSON schema 校验
 - **问题面板** —— `*.byk.yml` 里的 YAML 解析错误、元数据类型错误与链接问题会作为诊断实时显示
-- **路径补全** —— 为 `$cwd` 的值和 `$paths` 的条目补全文件路径，包括 `byk.tap.json` 里的内联对象
-- **变量补全** —— 在字符串里输入 `$` 或 `${` 即可补全内置变量（`${byk_dir}`、`${file_dir}`、`${cwd_node_bin}` 等）、文件里 `$var` 声明的自定义变量，以及 `${args}` / `${...args}`
+- **路径补全** —— 为 `_cwd` 的值和 `_paths` 的条目补全文件路径，包括 `byk.tap.json` 里的内联对象
+- **变量补全** —— 在字符串里输入 `$` 或 `${` 即可补全内置变量（`${byk_dir}`、`${file_dir}`、`${cwd_node_bin}` 等）、文件里 `_var` 声明的自定义变量，以及 `${args}` / `${...args}`
 - **任务提供器** —— 把 `byk` 注册成 VS Code 的任务类型，输出落在任务面板里
 - **内置二进制** —— 随包分发各平台的二进制并默认使用；需要换成系统版本或自编译版本时，两个设置可以改变查找顺序
 
@@ -204,4 +204,4 @@ build: go build -o bin/api ./cmd/api
 ## 了解更多
 
 - [byk CLI 文档](https://cli.fcbyk.com/zh)
-- [别名语法](https://cli.fcbyk.com/zh/docs/alias/start) —— 嵌套分组、`$cwd`、`$mode`、占位符等
+- [别名语法](https://cli.fcbyk.com/zh/docs/alias/start) —— 嵌套分组、`_cwd`、`_mode`、占位符等

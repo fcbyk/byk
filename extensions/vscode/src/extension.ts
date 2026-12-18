@@ -7,7 +7,7 @@ import { isMap, isPair, isScalar, parse as parseYaml, parseDocument } from 'yaml
 // ── Helpers ────────────────────────────────────────────────────────
 
 function isGroup(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && !('$cmd' in value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && !('_cmd' in value);
 }
 
 /** Join a valid command array into one shell string; null when invalid. */
@@ -24,7 +24,7 @@ function commandValueText(value: unknown): string | null {
   return joined && joined.trim() ? joined : null;
 }
 
-/** Text of a `$desc` value: a plain string, or a `{ zh, en }` object for the editor language. */
+/** Text of a `_desc` value: a plain string, or a `{ zh, en }` object for the editor language. */
 function descriptionText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return '';
@@ -92,7 +92,7 @@ function addressText(address: AliasAddress): string {
 
 /**
  * Flatten all runnable aliases in a single .byk.yml file.
- * Skips all $‑prefixed system reserved fields ($cwd, $mode, etc.).
+ * Skips all _‑prefixed system reserved fields (_cwd, _mode, etc.).
  * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
  */
 function flattenAliases(
@@ -102,8 +102,8 @@ function flattenAliases(
 ): AliasItem[] {
   const items: AliasItem[] = [];
   for (const [key, value] of Object.entries(obj)) {
-    // Skip system reserved fields (all $‑prefixed keys)
-    if (key.startsWith('$')) continue;
+    // Skip system reserved fields (all _‑prefixed keys)
+    if (key.startsWith('_')) continue;
 
     const words = [...prefix, key];
 
@@ -124,14 +124,14 @@ function flattenAliases(
           words,
         });
       }
-    } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
-      // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
+    } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '_cmd' in value) {
+      // Object‑mode alias: { _cmd, _cwd?, _mode?, _desc? }
       const v = value as Record<string, unknown>;
-      const cmd = commandValueText(v.$cmd) ?? '';
-      const desc = descriptionText(v.$desc);
+      const cmd = commandValueText(v._cmd) ?? '';
+      const desc = descriptionText(v._desc);
       const parts = desc ? [desc] : [cmd];
-      if (v.$cwd) parts.push(`cwd:${v.$cwd}`);
-      const mode = readMode(v.$mode);
+      if (v._cwd) parts.push(`cwd:${v._cwd}`);
+      const mode = readMode(v._mode);
       if (mode !== 'normal') parts.push(mode);
       items.push({
         label: addressText({ scope, words }),
@@ -174,14 +174,14 @@ function getAliasAtCursor(
   if (!bestPath) return null;
 
   // Determine the executable alias path.
-  // If cursor is on a system field (e.g. "build.$cmd"), resolve to parent.
+  // If cursor is on a system field (e.g. "build._cmd"), resolve to parent.
   let execPath = bestPath;
 
-  if (bestPath.startsWith('$')) return null; // root‑level system field
+  if (bestPath.startsWith('_')) return null; // root‑level system field
 
-  if (bestPath.includes('.$')) {
+  if (bestPath.includes('._')) {
     const parts = bestPath.split('.');
-    while (parts.length > 0 && parts[parts.length - 1].startsWith('$')) {
+    while (parts.length > 0 && parts[parts.length - 1].startsWith('_')) {
       parts.pop();
     }
     if (parts.length === 0) return null;
@@ -192,7 +192,7 @@ function getAliasAtCursor(
   const address = { scope: fileKey, words: execPath.split('.') };
   if (typeof value === 'string') return { ...address, value };
   if (commandArrayText(value) !== null) return { ...address, value };
-  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) return { ...address, value };
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '_cmd' in value) return { ...address, value };
   return null; // group — not executable
 }
 
@@ -225,7 +225,7 @@ function findKeyPositions(document: vscode.TextDocument): Map<string, vscode.Ran
   return map;
 }
 
-// ── $cwd / $paths Path Completion ──────────────────────────────────
+// ── _cwd / _paths Path Completion ──────────────────────────────────
 
 interface ScalarSpan {
   valueStart: number;
@@ -272,22 +272,22 @@ function cursorInScalar(line: string, character: number, span: ScalarSpan): bool
   return character >= span.valueStart && character <= span.valueEnd;
 }
 
-/** Return whether the cursor sits inside a `$cwd` scalar value. */
+/** Return whether the cursor sits inside a `_cwd` scalar value. */
 function isInCwdValue(
   document: vscode.TextDocument,
   position: vscode.Position,
 ): { valueStart: number; line: string } | null {
   const line = document.lineAt(position.line).text;
-  const m = line.match(/^(\s*(?:-\s+)?)(?:["']?)\$cwd(?:["']?)\s*:\s*/);
+  const m = line.match(/^(\s*(?:-\s+)?)(?:["']?)_cwd(?:["']?)\s*:\s*/);
   if (!m) return null;
   const span = scalarSpanAt(line, m[0].length);
   if (!span || !cursorInScalar(line, position.character, span)) return null;
   return { valueStart: span.valueStart, line };
 }
 
-/** Value start for a scalar inside a flow `$paths: [...]` array on this line. */
+/** Value start for a scalar inside a flow `_paths: [...]` array on this line. */
 function flowPathsValueStart(line: string, character: number): number | null {
-  const m = line.match(/(?:^|[\s{,])(?:["']?)\$paths(?:["']?)\s*:\s*\[/);
+  const m = line.match(/(?:^|[\s{,])(?:["']?)_paths(?:["']?)\s*:\s*\[/);
   if (!m || m.index === undefined) return null;
   const open = m.index + m[0].length - 1;
   if (character <= open) return null;
@@ -350,7 +350,7 @@ function flowPathsValueStart(line: string, character: number): number | null {
   return rawStart;
 }
 
-/** Value start for a block-sequence item under a `$paths:` key. */
+/** Value start for a block-sequence item under a `_paths:` key. */
 function blockPathsValueStart(
   document: vscode.TextDocument,
   position: vscode.Position,
@@ -369,13 +369,13 @@ function blockPathsValueStart(
     const indent = prev.match(/^\s*/)?.[0].length ?? 0;
     if (indent > dashIndent) continue;
     if (indent === dashIndent && /^\s*-\s/.test(prev)) continue;
-    if (/^\s*(?:["']?)\$paths(?:["']?)\s*:\s*(?:#.*)?$/.test(prev)) return span.valueStart;
+    if (/^\s*(?:["']?)_paths(?:["']?)\s*:\s*(?:#.*)?$/.test(prev)) return span.valueStart;
     return null;
   }
   return null;
 }
 
-/** Return whether the cursor sits inside a `$paths` array string item. */
+/** Return whether the cursor sits inside a `_paths` array string item. */
 function isInPathsValue(
   document: vscode.TextDocument,
   position: vscode.Position,
@@ -411,7 +411,7 @@ function resolvePathCompletions(
     searchDir = resolved.slice(0, lastSlash + 1);
   }
 
-  // $cwd / $paths point at arbitrary directories, so this is a plain
+  // _cwd / _paths point at arbitrary directories, so this is a plain
   // filesystem listing; alias-file enumeration comes from `file --list`.
   let entries: fs.Dirent[];
   try {
@@ -449,7 +449,7 @@ function resolvePathCompletions(
 
 const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = [
   { name: 'byk_dir', description: '`~/.byk`：byk 的资源根目录' },
-  { name: 'work_dir', description: '调用 byk 时的目录，不受 `$cwd` 影响' },
+  { name: 'work_dir', description: '调用 byk 时的目录，不受 `_cwd` 影响' },
   { name: 'file_dir', description: '当前别名文件所在目录' },
   {
     name: 'file_stem',
@@ -461,30 +461,30 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   },
   {
     name: 'deps_pip_bin',
-    description: '专属目录里 venv 的 `bin`（Windows 是 `Scripts`），可直接放进 `$paths`',
+    description: '专属目录里 venv 的 `bin`（Windows 是 `Scripts`），可直接放进 `_paths`',
   },
   {
     name: 'deps_npm_bin',
-    description: '专属目录里的 `node_modules/.bin`，可直接放进 `$paths`',
+    description: '专属目录里的 `node_modules/.bin`，可直接放进 `_paths`',
   },
   {
     name: 'cwd_node_bin',
-    description: '别名工作目录下的 `node_modules/.bin`；只在 `$paths` 中按 `$cwd` 解析',
+    description: '别名工作目录下的 `node_modules/.bin`；只在 `_paths` 中按 `_cwd` 解析',
   },
   { name: 'python', description: '跨平台 Python 命令名：Unix 是 `python3`，Windows 是 `python`' },
   {
     name: 'py_venv_init',
-    description: '在 `${deps_dir}/.venv` 建 venv 的成品命令（路径已按目标 shell 加引号），写进 `$cmd`',
+    description: '在 `${deps_dir}/.venv` 建 venv 的成品命令（路径已按目标 shell 加引号），写进 `_cmd`',
   },
   {
     name: 'init_deps',
-    description: '建专属目录并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`）的成品命令，幂等、可反复执行，写进 `$cmd`',
+    description: '建专属目录并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`）的成品命令，幂等、可反复执行，写进 `_cmd`',
   },
 ];
 
 const BUILTIN_NAMES = new Set(BUILTIN_VARIABLES.map((variable) => variable.name));
 
-/** Alias argument placeholders — fixed meaning, not declarable through `$var`. */
+/** Alias argument placeholders — fixed meaning, not declarable through `_var`. */
 const ARGUMENT_PLACEHOLDERS: ReadonlyArray<{ name: string; description: string }> = [
   { name: 'args', description: '所有原始参数；不消耗参数位置' },
   {
@@ -493,13 +493,13 @@ const ARGUMENT_PLACEHOLDERS: ReadonlyArray<{ name: string; description: string }
   },
 ];
 
-/** Names the CLI refuses to declare in `$var`; they would shadow placeholders. */
+/** Names the CLI refuses to declare in `_var`; they would shadow placeholders. */
 const RESERVED_VARIABLE_NAMES = new Set(['args']);
 
-/** Read the file's root `$var` keys from the YAML syntax tree. */
+/** Read the file's root `_var` keys from the YAML syntax tree. */
 function collectDeclaredVariables(document: vscode.TextDocument): string[] {
   const text = document.getText();
-  if (!text.includes('$var')) return [];
+  if (!text.includes('_var')) return [];
   let doc: ReturnType<typeof parseDocument>;
   try {
     doc = parseDocument(text);
@@ -510,7 +510,7 @@ function collectDeclaredVariables(document: vscode.TextDocument): string[] {
 
   const names = new Set<string>();
   for (const pair of doc.contents.items) {
-    if (!isPair(pair) || !isScalar(pair.key) || String(pair.key.value) !== '$var') continue;
+    if (!isPair(pair) || !isScalar(pair.key) || String(pair.key.value) !== '_var') continue;
     if (!isMap(pair.value)) continue;
     for (const varPair of pair.value.items) {
       if (!isPair(varPair) || !isScalar(varPair.key)) continue;
@@ -552,7 +552,7 @@ function isInYamlComment(line: string, character: number): boolean {
 /**
  * Complete `${...}` names after the user types `$` or `${`.
  *
- * Candidates are the file's `$var` declarations (custom first, shadowing
+ * Candidates are the file's `_var` declarations (custom first, shadowing
  * built-ins of the same name), the built-in directory variables, and the
  * `${args}` / `${...args}` argument placeholders. Shell variables like
  * `$HOME` simply filter down to no items.
@@ -589,7 +589,7 @@ function resolveVariableCompletions(
       detail: 'byk 自定义变量',
       description: BUILTIN_NAMES.has(name)
         ? '自定义变量，覆盖同名内置变量'
-        : '自定义变量（`$var`）',
+        : '自定义变量（`_var`）',
       rank: '0',
     })),
     ...BUILTIN_VARIABLES.filter((variable) => !declaredNames.has(variable.name)).map(
@@ -643,14 +643,14 @@ const bykCompletionProvider: vscode.CompletionItemProvider = {
 
     const fileDir = path.dirname(document.uri.fsPath);
 
-    // Check $cwd (single string value)
+    // Check _cwd (single string value)
     const cwd = isInCwdValue(document, position);
     if (cwd) {
       const partialPath = cwd.line.substring(cwd.valueStart, position.character);
       return resolvePathCompletions(partialPath, fileDir, cwd.valueStart, position);
     }
 
-    // Check $paths (array string element)
+    // Check _paths (array string element)
     const paths = isInPathsValue(document, position);
     if (paths) {
       const partialPath = paths.line.substring(paths.valueStart, position.character);
@@ -704,7 +704,7 @@ function expandHome(p: string): string {
   return p;
 }
 
-/** Expand ~ to the user's home directory (kept for $cwd resolution). */
+/** Expand ~ to the user's home directory (kept for _cwd resolution). */
 function resolveTilde(p: string): string {
   return expandHome(p);
 }
@@ -1114,7 +1114,7 @@ function aliasFileKey(uri: vscode.Uri): string | null {
   return stem ? `work@${stem}` : 'work@';
 }
 
-/** Read `$mode` as a valid mode, ignoring anything unrecognised. */
+/** Read `_mode` as a valid mode, ignoring anything unrecognised. */
 function readMode(value: unknown): AliasMode {
   return value === 'interactive' || value === 'silent' || value === 'normal'
     ? value
@@ -1132,14 +1132,14 @@ function rawValueToCommand(
   if (arrayCmd !== null) {
     return arrayCmd.trim() ? { command: arrayCmd, mode: 'normal' } : null;
   }
-  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '_cmd' in value) {
     const v = value as Record<string, unknown>;
-    const cmd = commandValueText(v.$cmd);
+    const cmd = commandValueText(v._cmd);
     if (!cmd) return null;
     return {
       command: cmd,
-      cwd: typeof v.$cwd === 'string' && v.$cwd.trim() ? v.$cwd : undefined,
-      mode: readMode(v.$mode),
+      cwd: typeof v._cwd === 'string' && v._cwd.trim() ? v._cwd : undefined,
+      mode: readMode(v._mode),
     };
   }
   return null;
@@ -1333,7 +1333,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.tasks.registerTaskProvider('byk', bykTaskProvider),
   );
 
-  // Register path completion for $cwd values
+  // Register path completion for _cwd values
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
       [{ pattern: '**/*.byk.yml' }, { pattern: '**/byk.tap.json' }],
