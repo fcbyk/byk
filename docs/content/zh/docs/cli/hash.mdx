@@ -71,7 +71,7 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 - **`--scope work@...`**：任何情况都不校验、不拦截，直接加载。
 - `--scope` 值本身非法时照旧报 `Invalid scope`，不进入校验。
 
-锁开启后，`work@` 整体退出全局合并空间：裸别名查找、`-h` 别名列表、`byk -c list` 与补全都不含当前目录的 `work@` 文件；`--scope work@...` 仍可精确调用，`unlock` 后恢复。非 `work` 域的 `$private` 保留原语义。
+锁开启后，`work@` 整体退出全局合并空间：裸别名查找、`-h` 别名列表、`byk -c list` 与补全都不含当前目录的 `work@` 文件；`--scope work@...` 仍可精确调用，`unlock` 后恢复。非 `work` 域的 `_private` 保留原语义。
 
 ### `-h` 的 Hash 行
 

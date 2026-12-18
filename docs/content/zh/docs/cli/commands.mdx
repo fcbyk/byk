@@ -55,7 +55,7 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `$private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `$desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `$cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk -c list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `_private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `_desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `_cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk -c list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
 
 ```bash title="-V"
 $ byk -V
@@ -133,7 +133,7 @@ byk --scope work@run build           # ./run.byk.yml 的 build
 byk --scope alias@work deploy        # ~/.byk/alias/work.byk.yml 的 deploy
 ```
 
-两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `$cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
+两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `_cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
 
 ### 文件作用域 `--scope`
 
@@ -144,7 +144,7 @@ byk --scope work@ops deploy prod   # 只查 ./ops.byk.yml
 byk --scope work@ build            # 只查 ./.byk.yml
 ```
 
-它只换查找的根，不换执行环境：`$cwd` 仍相对别名文件解析，`${file_dir}`、`$mode`、`$paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops file ...` 里的 `file` 就是那个文件里的别名。
+它只换查找的根，不换执行环境：`_cwd` 仍相对别名文件解析，`${file_dir}`、`_mode`、`_paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops file ...` 里的 `file` 就是那个文件里的别名。
 
 不给路径时列出文件里的全部别名（`byk --scope work@ops -h` 同义）；落到分组就列出子别名：
 
@@ -162,9 +162,9 @@ Sub Aliases:
 - 文件不存在 → `Alias file not found: work@run`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@run: deploy prd`，并列出同层可替换的 key
-- 路径段以 `$` 开头 → `Not an alias (reserved $ field): work@run $cmd`
+- 路径段以 `_` 开头 → `Not an alias (reserved _ field): work@run _cmd`
 
-以上都以退出码 1 结束。`$` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。`--scope` 的值缺域名（`byk --scope ops`）报 `Invalid scope`。
+以上都以退出码 1 结束。`_` 开头的段是保留字段或自定义元数据，永远不会被当作别名执行。`--scope` 的值缺域名（`byk --scope ops`）报 `Invalid scope`。
 
 ### 只看用法
 

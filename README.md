@@ -21,8 +21,8 @@ Write a `run.byk.yml` in your project:
 build: go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
 test: go test ./... -race
 deploy:
-  $cmd: ./scripts/deploy.sh --env {env}
-  $mode: interactive
+  _cmd: ./scripts/deploy.sh --env {env}
+  _mode: interactive
 ```
 
 ```bash
@@ -31,7 +31,7 @@ byk test
 byk deploy
 ```
 
-`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: interactive` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
+`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `_mode: interactive` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 

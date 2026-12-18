@@ -124,7 +124,7 @@ File-root options (no key):
 
 | Option | Description |
 |--------|-------------|
-| `--paths <dir>` | Prepend a directory to PATH; repeatable, **replaces** the whole `$paths` list |
+| `--paths <dir>` | Prepend a directory to PATH; repeatable, **replaces** the whole `_paths` list |
 | `--cwd <path>` | File-level working directory |
 | `--mode <mode>` | File-level execution mode |
 | `--private` / `--no-private` | Move the whole file out of / back into the merged space |
@@ -134,9 +134,9 @@ File-root options (no key):
 byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
-- Adding metadata to a string or array alias converts it to the `$cmd` object form; removing the extra metadata folds it back to the original string or array.
+- Adding metadata to a string or array alias converts it to the `_cmd` object form; removing the extra metadata folds it back to the original string or array.
 - `--private` is inheritable; `--no-private` writes `false` on a child to re-expose it inside a private group. See [Visibility](/docs/alias/config#visibility).
-- A key cannot start with `$`; use the options above for metadata instead of writing it into the key.
+- A key cannot start with `_`; use the options above for metadata instead of writing it into the key.
 
 ### `remove`
 
@@ -146,7 +146,7 @@ byk -c file alias@ops remove web.deploy
 ```
 
 - Removes an alias or an entire subtree by dotted path.
-- A group left with only `$` metadata is pruned as well.
+- A group left with only `_` metadata is pruned as well.
 - A missing key is an error, never a silent success.
 - To remove a single metadata field, use `set <key> --unset <fields>`.
 
@@ -162,7 +162,7 @@ byk -c file alias@ops yaml --expand   # expand variables and pretty-print
 
 - The default validates YAML but prints the **exact original bytes**: no reordering and no added newline.
 - `--no-check` skips validation entirely and prints even invalid YAML.
-- `--expand` expands built-in and file `$var` variables, removes `$var`, and pretty-prints YAML; variable problems go to stderr.
+- `--expand` expands built-in and file `_var` variables, removes `_var`, and pretty-prints YAML; variable problems go to stderr.
 - `--expand` and `--no-check` cannot be combined.
 - A link file prints the string itself; the target is not followed.
 
@@ -281,7 +281,7 @@ Local path resolution:
 - The destination must not exist; `clone` never overwrites.
 - A local source is validated first: it must be a YAML object, and a link file (string) is rejected.
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
-- Aliases and groups marked `$clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `$clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `$private` does not affect cloning.
+- Aliases and groups marked `_clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `_clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `_private` does not affect cloning.
 - Remote sources require `curl`; without it you get an install hint. An HTTP error (curl exit 22) reports `Remote source request failed: <url>`, keeps `Server said: …`, and hints to check the repository, ref, and path — a directory path missing its trailing `/` also lands here — or retry if the server is rate-limiting or failing.
 - The source is a single positional value: `clone tap:user/repo/build`, never `clone --tap …`.
 
@@ -294,11 +294,11 @@ byk -c file alias@ops clone tap:user/repo/build
 byk -c file alias@ops clone tap:user/repo@v1/build
 ```
 
-The index is a flat JSON object. A non-`$` value is either a pointer string or an inline alias-file object; keys starting with `$` are reserved for metadata and never match:
+The index is a flat JSON object. A non-`_` value is either a pointer string or an inline alias-file object; keys starting with `_` are reserved for metadata and never match:
 
 ```json
 {
-  "$desc": "small tooling tap",
+  "_desc": "small tooling tap",
   "build": {
     "build": "go build -o bin/api ./cmd/api",
     "release": "go build -trimpath -o bin/release ./cmd/api"
@@ -307,16 +307,16 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 }
 ```
 
-- Tap source shape: `<user>/<repo>[@<ref>]/<key>`. All three parts are required; `<ref>` defaults to `HEAD`, and `<key>` is exactly one path segment that cannot contain `/`, be `.` or `..`, or start with `$`. When the ref contains `/`, put `#` before the key (`user/repo@feature/x#build`).
+- Tap source shape: `<user>/<repo>[@<ref>]/<key>`. All three parts are required; `<ref>` defaults to `HEAD`, and `<key>` is exactly one path segment that cannot contain `/`, be `.` or `..`, or start with `_`. When the ref contains `/`, put `#` before the key (`user/repo@feature/x#build`).
 - **The repository is `<user>/byk-<repo>` on GitHub.** Every lookup reads `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json`. Names are never read back: `user/byk-repo/key` means `user/byk-byk-repo` on GitHub, a different repository from `user/repo/key`.
 - `tap:` is GitHub-only and is itself a source form: it cannot be combined with another positional source (`clone takes exactly one source`).
 - **Always remote.** The index is fetched on every lookup; there is no local `~/.byk/tap/` cache and nothing to install. `@<ref>` pins the revision, and `HEAD` is the moving default.
 - A string value is a literal pointer; no `.byk.yml` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
   - A relative value resolves from the repository root; `http(s)` URLs are used as-is. Local paths (absolute, `~`, or `C:`) are refused.
-- An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$var`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
-- Inline values are cloned like pointer targets: `$clone` filtering runs unchanged.
+- An object value is the alias file's **top-level object**, inlined. Its `_` keys belong to the alias file (`_var`, …), not to the tap index; the tap index's own `_` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
+- Inline values are cloned like pointer targets: `_clone` filtering runs unchanged.
 - Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
-- `$cwd` / `$paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
+- `_cwd` / `_paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
 - A failed index request reports `Tap index request failed: …` and hints to check that `byk.tap.json` exists at the repository root or retry if the server is failing; a missing key lists the available keys.
 - Byk prints which index it used before routing: `Tap index: <url>`, followed by `Tap <key> -> <target>`. An inline target is shown as `<index>#<key>`.
 
@@ -329,12 +329,12 @@ byk -c file alias@ops merge tap:user/repo/build
 ```
 
 - Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
-- The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`, `tap:`) and goes through the same `$clone` filtering; aliases marked `$clone: false` never arrive.
+- The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`, `tap:`) and goes through the same `_clone` filtering; aliases marked `_clone: false` never arrive.
 - Shallow: only top-level keys are copied, and an existing key is skipped, never overwritten. Groups move as a whole — keys inside them are not merged.
-- File-level `$cwd` / `$mode` / `$paths` / `$private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
-- Relative `$cwd` / `$paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
-- The source's `$var` is expanded with its own `file_dir`; `${work_dir}` stays symbolic, so it keeps following the invocation directory. The `$var` table itself is not copied.
-- `$clone` is not merged. The source goes through the same clone preparation before it is copied.
+- File-level `_cwd` / `_mode` / `_paths` / `_private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
+- Relative `_cwd` / `_paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
+- The source's `_var` is expanded with its own `file_dir`; `${work_dir}` stays symbolic, so it keeps following the invocation directory. The `_var` table itself is not copied.
+- `_clone` is not merged. The source goes through the same clone preparation before it is copied.
 - A merge that adds nothing reports `Nothing to merge` and does not rewrite the file.
 
 ### `link <target>`

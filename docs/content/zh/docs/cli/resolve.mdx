@@ -14,7 +14,7 @@ byk -c resolve --scope work@run build --env staging
 
 寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。旧的点号写法仍然可用：第一个 `.` 把文件 key 与别名路径分开，所以 `byk -c resolve work@run.build` 与 `--scope work@run build` 指向同一个别名。
 
-路径段以 `$` 开头的是保留字段或自定义元数据，不是别名，退出码 1；落到分组也不是可执行别名，同样退出 1。
+路径段以 `_` 开头的是保留字段或自定义元数据，不是别名，退出码 1；落到分组也不是可执行别名，同样退出 1。
 
 键名以 `-` 开头（如 `--json`）时，用 `--` 终止选项解析，其后的词都当作键：`byk -c resolve -- --json`。
 
@@ -30,12 +30,12 @@ byk -c resolve --scope work@run build --env staging
 | `paths` | 实际前置到 `PATH` 的目录 |
 | `mode` | `normal` / `interactive` / `silent` |
 | `interactive` | `mode == "interactive"` 的派生布尔，保留给只认布尔值的调用方 |
-| `description` | 当前语言下的 `$desc`，未设置为 `null` |
+| `description` | 当前语言下的 `_desc`，未设置为 `null` |
 
 两个字段的语义值得单独说清，插件的正确性基本都压在它们身上：
 
 - **`command` 在 `interactive` 时是模板**。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。
-- **`paths` 是生效值，不是配置值**。它来自 `$paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
+- **`paths` 是生效值，不是配置值**。它来自 `_paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
 ```json title="byk -c resolve --scope work@i int"
 {
