@@ -1,7 +1,7 @@
 //! `byk -c skill`：把内嵌的 agent skill 写到磁盘，或原样打印。
 //!
 //! skill 正文编进二进制，与 CLI 同版本发布；`install` 只写一个文件
-//! `<root>/byk/SKILL.md`，不碰别的东西。
+//! `<root>/byk-use/SKILL.md`，不碰别的东西。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,12 +18,12 @@ use crate::utils::io::write_stdout;
 use crate::utils::path::{canonical, display_path, expand_home};
 
 /// 内嵌的 skill 模板：仓库里那一份是唯一来源，版本与构建信息在输出时填入。
-const SKILL_TEMPLATE: &str = include_str!("../../../skills/byk/SKILL.md");
+const SKILL_TEMPLATE: &str = include_str!("../../../skills/byk-use/SKILL.md");
 
 /// 由 byk 生成的文件带这一行；删掉它就会被当成用户自己写的文件。
 const MANAGED_PREFIX: &str = "<!-- managed by byk";
 
-const SKILL_DIR: &str = "byk";
+const SKILL_DIR: &str = "byk-use";
 const SKILL_FILE: &str = "SKILL.md";
 
 const BASE: &str = "byk -c skill";
@@ -38,8 +38,8 @@ pub(crate) const VERBS: &[VerbInfo] = &[
     VerbInfo {
         name: "install",
         description: Text {
-            en: "Install the byk skill into a directory",
-            zh: "把 byk skill 装进指定目录",
+            en: "Install the byk-use skill into a directory",
+            zh: "把 byk-use skill 装进指定目录",
         },
         usage: Text::new("<dir>", "<目录>"),
     },
@@ -112,7 +112,7 @@ pub(crate) fn run(args: &[String], _layout: &PathLayout) -> Result<(), String> {
     }
 }
 
-/// 写一次 `<root>/byk/SKILL.md`；已存在时按 managed 标记决定是否覆盖。
+/// 写一次 `<root>/byk-use/SKILL.md`；已存在时按 managed 标记决定是否覆盖。
 fn install(args: &[String]) -> Result<(), String> {
     let (raw, force) = parse_install(args)?;
     let root = resolve_root(&raw)?;
@@ -319,8 +319,8 @@ fn help() -> String {
     let mut output = format!(
         "\n{}\n\n",
         trf!(
-            "Skill: byk {} (embedded)",
-            "Skill：byk {}（内嵌）",
+            "Skill: byk-use {} (embedded)",
+            "Skill：byk-use {}（内嵌）",
             env!("CARGO_PKG_VERSION")
         )
     );
@@ -354,8 +354,8 @@ fn verb_help(info: &VerbInfo) -> String {
 
     let context = if info.name == "install" {
         trf!(
-            "Writes <dir>/byk/SKILL.md; missing directories are created.\n\n",
-            "写入 <目录>/byk/SKILL.md；缺失目录会自动创建。\n\n"
+            "Writes <dir>/byk-use/SKILL.md; missing directories are created.\n\n",
+            "写入 <目录>/byk-use/SKILL.md；缺失目录会自动创建。\n\n"
         )
     } else {
         String::new()
@@ -435,7 +435,7 @@ mod tests {
 
         install(&[root.to_string_lossy().into_owned()]).unwrap();
 
-        let written = root.join("byk").join("SKILL.md");
+        let written = root.join("byk-use").join("SKILL.md");
         assert_eq!(fs::read_to_string(&written).unwrap(), skill_text());
     }
 
@@ -445,7 +445,7 @@ mod tests {
         let root = temp.path().join("skills");
         install(&[root.to_string_lossy().into_owned()]).unwrap();
 
-        let written = root.join("byk").join("SKILL.md");
+        let written = root.join("byk-use").join("SKILL.md");
         let before = fs::metadata(&written).unwrap().modified().unwrap();
         install(&[root.to_string_lossy().into_owned()]).unwrap();
         let after = fs::metadata(&written).unwrap().modified().unwrap();
@@ -458,7 +458,7 @@ mod tests {
     fn install_refuses_a_file_it_did_not_generate() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("skills");
-        let dir = root.join("byk");
+        let dir = root.join("byk-use");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("SKILL.md"), "mine\n").unwrap();
 
@@ -471,7 +471,7 @@ mod tests {
     fn install_force_overwrites_a_foreign_file() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("skills");
-        let dir = root.join("byk");
+        let dir = root.join("byk-use");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("SKILL.md"), "mine\n").unwrap();
 
@@ -487,7 +487,7 @@ mod tests {
     fn install_treats_a_marked_file_as_managed() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("skills");
-        let dir = root.join("byk");
+        let dir = root.join("byk-use");
         fs::create_dir_all(&dir).unwrap();
         fs::write(
             dir.join("SKILL.md"),
@@ -506,9 +506,9 @@ mod tests {
     #[test]
     fn install_rejects_a_directory_that_is_already_a_skill() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("skills").join("byk");
+        let root = temp.path().join("skills").join("byk-use");
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("SKILL.md"), "---\nname: byk\n---\n").unwrap();
+        fs::write(root.join("SKILL.md"), "---\nname: byk-use\n---\n").unwrap();
 
         let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
 
@@ -517,13 +517,13 @@ mod tests {
     }
 
     #[test]
-    fn install_accepts_a_plain_directory_named_byk() {
+    fn install_accepts_a_plain_directory_named_byk_use() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("byk");
+        let root = temp.path().join("byk-use");
 
         install(&[root.to_string_lossy().into_owned()]).unwrap();
 
-        assert!(root.join("byk").join("SKILL.md").is_file());
+        assert!(root.join("byk-use").join("SKILL.md").is_file());
     }
 
     #[test]
@@ -544,7 +544,7 @@ mod tests {
         let real = temp.path().join("repo");
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(&real).unwrap();
-        std::os::unix::fs::symlink(&real, root.join("byk")).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("byk-use")).unwrap();
 
         let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
         assert!(
@@ -599,7 +599,7 @@ mod tests {
     fn help_lists_both_verbs_and_the_version() {
         let text = strip_ansi(&help());
 
-        assert!(text.starts_with("\nSkill: byk "), "{text}");
+        assert!(text.starts_with("\nSkill: byk-use "), "{text}");
         assert!(text.contains("(embedded)"), "{text}");
         assert!(
             text.contains("Usage: byk -c skill [OPTIONS] [COMMAND]"),
@@ -618,7 +618,7 @@ mod tests {
             text.contains("Usage: byk -c skill install [OPTIONS] <dir>"),
             "{text}"
         );
-        assert!(text.contains("Writes <dir>/byk/SKILL.md"), "{text}");
+        assert!(text.contains("Writes <dir>/byk-use/SKILL.md"), "{text}");
         assert!(text.contains("--force"), "{text}");
     }
 
@@ -640,7 +640,7 @@ mod tests {
     fn describe_explains_force_before_verbs() {
         assert_eq!(
             describe("install"),
-            Some("Install the byk skill into a directory")
+            Some("Install the byk-use skill into a directory")
         );
         assert_eq!(
             describe("--force"),

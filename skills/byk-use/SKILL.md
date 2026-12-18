@@ -1,10 +1,10 @@
 ---
-name: byk
+name: byk-use
 description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, $cmd/$cwd/$mode/$desc/$private/$clone/$paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
-# byk
+# byk-use
 
 An alias runner: commands live in `*.byk.json`, you call them by short names.
 

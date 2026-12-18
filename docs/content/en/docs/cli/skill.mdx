@@ -9,13 +9,13 @@ description: byk -c skill — install the embedded agent skill into a skills roo
 
 ```bash
 byk -c skill                           # help, with the embedded version
-byk -c skill install ~/.claude/skills  # lands at ~/.claude/skills/byk/SKILL.md
+byk -c skill install ~/.claude/skills  # lands at ~/.claude/skills/byk-use/SKILL.md
 byk -c skill stdout > SKILL.md         # raw content on stdout
 ```
 
 ## install
 
-`install <dir>` treats the argument as a directory, not as the skill itself: the file always lands at `<dir>/byk/SKILL.md`. Missing directories are created; `~` expands and a relative path resolves from the current directory.
+`install <dir>` treats the argument as a directory, not as the skill itself: the file always lands at `<dir>/byk-use/SKILL.md`. Missing directories are created; `~` expands and a relative path resolves from the current directory.
 
 | Situation | Result |
 |---|---|
@@ -24,7 +24,7 @@ byk -c skill stdout > SKILL.md         # raw content on stdout
 | Carries the managed marker | Overwritten, `Updated <path>` |
 | No marker (user content) | Refused; `--force` overwrites it |
 | Directory already contains a `SKILL.md` | Refused; pass its parent instead |
-| `<dir>/byk` or its `SKILL.md` is a symlink | Refused; `--force` follows it and reports the real path |
+| `<dir>/byk-use` or its `SKILL.md` is a symlink | Refused; `--force` follows it and reports the real path |
 
 The marker is the line right after the frontmatter:
 

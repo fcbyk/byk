@@ -1,4 +1,9 @@
-# AGENTS.md
+---
+name: byk-dev
+description: byk 仓库的开发约定：README、CHANGELOG、代码注释与提交信息的写法。仅在开发 byk 项目时触发。
+---
+
+# byk-dev
 
 这个仓库里改代码、改文档时的约定。
 
@@ -23,7 +28,6 @@ README 是给第一次来的人看的：这是什么、怎么装、怎么跑一�
 - 内置命令只说它们「只经 `-c` 进入、不占别名」，最多点出 `file` / `resolve` 这类名字，
   不展开各自的动词；
 - 示例只留能直接复制运行的最小串，不写预期输出、不写注意事项；
-- 顶部有一条给 AI agent 看的 HTML 注释，指向本文件；渲染时不可见，别删；
 - `README.md` 与 `README.zh.md` 必须同步改，结构、条目数、链接一一对应。
 
 ## CHANGELOG

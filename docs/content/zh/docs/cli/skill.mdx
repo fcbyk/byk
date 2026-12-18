@@ -9,13 +9,13 @@ description: byk -c skill —— 把内嵌的 agent skill 装进一个 skills �
 
 ```bash
 byk -c skill                           # 帮助，附带内嵌版本
-byk -c skill install ~/.claude/skills  # 落在 ~/.claude/skills/byk/SKILL.md
+byk -c skill install ~/.claude/skills  # 落在 ~/.claude/skills/byk-use/SKILL.md
 byk -c skill stdout > SKILL.md         # 原样输出到 stdout
 ```
 
 ## install
 
-`install <目录>` 把参数当作一个目录，而不是 skill 本身：文件总是落在 `<目录>/byk/SKILL.md`。缺失的目录会自动创建；`~` 展开，相对路径按当前目录解析。
+`install <目录>` 把参数当作一个目录，而不是 skill 本身：文件总是落在 `<目录>/byk-use/SKILL.md`。缺失的目录会自动创建；`~` 展开，相对路径按当前目录解析。
 
 | 情况 | 结果 |
 |---|---|
@@ -24,7 +24,7 @@ byk -c skill stdout > SKILL.md         # 原样输出到 stdout
 | 带 managed 标记 | 覆盖，`Updated <路径>` |
 | 没有标记（用户内容） | 拒绝；加 `--force` 才覆盖 |
 | 目录里已经有 `SKILL.md` | 拒绝；改传它的父目录 |
-| `<目录>/byk` 或其 `SKILL.md` 是符号链接 | 拒绝；加 `--force` 才跟随，并打印真实路径 |
+| `<目录>/byk-use` 或其 `SKILL.md` 是符号链接 | 拒绝；加 `--force` 才跟随，并打印真实路径 |
 
 标记是 frontmatter 之后的第一行：
 

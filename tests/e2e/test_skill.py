@@ -4,7 +4,7 @@ import re
 
 
 def test_install_creates_the_documented_layout(runner, tmp_path):
-    """目标目录不存在时自动创建，文件落在 <root>/byk/SKILL.md"""
+    """目标目录不存在时自动创建，文件落在 <root>/byk-use/SKILL.md"""
     root = tmp_path / "nested" / "skills"
 
     r = runner.run("-c", "skill", "install", str(root), cwd=str(tmp_path))
@@ -12,27 +12,27 @@ def test_install_creates_the_documented_layout(runner, tmp_path):
     assert r.returncode == 0
     assert r.stdout == ""
     assert "Created" in r.stderr
-    written = root / "byk" / "SKILL.md"
-    assert written.read_text(encoding="utf-8").startswith("---\nname: byk")
+    written = root / "byk-use" / "SKILL.md"
+    assert written.read_text(encoding="utf-8").startswith("---\nname: byk-use")
 
 
 def test_install_is_idempotent(runner, tmp_path):
     """内容一致时不重写，只报已是最新"""
     root = tmp_path / "skills"
     runner.run("-c", "skill", "install", str(root))
-    before = (root / "byk" / "SKILL.md").read_text(encoding="utf-8")
+    before = (root / "byk-use" / "SKILL.md").read_text(encoding="utf-8")
 
     r = runner.run("-c", "skill", "install", str(root))
 
     assert r.returncode == 0
     assert "Up to date" in r.stderr
-    assert (root / "byk" / "SKILL.md").read_text(encoding="utf-8") == before
+    assert (root / "byk-use" / "SKILL.md").read_text(encoding="utf-8") == before
 
 
 def test_install_refuses_a_file_byk_did_not_generate(runner, tmp_path):
     """没有 managed 标记的文件是用户内容，默认不覆盖"""
     root = tmp_path / "skills"
-    target = root / "byk" / "SKILL.md"
+    target = root / "byk-use" / "SKILL.md"
     target.parent.mkdir(parents=True)
     target.write_text("mine\n", encoding="utf-8")
 
@@ -44,14 +44,14 @@ def test_install_refuses_a_file_byk_did_not_generate(runner, tmp_path):
 
     forced = runner.run("-c", "skill", "install", str(root), "--force")
     assert forced.returncode == 0
-    assert target.read_text(encoding="utf-8").startswith("---\nname: byk")
+    assert target.read_text(encoding="utf-8").startswith("---\nname: byk-use")
 
 
 def test_install_rejects_a_directory_that_is_already_a_skill(runner, tmp_path):
     """目录里已有 SKILL.md 说明它本身是 skill 目录，拒绝并说明原因"""
-    target = tmp_path / "skills" / "byk"
+    target = tmp_path / "skills" / "byk-use"
     target.mkdir(parents=True)
-    (target / "SKILL.md").write_text("---\nname: byk\n---\n", encoding="utf-8")
+    (target / "SKILL.md").write_text("---\nname: byk-use\n---\n", encoding="utf-8")
 
     r = runner.run("-c", "skill", "install", str(target))
 
@@ -60,15 +60,15 @@ def test_install_rejects_a_directory_that_is_already_a_skill(runner, tmp_path):
     assert "pass its parent" in r.stderr
 
 
-def test_install_accepts_a_plain_directory_named_byk(runner, tmp_path):
-    """名字叫 byk 但没有 SKILL.md 的普通目录照常安装，相对路径也可用"""
-    root = tmp_path / "byk"
+def test_install_accepts_a_plain_directory_named_byk_use(runner, tmp_path):
+    """名字叫 byk-use 但没有 SKILL.md 的普通目录照常安装，相对路径也可用"""
+    root = tmp_path / "byk-use"
     root.mkdir()
 
     r = runner.run("-c", "skill", "install", ".", cwd=str(root))
 
     assert r.returncode == 0
-    assert (root / "byk" / "SKILL.md").is_file()
+    assert (root / "byk-use" / "SKILL.md").is_file()
 
 
 def test_stdout_prints_the_embedded_skill(runner):
@@ -77,7 +77,7 @@ def test_stdout_prints_the_embedded_skill(runner):
 
     assert r.returncode == 0
     assert r.stderr == ""
-    assert r.stdout.startswith("---\nname: byk\n")
+    assert r.stdout.startswith("---\nname: byk-use\n")
     assert "{{version}}" not in r.stdout
     assert "{{build}}" not in r.stdout
     assert re.search(
@@ -91,5 +91,5 @@ def test_help_lists_both_verbs(runner):
 
     assert r.returncode == 0
     assert "Usage: byk -c skill [OPTIONS] [COMMAND]" in r.stdout
-    assert "install  Install the byk skill into a directory" in r.stdout
+    assert "install  Install the byk-use skill into a directory" in r.stdout
     assert "stdout   Print the embedded skill to stdout" in r.stdout
