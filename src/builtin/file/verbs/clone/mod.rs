@@ -49,7 +49,7 @@ mod imp {
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
-    use crate::utils::json;
+    use crate::utils::yaml;
 
     pub(crate) fn apply(
         scope: &Scope,
@@ -112,7 +112,7 @@ mod imp {
     }
 
     pub(crate) fn prepare(data: &[u8], origin: &Origin) -> Result<Prepared, String> {
-        let mut root: Value = serde_json::from_slice(data).map_err(|e| {
+        let mut root: Value = yaml::parse_slice(data).map_err(|e| {
             let label = crate::net::mirror::display_url(&origin.as_str());
             trf!(
                 "Failed to parse source {}: {}",
@@ -137,7 +137,7 @@ mod imp {
     }
 
     fn encode(root: &Value) -> Result<Vec<u8>, String> {
-        Ok(json::pretty_line(root)?.into_bytes())
+        Ok(yaml::pretty_line(root)?.into_bytes())
     }
 
     /// 按 `$clone` 的继承规则剔除内容；根上没写时默认 `true`。
@@ -239,6 +239,7 @@ mod imp {
 mod tests {
     use super::*;
     use crate::builtin::file::source::Origin;
+    use crate::utils::yaml;
     use imp::{Prepared, prepare};
     use serde_json::Value;
     use serde_json::json;
@@ -394,7 +395,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(err.starts_with("Source must be a JSON object:"));
+        assert!(err.starts_with("Source must be a YAML object:"));
     }
 
     #[test]
@@ -476,7 +477,7 @@ mod tests {
     fn prepare_drops_marked_aliases_and_all_tags() {
         let prepared =
             strip(r#"{"keep": "echo keep", "mine": {"$clone": false, "$cmd": "echo mine"}}"#);
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+        let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));
         assert_eq!(prepared.skipped, 1);
@@ -495,7 +496,7 @@ mod tests {
                 }
             }"#,
         );
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+        let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"group": {"shared": {"run": "echo run"}}}));
         assert_eq!(prepared.skipped, 2);
@@ -504,7 +505,7 @@ mod tests {
     #[test]
     fn prepare_removes_a_true_tag_without_counting_it_as_skipped() {
         let prepared = strip(r#"{"$clone": true, "build": "echo build"}"#);
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+        let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"build": "echo build"}));
         assert_eq!(prepared.skipped, 0);
@@ -549,7 +550,7 @@ mod tests {
                 "keep": {"$cmd": "echo keep", "$clone": true}
             }"#,
         );
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+        let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert!(doc.get("mine").is_none());
         assert_eq!(doc["keep"]["$cmd"], "echo keep");

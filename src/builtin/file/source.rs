@@ -539,7 +539,7 @@ pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
 }
 
 pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
-    match serde_json::from_slice::<Value>(data) {
+    match crate::utils::yaml::parse_slice(data) {
         Ok(Value::Object(_)) => Ok(()),
         Ok(Value::String(_)) => Err(trf!(
             "Source is itself a link: {}",
@@ -547,8 +547,8 @@ pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
             label
         )),
         Ok(_) => Err(trf!(
-            "Source must be a JSON object: {}",
-            "来源必须是 JSON 对象：{}",
+            "Source must be a YAML object: {}",
+            "来源必须是 YAML 对象：{}",
             label
         )),
         Err(e) => Err(trf!(
@@ -961,7 +961,7 @@ mod tests {
 
         let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
 
-        assert!(err.starts_with("Source must be a JSON object:"));
+        assert!(err.starts_with("Source must be a YAML object:"));
     }
 
     #[test]

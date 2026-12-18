@@ -51,7 +51,7 @@ mod imp {
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{describe_issue, expand_document};
-    use crate::utils::json;
+    use crate::utils::yaml;
 
     pub(crate) fn apply(
         scope: &Scope,
@@ -106,10 +106,10 @@ mod imp {
             return Ok(content);
         }
 
-        let mut value: Value = serde_json::from_slice(&content).map_err(|e| {
+        let mut value: Value = yaml::parse_slice(&content).map_err(|e| {
             trf!(
-                "Invalid JSON in {}: {}",
-                "{} 里的 JSON 无效：{}",
+                "Invalid YAML in {}: {}",
+                "{} 里的 YAML 无效：{}",
                 target.display(),
                 e
             )
@@ -136,7 +136,7 @@ mod imp {
             );
         }
 
-        Ok(json::pretty_line(&value)?.into_bytes())
+        Ok(yaml::pretty_line(&value)?.into_bytes())
     }
 
     #[derive(Clone, Copy, Debug)]
@@ -213,7 +213,7 @@ mod imp {
 
             let output =
                 apply(&Scope::Named("alias".into()), "ops", Mode::Expand, &layout).unwrap();
-            let value: Value = serde_json::from_slice(&output).unwrap();
+            let value: Value = yaml::parse_slice(&output).unwrap();
 
             assert!(value.get("$var").is_none());
             let expected = format!(
@@ -234,7 +234,7 @@ mod imp {
 
             let output =
                 apply(&Scope::Named("alias".into()), "ops", Mode::Expand, &layout).unwrap();
-            let value: Value = serde_json::from_slice(&output).unwrap();
+            let value: Value = yaml::parse_slice(&output).unwrap();
 
             assert_eq!(
                 value,
@@ -251,8 +251,8 @@ mod imp {
             let err =
                 apply(&Scope::Named("alias".into()), "ops", Mode::Checked, &layout).unwrap_err();
 
-            assert!(err.starts_with("Invalid JSON in "));
-            assert!(err.contains("line 1"));
+            assert!(err.starts_with("Invalid YAML in "));
+            assert!(err.contains("line "), "{err}");
         }
 
         #[test]

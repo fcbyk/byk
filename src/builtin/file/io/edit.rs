@@ -1,4 +1,4 @@
-//! 同一个别名文件的读写流程：存在性、symlink/目录保护、JSON 校验与落盘。
+//! 同一个别名文件的读写流程：存在性、symlink/目录保护、YAML 校验与落盘。
 
 use std::fs;
 use std::io;
@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::builtin::file::io::path::resolve_target;
 use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
-use crate::utils::json;
+use crate::utils::yaml;
 
 /// 读取对象根文件并做全部前置检查，交给调用方决定怎么改、要不要写回。
 ///
@@ -59,7 +59,7 @@ pub(crate) fn load_object(
         ));
     }
 
-    let root = json::read_value(&path)?;
+    let root = yaml::read_value(&path)?;
     match &root {
         Value::Object(_) => Ok((path, root)),
         Value::String(_) => Err(trf!(
@@ -78,7 +78,7 @@ pub(crate) fn load_object(
 
 /// 落盘一个已经改好的根值。
 pub(crate) fn store_object(path: &Path, root: &Value) -> Result<(), String> {
-    json::write_value(path, root)
+    yaml::write_value(path, root)
 }
 
 /// 读取对象根文件，交给 `edit` 修改后统一写回。

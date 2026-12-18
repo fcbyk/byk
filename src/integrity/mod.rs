@@ -300,14 +300,14 @@ fn file_record(path: &Path) -> Result<FileRecord, String> {
 }
 
 fn link_spec(bytes: &[u8]) -> Result<Option<String>, String> {
-    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+    let Ok(value) = crate::utils::yaml::parse_slice(bytes) else {
         return Ok(None);
     };
     match value {
         Value::String(spec) => Ok(Some(spec)),
         Value::Array(_) => Err(tr!(
-            "link file must be a JSON string, not an array",
-            "链接文件必须是 JSON 字符串，而不是数组"
+            "link file must be a YAML string, not an array",
+            "链接文件必须是 YAML 字符串，而不是数组"
         )
         .to_string()),
         _ => Ok(None),

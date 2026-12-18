@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::i18n::trf;
@@ -29,12 +30,12 @@ pub fn read_value(path: &Path) -> Result<Value, String> {
 }
 
 /// 从文本解析一个 YAML 文档。
-pub fn parse_str(text: &str) -> Result<Value, serde_yaml::Error> {
+pub fn parse_str<T: DeserializeOwned>(text: &str) -> Result<T, serde_yaml::Error> {
     serde_yaml::from_str(text)
 }
 
 /// 从字节解析一个 YAML 文档。
-pub fn parse_slice(data: &[u8]) -> Result<Value, serde_yaml::Error> {
+pub fn parse_slice<T: DeserializeOwned>(data: &[u8]) -> Result<T, serde_yaml::Error> {
     serde_yaml::from_slice(data)
 }
 
@@ -77,7 +78,7 @@ mod tests {
 
         assert!(text.ends_with('\n'));
         assert!(!text.starts_with("---"), "{text:?}");
-        assert_eq!(parse_str(&text).unwrap(), value);
+        assert_eq!(parse_str::<Value>(&text).unwrap(), value);
     }
 
     #[test]
@@ -91,7 +92,7 @@ mod tests {
         let text = pretty_line(&value).unwrap();
 
         assert!(text.ends_with('\n'));
-        assert_eq!(parse_str(&text).unwrap(), value);
+        assert_eq!(parse_str::<Value>(&text).unwrap(), value);
     }
 
     #[test]

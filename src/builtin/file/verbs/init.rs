@@ -117,7 +117,7 @@ mod tests {
         .unwrap();
 
         let raw = fs::read_to_string(&path).unwrap();
-        let spec: String = serde_json::from_str(&raw).unwrap();
+        let spec: String = crate::utils::yaml::parse_str(&raw).unwrap();
         assert_eq!(std::path::PathBuf::from(spec), canonical);
     }
 

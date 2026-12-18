@@ -42,7 +42,7 @@ pub(crate) fn run(
             tr!("Nothing to merge:", "没有可合并的内容："),
         )
     })?;
-    let mut source_root: Value = serde_json::from_slice(&prepared.body).map_err(|e| {
+    let mut source_root: Value = crate::utils::yaml::parse_slice(&prepared.body).map_err(|e| {
         trf!(
             "Failed to parse source {}: {}",
             "解析来源 {} 失败：{}",
@@ -136,8 +136,8 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
         .ok_or_else(|| tr!("Not an alias file", "不是别名文件").to_string())?;
     let source = source.as_object().ok_or_else(|| {
         trf!(
-            "Source must be a JSON object: {}",
-            "来源必须是 JSON 对象：{}",
+            "Source must be a YAML object: {}",
+            "来源必须是 YAML 对象：{}",
             ctx.source_label
         )
     })?;
@@ -599,7 +599,7 @@ mod tests {
             crate::builtin::file::source::load(&source.to_string_lossy(), &layout(temp.path()))
                 .unwrap();
         let prepared = prepare(&loaded.data, &loaded.origin).unwrap();
-        let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
+        let doc: Value = crate::utils::yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));
         assert_eq!(prepared.skipped, 1);

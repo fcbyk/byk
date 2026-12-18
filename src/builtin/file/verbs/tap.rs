@@ -9,8 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::builtin::file::source::{self, Forge, Origin};
 use crate::i18n::{tr, trf};
-use crate::utils::json::pretty_line;
-
+use crate::utils::yaml::pretty_line;
 const INDEX_FILE: &str = "byk.tap.json";
 const REPO_PREFIX: &str = "byk-";
 

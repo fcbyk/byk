@@ -172,7 +172,7 @@ fn existing_keys(scope: &Scope, stem: &str, partial: &str, layout: &PathLayout) 
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
-    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Value::Object(object)) = crate::utils::yaml::parse_str(&text) else {
         return Vec::new();
     };
 

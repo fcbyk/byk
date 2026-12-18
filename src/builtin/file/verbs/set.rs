@@ -632,7 +632,7 @@ mod tests {
     }
 
     fn read(path: &PathBuf) -> Value {
-        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+        crate::utils::yaml::parse_str(&fs::read_to_string(path).unwrap()).unwrap()
     }
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {

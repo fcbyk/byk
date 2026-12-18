@@ -8,7 +8,7 @@ use crate::builtin::file::io::path::target_path;
 use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
 
-/// 新建内容：空 JSON 对象加一个结尾换行。
+/// 新建内容：空 YAML 对象加一个结尾换行。
 pub(crate) const EMPTY_ALIAS_FILE: &[u8] = b"{}\n";
 
 pub(crate) fn destination(

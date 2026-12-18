@@ -104,7 +104,7 @@ fn is_link_file(path: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return false;
     };
-    matches!(serde_json::from_str::<Value>(&text), Ok(Value::String(_)))
+    matches!(crate::utils::yaml::parse_str(&text), Ok(Value::String(_)))
 }
 
 fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {

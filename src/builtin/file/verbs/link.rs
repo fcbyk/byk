@@ -39,8 +39,8 @@ mod imp {
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::validate_filename;
-    use crate::utils::json;
     use crate::utils::path::canonical;
+    use crate::utils::yaml;
 
     pub(crate) fn apply(
         scope: &Scope,
@@ -117,24 +117,24 @@ mod imp {
             ));
         }
 
-        let current = json::read_value(&path)?;
+        let current = yaml::read_value(&path)?;
         let convertible = matches!(&current, Value::String(_))
             || matches!(&current, Value::Object(map) if map.is_empty());
         if !convertible {
             return Err(trf!(
-                "Not a link: {}\nHint: link overwrites a link file (a JSON string) or an empty `{{}}` file",
-                "不是链接：{}\n提示：link 只改写链接文件（JSON 字符串）或空的 `{{}}` 文件",
+                "Not a link: {}\nHint: link overwrites a link file (a YAML string) or an empty `{{}}` file",
+                "不是链接：{}\n提示：link 只改写链接文件（YAML 字符串）或空的 `{{}}` 文件",
                 path.display()
             ));
         }
 
         let content = content(&target)?;
-        json::write_text(&path, &content)?;
+        yaml::write_text(&path, &content)?;
 
         Ok((path, target))
     }
 
-    /// 生成链接文件内容：字符串标量。
+    /// 生成链接文件内容：YAML 字符串标量。
     pub(crate) fn content(target: &Path) -> Result<String, String> {
         let spec = target.to_str().ok_or_else(|| {
             trf!(
@@ -143,10 +143,8 @@ mod imp {
                 target.display()
             )
         })?;
-        let mut content = serde_json::to_string(spec)
-            .map_err(|e| trf!("Failed to encode link: {}", "编码链接失败：{}", e))?;
-        content.push('\n');
-        Ok(content)
+        yaml::pretty_line(&Value::String(spec.to_string()))
+            .map_err(|e| trf!("Failed to encode link: {}", "编码链接失败：{}", e))
     }
 
     #[cfg(test)]
@@ -190,7 +188,7 @@ mod imp {
             assert_eq!(path, link_path);
             assert_eq!(linked, canonical(&target));
             let raw = fs::read_to_string(&link_path).unwrap();
-            let spec: String = serde_json::from_str(&raw).unwrap();
+            let spec: String = yaml::parse_str(&raw).unwrap();
             assert_eq!(spec, linked.to_str().unwrap().to_string());
         }
 
@@ -212,8 +210,11 @@ mod imp {
             .unwrap();
 
             let raw = fs::read_to_string(&link_path).unwrap();
-            assert!(raw.starts_with('"'));
-            assert!(raw.ends_with("\"\n"));
+            let spec: Value = yaml::parse_str(&raw).unwrap();
+            assert_eq!(
+                spec.as_str(),
+                crate::utils::path::canonical(&target).to_str()
+            );
         }
 
         #[test]

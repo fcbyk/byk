@@ -185,7 +185,7 @@ pub(crate) fn load_document(
     let content = fs::read_to_string(path)
         .map_err(|e| trf!("cannot read file: {}", "无法读取文件：{}", e))?;
     let mut data: serde_json::Value =
-        serde_json::from_str(&content).map_err(|e| trf!("invalid JSON: {}", "JSON 无效：{}", e))?;
+        crate::utils::yaml::parse_str(&content).map_err(|e| trf!("invalid YAML: {}", "YAML 无效：{}", e))?;
 
     // 内置表是全局共用的，file_dir 与依赖地址逐文件不同：克隆一份局部表再注入
     let mut file_vars = vars.clone();
@@ -222,8 +222,8 @@ pub(crate) fn follow_link(
             diagnostics.push(Diagnostic::error(
                 link_path,
                 tr!(
-                    "link file must be a JSON string, not an array",
-                    "链接文件必须是 JSON 字符串，而不是数组"
+                    "link file must be a YAML string, not an array",
+                    "链接文件必须是 YAML 字符串，而不是数组"
                 ),
             ));
             return None;
@@ -291,8 +291,8 @@ pub(crate) fn follow_link(
         diagnostics.push(Diagnostic::error(
             link_path,
             trf!(
-                "link target must be a JSON object: {}",
-                "链接目标必须是 JSON 对象：{}",
+                "link target must be a YAML object: {}",
+                "链接目标必须是 YAML 对象：{}",
                 target.display()
             ),
         ));
@@ -355,8 +355,8 @@ fn parse_alias_file(
         diagnostics.push(Diagnostic::error(
             owner,
             tr!(
-                "root must be a JSON object (or a link string)",
-                "根节点必须是 JSON 对象（或链接字符串）"
+                "root must be a YAML object (or a link string)",
+                "根节点必须是 YAML 对象（或链接字符串）"
             ),
         ));
         return None;

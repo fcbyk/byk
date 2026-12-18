@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::i18n::{tr, trf};
 use crate::resolve::is_command_array;
-use crate::utils::json;
+use crate::utils::yaml;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ContentSummary {
@@ -17,7 +17,7 @@ pub(crate) enum ContentSummary {
 }
 
 pub(crate) fn summarize(path: &Path) -> ContentSummary {
-    let Ok(value) = json::read_value(path) else {
+    let Ok(value) = yaml::read_value(path) else {
         return ContentSummary::Unreadable;
     };
 
