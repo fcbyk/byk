@@ -268,7 +268,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
         let content = "{\n  \"z\": \"echo z\",\n\n  \"a\": \"echo a\"\n}";
-        let source = source_file(temp.path(), "src.byk.json", content);
+        let source = source_file(temp.path(), "src.byk.yml", content);
 
         run(
             &Scope::Named("alias".into()),
@@ -279,7 +279,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
+            fs::read_to_string(layout.alias_dir().join("ops.byk.yml")).unwrap(),
             content
         );
     }
@@ -288,7 +288,7 @@ mod tests {
     fn clones_alias_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
+        source_file(&layout.alias_dir(), "src.byk.yml", "{\"a\": \"echo a\"}");
 
         run(
             &Scope::Named("alias".into()),
@@ -299,7 +299,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
+            fs::read_to_string(layout.alias_dir().join("ops.byk.yml")).unwrap(),
             "{\"a\": \"echo a\"}"
         );
     }
@@ -308,9 +308,9 @@ mod tests {
     fn refuses_existing_destination() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", "{\"a\": \"echo a\"}");
+        let source = source_file(temp.path(), "src.byk.yml", "{\"a\": \"echo a\"}");
         fs::create_dir_all(layout.alias_dir()).unwrap();
-        let path = layout.alias_dir().join("ops.byk.json");
+        let path = layout.alias_dir().join("ops.byk.yml");
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
@@ -332,7 +332,7 @@ mod tests {
     fn rejects_missing_source_without_creating_file() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let missing = temp.path().join("missing.byk.json");
+        let missing = temp.path().join("missing.byk.yml");
 
         let err = run(
             &Scope::Named("alias".into()),
@@ -350,7 +350,7 @@ mod tests {
     fn rejects_link_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
+        let source = source_file(temp.path(), "src.byk.yml", r#""other.byk.yml""#);
 
         let err = run(
             &Scope::Named("alias".into()),
@@ -368,7 +368,7 @@ mod tests {
     fn rejects_invalid_json_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", "{not json");
+        let source = source_file(temp.path(), "src.byk.yml", "{not json");
 
         let err = run(
             &Scope::Named("alias".into()),
@@ -385,7 +385,7 @@ mod tests {
     fn rejects_non_object_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", "42");
+        let source = source_file(temp.path(), "src.byk.yml", "42");
 
         let err = run(
             &Scope::Named("alias".into()),
@@ -449,7 +449,7 @@ mod tests {
 
     // ---------- prepare ----------
 
-    const DOC: &str = "https://hello.com/sdsd/asfdsg/qwe/we/aa.byk.json";
+    const DOC: &str = "https://hello.com/sdsd/asfdsg/qwe/we/aa.byk.yml";
 
     fn remote() -> Origin {
         Origin::Url(DOC.to_string())
@@ -564,7 +564,7 @@ mod tests {
         let layout = test_layout(&temp);
         let source = source_file(
             temp.path(),
-            "src.byk.json",
+            "src.byk.yml",
             r#"{"$clone": false, "mine": "echo mine"}"#,
         );
 
@@ -577,6 +577,6 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, "Nothing to clone: every alias is marked $clone: false");
-        assert!(!layout.alias_dir().join("ops.byk.json").exists());
+        assert!(!layout.alias_dir().join("ops.byk.yml").exists());
     }
 }

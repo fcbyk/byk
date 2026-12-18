@@ -38,7 +38,7 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     runner.prepare_alias_json(
         "r", {"dev": {"build": "echo b", "sub": {"deep": "echo d"}}}
     )
-    # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
+    # 隔离 cwd，避免把项目根目录的 .byk.yml 一并合并进来
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0
     lines = r.stdout.splitlines()
@@ -79,7 +79,7 @@ def test_paths_prints_the_cli_home_directories(runner):
 def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
     """别名文件清单与工作目录都不再输出：单个文件的路径用 `file <目标> path`"""
     runner.prepare_alias_json("g", {"build": "echo g"})
-    (tmp_path / "l.byk.json").write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
+    (tmp_path / "l.byk.yml").write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
 
     r = runner.run("-c", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -241,19 +241,19 @@ def test_api_complete_file_keys_include_source_path(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@")
     assert r.returncode == 0, r.stderr
-    assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert "alias@ops\t~/.byk/alias/ops.byk.yml" in r.stdout.splitlines()
 
 
 def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
     """当前目录的文件 key 附带绝对路径"""
-    (tmp_path / "p.byk.json").write_text(
+    (tmp_path / "p.byk.yml").write_text(
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
         "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
-    assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
+    assert f"work@p\t{tmp_path}/p.byk.yml" in r.stdout.splitlines()
 
 
 def test_api_completion_script_zsh(runner):

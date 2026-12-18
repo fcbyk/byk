@@ -410,7 +410,7 @@ mod tests {
     use std::fs;
 
     fn ctx(root: &Path, source_dir: Option<&str>) -> Ctx {
-        let target = root.join("ops.byk.json");
+        let target = root.join("ops.byk.yml");
         Ctx {
             target_path: target,
             source_label: "src".to_string(),
@@ -588,7 +588,7 @@ mod tests {
     #[test]
     fn prepared_source_is_loaded_with_clone_rules() {
         let temp = tempfile::tempdir().unwrap();
-        let source = temp.path().join("src.byk.json");
+        let source = temp.path().join("src.byk.yml");
         fs::write(
             &source,
             r#"{"keep": "echo keep", "mine": {"$cmd": "echo mine", "$clone": false}}"#,

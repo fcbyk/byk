@@ -61,7 +61,7 @@ def test_scope_reports_unloadable_file(runner):
     r = runner.run("--scope", "alias@broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
-    assert "invalid JSON" in r.stderr
+    assert "invalid YAML" in r.stderr
 
 
 def test_run_rejects_reserved_fields(runner):

@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn create_never_overwrites() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("ops.byk.json");
+        let path = temp.path().join("ops.byk.yml");
         fs::write(&path, "{\"keep\": true}").unwrap();
 
         let err = create(&path, EMPTY_ALIAS_FILE).unwrap_err();
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn create_writes_given_content() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("ops.byk.json");
+        let path = temp.path().join("ops.byk.yml");
 
         create(&path, EMPTY_ALIAS_FILE).unwrap();
 

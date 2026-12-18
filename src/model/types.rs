@@ -26,7 +26,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// 从 JSON 值解析：只认 `"normal"` / `"interactive"` / `"silent"`，
+    /// 从文档值解析：只认 `"normal"` / `"interactive"` / `"silent"`，
     /// 其余一律回落 `Normal`。非法值由扫描阶段另行告警，这里保持完备——
     /// 免得一个拼写错误把整个别名从命名空间里弄消失。
     pub fn from_json(raw: &serde_json::Value) -> Mode {
@@ -67,7 +67,7 @@ pub enum Description {
 }
 
 impl Description {
-    /// 从 JSON 值解析；字符串或含 `zh` / `en` 字符串字段的对象之外一律 `None`。
+    /// 从文档值解析；字符串或含 `zh` / `en` 字符串字段的对象之外一律 `None`。
     pub fn from_json(raw: &serde_json::Value) -> Option<Self> {
         if let Some(text) = raw.as_str() {
             return Some(Self::Plain(text.to_string()));
@@ -199,7 +199,7 @@ pub struct AliasFile {
     /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
     pub scope: Scope,
-    /// 过滤后的原始 JSON（已去除 $cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
+    /// 过滤后的原始文档（已去除 $cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,
     /// 文件级 $cwd，所有子别名自动继承（除非自行指定）

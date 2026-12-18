@@ -16,7 +16,7 @@ def test_destroy_yes_removes_alias_file(runner):
 
 
 def test_destroy_yes_removes_local_file(runner, tmp_path):
-    path = tmp_path / "ops.byk.json"
+    path = tmp_path / "ops.byk.yml"
     path.write_text('{"build": "echo hi"}', encoding="utf-8")
 
     result = runner.run("-c", "file", "work@ops", "destroy", "--yes", cwd=str(tmp_path))
@@ -43,7 +43,7 @@ def test_destroy_yes_missing_file_fails(runner):
 
 
 def test_destroy_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.byk_dir / "alias" / "ops.byk.yml"
     path.mkdir(parents=True)
 
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes")
@@ -113,16 +113,16 @@ def test_destroy_interactive_deletes_cjk_with_backspace(runner):
 def test_destroy_anonymous_interactive_token(runner):
     path = runner.prepare_alias_file("", "{}")
 
-    result = runner.run("-c", "file", "alias@", "destroy", input=".byk.json\n", tty_stderr=True)
+    result = runner.run("-c", "file", "alias@", "destroy", input=".byk.yml\n", tty_stderr=True)
 
     assert result.returncode == 0
-    assert ".byk.json:" in result.stderr
+    assert ".byk.yml:" in result.stderr
     assert not path.exists()
 
 
 def test_destroy_link_file_keeps_target(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.yml"')
 
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes")
 
@@ -134,7 +134,7 @@ def test_destroy_link_file_keeps_target(runner):
 @pytest.mark.skipif(os.name == "nt", reason="symlink creation may need privileges")
 def test_destroy_symlink_removes_link_only(runner):
     real = runner.prepare_alias_json("real", {"build": "echo hi"})
-    link = runner.byk_dir / "alias" / "ops.byk.json"
+    link = runner.byk_dir / "alias" / "ops.byk.yml"
     link.symlink_to(real)
 
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes")
@@ -146,7 +146,7 @@ def test_destroy_symlink_removes_link_only(runner):
 
 
 def test_destroy_hints_other_scope(runner, tmp_path):
-    (tmp_path / "ops.byk.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "ops.byk.yml").write_text("{}", encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@ops", "destroy", "--yes", cwd=str(tmp_path))
 

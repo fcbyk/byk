@@ -19,7 +19,7 @@ def test_resolve_refuses_a_conflicted_key(runner, tmp_path):
     runner.prepare_alias_file("g", '{"hello": "echo alias"}')
     work = tmp_path / "proj"
     work.mkdir()
-    (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
+    (work / "p.byk.yml").write_text('{"hello": "echo local"}', encoding="utf-8")
 
     r = runner.run("-c", "resolve", "hello", cwd=str(work))
     assert r.returncode == 1
@@ -68,7 +68,7 @@ def test_resolve_scoped_key(runner):
 def test_resolve_scoped_local_key(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
-    (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
+    (work / "p.byk.yml").write_text('{"hello": "echo local"}', encoding="utf-8")
     r = runner.run("-c", "resolve", "--scope", "work@p", "hello", cwd=str(work))
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
@@ -122,7 +122,7 @@ def test_resolve_private_alias(runner):
 
 def test_resolve_scope_bypasses_a_conflict(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo alias"})
-    (tmp_path / "ops.byk.json").write_text(
+    (tmp_path / "ops.byk.yml").write_text(
         json.dumps({"build": "echo local"}), encoding="utf-8"
     )
 
@@ -139,7 +139,7 @@ def test_resolve_scope_bypasses_a_conflict(runner, tmp_path):
 def test_resolve_anonymous_and_abbreviated_scopes(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
-    (work / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
+    (work / ".byk.yml").write_text('{"build": "echo anon"}', encoding="utf-8")
     anon = runner.run("-c", "resolve", "--scope", "work@", "build", cwd=str(work))
     assert anon.returncode == 0, anon.stderr
     assert json.loads(anon.stdout)["command"] == "echo anon"
@@ -168,7 +168,7 @@ def test_resolve_unloadable_file(runner):
     r = runner.run("-c", "resolve", "--scope", "alias@broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
-    assert "invalid JSON" in r.stderr
+    assert "invalid YAML" in r.stderr
 
 
 def test_resolve_reserved_field(runner):

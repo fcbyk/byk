@@ -4,15 +4,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::i18n::trf;
-use crate::model::{PathLayout, Scope};
+use crate::model::{PathLayout, Scope, alias_file_name};
 
-/// 目标文件名：`<stem>.byk.json`，空 stem 为 `.byk.json`。
+/// 目标文件名：`<stem>.byk.yml`，空 stem 为 `.byk.yml`。
 pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
-    if stem.is_empty() {
-        base.join(".byk.json")
-    } else {
-        base.join(format!("{}.byk.json", stem))
-    }
+    base.join(alias_file_name(stem))
 }
 
 /// 按域解析目标路径；`work` 取当前目录，命名域查注册表。
@@ -271,11 +267,11 @@ mod tests {
     fn target_path_named_and_anonymous() {
         assert_eq!(
             target_path(Path::new("/base"), "ops"),
-            PathBuf::from("/base/ops.byk.json")
+            PathBuf::from("/base/ops.byk.yml")
         );
         assert_eq!(
             target_path(Path::new("/base"), ""),
-            PathBuf::from("/base/.byk.json")
+            PathBuf::from("/base/.byk.yml")
         );
     }
 }

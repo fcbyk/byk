@@ -605,7 +605,7 @@ mod tests {
         run(&words(&["lock"]), &layout).unwrap();
         run(&words(&["unlock", "--yes"]), &layout).unwrap();
         fs::write(
-            layout.alias_dir().join("new.byk.json"),
+            layout.alias_dir().join("new.byk.yml"),
             r#"{"new":"echo hi"}"#,
         )
         .unwrap();

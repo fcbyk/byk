@@ -68,7 +68,7 @@ mod tests {
     use std::fs;
 
     fn write(temp: &tempfile::TempDir, content: &str) -> std::path::PathBuf {
-        let path = temp.path().join("ops.byk.json");
+        let path = temp.path().join("ops.byk.yml");
         fs::write(&path, content).unwrap();
         path
     }
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn summary_link_file() {
         let temp = tempfile::tempdir().unwrap();
-        let path = write(&temp, r#""shared.byk.json""#);
+        let path = write(&temp, r#""shared.byk.yml""#);
 
         assert_eq!(summarize(&path), ContentSummary::Link);
     }

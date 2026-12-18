@@ -1,8 +1,10 @@
 import json
 
+from .yaml_lite import loads as load_yaml
+
 
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return load_yaml(path.read_text(encoding="utf-8"))
 
 
 def test_remove_leaf_keeps_others(runner):
@@ -110,13 +112,13 @@ def test_remove_refuses_non_object_intermediate(runner):
 
 def test_remove_refuses_link_file(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.yml"')
 
     result = runner.run("-c", "file", "alias@ops", "remove", "build")
 
     assert result.returncode == 1
     assert "link file" in result.stderr
-    assert link_file.read_text(encoding="utf-8") == '"shared.byk.json"'
+    assert link_file.read_text(encoding="utf-8") == '"shared.byk.yml"'
     assert read(target) == {"build": "echo hi"}
 
 
@@ -160,7 +162,7 @@ def test_remove_rejects_extra_keys(runner):
 
 
 def test_remove_local_and_anonymous(runner, tmp_path):
-    local = tmp_path / "ops.byk.json"
+    local = tmp_path / "ops.byk.yml"
     local.write_text('{"build": "echo local"}', encoding="utf-8")
     anonymous = runner.prepare_alias_json("", {"build": "echo anon"})
 

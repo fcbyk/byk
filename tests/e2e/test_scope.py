@@ -61,7 +61,7 @@ def test_scope_leaf_keeps_help_flag_as_argument(runner):
 
 
 def test_scope_anonymous_file(runner, tmp_path):
-    (tmp_path / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
+    (tmp_path / ".byk.yml").write_text('{"build": "echo anon"}', encoding="utf-8")
     r = runner.run("--scope", "work@", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "anon"

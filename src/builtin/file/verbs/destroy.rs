@@ -144,7 +144,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::write(&path, "{}").unwrap();
 
             let outcome = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap();
@@ -167,7 +167,7 @@ mod imp {
         fn run_refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::create_dir_all(&path).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap_err();
@@ -184,9 +184,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir().join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.yml");
             symlink(&real, &link).unwrap();
 
             let outcome = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap();

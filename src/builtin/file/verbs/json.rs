@@ -160,7 +160,7 @@ mod imp {
 
         fn write_file(layout: &PathLayout, stem: &str, content: &str) -> std::path::PathBuf {
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let path = layout.alias_dir().join(format!("{}.byk.json", stem));
+            let path = layout.alias_dir().join(format!("{}.byk.yml", stem));
             fs::write(&path, content).unwrap();
             path
         }
@@ -195,7 +195,7 @@ mod imp {
         fn link_file_is_output_as_is() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = "\"shared.byk.json\"\n";
+            let raw = "\"shared.byk.yml\"\n";
             write_file(&layout, "ops", raw);
 
             let output =
@@ -229,7 +229,7 @@ mod imp {
         fn expand_works_for_link_file_without_following() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = r#""${byk_dir}/shared.byk.json""#;
+            let raw = r#""${byk_dir}/shared.byk.yml""#;
             write_file(&layout, "ops", raw);
 
             let output =
@@ -238,7 +238,7 @@ mod imp {
 
             assert_eq!(
                 value,
-                serde_json::json!(format!("{}/shared.byk.json", layout.root_dir.display()))
+                serde_json::json!(format!("{}/shared.byk.yml", layout.root_dir.display()))
             );
         }
 
@@ -270,7 +270,7 @@ mod imp {
         fn directory_is_refused() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::create_dir_all(&path).unwrap();
 
             let err =
@@ -298,7 +298,7 @@ mod imp {
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
             let raw = vec![0xff, 0xfe, b'{'];
-            fs::write(layout.alias_dir().join("ops.byk.json"), &raw).unwrap();
+            fs::write(layout.alias_dir().join("ops.byk.yml"), &raw).unwrap();
 
             let output =
                 apply(&Scope::Named("alias".into()), "ops", Mode::NoCheck, &layout).unwrap();
@@ -314,9 +314,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             fs::write(&real, "{\"a\": \"echo a\"}\n").unwrap();
-            let link = layout.alias_dir().join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.yml");
             symlink(&real, &link).unwrap();
 
             let output =

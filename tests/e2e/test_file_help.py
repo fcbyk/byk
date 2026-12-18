@@ -17,7 +17,7 @@ def test_file_home_matches_main_help_layout(runner):
     )
     assert lines[2] == ""
     assert lines[3].startswith("FilePath: ")
-    assert lines[3].endswith("ops.byk.json (not created yet)")
+    assert lines[3].endswith("ops.byk.yml (not created yet)")
     assert lines[4] == "Usage: byk -c file alias@ops [OPTIONS] [COMMAND] [ARGS]..."
     assert lines[5] == ""
     assert lines[6] == "Options:"
@@ -52,7 +52,7 @@ def test_help_for_command_shows_usage_and_options(runner):
     lines = short_flag.stdout.splitlines()
     assert lines[1] == "Create or update an alias"
     assert lines[3].startswith("FilePath: ")
-    assert lines[3].endswith("ops.byk.json (not created yet)")
+    assert lines[3].endswith("ops.byk.yml (not created yet)")
     assert (
         "Usage: byk -c file alias@ops set [OPTIONS] [key]" in short_flag.stdout
     )

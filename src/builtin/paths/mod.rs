@@ -390,14 +390,14 @@ mod tests {
                 name: "alias".to_string(),
                 files: vec![(
                     "alias@ops".to_string(),
-                    PathBuf::from("/tmp/alias/ops.byk.json"),
+                    PathBuf::from("/tmp/alias/ops.byk.yml"),
                 )],
             },
             DomainGroup {
                 name: "work".to_string(),
                 files: vec![(
                     "work@hello".to_string(),
-                    PathBuf::from("/tmp/work/hello.byk.json"),
+                    PathBuf::from("/tmp/work/hello.byk.yml"),
                 )],
             },
         ];
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(lines[0], "");
         assert_eq!(lines[4], "");
         assert_eq!(lines[1].split(':').next(), Some("alias@ops"));
-        assert!(lines[1].ends_with("/tmp/alias/ops.byk.json"), "{text}");
+        assert!(lines[1].ends_with("/tmp/alias/ops.byk.yml"), "{text}");
         assert_eq!(lines[2], SEPARATOR);
         assert_eq!(lines[3].split(':').next(), Some("work@hello"));
 
@@ -428,8 +428,8 @@ mod tests {
         std::fs::create_dir_all(&alias_dir).unwrap();
         std::fs::create_dir_all(&other_dir).unwrap();
 
-        let hi = alias_dir.join("hi.byk.json");
-        let ops = other_dir.join("ops.byk.json");
+        let hi = alias_dir.join("hi.byk.yml");
+        let ops = other_dir.join("ops.byk.yml");
         std::fs::write(&hi, "{}").unwrap();
         std::fs::write(&ops, "{}").unwrap();
 

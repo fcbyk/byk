@@ -15,7 +15,7 @@ def test_path_alias_named(runner):
     result = runner.run("-c", "file", "alias@ops", "path")
 
     line = path_line(result)
-    expected = runner.byk_dir / "alias" / "ops.byk.json"
+    expected = runner.byk_dir / "alias" / "ops.byk.yml"
     assert os.path.realpath(line) == os.path.realpath(expected)
 
 
@@ -23,7 +23,7 @@ def test_path_local_named(runner, tmp_path):
     result = runner.run("-c", "file", "work@ops", "path", cwd=str(tmp_path))
 
     line = path_line(result)
-    expected = tmp_path / "ops.byk.json"
+    expected = tmp_path / "ops.byk.yml"
     assert os.path.realpath(line) == os.path.realpath(expected)
 
 
@@ -32,15 +32,15 @@ def test_path_anonymous(runner, tmp_path):
     local_result = runner.run("-c", "file", "work@", "path", cwd=str(tmp_path))
 
     assert os.path.realpath(path_line(alias_result)) == os.path.realpath(
-        runner.byk_dir / "alias" / ".byk.json"
+        runner.byk_dir / "alias" / ".byk.yml"
     )
     assert os.path.realpath(path_line(local_result)) == os.path.realpath(
-        tmp_path / ".byk.json"
+        tmp_path / ".byk.yml"
     )
 
 
 def test_path_does_not_require_file(runner):
-    assert not (runner.byk_dir / "alias" / "missing.byk.json").exists()
+    assert not (runner.byk_dir / "alias" / "missing.byk.yml").exists()
 
     result = runner.run("-c", "file", "alias@missing", "path")
 

@@ -62,7 +62,7 @@ def run_cases(runner, tmp_path):
     if shutil.which("bash") is None:
         pytest.skip("bash not installed")
 
-    (tmp_path / "demo.byk.json").write_text(
+    (tmp_path / "demo.byk.yml").write_text(
         '{"build":"echo b","web":{"deploy":"echo x"}}', encoding="utf-8"
     )
     script = tmp_path / "check.sh"

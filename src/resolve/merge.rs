@@ -708,7 +708,7 @@ mod tests {
             key: "work@test".into(),
             scope: Scope::Work,
             aliases,
-            path: PathBuf::from("/fake/test.byk.json"),
+            path: PathBuf::from("/fake/test.byk.yml"),
             inherited_cwd: None,
             inherited_mode: None,
             inherited_private: false,
@@ -730,7 +730,7 @@ mod tests {
             key: "work@test".into(),
             scope: Scope::Work,
             aliases,
-            path: PathBuf::from("/fake/test.byk.json"),
+            path: PathBuf::from("/fake/test.byk.yml"),
             inherited_cwd: None,
             inherited_mode: None,
             inherited_private: false,
@@ -745,7 +745,7 @@ mod tests {
     fn group_paths_override_file_level_without_merging() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "$paths": ["./file"],
                 "top": "echo top",
@@ -766,7 +766,7 @@ mod tests {
     fn alias_paths_override_group_without_merging() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "$paths": ["./file"],
                 "g": {
@@ -793,7 +793,7 @@ mod tests {
     fn empty_alias_paths_clears_inherited() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "$paths": ["./file"],
                 "g": {
@@ -817,7 +817,7 @@ mod tests {
     fn invalid_group_paths_fall_back_to_inherited() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "$paths": ["./file"],
                 "g": { "$paths": "./typo", "a": "echo a" }
@@ -836,7 +836,7 @@ mod tests {
     fn invalid_alias_paths_fall_back_to_group() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "g": {
                     "$paths": ["./group"],
@@ -857,7 +857,7 @@ mod tests {
     fn group_alias_paths_apply_to_its_children() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "g": {
                     "$cmd": "echo g",
@@ -878,7 +878,7 @@ mod tests {
     fn group_description_is_retained_on_the_group_node() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "win": {
                     "$desc": "创建软链接，需要管理员权限",
@@ -902,11 +902,11 @@ mod tests {
     fn the_same_leaf_from_two_files_is_a_conflict() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": "echo local"}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
@@ -918,12 +918,12 @@ mod tests {
     fn a_conflict_stops_before_later_tokens() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"aaa": {"bbb": "echo alias"}}"#,
         )
         .unwrap();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"aaa": {"bbb": "echo local", "ccc": "echo ccc"}}"#,
         )
         .unwrap();
@@ -939,11 +939,11 @@ mod tests {
     fn a_leaf_and_a_group_at_the_same_path_conflict() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": "echo local"}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("dev").unwrap();
@@ -958,11 +958,11 @@ mod tests {
     fn group_description_is_dropped_when_multiple_files_contribute() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("dev").unwrap();
@@ -976,11 +976,11 @@ mod tests {
     fn a_metadata_only_group_does_not_count_as_a_merge() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -998,12 +998,12 @@ mod tests {
     fn private_file_skips_merge_but_stays_scannable() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": "echo alias"}"#,
         )
         .unwrap();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"$private": true, "dev": "echo local"}"#,
         )
         .unwrap();
@@ -1018,7 +1018,7 @@ mod tests {
     fn private_group_hides_subtree_and_child_can_reexpose() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{
                 "open": "echo open",
                 "group": {
@@ -1040,7 +1040,7 @@ mod tests {
     fn private_alias_hides_only_itself() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"hidden": { "$cmd": "echo hidden", "$private": true }, "open": "echo open"}"#,
         )
         .unwrap();
@@ -1055,7 +1055,7 @@ mod tests {
     fn fully_private_file_leaves_no_merged_nodes() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"$private": true, "hidden": "echo hidden", "group": {"deep": "echo deep"}}"#,
         )
         .unwrap();
@@ -1069,11 +1069,11 @@ mod tests {
     fn top_level_groups_merge_children_from_every_file() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["dev", "test"]).is_some());
@@ -1087,11 +1087,11 @@ mod tests {
     fn a_metadata_only_top_level_key_does_not_shadow() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
@@ -1104,12 +1104,12 @@ mod tests {
     fn a_private_top_level_key_does_not_shadow() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"dev": {"$private": true, "test": "echo test"}}"#,
         )
         .unwrap();
@@ -1125,12 +1125,12 @@ mod tests {
     fn a_reexposed_subtree_merges_with_other_files() {
         let (_tmp, layout, cwd) = project();
         fs::write(
-            layout.alias_dir().join("g.byk.json"),
+            layout.alias_dir().join("g.byk.yml"),
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
         fs::write(
-            cwd.join("p.byk.json"),
+            cwd.join("p.byk.yml"),
             r#"{"dev": {"$private": true, "shown": {"$private": false, "test": "echo test"}}}"#,
         )
         .unwrap();
@@ -1147,7 +1147,7 @@ mod tests {
     fn alias_dir_as_cwd_merges_once_via_work_identity() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
-        fs::write(alias_dir.join("f.byk.json"), r#"{"hi": "echo hi"}"#).unwrap();
+        fs::write(alias_dir.join("f.byk.yml"), r#"{"hi": "echo hi"}"#).unwrap();
 
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
@@ -1166,10 +1166,10 @@ mod tests {
     fn a_link_file_and_its_target_merge_once() {
         let (_tmp, layout, cwd) = project();
         // cwd 的匿名文件是 work@；域里的链接文件指向它，内容只有一份。
-        let target = cwd.join(".byk.json");
+        let target = cwd.join(".byk.yml");
         fs::write(&target, r#"{"sprout": "echo sprout"}"#).unwrap();
         fs::write(
-            layout.alias_dir().join("sprout.byk.json"),
+            layout.alias_dir().join("sprout.byk.yml"),
             link_file(&target),
         )
         .unwrap();
@@ -1190,9 +1190,9 @@ mod tests {
     fn alias_dir_as_cwd_with_a_link_inside_merges_once() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
-        let target = alias_dir.join("target.byk.json");
+        let target = alias_dir.join("target.byk.yml");
         fs::write(&target, r#"{"hi": "echo hi"}"#).unwrap();
-        fs::write(alias_dir.join("link.byk.json"), link_file(&target)).unwrap();
+        fs::write(alias_dir.join("link.byk.yml"), link_file(&target)).unwrap();
 
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
@@ -1207,11 +1207,11 @@ mod tests {
     #[test]
     fn two_links_to_the_same_target_merge_once() {
         let (tmp, layout, cwd) = project();
-        let target = tmp.path().join("shared.byk.json");
+        let target = tmp.path().join("shared.byk.yml");
         fs::write(&target, r#"{"build": "echo build"}"#).unwrap();
         for name in ["a", "b"] {
             fs::write(
-                layout.alias_dir().join(format!("{}.byk.json", name)),
+                layout.alias_dir().join(format!("{}.byk.yml", name)),
                 link_file(&target),
             )
             .unwrap();

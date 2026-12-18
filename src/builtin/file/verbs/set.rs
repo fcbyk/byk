@@ -622,7 +622,7 @@ mod tests {
 
     fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
         fs::create_dir_all(layout.alias_dir()).unwrap();
-        let path = layout.alias_dir().join("ops.byk.json");
+        let path = layout.alias_dir().join("ops.byk.yml");
         fs::write(&path, content).unwrap();
         path
     }
@@ -637,7 +637,7 @@ mod tests {
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
         run(&Scope::Named("alias".into()), "ops", &args(values), layout).unwrap();
-        read(&layout.alias_dir().join("ops.byk.json"))
+        read(&layout.alias_dir().join("ops.byk.yml"))
     }
 
     #[test]
@@ -958,7 +958,7 @@ mod tests {
     fn refuses_link_file() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#""shared.byk.json""#);
+        prepare(&layout, r#""shared.byk.yml""#);
 
         let err = run(
             &Scope::Named("alias".into()),
@@ -1009,7 +1009,7 @@ mod tests {
     fn refuses_directory() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let path = layout.alias_dir().join("ops.byk.json");
+        let path = layout.alias_dir().join("ops.byk.yml");
         fs::create_dir_all(&path).unwrap();
 
         let err = run(
@@ -1031,9 +1031,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
         fs::create_dir_all(layout.alias_dir()).unwrap();
-        let real = temp.path().join("real.byk.json");
+        let real = temp.path().join("real.byk.yml");
         fs::write(&real, "{}").unwrap();
-        let link = layout.alias_dir().join("ops.byk.json");
+        let link = layout.alias_dir().join("ops.byk.yml");
         symlink(&real, &link).unwrap();
 
         let err = run(

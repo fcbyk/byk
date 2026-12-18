@@ -58,7 +58,7 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
 
 def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
     runner.prepare_alias_json("g", {"deploy": "echo alias"})
-    (tmp_path / "p.byk.json").write_text(
+    (tmp_path / "p.byk.yml").write_text(
         json.dumps({"$private": True, "deploy": "echo local"}),
         encoding="utf-8",
     )
@@ -93,7 +93,7 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
 
 
 def test_a_leftover_priority_is_ignored(runner, tmp_path):
-    (tmp_path / "p.byk.json").write_text(
+    (tmp_path / "p.byk.yml").write_text(
         '{"$priority": -1, "hi": "echo hi"}',
         encoding="utf-8",
     )

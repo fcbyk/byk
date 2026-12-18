@@ -14,7 +14,7 @@ def test_clear_object_with_yes(runner):
 
 def test_clear_link_file_does_not_touch_target(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.yml"')
 
     result = runner.run("-c", "file", "alias@ops", "clear", "--yes")
 
@@ -24,7 +24,7 @@ def test_clear_link_file_does_not_touch_target(runner):
 
 
 def test_clear_local_and_anonymous(runner, tmp_path):
-    local = tmp_path / "ops.byk.json"
+    local = tmp_path / "ops.byk.yml"
     local.write_text('{"build": "echo local"}', encoding="utf-8")
     anonymous = runner.prepare_alias_file("", '{"build": "echo anon"}')
 
@@ -94,7 +94,7 @@ def test_clear_interactive_eof_cancels(runner):
 
 def test_clear_interactive_link_note(runner):
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
+    link_file = runner.prepare_alias_file("ops", '"shared.byk.yml"')
 
     result = runner.run("-c", "file", "alias@ops", "clear", input="ops\n", tty_stderr=True)
 
@@ -125,7 +125,7 @@ def test_clear_invalid_json_with_yes(runner):
 
 def test_clear_refuses_symlink(runner):
     real = runner.prepare_alias_json("real", {"build": "echo hi"})
-    link_file = runner.byk_dir / "alias" / "ops.byk.json"
+    link_file = runner.byk_dir / "alias" / "ops.byk.yml"
     os.symlink(real, link_file)
 
     result = runner.run("-c", "file", "alias@ops", "clear", "--yes")
@@ -137,7 +137,7 @@ def test_clear_refuses_symlink(runner):
 
 
 def test_clear_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.byk_dir / "alias" / "ops.byk.yml"
     path.mkdir(parents=True)
 
     result = runner.run("-c", "file", "alias@ops", "clear", "--yes")

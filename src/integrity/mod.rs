@@ -17,7 +17,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::{tr, trf};
-use crate::model::{Config, PathLayout, Scope};
+use crate::model::{Config, PathLayout, Scope, alias_file_name, alias_stem};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -258,7 +258,7 @@ fn candidate_entries(dir: &Path) -> Vec<(String, PathBuf)> {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let Some(stem) = name.strip_suffix(".byk.json") else {
+        let Some(stem) = alias_stem(name) else {
             continue;
         };
         if !validate_filename(stem) {
@@ -328,15 +328,15 @@ fn resolve_link_target(spec: &str, link_path: &Path) -> Result<PathBuf, String> 
 
     let Some(name) = target.file_name().and_then(|name| name.to_str()) else {
         return Err(trf!(
-            "link target must be a *.byk.json file: {}",
-            "链接目标必须是 *.byk.json 文件：{}",
+            "link target must be a *.byk.yml file: {}",
+            "链接目标必须是 *.byk.yml 文件：{}",
             target.display()
         ));
     };
-    let Some(stem) = name.strip_suffix(".byk.json") else {
+    let Some(stem) = alias_stem(name) else {
         return Err(trf!(
-            "link target must be a *.byk.json file: {}",
-            "链接目标必须是 *.byk.json 文件：{}",
+            "link target must be a *.byk.yml file: {}",
+            "链接目标必须是 *.byk.yml 文件：{}",
             target.display()
         ));
     };
@@ -589,11 +589,7 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
         Err(_) => return ScopeCheck::LockFileFailed,
     };
 
-    let filename = if stem.is_empty() {
-        ".byk.json".to_string()
-    } else {
-        format!("{stem}.byk.json")
-    };
+    let filename = alias_file_name(stem);
     let label = format!("{}: {filename}", scope.name());
     let Some(root) = layout.root_of(scope) else {
         return ScopeCheck::Allowed;
@@ -708,7 +704,7 @@ mod tests {
     fn layout_with_alias(root: &Path, content: &str) -> (PathLayout, PathBuf) {
         let alias = root.join("alias");
         fs::create_dir_all(&alias).unwrap();
-        let file = alias.join("ops.byk.json");
+        let file = alias.join("ops.byk.yml");
         fs::write(&file, content).unwrap();
         (layout_at(root), file)
     }
@@ -788,17 +784,17 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let shared = root.join("shared.byk.json");
+        let shared = root.join("shared.byk.yml");
         fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
         fs::create_dir_all(root.join("alias")).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
+        let linked = root.join("alias").join("linked.byk.yml");
         fs::write(
             &linked,
             serde_json::to_string(shared.to_str().unwrap()).unwrap(),
         )
         .unwrap();
-        fs::write(root.join("alias").join(".byk.json"), "{}").unwrap();
-        fs::write(root.join("alias").join("bad.byk.json"), "{not json").unwrap();
+        fs::write(root.join("alias").join(".byk.yml"), "{}").unwrap();
+        fs::write(root.join("alias").join("bad.byk.yml"), "{not json").unwrap();
 
         let config = layout.config();
         let (lock, bytes) = snapshot_bytes(&layout, config, 1_800_000_000).unwrap();
@@ -810,20 +806,20 @@ mod tests {
 
         let files = &lock.domains["alias"];
         assert_eq!(
-            files["ops.byk.json"],
+            files["ops.byk.yml"],
             FileRecord::Hash(sha256_hex(fs::read(&ops).unwrap().as_slice()))
         );
         assert_eq!(
-            files["bad.byk.json"],
+            files["bad.byk.yml"],
             FileRecord::Hash(sha256_hex(b"{not json"))
         );
-        assert!(files.contains_key(".byk.json"));
+        assert!(files.contains_key(".byk.yml"));
 
         let FileRecord::Link {
             file,
             target,
             target_hash,
-        } = &files["linked.byk.json"]
+        } = &files["linked.byk.yml"]
         else {
             panic!("expected a link record");
         };
@@ -841,7 +837,7 @@ mod tests {
             .domains
             .get_mut("alias")
             .unwrap()
-            .insert("ops.byk.json".into(), FileRecord::Hash("0".repeat(64)));
+            .insert("ops.byk.yml".into(), FileRecord::Hash("0".repeat(64)));
         assert_ne!(compute_total(&changed), lock.total);
     }
 
@@ -860,15 +856,15 @@ mod tests {
         assert_eq!(verified.diff, Diff::default());
 
         fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
-        fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
-        fs::remove_file(root.join("alias").join("old.byk.json")).ok();
+        fs::write(root.join("alias").join("new.byk.yml"), "{}").unwrap();
+        fs::remove_file(root.join("alias").join("old.byk.yml")).ok();
 
         let CheckResult::Verified(modified) = check_full(&layout) else {
             panic!("expected valid lock file");
         };
         assert!(!modified.consistent);
-        assert_eq!(modified.diff.modified, vec!["alias: ops.byk.json"]);
-        assert_eq!(modified.diff.added, vec!["alias: new.byk.json"]);
+        assert_eq!(modified.diff.modified, vec!["alias: ops.byk.yml"]);
+        assert_eq!(modified.diff.added, vec!["alias: new.byk.yml"]);
         assert!(!modified.diff.config_changed);
         assert!(modified.current_total.is_some());
 
@@ -895,7 +891,7 @@ mod tests {
         let CheckResult::Verified(verified) = check_full(&layout) else {
             panic!("expected valid lock file");
         };
-        assert_eq!(verified.diff.deleted, vec!["alias: ops.byk.json"]);
+        assert_eq!(verified.diff.deleted, vec!["alias: ops.byk.yml"]);
     }
 
     #[test]
@@ -956,11 +952,11 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let other = root.join("alias").join("other.byk.json");
+        let other = root.join("alias").join("other.byk.yml");
         fs::write(&other, r#"{"x":"echo x"}"#).unwrap();
-        let shared = root.join("shared.byk.json");
+        let shared = root.join("shared.byk.yml");
         fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
+        let linked = root.join("alias").join("linked.byk.yml");
         fs::write(
             &linked,
             serde_json::to_string(shared.to_str().unwrap()).unwrap(),
@@ -995,7 +991,7 @@ mod tests {
             ScopeCheck::Mismatch { ref reason, .. } if reason.as_deref() == Some("link target hash mismatch")
         ));
 
-        fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
+        fs::write(root.join("alias").join("new.byk.yml"), "{}").unwrap();
         assert!(matches!(
             check_scope_at(&layout, "alias", "new"),
             ScopeCheck::NotRecorded { .. }
@@ -1029,7 +1025,7 @@ mod tests {
         ));
 
         // 磁盘存在、锁里没有：未登记，且所属域已登记。
-        fs::write(root.join("alias").join("added.byk.json"), "{}").unwrap();
+        fs::write(root.join("alias").join("added.byk.yml"), "{}").unwrap();
         assert!(matches!(
             check_scope_at(&layout, "alias", "added"),
             ScopeCheck::NotRecorded {
@@ -1048,7 +1044,7 @@ mod tests {
         // 锁开启后新登记的域：域和文件都不在锁里。
         let extra = root.join("extra");
         fs::create_dir_all(&extra).unwrap();
-        fs::write(extra.join("x.byk.json"), "{}").unwrap();
+        fs::write(extra.join("x.byk.yml"), "{}").unwrap();
         let mut config_value: Value =
             serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
         config_value

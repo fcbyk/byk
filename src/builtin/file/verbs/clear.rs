@@ -143,7 +143,7 @@ mod imp {
 
         fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::write(&path, content).unwrap();
             path
         }
@@ -164,7 +164,7 @@ mod imp {
         fn run_clears_link_without_touching_target() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let target = temp.path().join("real.byk.json");
+            let target = temp.path().join("real.byk.yml");
             fs::write(&target, "{\"hi\": \"echo hi\"}").unwrap();
             let link = serde_json::to_string(&target.to_string_lossy()).unwrap();
             let path = prepare(&layout, &link);
@@ -217,7 +217,7 @@ mod imp {
         fn run_refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::create_dir_all(&path).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap_err();
@@ -234,9 +234,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             fs::write(&real, "{\"hi\": \"echo hi\"}").unwrap();
-            let link = layout.alias_dir().join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.yml");
             symlink(&real, &link).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap_err();

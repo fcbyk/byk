@@ -7,7 +7,9 @@ use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
+use crate::model::{
+    AliasFile, MergedConfig, ResolvedAlias, Scope, alias_file_name, build_file_key,
+};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
 /// 建议最多给这么多条，再多就是噪声。
@@ -76,7 +78,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
     let Some(dir) = layout.root_of(&scope) else {
         return Err(LoadFailure::NotFound);
     };
-    let path = dir.join(format!("{}.byk.json", stem));
+    let path = dir.join(alias_file_name(stem));
 
     let metadata = match std::fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,

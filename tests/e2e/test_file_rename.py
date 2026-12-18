@@ -6,7 +6,7 @@ def test_rename_alias_named(runner):
 
     result = runner.run("-c", "file", "alias@ops", "rename", "new")
 
-    new = runner.byk_dir / "alias" / "new.byk.json"
+    new = runner.byk_dir / "alias" / "new.byk.yml"
     assert result.returncode == 0
     assert result.stdout == ""
     assert "Renamed" in result.stderr
@@ -15,13 +15,13 @@ def test_rename_alias_named(runner):
 
 
 def test_rename_local_uses_cwd(runner, tmp_path):
-    old = tmp_path / "ops.byk.json"
+    old = tmp_path / "ops.byk.yml"
     old.write_text('{"a": "echo a"}', encoding="utf-8")
 
     result = runner.run("-c", "file", "work@ops", "rename", "new", cwd=str(tmp_path))
 
     assert result.returncode == 0
-    assert (tmp_path / "new.byk.json").read_text() == '{"a": "echo a"}'
+    assert (tmp_path / "new.byk.yml").read_text() == '{"a": "echo a"}'
     assert not old.exists()
 
 
@@ -29,13 +29,13 @@ def test_rename_to_anonymous(runner, tmp_path):
     runner.prepare_alias_json("ops", {})
 
     alias_result = runner.run("-c", "file", "alias@ops", "rename", "")
-    (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "local.byk.yml").write_text("{}", encoding="utf-8")
     local_result = runner.run("-c", "file", "work@local", "rename", "", cwd=str(tmp_path))
 
     assert alias_result.returncode == 0
-    assert (runner.byk_dir / "alias" / ".byk.json").exists()
+    assert (runner.byk_dir / "alias" / ".byk.yml").exists()
     assert local_result.returncode == 0
-    assert (tmp_path / ".byk.json").exists()
+    assert (tmp_path / ".byk.yml").exists()
 
 
 def test_rename_refuses_existing_target(runner):
@@ -90,16 +90,16 @@ def test_rename_rejects_invalid_name(runner):
 
 
 def test_rename_symlink_renames_link_only(runner, tmp_path):
-    real = tmp_path / "real.byk.json"
+    real = tmp_path / "real.byk.yml"
     real.write_text("{}", encoding="utf-8")
     alias_dir = runner.byk_dir / "alias"
     alias_dir.mkdir(parents=True)
-    link = alias_dir / "ops.byk.json"
+    link = alias_dir / "ops.byk.yml"
     os.symlink(real, link)
 
     result = runner.run("-c", "file", "alias@ops", "rename", "new")
 
-    new = alias_dir / "new.byk.json"
+    new = alias_dir / "new.byk.yml"
     assert result.returncode == 0
     assert new.is_symlink()
     assert os.readlink(new) == str(real)
@@ -109,8 +109,8 @@ def test_rename_symlink_renames_link_only(runner, tmp_path):
 
 def test_rename_refuses_dangling_symlink_target(runner, tmp_path):
     source = runner.prepare_alias_json("ops", {})
-    target = runner.byk_dir / "alias" / "new.byk.json"
-    os.symlink(tmp_path / "gone.byk.json", target)
+    target = runner.byk_dir / "alias" / "new.byk.yml"
+    os.symlink(tmp_path / "gone.byk.yml", target)
 
     result = runner.run("-c", "file", "alias@ops", "rename", "new")
 

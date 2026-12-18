@@ -183,7 +183,7 @@ class BykRunner:
         """在隔离环境中创建别名 JSON 文件"""
         alias_dir = self.byk_dir / "alias"
         alias_dir.mkdir(parents=True, exist_ok=True)
-        path = alias_dir / f"{stem}.byk.json"
+        path = alias_dir / f"{stem}.byk.yml"
         path.write_text(content, encoding="utf-8")
         return path
 

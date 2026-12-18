@@ -25,7 +25,7 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
-    runner.prepare_alias_file("gone", '"missing.byk.json"')
+    runner.prepare_alias_file("gone", '"missing.byk.yml"')
 
     result = runner.run(cwd=str(tmp_path))
 
@@ -46,7 +46,7 @@ def test_dashboard_banner_counts_problem_files(runner, tmp_path):
 
 def test_help_shows_the_problem_frame(runner, tmp_path):
     """`-h` 的框也换成问题汇总：装饰可以关，诊断不能关"""
-    runner.prepare_alias_file("gone", '"missing.byk.json"')
+    runner.prepare_alias_file("gone", '"missing.byk.yml"')
 
     result = runner.run("-h", cwd=str(tmp_path))
 
@@ -71,7 +71,7 @@ def test_check_clean_report(runner, tmp_path):
 
 
 def test_check_groups_details_and_counts_levels(runner, tmp_path):
-    runner.prepare_alias_file("gone", '"missing.byk.json"')
+    runner.prepare_alias_file("gone", '"missing.byk.yml"')
     runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hi", "$mode": "interactiv"}})
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
@@ -80,13 +80,13 @@ def test_check_groups_details_and_counts_levels(runner, tmp_path):
     assert "Scanned 2 alias files; 2 have problems (1 error, 1 warning)." in result.stdout
     assert "error: cannot load link target" in result.stdout
     assert "warning: $mode must be one of" in result.stdout
-    assert "gone.byk.json" in result.stdout
-    assert "env.byk.json" in result.stdout
+    assert "gone.byk.yml" in result.stdout
+    assert "env.byk.yml" in result.stdout
 
 
 def test_check_is_silent_during_normal_execution(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo still-works"})
-    runner.prepare_alias_file("gone", '"missing.byk.json"')
+    runner.prepare_alias_file("gone", '"missing.byk.yml"')
 
     result = runner.run("hi", cwd=str(tmp_path))
 
@@ -113,26 +113,26 @@ def test_check_rejects_arguments(runner, tmp_path):
 
 
 def test_check_reports_invalid_file_name(runner, tmp_path):
-    (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "bad.name.byk.yml").write_text("{}", encoding="utf-8")
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "Scanned 1 alias file; 1 has problems" in result.stdout
     assert "invalid file name" in result.stdout
-    assert "bad.name.byk.json" in result.stdout
+    assert "bad.name.byk.yml" in result.stdout
 
 
 def test_check_reports_broken_symlink(runner, tmp_path):
-    link = tmp_path / "ops.byk.json"
-    link.symlink_to(tmp_path / "missing.byk.json")
+    link = tmp_path / "ops.byk.yml"
+    link.symlink_to(tmp_path / "missing.byk.yml")
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "Scanned 1 alias file; 1 has problems" in result.stdout
     assert "broken symlink" in result.stdout
-    assert "missing.byk.json" in result.stdout
+    assert "missing.byk.yml" in result.stdout
 
 
 def test_check_reports_unloadable_files(runner, tmp_path):
@@ -142,9 +142,9 @@ def test_check_reports_unloadable_files(runner, tmp_path):
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "invalid JSON" in result.stdout
-    assert "line 1" in result.stdout
-    assert "root must be a JSON object" in result.stdout
+    assert "invalid YAML" in result.stdout
+    assert "line " in result.stdout
+    assert "root must be a YAML object" in result.stdout
 
 
 def test_check_reports_alias_and_metadata_types(runner, tmp_path):
@@ -225,16 +225,16 @@ def test_check_reports_non_string_paths_entries(runner, tmp_path):
 
 
 def test_check_reports_invalid_link_target_json(runner, tmp_path):
-    target = runner.home / "proj" / "target.byk.json"
+    target = runner.home / "proj" / "target.byk.yml"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("{not json", encoding="utf-8")
-    runner.prepare_alias_file("link", '"../../proj/target.byk.json"')
+    runner.prepare_alias_file("link", '"../../proj/target.byk.yml"')
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "cannot load link target" in result.stdout
-    assert "invalid JSON" in result.stdout
+    assert "invalid YAML" in result.stdout
 
 
 def test_check_findings_stay_silent_on_execution(runner, tmp_path):
@@ -293,7 +293,7 @@ def test_api_check_clean_report(runner, tmp_path):
 
 def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
     """有问题时退出码同样是 1，细节放在 items 里，路径是绝对路径"""
-    gone = runner.prepare_alias_file("gone", '"missing.byk.json"')
+    gone = runner.prepare_alias_file("gone", '"missing.byk.yml"')
     env = runner.prepare_alias_json(
         "env", {"hi": {"$cmd": "echo hi", "$mode": "activ"}}
     )

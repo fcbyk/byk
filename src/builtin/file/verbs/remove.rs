@@ -117,7 +117,7 @@ mod imp {
 
         fn prepare(layout: &PathLayout, content: &str) -> PathBuf {
             std::fs::create_dir_all(layout.alias_dir()).unwrap();
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             std::fs::write(&path, content).unwrap();
             path
         }
@@ -128,7 +128,7 @@ mod imp {
 
         fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
             apply(&Scope::Named("alias".into()), "ops", values[0], layout).unwrap();
-            read(&layout.alias_dir().join("ops.byk.json"))
+            read(&layout.alias_dir().join("ops.byk.yml"))
         }
 
         #[test]
@@ -242,7 +242,7 @@ mod imp {
         fn refuses_link_file() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            prepare(&layout, r#""shared.byk.json""#);
+            prepare(&layout, r#""shared.byk.yml""#);
 
             let err = apply(&Scope::Named("alias".into()), "ops", "build", &layout).unwrap_err();
 
@@ -280,9 +280,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             std::fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             std::fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir().join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.yml");
             symlink(&real, &link).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", "build", &layout).unwrap_err();
@@ -295,7 +295,7 @@ mod imp {
         fn refuses_directory() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            std::fs::create_dir_all(layout.alias_dir().join("ops.byk.json")).unwrap();
+            std::fs::create_dir_all(layout.alias_dir().join("ops.byk.yml")).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", "build", &layout).unwrap_err();
 

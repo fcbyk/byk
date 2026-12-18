@@ -15,9 +15,9 @@ const VENV_DIR: &str = ".venv";
 
 const NODE_MODULES: &str = "node_modules";
 
-/// 别名文件的 stem：`tool.byk.json` → `tool`；匿名 `.byk.json` → `@`；非 `.byk.json` 无 stem。
+/// 别名文件的 stem：`tool.byk.yml` → `tool`；匿名 `.byk.yml` → `@`；非别名文件无 stem。
 pub(crate) fn file_stem(path: &Path) -> Option<String> {
-    let stem = path.file_name()?.to_str()?.strip_suffix(".byk.json")?;
+    let stem = crate::model::alias_stem(path.file_name()?.to_str()?)?;
     Some(if stem.is_empty() {
         "@".to_string()
     } else {
@@ -25,7 +25,7 @@ pub(crate) fn file_stem(path: &Path) -> Option<String> {
     })
 }
 
-/// `<文件所在目录>/.byk_deps/<stem>`；匿名 `.byk.json` 的叶子是 `@`。
+/// `<文件所在目录>/.byk_deps/<stem>`；匿名 `.byk.yml` 的叶子是 `@`。
 pub(crate) fn deps_dir(path: &Path) -> Option<PathBuf> {
     let key = file_stem(path)?;
     Some(PathBuf::from(dir_of(path)).join(DEPS_ROOT).join(key))
@@ -112,15 +112,15 @@ mod tests {
     #[test]
     fn file_stem_derives_from_file_name() {
         assert_eq!(
-            file_stem(Path::new("/work/app/tool.byk.json")),
+            file_stem(Path::new("/work/app/tool.byk.yml")),
             Some("tool".to_string())
         );
         assert_eq!(
-            file_stem(Path::new("/home/u/.byk/alias/ops.byk.json")),
+            file_stem(Path::new("/home/u/.byk/alias/ops.byk.yml")),
             Some("ops".to_string())
         );
         assert_eq!(
-            file_stem(Path::new("/home/u/.byk/alias/.byk.json")),
+            file_stem(Path::new("/home/u/.byk/alias/.byk.yml")),
             Some("@".to_string())
         );
         assert_eq!(file_stem(Path::new("/work/app/run.json")), None);
@@ -129,15 +129,15 @@ mod tests {
     #[test]
     fn files_live_beside_themselves() {
         assert_eq!(
-            deps_dir(Path::new("/work/app/tool.byk.json")),
+            deps_dir(Path::new("/work/app/tool.byk.yml")),
             Some(Path::new("/work/app/.byk_deps/tool").to_path_buf())
         );
         assert_eq!(
-            deps_dir(Path::new("/home/u/.byk/alias/ops.byk.json")),
+            deps_dir(Path::new("/home/u/.byk/alias/ops.byk.yml")),
             Some(Path::new("/home/u/.byk/alias/.byk_deps/ops").to_path_buf())
         );
         assert_eq!(
-            deps_dir(Path::new("/home/u/.byk/alias/.byk.json")),
+            deps_dir(Path::new("/home/u/.byk/alias/.byk.yml")),
             Some(Path::new("/home/u/.byk/alias/.byk_deps/@").to_path_buf())
         );
         assert_eq!(deps_dir(Path::new("/work/app/run.json")), None);

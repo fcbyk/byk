@@ -13,6 +13,19 @@ use crate::i18n::{self, Lang, tr};
 /// CLI Home 里的 `cli` 目录：byk 自身的文件落在里面。
 const CLI_DIR: &str = "cli";
 
+/// 别名文件后缀：只认 `.byk.yml`，`.byk.yaml` 不是别名文件。
+pub(crate) const ALIAS_SUFFIX: &str = ".byk.yml";
+
+/// 文件名是否以别名后缀结尾，返回去掉后缀的 stem。
+pub(crate) fn alias_stem(name: &str) -> Option<&str> {
+    name.strip_suffix(ALIAS_SUFFIX)
+}
+
+/// `<stem>.byk.yml`；空 stem 得到匿名文件名 `.byk.yml`。
+pub(crate) fn alias_file_name(stem: &str) -> String {
+    format!("{stem}{ALIAS_SUFFIX}")
+}
+
 /// `cli` 目录下的设置文件；`byk.*.json` 是特殊文件的命名族。
 const CONFIG_FILE: &str = "byk.config.json";
 

@@ -739,9 +739,9 @@ mod tests {
             }
         }
 
-        /// 在 alias_dir 中创建一个 .byk.json 文件。
+        /// 在 alias_dir 中创建一个 .byk.yml 文件。
         fn add_alias_file(&self, stem: &str, content: &serde_json::Value) {
-            let path = self.layout.alias_dir().join(format!("{}.byk.json", stem));
+            let path = self.layout.alias_dir().join(format!("{}.byk.yml", stem));
             fs::write(&path, serde_json::to_string_pretty(content).unwrap()).unwrap();
         }
     }
@@ -1540,9 +1540,9 @@ mod tests {
                 "alias@release",
                 true,
                 false,
-                Some("~/.byk/alias/release.byk.json")
+                Some("~/.byk/alias/release.byk.yml")
             ),
-            "alias@release\t~/.byk/alias/release.byk.json"
+            "alias@release\t~/.byk/alias/release.byk.yml"
         );
         assert_eq!(
             format_candidate("alias@release", false, false, Some("ignored")),
@@ -1558,7 +1558,7 @@ mod tests {
         let path = descriptions
             .get("alias@release")
             .expect("path for alias@release");
-        assert!(path.ends_with("release.byk.json"));
+        assert!(path.ends_with("release.byk.yml"));
         assert!(!path.contains('\\'));
     }
 

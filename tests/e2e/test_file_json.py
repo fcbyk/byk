@@ -1,5 +1,6 @@
-import json
 import os
+
+from .yaml_lite import loads as load_yaml
 
 import pytest
 
@@ -18,7 +19,7 @@ def test_json_outputs_raw_content_to_stdout(runner):
 
 
 def test_json_local_and_anonymous(runner, tmp_path):
-    (tmp_path / "ops.byk.json").write_text('{"a": "echo a"}\n', encoding="utf-8")
+    (tmp_path / "ops.byk.yml").write_text('{"a": "echo a"}\n', encoding="utf-8")
     runner.prepare_alias_file("", '{"b": "echo b"}\n')
 
     local = runner.run("-c", "file", "work@ops", "json", cwd=str(tmp_path))
@@ -42,7 +43,7 @@ def test_json_does_not_add_trailing_newline(runner):
 
 def test_json_does_not_follow_link_file(runner):
     runner.prepare_alias_file("shared", "not json at all")
-    content = '"shared.byk.json"\n'
+    content = '"shared.byk.yml"\n'
     runner.prepare_alias_file("ops", content)
 
     result = runner.run("-c", "file", "alias@ops", "json")
@@ -63,7 +64,7 @@ def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     assert result.returncode == 0
     assert result.stderr == ""
     assert result.stdout.endswith("\n")
-    data = json.loads(result.stdout)
+    data = load_yaml(result.stdout)
     assert "$var" not in data
     assert data["build"] == (
         f"cd {runner.byk_dir / 'alias'} && {runner.byk_dir / 'tools'}/build.sh"
@@ -76,19 +77,19 @@ def test_json_expand_reports_variable_warnings(runner):
     result = runner.run("-c", "file", "alias@ops", "json", "--expand")
 
     assert result.returncode == 0
-    assert json.loads(result.stdout)["run"] == "echo ${A}x"
+    assert load_yaml(result.stdout)["run"] == "echo ${A}x"
     assert "Warning" in result.stderr
     assert "references itself" in result.stderr
 
 
 def test_json_expand_does_not_follow_link_file(runner):
     runner.prepare_alias_file("shared", "not json at all")
-    runner.prepare_alias_file("ops", '"${byk_dir}/shared.byk.json"')
+    runner.prepare_alias_file("ops", '"${byk_dir}/shared.byk.yml"')
 
     result = runner.run("-c", "file", "alias@ops", "json", "--expand")
 
     assert result.returncode == 0
-    assert json.loads(result.stdout) == f"{runner.byk_dir}/shared.byk.json"
+    assert load_yaml(result.stdout) == f"{runner.byk_dir}/shared.byk.yml"
 
 
 def test_json_expand_invalid_json_fails_without_output(runner):
@@ -98,8 +99,8 @@ def test_json_expand_invalid_json_fails_without_output(runner):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "Invalid JSON" in result.stderr
-    assert "line 1" in result.stderr
+    assert "Invalid YAML" in result.stderr
+    assert "line " in result.stderr
 
 
 def test_json_no_check_outputs_invalid_json(runner):
@@ -130,8 +131,8 @@ def test_json_invalid_json_fails_without_output(runner):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "Invalid JSON" in result.stderr
-    assert "line 1" in result.stderr
+    assert "Invalid YAML" in result.stderr
+    assert "line " in result.stderr
 
 
 def test_json_missing_file_fails(runner):
@@ -143,7 +144,7 @@ def test_json_missing_file_fails(runner):
 
 
 def test_json_hints_other_scope(runner, tmp_path):
-    (tmp_path / "ops.byk.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "ops.byk.yml").write_text("{}", encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@ops", "json", cwd=str(tmp_path))
 
@@ -152,7 +153,7 @@ def test_json_hints_other_scope(runner, tmp_path):
 
 
 def test_json_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.byk_dir / "alias" / "ops.byk.yml"
     path.mkdir(parents=True)
 
     result = runner.run("-c", "file", "alias@ops", "json")
@@ -165,7 +166,7 @@ def test_json_refuses_directory(runner):
 @pytest.mark.skipif(os.name == "nt", reason="symlink creation may need privileges")
 def test_json_follows_symlink(runner):
     real = runner.prepare_alias_file("real", '{"a": "echo a"}\n')
-    link = runner.byk_dir / "alias" / "ops.byk.json"
+    link = runner.byk_dir / "alias" / "ops.byk.yml"
     link.symlink_to(real)
 
     result = runner.run("-c", "file", "alias@ops", "json")

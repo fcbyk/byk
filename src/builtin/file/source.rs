@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::builtin::file::io::path::target_path;
 use crate::builtin::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
-use crate::model::PathLayout;
+use crate::model::{ALIAS_SUFFIX, PathLayout, alias_file_name, alias_stem};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -209,7 +209,7 @@ fn parse_forge<'a>(forge: Forge, spec: &'a str) -> Result<ForgeParts<'a>, String
     let user = parts.next().unwrap_or("");
     let repo_ref = parts.next().unwrap_or("");
     // `<path>` 可省略：省了就是仓库根，与 `user/repo/` 等价。糖只有这一处——
-    // `user/repo/ss` 仍然指 `ss.byk.json`，省略路径不会让第三段变成目录。
+    // `user/repo/ss` 仍然指 `ss.byk.yml`，省略路径不会让第三段变成目录。
     let old_path = parts.next().unwrap_or("");
 
     // `github.com/user/repo` 是最容易手滑的形态：三段都能解析，会被当成
@@ -294,7 +294,7 @@ pub(crate) fn bad_ref_path(reference: &str) -> bool {
 /// 首段长得像主机名就意味着用户把整条 URL 路径粘进来了。
 ///
 /// GitHub 与 Gitee 的用户名都不含 `.`，所以带点即主机；`localhost` 单独判一次。
-/// 以 `.` 开头的段（`.`、`..`、`.byk.json`）不算主机，交给形状检查报错。
+/// 以 `.` 开头的段（`.`、`..`、`.byk.yml`）不算主机，交给形状检查报错。
 pub(crate) fn looks_like_host(segment: &str) -> bool {
     !segment.starts_with('.')
         && (segment.contains('.') || segment.eq_ignore_ascii_case("localhost"))
@@ -323,25 +323,25 @@ fn host_error(forge: Forge, host: &str, rest: &str) -> String {
 
 fn split_forge_path(forge: Forge, path: &str) -> Result<(Vec<&str>, String), String> {
     let (dirs, file) = if path.is_empty() {
-        (Vec::new(), ".byk.json".to_string())
+        (Vec::new(), ALIAS_SUFFIX.to_string())
     } else if let Some(dir) = path.strip_suffix('/') {
         let dirs = if dir.is_empty() {
             Vec::new()
         } else {
             dir.split('/').collect()
         };
-        (dirs, ".byk.json".to_string())
+        (dirs, ALIAS_SUFFIX.to_string())
     } else {
         let mut parts: Vec<&str> = path.split('/').collect();
         let last = parts.pop().unwrap_or("");
-        let file = if last == ".byk.json" {
-            ".byk.json".to_string()
+        let file = if last == ALIAS_SUFFIX {
+            ALIAS_SUFFIX.to_string()
         } else {
-            let stem = last.strip_suffix(".byk.json").unwrap_or(last);
+            let stem = alias_stem(last).unwrap_or(last);
             if !validate_filename(stem) {
                 return Err(invalid_stem_message(stem));
             }
-            format!("{}.byk.json", stem)
+            alias_file_name(stem)
         };
         (parts, file)
     };
@@ -416,11 +416,11 @@ fn read_source(path: PathBuf) -> Result<(PathBuf, Vec<u8>), String> {
     Ok((target, data))
 }
 
-/// 裸路径的解析规则：字面优先，找不到再补 `.byk.json`，目录则读匿名文件。
+/// 裸路径的解析规则：字面优先，找不到再补 `.byk.yml`，目录则读匿名文件。
 ///
-/// 目录形态（`.`、`..`、结尾 `/`）直接指向目录里的 `.byk.json`；只有能构成合法
+/// 目录形态（`.`、`..`、结尾 `/`）直接指向目录里的 `.byk.yml`；只有能构成合法
 /// 别名文件名的裸名字才补后缀（`hello.txt`、带空格的路径保持字面）。裸名字先读
-/// 字面文件，字面缺失才回退 `tool.byk.json`。
+/// 字面文件，字面缺失才回退 `tool.byk.yml`。
 fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
     let last = Path::new(spec)
         .file_name()
@@ -428,7 +428,7 @@ fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
         .unwrap_or("");
 
     if is_dot_path(spec) || ends_with_separator(spec) {
-        let anonymous = raw.join(".byk.json");
+        let anonymous = raw.join(ALIAS_SUFFIX);
         require_file(&anonymous)?;
         return Ok(anonymous);
     }
@@ -454,14 +454,14 @@ fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
     };
     tried.push(raw.clone());
 
-    let suffixed = append_suffix(&raw, ".byk.json");
+    let suffixed = append_suffix(&raw, ALIAS_SUFFIX);
     match probe(&suffixed)? {
         Some(meta) if meta.is_file() => return Ok(suffixed),
         _ => tried.push(suffixed),
     }
 
     if raw_is_dir {
-        let anonymous = raw.join(".byk.json");
+        let anonymous = raw.join(ALIAS_SUFFIX);
         match probe(&anonymous)? {
             Some(meta) if meta.is_file() => return Ok(anonymous),
             _ => tried.push(anonymous),
@@ -724,7 +724,7 @@ mod tests {
     #[test]
     fn resolves_object_path() {
         let temp = tempfile::tempdir().unwrap();
-        let target = object_file(temp.path(), "tool.byk.json");
+        let target = object_file(temp.path(), "tool.byk.yml");
 
         let resolved = resolve(&spec(&target), &layout(&temp)).unwrap();
 
@@ -735,7 +735,7 @@ mod tests {
     fn resolves_alias_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
-        let target = object_file(&layout.alias_dir(), "tool.byk.json");
+        let target = object_file(&layout.alias_dir(), "tool.byk.yml");
 
         let resolved = resolve("alias@tool", &layout).unwrap();
 
@@ -745,7 +745,7 @@ mod tests {
     #[test]
     fn resolves_bare_name_with_alias_suffix() {
         let temp = tempfile::tempdir().unwrap();
-        let target = object_file(temp.path(), "tool.byk.json");
+        let target = object_file(temp.path(), "tool.byk.yml");
 
         let resolved = resolve(&spec(&temp.path().join("tool")), &layout(&temp)).unwrap();
 
@@ -753,9 +753,19 @@ mod tests {
     }
 
     #[test]
+    fn ignores_the_yaml_extension() {
+        let temp = tempfile::tempdir().unwrap();
+        object_file(temp.path(), "tool.byk.yaml");
+
+        let err = resolve(&spec(&temp.path().join("tool")), &layout(&temp)).unwrap_err();
+
+        assert!(err.starts_with("Source not found:"), "{err}");
+    }
+
+    #[test]
     fn prefers_the_literal_file_over_its_alias_sibling() {
         let temp = tempfile::tempdir().unwrap();
-        object_file(temp.path(), "tool.byk.json");
+        object_file(temp.path(), "tool.byk.yml");
         let literal = temp.path().join("tool");
         fs::write(&literal, r#"{"cmd": "echo literal"}"#).unwrap();
 
@@ -767,7 +777,7 @@ mod tests {
     #[test]
     fn explicit_alias_sibling_stays_reachable() {
         let temp = tempfile::tempdir().unwrap();
-        let target = object_file(temp.path(), "tool.byk.json");
+        let target = object_file(temp.path(), "tool.byk.yml");
         fs::write(temp.path().join("tool"), r#"{"cmd": "echo literal"}"#).unwrap();
 
         let resolved = resolve(&spec(&target), &layout(&temp)).unwrap();
@@ -800,12 +810,12 @@ mod tests {
     #[test]
     fn never_appends_the_suffix_to_other_extensions() {
         let temp = tempfile::tempdir().unwrap();
-        object_file(temp.path(), "hello.txt.byk.json");
+        object_file(temp.path(), "hello.txt.byk.yml");
 
         let err = resolve(&spec(&temp.path().join("hello.txt")), &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Source not found:"), "{err}");
-        assert!(!err.contains("hello.txt.byk.json"), "{err}");
+        assert!(!err.contains("hello.txt.byk.yml"), "{err}");
     }
 
     #[test]
@@ -823,7 +833,7 @@ mod tests {
     fn resolves_a_trailing_slash_to_the_anonymous_file() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("proj");
-        let target = object_file(&dir, ".byk.json");
+        let target = object_file(&dir, ".byk.yml");
         let slashed = format!("{}/", dir.display());
 
         let resolved = resolve(&slashed, &layout(&temp)).unwrap();
@@ -834,11 +844,11 @@ mod tests {
     #[test]
     fn resolves_dot_to_the_anonymous_file() {
         let temp = tempfile::tempdir().unwrap();
-        let target = object_file(temp.path(), ".byk.json");
+        let target = object_file(temp.path(), ".byk.yml");
 
         let resolved = select_raw_source(".", temp.path().to_path_buf()).unwrap();
 
-        assert_eq!(resolved, temp.path().join(".byk.json"));
+        assert_eq!(resolved, temp.path().join(".byk.yml"));
         assert_eq!(resolved, target);
     }
 
@@ -846,7 +856,7 @@ mod tests {
     fn resolves_a_directory_name_to_its_anonymous_file() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("proj");
-        let target = object_file(&dir, ".byk.json");
+        let target = object_file(&dir, ".byk.yml");
 
         let resolved = resolve(&spec(&dir), &layout(&temp)).unwrap();
 
@@ -857,8 +867,8 @@ mod tests {
     fn prefers_the_suffixed_file_over_a_directory_anonymous_file() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("proj");
-        object_file(&dir, ".byk.json");
-        let target = object_file(temp.path(), "proj.byk.json");
+        object_file(&dir, ".byk.yml");
+        let target = object_file(temp.path(), "proj.byk.yml");
 
         let resolved = resolve(&spec(&dir), &layout(&temp)).unwrap();
 
@@ -873,7 +883,7 @@ mod tests {
         let err = resolve(&spec(&bare), &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Source not found:"), "{err}");
-        assert!(err.contains("tool.byk.json"), "{err}");
+        assert!(err.contains("tool.byk.yml"), "{err}");
         assert!(err.contains("Also tried:"), "{err}");
         assert!(err.contains("tool"), "{err}");
     }
@@ -881,7 +891,7 @@ mod tests {
     #[test]
     fn explicit_byk_json_directory_is_not_a_file() {
         let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path().join("dir.byk.json");
+        let dir = temp.path().join("dir.byk.yml");
         fs::create_dir_all(&dir).unwrap();
 
         let err = resolve(&spec(&dir), &layout(&temp)).unwrap_err();
@@ -898,7 +908,7 @@ mod tests {
         assert!(!is_dot_path("..x"));
         assert!(ends_with_separator("a/b/"));
         assert!(!ends_with_separator("a/b"));
-        // 只有能构成合法别名文件名的裸名字才补 `.byk.json`
+        // 只有能构成合法别名文件名的裸名字才补 `.byk.yml`
         assert!(validate_filename("tool"));
         assert!(validate_filename("发布"));
         assert!(!validate_filename("tool.txt"));
@@ -915,7 +925,7 @@ mod tests {
     #[test]
     fn rejects_missing() {
         let temp = tempfile::tempdir().unwrap();
-        let missing = temp.path().join("missing.byk.json");
+        let missing = temp.path().join("missing.byk.yml");
 
         let err = resolve(&spec(&missing), &layout(&temp)).unwrap_err();
 
@@ -934,7 +944,7 @@ mod tests {
     #[test]
     fn rejects_invalid_json() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("bad.byk.json");
+        let path = temp.path().join("bad.byk.yml");
         fs::write(&path, "{not json").unwrap();
 
         let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
@@ -945,8 +955,8 @@ mod tests {
     #[test]
     fn rejects_link_source() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("chain.byk.json");
-        fs::write(&path, r#""other.byk.json""#).unwrap();
+        let path = temp.path().join("chain.byk.yml");
+        fs::write(&path, r#""other.byk.yml""#).unwrap();
 
         let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
 
@@ -956,7 +966,7 @@ mod tests {
     #[test]
     fn rejects_non_object() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("scalar.byk.json");
+        let path = temp.path().join("scalar.byk.yml");
         fs::write(&path, "42").unwrap();
 
         let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
@@ -968,7 +978,7 @@ mod tests {
     fn rejects_url_for_link_targets() {
         let temp = tempfile::tempdir().unwrap();
 
-        let err = resolve("https://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
+        let err = resolve("https://example.com/tool.byk.yml", &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Remote source is not supported here:"));
         assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
@@ -983,7 +993,7 @@ mod tests {
     fn rejects_unsupported_scheme() {
         let temp = tempfile::tempdir().unwrap();
 
-        let err = load("ftp://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
+        let err = load("ftp://example.com/tool.byk.yml", &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Unsupported source scheme:"));
         assert!(err.contains("only http and https"));
@@ -993,39 +1003,39 @@ mod tests {
     fn forge_url_maps_shorthand() {
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@v1").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/v1/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb/sss").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb/").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb/sss/xxx").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/xxx.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/xxx.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@v1/sss").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/sss.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/v1/sss.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@abc123/").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/abc123/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/abc123/.byk.yml"
         );
         assert_eq!(
-            forge_url(Forge::Github, "aaa/bb/sss/xxx.byk.json").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/xxx.byk.json"
+            forge_url(Forge::Github, "aaa/bb/sss/xxx.byk.yml").unwrap(),
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/xxx.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb/sss/").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss/.byk.yml"
         );
     }
 
@@ -1033,23 +1043,23 @@ mod tests {
     fn forge_url_hash_separates_the_path_from_a_slashed_ref() {
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@feature/x#sss").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/feature/x/sss.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/feature/x/sss.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@feature/x#dir/sss/").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/feature/x/dir/sss/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/feature/x/dir/sss/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb#sss").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/sss.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Github, "aaa/bb@v1#").unwrap(),
-            "https://raw.githubusercontent.com/aaa/bb/v1/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/v1/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Gitee, "aaa/bb@feature/x#sss").unwrap(),
-            "https://gitee.com/aaa/bb/raw/feature/x/sss.byk.json"
+            "https://gitee.com/aaa/bb/raw/feature/x/sss.byk.yml"
         );
     }
 
@@ -1069,19 +1079,19 @@ mod tests {
     fn forge_url_maps_gitee() {
         assert_eq!(
             forge_url(Forge::Gitee, "aaa/bb").unwrap(),
-            "https://gitee.com/aaa/bb/raw/HEAD/.byk.json"
+            "https://gitee.com/aaa/bb/raw/HEAD/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Gitee, "aaa/bb/sss").unwrap(),
-            "https://gitee.com/aaa/bb/raw/HEAD/sss.byk.json"
+            "https://gitee.com/aaa/bb/raw/HEAD/sss.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Gitee, "aaa/bb@v1/").unwrap(),
-            "https://gitee.com/aaa/bb/raw/v1/.byk.json"
+            "https://gitee.com/aaa/bb/raw/v1/.byk.yml"
         );
         assert_eq!(
             forge_url(Forge::Gitee, "aaa/bb/dir/xxx").unwrap(),
-            "https://gitee.com/aaa/bb/raw/HEAD/dir/xxx.byk.json"
+            "https://gitee.com/aaa/bb/raw/HEAD/dir/xxx.byk.yml"
         );
     }
 
@@ -1128,11 +1138,11 @@ mod tests {
 
         assert_eq!(
             build("github:aaa/bb"),
-            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.json"
+            "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.yml"
         );
         assert_eq!(
             build("gitee:aaa/bb@v1/x"),
-            "https://gitee.com/aaa/bb/raw/v1/x.byk.json"
+            "https://gitee.com/aaa/bb/raw/v1/x.byk.yml"
         );
     }
 
@@ -1140,14 +1150,14 @@ mod tests {
     fn forge_url_encodes_segments() {
         assert_eq!(
             forge_url(Forge::Github, "aa a/bb@v 1/dir name/xy").unwrap(),
-            "https://raw.githubusercontent.com/aa%20a/bb/v%201/dir%20name/xy.byk.json"
+            "https://raw.githubusercontent.com/aa%20a/bb/v%201/dir%20name/xy.byk.yml"
         );
     }
 
     #[test]
     fn forge_url_rejects_bad_shape() {
         // 两段现在是合法的（仓库根），剩下的都是真的形状错误
-        for spec in ["", ".byk.json", "aaa", "aaa/bb@/sss", "aaa/bb/../sss"] {
+        for spec in ["", ".byk.yml", "aaa", "aaa/bb@/sss", "aaa/bb/../sss"] {
             assert!(forge_url(Forge::Github, spec).is_err(), "{spec}");
         }
         assert!(forge_url(Forge::Github, "aaa//sss").is_err());

@@ -85,7 +85,7 @@ mod tests {
 
         let path = run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap();
 
-        assert_eq!(path, layout.alias_dir().join("ops.byk.json"));
+        assert_eq!(path, layout.alias_dir().join("ops.byk.yml"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
     }
 
@@ -96,7 +96,7 @@ mod tests {
 
         let path = run(&Scope::Named("alias".into()), "", &[], &layout).unwrap();
 
-        assert_eq!(path, layout.alias_dir().join(".byk.json"));
+        assert_eq!(path, layout.alias_dir().join(".byk.yml"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
     }
 
@@ -104,7 +104,7 @@ mod tests {
     fn run_link_creates_link_file() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = temp.path().join("tool.byk.json");
+        let source = temp.path().join("tool.byk.yml");
         fs::write(&source, "{}").unwrap();
         let canonical = crate::utils::path::canonical(&source);
 
@@ -125,7 +125,7 @@ mod tests {
     fn run_link_rejects_invalid_target_without_creating_file() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let missing = temp.path().join("missing.byk.json");
+        let missing = temp.path().join("missing.byk.yml");
 
         let err = run(
             &Scope::Named("alias".into()),

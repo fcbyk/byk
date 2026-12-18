@@ -53,11 +53,11 @@ mod imp {
         let target_stem = target
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".byk.json"));
+            .and_then(crate::model::alias_stem);
         let Some(target_stem) = target_stem else {
             return Err(trf!(
-                "Link target must be a *.byk.json file: {}",
-                "链接目标必须是 *.byk.json 文件：{}",
+                "Link target must be a *.byk.yml file: {}",
+                "链接目标必须是 *.byk.yml 文件：{}",
                 target.display()
             ));
         };
@@ -173,9 +173,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
-            fs::write(&link_path, r#""/old/tool.byk.json""#).unwrap();
-            let target = object_file(temp.path(), "new.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
+            fs::write(&link_path, r#""/old/tool.byk.yml""#).unwrap();
+            let target = object_file(temp.path(), "new.byk.yml");
 
             let (path, linked) = apply(
                 &Scope::Named("alias".into()),
@@ -197,9 +197,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
             fs::write(&link_path, "{}\n").unwrap();
-            let target = object_file(temp.path(), "tool.byk.json");
+            let target = object_file(temp.path(), "tool.byk.yml");
 
             apply(
                 &Scope::Named("alias".into()),
@@ -222,9 +222,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
             fs::write(&link_path, r#"{"keep": "echo keep"}"#).unwrap();
-            let target = object_file(temp.path(), "tool.byk.json");
+            let target = object_file(temp.path(), "tool.byk.yml");
 
             let err = apply(
                 &Scope::Named("alias".into()),
@@ -246,7 +246,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.json");
 
@@ -258,7 +258,7 @@ mod imp {
             )
             .unwrap_err();
 
-            assert!(err.starts_with("Link target must be a *.byk.json file:"));
+            assert!(err.starts_with("Link target must be a *.byk.yml file:"));
             assert_eq!(fs::read_to_string(&link_path).unwrap(), "{}\n");
         }
 
@@ -266,7 +266,7 @@ mod imp {
         fn run_missing_file_suggests_init() {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
-            let target = object_file(temp.path(), "tool.byk.json");
+            let target = object_file(temp.path(), "tool.byk.yml");
 
             let err = apply(
                 &Scope::Named("alias".into()),
@@ -285,7 +285,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
             fs::write(&link_path, "{}\n").unwrap();
 
             let err = apply(
@@ -307,11 +307,11 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             fs::write(&real, "{}\n").unwrap();
-            let link_path = layout.alias_dir().join("tools.byk.json");
+            let link_path = layout.alias_dir().join("tools.byk.yml");
             symlink(&real, &link_path).unwrap();
-            let target = object_file(temp.path(), "tool.byk.json");
+            let target = object_file(temp.path(), "tool.byk.yml");
 
             let err = apply(
                 &Scope::Named("alias".into()),

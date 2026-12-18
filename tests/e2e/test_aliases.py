@@ -26,7 +26,7 @@ def test_file_dir_independent_of_cwd(runner):
     build = runner.home / "build"
     for d in (proj, build):
         d.mkdir(parents=True, exist_ok=True)
-    (proj / "p.byk.json").write_text(
+    (proj / "p.byk.yml").write_text(
         '{"w": {"$cmd": "echo ${file_dir}", "$cwd": "%s"}}' % build,
         encoding="utf-8",
     )
@@ -171,7 +171,7 @@ def test_local_file_is_callable_without_scope(runner):
     """当前目录的文件默认参与合并，直接 byk <key> 可调用"""
     work = runner.home / "proj"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
+    (work / "p.byk.yml").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
 
     r = runner.run("hello", cwd=str(work))
     assert r.returncode == 0, r.stderr
@@ -183,7 +183,7 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj2"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
+    (work / "p.byk.yml").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
 
     r = runner.run("hello", cwd=str(work))
     assert r.returncode != 0
@@ -213,7 +213,7 @@ def test_groups_merge_children_across_files(runner):
     )
     work = runner.home / "proj-groups"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text(
+    (work / "p.byk.yml").write_text(
         '{"dev": {"test": "echo test"}}', encoding="utf-8"
     )
 
@@ -237,7 +237,7 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
     runner.prepare_alias_file("g", '{"dev": {"build": "echo build"}}')
     work = runner.home / "proj-mixed"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"dev": "echo local"}', encoding="utf-8")
+    (work / "p.byk.yml").write_text('{"dev": "echo local"}', encoding="utf-8")
 
     for args in (("dev",), ("dev", "build")):
         result = runner.run(*args, cwd=str(work))
@@ -256,7 +256,7 @@ def test_private_file_needs_scope(runner):
     """$private: true 的文件不参与合并，只能用 --scope 指定它"""
     work = runner.home / "proj3"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text(
+    (work / "p.byk.yml").write_text(
         '{"$private": true, "hidden": "echo hidden"}', encoding="utf-8"
     )
 
@@ -297,7 +297,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
             }
         },
     )
-    # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
+    # 隔离 cwd，避免把项目根目录的 .byk.yml 一并合并进来
     r = runner.run("ops", cwd=str(tmp_path))
     assert r.returncode == 0
     assert r.stdout.splitlines() == [
@@ -347,7 +347,7 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
         "py": "echo ${python}",
         "stem": "echo ${file_stem}",
     }
-    (proj / "tool.byk.json").write_text(json.dumps(commands), encoding="utf-8")
+    (proj / "tool.byk.yml").write_text(json.dumps(commands), encoding="utf-8")
 
     deps = proj / ".byk_deps" / "tool"
     bin_name = "Scripts" if os.name == "nt" else "bin"
@@ -378,7 +378,7 @@ def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
 
     proj = tmp_path / "proj"
     proj.mkdir()
-    (proj / "tool.byk.json").write_text(
+    (proj / "tool.byk.yml").write_text(
         json.dumps({"init": "${init_deps}"}), encoding="utf-8"
     )
 

@@ -36,14 +36,14 @@ mod tests {
     #[test]
     fn alias_path() {
         let layout = layout();
-        let expected = format!("{}\n", layout.alias_dir().join("ops.byk.json").display());
+        let expected = format!("{}\n", layout.alias_dir().join("ops.byk.yml").display());
         assert_eq!(run(&alias(), "ops", &[], &layout).unwrap(), expected);
     }
 
     #[test]
     fn anonymous_path() {
         let layout = layout();
-        let expected = format!("{}\n", layout.alias_dir().join(".byk.json").display());
+        let expected = format!("{}\n", layout.alias_dir().join(".byk.yml").display());
         assert_eq!(run(&alias(), "", &[], &layout).unwrap(), expected);
     }
 

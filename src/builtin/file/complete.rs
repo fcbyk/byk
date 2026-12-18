@@ -210,7 +210,7 @@ fn alias_file_tokens(dir: &Path, prefix: &str) -> Vec<String> {
         .filter_map(|entry| {
             let name = entry.file_name();
             let name = name.to_str()?;
-            let stem = name.strip_suffix(".byk.json")?;
+            let stem = crate::model::alias_stem(name)?;
             if stem.is_empty() || !validate_filename(stem) {
                 return None;
             }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn complete_file_keys_after_the_domain_token() {
         let (_temp, layout) = fixture();
-        fs::write(layout.alias_dir().join("release.byk.json"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("release.byk.yml"), "{}").unwrap();
 
         assert_eq!(
             complete(&words(&[]), "alias@r", &layout),
@@ -403,9 +403,9 @@ mod tests {
     #[test]
     fn complete_source_args_offers_alias_files() {
         let (_temp, layout) = fixture();
-        fs::write(layout.alias_dir().join("ops.byk.json"), "{}").unwrap();
-        fs::write(layout.alias_dir().join("src.byk.json"), "{}").unwrap();
-        fs::write(layout.alias_dir().join("bad.name.byk.json"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("ops.byk.yml"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("src.byk.yml"), "{}").unwrap();
+        fs::write(layout.alias_dir().join("bad.name.byk.yml"), "{}").unwrap();
 
         assert_eq!(
             complete(&words(&["alias@ops", "clone"]), "alias@", &layout),
@@ -483,7 +483,7 @@ mod tests {
     fn complete_remove_args_lists_keys_and_groups() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir().join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.yml"),
             r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
         )
         .unwrap();
@@ -510,8 +510,8 @@ mod tests {
     fn complete_remove_args_skips_link_files() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            r#""shared.byk.json""#,
+            layout.alias_dir().join("ops.byk.yml"),
+            r#""shared.byk.yml""#,
         )
         .unwrap();
 
@@ -525,7 +525,7 @@ mod tests {
     fn complete_set_args_lists_existing_keys() {
         let (_temp, layout) = fixture();
         fs::write(
-            layout.alias_dir().join("ops.byk.json"),
+            layout.alias_dir().join("ops.byk.yml"),
             r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
         )
         .unwrap();

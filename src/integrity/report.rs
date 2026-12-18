@@ -423,16 +423,16 @@ mod tests {
 
     #[test]
     fn scope_block_reports_file_state_without_guessing() {
-        let path = std::path::PathBuf::from("/nonexistent/byk/alias/heyy.byk.json");
+        let path = std::path::PathBuf::from("/nonexistent/byk/alias/heyy.byk.yml");
 
         let unrecorded = ScopeCheck::NotRecorded {
-            label: "alias: heyy.byk.json".into(),
+            label: "alias: heyy.byk.yml".into(),
             path: path.clone(),
             domain_recorded: true,
         };
         let text = strip_ansi(&scope_block(&unrecorded).unwrap());
         assert!(
-            text.contains("alias: heyy.byk.json is not recorded in the lock file."),
+            text.contains("alias: heyy.byk.yml is not recorded in the lock file."),
             "{text}"
         );
         assert!(
@@ -440,13 +440,13 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("Path: /nonexistent/byk/alias/heyy.byk.json"),
+            text.contains("Path: /nonexistent/byk/alias/heyy.byk.yml"),
             "{text}"
         );
         assert!(!text.contains("added after the lock"), "{text}");
 
         let new_domain = ScopeCheck::NotRecorded {
-            label: "extra: x.byk.json".into(),
+            label: "extra: x.byk.yml".into(),
             path: path.clone(),
             domain_recorded: false,
         };
@@ -457,12 +457,12 @@ mod tests {
         );
 
         let missing = ScopeCheck::Missing {
-            label: "alias: heyy.byk.json".into(),
+            label: "alias: heyy.byk.yml".into(),
             path,
         };
         let text = strip_ansi(&scope_block(&missing).unwrap());
         assert!(
-            text.contains("alias: heyy.byk.json is missing from disk."),
+            text.contains("alias: heyy.byk.yml is missing from disk."),
             "{text}"
         );
         assert!(
@@ -484,7 +484,7 @@ mod tests {
         );
 
         let unreadable = ScopeCheck::Mismatch {
-            label: "alias: heyy.byk.json".into(),
+            label: "alias: heyy.byk.yml".into(),
             reason: Some("cannot read file: permission denied".into()),
         };
         let text = strip_ansi(&scope_block(&unreadable).unwrap());
@@ -495,7 +495,7 @@ mod tests {
         assert!(!text.contains("tampered"), "{text}");
 
         let hash_mismatch = ScopeCheck::Mismatch {
-            label: "alias: heyy.byk.json".into(),
+            label: "alias: heyy.byk.yml".into(),
             reason: None,
         };
         let text = strip_ansi(&scope_block(&hash_mismatch).unwrap());

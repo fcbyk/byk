@@ -165,7 +165,11 @@ fn read_token(prompt: &str, colored_prompt: &str) -> Result<Option<String>, Stri
 
 /// 匿名文件没有 stem，改为输入完整文件名确认。
 fn confirm_token(stem: &str) -> &str {
-    if stem.is_empty() { ".byk.json" } else { stem }
+    if stem.is_empty() {
+        crate::model::ALIAS_SUFFIX
+    } else {
+        stem
+    }
 }
 
 #[cfg(test)]
@@ -175,6 +179,6 @@ mod tests {
     #[test]
     fn confirm_token_uses_stem_or_anonymous_name() {
         assert_eq!(confirm_token("ops"), "ops");
-        assert_eq!(confirm_token(""), ".byk.json");
+        assert_eq!(confirm_token(""), ".byk.yml");
     }
 }

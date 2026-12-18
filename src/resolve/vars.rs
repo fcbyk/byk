@@ -32,7 +32,7 @@ pub type VarTable = BTreeMap<String, String>;
 /// 而这个值逐文件不同，由扫描阶段克隆一份局部表再注入。
 pub const FILE_DIR_VAR: &str = "file_dir";
 
-/// 别名文件自身 stem 的变量名（`tool.byk.json` → `tool`；匿名 `.byk.json` → `@`）。
+/// 别名文件自身 stem 的变量名（`tool.byk.yml` → `tool`；匿名 `.byk.yml` → `@`）。
 pub const FILE_STEM_VAR: &str = "file_stem";
 
 /// 别名文件专属依赖目录的变量名（`<文件所在目录>/.byk_deps/<stem>`）。
@@ -138,7 +138,7 @@ pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     table
 }
 
-/// 注入逐文件变量：`file_dir`、`file_stem` 与从文件位置推导的依赖地址；非 `*.byk.json` 只有 `file_dir`。
+/// 注入逐文件变量：`file_dir`、`file_stem` 与从文件位置推导的依赖地址；非 `*.byk.yml` 只有 `file_dir`。
 pub(crate) fn inject_file_vars(vars: &mut VarTable, path: &Path) {
     vars.insert(FILE_DIR_VAR.to_string(), dir_of(path));
     let Some(stem) = deps_dir::file_stem(path) else {
@@ -219,7 +219,7 @@ fn contains_var(input: &str, name: &str) -> bool {
     false
 }
 
-/// 递归替换 JSON 中所有字符串值（key 不动）。
+/// 递归替换文档中所有字符串值（key 不动）。
 fn substitute_value(v: &mut Value, table: &VarTable) {
     match v {
         Value::String(s) => {
@@ -406,7 +406,7 @@ mod tests {
             &mut v,
             Path::new("/home/u/.byk"),
             Path::new("/home/u/invoke"),
-            Path::new("/home/u/proj/conf.byk.json"),
+            Path::new("/home/u/proj/conf.byk.yml"),
         );
         (v, issues)
     }

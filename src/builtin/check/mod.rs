@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn groups_by_path_and_orders_by_level() {
-        let path = PathBuf::from("/tmp/ops.byk.json");
+        let path = PathBuf::from("/tmp/ops.byk.yml");
         let text = strip_ansi(&format_report(
             &loaded(
                 1,
@@ -336,13 +336,13 @@ mod tests {
         ));
         assert_eq!(
             text,
-            "Scanned 1 alias file; 1 has problems (1 error, 1 warning).\n\n/tmp/ops.byk.json\n  error: boom\n  warning: warn one\n\n"
+            "Scanned 1 alias file; 1 has problems (1 error, 1 warning).\n\n/tmp/ops.byk.yml\n  error: boom\n  warning: warn one\n\n"
         );
     }
 
     #[test]
     fn continuation_lines_align_with_the_message() {
-        let path = PathBuf::from("/tmp/ops.byk.json");
+        let path = PathBuf::from("/tmp/ops.byk.yml");
         let text = strip_ansi(&format_report(
             &loaded(
                 1,

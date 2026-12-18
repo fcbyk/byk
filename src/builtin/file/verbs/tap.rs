@@ -442,7 +442,7 @@ mod tests {
             "aaa/bb/..",
             "aaa/bb@/build",
             "aaa/bb@@v1/build",
-            ".byk.json",
+            ".byk.yml",
         ] {
             assert!(parse_source(bad).is_err(), "{bad}");
         }
@@ -516,12 +516,12 @@ mod tests {
     #[test]
     fn selects_the_requested_entry() {
         let index = br#"{
-            "build": "aliases/build.byk.json",
+            "build": "aliases/build.byk.yml",
             "$schema": "https://example.com/tap.schema.json"
         }"#;
         assert_eq!(
             select(index, &spec(), "idx").unwrap(),
-            Entry::Pointer("aliases/build.byk.json".to_string())
+            Entry::Pointer("aliases/build.byk.yml".to_string())
         );
     }
 
@@ -576,36 +576,36 @@ mod tests {
     #[test]
     fn resolves_relative_targets_from_the_repository_root() {
         let spec = spec();
-        let want = "https://raw.githubusercontent.com/aaa/byk-bb/v1/aliases/build.byk.json";
+        let want = "https://raw.githubusercontent.com/aaa/byk-bb/v1/aliases/build.byk.yml";
 
-        assert_eq!(target_url(&spec, "aliases/build.byk.json").unwrap(), want);
-        assert_eq!(target_url(&spec, "./aliases/build.byk.json").unwrap(), want);
+        assert_eq!(target_url(&spec, "aliases/build.byk.yml").unwrap(), want);
+        assert_eq!(target_url(&spec, "./aliases/build.byk.yml").unwrap(), want);
         assert_eq!(
-            target_url(&spec, "dir name/中文.byk.json").unwrap(),
-            "https://raw.githubusercontent.com/aaa/byk-bb/v1/dir%20name/%E4%B8%AD%E6%96%87.byk.json"
+            target_url(&spec, "dir name/中文.byk.yml").unwrap(),
+            "https://raw.githubusercontent.com/aaa/byk-bb/v1/dir%20name/%E4%B8%AD%E6%96%87.byk.yml"
         );
     }
 
     #[test]
     fn keeps_absolute_urls_untouched() {
         assert_eq!(
-            target_url(&spec(), "https://example.com/x/tool.byk.json").unwrap(),
-            "https://example.com/x/tool.byk.json"
+            target_url(&spec(), "https://example.com/x/tool.byk.yml").unwrap(),
+            "https://example.com/x/tool.byk.yml"
         );
     }
 
     #[test]
     fn rejects_local_paths_and_escaping_segments() {
         for bad in [
-            "/abs/x.byk.json",
-            "~/x.byk.json",
-            "C:/x.byk.json",
-            "../x.byk.json",
-            "a/../x.byk.json",
-            "a//x.byk.json",
+            "/abs/x.byk.yml",
+            "~/x.byk.yml",
+            "C:/x.byk.yml",
+            "../x.byk.yml",
+            "a/../x.byk.yml",
+            "a//x.byk.yml",
             "a/",
             ".",
-            "a\\b.byk.json",
+            "a\\b.byk.yml",
         ] {
             assert!(target_url(&spec(), bad).is_err(), "{bad}");
         }
@@ -613,7 +613,7 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_url_schemes() {
-        let err = target_url(&spec(), "ftp://example.com/x.byk.json").unwrap_err();
+        let err = target_url(&spec(), "ftp://example.com/x.byk.yml").unwrap_err();
         assert!(err.contains("Unsupported tap target scheme: ftp"), "{err}");
     }
 

@@ -112,7 +112,7 @@ mod imp {
 
         fn prepare(layout: &PathLayout, stem: &str) -> PathBuf {
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let path = layout.alias_dir().join(format!("{}.byk.json", stem));
+            let path = layout.alias_dir().join(format!("{}.byk.yml", stem));
             fs::write(&path, "{}").unwrap();
             path
         }
@@ -128,7 +128,7 @@ mod imp {
 
             assert!(!link);
             assert_eq!(renamed_from, from);
-            assert_eq!(renamed_to, layout.alias_dir().join("new.byk.json"));
+            assert_eq!(renamed_to, layout.alias_dir().join("new.byk.yml"));
             assert!(fs::symlink_metadata(&from).is_err());
             assert!(renamed_to.exists());
         }
@@ -141,7 +141,7 @@ mod imp {
 
             let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "", &layout).unwrap();
 
-            assert_eq!(to, layout.alias_dir().join(".byk.json"));
+            assert_eq!(to, layout.alias_dir().join(".byk.yml"));
             assert!(to.exists());
         }
 
@@ -184,7 +184,7 @@ mod imp {
         fn rejects_directory_source() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let path = layout.alias_dir().join("ops.byk.json");
+            let path = layout.alias_dir().join("ops.byk.yml");
             fs::create_dir_all(&path).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
@@ -201,9 +201,9 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             fs::create_dir_all(layout.alias_dir()).unwrap();
-            let real = temp.path().join("real.byk.json");
+            let real = temp.path().join("real.byk.yml");
             fs::write(&real, "{}").unwrap();
-            let link = layout.alias_dir().join("ops.byk.json");
+            let link = layout.alias_dir().join("ops.byk.yml");
             symlink(&real, &link).unwrap();
 
             let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
@@ -222,8 +222,8 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
             let from = prepare(&layout, "ops");
-            let to = layout.alias_dir().join("new.byk.json");
-            symlink(temp.path().join("gone.byk.json"), &to).unwrap();
+            let to = layout.alias_dir().join("new.byk.yml");
+            symlink(temp.path().join("gone.byk.yml"), &to).unwrap();
 
             let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
 

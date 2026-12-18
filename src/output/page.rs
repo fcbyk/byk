@@ -304,7 +304,7 @@ mod tests {
         let layout = layout_at(tmp.path());
         std::fs::create_dir_all(layout.alias_dir()).unwrap();
         std::fs::write(
-            layout.alias_dir().join("demo.byk.json"),
+            layout.alias_dir().join("demo.byk.yml"),
             r#"{"hello": "echo hi"}"#,
         )
         .unwrap();

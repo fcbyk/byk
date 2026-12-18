@@ -45,7 +45,7 @@ def install_fake_curl(tmp_path, routes):
 
 
 def repo_files(tmp_path, index, target="{}", **extra):
-    routes = {INDEX: index, f"{INDEX.rsplit('/', 1)[0]}/aliases/build.byk.json": target}
+    routes = {INDEX: index, f"{INDEX.rsplit('/', 1)[0]}/aliases/build.byk.yml": target}
     routes.update(extra)
     return install_fake_curl(tmp_path, routes)
 
@@ -53,7 +53,7 @@ def repo_files(tmp_path, index, target="{}", **extra):
 def test_clone_tap_routes_a_three_part_spec(runner, tmp_path):
     env, log = repo_files(
         tmp_path,
-        json.dumps({"build": "aliases/build.byk.json"}).encode(),
+        json.dumps({"build": "aliases/build.byk.yml"}).encode(),
         b'{"build": "echo build"}',
     )
 
@@ -62,24 +62,24 @@ def test_clone_tap_routes_a_three_part_spec(runner, tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert (runner.byk_dir / "alias" / "ops.byk.json").read_text(encoding="utf-8") == (
+    assert (runner.byk_dir / "alias" / "ops.byk.yml").read_text(encoding="utf-8") == (
         '{"build": "echo build"}'
     )
     assert INDEX in result.stderr
     assert "Tap build ->" in result.stderr
     assert log.read_text(encoding="utf-8").splitlines()[:2] == [
         INDEX,
-        f"{INDEX.rsplit('/', 1)[0]}/aliases/build.byk.json",
+        f"{INDEX.rsplit('/', 1)[0]}/aliases/build.byk.yml",
     ]
 
 
 def test_clone_tap_honours_an_explicit_ref(runner, tmp_path):
     index_url = INDEX_V1
-    target_url = f"{INDEX_V1.rsplit('/', 1)[0]}/aliases/build.byk.json"
+    target_url = f"{INDEX_V1.rsplit('/', 1)[0]}/aliases/build.byk.yml"
     env, _ = install_fake_curl(
         tmp_path,
         {
-            index_url: json.dumps({"build": "aliases/build.byk.json"}).encode(),
+            index_url: json.dumps({"build": "aliases/build.byk.yml"}).encode(),
             target_url: b'{"build": "echo v1"}',
         },
     )
@@ -90,7 +90,7 @@ def test_clone_tap_honours_an_explicit_ref(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "echo v1" in (
-        runner.byk_dir / "alias" / "ops.byk.json"
+        runner.byk_dir / "alias" / "ops.byk.yml"
     ).read_text(encoding="utf-8")
 
 
@@ -106,7 +106,7 @@ def test_clone_tap_accepts_an_inline_object(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "echo inline" in (
-        runner.byk_dir / "alias" / "ops.byk.json"
+        runner.byk_dir / "alias" / "ops.byk.yml"
     ).read_text(encoding="utf-8")
     # 内联对象只取索引，不再下载第二个地址
     assert log.read_text(encoding="utf-8").splitlines() == [INDEX]
@@ -119,7 +119,7 @@ def test_clone_tap_never_reads_a_local_index(runner, tmp_path):
 
     env, log = repo_files(
         tmp_path,
-        json.dumps({"build": "aliases/build.byk.json"}).encode(),
+        json.dumps({"build": "aliases/build.byk.yml"}).encode(),
         b'{"build": "echo remote"}',
     )
 
@@ -129,7 +129,7 @@ def test_clone_tap_never_reads_a_local_index(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "echo remote" in (
-        runner.byk_dir / "alias" / "ops.byk.json"
+        runner.byk_dir / "alias" / "ops.byk.yml"
     ).read_text(encoding="utf-8")
     assert log.read_text(encoding="utf-8").splitlines()[0] == INDEX
 
@@ -156,7 +156,7 @@ def test_clone_tap_rejects_a_two_part_spec(runner, tmp_path):
 
 def test_clone_tap_lists_available_keys(runner, tmp_path):
     env, _ = repo_files(
-        tmp_path, json.dumps({"other": "x.byk.json"}).encode()
+        tmp_path, json.dumps({"other": "x.byk.yml"}).encode()
     )
 
     result = runner.run(

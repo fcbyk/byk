@@ -228,8 +228,8 @@ fn source_rows(layout: &PathLayout) -> Vec<(String, &'static str)> {
         (
             "<path>".to_string(),
             tr!(
-                "A local file; a bare name gets `.byk.json` appended",
-                "本地文件；只写名字会自动补 `.byk.json`"
+                "A local file; a bare name gets `.byk.yml` appended",
+                "本地文件；只写名字会自动补 `.byk.yml`"
             ),
         ),
         (
@@ -305,7 +305,7 @@ mod tests {
             "\nCommands for this alias file. Run `byk -c file alias@ops <command> -h` for details.\n\nFilePath: "
         ));
         assert!(text.contains(
-            "ops.byk.json (not created yet)\nUsage: byk -c file alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
+            "ops.byk.yml (not created yet)\nUsage: byk -c file alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
         ));
         assert!(text.contains("Options:\n  --help, -h  Show this help\n"));
         assert!(text.contains("Commands:\n"));
@@ -335,33 +335,33 @@ mod tests {
         std::fs::create_dir_all(layout.alias_dir()).unwrap();
 
         let missing = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
-        assert!(missing.contains("ops.byk.json (not created yet)"));
+        assert!(missing.contains("ops.byk.yml (not created yet)"));
 
-        std::fs::write(layout.alias_dir().join("ops.byk.json"), "{}\n").unwrap();
+        std::fs::write(layout.alias_dir().join("ops.byk.yml"), "{}\n").unwrap();
         let plain = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
-        assert!(plain.contains("ops.byk.json\nUsage:"));
+        assert!(plain.contains("ops.byk.yml\nUsage:"));
 
         std::fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            "\"/tmp/other.byk.json\"\n",
+            layout.alias_dir().join("ops.byk.yml"),
+            "\"/tmp/other.byk.yml\"\n",
         )
         .unwrap();
         let link = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
-        assert!(link.contains("ops.byk.json (link)"));
+        assert!(link.contains("ops.byk.yml (link)"));
 
         #[cfg(unix)]
         {
             use std::os::unix::fs::symlink;
 
-            std::fs::remove_file(layout.alias_dir().join("ops.byk.json")).unwrap();
+            std::fs::remove_file(layout.alias_dir().join("ops.byk.yml")).unwrap();
             symlink(
-                temp.path().join("missing.byk.json"),
-                layout.alias_dir().join("ops.byk.json"),
+                temp.path().join("missing.byk.yml"),
+                layout.alias_dir().join("ops.byk.yml"),
             )
             .unwrap();
             let broken =
                 strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
-            assert!(broken.contains("ops.byk.json (broken symlink)"), "{broken}");
+            assert!(broken.contains("ops.byk.yml (broken symlink)"), "{broken}");
         }
     }
 

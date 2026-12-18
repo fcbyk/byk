@@ -7,7 +7,7 @@ def prepare_domain(runner, tmp_path, name="proj", data=None):
     """在临时目录里建一个域，返回它的路径"""
     directory = tmp_path / name
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "run.byk.json").write_text(
+    (directory / "run.byk.yml").write_text(
         json.dumps(data or {"dev": "echo from-domain"}), encoding="utf-8"
     )
     return directory
@@ -53,7 +53,7 @@ def test_a_new_domain_stays_out_of_bare_lookups_until_merged(runner, tmp_path):
 
 
 def test_same_name_in_two_domains_is_a_conflict(runner, tmp_path):
-    (tmp_path / ".byk.json").write_text(
+    (tmp_path / ".byk.yml").write_text(
         json.dumps({"dev": "echo from-work"}), encoding="utf-8"
     )
     directory = prepare_domain(runner, tmp_path, data={"dev": "echo from-domain"})

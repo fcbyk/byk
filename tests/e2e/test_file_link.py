@@ -1,6 +1,8 @@
 import json
 import os
 
+from .yaml_lite import loads as load_yaml
+
 
 def write_alias(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -9,7 +11,7 @@ def write_alias(path, data):
 
 
 def link_target(path):
-    return os.path.realpath(json.loads(path.read_text()))
+    return os.path.realpath(load_yaml(path.read_text(encoding="utf-8")))
 
 
 def test_link_accepts_alias_name(runner):
@@ -19,7 +21,7 @@ def test_link_accepts_alias_name(runner):
     result = runner.run("-c", "file", "alias@ops", "link", "alias@src")
 
     assert result.returncode == 0
-    assert os.path.realpath(json.loads(ops.read_text())) == os.path.realpath(source)
+    assert os.path.realpath(load_yaml(ops.read_text())) == os.path.realpath(source)
 
 
 def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
@@ -27,16 +29,16 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     source = write_alias(
-        repo / "tool.byk.json",
+        repo / "tool.byk.yml",
         {
             "hello": "echo hi",
-            "where": 'test -f "${file_dir}/tool.byk.json" && echo yes',
+            "where": 'test -f "${file_dir}/tool.byk.yml" && echo yes',
         },
     )
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@tool", cwd=str(repo))
 
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.byk_dir / "alias" / "tools.byk.yml"
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
     assert "Created" in result.stderr
@@ -48,11 +50,11 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
 
 
 def test_init_link_works_in_local_scope(runner, tmp_path):
-    source = write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    source = write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
 
     result = runner.run("-c", "file", "work@tools", "init", "--link", "work@tool", cwd=str(tmp_path))
 
-    index = tmp_path / "tools.byk.json"
+    index = tmp_path / "tools.byk.yml"
     assert result.returncode == 0, result.stderr
     assert link_target(index) == os.path.realpath(source)
     assert runner.run("--scope", "work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
@@ -65,12 +67,12 @@ def test_init_link_works_in_local_scope(runner, tmp_path):
 
 
 def test_init_link_accepts_anonymous_alias_target(runner, tmp_path):
-    source = write_alias(tmp_path / ".byk.json", {"hello": "echo hi"})
+    source = write_alias(tmp_path / ".byk.yml", {"hello": "echo hi"})
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
-    assert link_target(runner.byk_dir / "alias" / "tools.byk.json") == os.path.realpath(
+    assert link_target(runner.byk_dir / "alias" / "tools.byk.yml") == os.path.realpath(
         source
     )
 
@@ -79,27 +81,27 @@ def test_init_link_accepts_paths(runner, tmp_path):
     repo = tmp_path / "repo"
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    relative = write_alias(repo / "rel.byk.json", {"rel": "echo rel"})
-    absolute = write_alias(tmp_path / "abs.byk.json", {"abs": "echo abs"})
-    home = write_alias(runner.home / "home.byk.json", {"home": "echo home"})
+    relative = write_alias(repo / "rel.byk.yml", {"rel": "echo rel"})
+    absolute = write_alias(tmp_path / "abs.byk.yml", {"abs": "echo abs"})
+    home = write_alias(runner.home / "home.byk.yml", {"home": "echo home"})
 
     relative_result = runner.run(
-        "-c", "file", "alias@relative", "init", "--link", "./rel.byk.json", cwd=str(repo)
+        "-c", "file", "alias@relative", "init", "--link", "./rel.byk.yml", cwd=str(repo)
     )
     absolute_result = runner.run(
         "-c", "file", "alias@absolute", "init", "--link", str(absolute), cwd=str(repo)
     )
     home_result = runner.run(
-        "-c", "file", "alias@home", "init", "--link", "~/home.byk.json", cwd=str(repo)
+        "-c", "file", "alias@home", "init", "--link", "~/home.byk.yml", cwd=str(repo)
     )
 
     alias_dir = runner.byk_dir / "alias"
     assert relative_result.returncode == 0, relative_result.stderr
     assert absolute_result.returncode == 0, absolute_result.stderr
     assert home_result.returncode == 0, home_result.stderr
-    assert link_target(alias_dir / "relative.byk.json") == os.path.realpath(relative)
-    assert link_target(alias_dir / "absolute.byk.json") == os.path.realpath(absolute)
-    assert link_target(alias_dir / "home.byk.json") == os.path.realpath(home)
+    assert link_target(alias_dir / "relative.byk.yml") == os.path.realpath(relative)
+    assert link_target(alias_dir / "absolute.byk.yml") == os.path.realpath(absolute)
+    assert link_target(alias_dir / "home.byk.yml") == os.path.realpath(home)
 
 
 def test_init_link_refuses_missing_target(runner, tmp_path):
@@ -107,33 +109,33 @@ def test_init_link_refuses_missing_target(runner, tmp_path):
 
     assert result.returncode == 1
     assert "Source not found" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert not (runner.byk_dir / "alias" / "tools.byk.yml").exists()
 
 
 def test_init_link_refuses_non_object_target(runner, tmp_path):
-    target = tmp_path / "scalar.byk.json"
+    target = tmp_path / "scalar.byk.yml"
     target.write_text("42", encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@scalar", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "must be a JSON object" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert "must be a YAML object" in result.stderr
+    assert not (runner.byk_dir / "alias" / "tools.byk.yml").exists()
 
 
 def test_init_link_refuses_link_target(runner, tmp_path):
-    write_alias(tmp_path / "other.byk.json", {"a": "echo a"})
-    (tmp_path / "chain.byk.json").write_text('"other.byk.json"\n', encoding="utf-8")
+    write_alias(tmp_path / "other.byk.yml", {"a": "echo a"})
+    (tmp_path / "chain.byk.yml").write_text('"other.byk.yml"\n', encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@chain", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "is itself a link" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert not (runner.byk_dir / "alias" / "tools.byk.yml").exists()
 
 
 def test_init_link_refuses_invalid_json_target(runner, tmp_path):
-    (tmp_path / "broken.byk.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "broken.byk.yml").write_text("{not json", encoding="utf-8")
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@broken", cwd=str(tmp_path))
 
@@ -149,7 +151,7 @@ def test_init_link_rejects_invalid_alias_target(runner, tmp_path):
 
 
 def test_init_link_refuses_existing_file(runner, tmp_path):
-    write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
     existing = runner.prepare_alias_file("tools", '{"keep": true}')
 
     result = runner.run("-c", "file", "alias@tools", "init", "--link", "work@tool", cwd=str(tmp_path))
@@ -160,22 +162,22 @@ def test_init_link_refuses_existing_file(runner, tmp_path):
 
 
 def test_link_converts_empty_object(runner, tmp_path):
-    source = write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    source = write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
     runner.run("-c", "file", "alias@tools", "init")
 
     result = runner.run("-c", "file", "alias@tools", "link", "work@tool", cwd=str(tmp_path))
 
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.byk_dir / "alias" / "tools.byk.yml"
     assert result.returncode == 0, result.stderr
     assert "Linked" in result.stderr
     assert link_target(index) == os.path.realpath(source)
 
 
 def test_link_retargets_existing_link(runner, tmp_path):
-    first = write_alias(tmp_path / "first.byk.json", {"a": "echo a"})
-    second = write_alias(tmp_path / "second.byk.json", {"b": "echo b"})
+    first = write_alias(tmp_path / "first.byk.yml", {"a": "echo a"})
+    second = write_alias(tmp_path / "second.byk.yml", {"b": "echo b"})
     runner.run("-c", "file", "alias@tools", "init", "--link", "work@first", cwd=str(tmp_path))
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.byk_dir / "alias" / "tools.byk.yml"
 
     result = runner.run("-c", "file", "alias@tools", "link", "work@second", cwd=str(tmp_path))
 
@@ -185,7 +187,7 @@ def test_link_retargets_existing_link(runner, tmp_path):
 
 
 def test_link_refuses_non_empty_object(runner, tmp_path):
-    write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
     existing = runner.prepare_alias_file("tools", '{"keep": "echo keep"}')
 
     result = runner.run("-c", "file", "alias@tools", "link", "work@tool", cwd=str(tmp_path))
@@ -196,7 +198,7 @@ def test_link_refuses_non_empty_object(runner, tmp_path):
 
 
 def test_link_missing_file_hints_init(runner, tmp_path):
-    write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
 
     result = runner.run("-c", "file", "alias@tools", "link", "work@tool", cwd=str(tmp_path))
 
@@ -207,7 +209,7 @@ def test_link_missing_file_hints_init(runner, tmp_path):
 
 def test_link_refuses_self_link(runner, tmp_path):
     runner.run("-c", "file", "work@tools", "init", cwd=str(tmp_path))
-    path = tmp_path / "tools.byk.json"
+    path = tmp_path / "tools.byk.yml"
 
     result = runner.run("-c", "file", "work@tools", "link", "work@tools", cwd=str(tmp_path))
 
@@ -217,13 +219,13 @@ def test_link_refuses_self_link(runner, tmp_path):
 
 
 def test_link_refuses_symlink(runner, tmp_path):
-    real = tmp_path / "real.byk.json"
+    real = tmp_path / "real.byk.yml"
     real.write_text("{}\n", encoding="utf-8")
     alias_dir = runner.byk_dir / "alias"
     alias_dir.mkdir(parents=True)
-    link = alias_dir / "tools.byk.json"
+    link = alias_dir / "tools.byk.yml"
     os.symlink(real, link)
-    write_alias(tmp_path / "tool.byk.json", {"hello": "echo hi"})
+    write_alias(tmp_path / "tool.byk.yml", {"hello": "echo hi"})
 
     result = runner.run("-c", "file", "alias@tools", "link", "work@tool", cwd=str(tmp_path))
 
