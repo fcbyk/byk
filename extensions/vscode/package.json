@@ -10,7 +10,7 @@
   "icon": "./assets/logo.png",
   "scripts": {
     "vscode:prepublish": "node scripts/verify-version.mjs && pnpm run compile",
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --sourcemap --outfile=out/extension.js",
     "watch": "tsc -watch -p ./",
     "verify-version": "node scripts/verify-version.mjs",
     "package": "vsce package",
@@ -21,7 +21,9 @@
     "@types/node": "^25.9.1",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^3.9.2",
-    "typescript": "^5.5.0"
+    "esbuild": "^0.27.3",
+    "typescript": "^5.5.0",
+    "yaml": "^2.9.1"
   },
   "repository": {
     "type": "git",
@@ -147,8 +149,5 @@
         }
       ]
     }
-  },
-  "dependencies": {
-    "yaml": "^2.9.1"
   }
 }
