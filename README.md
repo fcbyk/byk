@@ -2,7 +2,7 @@
 
 **English** &middot; [简体中文](README.zh.md)
 
-> An alias runner. Commands live in `*.byk.json`, you call them by short names.
+> An alias runner. Commands live in `*.byk.yml`, you call them by short names.
 
 byk has two things and nothing else:
 
@@ -13,19 +13,16 @@ Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builti
 
 ## Quick Start
 
-byk reads every `*.byk.json` in the **current directory** and in `~/.byk/alias/`; each key is a command you can run.
+byk reads every `*.byk.yml` in the **current directory** and in `~/.byk/alias/`; each key is a command you can run.
 
-Write a `run.byk.json` in your project:
+Write a `run.byk.yml` in your project:
 
-```json
-{
-  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
-  "test": "go test ./... -race",
-  "deploy": {
-    "$cmd": "./scripts/deploy.sh --env {env}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+build: go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
+test: go test ./... -race
+deploy:
+  $cmd: ./scripts/deploy.sh --env {env}
+  $mode: interactive
 ```
 
 ```bash
@@ -34,14 +31,14 @@ byk test
 byk deploy
 ```
 
-`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
+`{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `$mode: interactive` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
 byk -c file alias@ops init
 byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+byk -c file alias@ops yaml
 ```
 
 Already have one in a project? `byk -c file alias@run clone work@run` copies it over.

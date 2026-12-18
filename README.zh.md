@@ -2,7 +2,7 @@
 
 [English](README.md) &middot; **简体中文**
 
-> 一个别名执行器。命令写进 `*.byk.json`，用短名字调用它们。
+> 一个别名执行器。命令写进 `*.byk.yml`，用短名字调用它们。
 
 byk 只有两件事：
 
@@ -13,19 +13,16 @@ byk 只有两件事：
 
 ## 快速开始
 
-byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.json`，文件里的每个 key 都能直接当命令敲。
+byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.yml`，文件里的每个 key 都能直接当命令敲。
 
-项目里写一个 `run.byk.json`：
+项目里写一个 `run.byk.yml`：
 
-```json
-{
-  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
-  "test": "go test ./... -race",
-  "deploy": {
-    "$cmd": "./scripts/deploy.sh --env {env}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+build: go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
+test: go test ./... -race
+deploy:
+  $cmd: ./scripts/deploy.sh --env {env}
+  $mode: interactive
 ```
 
 ```bash
@@ -34,14 +31,14 @@ byk test
 byk deploy
 ```
 
-`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`$mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
+`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`$mode: interactive` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 
 ```bash
 byk -c file alias@ops init
 byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+byk -c file alias@ops yaml
 ```
 
 项目里已经有现成的，`byk -c file alias@run clone work@run` 可以直接复制过去。

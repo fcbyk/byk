@@ -21,7 +21,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: The smallest `.byk.json` and command sequence that triggers it.
+      description: The smallest `.byk.yml` and command sequence that triggers it.
       render: shell
     validations:
       required: true
