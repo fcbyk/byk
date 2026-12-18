@@ -15,9 +15,9 @@ byk -c file alias@file command [args...] # alias directory ~/.byk/alias/
 `file` is one of byk's built-in commands, reached through `-c` only, and it takes its own commands. The first word after it is the target — always an alias file — and the second is the command. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
 
 ```bash
-byk -c file alias@ops init                         # create ~/.byk/alias/ops.byk.json
+byk -c file alias@ops init                         # create ~/.byk/alias/ops.byk.yml
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" # add the build alias
-byk -c file alias@ops json                         # inspect the file
+byk -c file alias@ops yaml                         # inspect the file
 byk -c file alias@ops -h                           # list all commands
 ```
 
@@ -25,19 +25,19 @@ byk -c file alias@ops -h                           # list all commands
 
 | Form | Target file |
 |------|-------------|
-| `file work@ops` | `./ops.byk.json` in the current directory |
-| `file alias@ops` | `~/.byk/alias/ops.byk.json` |
-| `file work@` | anonymous file `./.byk.json` |
-| `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
+| `file work@ops` | `./ops.byk.yml` in the current directory |
+| `file alias@ops` | `~/.byk/alias/ops.byk.yml` |
+| `file work@` | anonymous file `./.byk.yml` |
+| `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.yml` |
 
 - `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config`, `tap`, and `completion` are not domains either — they are not targets at all, only commands of their own.
 - A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed.
 - Anything but a file address — `byk -c file ops`, `byk -c file alias@ops.build` — is refused with `Unknown target`.
 - A missing command, `-h`, or `--help` prints this file's command help; `byk -c file` without a target lists the address forms and the commands.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
-- `set` and `remove` refuse to rewrite a link file (a JSON array); edit the link target instead. `clear` empties the link file itself.
+- `set` and `remove` refuse to rewrite a link file (a YAML string); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
-- Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
+- Mutating commands print status to stderr; `yaml`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
 
 ## Command Index
 
@@ -48,7 +48,7 @@ byk -c file alias@ops -h                           # list all commands
 | `clear` | Reset the file to `{}` |
 | `set` | Create or edit an alias, or file-level metadata |
 | `remove` | Delete an alias or a whole group |
-| `json` | Print the file contents |
+| `yaml` | Print the file contents |
 | `path` | Print the absolute file path |
 | `rename` | Rename the alias file |
 | `clone` | Copy a local or remote alias file |
@@ -61,13 +61,13 @@ byk -c file alias@ops -h                           # list all commands
 
 ```bash
 byk -c file alias@ops init                   # create an empty file {}
-byk -c file work@ops init --link work@shared # link to ./shared.byk.json
+byk -c file work@ops init --link work@shared # link to ./shared.byk.yml
 ```
 
 - Contents are always `{}` plus a trailing newline; an existing file is never overwritten.
-- `--link <source>` creates a **link file** (a single-element array) holding the source's canonical absolute path.
+- `--link <source>` creates a **link file** (a YAML string) holding the source's canonical absolute path.
 - The source may be `work@name` (current directory), `alias@name` (alias directory), or a path (`~` expands, relative paths resolve from the current directory). It must be an existing object alias file; a link file is rejected because links support only one level.
-- A bare local name is literal first and falls back to `.byk.json`; `.`, `..`, a trailing `/`, or a directory name reads that directory's `.byk.json` — the same local rules as `clone`.
+- A bare local name is literal first and falls back to `.byk.yml`; `.`, `..`, a trailing `/`, or a directory name reads that directory's `.byk.yml` — the same local rules as `clone`.
 - Creating a file in the alias domain creates `~/.byk/alias/` when it does not exist.
 
 ### `destroy`
@@ -134,7 +134,7 @@ File-root options (no key):
 byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
-- Adding metadata to a string or array alias converts it to the `{ "$cmd": ... }` object form; removing the extra metadata folds it back to the original string or array.
+- Adding metadata to a string or array alias converts it to the `$cmd` object form; removing the extra metadata folds it back to the original string or array.
 - `--private` is inheritable; `--no-private` writes `false` on a child to re-expose it inside a private group. See [Visibility](/docs/alias/config#visibility).
 - A key cannot start with `$`; use the options above for metadata instead of writing it into the key.
 
@@ -152,25 +152,25 @@ byk -c file alias@ops remove web.deploy
 
 ## Inspecting
 
-### `json`
+### `yaml`
 
 ```bash
-byk -c file alias@ops json            # validate, then print raw bytes
-byk -c file alias@ops json --no-check # print raw bytes without validation
-byk -c file alias@ops json --expand   # expand variables and pretty-print
+byk -c file alias@ops yaml            # validate, then print raw bytes
+byk -c file alias@ops yaml --no-check # print raw bytes without validation
+byk -c file alias@ops yaml --expand   # expand variables and pretty-print
 ```
 
-- The default validates JSON but prints the **exact original bytes**: no reordering and no added newline.
-- `--no-check` skips validation entirely and prints even invalid JSON.
-- `--expand` expands built-in and file `$var` variables, removes `$var`, and pretty-prints; variable problems go to stderr.
+- The default validates YAML but prints the **exact original bytes**: no reordering and no added newline.
+- `--no-check` skips validation entirely and prints even invalid YAML.
+- `--expand` expands built-in and file `$var` variables, removes `$var`, and pretty-prints YAML; variable problems go to stderr.
 - `--expand` and `--no-check` cannot be combined.
-- A link file prints the array itself; the target is not followed.
+- A link file prints the string itself; the target is not followed.
 
 ### `path`
 
 ```bash
 byk -c file alias@ops path
-# /Users/me/.byk/alias/ops.byk.json
+# /Users/me/.byk/alias/ops.byk.yml
 ```
 
 Prints the absolute path. The file does not need to exist, and the command takes no arguments.
@@ -201,15 +201,15 @@ The index first says whether this is a work- or alias-domain alias file and poin
 
 ```bash
 byk -c file alias@ops clone work@shared
-byk -c file alias@ops clone ~/src/tool.byk.json
-byk -c file alias@ops clone ~/src/tool      # resolved as tool.byk.json
-byk -c file alias@ops clone ./tools/release # release.byk.json in a subdirectory
-byk -c file alias@ops clone ./tools/        # tools/.byk.json
-byk -c file alias@ops clone .               # the current directory's .byk.json
-byk -c file alias@ops clone https://example.com/tool.byk.json
-byk -c file alias@ops clone github:user/repo                     # the repository root .byk.json
-byk -c file alias@ops clone github:user/repo@main/tools/release.byk.json
-byk -c file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
+byk -c file alias@ops clone ~/src/tool.byk.yml
+byk -c file alias@ops clone ~/src/tool      # resolved as tool.byk.yml
+byk -c file alias@ops clone ./tools/release # release.byk.yml in a subdirectory
+byk -c file alias@ops clone ./tools/        # tools/.byk.yml
+byk -c file alias@ops clone .               # the current directory's .byk.yml
+byk -c file alias@ops clone https://example.com/tool.byk.yml
+byk -c file alias@ops clone github:user/repo                     # the repository root .byk.yml
+byk -c file alias@ops clone github:user/repo@main/tools/release.byk.yml
+byk -c file alias@ops clone github:user/repo@release/1.2#tools/release.byk.yml
 byk -c file alias@ops clone gitee:user/repo       # read from Gitee
 byk -c file alias@ops clone tap:user/repo/build # resolve `build` from byk.tap.json
 byk -c file alias@ops clone tap:user/repo@v1/build
@@ -220,7 +220,7 @@ Sources:
 | Source | Description |
 |--------|-------------|
 | `work@name` / `alias@name` | An alias file in the current / alias directory |
-| Path | `~` expands; relative paths resolve from the current directory; a bare name gets `.byk.json` |
+| Path | `~` expands; relative paths resolve from the current directory; a bare name gets `.byk.yml` |
 | `http://` / `https://` | Fetched through external `curl` |
 | `github:<spec>` | GitHub raw; `<spec>` is the repository shorthand below |
 | `gitee:<spec>` | Gitee raw |
@@ -245,41 +245,41 @@ Repository shorthand shape:
 ```
 
 - `@<ref>` is optional and defaults to `HEAD`.
-- `<path>` is optional: leaving it out reads the repository root `.byk.json`, so `user/repo` equals `user/repo/`.
+- `<path>` is optional: leaving it out reads the repository root `.byk.yml`, so `user/repo` equals `user/repo/`.
 - Without `#`, the path follows the ref (`@<ref>/<path>`) and the ref cannot contain `/`; the old form is unchanged.
 - With `#`, everything to its right is the path, so the ref may contain `/`: `github:user/repo@feature/x#tools/`. To the left of `#` only `<user>/<repo>[@<ref>]` is allowed.
-- A `<path>` pointing at a directory must end with `/`, meaning that directory's `.byk.json`.
-- The last segment is the file name; the `.byk.json` suffix is optional.
-- The sugar covers the whole path only: `user/repo/ss` still reads `ss.byk.json` and is never guessed to be a `ss/` directory.
+- A `<path>` pointing at a directory must end with `/`, meaning that directory's `.byk.yml`.
+- The last segment is the file name; the `.byk.yml` suffix is optional.
+- The sugar covers the whole path only: `user/repo/ss` still reads `ss.byk.yml` and is never guessed to be a `ss/` directory.
 - Don't include a host. `github:github.com/user/repo` would be read as `user` = `github.com`, so it fails outright with a hint to write `github:user/repo`.
 
 | Shorthand | Result |
 |-----------|--------|
-| `github:user/repo` | the repository root `.byk.json` |
-| `github:user/repo@v1` | the repository root `.byk.json` on `v1` |
-| `github:user/repo@v1/tools/release` | `tools/release.byk.json` |
-| `github:user/repo@v1/tools/` | `tools/.byk.json` |
-| `github:user/repo@v1/` | the repository root `.byk.json` |
-| `github:user/repo#tools/release` | `tools/release.byk.json` on HEAD |
-| `github:user/repo@release/1.2#tools/release` | `tools/release.byk.json` on `release/1.2` |
+| `github:user/repo` | the repository root `.byk.yml` |
+| `github:user/repo@v1` | the repository root `.byk.yml` on `v1` |
+| `github:user/repo@v1/tools/release` | `tools/release.byk.yml` |
+| `github:user/repo@v1/tools/` | `tools/.byk.yml` |
+| `github:user/repo@v1/` | the repository root `.byk.yml` |
+| `github:user/repo#tools/release` | `tools/release.byk.yml` on HEAD |
+| `github:user/repo@release/1.2#tools/release` | `tools/release.byk.yml` on `release/1.2` |
 
 Local path resolution:
 
 | Input | Read |
 |-------|------|
-| `./tools/release.byk.json` | as written |
-| `./tools/release` | the literal `release` first, then `release.byk.json` |
-| `./tools/`, `.`, `..` | that directory's `.byk.json` (the anonymous file) |
+| `./tools/release.byk.yml` | as written |
+| `./tools/release` | the literal `release` first, then `release.byk.yml` |
+| `./tools/`, `.`, `..` | that directory's `.byk.yml` (the anonymous file) |
 | `./config.json`, `./hello.txt` | as written; other extensions are never rewritten |
 
-- A bare name is literal first: `./tool` reads `tool`, and only falls back to `tool.byk.json` when `tool` is missing. So both stay reachable when they coexist — writing `./tool.byk.json` always addresses the alias file.
-- Only names that could legally be an alias file name get the suffix: `hello.txt` or `my tool` stay literal and are never probed as `hello.txt.byk.json`, which would not be a valid alias file name anyway.
-- When a bare name resolves to a directory, that directory's `.byk.json` is read, so `./tools`, `./tools/` and `.` all address the anonymous file.
+- A bare name is literal first: `./tool` reads `tool`, and only falls back to `tool.byk.yml` when `tool` is missing. So both stay reachable when they coexist — writing `./tool.byk.yml` always addresses the alias file.
+- Only names that could legally be an alias file name get the suffix: `hello.txt` or `my tool` stay literal and are never probed as `hello.txt.byk.yml`, which would not be a valid alias file name anyway.
+- When a bare name resolves to a directory, that directory's `.byk.yml` is read, so `./tools`, `./tools/` and `.` all address the anonymous file.
 - `link` and `init --link` resolve sources exactly the same way.
 - When nothing matches, the error lists every candidate: `Source not found: …` plus `Also tried: …`.
 
 - The destination must not exist; `clone` never overwrites.
-- A local source is validated first: it must be a JSON object, and a link file (array) is rejected.
+- A local source is validated first: it must be a YAML object, and a link file (string) is rejected.
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
 - Aliases and groups marked `$clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `$clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `$private` does not affect cloning.
 - Remote sources require `curl`; without it you get an install hint. An HTTP error (curl exit 22) reports `Remote source request failed: <url>`, keeps `Server said: …`, and hints to check the repository, ref, and path — a directory path missing its trailing `/` also lands here — or retry if the server is rate-limiting or failing.
@@ -303,7 +303,7 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
     "build": "go build -o bin/api ./cmd/api",
     "release": "go build -trimpath -o bin/release ./cmd/api"
   },
-  "fmt": "aliases/fmt.byk.json"
+  "fmt": "aliases/fmt.byk.yml"
 }
 ```
 
@@ -311,7 +311,7 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 - **The repository is `<user>/byk-<repo>` on GitHub.** Every lookup reads `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json`. Names are never read back: `user/byk-repo/key` means `user/byk-byk-repo` on GitHub, a different repository from `user/repo/key`.
 - `tap:` is GitHub-only and is itself a source form: it cannot be combined with another positional source (`clone takes exactly one source`).
 - **Always remote.** The index is fetched on every lookup; there is no local `~/.byk/tap/` cache and nothing to install. `@<ref>` pins the revision, and `HEAD` is the moving default.
-- A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
+- A string value is a literal pointer; no `.byk.yml` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
   - A relative value resolves from the repository root; `http(s)` URLs are used as-is. Local paths (absolute, `~`, or `C:`) are refused.
 - An object value is the alias file's **top-level object**, inlined. Its `$` keys belong to the alias file (`$var`, …), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link-file arrays — use a pointer for a link file.
 - Inline values are cloned like pointer targets: `$clone` filtering runs unchanged.
@@ -343,9 +343,9 @@ byk -c file alias@ops merge tap:user/repo/build
 byk -c file alias@ops link work@shared
 ```
 
-- Rewrites the addressed file into a single-element array pointing at the target's canonical absolute path.
+- Rewrites the addressed file into a YAML string holding the target's canonical absolute path.
 - Works only on an empty `{}` object or a file that is already a link; a non-empty alias file is refused.
-- The target must be a local object alias file whose name ends in `.byk.json` and is valid (letters, digits, `-`, `_` or CJK ideographs); a URL is rejected with a hint to use `clone`. Local names follow the same rules as `clone`: literal first, then `.byk.json`, with directories reading their `.byk.json`.
+- The target must be a local object alias file whose name ends in `.byk.yml` and is valid (letters, digits, `-`, `_` or CJK ideographs); a URL is rejected with a hint to use `clone`. Local names follow the same rules as `clone`: literal first, then `.byk.yml`, with directories reading their `.byk.yml`.
 - Pointing at itself is refused, and symlinks are not rewritten.
 - When the addressed file is missing, the error suggests `init --link`.
 - For link behaviour, path resolution, and identity rules, see [Single Link](/docs/alias/config#single-link).

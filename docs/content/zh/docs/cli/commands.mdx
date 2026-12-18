@@ -129,19 +129,19 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 
 ```bash
 byk dev build                        # 合并空间路径
-byk --scope work@run build           # ./run.byk.json 的 build
-byk --scope alias@work deploy        # ~/.byk/alias/work.byk.json 的 deploy
+byk --scope work@run build           # ./run.byk.yml 的 build
+byk --scope alias@work deploy        # ~/.byk/alias/work.byk.yml 的 deploy
 ```
 
 两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `$cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
 
 ### 文件作用域 `--scope`
 
-`--scope` 的值是一个**文件地址**：`域名@文件名`。域名不能省，`work@` 指当前目录的匿名 `.byk.json`。域名可以缩写成唯一前缀（`w@` / `a@`），文件名与别名 key 永远不缩写。
+`--scope` 的值是一个**文件地址**：`域名@文件名`。域名不能省，`work@` 指当前目录的匿名 `.byk.yml`。域名可以缩写成唯一前缀（`w@` / `a@`），文件名与别名 key 永远不缩写。
 
 ```bash
-byk --scope work@ops deploy prod   # 只查 ./ops.byk.json
-byk --scope work@ build            # 只查 ./.byk.json
+byk --scope work@ops deploy prod   # 只查 ./ops.byk.yml
+byk --scope work@ build            # 只查 ./.byk.yml
 ```
 
 它只换查找的根，不换执行环境：`$cwd` 仍相对别名文件解析，`${file_dir}`、`$mode`、`$paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops file ...` 里的 `file` 就是那个文件里的别名。

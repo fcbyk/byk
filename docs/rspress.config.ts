@@ -22,9 +22,9 @@ const VERSION = (() => {
 })();
 const VERSION_TAG = `byk v${VERSION}`;
 
-const ZH_DESCRIPTION = '一个专注于执行别名的 CLI：命令写进 *.byk.json，短名字调用';
+const ZH_DESCRIPTION = '一个专注于执行别名的 CLI：命令写进 *.byk.yml，短名字调用';
 const EN_DESCRIPTION =
-  'A CLI that only runs aliases: write commands into *.byk.json, call them by short names';
+  'A CLI that only runs aliases: write commands into *.byk.yml, call them by short names';
 
 /**
  * 每页生成 md 末尾的版本戳。

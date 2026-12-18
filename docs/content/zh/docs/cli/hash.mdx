@@ -5,7 +5,7 @@ description: byk -c hash —— 用 SHA-256 完整性哈希锁保护非 work 域
 
 # Hash
 
-`byk -c hash` 可选地保护非 `work` 域的别名文件与文件域配置：开锁后计算各域 `*.byk.json`、链接目标与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
+`byk -c hash` 可选地保护非 `work` 域的别名文件与文件域配置：开锁后计算各域 `*.byk.yml`、链接目标与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
 
 ```bash
 byk -c hash lock               # 开锁：无锁文件则生成，有则沿用；无交互
@@ -19,8 +19,8 @@ byk -c hash verify             # 校验并打印详细差异
 - **锁文件**：`~/.byk/cli/byk.lock.json`，记录 `version`、`generated_at`、`config`、`domains`、`total`。
 - **开关**：`~/.byk/cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开锁。`unlock` 只删除该字段，锁文件保留；`unlock --remove` 连锁文件一起删。
 - **域配置哈希**：`byk.config.json` 的 `domains` 子树按紧凑单行 JSON 计算；不含 `lock`、`net.github` 等顶层其他键，空白与键顺序不影响结果。
-- **受保护文件**：所有已登记非 `work` 域（含 `alias` 与 `merge=false` 的域）根目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。
-- **链接文件**：JSON 数组链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
+- **受保护文件**：所有已登记非 `work` 域（含 `alias` 与 `merge=false` 的域）根目录下合法的 `*.byk.yml`，按文件原始字节计算；坏 YAML 也会记录字节哈希。
+- **链接文件**：YAML 字符串链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
 - **总哈希**：把域配置哈希与按域名、文件名排序的文件记录（链接文件附带目标记录）用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
 - **时间**：`generated_at` 是 Unix 时间戳，展示时按本机时区转为 `yymmdd-hhmm`。
 
@@ -120,7 +120,7 @@ To disable the lock, run `byk -c hash unlock`.
 `--scope` 非 `work` 拦截时同样是简洁说明，不输出完整差异：
 
 ```text
-Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).
+Alias execution blocked: alias: ops.byk.yml failed the integrity check (hash mismatch).
 The file may have been modified or tampered with since the lock was enabled.
 
 Run `byk -c hash verify` for details.
@@ -140,13 +140,13 @@ To disable the lock, run `byk -c hash unlock`.
 Integrity verification failed!
 
 Modified:
-  - alias: git.byk.json
+  - alias: git.byk.yml
 
 Deleted:
-  - alias: network.byk.json
+  - alias: network.byk.yml
 
 Added:
-  - alias: docker.byk.json
+  - alias: docker.byk.yml
 
 Config:
   - domains

@@ -5,7 +5,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 # byk
 
-byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
+byk 是一个**别名执行器**：把常用命令写进 `*.byk.yml`，用短名字调用它们。
 
 它的命令行只有三层——**别名**、**九个内置命令**（`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`）和**四个选项**。除了保留字，任何一个词都可以是别名。
 
@@ -35,10 +35,8 @@ byk -c completion install
 
 写一个别名文件：
 
-```json title="hello.byk.json"
-{
-  "hello": "echo hello world"
-}
+```yaml title="hello.byk.yml"
+hello: echo hello world
 ```
 
 项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk -c file alias@hello init` 建文件，`byk -c file alias@hello set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
@@ -49,7 +47,7 @@ byk -c completion install
 byk hello
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并，和 `alias` 目录地位平等——`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定文件。
+当前目录里的 `*.byk.yml` 默认参与合并，和 `alias` 目录地位平等——`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定文件。
 
 只在一个文件里找别名时，加 `--scope <域名@文件>`（`work@` 是当前目录，`alias@` 是 `alias` 目录）：
 
@@ -57,7 +55,7 @@ byk hello
 byk --scope work@hello hello
 ```
 
-`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk --scope` 不带文件则列出全部域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"$private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
+`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.yml`；`byk --scope` 不带文件则列出全部域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `$private: true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
 
 ## 一个命令是怎么执行的
 

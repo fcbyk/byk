@@ -24,11 +24,11 @@ With no problems the text report is `Scanned N alias files; no problems.`; if co
 $ byk -c check
 Scanned 2 alias files; 1 has problems (1 error).
 
-/Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+/Users/you/.byk/alias/gone.byk.yml
+  error: cannot load link target /Users/you/.byk/alias/missing.byk.yml
 ```
 
-`Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, and `$var`. It only looks at configuration and takes no alias argument.
+`Scanned` counts the candidate `*.byk.yml` entries encountered, including invalid file names and broken symlinks. It covers file reading, YAML parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `$mode`, and `$var`. It only looks at configuration and takes no alias argument.
 
 ## JSON form
 
@@ -41,12 +41,12 @@ Scanned 2 alias files; 1 has problems (1 error).
   "items": [
     {
       "level": "error",
-      "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+      "path": "/Users/you/proj/gone.byk.yml",
+      "message": "cannot load link target /Users/you/proj/missing.byk.yml: cannot read file: No such file or directory (os error 2)"
     },
     {
       "level": "warning",
-      "path": "/Users/you/proj/env.byk.json",
+      "path": "/Users/you/proj/env.byk.yml",
       "message": "$mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
     }
   ]
@@ -55,7 +55,7 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 | Field | Meaning |
 |-------|---------|
-| `scanned` | Number of candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks |
+| `scanned` | Number of candidate `*.byk.yml` entries encountered, including invalid file names and broken symlinks |
 | `errors` / `warnings` | Item counts, so a caller can badge without walking the list |
 | `configWarnings` | Entries in `byk.config.json` that were skipped (the text form prints them on stderr) |
 | `items[].level` | `error` (file or alias unusable) or `warning` (still usable, but suspicious) |

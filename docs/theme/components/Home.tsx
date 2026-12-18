@@ -72,7 +72,7 @@ export function BykHome() {
 
         <p className="b-hero__lede">{t('homeLede')}</p>
         <p className="b-hero__sub">
-          {t('homeSub')} <span className="b-ic">*.byk.json</span>
+          {t('homeSub')} <span className="b-ic">*.byk.yml</span>
           {t('homeSubTail')}
         </p>
 
@@ -139,14 +139,14 @@ export function BykHome() {
                 <span className="t-p">$ </span>
                 <span className="t-c">byk -c file alias@hi init</span>
                 {'\n'}
-                <span className="t-x">Created ~/.byk/alias/hi.byk.json</span>
+                <span className="t-x">Created ~/.byk/alias/hi.byk.yml</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
                 <span className="t-c">byk -c file alias@hi set hello</span>{' '}
                 <span className="t-a">--cmd</span>{' '}
                 <span className="t-v">{'"echo hello world"'}</span>
                 {'\n'}
-                <span className="t-x">Set hello in ~/.byk/alias/hi.byk.json</span>
+                <span className="t-x">Set hello in ~/.byk/alias/hi.byk.yml</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
                 <span className="t-c">byk hello</span>
@@ -168,7 +168,7 @@ export function BykHome() {
 
         <div className="b-features">
           <Link href={`${langPrefix}/docs/alias/config`} className="b-feature">
-            <span className="b-feature__mark">run.byk.json</span>
+            <span className="b-feature__mark">run.byk.yml</span>
             <h3 className="b-feature__title">{t('homeFeat1Title')}</h3>
             <p className="b-feature__desc">
               <span className="b-ic">{'{xxx}'}</span>{' '}
@@ -248,24 +248,22 @@ export function BykHome() {
 
           <div className="b-duo__col">
             <p className="b-duo__caption">
-              <span className="b-tag">config</span> · ~/.byk/alias/ops.byk.json
+              <span className="b-tag">config</span> · ~/.byk/alias/ops.byk.yml
             </p>
             <div className="b-term">
               <div className="b-term__bar">
                 <span className="b-term__dot b-term__dot--r" />
                 <span className="b-term__dot b-term__dot--y" />
                 <span className="b-term__dot b-term__dot--g" />
-                <span className="b-term__title">ops.byk.json</span>
+                <span className="b-term__title">ops.byk.yml</span>
               </div>
               <pre className="b-term__body b-term__body--sm">
-                <code>{'{'}<br />
-{`  `}<span className="t-k">{`"clean"`}</span>{`: `}<span className="t-v">{`"go clean -cache"`}</span>{`,`}<br />
-{`  `}<span className="t-k">{`"deploy"`}</span>{`: {`}<br />
-{`    `}<span className="t-k">{`"$cmd"`}</span>{`: `}<span className="t-v">{`"deploy --env {env}"`}</span>{`,`}<br />
-{`    `}<span className="t-k">{`"$mode"`}</span>{`: `}<span className="t-v">{`"interactive"`}</span><br />
-{`  }`}<br />
-{`  `}<span className="t-k">{`"serve"`}</span>{`: `}<span className="t-v">{`"go run ./cmd/api"`}</span><br />
-{`}`}
+                <code>
+                  <span className="t-k">clean</span>: <span className="t-v">go clean -cache</span><br />
+                  <span className="t-k">deploy</span>:<br />
+                  {'  '}<span className="t-k">$cmd</span>: <span className="t-v">{'deploy --env {env}'}</span><br />
+                  {'  '}<span className="t-k">$mode</span>: <span className="t-v">interactive</span><br />
+                  <span className="t-k">serve</span>: <span className="t-v">go run ./cmd/api</span>
                 </code>
               </pre>
             </div>
@@ -317,7 +315,7 @@ export function BykHome() {
             </div>
             <p>
               {t('homeWhy4BodyA')}{' '}
-              <span className="b-ic">*.byk.json</span>{' '}
+              <span className="b-ic">*.byk.yml</span>{' '}
               {t('homeWhy4BodyB')}
             </p>
           </div>

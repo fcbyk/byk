@@ -5,7 +5,7 @@ description: What byk is, where it installs, and the path a command takes from i
 
 # byk
 
-byk is an **alias executor**: write the commands you use often into `*.byk.json`, then call them by short names.
+byk is an **alias executor**: write the commands you use often into `*.byk.yml`, then call them by short names.
 
 Its command line has only three layers — **aliases**, **nine built-in commands** (`check`, `config`, `completion`, `file`, `hash`, `list`, `paths`, `resolve`, and `skill`), and **four options**. Everything that is not reserved is an alias name.
 
@@ -35,10 +35,8 @@ byk -c completion install
 
 Write an alias file:
 
-```json title="hello.byk.json"
-{
-  "hello": "echo hello world"
-}
+```yaml title="hello.byk.yml"
+hello: echo hello world
 ```
 
 The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk -c file alias@hello init` creates the file, then `byk -c file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/docs/cli/file).
@@ -49,7 +47,7 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
+`*.byk.yml` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
 
 To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the current directory, `alias@` the alias directory):
 
@@ -57,7 +55,7 @@ To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the
 byk --scope work@hello hello
 ```
 
-The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"$private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
+The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.yml` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `$private: true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
 
 ## How a Command Runs
 

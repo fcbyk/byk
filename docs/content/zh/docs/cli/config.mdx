@@ -14,7 +14,7 @@ byk -c config set net.github ghproxy  # 改一个值
 byk -c config unset net.github        # 回到默认
 ```
 
-设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。命令名是精确的：`byk -c conf` 报未知内置命令；而 `work@config` 是叫 `config` 的别名文件，不是设置命令。
+设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.yml`，两类名字不会互相命中。命令名是精确的：`byk -c conf` 报未知内置命令；而 `work@config` 是叫 `config` 的别名文件，不是设置命令。
 
 ## 命令
 
@@ -83,7 +83,7 @@ Hint: did you mean net.github?
 ```bash
 byk -c config set --new domains.proj.path ~/work/proj  # 登记；目录必须已存在
 
-byk --scope proj@run dev                     # proj 目录里 run.byk.json 的 dev
+byk --scope proj@run dev                     # proj 目录里 run.byk.yml 的 dev
 byk -c config set domains.proj.merge true  # 同时参与裸调用
 byk -c config list                         # 每个域的根、文件数、合并
 byk -c config unset domains.proj           # 注销；磁盘上的文件不动

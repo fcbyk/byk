@@ -14,7 +14,7 @@ byk -c config set net.github ghproxy  # change one value
 byk -c config unset net.github        # back to the default
 ```
 
-The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. The command name is exact: `byk -c conf` is an unknown builtin, and `work@config` is an alias file named `config`, not the settings command.
+The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.yml`; the two never match each other. The command name is exact: `byk -c conf` is an unknown builtin, and `work@config` is an alias file named `config`, not the settings command.
 
 ## Commands
 
@@ -83,7 +83,7 @@ Besides `work@` and `alias@`, any directory can be registered as a domain and ad
 ```bash
 byk -c config set --new domains.proj.path ~/work/proj  # the directory must exist
 
-byk --scope proj@run dev                     # `dev` from run.byk.json in proj
+byk --scope proj@run dev                     # `dev` from run.byk.yml in proj
 byk -c config set domains.proj.merge true  # also answer bare lookups
 byk -c config list                         # root, file count, merge
 byk -c config unset domains.proj           # unregister; files stay on disk

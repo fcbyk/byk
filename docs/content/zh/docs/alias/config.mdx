@@ -25,8 +25,8 @@ type AliasObject = {
   [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
 }
 
-// 一个 *.byk.json 文件：别名对象，或单链接字符串
-type AliasFileJSON =
+// 一个 *.byk.yml 文件：别名对象，或单链接字符串
+type AliasFileYAML =
   | {
       $cwd?: string;           // 文件级 / 分组级工作目录，子别名自动继承
       $mode?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
@@ -69,16 +69,13 @@ type AliasFileJSON =
 
 `$cmd` 和简写叶子值都可以写字符串数组：元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
 
-```json title="run.byk.json"
-{
-  "hello": [
-    "echo hello &&",
-    "echo world"
-  ]
-}
+```yaml title="run.byk.yml"
+hello:
+  - echo hello &&
+  - echo world
 ```
 
-等价于 `"hello": "echo hello && echo world"`。数组只是书写的语法糖：
+等价于 `hello: echo hello && echo world`。数组只是书写的语法糖：
 
 - 连接符写在片段里（`&&`、`||`、`;`、`|` 等，按当前 shell 解释）
 - 元素不裁剪：除第一个元素外，每个元素前补一个空格拼上
@@ -91,30 +88,23 @@ type AliasFileJSON =
 <Tabs>
 <Tab label="别名级指定">
 
-```json
-{
-  "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/project/api"
-  }
-}
+```yaml
+install:
+  $cmd: go mod download
+  $cwd: /project/api
 ```
 
 </Tab>
 <Tab label="分组级继承">
 
-```json
-{
-  "services": {
-    "$cwd": "/project",
-    "deps": "go mod download",
-    "api": {
-      "$cwd": "/project/api",
-      "build": "go build -o bin/api ./cmd/api",
-      "test": "go test ./... -race"
-    }
-  }
-}
+```yaml
+services:
+  $cwd: /project
+  deps: go mod download
+  api:
+    $cwd: /project/api
+    build: go build -o bin/api ./cmd/api
+    test: go test ./... -race
 ```
 
 `deps` 继承 `services` 的 `/project`，`api.build` 与 `api.test` 使用 `api` 分组覆盖的 `/project/api`。
@@ -122,15 +112,12 @@ type AliasFileJSON =
 </Tab>
 <Tab label="文件级继承">
 
-```json
-{
-  "$cwd": "/project",
-  "install": "go mod download",
-  "start": {
-    "$cmd": "go run ./cmd/api",
-    "$cwd": "/project/api"
-  }
-}
+```yaml
+$cwd: /project
+install: go mod download
+start:
+  $cmd: go run ./cmd/api
+  $cwd: /project/api
 ```
 
 `install` 继承文件级的 `/project`，`start` 使用自己的 `/project/api`。
@@ -138,13 +125,13 @@ type AliasFileJSON =
 </Tab>
 </Tabs>
 
-文件级 `$cwd` 会被所有子别名继承。若某个别名需要回到“敲下 byk 时”的目录，把它的 `$cwd` 写成 `"${work_dir}"`：
+文件级 `$cwd` 会被所有子别名继承。若某个别名需要回到“敲下 byk 时”的目录，把它的 `$cwd` 写成 `${work_dir}`：
 
-```json
-{
-  "$cwd": "/project/web",
-  "here": { "$cmd": "pwd", "$cwd": "${work_dir}" }
-}
+```yaml
+$cwd: /project/web
+here:
+  $cmd: pwd
+  $cwd: ${work_dir}
 ```
 
 `${work_dir}` 在扫描期就展开为绝对路径，写它等同于在配置里直接写绝对路径，因此不再参与相对路径解析。它指当前这次 byk 进程启动时的目录：别名 A 在自己的 `$cwd` 里调用 `byk B` 时，B 看到的 `${work_dir}` 是 A 的工作目录。
@@ -174,7 +161,7 @@ byk build
 #
 # ...（go build 的输出）
 
-# "$mode": "silent" 时
+# $mode: silent 时
 byk build
 # ...（只剩 go build 的输出）
 ```
@@ -195,29 +182,22 @@ byk deploy
 <Tabs>
 <Tab label="别名级指定">
 
-```json
-{
-  "deploy": {
-    "$cmd": "deploy --env {env} --tag {version}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+deploy:
+  $cmd: deploy --env {env} --tag {version}
+  $mode: interactive
 ```
 
 </Tab>
 <Tab label="分组级继承">
 
-```json
-{
-  "danger": {
-    "$mode": "interactive",
-    "drop": "rm -rf {path}",
-    "backup": {
-      "$cmd": "rsync -a ./ {dest}",
-      "$mode": "silent"
-    }
-  }
-}
+```yaml
+danger:
+  $mode: interactive
+  drop: rm -rf {path}
+  backup:
+    $cmd: rsync -a ./ {dest}
+    $mode: silent
 ```
 
 `drop` 继承 `danger` 的 `interactive`；`backup` 写一个 `silent` 就够，不需要再把交互关一次。
@@ -225,15 +205,12 @@ byk deploy
 </Tab>
 <Tab label="文件级继承">
 
-```json
-{
-  "$mode": "silent",
-  "build": "go build -o bin/api ./cmd/api",
-  "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+$mode: silent
+build: go build -o bin/api ./cmd/api
+deploy:
+  $cmd: deploy --env {env}
+  $mode: interactive
 ```
 
 整个文件安静，只有 `deploy` 需要确认。
@@ -265,13 +242,10 @@ Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.
 
 刻意自调用（`FOO=1 byk build`、`sudo byk serve`）需要显式放行，两种写法等价：
 
-```json
-{
-  "build": {
-    "$cmd": "FOO=1 byk build",
-    "$recursive": true
-  }
-}
+```yaml
+build:
+  $cmd: FOO=1 byk build
+  $recursive: true
 ```
 
 ```bash
@@ -289,17 +263,13 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 
 `$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。直接写字符串时中英文界面共用；写成 `{ "zh": ..., "en": ... }` 时按界面语言（`lang` 设置）取用，缺一种语言就回落到另一种。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
 
-```json
-{
-  "更新版本号": {
-    "$mode": "interactive",
-    "$cmd": "cz bump {version}",
-    "$desc": {
-      "zh": "交互式更新版本号",
-      "en": "Bump the version interactively"
-    }
-  }
-}
+```yaml
+更新版本号:
+  $mode: interactive
+  $cmd: cz bump {version}
+  $desc:
+    zh: 交互式更新版本号
+    en: Bump the version interactively
 ```
 
 ```text title="byk 片段"
@@ -322,13 +292,15 @@ Aliases:
 
 **可写在文件、分组或别名对象上**，逐层继承，和 `$cwd` / `$mode` 一样：子级写了 `$paths` 就**整体覆盖**父级的列表，**不合并**；写空数组 `[]` 表示清空继承来的路径。
 
-```json title="run.byk.json"
-{
-  "$paths": ["./scripts", "~/tools/bin"],
-  "deploy": "deploy.sh",
-  "check": "lint.sh",
-  "sys-python": { "$cmd": "python", "$paths": [] }
-}
+```yaml title="run.byk.yml"
+$paths:
+  - ./scripts
+  - ~/tools/bin
+deploy: deploy.sh
+check: lint.sh
+sys-python:
+  $cmd: python
+  $paths: []
 ```
 
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
@@ -343,32 +315,28 @@ Aliases:
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.json` → `tool`，匿名 `.byk.json` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `$paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.yml` → `tool`，匿名 `.byk.yml` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `$paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
 | `$var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
 
 语法统一为 `${name}`，`name` 为 `[A-Za-z_][A-Za-z0-9_]*`（与 shell 标识符一致）：
 
-```json title="run.byk.json"
-{
-  "$var": {
-    "BASE": "https://github.com/owner/repo/releases/download",
-    "VER": {
-      "darwin-arm64": "tool-mac",
-      "linux-x86_64": "tool-linux"
-    }
-  },
-  "fetch": "curl -fsSL ${BASE}/${VER} -o /tmp/tool",
-  "log": "tail -f ${byk_dir}/logs/app.log"
-}
+```yaml title="run.byk.yml"
+$var:
+  BASE: https://github.com/owner/repo/releases/download
+  VER:
+    darwin-arm64: tool-mac
+    linux-x86_64: tool-linux
+fetch: curl -fsSL ${BASE}/${VER} -o /tmp/tool
+log: tail -f ${byk_dir}/logs/app.log
 ```
 
 | 规则 | 说明 |
 |------|------|
 | 语法 | `${name}`，花括号是定界符，必须写 |
 | 裸 `$xx` | 不识别，原样交给 shell（`$HOME`、`$PATH` 照常由 shell 展开） |
-| 生效范围 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
+| 生效范围 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；YAML key 不动 |
 | 展开结果 | 路径类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值。命令类变量（`${python}` / `${py_venv_init}` / `${init_deps}`）展开为命令文本；`${file_stem}` 展开为文件自身的 stem（`tool` 或 `@`） |
 | 覆盖 | `$var` 与内置同名时取 `$var` 的值 |
 | 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
@@ -380,15 +348,18 @@ Aliases:
 
 `${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
 
-**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `$paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `$cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`$var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file json --expand` 不跟随链接，按链接文件自己的名字算）。
+**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.yml` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `$paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `$cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`$var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file yaml --expand` 不跟随链接，按链接文件自己的名字算）。
 
-```json title="tool.byk.json"
-{
-  "$paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
-  "setup": "${init_deps} && (test -d \"${deps_pip_bin}\" || ${py_venv_init})",
-  "run": { "$cmd": "tool --version", "$paths": ["${deps_dir}/bin"] },
-  "clean": "rm -rf \"${deps_dir}\""
-}
+```yaml title="tool.byk.yml"
+$paths:
+  - ${deps_pip_bin}
+  - ${deps_npm_bin}
+setup: ${init_deps} && (test -d "${deps_pip_bin}" || ${py_venv_init})
+run:
+  $cmd: tool --version
+  $paths:
+    - ${deps_dir}/bin
+clean: rm -rf "${deps_dir}"
 ```
 
 :::tip 为什么必须写花括号
@@ -397,11 +368,9 @@ Aliases:
 
 **引号自己负责**：值里含空格时按 shell 规则自己包引号，byk 不会替你加。
 
-```json title="run.byk.json"
-{
-  "log": "tail -f \"${byk_dir}/my logs/app.log\"",
-  "where": "echo ${file_dir}"
-}
+```yaml title="run.byk.yml"
+log: tail -f "${byk_dir}/my logs/app.log"
+where: echo ${file_dir}
 ```
 
 三个目录别混淆：
@@ -419,20 +388,14 @@ Aliases:
 <Tabs>
 <Tab label="系统字段">
 
-```json
-{
-  "dev": "go run ./cmd/api",
-
-  "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/Users/me/project/api"
-  },
-
-  "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+dev: go run ./cmd/api
+install:
+  $cmd: go mod download
+  $cwd: /Users/me/project/api
+deploy:
+  $cmd: deploy --env {env}
+  $mode: interactive
 ```
 
 ```bash
@@ -442,17 +405,13 @@ byk install          # 在 /Users/me/project/api 下运行 go mod download
 </Tab>
 <Tab label="嵌套分组">
 
-```json
-{
-  "开发": {
-    "测试": "go test ./... -race",
-    "构建": {
-      "cli": "go build -o bin/cli ./cmd/cli",
-      "api": "go build -o bin/api ./cmd/api"
-    }
-  },
-  "清理": "go clean -cache -testcache"
-}
+```yaml
+开发:
+  测试: go test ./... -race
+  构建:
+    cli: go build -o bin/cli ./cmd/cli
+    api: go build -o bin/api ./cmd/api
+清理: go clean -cache -testcache
 ```
 
 ```bash
@@ -473,15 +432,15 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 | 格式 | 示例 | 说明 |
 |------|------|------|
-| `[name].byk.json` | `run.byk.json` | 推荐形式，名字即文件 key |
-| `.byk.json` | `.byk.json` | 匿名形式，key 为空串 |
+| `[name].byk.yml` | `run.byk.yml` | 推荐形式，名字即文件 key |
+| `.byk.yml` | `.byk.yml` | 匿名形式，key 为空串 |
 
 :::warning
 **合法字符**：字母、数字、`-`、`_`、中文。
 
 **禁止字符**：`.`、`@`、`/`、空格。
 
-非法命名的文件（如 `aaa.bbb.byk.json`）会被**静默跳过**，不报错。
+非法命名的文件（如 `aaa.bbb.byk.yml`）会被**静默跳过**，不报错。
 :::
 
 反过来，`byk.*.json`（如 `byk.config.json`）不是别名文件，见 [Config](/docs/cli/config)。
@@ -491,35 +450,33 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 ```tree
 # alias 域
 ~/.byk/alias/
-├── alias.byk.json
-├── work.byk.json
-└── .byk.json
+├── alias.byk.yml
+├── work.byk.yml
+└── .byk.yml
 ```
 
 ```tree
 # 当前目录
 ./
-├── run.byk.json
-├── release.byk.json
-└── .byk.json
+├── run.byk.yml
+├── release.byk.yml
+└── .byk.yml
 ```
 
 ### 单链接
 
 根是**一个路径字符串**时，这个文件是链接文件：指向另一个别名文件的指针：
 
-```json title="~/.byk/alias/ops.byk.json"
-"~/proj/web/run.byk.json"
+```yaml title="~/.byk/alias/ops.byk.yml"
+~/proj/web/run.byk.yml
 ```
 
 含义是「放弃自己的身份」：`work@`/`alias@` 前缀和 key 留在链接文件上，别名内容与一切声明都来自目标文件，相对路径也以**目标文件所在目录**为基准。所以同一份 bundle，直接扫描和通过链接，行为完全一致。
 
-```json title="~/proj/web/run.byk.json"
-{
-  "$cwd": ".",
-  "build": "node build.js",
-  "deploy": "node deploy.js"
-}
+```yaml title="~/proj/web/run.byk.yml"
+$cwd: .
+build: node build.js
+deploy: node deploy.js
 ```
 
 ```bash
@@ -530,13 +487,13 @@ byk --scope alias@ops build # 走链接的 key
 | 规则 | 说明 |
 |---|---|
 | 路径基准 | 相对**链接文件所在目录**解析，支持 `~` 和 `${...}` 变量 |
-| 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
+| 目标格式 | 必须是 `*.byk.yml`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
 | 只允许一层 | 目标文件本身不能也是字符串，否则报错并跳过该文件 |
 | 身份 | key、`work@`/`alias@` 前缀来自链接；其余全部来自目标 |
 | `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
 
 :::note
-目标缺失、JSON 损坏时，只跳过该文件，其他别名照常可用。
+目标缺失、YAML 损坏时，只跳过该文件，其他别名照常可用。
 :::
 
 ### 冲突
@@ -553,7 +510,7 @@ byk --scope alias@ops build # 走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.yml` 指向 `~/repo/sprout/.byk.yml` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
 :::
 
 ### 可见性
@@ -562,25 +519,20 @@ byk --scope alias@ops build # 走链接的 key
 
 它和 `$cwd` / `$mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
-```json title="run.byk.json"
-{
-  "shared": "echo everyone-can-run-this",
-  "scratch": {
-    "$private": true,
-    "deploy": "deploy --env {env}"
-  }
-}
+```yaml title="run.byk.yml"
+shared: echo everyone-can-run-this
+scratch:
+  $private: true
+  deploy: deploy --env {env}
 ```
 
 `byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope work@run scratch deploy`。
 
 整个文件都不进合并空间时，把 `$private` 写在文件根：
 
-```json title="local.byk.json"
-{
-  "$private": true,
-  "deploy": "deploy --env {env}"
-}
+```yaml title="local.byk.yml"
+$private: true
+deploy: deploy --env {env}
 ```
 
 :::note
@@ -593,12 +545,12 @@ byk --scope alias@ops build # 走链接的 key
 
 和 `$private` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `true` 可以重新暴露。
 
-```json title="run.byk.json"
-{
-  "$clone": false,
-  "shared": { "$clone": true, "whoami": "whoami" },
-  "deploy": "deploy --prod"
-}
+```yaml title="run.byk.yml"
+$clone: false
+shared:
+  $clone: true
+  whoami: whoami
+deploy: deploy --prod
 ```
 
 clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔除后什么都不剩，`clone` 会直接拒绝、不落盘。这个标记本身也不会出现在副本里。
@@ -613,10 +565,10 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 
 | 语法 | 说明 |
 |------|------|
-| `byk --scope work@release build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk --scope alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
-| `byk --scope work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
-| `byk --scope alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
+| `byk --scope work@release build` | 当前目录 `release.byk.yml` 的 `build` |
+| `byk --scope alias@release build` | `alias` 域 `~/.byk/alias/release.byk.yml` 的 `build` |
+| `byk --scope work@ build` | 当前目录匿名文件 `.byk.yml` 的 `build` |
+| `byk --scope alias@ build` | `alias` 匿名文件 `.byk.yml` 的 `build` |
 
 `--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 

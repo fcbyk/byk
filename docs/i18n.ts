@@ -33,8 +33,8 @@ export const i18nSource = {
     en: 'Core',
   },
   homeFeatTitle: {
-    zh: '写 JSON，敲短命令',
-    en: 'Write JSON, run short commands',
+    zh: '写 YAML，敲短命令',
+    en: 'Write YAML, run short commands',
   },
   homeFeatSub: {
     zh: '一个文件说清项目里所有命令，调用时不用记完整路径和参数',
@@ -97,8 +97,8 @@ export const i18nSource = {
     en: 'In a project the file is easiest to write by hand; for ~/.byk/alias/, file commands do it without an editor.',
   },
   homeShowCommands: {
-    zh: '改文件不用手写 JSON',
-    en: 'edit without hand-written JSON',
+    zh: '改文件不用手写 YAML',
+    en: 'edit without hand-written YAML',
   },
   homeWhyLabel: {
     zh: '为什么选 byk',

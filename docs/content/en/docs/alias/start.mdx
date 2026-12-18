@@ -10,17 +10,14 @@ Write your first alias file in three minutes.
 
 ### Create a Config File
 
-Create `run.byk.json` in your project root:
+Create `run.byk.yml` in your project root:
 
-```json
-{
-  "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
-  "test": "go test ./... -race",
-  "deploy": {
-    "$cmd": "./scripts/deploy.sh --env {env}",
-    "$mode": "interactive"
-  }
-}
+```yaml
+build: go build -trimpath -ldflags "-s -w" -o bin/api ./cmd/api
+test: go test ./... -race
+deploy:
+  $cmd: ./scripts/deploy.sh --env {env}
+  $mode: interactive
 ```
 
 ### Run It Directly
@@ -31,17 +28,15 @@ byk test
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory. So short names work the moment you enter the directory; if a name exists in both, it is a conflict and `byk <key>` asks you to pick a file.
+`*.byk.yml` files in the current directory are merged in by default, on equal footing with the alias directory. So short names work the moment you enter the directory; if a name exists in both, it is a conflict and `byk <key>` asks you to pick a file.
 
 ### Keep It Out of the Directory
 
 Some files belong to a single script and shouldn't show up under a merged-space path. Add `$private: true`:
 
-```json title="run.byk.json"
-{
-  "$private": true,
-  "dev": "go run ./cmd/api"
-}
+```yaml title="run.byk.yml"
+$private: true
+dev: go run ./cmd/api
 ```
 
 ```bash
@@ -52,11 +47,11 @@ byk --scope work@run dev # the only way to call it
 ### Make It Available in Your Home Directory
 
 ```bash
-byk -c file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
+byk -c file alias@run clone work@run # copy ./run.byk.yml into ~/.byk/alias/
 byk dev
 ```
 
-A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
+A plain `cp run.byk.yml ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
 
 ### Going Further
 

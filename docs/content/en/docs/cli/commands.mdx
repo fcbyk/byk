@@ -129,19 +129,19 @@ The merged space consists of the alias directory `~/.byk/alias/`, the current di
 
 ```bash
 byk dev build                        # merged-space path
-byk --scope work@run build           # build from ./run.byk.json
-byk --scope alias@work deploy        # deploy from ~/.byk/alias/work.byk.json
+byk --scope work@run build           # build from ./run.byk.yml
+byk --scope alias@work deploy        # deploy from ~/.byk/alias/work.byk.yml
 ```
 
 Both forms share one addressing rule: **descend by spaces, longest prefix wins, stop at a leaf, and the remaining words are arguments**. A node is either a leaf or a group, never both (see [Alias Configuration](/docs/alias/config)), so there is no ambiguity about where the path ends — no argument ever gets swallowed as a path segment.
 
 ### File scope `--scope`
 
-The value is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are.
+The value is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.yml` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are.
 
 ```bash
-byk --scope work@ops deploy prod   # only ./ops.byk.json
-byk --scope work@ build            # only ./.byk.json
+byk --scope work@ops deploy prod   # only ./ops.byk.yml
+byk --scope work@ build            # only ./.byk.yml
 ```
 
 It swaps the lookup root, not the execution environment: `$cwd` still resolves against the alias file, and `${file_dir}`, `$mode` and `$paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope work@ops file ...` the `file` is looked up as an alias in that file.
