@@ -734,6 +734,56 @@ const ALIAS_METADATA_FIELDS: ReadonlyArray<MetadataField> = [
   },
 ];
 
+interface MetadataValue {
+  value: string;
+  detail: string;
+  description: string;
+}
+
+const METADATA_VALUES: Record<string, ReadonlyArray<MetadataValue>> = {
+  _mode: [
+    { value: 'normal', detail: '默认', description: '打印提示行后直接执行。' },
+    {
+      value: 'interactive',
+      detail: '交互确认',
+      description: '逐项提示占位符并确认后执行，适合有副作用的命令。',
+    },
+    {
+      value: 'silent',
+      detail: '静默提示行',
+      description: '不打印 byk 自己的提示行；不会跳过任何交互确认。',
+    },
+  ],
+  _private: [
+    {
+      value: 'true',
+      detail: '私有',
+      description: '不进入合并空间，只能通过 `--scope` 精确调用。',
+    },
+    { value: 'false', detail: '公开', description: '进入合并空间（默认）。' },
+  ],
+  _clone: [
+    { value: 'true', detail: '可复制', description: '进入 `clone` 的副本（默认）。' },
+    { value: 'false', detail: '不复制', description: '不进入 `clone` 的副本。' },
+  ],
+  _recursive: [
+    {
+      value: 'true',
+      detail: '允许重入',
+      description: '允许该别名在调用链上重复进入（刻意自调用）。',
+    },
+    { value: 'false', detail: '禁止重入', description: '禁止调用链上重复进入（默认）。' },
+  ],
+};
+
+const PLATFORM_KEYS: ReadonlyArray<{ name: string; description: string }> = [
+  { name: 'linux-x86_64', description: 'Linux x86_64' },
+  { name: 'linux-arm64', description: 'Linux ARM64' },
+  { name: 'darwin-x86_64', description: 'macOS Intel（x86_64）' },
+  { name: 'darwin-arm64', description: 'macOS Apple Silicon（arm64）' },
+  { name: 'windows-x64', description: 'Windows x64' },
+];
+
 /** True when the current line sits inside a `|` / `>` block scalar started above it. */
 function isInsideBlockScalar(
   document: vscode.TextDocument,
@@ -767,12 +817,14 @@ function keyNameFromSiblingLine(
     return null;
   }
   if (rest.startsWith('#')) return null;
-  const keyMatch = /^(_[A-Za-z0-9_-]*)\s*:/.exec(rest);
+  const quoted = /^(["'])(.*?)\1\s*:/.exec(rest);
+  if (quoted) return quoted[2];
+  const keyMatch = /^([^\s:#]+)\s*:/.exec(rest);
   return keyMatch ? keyMatch[1] : null;
 }
 
-/** `_` keys already written in the same mapping block (siblings of the current line). */
-function collectSiblingMetadataKeys(
+/** Keys already written in the same mapping block (siblings of the current line). */
+function collectSiblingKeys(
   document: vscode.TextDocument,
   lineNumber: number,
   indent: number,
@@ -830,7 +882,7 @@ function resolveMetadataKeyCompletions(
   const keyEnd = position.character + rest.length;
   const colonAlreadyPresent = /^\s*:/.test(afterKey);
   const isFileLevel = indent === 0 && dash === '';
-  const existing = collectSiblingMetadataKeys(document, position.line, indent, dash !== '');
+  const existing = collectSiblingKeys(document, position.line, indent, dash !== '');
 
   const fields = (isFileLevel ? FILE_METADATA_FIELDS : ALIAS_METADATA_FIELDS).filter(
     (field) => field.name.startsWith(typed) && !existing.has(field.name),
@@ -850,10 +902,157 @@ function resolveMetadataKeyCompletions(
   });
 }
 
+function parseMappingKeyLine(text: string): { indent: number; key: string } | null {
+  if (/^\s*-(?:\s|$)/.test(text)) return null;
+  const match = /^(\s*)([^\s:#]+)\s*:/.exec(text);
+  if (!match) return null;
+  return { indent: match[1].length, key: match[2] };
+}
+
+/** Nearest mapping key above `lineNumber` with strictly smaller indentation. */
+function findEnclosingKey(
+  document: vscode.TextDocument,
+  lineNumber: number,
+  indent: number,
+): { line: number; indent: number; key: string } | null {
+  for (let i = lineNumber - 1; i >= 0; i--) {
+    const text = document.lineAt(i).text;
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (trimmed === '---' || trimmed === '...') return null;
+    const lineIndent = text.match(/^\s*/)?.[0].length ?? 0;
+    if (lineIndent >= indent) continue;
+    const info = parseMappingKeyLine(text);
+    if (!info) return null;
+    return { ...info, line: i };
+  }
+  return null;
+}
+
+/** True at the third level of `_var: -> VAR: -> platform:`. */
+function isInVarPlatformMap(
+  document: vscode.TextDocument,
+  lineNumber: number,
+  indent: number,
+): boolean {
+  if (indent <= 0) return false;
+  const parent = findEnclosingKey(document, lineNumber, indent);
+  if (!parent) return false;
+  const grandparent = findEnclosingKey(document, parent.line, parent.indent);
+  return grandparent !== null && grandparent.indent === 0 && grandparent.key === '_var';
+}
+
+function resolvePlatformKeyCompletions(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.CompletionItem[] | undefined {
+  const line = document.lineAt(position.line).text;
+  if (isInYamlComment(line, position.character)) return undefined;
+
+  const before = line.substring(0, position.character);
+  const match = /^(\s+)([A-Za-z0-9_-]*)$/.exec(before);
+  if (!match) return undefined;
+  const indent = match[1].length;
+  const typed = match[2];
+  if (isInsideBlockScalar(document, position.line, indent)) return undefined;
+  if (!isInVarPlatformMap(document, position.line, indent)) return undefined;
+
+  const suffix = line.substring(position.character);
+  const rest = /^[A-Za-z0-9_-]*/.exec(suffix)?.[0] ?? '';
+  const afterKey = suffix.substring(rest.length);
+  if (!/^(?:\s*:.*|\s*(?:#.*)?)$/.test(afterKey)) return undefined;
+
+  const keyStart = indent;
+  const keyEnd = position.character + rest.length;
+  const colonAlreadyPresent = /^\s*:/.test(afterKey);
+  const existing = collectSiblingKeys(document, position.line, indent, false);
+  const fields = PLATFORM_KEYS.filter(
+    (field) => field.name.startsWith(typed) && !existing.has(field.name),
+  );
+  if (fields.length === 0) return undefined;
+
+  return fields.map((field, index) => {
+    const item = new vscode.CompletionItem(field.name, vscode.CompletionItemKind.Property);
+    item.detail = field.description;
+    item.documentation = new vscode.MarkdownString(
+      `\`_var\` 平台映射键：${field.description}。缺少当前平台时该变量视为未定义。`,
+    );
+    item.filterText = field.name;
+    item.insertText = colonAlreadyPresent ? field.name : `${field.name}: `;
+    item.range = new vscode.Range(position.line, keyStart, position.line, keyEnd);
+    item.sortText = `0${index}${field.name}`;
+    item.preselect = index === 0;
+    return item;
+  });
+}
+
+function resolveMetadataValueCompletions(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.CompletionItem[] | undefined {
+  const line = document.lineAt(position.line).text;
+  if (isInYamlComment(line, position.character)) return undefined;
+
+  const keyMatch = /^(\s*)(-\s+)?([A-Za-z0-9_-]+)\s*:/.exec(line);
+  if (!keyMatch) return undefined;
+  const indent = keyMatch[1].length;
+  const dash = keyMatch[2] ?? '';
+  const key = keyMatch[3];
+  const colonIndex = keyMatch[0].length - 1;
+  if (position.character < colonIndex + 1) return undefined;
+
+  const isFileLevel = indent === 0 && dash === '';
+  const field = (isFileLevel ? FILE_METADATA_FIELDS : ALIAS_METADATA_FIELDS).find(
+    (candidate) => candidate.name === key,
+  );
+  if (!field) return undefined;
+  const candidates = METADATA_VALUES[key];
+  if (!candidates) return undefined;
+  if (isInsideBlockScalar(document, position.line, indent)) return undefined;
+
+  const afterColon = line.slice(colonIndex + 1);
+  const whitespace = /^[ \t]*/.exec(afterColon)?.[0] ?? '';
+  const valueStart = colonIndex + 1 + whitespace.length;
+  if (position.character < valueStart) return undefined;
+
+  const typed = line.slice(valueStart, position.character);
+  if (!/^[A-Za-z0-9_-]*$/.test(typed)) return undefined;
+  const suffix = line.slice(position.character);
+  const rest = /^[A-Za-z0-9_-]*/.exec(suffix)?.[0] ?? '';
+  const afterValue = suffix.slice(rest.length);
+  if (!/^\s*(?:#.*)?$/.test(afterValue)) return undefined;
+
+  const valueEnd = position.character + rest.length;
+  const needsLeadingSpace = whitespace.length === 0;
+  const values = candidates.filter((candidate) => candidate.value.startsWith(typed));
+  if (values.length === 0) return undefined;
+
+  return values.map((candidate, index) => {
+    const item = new vscode.CompletionItem(
+      candidate.value,
+      vscode.CompletionItemKind.EnumMember,
+    );
+    item.detail = candidate.detail;
+    item.documentation = new vscode.MarkdownString(candidate.description);
+    item.filterText = candidate.value;
+    item.insertText = needsLeadingSpace ? ` ${candidate.value}` : candidate.value;
+    item.range = new vscode.Range(position.line, valueStart, position.line, valueEnd);
+    item.sortText = `0${index}${candidate.value}`;
+    item.preselect = index === 0;
+    return item;
+  });
+}
+
 const bykCompletionProvider: vscode.CompletionItemProvider = {
   provideCompletionItems(document, position) {
     const metadata = resolveMetadataKeyCompletions(document, position);
     if (metadata) return metadata;
+
+    const platformKeys = resolvePlatformKeyCompletions(document, position);
+    if (platformKeys) return platformKeys;
+
+    const metadataValues = resolveMetadataValueCompletions(document, position);
+    if (metadataValues) return metadataValues;
 
     const variables = resolveVariableCompletions(document, position);
     if (variables) return variables;
@@ -1598,6 +1797,8 @@ export function activate(context: vscode.ExtensionContext) {
       '$',
       '{',
       '_',
+      ':',
+      '-',
     ),
   );
 
