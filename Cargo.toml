@@ -25,6 +25,7 @@ terminal_size = "0.4"
 unicode-width = "0.2"
 sha2 = "0.10"
 chrono = "0.4"
+serde_yaml = "0.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
