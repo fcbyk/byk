@@ -320,7 +320,7 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
 
     let mut result = empty();
     for (key, value) in current {
-        if key.starts_with('$') || !key.starts_with(partial) {
+        if key.starts_with('_') || !key.starts_with(partial) {
             continue;
         }
         result.candidates.push(key.clone());
@@ -332,11 +332,11 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
     result
 }
 
-/// 候选摘要：分组看 `$desc`，叶子看 `$cmd`；都没有就不给描述。
+/// 候选摘要：分组看 `_desc`，叶子看 `_cmd`；都没有就不给描述。
 fn alias_summary(value: &serde_json::Value) -> Option<String> {
     if let Some(description) = value
         .as_object()
-        .and_then(|object| object.get("$desc"))
+        .and_then(|object| object.get("_desc"))
         .and_then(Description::from_json)
         .and_then(|description| description.text().map(str::to_string))
     {
@@ -346,7 +346,7 @@ fn alias_summary(value: &serde_json::Value) -> Option<String> {
     match value {
         serde_json::Value::String(command) => Some(command.clone()),
         serde_json::Value::Object(object) => object
-            .get("$cmd")
+            .get("_cmd")
             .and_then(|value| value.as_str())
             .map(str::to_string),
         _ => None,
@@ -387,7 +387,7 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         return None;
     }
 
-    // zsh 的 `_normal` 在 shell 当前目录里跑；`$cwd` 不同就会补到别的仓库
+    // zsh 的 `_normal` 在 shell 当前目录里跑；`_cwd` 不同就会补到别的仓库
     let config_dir = hit.resolved.source_path.as_deref().and_then(|p| p.parent());
     let cwd = resolve_working_dir(hit.resolved.definition.cwd.as_deref(), config_dir);
     if !same_dir(&cwd) {
@@ -869,7 +869,7 @@ mod tests {
             "tools",
             &json!({
                 "build": "echo build",
-                "deploy": {"$desc": "发布", "prod": "echo prod", "dev": "echo dev"}
+                "deploy": {"_desc": "发布", "prod": "echo prod", "dev": "echo dev"}
             }),
         );
 
@@ -1592,8 +1592,8 @@ mod tests {
                 "named": "tool -n {0}",
                 "shell": "tool ${HOME} ${args}",
                 "loop": "byk ${args}",
-                "ask": {"$cmd": "tool ${args}", "$mode": "interactive"},
-                "here": {"$cmd": "tool ${args}", "$cwd": "/"}
+                "ask": {"_cmd": "tool ${args}", "_mode": "interactive"},
+                "here": {"_cmd": "tool ${args}", "_cwd": "/"}
             }),
         );
 
@@ -1668,7 +1668,7 @@ mod tests {
         env.add_alias_file(
             "tools",
             &json!({
-                "$var": {"TOOL": "tool --flag"},
+                "_var": {"TOOL": "tool --flag"},
                 "v": "${TOOL} ${args}",
                 "dir": "${byk_dir} ${args}"
             }),

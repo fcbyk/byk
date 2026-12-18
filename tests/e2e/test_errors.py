@@ -68,14 +68,14 @@ def test_run_rejects_reserved_fields(runner):
     runner.prepare_alias_json(
         "ops",
         {
-            "$custom": "echo custom",
-            "build": {"$cmd": "echo hi", "$desc": "desc"},
+            "_custom": "echo custom",
+            "build": {"_cmd": "echo hi", "_desc": "desc"},
         },
     )
 
-    r = runner.run("--scope", "alias@ops", "$custom")
+    r = runner.run("--scope", "alias@ops", "_custom")
     assert r.returncode == 1
-    assert "Not an alias (reserved $ field)" in r.stderr
+    assert "Not an alias (reserved _ field)" in r.stderr
 
     ok = runner.run("--scope", "alias@ops", "build")
     assert ok.returncode == 0, ok.stderr

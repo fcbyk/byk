@@ -27,53 +27,53 @@ struct MergeContext<'a> {
 
 /// 将 source 深度合并进 target。
 ///
-/// 同一层可以同时有 alias（`$cmd` 叶子命令）和 children（嵌套分组）：
-/// string 或含 `$` 前缀的 object 落到 alias，其余 object 递归进 children。
+/// 同一层可以同时有 alias（`_cmd` 叶子命令）和 children（嵌套分组）：
+/// string 或含 `_` 前缀的 object 落到 alias，其余 object 递归进 children。
 fn deep_merge_dict(
     target: &mut MergedConfig,
     source: &serde_json::Map<String, serde_json::Value>,
     ctx: &MergeContext,
 ) {
-    // 提取当前分组的 $cwd / $mode，子级覆盖父级
+    // 提取当前分组的 _cwd / _mode，子级覆盖父级
     let group_cwd = source
-        .get("$cwd")
+        .get("_cwd")
         .and_then(|v| v.as_str())
         .or(ctx.inherited_cwd);
     let group_mode = source
-        .get("$mode")
+        .get("_mode")
         .map(Mode::from_json)
         .or(ctx.inherited_mode);
     // private 与 mode 一样逐层继承；子级显式写 false 可重新暴露
     let group_private = source
-        .get("$private")
+        .get("_private")
         .map(parse_private)
         .unwrap_or(ctx.inherited_private);
-    // $paths 是整体覆盖：子级写了（含空数组）就替换父级，不做数组合并。
+    // _paths 是整体覆盖：子级写了（含空数组）就替换父级，不做数组合并。
     // 类型不对时 parse_paths 返回 None，按「没写」继续继承。
     let group_paths: Vec<String> = source
-        .get("$paths")
+        .get("_paths")
         .and_then(parse_paths)
         .unwrap_or_else(|| ctx.inherited_paths.to_vec());
 
     for (key, val) in source {
-        if key.starts_with('$') {
+        if key.starts_with('_') {
             continue;
         }
 
-        // 节点自己的 $private 优先于分组继承值；字符串节点只能随继承
+        // 节点自己的 _private 优先于分组继承值；字符串节点只能随继承
         let node_private = match val {
             serde_json::Value::Object(inner) => inner
-                .get("$private")
+                .get("_private")
                 .map(parse_private)
                 .unwrap_or(group_private),
             _ => group_private,
         };
 
         if is_alias_value(val) {
-            // 别名对象里的 $paths 优先于分组继承值；空数组同样覆盖
+            // 别名对象里的 _paths 优先于分组继承值；空数组同样覆盖
             let alias_paths: Vec<String> = val
                 .as_object()
-                .and_then(|inner| inner.get("$paths"))
+                .and_then(|inner| inner.get("_paths"))
                 .and_then(parse_paths)
                 .unwrap_or_else(|| group_paths.clone());
 
@@ -107,8 +107,8 @@ fn deep_merge_dict(
             }
         } else if let serde_json::Value::Object(inner) = val {
             let entry = target.entry(key.clone()).or_default();
-            // 分组级 $desc 只描述本组，不继承给子别名；有则写入，无则保留已有值。
-            if let Some(desc) = inner.get("$desc").and_then(Description::from_json) {
+            // 分组级 _desc 只描述本组，不继承给子别名；有则写入，无则保留已有值。
+            if let Some(desc) = inner.get("_desc").and_then(Description::from_json) {
                 entry.description = Some(desc);
             }
             deep_merge_dict(
@@ -126,7 +126,7 @@ fn deep_merge_dict(
     }
 }
 
-/// 把文件并集合并进公共命名空间；`$private` 子树在合并阶段跳过。
+/// 把文件并集合并进公共命名空间；`_private` 子树在合并阶段跳过。
 ///
 /// 每个文件先剪掉 private 与没有可执行别名的空节点，再逐层并入公共树：
 /// 分组子节点取并集，同一叶子被两个文件定义时标记冲突。
@@ -747,9 +747,9 @@ mod tests {
         fs::write(
             cwd.join("p.byk.yml"),
             r#"{
-                "$paths": ["./file"],
+                "_paths": ["./file"],
                 "top": "echo top",
-                "g": { "$paths": ["./group"], "a": "echo a" }
+                "g": { "_paths": ["./group"], "a": "echo a" }
             }"#,
         )
         .unwrap();
@@ -768,10 +768,10 @@ mod tests {
         fs::write(
             cwd.join("p.byk.yml"),
             r#"{
-                "$paths": ["./file"],
+                "_paths": ["./file"],
                 "g": {
-                    "$paths": ["./group"],
-                    "own": { "$cmd": "echo own", "$paths": ["./own"] },
+                    "_paths": ["./group"],
+                    "own": { "_cmd": "echo own", "_paths": ["./own"] },
                     "inherit": "echo inherit"
                 }
             }"#,
@@ -795,10 +795,10 @@ mod tests {
         fs::write(
             cwd.join("p.byk.yml"),
             r#"{
-                "$paths": ["./file"],
+                "_paths": ["./file"],
                 "g": {
-                    "$paths": ["./group"],
-                    "system": { "$cmd": "python", "$paths": [] }
+                    "_paths": ["./group"],
+                    "system": { "_cmd": "python", "_paths": [] }
                 }
             }"#,
         )
@@ -819,8 +819,8 @@ mod tests {
         fs::write(
             cwd.join("p.byk.yml"),
             r#"{
-                "$paths": ["./file"],
-                "g": { "$paths": "./typo", "a": "echo a" }
+                "_paths": ["./file"],
+                "g": { "_paths": "./typo", "a": "echo a" }
             }"#,
         )
         .unwrap();
@@ -839,8 +839,8 @@ mod tests {
             cwd.join("p.byk.yml"),
             r#"{
                 "g": {
-                    "$paths": ["./group"],
-                    "a": { "$cmd": "echo a", "$paths": 42 }
+                    "_paths": ["./group"],
+                    "a": { "_cmd": "echo a", "_paths": 42 }
                 }
             }"#,
         )
@@ -860,8 +860,8 @@ mod tests {
             cwd.join("p.byk.yml"),
             r#"{
                 "g": {
-                    "$cmd": "echo g",
-                    "$paths": ["./g"],
+                    "_cmd": "echo g",
+                    "_paths": ["./g"],
                     "c": "echo c"
                 }
             }"#,
@@ -869,7 +869,7 @@ mod tests {
         .unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        // 叶子互斥：$cmd 与子节点并存 → $cmd 被忽略，g 降级为纯分组。
+        // 叶子互斥：_cmd 与子节点并存 → _cmd 被忽略，g 降级为纯分组。
         assert!(resolved(&merged, &["g"]).is_none());
         assert_eq!(resolved(&merged, &["g", "c"]).unwrap().paths, vec!["./g"]);
     }
@@ -881,7 +881,7 @@ mod tests {
             cwd.join("p.byk.yml"),
             r#"{
                 "win": {
-                    "$desc": "创建软链接，需要管理员权限",
+                    "_desc": "创建软链接，需要管理员权限",
                     "创建目录": "cmd /c mkdir"
                 }
             }"#,
@@ -959,7 +959,7 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.yml"),
-            r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
+            r#"{"dev": {"_desc": "别名组", "build": "echo build"}}"#,
         )
         .unwrap();
         fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
@@ -977,10 +977,10 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             layout.alias_dir().join("g.byk.yml"),
-            r#"{"dev": {"$desc": "别名组", "build": "echo build"}}"#,
+            r#"{"dev": {"_desc": "别名组", "build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"_cwd": "."}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -1004,7 +1004,7 @@ mod tests {
         .unwrap();
         fs::write(
             cwd.join("p.byk.yml"),
-            r#"{"$private": true, "dev": "echo local"}"#,
+            r#"{"_private": true, "dev": "echo local"}"#,
         )
         .unwrap();
 
@@ -1022,9 +1022,9 @@ mod tests {
             r#"{
                 "open": "echo open",
                 "group": {
-                    "$private": true,
+                    "_private": true,
                     "hidden": "echo hidden",
-                    "shown": { "$private": false, "deep": "echo deep" }
+                    "shown": { "_private": false, "deep": "echo deep" }
                 }
             }"#,
         )
@@ -1041,7 +1041,7 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             cwd.join("p.byk.yml"),
-            r#"{"hidden": { "$cmd": "echo hidden", "$private": true }, "open": "echo open"}"#,
+            r#"{"hidden": { "_cmd": "echo hidden", "_private": true }, "open": "echo open"}"#,
         )
         .unwrap();
 
@@ -1056,7 +1056,7 @@ mod tests {
         let (_tmp, layout, cwd) = project();
         fs::write(
             cwd.join("p.byk.yml"),
-            r#"{"$private": true, "hidden": "echo hidden", "group": {"deep": "echo deep"}}"#,
+            r#"{"_private": true, "hidden": "echo hidden", "group": {"deep": "echo deep"}}"#,
         )
         .unwrap();
 
@@ -1091,7 +1091,7 @@ mod tests {
             r#"{"dev": {"build": "echo build"}}"#,
         )
         .unwrap();
-        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"$cwd": "."}}"#).unwrap();
+        fs::write(cwd.join("p.byk.yml"), r#"{"dev": {"_cwd": "."}}"#).unwrap();
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
@@ -1110,7 +1110,7 @@ mod tests {
         .unwrap();
         fs::write(
             cwd.join("p.byk.yml"),
-            r#"{"dev": {"$private": true, "test": "echo test"}}"#,
+            r#"{"dev": {"_private": true, "test": "echo test"}}"#,
         )
         .unwrap();
 
@@ -1131,7 +1131,7 @@ mod tests {
         .unwrap();
         fs::write(
             cwd.join("p.byk.yml"),
-            r#"{"dev": {"$private": true, "shown": {"$private": false, "test": "echo test"}}}"#,
+            r#"{"dev": {"_private": true, "shown": {"_private": false, "test": "echo test"}}}"#,
         )
         .unwrap();
 

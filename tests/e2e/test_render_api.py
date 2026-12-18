@@ -1,13 +1,13 @@
-"""E2E —— 仪表盘渲染（$desc / 嵌套分组 / cwd 后缀）与只读输出契约"""
+"""E2E —— 仪表盘渲染（_desc / 嵌套分组 / cwd 后缀）与只读输出契约"""
 
 import json
 import os
 
 
 def test_dashboard_shows_description(runner):
-    """$desc 替代命令原文出现在仪表盘里"""
+    """_desc 替代命令原文出现在仪表盘里"""
     runner.prepare_alias_json(
-        "r", {"deploy": {"$cmd": "echo d", "$desc": "部署到生产环境"}}
+        "r", {"deploy": {"_cmd": "echo d", "_desc": "部署到生产环境"}}
     )
     r = runner.run()
     assert r.returncode == 0
@@ -16,7 +16,7 @@ def test_dashboard_shows_description(runner):
 
 
 def test_dashboard_falls_back_to_command(runner):
-    """未设置 $desc 时显示命令本身"""
+    """未设置 _desc 时显示命令本身"""
     runner.prepare_alias_json("r", {"build": "make build"})
     r = runner.run()
     assert r.returncode == 0
@@ -24,10 +24,10 @@ def test_dashboard_falls_back_to_command(runner):
 
 
 def test_dashboard_shows_cwd_suffix(runner):
-    """带 $cwd 的别名在仪表盘里附加目录提示"""
+    """带 _cwd 的别名在仪表盘里附加目录提示"""
     work = runner.home / "work"
     work.mkdir(parents=True, exist_ok=True)
-    runner.prepare_alias_json("r", {"w": {"$cmd": "pwd", "$cwd": str(work)}})
+    runner.prepare_alias_json("r", {"w": {"_cmd": "pwd", "_cwd": str(work)}})
     r = runner.run()
     assert r.returncode == 0
     assert "(~/work)" in r.stdout

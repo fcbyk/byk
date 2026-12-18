@@ -8,7 +8,7 @@ use crate::utils::path::expand_home;
 /// 别名工作目录下 `node_modules/.bin` 的变量名；只在执行期解析。
 const CWD_NODE_BIN_VAR: &str = "cwd_node_bin";
 
-/// 把 `$paths` 里的相对条目按配置文件目录展开为绝对路径。
+/// 把 `_paths` 里的相对条目按配置文件目录展开为绝对路径。
 ///
 /// `build_alias_env` 仍会把相对条目按命令落地目录兜底解析，
 /// 但在别名定义里写下的相对路径应当跟着配置文件走——否则从子目录
@@ -28,10 +28,10 @@ pub(super) fn absolutize_paths(paths: &[String], config_dir: Option<&Path>) -> V
         .collect()
 }
 
-/// 把 `$paths` 里的运行期变量替换成具体目录。
+/// 把 `_paths` 里的运行期变量替换成具体目录。
 ///
 /// 目前只有 `${cwd_node_bin}`：工作目录在扫描期还不可知，所以它留在
-/// `$paths` 字符串里，等执行前按解析后的工作目录再换。
+/// `_paths` 字符串里，等执行前按解析后的工作目录再换。
 pub(super) fn resolve_runtime_paths(paths: &[String], working_dir: &Path) -> Vec<String> {
     let node_bin = working_dir
         .join("node_modules")
@@ -54,7 +54,7 @@ pub(super) fn resolve_runtime_paths(paths: &[String], working_dir: &Path) -> Vec
 pub(super) fn build_path_prefixes(working_dir: &Path, custom_paths: &[String]) -> Vec<String> {
     let mut prefixes: Vec<String> = Vec::new();
 
-    // 解析并前置 $paths 条目（保持配置中的顺序，最前的优先级最高）
+    // 解析并前置 _paths 条目（保持配置中的顺序，最前的优先级最高）
     for raw in custom_paths {
         let expanded = expand_home(raw);
         let resolved = if expanded.is_relative() {
@@ -70,9 +70,9 @@ pub(super) fn build_path_prefixes(working_dir: &Path, custom_paths: &[String]) -
     prefixes
 }
 
-/// 构造别名执行环境，将 `$paths` 前置到 PATH。
+/// 构造别名执行环境，将 `_paths` 前置到 PATH。
 ///
-/// `custom_paths` 来自别名文件的 `$paths` 字段，支持 `~` 展开和基于
+/// `custom_paths` 来自别名文件的 `_paths` 字段，支持 `~` 展开和基于
 /// `working_dir` 的相对路径解析。非字符串元素已在扫描阶段过滤。
 pub(super) fn build_alias_env(
     working_dir: &Path,

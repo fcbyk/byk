@@ -51,7 +51,7 @@ pub enum ScopedLookup {
         path: String,
         suggestions: Vec<String>,
     },
-    /// `$` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
+    /// `_` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
     Reserved {
         path: String,
     },

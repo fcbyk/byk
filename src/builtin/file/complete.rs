@@ -221,7 +221,7 @@ fn alias_file_tokens(dir: &Path, prefix: &str) -> Vec<String> {
 
 fn collect_alias_keys(object: &Map<String, Value>, prefix: &str, out: &mut Vec<String>) {
     for (key, value) in object {
-        if key.starts_with('$') {
+        if key.starts_with('_') {
             continue;
         }
         let path = if prefix.is_empty() {
@@ -484,7 +484,7 @@ mod tests {
         let (_temp, layout) = fixture();
         fs::write(
             layout.alias_dir().join("ops.byk.yml"),
-            r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
+            r#"{"build":"echo hi","web":{"_cwd":".","deploy":"echo d"},"_ignored":"x"}"#,
         )
         .unwrap();
 
@@ -526,7 +526,7 @@ mod tests {
         let (_temp, layout) = fixture();
         fs::write(
             layout.alias_dir().join("ops.byk.yml"),
-            r#"{"build":"echo hi","web":{"$cwd":".","deploy":"echo d"},"$ignored":"x"}"#,
+            r#"{"build":"echo hi","web":{"_cwd":".","deploy":"echo d"},"_ignored":"x"}"#,
         )
         .unwrap();
 

@@ -42,7 +42,7 @@ pub(crate) enum FilePathError {
 /// 沿 key 段下钻文件别名树，最长前缀匹配、遇叶子即停。
 ///
 /// 叶子与分组互斥，所以「停在哪」没有歧义：停在叶子时剩下的词是参数，
-/// 停在分组时继续下钻。`$` 开头的段是保留字段，不可寻址。
+/// 停在分组时继续下钻。`_` 开头的段是保留字段，不可寻址。
 pub(crate) fn resolve_file_path(
     file: &AliasFile,
     tokens: &[String],
@@ -68,18 +68,18 @@ pub(crate) fn resolve_file_path(
 
         let obj = current.as_object().ok_or(FilePathError::Invalid)?;
 
-        // 沿路径累积分组级 $cwd / $mode / $paths，子级覆盖父级。
-        if let Some(c) = obj.get("$cwd").and_then(|v| v.as_str()) {
+        // 沿路径累积分组级 _cwd / _mode / _paths，子级覆盖父级。
+        if let Some(c) = obj.get("_cwd").and_then(|v| v.as_str()) {
             group_cwd = Some(c);
         }
-        if let Some(v) = obj.get("$mode") {
+        if let Some(v) = obj.get("_mode") {
             group_mode = Some(Mode::from_json(v));
         }
-        if let Some(paths) = obj.get("$paths").and_then(parse_paths) {
+        if let Some(paths) = obj.get("_paths").and_then(parse_paths) {
             group_paths = Some(paths);
         }
 
-        if token.starts_with('$') {
+        if token.starts_with('_') {
             return Err(FilePathError::Reserved {
                 path: extended(&consumed, token),
             });
@@ -125,11 +125,11 @@ fn extended(consumed: &[String], token: &str) -> Vec<String> {
     path
 }
 
-/// 可寻址的子 key：`$` 开头的是元数据，不进建议。
+/// 可寻址的子 key：`_` 开头的是元数据，不进建议。
 fn child_keys(object: &serde_json::Map<String, Value>) -> Vec<String> {
     object
         .keys()
-        .filter(|key| !key.starts_with('$'))
+        .filter(|key| !key.starts_with('_'))
         .cloned()
         .collect()
 }
@@ -158,7 +158,7 @@ fn build_leaf(
     let definition = to_alias_definition(&value);
     let effective_paths = current
         .as_object()
-        .and_then(|obj| obj.get("$paths"))
+        .and_then(|obj| obj.get("_paths"))
         .and_then(parse_paths)
         .or(group_paths)
         .unwrap_or_else(|| file.inherited_paths.clone());
@@ -176,7 +176,7 @@ fn build_leaf(
 
 /// 把分组子树转成 help 渲染需要的 `MergedConfig`。
 ///
-/// 文件作用域可见全部别名，`$private` 不在这里过滤。
+/// 文件作用域可见全部别名，`_private` 不在这里过滤。
 fn build_group_children(
     file: &AliasFile,
     object: &serde_json::Map<String, Value>,
@@ -186,18 +186,18 @@ fn build_group_children(
     inherited_paths: Option<Vec<String>>,
 ) -> MergedConfig {
     let group_cwd = object
-        .get("$cwd")
+        .get("_cwd")
         .and_then(|v| v.as_str())
         .or(inherited_cwd);
-    let group_mode = object.get("$mode").map(Mode::from_json).or(inherited_mode);
+    let group_mode = object.get("_mode").map(Mode::from_json).or(inherited_mode);
     let group_paths = object
-        .get("$paths")
+        .get("_paths")
         .and_then(parse_paths)
         .or(inherited_paths);
 
     let mut children = HashMap::new();
     for (key, value) in object {
-        if key.starts_with('$') {
+        if key.starts_with('_') {
             continue;
         }
 
@@ -235,7 +235,7 @@ fn build_group_children(
                         group_mode,
                         group_paths.clone(),
                     ),
-                    description: inner.get("$desc").and_then(Description::from_json),
+                    description: inner.get("_desc").and_then(Description::from_json),
                     ..Default::default()
                 },
             );

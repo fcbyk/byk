@@ -22,7 +22,7 @@ def test_scope_group_lists_sub_aliases(runner):
         "ops",
         {
             "dev": {
-                "build": {"$cmd": "echo build", "$desc": "Build"},
+                "build": {"_cmd": "echo build", "_desc": "Build"},
                 "test": {"unit": "echo unit"},
             }
         },
@@ -93,7 +93,7 @@ def test_scope_miss_suggests_siblings(runner):
 
 def test_scope_reaches_private_aliases(runner):
     runner.prepare_alias_json(
-        "ops", {"scratch": {"$private": True, "$cmd": "echo scratch"}}
+        "ops", {"scratch": {"_private": True, "_cmd": "echo scratch"}}
     )
     assert runner.run("scratch").returncode == 1
     r = runner.run("--scope", "alias@ops", "scratch")

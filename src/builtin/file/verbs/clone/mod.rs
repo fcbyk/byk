@@ -92,8 +92,8 @@ mod imp {
             eprintln!(
                 "{}",
                 trf!(
-                    "Skipped {} {} marked $clone: false",
-                    "已跳过 {} 个标记 $clone: false 的{}",
+                    "Skipped {} {} marked _clone: false",
+                    "已跳过 {} 个标记 _clone: false 的{}",
                     prepared.skipped,
                     noun
                 )
@@ -102,7 +102,7 @@ mod imp {
         Ok(())
     }
 
-    /// clone 的写回：剔除 `$clone: false` 的子树。
+    /// clone 的写回：剔除 `_clone: false` 的子树。
     ///
     /// `changed` 只决定要不要重新序列化。
     #[derive(Debug)]
@@ -140,18 +140,18 @@ mod imp {
         Ok(yaml::pretty_line(root)?.into_bytes())
     }
 
-    /// 按 `$clone` 的继承规则剔除内容；根上没写时默认 `true`。
+    /// 按 `_clone` 的继承规则剔除内容；根上没写时默认 `true`。
     ///
-    /// 与 `$private` 不同，`false` 的**分组**不整段删除：它只是给子级一个默认值，
+    /// 与 `_private` 不同，`false` 的**分组**不整段删除：它只是给子级一个默认值，
     /// 子级写 `true` 仍可重新暴露。真正被删的是别名叶子和剪空后的分组骨架。
     pub(crate) fn strip_clone_disabled(root: &mut Value) -> Result<Strip, String> {
         let Some(object) = root.as_object_mut() else {
             return Ok(Strip::default());
         };
-        let root_clone = object.get("$clone").map(parse_clone).unwrap_or(true);
+        let root_clone = object.get("_clone").map(parse_clone).unwrap_or(true);
         let mut strip = Strip::default();
         strip_object(object, root_clone, &mut strip);
-        if object.remove("$clone").is_some() {
+        if object.remove("_clone").is_some() {
             strip.changed = true;
         }
 
@@ -159,8 +159,8 @@ mod imp {
         let empty = is_meta_only(object);
         if empty && (!root_clone || strip.removed) {
             return Err(tr!(
-                "Nothing to clone: every alias is marked $clone: false",
-                "没有可克隆的内容：所有别名都标记了 $clone: false"
+                "Nothing to clone: every alias is marked _clone: false",
+                "没有可克隆的内容：所有别名都标记了 _clone: false"
             )
             .to_string());
         }
@@ -169,7 +169,7 @@ mod imp {
 
     #[derive(Default)]
     pub(crate) struct Strip {
-        /// 需要重新序列化：删过内容，或删过 `$clone` 标记
+        /// 需要重新序列化：删过内容，或删过 `_clone` 标记
         pub(crate) changed: bool,
         /// 真的删过内容；决定「剪空」是否算失败
         pub(crate) removed: bool,
@@ -180,7 +180,7 @@ mod imp {
     fn strip_object(object: &mut Map<String, Value>, inherited: bool, strip: &mut Strip) {
         let keys: Vec<String> = object
             .keys()
-            .filter(|key| !key.starts_with('$'))
+            .filter(|key| !key.starts_with('_'))
             .cloned()
             .collect();
 
@@ -188,8 +188,8 @@ mod imp {
             let remove = match object.get_mut(&key) {
                 None => false,
                 Some(Value::Object(inner)) => {
-                    // 节点自己的 $clone 优先于父级给的默认值
-                    let node_clone = inner.get("$clone").map(parse_clone).unwrap_or(inherited);
+                    // 节点自己的 _clone 优先于父级给的默认值
+                    let node_clone = inner.get("_clone").map(parse_clone).unwrap_or(inherited);
                     let is_alias = is_meta_object(inner);
                     if !node_clone && is_alias {
                         strip.removed = true;
@@ -199,12 +199,12 @@ mod imp {
                         let removed_before = strip.removed;
                         strip_object(inner, node_clone, strip);
                         let children_removed = strip.removed && !removed_before;
-                        if inner.remove("$clone").is_some() {
+                        if inner.remove("_clone").is_some() {
                             strip.changed = true;
                         }
                         // 分组失去全部子节点才剪掉；本来就没写标记的空分组保持原样
                         !is_alias
-                            && inner.keys().all(|key| key.starts_with('$'))
+                            && inner.keys().all(|key| key.starts_with('_'))
                             && (!node_clone || children_removed)
                     }
                 }
@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(prepared.body, content.as_bytes(), "没有标记就是纯字节副本");
     }
 
-    // ---------- prepare：$clone 裁剪 ----------
+    // ---------- prepare：_clone 裁剪 ----------
 
     fn strip(content: &str) -> Prepared {
         prepared(content, &remote())
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn prepare_drops_marked_aliases_and_all_tags() {
         let prepared =
-            strip(r#"{"keep": "echo keep", "mine": {"$clone": false, "$cmd": "echo mine"}}"#);
+            strip(r#"{"keep": "echo keep", "mine": {"_clone": false, "_cmd": "echo mine"}}"#);
         let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"keep": "echo keep"}));
@@ -487,12 +487,12 @@ mod tests {
     fn prepare_keeps_the_group_skeleton_for_reexposed_children() {
         let prepared = strip(
             r#"{
-                "$clone": false,
+                "_clone": false,
                 "mine": "echo mine",
                 "group": {
-                    "$clone": false,
+                    "_clone": false,
                     "hidden": "echo hidden",
-                    "shared": {"$clone": true, "run": "echo run"}
+                    "shared": {"_clone": true, "run": "echo run"}
                 }
             }"#,
         );
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn prepare_removes_a_true_tag_without_counting_it_as_skipped() {
-        let prepared = strip(r#"{"$clone": true, "build": "echo build"}"#);
+        let prepared = strip(r#"{"_clone": true, "build": "echo build"}"#);
         let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert_eq!(doc, json!({"build": "echo build"}));
@@ -514,13 +514,13 @@ mod tests {
     #[test]
     fn prepare_refuses_when_every_alias_is_marked() {
         for content in [
-            r#"{"$clone": false, "mine": "echo mine"}"#,
-            r#"{"mine": {"$clone": false, "$cmd": "echo mine"}}"#,
-            r#"{"group": {"$clone": false, "mine": "echo mine"}}"#,
+            r#"{"_clone": false, "mine": "echo mine"}"#,
+            r#"{"mine": {"_clone": false, "_cmd": "echo mine"}}"#,
+            r#"{"group": {"_clone": false, "mine": "echo mine"}}"#,
         ] {
             let err = prepare(content.as_bytes(), &remote()).unwrap_err();
             assert_eq!(
-                err, "Nothing to clone: every alias is marked $clone: false",
+                err, "Nothing to clone: every alias is marked _clone: false",
                 "{content}"
             );
         }
@@ -528,7 +528,7 @@ mod tests {
 
     #[test]
     fn prepare_still_clones_an_empty_document() {
-        // 没写过 $clone 的空文件维持原行为：clone 出同样的字节副本
+        // 没写过 _clone 的空文件维持原行为：clone 出同样的字节副本
         let prepared = prepared("{}", &remote());
         assert_eq!(prepared.body, b"{}");
     }
@@ -545,16 +545,16 @@ mod tests {
     fn prepare_strips_and_drops_tags_in_one_write() {
         let prepared = strip(
             r#"{
-                "$clone": false,
+                "_clone": false,
                 "mine": "echo mine",
-                "keep": {"$cmd": "echo keep", "$clone": true}
+                "keep": {"_cmd": "echo keep", "_clone": true}
             }"#,
         );
         let doc: Value = yaml::parse_slice(&prepared.body).unwrap();
 
         assert!(doc.get("mine").is_none());
-        assert_eq!(doc["keep"]["$cmd"], "echo keep");
-        assert!(doc["keep"].get("$clone").is_none());
+        assert_eq!(doc["keep"]["_cmd"], "echo keep");
+        assert!(doc["keep"].get("_clone").is_none());
         assert_eq!(prepared.skipped, 1);
     }
 
@@ -565,7 +565,7 @@ mod tests {
         let source = source_file(
             temp.path(),
             "src.byk.yml",
-            r#"{"$clone": false, "mine": "echo mine"}"#,
+            r#"{"_clone": false, "mine": "echo mine"}"#,
         );
 
         let err = run(
@@ -576,7 +576,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert_eq!(err, "Nothing to clone: every alias is marked $clone: false");
+        assert_eq!(err, "Nothing to clone: every alias is marked _clone: false");
         assert!(!layout.alias_dir().join("ops.byk.yml").exists());
     }
 }

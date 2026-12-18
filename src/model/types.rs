@@ -54,7 +54,7 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
-/// `$desc` 的取值：一段通用描述，或按界面语言分开的 `{ "zh": ..., "en": ... }`。
+/// `_desc` 的取值：一段通用描述，或按界面语言分开的 `{ "zh": ..., "en": ... }`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Description {
     /// 字符串写法：所有界面语言共用。
@@ -104,27 +104,27 @@ impl Description {
 #[serde(untagged)]
 pub enum AliasValue {
     Str(String),
-    /// 对象格式：{ "$cmd": "...", "$cwd": "...", "$mode": "silent", "$desc": "...", "$recursive": true }
+    /// 对象格式：{ "_cmd": "...", "_cwd": "...", "_mode": "silent", "_desc": "...", "_recursive": true }
     Meta {
-        #[serde(rename = "$cmd")]
+        #[serde(rename = "_cmd")]
         cmd: String,
-        #[serde(rename = "$cwd")]
+        #[serde(rename = "_cwd")]
         #[serde(default)]
         cwd: Option<String>,
-        #[serde(rename = "$mode")]
+        #[serde(rename = "_mode")]
         #[serde(default)]
         mode: Option<Mode>,
-        #[serde(rename = "$desc")]
+        #[serde(rename = "_desc")]
         #[serde(default, deserialize_with = "deserialize_description")]
         description: Option<Description>,
         /// 允许该别名在调用链上重复进入，用于刻意自调用（如 `FOO=1 byk build`）
-        #[serde(rename = "$recursive")]
+        #[serde(rename = "_recursive")]
         #[serde(default, deserialize_with = "deserialize_recursive")]
         recursive: Option<bool>,
     },
 }
 
-/// `$desc` 的解析：字符串或 `{ "zh": ..., "en": ... }`；其他形状让整条别名不成立，
+/// `_desc` 的解析：字符串或 `{ "zh": ..., "en": ... }`；其他形状让整条别名不成立，
 /// 与校验层给出的「已忽略该别名」保持一致。
 fn deserialize_description<'de, D>(deserializer: D) -> Result<Option<Description>, D::Error>
 where
@@ -133,13 +133,13 @@ where
     let raw = serde_json::Value::deserialize(deserializer)?;
     Description::from_json(&raw)
         .map(Some)
-        .ok_or_else(|| serde::de::Error::custom("$desc must be a string or a { zh, en } object"))
+        .ok_or_else(|| serde::de::Error::custom("_desc must be a string or a { zh, en } object"))
 }
 
-/// `$recursive` 的宽容解析：布尔为准，`"true"` / `1` 之类也认，其余按假处理。
+/// `_recursive` 的宽容解析：布尔为准，`"true"` / `1` 之类也认，其余按假处理。
 ///
-/// 与 `$mode` 同一套思路——字段写错不该让整条别名从命名空间里静默消失，
-/// 那比把 `$recursive` 当成 `false` 难查得多。
+/// 与 `_mode` 同一套思路——字段写错不该让整条别名从命名空间里静默消失，
+/// 那比把 `_recursive` 当成 `false` 难查得多。
 fn deserialize_recursive<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -163,7 +163,7 @@ pub struct AliasDefinition {
     /// 执行方式，默认 `Mode::Normal`
     pub mode: Mode,
     pub description: Option<Description>,
-    /// 是否放行调用链上的重复进入（`$recursive`）
+    /// 是否放行调用链上的重复进入（`_recursive`）
     pub recursive: bool,
 }
 
@@ -199,16 +199,16 @@ pub struct AliasFile {
     /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
     pub scope: Scope,
-    /// 过滤后的原始文档（已去除 $cwd/$mode/$private/$clone/$paths/$var，已过滤非法 key）
+    /// 过滤后的原始文档（已去除 _cwd/_mode/_private/_clone/_paths/_var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,
-    /// 文件级 $cwd，所有子别名自动继承（除非自行指定）
+    /// 文件级 _cwd，所有子别名自动继承（除非自行指定）
     pub inherited_cwd: Option<String>,
-    /// 文件级 $mode，所有子别名自动继承（除非自行指定）
+    /// 文件级 _mode，所有子别名自动继承（除非自行指定）
     pub inherited_mode: Option<Mode>,
-    /// 文件级 $private：为真时不进入合并空间，只能通过 `--scope work@file key` 调用
+    /// 文件级 _private：为真时不进入合并空间，只能通过 `--scope work@file key` 调用
     pub inherited_private: bool,
-    /// 文件级 $paths，需要前置到 PATH 环境变量的目录列表
+    /// 文件级 _paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
 }
 
@@ -220,7 +220,7 @@ pub struct ResolvedAlias {
     pub source: String,
     /// 来源配置文件路径（文件本身，非目录）
     pub source_path: Option<PathBuf>,
-    /// 解析后生效的 `$paths`（文件 / 分组 / 别名逐层覆盖的结果），需要前置到 PATH 环境变量
+    /// 解析后生效的 `_paths`（文件 / 分组 / 别名逐层覆盖的结果），需要前置到 PATH 环境变量
     pub paths: Vec<String>,
 }
 
@@ -229,7 +229,7 @@ pub struct ResolvedAlias {
 pub struct MergedNode {
     pub alias: Option<ResolvedAlias>,
     pub children: HashMap<String, MergedNode>,
-    /// 分组级 `$desc`：只描述本组，不继承给子别名；被多个文件贡献时丢弃。
+    /// 分组级 `_desc`：只描述本组，不继承给子别名；被多个文件贡献时丢弃。
     pub description: Option<Description>,
     /// 贡献过这个节点的文件 key。多个来源时说明分组发生了合并。
     pub sources: Vec<String>,
@@ -282,8 +282,8 @@ mod tests {
     #[test]
     fn meta_accepts_a_localized_description() {
         let value: AliasValue = serde_json::from_value(json!({
-            "$cmd": "make",
-            "$desc": {"zh": "构建", "en": "Build"}
+            "_cmd": "make",
+            "_desc": {"zh": "构建", "en": "Build"}
         }))
         .unwrap();
         let definition = to_alias_definition(&value);
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn meta_with_an_invalid_description_is_rejected() {
         assert!(
-            serde_json::from_value::<AliasValue>(json!({"$cmd": "make", "$desc": 42})).is_err()
+            serde_json::from_value::<AliasValue>(json!({"_cmd": "make", "_desc": 42})).is_err()
         );
     }
 }

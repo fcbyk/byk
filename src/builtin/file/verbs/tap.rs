@@ -142,10 +142,10 @@ fn validate_key(key: &str) -> Result<(), String> {
     if key.is_empty() || key == "." || key == ".." || key.contains('/') {
         return Err(shape_error());
     }
-    if key.starts_with('$') {
+    if key.starts_with('_') {
         return Err(trf!(
-            "Tap key is reserved for metadata: {:?}\nHint: keys starting with `$` are ignored by the index",
-            "Tap key 是保留的元数据字段：{:?}\n提示：索引会忽略以 `$` 开头的 key",
+            "Tap key is reserved for metadata: {:?}\nHint: keys starting with `_` are ignored by the index",
+            "Tap key 是保留的元数据字段：{:?}\n提示：索引会忽略以 `_` 开头的 key",
             key
         ));
     }
@@ -180,7 +180,7 @@ pub(super) enum Entry {
     Inline(Value),
 }
 
-/// 从索引里取出请求的键。`$` 开头的键是元数据，不参与查找。
+/// 从索引里取出请求的键。`_` 开头的键是元数据，不参与查找。
 ///
 /// `index` 是索引的 URL，只用于报错定位。
 pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, String> {
@@ -224,7 +224,7 @@ pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, Str
 fn missing_key(object: &Map<String, Value>, spec: &Spec, index: &str) -> String {
     let mut keys: Vec<&str> = object
         .keys()
-        .filter(|key| !key.starts_with('$'))
+        .filter(|key| !key.starts_with('_'))
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
@@ -484,7 +484,7 @@ mod tests {
 
     #[test]
     fn rejects_reserved_metadata_keys() {
-        let err = parse_source("aaa/bb/$schema").unwrap_err();
+        let err = parse_source("aaa/bb/_schema").unwrap_err();
         assert!(err.contains("reserved for metadata"), "{err}");
     }
 
@@ -517,7 +517,7 @@ mod tests {
     fn selects_the_requested_entry() {
         let index = br#"{
             "build": "aliases/build.byk.yml",
-            "$schema": "https://example.com/tap.schema.json"
+            "_schema": "https://example.com/tap.schema.json"
         }"#;
         assert_eq!(
             select(index, &spec(), "idx").unwrap(),
@@ -538,11 +538,11 @@ mod tests {
     #[test]
     fn missing_key_lists_sorted_entries_without_metadata() {
         let spec = parse_source("aaa/bb/nope").unwrap();
-        let err = select(br#"{"z": "1", "a": "2", "$x": "3"}"#, &spec, "idx").unwrap_err();
+        let err = select(br#"{"z": "1", "a": "2", "_x": "3"}"#, &spec, "idx").unwrap_err();
 
         assert!(err.contains("Tap key not found: \"nope\""), "{err}");
         assert!(err.contains("Available: a, z"), "{err}");
-        assert!(!err.contains("$x"), "{err}");
+        assert!(!err.contains("_x"), "{err}");
     }
 
     #[test]

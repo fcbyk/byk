@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn pretty_line_roundtrips_a_mapping() {
-        let value = json!({"build": "echo hi", "web": {"$cmd": "echo web"}});
+        let value = json!({"build": "echo hi", "web": {"_cmd": "echo web"}});
         let text = pretty_line(&value).unwrap();
 
         assert!(text.ends_with('\n'));

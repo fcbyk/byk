@@ -5,7 +5,7 @@ use crate::i18n::trf;
 /// 调用链标记：逗号分隔的别名身份，随环境变量下发给子进程。
 ///
 /// 环境变量是唯一能被任意 shell 透传的通道。`env -i` 或常驻交互 shell 会让标记丢失或滞留，
-/// 由深度上限兜底；`BYK_ALLOW_RECURSION` / `$recursive` 可显式跳过检查。
+/// 由深度上限兜底；`BYK_ALLOW_RECURSION` / `_recursive` 可显式跳过检查。
 pub(super) const ENV_ALIAS_STACK: &str = "BYK_ALIAS_STACK";
 
 /// 逃生口：置为真值时跳过环路检查（深度上限仍然生效）。

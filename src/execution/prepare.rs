@@ -16,9 +16,9 @@ use super::placeholder::parse_alias_arguments_with_mapping;
 pub(crate) struct ResolvedCommand {
     /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板
     pub(crate) command: String,
-    /// 解析后的工作目录（`$cwd` + `~` 展开 + 相对路径已解析）
+    /// 解析后的工作目录（`_cwd` + `~` 展开 + 相对路径已解析）
     pub(crate) cwd: PathBuf,
-    /// 需要前置到 PATH 的目录列表（`$paths` 展开后的结果，已绝对化）
+    /// 需要前置到 PATH 的目录列表（`_paths` 展开后的结果，已绝对化）
     pub(crate) paths: Vec<String>,
     /// 执行方式：`normal` / `interactive` / `silent`
     pub(crate) mode: Mode,
@@ -34,7 +34,7 @@ pub(crate) struct ResolvedCommand {
 pub(crate) fn prepare(resolved: &ResolvedAlias, args: &[String]) -> ResolvedCommand {
     let definition = &resolved.definition;
 
-    // 相对 $paths 以配置文件所在目录为基准，与 execute_alias 保持一致
+    // 相对 _paths 以配置文件所在目录为基准，与 execute_alias 保持一致
     let config_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
     let working_dir = resolve_working_dir(definition.cwd.as_deref(), config_dir);
     // ${cwd_node_bin} 依赖工作目录，扫描期展开不了，这里再换成绝对路径

@@ -37,9 +37,9 @@ def test_merge_sinks_file_level_properties_for_a_local_source(runner, tmp_path):
     source.write_text(
         json.dumps(
             {
-                "$cwd": "./web",
-                "$private": True,
-                "$paths": ["./bin"],
+                "_cwd": "./web",
+                "_private": True,
+                "_paths": ["./bin"],
                 "build": "cargo build",
             }
         ),
@@ -50,17 +50,17 @@ def test_merge_sinks_file_level_properties_for_a_local_source(runner, tmp_path):
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.yml")["build"] == {
-        "$cmd": "cargo build",
-        "$cwd": str(project / "web"),
-        "$paths": [str(project / "bin")],
-        "$private": True,
+        "_cmd": "cargo build",
+        "_cwd": str(project / "web"),
+        "_paths": [str(project / "bin")],
+        "_private": True,
     }
 
 
 def test_merge_neutralizes_target_file_level_defaults(runner, tmp_path):
     runner.prepare_alias_json(
         "ops",
-        {"$cwd": "/app", "$private": True, "existing": "echo existing"},
+        {"_cwd": "/app", "_private": True, "existing": "echo existing"},
     )
     source = write_source(tmp_path, {"run": "echo run"})
 
@@ -68,9 +68,9 @@ def test_merge_neutralizes_target_file_level_defaults(runner, tmp_path):
 
     assert result.returncode == 0
     assert read(runner.byk_dir / "alias" / "ops.byk.yml")["run"] == {
-        "$cmd": "echo run",
-        "$cwd": "${work_dir}",
-        "$private": False,
+        "_cmd": "echo run",
+        "_cwd": "${work_dir}",
+        "_private": False,
     }
 
 

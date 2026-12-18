@@ -26,7 +26,7 @@ use environment::{absolutize_paths, resolve_runtime_paths};
 use interactive::execute_interactive_impl;
 use runner::execute_direct_impl;
 
-/// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`$mode` 决定怎么跑
+/// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`_mode` 决定怎么跑
 /// （`normal` 直接执行、`interactive` 逐项提示、`silent` 全静默）。
 ///
 /// 入口先做调用链检查：命中重入就报错退出，不把一行配置笔误变成上千个进程的
@@ -46,8 +46,8 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
                 eprintln!(
                     "{}",
                     trf!(
-                        "Hint: if this self-invocation is intentional, add \"$recursive\": true to the alias or set {}=1",
-                        "提示：如果这次自我调用是有意的，在别名里加 \"$recursive\": true，或设置 {}=1",
+                        "Hint: if this self-invocation is intentional, add \"_recursive\": true to the alias or set {}=1",
+                        "提示：如果这次自我调用是有意的，在别名里加 \"_recursive\": true，或设置 {}=1",
                         ENV_ALLOW_RECURSION
                     )
                 );
@@ -61,7 +61,7 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
     let cwd = definition.cwd;
     let mode = definition.mode;
 
-    // 相对 $paths 以配置文件所在目录为基准，与调用时的当前目录无关
+    // 相对 _paths 以配置文件所在目录为基准，与调用时的当前目录无关
     let config_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
     let working_dir = resolve_working_dir(cwd.as_deref(), config_dir);
     // ${cwd_node_bin} 依赖工作目录，扫描期展开不了，这里再换成绝对路径

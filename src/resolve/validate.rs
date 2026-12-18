@@ -1,4 +1,4 @@
-//! 扫描期校验：字段类型与 `$mode` 取值。
+//! 扫描期校验：字段类型与 `_mode` 取值。
 //!
 //! 校验只产出诊断，不改动别名数据。
 
@@ -40,7 +40,7 @@ pub(super) fn validate_aliases(
 ) {
     // prefix 是完整的点号 key；顶层从文件 key 开始。
     for (key, value) in object {
-        if key.starts_with('$') {
+        if key.starts_with('_') {
             continue;
         }
         let path = format!("{}.{}", prefix, key);
@@ -78,10 +78,10 @@ pub(super) fn validate_aliases(
             }
             continue;
         };
-        let is_alias = inner.contains_key("$cmd");
+        let is_alias = inner.contains_key("_cmd");
 
         if is_alias {
-            if let Some(cmd) = inner.get("$cmd") {
+            if let Some(cmd) = inner.get("_cmd") {
                 if cmd.is_array() {
                     if let Some(issue) = command_array_issue(cmd) {
                         push_doc_diagnostic(
@@ -90,8 +90,8 @@ pub(super) fn validate_aliases(
                             owner,
                             doc,
                             trf!(
-                                "alias \"{}\": $cmd array {}; alias ignored",
-                                "别名 \"{}\": $cmd 数组{}；已忽略该别名",
+                                "alias \"{}\": _cmd array {}; alias ignored",
+                                "别名 \"{}\": _cmd 数组{}；已忽略该别名",
                                 path,
                                 issue
                             ),
@@ -104,14 +104,14 @@ pub(super) fn validate_aliases(
                         owner,
                         doc,
                         trf!(
-                            "alias \"{}\": $cmd must be a string or an array of strings; alias ignored",
-                            "别名 \"{}\": $cmd 必须是字符串或字符串数组；已忽略该别名",
+                            "alias \"{}\": _cmd must be a string or an array of strings; alias ignored",
+                            "别名 \"{}\": _cmd 必须是字符串或字符串数组；已忽略该别名",
                             path
                         ),
                     );
                 }
             }
-            if let Some(cwd) = inner.get("$cwd")
+            if let Some(cwd) = inner.get("_cwd")
                 && !cwd.is_string()
             {
                 push_doc_diagnostic(
@@ -120,13 +120,13 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": $cwd must be a string; alias ignored",
-                        "别名 \"{}\"：$cwd 必须是字符串；已忽略该别名",
+                        "alias \"{}\": _cwd must be a string; alias ignored",
+                        "别名 \"{}\"：_cwd 必须是字符串；已忽略该别名",
                         path
                     ),
                 );
             }
-            if let Some(description) = inner.get("$desc")
+            if let Some(description) = inner.get("_desc")
                 && Description::from_json(description).is_none()
             {
                 push_doc_diagnostic(
@@ -135,28 +135,28 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": $desc must be a string or an object with `zh` / `en` strings; alias ignored",
-                        "别名 \"{}\"：$desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略该别名",
+                        "alias \"{}\": _desc must be a string or an object with `zh` / `en` strings; alias ignored",
+                        "别名 \"{}\"：_desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略该别名",
                         path
                     ),
                 );
             }
-            // 叶子互斥：既有 $cmd 又有普通子键 → $cmd 被忽略、节点降级为分组。
-            if inner.keys().any(|key| !key.starts_with('$')) {
+            // 叶子互斥：既有 _cmd 又有普通子键 → _cmd 被忽略、节点降级为分组。
+            if inner.keys().any(|key| !key.starts_with('_')) {
                 push_doc_diagnostic(
                     diagnostics,
                     Level::Error,
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": has both $cmd and child keys; $cmd ignored, treated as a group",
-                        "别名 \"{}\"：同时有 $cmd 和子键；$cmd 已忽略，按分组处理",
+                        "alias \"{}\": has both _cmd and child keys; _cmd ignored, treated as a group",
+                        "别名 \"{}\"：同时有 _cmd 和子键；_cmd 已忽略，按分组处理",
                         path
                     ),
                 );
             }
         } else {
-            if let Some(cwd) = inner.get("$cwd")
+            if let Some(cwd) = inner.get("_cwd")
                 && !cwd.is_string()
             {
                 push_doc_diagnostic(
@@ -165,14 +165,14 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "group \"{}\": $cwd must be a string; ignored",
-                        "分组 \"{}\"：$cwd 必须是字符串；已忽略",
+                        "group \"{}\": _cwd must be a string; ignored",
+                        "分组 \"{}\"：_cwd 必须是字符串；已忽略",
                         path
                     ),
                 );
             }
 
-            if let Some(description) = inner.get("$desc")
+            if let Some(description) = inner.get("_desc")
                 && Description::from_json(description).is_none()
             {
                 push_doc_diagnostic(
@@ -181,15 +181,15 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "group \"{}\": $desc must be a string or an object with `zh` / `en` strings; ignored",
-                        "分组 \"{}\"：$desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略",
+                        "group \"{}\": _desc must be a string or an object with `zh` / `en` strings; ignored",
+                        "分组 \"{}\"：_desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略",
                         path
                     ),
                 );
             }
         }
 
-        if let Some(private) = inner.get("$private")
+        if let Some(private) = inner.get("_private")
             && !is_valid_private(private)
         {
             push_doc_diagnostic(
@@ -198,15 +198,15 @@ pub(super) fn validate_aliases(
                 owner,
                 doc,
                 trf!(
-                    "\"{}\": $private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
-                    "\"{}\"：$private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
+                    "\"{}\": _private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
+                    "\"{}\"：_private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
                     path,
                     private
                 ),
             );
         }
 
-        if let Some(clone) = inner.get("$clone")
+        if let Some(clone) = inner.get("_clone")
             && !is_valid_clone(clone)
         {
             push_doc_diagnostic(
@@ -215,15 +215,15 @@ pub(super) fn validate_aliases(
                 owner,
                 doc,
                 trf!(
-                    "\"{}\": $clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
-                    "\"{}\"：$clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
+                    "\"{}\": _clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
+                    "\"{}\"：_clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
                     path,
                     clone
                 ),
             );
         }
 
-        if let Some(raw) = inner.get("$paths") {
+        if let Some(raw) = inner.get("_paths") {
             validate_paths_value(raw, &path, is_alias, doc, owner, diagnostics);
         }
 
@@ -256,7 +256,7 @@ fn invalid_key_reason(key: &str) -> Option<&'static str> {
     }
 }
 
-/// 分组 / 别名级 `$paths` 只认字符串数组；写错时告警并按「没写」继续继承。
+/// 分组 / 别名级 `_paths` 只认字符串数组；写错时告警并按「没写」继续继承。
 fn validate_paths_value(
     raw: &serde_json::Value,
     path: &str,
@@ -277,8 +277,8 @@ fn validate_paths_value(
             owner,
             doc,
             trf!(
-                "{} \"{}\": $paths must be an array of strings; ignored",
-                "{} \"{}\"：$paths 必须是字符串数组；已忽略",
+                "{} \"{}\": _paths must be an array of strings; ignored",
+                "{} \"{}\"：_paths 必须是字符串数组；已忽略",
                 label,
                 path
             ),
@@ -294,8 +294,8 @@ fn validate_paths_value(
             owner,
             doc,
             trf!(
-                "{} \"{}\": $paths contains {} non-string {}; ignored",
-                "{} \"{}\"：$paths 包含 {} 个非字符串{}；已忽略",
+                "{} \"{}\": _paths contains {} non-string {}; ignored",
+                "{} \"{}\"：_paths 包含 {} 个非字符串{}；已忽略",
                 label,
                 path,
                 dropped,
@@ -309,13 +309,13 @@ fn validate_paths_value(
     }
 }
 
-/// `$mode` 只认三个值；写错时告警并回落 `normal`。
+/// `_mode` 只认三个值；写错时告警并回落 `normal`。
 ///
 /// 必须在这里喊一声：把它拼成 `"interactiv"` 会让一条本该确认的危险命令
 /// 直接执行，是「配置写了没生效」里后果最重的一种。
 ///
 /// 只走 object：数组在 `filter_invalid_keys` 里本来就会被整段丢掉，
-/// 里面的 `$mode` 属于死配置，不值得为它再递归一层。
+/// 里面的 `_mode` 属于死配置，不值得为它再递归一层。
 pub(super) fn warn_invalid_modes(
     value: &serde_json::Value,
     doc: &Path,
@@ -326,7 +326,7 @@ pub(super) fn warn_invalid_modes(
         return;
     };
 
-    if let Some(raw) = obj.get("$mode")
+    if let Some(raw) = obj.get("_mode")
         && !matches!(
             raw.as_str(),
             Some("normal") | Some("interactive") | Some("silent")
@@ -338,8 +338,8 @@ pub(super) fn warn_invalid_modes(
             owner,
             doc,
             trf!(
-                "$mode must be one of normal|interactive|silent, got {} (treated as normal)",
-                "$mode 必须是 normal|interactive|silent 之一，实际是 {}（按 normal 处理）",
+                "_mode must be one of normal|interactive|silent, got {} (treated as normal)",
+                "_mode 必须是 normal|interactive|silent 之一，实际是 {}（按 normal 处理）",
                 raw
             ),
         );

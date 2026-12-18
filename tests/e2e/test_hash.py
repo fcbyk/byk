@@ -466,7 +466,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
 def test_non_work_private_alias_semantics_are_preserved(runner, tmp_path):
     runner.prepare_alias_json(
         "priv",
-        {"secret": {"$cmd": "echo secret", "$private": True}, "public": "echo public"},
+        {"secret": {"_cmd": "echo secret", "_private": True}, "public": "echo public"},
     )
     enable_lock(runner)
 

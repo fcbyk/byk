@@ -125,8 +125,8 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     runner.prepare_alias_json(
         "i18n",
         {
-            "build": {"$cmd": "echo build", "$desc": {"zh": "构建", "en": "Build"}},
-            "dev": {"$desc": {"zh": "开发", "en": "Development"}, "run": "echo run"},
+            "build": {"_cmd": "echo build", "_desc": {"zh": "构建", "en": "Build"}},
+            "dev": {"_desc": {"zh": "开发", "en": "Development"}, "run": "echo run"},
         },
     )
 
