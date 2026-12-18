@@ -15,7 +15,7 @@ use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
-use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
+use verbs::{clear, clone, destroy, help, init, link, merge, path, remove, rename, set, yaml};
 
 /// 补全说明：本命令的动词或选项。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
@@ -118,8 +118,8 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 trf!("Removed {} from {}", "已从 {} 移除 {}", key, path.display())
             )
         }),
-        Verb::Json => {
-            json::run(scope, stem, args, layout).and_then(|content| write_stdout(&content))
+        Verb::Yaml => {
+            yaml::run(scope, stem, args, layout).and_then(|content| write_stdout(&content))
         }
         Verb::Path => {
             path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))

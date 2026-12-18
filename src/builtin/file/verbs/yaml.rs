@@ -1,4 +1,4 @@
-//! `json` 的选项解析。
+//! `yaml` 的选项解析。
 
 use crate::i18n::tr;
 use crate::model::PathLayout;
@@ -29,15 +29,15 @@ fn parse_args(args: &[String]) -> Result<Mode, String> {
             .to_string())
         }
         _ => Err(tr!(
-            "json accepts only --expand or --no-check",
-            "json 只接受 --expand 或 --no-check"
+            "yaml accepts only --expand or --no-check",
+            "yaml 只接受 --expand 或 --no-check"
         )
         .to_string()),
     }
 }
 
 mod imp {
-    //! `json`：输出别名文件；`--expand` 展开文件级变量。
+    //! `yaml`：输出别名文件；`--expand` 展开文件级变量。
 
     use crate::i18n::{tr, trf};
     use std::fs;
@@ -65,7 +65,7 @@ mod imp {
         let metadata = match fs::metadata(&target) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(scope, stem, &target, layout, "json"));
+                return Err(not_found_message(scope, stem, &target, layout, "yaml"));
             }
             Err(e) => {
                 return Err(trf!(
@@ -352,7 +352,7 @@ mod tests {
     fn arguments_are_rejected() {
         assert_eq!(
             parse_args(&args(&["--pretty"])).unwrap_err(),
-            "json accepts only --expand or --no-check"
+            "yaml accepts only --expand or --no-check"
         );
     }
 }

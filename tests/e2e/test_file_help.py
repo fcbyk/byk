@@ -29,7 +29,7 @@ def test_file_home_matches_main_help_layout(runner):
     assert "  clear    Reset this alias file to an empty object" in lines
     assert "  set      Create or update an alias" in lines
     assert "  remove   Remove an alias or group" in lines
-    assert "  json     Show this alias file's JSON" in lines
+    assert "  yaml     Show this alias file's YAML" in lines
     assert "  path     Print this alias file's absolute path" in lines
     assert "  rename   Rename this alias file" in lines
     assert "  clone    Copy a local or remote alias file into this file" in lines
@@ -125,7 +125,7 @@ def test_help_is_not_a_command(runner):
     assert result.returncode == 1
     assert 'Unknown command: "help"' in result.stderr
     assert (
-        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+        "Available: init, destroy, clear, set, remove, yaml, path, rename, clone, merge, link"
         in result.stderr
     )
     assert "help" not in result.stderr.split("Available:", 1)[1].split("Hint:", 1)[0]
@@ -137,7 +137,7 @@ def test_unknown_command_lists_available_commands(runner):
     assert result.returncode == 1
     assert 'Unknown command: "bogus"' in result.stderr
     assert (
-        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+        "Available: init, destroy, clear, set, remove, yaml, path, rename, clone, merge, link"
         in result.stderr
     )
 

@@ -88,7 +88,7 @@ pub(crate) enum Verb {
     Clear,
     Set,
     Remove,
-    Json,
+    Yaml,
     Path,
     Rename,
     Clone,
@@ -153,11 +153,11 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         usage: Text::new("<key>", "<键>"),
     },
     VerbInfo {
-        name: "json",
-        verb: Verb::Json,
+        name: "yaml",
+        verb: Verb::Yaml,
         description: Text {
-            en: "Show this alias file's JSON",
-            zh: "显示这个别名文件的 JSON",
+            en: "Show this alias file's YAML",
+            zh: "显示这个别名文件的 YAML",
         },
         usage: Text::new("", ""),
     },
@@ -252,7 +252,7 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         },
     },
     OptionInfo {
-        verb: Verb::Json,
+        verb: Verb::Yaml,
         flag: "--expand",
         syntax: "--expand",
         description: Text {
@@ -261,12 +261,12 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         },
     },
     OptionInfo {
-        verb: Verb::Json,
+        verb: Verb::Yaml,
         flag: "--no-check",
         syntax: "--no-check",
         description: Text {
-            en: "Skip JSON validation and print raw",
-            zh: "跳过 JSON 校验，按原样打印",
+            en: "Skip YAML validation and print raw",
+            zh: "跳过 YAML 校验，按原样打印",
         },
     },
     OptionInfo {

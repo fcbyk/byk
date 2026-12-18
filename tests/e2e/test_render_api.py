@@ -180,7 +180,7 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "clear\tReset this alias file to an empty object",
         "set\tCreate or update an alias",
         "remove\tRemove an alias or group",
-        "json\tShow this alias file's JSON",
+        "yaml\tShow this alias file's YAML",
         "path\tPrint this alias file's absolute path",
         "rename\tRename this alias file",
         "clone\tCopy a local or remote alias file into this file",

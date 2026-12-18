@@ -1233,7 +1233,7 @@ mod tests {
                 "clear".to_string(),
                 "set".to_string(),
                 "remove".to_string(),
-                "json".to_string(),
+                "yaml".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
@@ -1249,7 +1249,7 @@ mod tests {
     fn candidates_file_options() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["file", "alias@ops", "json", "--"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "yaml", "--"]), &env.layout),
             vec![
                 "--help".to_string(),
                 "--expand".to_string(),
@@ -1257,17 +1257,17 @@ mod tests {
             ]
         );
         assert_eq!(
-            candidates(&words(&["file", "alias@ops", "json", "--n"]), &env.layout),
+            candidates(&words(&["file", "alias@ops", "yaml", "--n"]), &env.layout),
             vec!["--no-check".to_string()]
         );
         assert_eq!(
             candidates(&words(&["file", "alias@ops", "destroy", "--"]), &env.layout),
             vec!["--help".to_string(), "--yes".to_string()]
         );
-        assert!(candidates(&words(&["file", "alias@ops", "json", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["file", "alias@ops", "yaml", ""]), &env.layout).is_empty());
         assert!(
             candidates(
-                &words(&["file", "alias@ops", "json", "--expand", ""]),
+                &words(&["file", "alias@ops", "yaml", "--expand", ""]),
                 &env.layout
             )
             .is_empty()

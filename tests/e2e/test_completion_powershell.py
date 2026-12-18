@@ -100,7 +100,7 @@ def test_completes_file_verbs_after_the_key(runner):
         "clear",
         "set",
         "remove",
-        "json",
+        "yaml",
         "path",
         "rename",
         "clone",

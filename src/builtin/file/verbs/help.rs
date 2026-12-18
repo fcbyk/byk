@@ -314,7 +314,7 @@ mod tests {
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));
-        assert!(text.contains("  json     Show this alias file's JSON\n"));
+        assert!(text.contains("  yaml     Show this alias file's YAML\n"));
         assert!(text.contains("  path     Print this alias file's absolute path\n"));
         assert!(text.contains("  rename   Rename this alias file\n"));
         assert!(text.contains("  clone    Copy a local or remote alias file into this file\n"));
@@ -551,7 +551,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+            "Available: init, destroy, clear, set, remove, yaml, path, rename, clone, merge, link"
         ));
         assert!(!err.contains(", help"));
     }

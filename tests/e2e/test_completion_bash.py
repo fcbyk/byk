@@ -55,7 +55,7 @@ run intact_group_children 'byk web ' byk 'web' ''
 run intact_domain_token 'byk --scope work' byk --scope 'work'
 """
 
-VERBS = "init destroy clear set remove json path rename clone merge link"
+VERBS = "init destroy clear set remove yaml path rename clone merge link"
 
 
 def run_cases(runner, tmp_path):

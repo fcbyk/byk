@@ -297,7 +297,7 @@ mod tests {
                 "clear".to_string(),
                 "set".to_string(),
                 "remove".to_string(),
-                "json".to_string(),
+                "yaml".to_string(),
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
@@ -350,15 +350,15 @@ mod tests {
         );
         assert_eq!(opts("init", "--l"), Some(vec!["--link".to_string()]));
         assert_eq!(
-            opts("json", "--"),
+            opts("yaml", "--"),
             Some(vec![
                 "--help".to_string(),
                 "--expand".to_string(),
                 "--no-check".to_string()
             ])
         );
-        assert_eq!(opts("json", "--e"), Some(vec!["--expand".to_string()]));
-        assert_eq!(opts("json", "--n"), Some(vec!["--no-check".to_string()]));
+        assert_eq!(opts("yaml", "--e"), Some(vec!["--expand".to_string()]));
+        assert_eq!(opts("yaml", "--n"), Some(vec!["--no-check".to_string()]));
         assert_eq!(
             opts("destroy", "--"),
             Some(vec!["--help".to_string(), "--yes".to_string()])
@@ -396,8 +396,8 @@ mod tests {
         assert_eq!(opts("clone", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
         assert_eq!(opts("clone", "-t"), Some(Vec::new()));
-        assert_eq!(opts("json", ""), Some(Vec::new()));
-        assert_eq!(opts("json", "x"), Some(Vec::new()));
+        assert_eq!(opts("yaml", ""), Some(Vec::new()));
+        assert_eq!(opts("yaml", "x"), Some(Vec::new()));
     }
 
     #[test]

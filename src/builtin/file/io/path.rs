@@ -232,7 +232,7 @@ mod tests {
         );
         assert_eq!(describe_verb("set"), Some("Create or update an alias"));
         assert_eq!(describe_verb("remove"), Some("Remove an alias or group"));
-        assert_eq!(describe_verb("json"), Some("Show this alias file's JSON"));
+        assert_eq!(describe_verb("yaml"), Some("Show this alias file's YAML"));
         assert_eq!(
             describe_verb("path"),
             Some("Print this alias file's absolute path")
