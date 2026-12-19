@@ -27,6 +27,8 @@ pub use merge::{ScannedAliases, load_merged, load_merged_aliases_report, load_sc
 pub(crate) use scan::list_alias_files;
 pub(crate) use scope::parse_scope;
 pub use scope::{load_scope_file, parse_scope_value};
+#[cfg(test)]
+pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
 pub(crate) use vars::expand_with;
 pub(crate) use vars::inject_file_vars;

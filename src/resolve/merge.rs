@@ -464,6 +464,7 @@ pub fn resolve_merged_group<'a>(
 mod tests {
     use super::*;
     use crate::model::{AliasValue, MergedNode};
+    use crate::resolve::render_command;
     use std::fs;
 
     /// 构造一个 root/alias 布局，返回 (临时目录, 布局, 工作目录)
@@ -608,7 +609,10 @@ mod tests {
         let MergedResolution::Hit(hit) = resolve_merged_path(&merged, &tokens(&["greet"])) else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command.render(), "echo hello");
+        assert_eq!(
+            render_command(&hit.resolved.definition.command),
+            "echo hello"
+        );
         assert_eq!(hit.consumed, tokens(&["greet"]));
         assert!(hit.remaining.is_empty());
     }
@@ -628,7 +632,10 @@ mod tests {
         else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command.render(), "nested_cmd");
+        assert_eq!(
+            render_command(&hit.resolved.definition.command),
+            "nested_cmd"
+        );
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert!(hit.remaining.is_empty());
     }
@@ -649,7 +656,10 @@ mod tests {
         else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command.render(), "build_cmd");
+        assert_eq!(
+            render_command(&hit.resolved.definition.command),
+            "build_cmd"
+        );
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert_eq!(hit.remaining, tokens(&["foo", "bar"]));
     }

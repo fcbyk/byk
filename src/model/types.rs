@@ -108,16 +108,6 @@ pub enum Command {
     Exec(Vec<String>),
 }
 
-impl Command {
-    /// 展示与兼容用的单行文本：shell 原样返回，argv 按当前平台规则引用后拼接。
-    pub fn render(&self) -> String {
-        match self {
-            Command::Shell(command) => command.clone(),
-            Command::Exec(argv) => crate::utils::quote::join(argv),
-        }
-    }
-}
-
 impl From<&str> for Command {
     fn from(value: &str) -> Self {
         Command::Shell(value.to_string())

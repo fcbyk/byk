@@ -60,6 +60,7 @@ pub(crate) fn apply_inherited(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::render_command;
 
     #[test]
     fn inherit_str_no_inherited_stays_str() {
@@ -82,7 +83,7 @@ mod tests {
         let result = apply_inherited(av, Some("/app"), None);
         match result {
             AliasValue::Meta { cmd, cwd, mode, .. } => {
-                assert_eq!(cmd.render(), "build");
+                assert_eq!(render_command(&cmd), "build");
                 assert_eq!(cwd, Some("/app".into()));
                 assert_eq!(mode, None);
             }
@@ -96,7 +97,7 @@ mod tests {
         let result = apply_inherited(av, None, Some(Mode::Interactive));
         match result {
             AliasValue::Meta { cmd, mode, .. } => {
-                assert_eq!(cmd.render(), "run");
+                assert_eq!(render_command(&cmd), "run");
                 assert_eq!(mode, Some(Mode::Interactive));
             }
             _ => panic!("Expected Meta"),
@@ -123,7 +124,7 @@ mod tests {
         let result = apply_inherited(av, None, Some(Mode::Silent));
         match result {
             AliasValue::Meta { cmd, mode, .. } => {
-                assert_eq!(cmd.render(), "build");
+                assert_eq!(render_command(&cmd), "build");
                 assert_eq!(mode, Some(Mode::Silent));
             }
             _ => panic!("Expected Meta"),

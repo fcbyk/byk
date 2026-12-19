@@ -291,6 +291,7 @@ mod tests {
     use super::*;
     use crate::model::to_alias_definition;
     use crate::model::{AliasValue, Command, Mode};
+    use crate::resolve::render_command;
     use serde_json::json;
 
     #[test]
@@ -586,7 +587,7 @@ mod tests {
         let result = to_alias_value(&json!({"--cmd": "npm run build", "--cwd": "/proj"}));
         match result {
             Some(AliasValue::Meta { cmd, cwd, .. }) => {
-                assert_eq!(cmd.render(), "npm run build");
+                assert_eq!(render_command(&cmd), "npm run build");
                 assert_eq!(cwd, Some("/proj".into()));
             }
             _ => panic!("Expected Meta"),
@@ -659,7 +660,7 @@ mod tests {
     fn definition_from_str() {
         let av = AliasValue::Str("echo hello".into());
         let def = to_alias_definition(&av);
-        assert_eq!(def.command.render(), "echo hello");
+        assert_eq!(render_command(&def.command), "echo hello");
         assert_eq!(def.cwd, None);
     }
 
@@ -673,7 +674,7 @@ mod tests {
             recursive: None,
         };
         let def = to_alias_definition(&av);
-        assert_eq!(def.command.render(), "build");
+        assert_eq!(render_command(&def.command), "build");
         assert_eq!(def.cwd, Some("/app".into()));
         assert_eq!(def.mode, Mode::Interactive);
         assert!(!def.recursive);

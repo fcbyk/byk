@@ -3,9 +3,17 @@
 use std::path::{Path, PathBuf};
 
 use crate::i18n::tr;
-use crate::model::{Description, MergedNode, ResolvedAlias};
+use crate::model::{Command, Description, MergedNode, ResolvedAlias};
 use crate::utils::display;
 use crate::utils::path::display_path;
+
+/// 命令的展示与兼容文本：shell 原样返回，argv 按当前平台规则引用后拼接。
+pub(crate) fn render_command(command: &Command) -> String {
+    match command {
+        Command::Shell(text) => text.clone(),
+        Command::Exec(argv) => crate::utils::quote::join(argv),
+    }
+}
 
 /// 合并树节点的单行摘要：叶子给命令/描述，分组给描述或 `Alias group` + 直接子别名计数。
 pub(crate) fn node_summary(node: &MergedNode) -> Option<String> {
@@ -49,7 +57,7 @@ pub(crate) fn alias_display_text(resolved: &ResolvedAlias) -> String {
     if let Some(desc) = definition.description.as_ref().and_then(Description::text) {
         desc.to_string()
     } else {
-        let command = display::escape_for_display(&definition.command.render());
+        let command = display::escape_for_display(&render_command(&definition.command));
         match definition.cwd.as_ref() {
             Some(cwd) => format!("{} ({})", command, resolve_cwd_display(cwd, base_dir)),
             None => command,

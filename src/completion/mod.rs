@@ -1693,12 +1693,13 @@ mod tests {
             Some(words(&["tool", "--flag"]))
         );
         // 内置变量在扫描期已展开，补全看到的是字面命令名
-        let expanded = resolve::lookup(&env.layout, &words(&["dir"]))
-            .unwrap()
-            .resolved
-            .definition
-            .command
-            .render();
+        let expanded = resolve::render_command(
+            &resolve::lookup(&env.layout, &words(&["dir"]))
+                .unwrap()
+                .resolved
+                .definition
+                .command,
+        );
         let literal = expanded.split_whitespace().next().unwrap();
         // Windows 的路径带反斜杠，不是字面命令词，zsh 也派发不到
         #[cfg(windows)]
