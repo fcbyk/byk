@@ -1071,32 +1071,42 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/** Call `byk print resolve --json --scope <file> <key>` and parse the JSON. */
+/**
+ * Call `byk -c resolve --scope <file> <key>` (JSON is the only output) and parse it.
+ *
+ * Falls back to the older `-c print resolve --json` spelling so a bundled
+ * 0.12.0 binary — where `resolve` still lives under the `print` builtin —
+ * keeps working. The bare `byk print resolve` form used before was removed in
+ * 0.12.0, when builtins became reachable only through `-c`.
+ */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
-  let stdout: string;
-  try {
-    const result = spawnSync(
-      'byk',
-      ['print', 'resolve', '--json', '--scope', address.scope, ...address.words],
-      {
+  const argSets: string[][] = [
+    ['-c', 'resolve', '--scope', address.scope, ...address.words],
+    ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
+  ];
+  for (const args of argSets) {
+    let stdout: string;
+    try {
+      const result = spawnSync('byk', args, {
         cwd,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         encoding: 'utf-8',
         timeout: 15000,
         windowsHide: true,
-      },
-    );
-    if (result.error || result.status !== 0) return null;
-    stdout = result.stdout;
-  } catch {
-    return null;
-  }
+      });
+      if (result.error || result.status !== 0) continue;
+      stdout = result.stdout;
+    } catch {
+      continue;
+    }
 
-  try {
-    return JSON.parse(stdout) as ResolveResult;
-  } catch {
-    return null;
+    try {
+      return JSON.parse(stdout) as ResolveResult;
+    } catch {
+      // not JSON — try the next spelling
+    }
   }
+  return null;
 }
 
 /** CJK ideograph blocks — mirrors `CJK_IDEOGRAPH_RANGES` in Rust. */
@@ -1260,7 +1270,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk print resolve --json` (read-only, exits immediately) to get the
+ * Calls `byk -c resolve` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.

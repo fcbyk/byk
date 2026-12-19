@@ -17,7 +17,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Calls {@code byk -c resolve} and parses its JSON response. */
+/**
+ * Calls {@code byk -c resolve} and parses its JSON response.
+ *
+ * Falls back to the 0.12.0 spelling {@code byk -c print resolve --json} so
+ * users still on the released CLI keep resolve instead of the raw-command
+ * warning. The older bare {@code byk print resolve} form no longer exists —
+ * builtins became reachable only through {@code -c} in 0.12.0.
+ */
 final class BykResolve {
 
     record Result(String command, List<String> argv, String cwd, List<String> paths, String mode, boolean interactive) {}
@@ -25,22 +32,28 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
-        List<String> args = new ArrayList<>();
-        args.add(binary.toString());
-        args.add("-c");
-        args.add("resolve");
-        args.add("--scope");
-        args.add(address.scope());
-        args.addAll(address.words());
-        String output = capture(args, cwd, 15);
-        if (output == null) {
-            return null;
+        List<List<String>> prefixes = List.of(
+                List.of("-c", "resolve", "--scope", address.scope()),
+                List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
+        for (List<String> prefix : prefixes) {
+            List<String> args = new ArrayList<>();
+            args.add(binary.toString());
+            args.addAll(prefix);
+            args.addAll(address.words());
+            String output = capture(args, cwd, 15);
+            if (output == null) {
+                continue;
+            }
+            try {
+                Result result = parse(output);
+                if (result != null) {
+                    return result;
+                }
+            } catch (RuntimeException ignored) {
+                // not JSON — try the next spelling
+            }
         }
-        try {
-            return parse(output);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        return null;
     }
 
     static Result parse(String json) {
