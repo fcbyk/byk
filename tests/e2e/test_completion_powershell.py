@@ -30,6 +30,10 @@ def run_in_pwsh(runner, body: str) -> str:
         "HOME": str(runner.home),
         "PATH": f"{runner.binary.parent}{os.pathsep}{os.environ.get('PATH', '')}",
     }
+    # 与 runner 一样固定英文，避免宿主机中文 locale 改变工具提示文案
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        env.pop(key, None)
+    env["LANG"] = "en_US.UTF-8"
     result = subprocess.run(
         [pwsh, "-NoProfile", "-NonInteractive", "-Command", body],
         capture_output=True,
