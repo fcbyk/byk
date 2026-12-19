@@ -24,6 +24,7 @@ dependencies {
     intellijPlatform {
         intellijIdeaCommunity("2024.3.7")
         bundledPlugin("com.intellij.modules.json")
+        bundledPlugin("org.jetbrains.plugins.terminal")
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")

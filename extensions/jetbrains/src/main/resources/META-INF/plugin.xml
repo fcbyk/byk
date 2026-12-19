@@ -4,19 +4,47 @@
     <vendor url="https://github.com/fcbyk/byk">fcbyk</vendor>
 
     <description><![CDATA[
-        JSON schema completion and validation for *.byk.json, byk.config.json, and byk.tap.json files,
-        with ${...} variable completion inside alias and tap file strings.
+        Run aliases from *.byk.json with right-click, with JSON schema completion and validation
+        for *.byk.json, byk.config.json, and byk.tap.json files, plus ${...} variable completion
+        inside alias and tap file strings.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.json</depends>
+    <depends>org.jetbrains.plugins.terminal</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <typedHandler implementation="com.fcbyk.byk.BykTypedHandler" id="BykTypedHandler"/>
         <completion.contributor language="JSON" implementationClass="com.fcbyk.byk.BykVariableCompletionContributor" order="first"/>
+        <notificationGroup id="BYK" displayType="BALLOON"/>
     </extensions>
 
     <extensions defaultExtensionNs="JavaScript">
         <JsonSchema.ProviderFactory implementation="com.fcbyk.byk.BykSchemaProviderFactory"/>
     </extensions>
+
+    <actions>
+        <action id="com.fcbyk.byk.RunAlias"
+                class="com.fcbyk.byk.BykRunAliasAction"
+                text="运行别名"
+                description="运行光标所在的 byk 别名">
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="first"/>
+        </action>
+        <action id="com.fcbyk.byk.RunDirect"
+                class="com.fcbyk.byk.BykRunDirectAction"
+                text="独立运行别名"
+                description="解析并直接运行光标所在的 byk 别名，不经过 byk 进程">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="com.fcbyk.byk.RunAlias"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="after" relative-to-action="com.fcbyk.byk.RunAlias"/>
+        </action>
+        <action id="com.fcbyk.byk.AliasList"
+                class="com.fcbyk.byk.BykRunListAction"
+                text="别名列表"
+                description="列出文件里的 byk 别名并运行所选别名">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="com.fcbyk.byk.RunDirect"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="after" relative-to-action="com.fcbyk.byk.RunDirect"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="first"/>
+        </action>
+    </actions>
 </idea-plugin>
