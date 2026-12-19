@@ -64,11 +64,12 @@ def test_scope_reports_unloadable_file(runner):
     assert "invalid JSON" in r.stderr
 
 
-def test_run_accepts_dollar_alias_and_rejects_dash_prefixed_key(runner):
+def test_run_accepts_dollar_and_dash_prefixed_aliases(runner):
     runner.prepare_alias_json(
         "ops",
         {
             "$custom": "echo custom",
+            "--dash": "echo dash",
             "build": {"--cmd": "echo hi", "--desc": "desc"},
         },
     )
@@ -77,9 +78,13 @@ def test_run_accepts_dollar_alias_and_rejects_dash_prefixed_key(runner):
     assert r.returncode == 0, r.stderr
     assert "custom" in r.stdout
 
-    reserved = runner.run("--scope", "alias@ops", "--custom")
-    assert reserved.returncode == 1
-    assert "reserved - prefix" in reserved.stderr
+    dash = runner.run("--scope", "alias@ops", "--dash")
+    assert dash.returncode == 0, dash.stderr
+    assert "dash" in dash.stdout
+
+    missing = runner.run("--scope", "alias@ops", "--custom")
+    assert missing.returncode == 1
+    assert "Alias not found in alias@ops: --custom" in missing.stderr
 
     ok = runner.run("--scope", "alias@ops", "build")
     assert ok.returncode == 0, ok.stderr

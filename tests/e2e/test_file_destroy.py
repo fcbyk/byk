@@ -196,5 +196,5 @@ def test_resolve_rejects_destroy_without_deleting(runner):
     result = runner.run("-c", "resolve", "file", "alias@ops", "destroy")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr
     assert path.exists()

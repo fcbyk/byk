@@ -181,14 +181,14 @@ def test_resolve_rejects_dash_prefixed_key(runner):
 def test_resolve_unknown_alias_fails(runner):
     r = runner.run("-c", "resolve", "nope")
     assert r.returncode == 1
-    assert "Unrecognized command or alias: nope" in r.stderr
+    assert "Alias not found: nope" in r.stderr
 
 
 def test_resolve_never_reaches_a_builtin(runner):
     # 名字不再被内置命令占用：这里只是一个找不到的别名
     r = runner.run("-c", "resolve", "file", "alias@r", "init")
     assert r.returncode == 1
-    assert "Unrecognized command or alias" in r.stderr
+    assert "Alias not found" in r.stderr
 
 
 def test_resolve_requires_key(runner):

@@ -144,7 +144,7 @@ def test_remove_rejects_dash_prefixed_key(runner):
     result = runner.run("-c", "file", "alias@ops", "remove", "build.--cwd")
 
     assert result.returncode == 1
-    assert "reserved `-`" in result.stderr
+    assert "reserved metadata" in result.stderr
     assert read(path) == {"build": "echo hi"}
 
 
@@ -231,4 +231,4 @@ def test_resolve_rejects_remove(runner):
     result = runner.run("-c", "resolve", "file", "alias@ops", "remove")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr

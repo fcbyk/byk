@@ -171,7 +171,7 @@ def test_link_target_private_honored(runner):
     runner.prepare_alias_file("ops", '"../../proj/web/run.byk.json"')
     merged = runner.run("priv")
     assert merged.returncode == 1
-    assert "Unrecognized" in merged.stderr
+    assert "Alias not found" in merged.stderr
     scoped = runner.run("--scope", "alias@ops", "priv")
     assert scoped.returncode == 0, scoped.stderr
     assert "private-ok" in scoped.stdout

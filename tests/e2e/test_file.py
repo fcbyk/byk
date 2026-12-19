@@ -91,7 +91,7 @@ def test_file_without_a_command_prints_help(runner):
     assert "Options:" in result.stdout
     assert "Commands:" in result.stdout
     assert any(line.startswith("  init ") for line in result.stdout.splitlines())
-    assert "Unrecognized" not in result.stderr
+    assert "Alias not found" not in result.stderr
 
 
 def test_file_without_a_target_lists_the_addresses(runner):
@@ -115,7 +115,7 @@ def test_bare_file_token_runs_nothing(runner):
     result = runner.run("alias@ops")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias: alias@ops" in result.stderr
+    assert "Alias not found: alias@ops" in result.stderr
 
 
 def test_help_flags_match_the_bare_form(runner):
@@ -152,7 +152,7 @@ def test_resolve_rejects_the_file_command_without_creating_file(runner):
     result = runner.run("-c", "resolve", "file", "alias@ops", "init")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 

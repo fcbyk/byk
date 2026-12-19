@@ -798,4 +798,4 @@ def test_resolve_rejects_clone(runner):
     result = runner.run("-c", "resolve", "file", "alias@ops", "clone")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr

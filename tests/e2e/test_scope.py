@@ -126,7 +126,7 @@ def test_dotted_form_is_gone(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
     r = runner.run("alias@ops.build")
     assert r.returncode == 1
-    assert "Unrecognized command or alias" in r.stderr
+    assert "Alias not found" in r.stderr
 
 
 def test_scope_child_keys_are_completed(runner):

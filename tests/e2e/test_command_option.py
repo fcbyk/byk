@@ -12,7 +12,7 @@ def test_long_command_option_is_not_an_option(runner):
     r = runner.run("--command", "paths")
 
     assert r.returncode == 1
-    assert "Unrecognized command, alias, or option" in r.stderr
+    assert "Unknown option: --command" in r.stderr
 
 
 def test_command_option_passes_arguments_through(runner):

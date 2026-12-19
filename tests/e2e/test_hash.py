@@ -297,7 +297,7 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     r = runner.run("nope", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: protected files changed (2 modified)." in r.stderr
-    assert "Unrecognized command or alias" not in r.stderr
+    assert "Alias not found" not in r.stderr
 
     # 分组帮助也走 Route::Alias，解析前就被拦截。
     r = runner.run("build", "-h", cwd=str(tmp_path))
@@ -433,7 +433,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
 
     r = runner.run("local", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "Unrecognized command or alias" in r.stderr
+    assert "Alias not found" in r.stderr
 
     r = runner.run("--scope", "work@run", "local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr

@@ -266,4 +266,4 @@ def test_resolve_rejects_link(runner):
     result = runner.run("-c", "resolve", "file", "alias@tools", "link")
 
     assert result.returncode == 1
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr

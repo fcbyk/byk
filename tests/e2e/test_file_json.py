@@ -227,4 +227,4 @@ def test_resolve_rejects_json_without_output(runner):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "Unrecognized command or alias" in result.stderr
+    assert "Alias not found" in result.stderr

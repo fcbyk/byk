@@ -194,7 +194,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("missing")
     assert r.returncode == 1
-    assert "无法识别的命令或别名：missing" in r.stderr
+    assert "找不到别名：missing" in r.stderr
 
     r = runner.run("-c", "check")
     assert r.returncode == 0, r.stderr
