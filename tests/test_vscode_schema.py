@@ -67,7 +67,10 @@ def test_package_validates_yaml_alias_files():
     contributes = package["contributes"]
 
     assert contributes["yamlValidation"] == [
-        {"fileMatch": "*.byk.yml", "url": "./schemas/byk-alias.json"}
+        {
+            "fileMatch": ["*.byk.yml", ".byk.yml"],
+            "url": "./schemas/byk-alias.json",
+        }
     ]
     assert [entry["fileMatch"] for entry in contributes["jsonValidation"]] == [
         "**/byk.config.json",

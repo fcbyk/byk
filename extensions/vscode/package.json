@@ -92,7 +92,10 @@
     ],
     "yamlValidation": [
       {
-        "fileMatch": "*.byk.yml",
+        "fileMatch": [
+          "*.byk.yml",
+          ".byk.yml"
+        ],
         "url": "./schemas/byk-alias.json"
       }
     ],

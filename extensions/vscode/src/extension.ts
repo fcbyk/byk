@@ -1802,12 +1802,16 @@ export function activate(context: vscode.ExtensionContext) {
     ),
   );
 
-  context.subscriptions.push(
-    vscode.languages.registerHoverProvider(
-      [{ pattern: '**/*.byk.yml' }],
-      bykHoverProvider,
-    ),
-  );
+  // Red Hat YAML already shows schema descriptions for both file names; our
+  // hover is a fallback only when no YAML language extension is installed.
+  if (!vscode.extensions.getExtension('redhat.vscode-yaml')) {
+    context.subscriptions.push(
+      vscode.languages.registerHoverProvider(
+        [{ pattern: '**/*.byk.yml' }],
+        bykHoverProvider,
+      ),
+    );
+  }
 
   // --- Problems panel ---
 
