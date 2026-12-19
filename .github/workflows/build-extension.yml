@@ -1,9 +1,10 @@
-# 手动构建 VS Code 扩展产物，只打包不发布；发布仍由人工上传 vsix。
+# 手动构建 IDE 扩展产物（VS Code 与 JetBrains），只打包不发布；
+# 发布仍由人工上传 vsix / plugin zip。
 #
-# runner 必须是 POSIX：download-binary.mjs 依赖 unzip/chmod，而且只有
+# VS Code 的 runner 必须是 POSIX：download-binary.mjs 依赖 unzip/chmod，而且只有
 # POSIX 文件模式才能让 VSIX 里的 macOS/Linux 二进制保留执行位。
 
-name: Build VS Code Extension
+name: Build Extensions
 
 on:
   workflow_dispatch:
@@ -76,5 +77,48 @@ jobs:
         with:
           name: byk-${{ steps.version.outputs.version }}-vsix
           path: extensions/vscode/*.vsix
+          if-no-files-found: error
+          retention-days: 7
+
+  jetbrains:
+    name: package jetbrains plugin
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: extensions/jetbrains
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 仓库里没有 Gradle wrapper，用 setup-gradle 固定与本地一致的版本并缓存依赖。
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+
+      # test 覆盖别名解析与右键动作，buildPlugin 产出可分发的插件 zip。
+      - name: Test and build plugin
+        run: gradle test buildPlugin --console=plain
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify plugin archive
+        run: |
+          ls -l build/distributions/*.zip
+          unzip -l build/distributions/byk-jetbrains-*.zip | grep -qE 'lib/byk-jetbrains-.*\.jar$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: byk-${{ steps.version.outputs.version }}-jetbrains
+          path: extensions/jetbrains/build/distributions/*.zip
           if-no-files-found: error
           retention-days: 7
