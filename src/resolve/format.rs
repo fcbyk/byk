@@ -103,7 +103,7 @@ pub(crate) fn parse_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
     )
 }
 
-/// 递归过滤：丢掉以 `-` 开头、含 `@`/`.`/空格 的条目与非法的值类型。
+/// 递归过滤：丢掉含 `@`/`.`/空格 的条目与非法的值类型；`--` 字段保留，供合并阶段识别。
 ///
 /// 含 `--cmd` 且无普通子键的 object 是别名叶子，整体保留；含 `--cmd` 又有普通子键的
 /// 违反叶子互斥，忽略 `--cmd`、作为分组继续递归；其余 object 视为分组继续递归。
@@ -121,7 +121,6 @@ fn filter_invalid_keys_at(
     let mut result = serde_json::Map::new();
     for (key, val) in data {
         if (is_root && key == "$schema")
-            || (key.starts_with('-') && !is_metadata_key(key))
             || key.contains('@')
             || key.contains('.')
             || key.contains(' ')
@@ -161,7 +160,7 @@ fn filter_invalid_keys_at(
     result
 }
 
-fn is_metadata_key(key: &str) -> bool {
+pub(crate) fn is_metadata_key(key: &str) -> bool {
     matches!(
         key,
         "--cmd"
@@ -181,11 +180,9 @@ pub(crate) fn is_meta_object(object: &serde_json::Map<String, serde_json::Value>
     object.contains_key("--cmd")
 }
 
-/// 对象是否只包含 `--` 元数据（别名树中的空分组）。
+/// 对象是否只包含保留元数据（别名树中的空分组）。
 pub(crate) fn is_meta_only(object: &serde_json::Map<String, serde_json::Value>) -> bool {
-    object
-        .keys()
-        .all(|key| is_metadata_key(key) || key.starts_with('-'))
+    object.keys().all(|key| is_metadata_key(key))
 }
 
 /// 数组形式的命令：非空且元素全为字符串。
@@ -217,7 +214,7 @@ pub(crate) fn join_command_array(raw: &serde_json::Value) -> Option<String> {
 /// 只处理别名叶子位置与别名对象的 `--cmd`；非法数组保持原样，留给过滤阶段丢弃。
 pub(crate) fn normalize_command_arrays(object: &mut serde_json::Map<String, serde_json::Value>) {
     for (key, value) in object.iter_mut() {
-        if key.starts_with('-') {
+        if is_metadata_key(key) {
             continue;
         }
         match value {

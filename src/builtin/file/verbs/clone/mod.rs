@@ -180,7 +180,7 @@ mod imp {
     fn strip_object(object: &mut Map<String, Value>, inherited: bool, strip: &mut Strip) {
         let keys: Vec<String> = object
             .keys()
-            .filter(|key| !key.starts_with('-'))
+            .filter(|key| !crate::resolve::is_metadata_key(key))
             .cloned()
             .collect();
 
@@ -203,9 +203,7 @@ mod imp {
                             strip.changed = true;
                         }
                         // 分组失去全部子节点才剪掉；本来就没写标记的空分组保持原样
-                        !is_alias
-                            && is_meta_only(inner)
-                            && (!node_clone || children_removed)
+                        !is_alias && is_meta_only(inner) && (!node_clone || children_removed)
                     }
                 }
                 Some(value) => {

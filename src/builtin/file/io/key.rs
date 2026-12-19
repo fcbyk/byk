@@ -1,17 +1,10 @@
-//! 别名 key 的公共校验：点号分段与保留的 `-` 前缀。
+//! 别名 key 的公共校验：点号分段与保留的元数据名称。
 
 use crate::i18n::{tr, trf};
 
 pub(crate) fn validate(key: &str) -> Result<(), String> {
     if key.is_empty() {
         return Err(tr!("Alias key must not be empty", "别名 key 不能为空").to_string());
-    }
-    if key.starts_with('-') {
-        return Err(tr!(
-            "Alias key must not start with '-'\nHint: place the alias key before options",
-            "别名 key 不能以 '-' 开头\n提示：把别名 key 写在选项之前"
-        )
-        .to_string());
     }
     for segment in key.split('.') {
         if segment.is_empty() {
@@ -35,10 +28,10 @@ pub(crate) fn validate(key: &str) -> Result<(), String> {
                 key
             ));
         }
-        if segment.starts_with('-') {
+        if crate::resolve::is_metadata_key(segment) {
             return Err(trf!(
-                "Invalid alias key: {:?} starts with reserved `-`\nHint: alias keys cannot start with `-`",
-                "别名 key 无效：{:?} 以保留字符 `-` 开头\n提示：别名 key 不能以 `-` 开头",
+                "Invalid alias key: {:?} is reserved metadata",
+                "别名 key 无效：{:?} 是保留元数据名称",
                 segment
             ));
         }
@@ -63,10 +56,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_leading_dash() {
-        let err = validate("-build").unwrap_err();
-        assert!(err.starts_with("Alias key must not start with '-'"));
-        assert!(err.contains("before options"));
+    fn accepts_leading_dash_but_reserves_metadata_names() {
+        assert!(validate("-build").is_ok());
+        assert!(validate("--custom").is_ok());
+        assert!(validate("--cmd").is_err());
     }
 
     #[test]
@@ -89,6 +82,6 @@ mod tests {
     #[test]
     fn rejects_dash_prefixed_keys() {
         let err = validate("web.--cwd").unwrap_err();
-        assert!(err.contains("starts with reserved `-`"));
+        assert!(err.contains("reserved metadata"));
     }
 }

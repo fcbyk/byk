@@ -49,7 +49,7 @@ pub enum ScopedLookup {
         path: String,
         suggestions: Vec<String>,
     },
-    /// `-` 开头的路径段是保留前缀，永远不是别名。
+    /// 保留元数据字段不能作为路径段寻址。
     Reserved {
         path: String,
     },

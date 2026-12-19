@@ -40,7 +40,7 @@ pub(super) fn validate_aliases(
 ) {
     // prefix 是完整的点号 key；顶层从文件 key 开始。
     for (key, value) in object {
-        if key.starts_with('-') {
+        if crate::resolve::is_metadata_key(key) {
             continue;
         }
         let path = format!("{}.{}", prefix, key);
@@ -142,7 +142,10 @@ pub(super) fn validate_aliases(
                 );
             }
             // 叶子互斥：既有 --cmd 又有普通子键 → --cmd 被忽略、节点降级为分组。
-            if inner.keys().any(|key| !key.starts_with('-')) {
+            if inner
+                .keys()
+                .any(|key| !crate::resolve::is_metadata_key(key))
+            {
                 push_doc_diagnostic(
                     diagnostics,
                     Level::Error,

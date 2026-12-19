@@ -100,7 +100,7 @@ byk -c file alias@ops set <key> [选项...] # 编辑某个别名
 byk -c file alias@ops set [选项...]       # 编辑文件级元数据
 ```
 
-第一个不以 `-` 开头的参数是别名 key；带点号表示分组路径，不存在的中间分组会自动创建。
+第一个参数可以是别名 key；带点号表示分组路径，不存在的中间分组会自动创建。以 `-` 开头的 key 可直接写在 `set` 的 key 位置；固定元数据名称仍保留给元数据选项。
 
 ```bash
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api"
@@ -136,7 +136,7 @@ byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 
 - 给字符串或数组别名加元数据时，会转成 `{ "--cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回原来的字符串或数组。
 - `--private` 可继承；`--no-private` 在子级写入 `false`，用来重新暴露 private 分组里的别名。详见 [可见性](/docs/alias/config#可见性)。
-- key 不能以 `-` 开头；元信息字段请用上面的选项，不要直接写进 key。
+- key 可以以 `-` 开头；固定元数据名称仍保留给元信息字段。
 
 ### `remove`
 
@@ -306,7 +306,7 @@ byk -c file alias@ops clone tap:user/repo@v1/build
 }
 ```
 
-- Tap 来源格式：`<user>/<repo>[@<ref>]/<key>`，三段缺一不可；`<ref>` 默认 `HEAD`，`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 或 `-` 开头。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）。
+- Tap 来源格式：`<user>/<repo>[@<ref>]/<key>`，三段缺一不可；`<ref>` 默认为 `HEAD`，`<key>` 恰好是一个路径段，不能含 `/`、不能是 `.` 或 `..`、不能以 `$` 开头，也不能是固定元数据名称。ref 含 `/` 时用 `#` 隔开 key（`user/repo@feature/x#build`）。
 - **仓库在 GitHub 上是 `<user>/byk-<repo>`。** 每次查找都从 `https://raw.githubusercontent.com/<user>/byk-<repo>/<ref>/byk.tap.json` 读索引。名字不读回：`user/byk-repo/key` 指的是 GitHub 上的 `user/byk-byk-repo`，与 `user/repo/key` 是两个仓库。
 - `tap:` 只支持 GitHub，本身就是一种来源形式：不能和另一个位置来源同时出现（`clone takes exactly one source`）。
 - **永远走远程。** 每次查找现取索引；没有 `~/.byk/tap/` 本地缓存，也没有要安装的东西。`@<ref>` 固定版本，`HEAD` 是默认的浮动值。

@@ -56,7 +56,7 @@ fn deep_merge_dict(
         .unwrap_or_else(|| ctx.inherited_paths.to_vec());
 
     for (key, val) in source {
-        if key.starts_with('-') {
+        if crate::resolve::is_metadata_key(key) {
             continue;
         }
 

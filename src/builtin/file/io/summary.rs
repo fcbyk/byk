@@ -48,7 +48,9 @@ fn count_object(map: &serde_json::Map<String, Value>) -> usize {
 
 fn count_children(map: &serde_json::Map<String, Value>) -> usize {
     map.iter()
-        .filter(|(key, _)| !key.starts_with('-') && !key.contains('@') && !key.contains('.'))
+        .filter(|(key, _)| {
+            !crate::resolve::is_metadata_key(key) && !key.contains('@') && !key.contains('.')
+        })
         .map(|(_, value)| count_value(value))
         .sum()
 }

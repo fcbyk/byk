@@ -39,14 +39,14 @@ type AliasFileJSON =
   | string;  // 单链接：指向目标文件的路径字符串
 ```
 
-别名元信息字段统一以 `--` 开头。以 `-` 开头的普通 key 会被静默忽略；根级 `"$schema"` 为 JSON Schema 声明，也会被忽略。其他 `$` 开头的 key 是普通别名。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
+别名元信息字段使用固定名称，如 `--cmd`、`--cwd`、`--mode`。普通别名 key 可以以 `-` 开头，但建议避免这样命名，以免与命令行选项混淆；顶层这类别名用 `byk -- -name` 调用。固定元数据名称不能同时作为别名 key。根级 `"$schema"` 为 JSON Schema 声明，也会被忽略；其他 `$` 开头的 key 是普通别名。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
 
 ## 别名对象
 
 ### Key 命名规则
 
 - key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
-- key 不能以 `-` 开头；这类 key 会被静默忽略，以免和命令行选项及元信息字段冲突
+- 普通 key 可以以 `-` 开头；固定元数据名称（如 `--cmd`、`--cwd`）保留为元数据字段，不能作为别名 key
 - 支持中文 key 名
 - 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
@@ -628,7 +628,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 文件不存在 → `Alias file not found: work@release`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
-- 路径段以 `-` 开头 → 该 key 会被忽略，无法寻址；根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名
+- 固定元数据名称（如 `--cwd`）不能作为路径段；其他以 `-` 开头的 key 可以寻址，顶层调用时用 `--` 结束 CLI 选项解析
 - 以上都以退出码 1 结束
 - 不给路径时列出文件里的全部别名；落到分组列出子别名而不是执行
 - `--scope` 只改查找范围，不改执行环境：`--cwd` 仍相对别名文件解析

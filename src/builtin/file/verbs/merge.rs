@@ -149,7 +149,7 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
     let mut outcome = Outcome::default();
 
     for (key, value) in source {
-        if key.starts_with('-') {
+        if crate::resolve::is_metadata_key(key) {
             continue;
         }
         if target.contains_key(key) {

@@ -221,7 +221,7 @@ fn alias_file_tokens(dir: &Path, prefix: &str) -> Vec<String> {
 
 fn collect_alias_keys(object: &Map<String, Value>, prefix: &str, out: &mut Vec<String>) {
     for (key, value) in object {
-        if key.starts_with('-') {
+        if crate::resolve::is_metadata_key(key) {
             continue;
         }
         let path = if prefix.is_empty() {
@@ -491,6 +491,7 @@ mod tests {
         assert_eq!(
             complete(&words(&["alias@ops", "remove"]), "", &layout),
             Some(vec![
+                "-ignored".to_string(),
                 "build".to_string(),
                 "web".to_string(),
                 "web.deploy".to_string()
@@ -533,6 +534,7 @@ mod tests {
         assert_eq!(
             complete(&words(&["alias@ops", "set"]), "", &layout),
             Some(vec![
+                "-ignored".to_string(),
                 "build".to_string(),
                 "web".to_string(),
                 "web.deploy".to_string()

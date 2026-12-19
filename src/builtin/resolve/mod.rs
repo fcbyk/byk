@@ -42,10 +42,6 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
             "Resolve inside one alias file; everything after <key> goes to the alias",
             "只在一个别名文件里解析；<键> 之后的参数都传给别名"
         )),
-        "--" => Some(tr!(
-            "End of options: everything after is the key, even if it starts with `-`",
-            "选项结束：其后的词都当作 <键>，即使以 `-` 开头"
-        )),
         "--help" | "-h" => Some(tr!("Show this help", "显示此帮助")),
         _ => None,
     }
@@ -56,14 +52,14 @@ pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
     if !partial.starts_with('-') || key_present(args) {
         return Vec::new();
     }
-    ["--scope", "--", "--help", "-h"]
+    ["--scope", "--help", "-h"]
         .into_iter()
         .filter(|flag| flag.starts_with(partial))
         .map(str::to_string)
         .collect()
 }
 
-/// 已经出现过 `<key>` 了吗：`--scope` 连同它的值一起跳过，`--` 之后也全是 key。
+/// 已经出现过 `<key>` 了吗：`--scope` 连同它的值一起跳过。
 fn key_present(args: &[String]) -> bool {
     let mut index = 0;
     while let Some(word) = args.get(index) {
@@ -141,7 +137,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     write_stdout(json::pretty_line(&response)?.as_bytes())
 }
 
-/// 拆开本命令的开关与查找词：`--scope`、旧式点号照旧，`--` 之后的词一律是 key。
+/// 拆开本命令的开关与查找词：`--scope`、旧式点号照旧，`--` 只在 key 之前结束选项解析。
 ///
 /// 返回 `(scope, words, end_of_options)`；`end_of_options` 为真时 `words` 就是
 /// `--` 后面的原文（含可能以 `-` 开头的 key 与别名参数），不再按开关解释。
@@ -149,7 +145,17 @@ fn split_args(
     layout: &PathLayout,
     args: &[String],
 ) -> Result<(Option<String>, Vec<String>, bool), String> {
-    let Some(pos) = args.iter().position(|arg| arg == "--") else {
+    let index = if args.first().map(String::as_str) == Some("--scope") {
+        2.min(args.len())
+    } else {
+        0
+    };
+    let delimiter = if args.get(index).map(String::as_str) == Some("--") {
+        Some(index)
+    } else {
+        None
+    };
+    let Some(pos) = delimiter else {
         let (scope, words) = split_target(layout, args)?;
         return Ok((scope, words, false));
     };
@@ -210,7 +216,6 @@ fn options() -> Vec<(String, &'static str)> {
             "--scope <file>".to_string(),
             describe("--scope").unwrap_or_default(),
         ),
-        ("--".to_string(), describe("--").unwrap_or_default()),
         (
             "--help, -h".to_string(),
             tr!("Show this help", "显示此帮助"),
@@ -321,9 +326,9 @@ mod tests {
 
     #[test]
     fn completion_offers_flags_until_the_key() {
-        assert_eq!(complete(&[], "-"), vec!["--scope", "--", "--help", "-h"]);
+        assert_eq!(complete(&[], "-"), vec!["--scope", "--help", "-h"]);
         assert_eq!(complete(&[], "--s"), vec!["--scope"]);
-        assert_eq!(complete(&[], "--"), vec!["--scope", "--", "--help"]);
+        assert_eq!(complete(&[], "--"), vec!["--scope", "--help"]);
         // key 之后是别名的参数，byk 不补
         assert!(complete(&args(&["dev"]), "-").is_empty());
         assert!(complete(&args(&["--scope", "work@ops", "dev"]), "-").is_empty());

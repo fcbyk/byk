@@ -329,8 +329,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_dash_prefixed_keys() {
+    fn rejects_reserved_metadata_names() {
         let err = parse_args(&["web.--cwd".to_string()]).unwrap_err();
-        assert!(err.contains("starts with reserved `-`"));
+        assert!(err.contains("reserved metadata"));
     }
 }

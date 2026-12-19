@@ -4,7 +4,7 @@ use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
 use super::scope::{ScopedLookup, resolve_scoped};
-use crate::i18n::{tr, trf};
+use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
 
@@ -30,7 +30,7 @@ pub enum LookupFailure {
         file_key: String,
         reason: String,
     },
-    /// `-` 开头的路径段是保留前缀，永远不是别名。
+    /// 保留元数据字段不能作为路径段寻址。
     ReservedField {
         file_key: String,
         path: String,
@@ -72,8 +72,8 @@ impl LookupFailure {
                 reason
             ),
             LookupFailure::ReservedField { file_key, path } => trf!(
-                "Not an alias (reserved - prefix): {} {}",
-                "不是别名（保留的 - 前缀）：{} {}",
+                "Not an alias (reserved metadata name): {} {}",
+                "不是别名（保留元数据名称）：{} {}",
                 file_key,
                 path
             ),
@@ -90,17 +90,10 @@ impl LookupFailure {
                 ),
                 suggestions,
             ),
-            LookupFailure::AliasNotFound { key, suggestions } => {
-                let prefix = if key.starts_with('-') {
-                    tr!(
-                        "Unrecognized command, alias, or option",
-                        "无法识别的命令、别名或选项"
-                    )
-                } else {
-                    tr!("Unrecognized command or alias", "无法识别的命令或别名")
-                };
-                with_suggestions(&trf!("{}: {}", "{}：{}", prefix, key), suggestions)
-            }
+            LookupFailure::AliasNotFound { key, suggestions } => with_suggestions(
+                &trf!("Alias not found: {}", "找不到别名：{}", key),
+                suggestions,
+            ),
             LookupFailure::AliasAmbiguous { path, sources } => {
                 let mut message = trf!(
                     "Alias {:?} exists in multiple files. Use a qualified form:",

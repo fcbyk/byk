@@ -62,6 +62,11 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             1
         }
 
+        Route::UnknownOption { option } => {
+            eprintln!("{}", trf!("Unknown option: {}", "未知选项：{}", option));
+            1
+        }
+
         Route::Alias { words } => {
             let check = integrity::check_full(layout);
             if let Some(message) = integrity::report::route_block(&check) {

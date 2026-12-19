@@ -22,6 +22,8 @@ pub(crate) enum Route {
     Command { name: String, args: Vec<String> },
     /// 两个带值的全局选项同时出现：`--scope` 与 `-c` 都指定在哪运行，互斥。
     Conflict,
+    /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
+    UnknownOption { option: String },
     /// 默认路由：合并空间按空格寻址。
     Alias { words: Vec<String> },
 }
@@ -39,6 +41,9 @@ impl Cli {
     fn parse_from(args: &[String]) -> Self {
         let route = match args.first().map(String::as_str) {
             None => Route::Help { extra: Vec::new() },
+            Some("--") => Route::Alias {
+                words: args[1..].to_vec(),
+            },
             Some("-V" | "--version") => Route::Version {
                 extra: args[1..].to_vec(),
             },
@@ -50,6 +55,10 @@ impl Cli {
             Some("--scope") => match args.get(1) {
                 Some(value) if !value.starts_with('-') => match args.get(2).map(String::as_str) {
                     Some("-c") => Route::Conflict,
+                    Some("--") => Route::Scope {
+                        file: value.clone(),
+                        args: args[3..].to_vec(),
+                    },
                     _ => Route::Scope {
                         file: value.clone(),
                         args: args[2..].to_vec(),
@@ -60,11 +69,21 @@ impl Cli {
             // 和 `--scope` 同一套取值规矩：以 `-` 开头的不是命令名，按没给处理。
             Some("-c") => match args.get(1).map(String::as_str) {
                 Some("--scope") => Route::Conflict,
+                Some("--") => match args.get(2) {
+                    Some(name) if !name.starts_with('-') => Route::Command {
+                        name: name.clone(),
+                        args: args[3..].to_vec(),
+                    },
+                    _ => Route::CommandUsage,
+                },
                 Some(name) if !name.starts_with('-') => Route::Command {
                     name: name.to_string(),
                     args: args[2..].to_vec(),
                 },
                 _ => Route::CommandUsage,
+            },
+            Some(word) if word.starts_with('-') => Route::UnknownOption {
+                option: word.to_string(),
             },
             Some(_) => Route::Alias {
                 words: args.to_vec(),
@@ -163,22 +182,22 @@ mod tests {
     }
 
     #[test]
-    fn removed_options_are_plain_words_now() {
+    fn unknown_leading_options_are_not_aliases() {
         // `--paths` / `--check` 撤了：它们并进了 `-c` 的内置命令，不再有第二种形态
         assert_eq!(
             parse(&["--paths"]),
-            Route::Alias {
-                words: vec!["--paths".into()]
+            Route::UnknownOption {
+                option: "--paths".into()
             }
         );
     }
 
     #[test]
-    fn double_dash_is_not_special() {
+    fn double_dash_ends_global_option_parsing() {
         assert_eq!(
             parse(&["--", "hello", "--help"]),
             Route::Alias {
-                words: vec!["--".into(), "hello".into(), "--help".into()]
+                words: vec!["hello".into(), "--help".into()]
             }
         );
     }
@@ -194,11 +213,11 @@ mod tests {
     }
 
     #[test]
-    fn unknown_option_goes_to_trailing() {
+    fn unknown_option_is_reported_as_an_option() {
         assert_eq!(
             parse(&["--xyz"]),
-            Route::Alias {
-                words: vec!["--xyz".into()]
+            Route::UnknownOption {
+                option: "--xyz".into()
             }
         );
     }
@@ -215,12 +234,12 @@ mod tests {
     }
 
     #[test]
-    fn long_command_option_is_a_plain_word_now() {
+    fn unknown_long_options_are_not_aliases() {
         // 只剩 `-c`：`--command` 回到普通词，与 `--paths` 一样不再有第二种形态
         assert_eq!(
             parse(&["--command", "paths"]),
-            Route::Alias {
-                words: vec!["--command".into(), "paths".into()]
+            Route::UnknownOption {
+                option: "--command".into()
             }
         );
     }
@@ -265,8 +284,8 @@ mod tests {
     fn no_combined_short_flags() {
         assert_eq!(
             parse(&["-Vh"]),
-            Route::Alias {
-                words: vec!["-Vh".into()]
+            Route::UnknownOption {
+                option: "-Vh".into()
             }
         );
     }

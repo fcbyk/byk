@@ -42,7 +42,7 @@ pub(crate) enum FilePathError {
 /// 沿 key 段下钻文件别名树，最长前缀匹配、遇叶子即停。
 ///
 /// 叶子与分组互斥，所以「停在哪」没有歧义：停在叶子时剩下的词是参数，
-/// 停在分组时继续下钻。`-` 开头的段是保留前缀，不可寻址。
+/// 停在分组时继续下钻。只有保留元数据字段不可寻址。
 pub(crate) fn resolve_file_path(
     file: &AliasFile,
     tokens: &[String],
@@ -79,7 +79,7 @@ pub(crate) fn resolve_file_path(
             group_paths = Some(paths);
         }
 
-        if token.starts_with('-') {
+        if crate::resolve::is_metadata_key(token) {
             return Err(FilePathError::Reserved {
                 path: extended(&consumed, token),
             });
@@ -125,11 +125,11 @@ fn extended(consumed: &[String], token: &str) -> Vec<String> {
     path
 }
 
-/// 可寻址的子 key：`-` 开头的是保留前缀，不进建议。
+/// 可寻址的子 key；只排除保留元数据字段。
 fn child_keys(object: &serde_json::Map<String, Value>) -> Vec<String> {
     object
         .keys()
-        .filter(|key| !key.starts_with('-'))
+        .filter(|key| !crate::resolve::is_metadata_key(key))
         .cloned()
         .collect()
 }
@@ -197,7 +197,7 @@ fn build_group_children(
 
     let mut children = HashMap::new();
     for (key, value) in object {
-        if key.starts_with('-') {
+        if crate::resolve::is_metadata_key(key) {
             continue;
         }
 

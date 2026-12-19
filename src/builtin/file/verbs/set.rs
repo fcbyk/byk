@@ -30,9 +30,27 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
         unset: Vec::new(),
     };
 
-    // 有 key 时必须是第一个参数；只有选项则作用于文件根。
+    // 有 key 时必须是第一个参数。未知的选项形态首词按 key 处理；
+    // 已知元数据选项仍作用于文件根。
     let mut rest = match args.first() {
-        Some(first) if !first.starts_with('-') => {
+        Some(first)
+            if key::validate(first).is_ok()
+                && !matches!(
+                    first.as_str(),
+                    "--cmd"
+                        | "--cwd"
+                        | "--desc"
+                        | "--mode"
+                        | "--paths"
+                        | "--private"
+                        | "--no-private"
+                        | "--clone"
+                        | "--recursive"
+                        | "--no-recursive"
+                        | "--var"
+                        | "--unset"
+                ) =>
+        {
             key::validate(first)?;
             parsed.key = Some(first.clone());
             args[1..].iter()
@@ -1091,7 +1109,8 @@ mod tests {
     #[test]
     fn parse_args_rejects_invalid_key() {
         assert!(parse_args(&args(&["", "--cmd", "x"])).is_err());
-        assert!(parse_args(&args(&["-build", "--cmd", "x"])).is_err());
+        assert!(parse_args(&args(&["-build", "--cmd", "x"])).is_ok());
+        assert!(parse_args(&args(&["--cmd", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a..b", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a@b", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["--paths", "--cmd", "x"])).is_err());

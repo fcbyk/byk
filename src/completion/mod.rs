@@ -201,6 +201,11 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return top_level_completion(partial, layout);
     }
 
+    // 通用选项终止符之后，顶层以 `-` 开头的别名也进入正常候选。
+    if prev.first().map(String::as_str) == Some("--") {
+        return merged_top_level_completion(partial, layout);
+    }
+
     // `--scope` 的值与它之后的路径都只在这一个文件里补
     if prev.first().map(String::as_str) == Some("--scope") {
         return scope_completion(prev, partial, layout);
@@ -248,9 +253,14 @@ fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Re
         };
     };
 
-    match builtin::resolve_name(name)
-        .and_then(|command| builtin_candidates(command, &words[1..], partial, layout))
-    {
+    match builtin::resolve_name(name).and_then(|command| {
+        let args = &words[1..];
+        if command == "resolve" && args.iter().any(|arg| arg == "--") {
+            Some(merged_top_level_completion(partial, layout).candidates)
+        } else {
+            builtin_candidates(command, args, partial, layout)
+        }
+    }) {
         Some(candidates) => ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
@@ -320,7 +330,7 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
 
     let mut result = empty();
     for (key, value) in current {
-        if key.starts_with('-') || !key.starts_with(partial) {
+        if crate::resolve::is_metadata_key(key) || !key.starts_with(partial) {
             continue;
         }
         result.candidates.push(key.clone());

@@ -10,11 +10,12 @@ description: byk -c resolve —— 别名会执行什么，但不执行
 ```bash
 byk -c resolve dev build --env staging
 byk -c resolve --scope work@run build --env staging
+byk -c resolve -- -deploy
 ```
 
 寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。旧的点号写法仍然可用：第一个 `.` 把文件 key 与别名路径分开，所以 `byk -c resolve work@run.build` 与 `--scope work@run build` 指向同一个别名。
 
-路径段以 `-` 开头会被忽略，无法作为别名寻址。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。落到分组也不是可执行别名，同样退出 1。
+以 `-` 开头的别名可以寻址；在本命令的选项位置使用 `--` 结束选项解析，例如 `byk -c resolve -- -deploy`。`--` 不列在本命令选项中。固定元数据名称（如 `--cwd`）不能作为别名路径。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。落到分组也不是可执行别名，同样退出 1。
 
 结果始终是 JSON，字段见下表。
 
