@@ -14,6 +14,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** Reads runnable aliases and their addresses out of a byk alias file's JSON PSI. */
 final class BykAliases {
@@ -32,7 +33,16 @@ final class BykAliases {
 
     private static final String SUFFIX = ".byk.json";
 
+    /** Reserved metadata fields; ordinary alias keys may start with `-`. */
+    private static final Set<String> METADATA_KEYS = Set.of(
+            "--cmd", "--cwd", "--mode", "--desc", "--private",
+            "--clone", "--recursive", "--paths", "--var");
+
     private BykAliases() {}
+
+    static boolean isMetadataKey(String name) {
+        return name != null && METADATA_KEYS.contains(name);
+    }
 
     /** The {@code --scope} file key for a filename, or null when the name is not a usable alias file. */
     static String fileKey(String fileName) {
@@ -99,7 +109,7 @@ final class BykAliases {
         JsonProperty candidate = null;
         for (JsonProperty current = prop; current != null; current = parentProperty(current)) {
             String name = current.getName();
-            if (name == null || name.startsWith("-")) {
+            if (name == null || isMetadataKey(name)) {
                 continue;
             }
             if (hasMetadataAncestor(current)) {
@@ -166,7 +176,7 @@ final class BykAliases {
                                 List<Item> items, boolean preferZh) {
         for (JsonProperty prop : object.getPropertyList()) {
             String key = prop.getName();
-            if (key == null || key.startsWith("-") || (root && "$schema".equals(key))) {
+            if (key == null || isMetadataKey(key) || (root && "$schema".equals(key))) {
                 continue;
             }
             List<String> words = new ArrayList<>(prefix);
@@ -262,7 +272,7 @@ final class BykAliases {
     private static boolean hasMetadataAncestor(JsonProperty prop) {
         for (JsonProperty current = parentProperty(prop); current != null; current = parentProperty(current)) {
             String name = current.getName();
-            if (name != null && name.startsWith("-")) {
+            if (isMetadataKey(name)) {
                 return true;
             }
         }
@@ -280,7 +290,7 @@ final class BykAliases {
                 return words.isEmpty() ? null : words;
             }
             String name = property.getName();
-            if (name == null || name.startsWith("-")) {
+            if (name == null || isMetadataKey(name)) {
                 return null;
             }
             words.add(0, name);

@@ -160,6 +160,40 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals("deploy", BykAliases.descriptionText(value, false));
     }
 
+    public void testDashPrefixedAliasUnderCaret() {
+        myFixture.configureByText("test.byk.json",
+                "{\n  \"-deploy\": \"echo <caret>hi\"\n}");
+        BykAliases.Hit hit = hitAtCaret();
+        assertNotNull(hit);
+        assertEquals(List.of("-deploy"), hit.address().words());
+    }
+
+    public void testNestedDashPrefixedAlias() {
+        myFixture.configureByText("test.byk.json",
+                "{\n  \"group\": {\n    \"-x\": \"echo <caret>hi\"\n  }\n}");
+        BykAliases.Hit hit = hitAtCaret();
+        assertNotNull(hit);
+        assertEquals(List.of("group", "-x"), hit.address().words());
+    }
+
+    public void testFlattenIncludesDashPrefixedAliases() {
+        myFixture.configureByText("test.byk.json",
+                "{\n"
+                        + "  \"--cwd\": \"${file_dir}\",\n"
+                        + "  \"-deploy\": \"echo hi\",\n"
+                        + "  \"group\": {\n"
+                        + "    \"--mode\": \"silent\",\n"
+                        + "    \"-x\": \"echo nested\"\n"
+                        + "  }\n"
+                        + "}");
+        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
+        assertEquals(2, items.size());
+        assertEquals("work@test -deploy", items.get(0).label());
+        assertEquals("echo hi", items.get(0).description());
+        assertEquals("work@test group -x", items.get(1).label());
+        assertEquals("echo nested", items.get(1).description());
+    }
+
     public void testFileKey() {
         assertEquals("work@run", BykAliases.fileKey("run.byk.json"));
         assertEquals("work@", BykAliases.fileKey(".byk.json"));

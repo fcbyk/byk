@@ -2,9 +2,19 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://cli.fcbyk.com/schemas/byk-config.json",
   "title": "byk CLI Config",
-  "description": "Schema for byk's settings file, ~/.byk/byk.config.json",
+  "description": "Schema for byk's settings file, ~/.byk/cli/byk.config.json",
   "type": "object",
   "properties": {
+    "lang": {
+      "description": "界面语言：auto 跟随 LC_ALL / LC_MESSAGES / LANG（都没有时用 en），en 英文，zh 中文。默认 auto。",
+      "type": "string",
+      "enum": [
+        "auto",
+        "en",
+        "zh"
+      ],
+      "default": "auto"
+    },
     "net": {
       "description": "How byk reaches the network.",
       "type": "object",
@@ -35,6 +45,10 @@
           }
         ]
       }
+    },
+    "lock": {
+      "description": "完整性哈希锁状态：保存锁文件原始字节的 SHA-256，由 `byk -c hash lock` / `unlock` 管理，不要手工编辑。",
+      "type": "string"
     }
   },
   "additionalProperties": true,

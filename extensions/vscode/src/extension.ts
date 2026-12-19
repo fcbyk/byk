@@ -9,6 +9,23 @@ function isGroup(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !('--cmd' in value);
 }
 
+/** Reserved metadata fields; ordinary alias keys may start with `-`. */
+const METADATA_KEYS = new Set([
+  '--cmd',
+  '--cwd',
+  '--mode',
+  '--desc',
+  '--private',
+  '--clone',
+  '--recursive',
+  '--paths',
+  '--var',
+]);
+
+function isMetadataKey(key: string): boolean {
+  return METADATA_KEYS.has(key);
+}
+
 /** Direct-exec argv of `[0, program, args...]`; null when not that shape. */
 function execArrayArgv(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length < 2 || value[0] !== 0) return null;
@@ -91,7 +108,7 @@ function addressText(address: AliasAddress): string {
 
 /**
  * Flatten all runnable aliases in a single .byk.json file.
- * Skips all -‑prefixed system reserved fields (--cwd, --mode, etc.).
+ * Skips reserved metadata fields (--cmd, --cwd, etc.).
  * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
  */
 function flattenAliases(
@@ -101,8 +118,8 @@ function flattenAliases(
 ): AliasItem[] {
   const items: AliasItem[] = [];
   for (const [key, value] of Object.entries(obj)) {
-    // Skip system reserved fields and invalid alias keys (all -‑prefixed keys).
-    if (key.startsWith('-') || (prefix.length === 0 && key === '$schema')) continue;
+    // Skip reserved metadata fields and the root-level JSON Schema declaration.
+    if (isMetadataKey(key) || (prefix.length === 0 && key === '$schema')) continue;
 
     const words = [...prefix, key];
 
@@ -173,20 +190,15 @@ function getAliasAtCursor(
   if (!bestPath) return null;
 
   // Determine the executable alias path.
-  // If cursor is on a system field (e.g. "build.--cmd"), resolve to parent.
-  let execPath = bestPath;
-
-  if (bestPath === '$schema') return null; // root‑level JSON Schema declaration
-  if (bestPath.startsWith('-')) return null; // root‑level system field
-
-  if (bestPath.includes('.-')) {
-    const parts = bestPath.split('.');
-    while (parts.length > 0 && parts[parts.length - 1].startsWith('-')) {
-      parts.pop();
-    }
-    if (parts.length === 0) return null;
-    execPath = parts.join('.');
+  // If cursor is on a metadata field (e.g. "build.--cmd"), resolve to parent.
+  const parts = bestPath.split('.');
+  if (parts[0] === '$schema') return null; // root‑level JSON Schema declaration
+  if (isMetadataKey(parts[0])) return null; // root‑level metadata field
+  while (parts.length > 0 && isMetadataKey(parts[parts.length - 1])) {
+    parts.pop();
   }
+  if (parts.length === 0) return null;
+  const execPath = parts.join('.');
 
   const value = resolvePath(config, execPath);
   const address = { scope: fileKey, words: execPath.split('.') };
@@ -1080,8 +1092,10 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
  * 0.12.0, when builtins became reachable only through `-c`.
  */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
+  const resolveWords =
+    address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
   const argSets: string[][] = [
-    ['-c', 'resolve', '--scope', address.scope, ...address.words],
+    ['-c', 'resolve', '--scope', address.scope, ...resolveWords],
     ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
   ];
   for (const args of argSets) {

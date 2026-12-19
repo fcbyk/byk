@@ -32,14 +32,18 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
-        List<List<String>> prefixes = List.of(
-                List.of("-c", "resolve", "--scope", address.scope()),
-                List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
-        for (List<String> prefix : prefixes) {
+        List<String> resolveArgs = new ArrayList<>(List.of("-c", "resolve", "--scope", address.scope()));
+        if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
+            resolveArgs.add("--");
+        }
+        resolveArgs.addAll(address.words());
+        List<String> legacyArgs = new ArrayList<>(List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
+        legacyArgs.addAll(address.words());
+        List<List<String>> argSets = List.of(resolveArgs, legacyArgs);
+        for (List<String> prefix : argSets) {
             List<String> args = new ArrayList<>();
             args.add(binary.toString());
             args.addAll(prefix);
-            args.addAll(address.words());
             String output = capture(args, cwd, 15);
             if (output == null) {
                 continue;
