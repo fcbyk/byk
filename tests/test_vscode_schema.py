@@ -76,3 +76,34 @@ def test_package_validates_yaml_alias_files():
         "**/byk.config.json",
         "**/byk.tap.json",
     ]
+
+def test_known_metadata_fields_are_excluded_from_catch_all_patterns():
+    """YAML 语言服务会把 additionalProperties 的类型混进已知字段的值补全。
+
+    用 patternProperties 排除已知元数据字段、additionalProperties=false，
+    既保持校验等价，又让 _mode 等字段的值补全只剩自己的枚举/布尔类型。
+    """
+    schema = load_schema()
+    known = {
+        "AliasFileObject": ["_private", "_clone", "_cwd", "_mode", "_paths", "_var"],
+        "AliasObject": [
+            "_cmd",
+            "_private",
+            "_clone",
+            "_cwd",
+            "_mode",
+            "_paths",
+            "_desc",
+            "_recursive",
+        ],
+    }
+    for def_name, fields in known.items():
+        definition = schema["$defs"][def_name]
+        assert definition["additionalProperties"] is False
+        assert len(definition["patternProperties"]) == 1
+        pattern = re.compile(next(iter(definition["patternProperties"])))
+        for field in fields:
+            assert not pattern.match(field), (def_name, field)
+        assert pattern.match("build")
+        assert pattern.match("_custom")
+

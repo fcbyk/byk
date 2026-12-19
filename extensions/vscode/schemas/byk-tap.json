@@ -75,29 +75,32 @@
           }
         }
       },
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "string",
-            "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"go run ./cmd/api\""
-          },
-          {
-            "type": "array",
-            "items": {
-              "type": "string"
+      "patternProperties": {
+        "^(?!_(?:private|clone|cwd|mode|paths|var)$).*$": {
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"go run ./cmd/api\""
             },
-            "minItems": 1,
-            "description": "数组形式：命令片段按一个空格拼接成单个命令字符串"
-          },
-          {
-            "$ref": "#/$defs/AliasObject"
-          },
-          {
-            "type": "boolean",
-            "description": "布尔值属性。"
-          }
-        ]
-      }
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "数组形式：命令片段按一个空格拼接成单个命令字符串"
+            },
+            {
+              "$ref": "#/$defs/AliasObject"
+            },
+            {
+              "type": "boolean",
+              "description": "布尔值属性。"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "LinkFile": {
       "title": "单链接（字符串模式）",
@@ -163,26 +166,29 @@
           "default": false
         }
       },
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "array",
-            "items": {
+      "patternProperties": {
+        "^(?!_(?:cmd|private|clone|cwd|mode|paths|desc|recursive)$).*$": {
+          "oneOf": [
+            {
               "type": "string"
             },
-            "minItems": 1
-          },
-          {
-            "$ref": "#/$defs/AliasObject"
-          },
-          {
-            "type": "boolean"
-          }
-        ]
-      }
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            {
+              "$ref": "#/$defs/AliasObject"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "PlatformMap": {
       "title": "平台映射",

@@ -54,6 +54,10 @@ function hasBykFileSuffix(filename: string): boolean {
   return filename.endsWith('.byk.yml');
 }
 
+function hasRedHatYamlExtension(): boolean {
+  return vscode.extensions.getExtension('redhat.vscode-yaml') !== undefined;
+}
+
 /** Parse an alias file as YAML; null when invalid or not a mapping. */
 function parseAliasObject(text: string): Record<string, unknown> | null {
   try {
@@ -989,6 +993,7 @@ function resolvePlatformKeyCompletions(
 function resolveMetadataValueCompletions(
   document: vscode.TextDocument,
   position: vscode.Position,
+  onlyWithoutSpace = false,
 ): vscode.CompletionItem[] | undefined {
   const line = document.lineAt(position.line).text;
   if (isInYamlComment(line, position.character)) return undefined;
@@ -1024,6 +1029,7 @@ function resolveMetadataValueCompletions(
 
   const valueEnd = position.character + rest.length;
   const needsLeadingSpace = whitespace.length === 0;
+  if (onlyWithoutSpace && !needsLeadingSpace) return undefined;
   const values = candidates.filter((candidate) => candidate.value.startsWith(typed));
   if (values.length === 0) return undefined;
 
@@ -1045,13 +1051,20 @@ function resolveMetadataValueCompletions(
 
 const bykCompletionProvider: vscode.CompletionItemProvider = {
   provideCompletionItems(document, position) {
-    const metadata = resolveMetadataKeyCompletions(document, position);
-    if (metadata) return metadata;
+    const yamlExtension = hasRedHatYamlExtension();
+    if (!yamlExtension) {
+      const metadata = resolveMetadataKeyCompletions(document, position);
+      if (metadata) return metadata;
 
-    const platformKeys = resolvePlatformKeyCompletions(document, position);
-    if (platformKeys) return platformKeys;
+      const platformKeys = resolvePlatformKeyCompletions(document, position);
+      if (platformKeys) return platformKeys;
+    }
 
-    const metadataValues = resolveMetadataValueCompletions(document, position);
+    const metadataValues = resolveMetadataValueCompletions(
+      document,
+      position,
+      yamlExtension,
+    );
     if (metadataValues) return metadataValues;
 
     const variables = resolveVariableCompletions(document, position);
@@ -1804,7 +1817,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Red Hat YAML already shows schema descriptions for both file names; our
   // hover is a fallback only when no YAML language extension is installed.
-  if (!vscode.extensions.getExtension('redhat.vscode-yaml')) {
+  if (!hasRedHatYamlExtension()) {
     context.subscriptions.push(
       vscode.languages.registerHoverProvider(
         [{ pattern: '**/*.byk.yml' }],
