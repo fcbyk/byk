@@ -20,7 +20,7 @@ byk -c hash verify             # 校验并打印详细差异
 - **开关**：`~/.byk/cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开锁。`unlock` 只删除该字段，锁文件保留；`unlock --remove` 连锁文件一起删。
 - **域配置哈希**：`byk.config.json` 的 `domains` 子树按紧凑单行 JSON 计算；不含 `lock`、`net.github` 等顶层其他键，空白与键顺序不影响结果。
 - **受保护文件**：所有已登记非 `work` 域（含 `alias` 与 `merge=false` 的域）根目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。
-- **链接文件**：JSON 数组链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
+- **链接文件**：JSON 字符串链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
 - **总哈希**：把域配置哈希与按域名、文件名排序的文件记录（链接文件附带目标记录）用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
 - **时间**：`generated_at` 是 Unix 时间戳，展示时按本机时区转为 `yymmdd-hhmm`。
 
@@ -62,7 +62,7 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 
 ## 校验点与拦截
 
-普通命令、`-V` 以及所有内置命令（`check` / `config` / `completion` / `file` / `hash` / `paths` / `resolve` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
+普通命令、`-V` 以及所有内置命令（`check` / `config` / `completion` / `file` / `hash` / `list` / `paths` / `resolve` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
 
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。

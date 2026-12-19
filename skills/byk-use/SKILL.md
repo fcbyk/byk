@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, --scope, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -23,10 +23,11 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | Form | Meaning |
 |---|---|
 | `byk <alias...> [args]` | Run an alias from the merged space |
+| `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
 | `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `resolve`, `skill` |
 
-Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
 ## Running
 
@@ -40,8 +41,8 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
-- Leaf value: a command string, an array of strings (joined with one space), or an object carrying `--cmd`.
-- Keys cannot contain `@`, `.` or spaces; keys starting with `-` are ignored. Root `$schema` is ignored, while other `$`-prefixed names are aliases.
+- Leaf value: a command string, a string array (joined with one space), a direct-exec array `[0, program, args...]`, or an object carrying `--cmd`.
+- Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
 
@@ -49,7 +50,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 | Field | Type | Notes |
 |---|---|---|
-| `--cmd` | string \| string[] | The command; required on an executable leaf |
+| `--cmd` | string \| string[] \| `[0, program, ...args]` | The command; required on an executable leaf |
 | `--cwd` | string | Working directory, inheritable |
 | `--mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
@@ -59,7 +60,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 | `--recursive` | boolean | Allows re-entering the alias on the call chain, not inheritable |
 | `--var` | object | File-level variable declarations |
 
-All alias metadata fields use the `--` prefix. Ordinary alias keys cannot start with `-`; byk silently ignores them.
+All alias metadata fields use the `--` prefix; fixed metadata names are reserved. Ordinary alias keys may start with `-` but cannot reuse those names.
 
 Inheritance runs file → group → alias, closest level wins. An object with only `--cwd` / `--mode` / `--private` / `--clone` and no `--cmd` is a group, not an executable alias.
 
@@ -72,11 +73,22 @@ Inheritance runs file → group → alias, closest level wins. An object with on
 | `${0}` | The Nth argument, 0-based |
 | `${args}` / `${...args}` | All arguments / those not consumed by other placeholders |
 
-An alias without placeholders accepts no arguments — extra words are dropped. Values are single-quoted when spliced into `sh -c`, so spaces and `;` stay literal.
+An alias without placeholders accepts no arguments — extra words are dropped. Values are single-quoted when spliced into `sh -c`, so spaces and `;` stay literal. In interactive mode `${args}` / `${...args}` are prompted too: the `args:` / `...args:` prompt shows remaining CLI arguments as a hint and appends typed words.
+
+## Direct-exec arrays
+
+A leaf or `--cmd` may be `[0, program, args...]`: the first element is the mode tag `0`, and the rest is argv run directly without a shell.
+
+- Each element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
+- Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
+- An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`.
 
 ## Variables
 
-`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${byk_dir}` (`~/.byk`), plus file-level `--var` declarations. An undeclared `${...}` passes through to the shell.
+`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${byk_dir}` (`~/.byk`), `${file_stem}` (file's own stem; anonymous `.byk.json` → `@`), `${cwd_node_bin}` (`node_modules/.bin` under the alias working directory, resolved at execution time only inside `--paths`), `${python}` (`python3` on Unix, `python` on Windows), plus file-level `--var` declarations. An undeclared `${...}` passes through to the shell.
+
+Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip_bin}` (`${deps_dir}/.venv`'s `bin` / `Scripts`), `${deps_npm_bin}` (`${deps_dir}/node_modules/.bin`), and ready commands `${py_venv_init}` (creates the venv) and `${init_deps}` (creates the directory and writes `.gitignore`). The `$deps` field is no longer interpreted; byk only expands these variables and creates nothing itself.
 
 - `$PWD` is reset to `--cwd` and cannot see the invocation directory — use `${work_dir}`.
 - A relative `--cwd` or `--paths` resolves against the alias file's directory, not the invocation directory.
@@ -90,10 +102,12 @@ byk -c file alias@ops init
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
 byk -c file alias@ops json
 byk -c check                  # exit 1 when there are problems
-byk -c resolve build    # final command, cwd, mode — without running
+byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv
+byk -c resolve -- -deploy     # resolve a key starting with -
+byk -c paths alias-files      # every scanned alias file: key and absolute path
 ```
 
-`set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
+`resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
 
 ## Pitfalls
 
@@ -103,6 +117,7 @@ byk -c resolve build    # final command, cwd, mode — without running
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; `--scope` still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
+7. If the integrity hash lock is on (`byk -c hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk -c hash lock --new`; while locked `work@` leaves the merged space.
 
 ## Docs
 

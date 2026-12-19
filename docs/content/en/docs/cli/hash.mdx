@@ -20,7 +20,7 @@ byk -c hash verify             # verify and print full details or differences
 - **Switch**: the top-level `lock` field of `~/.byk/cli/byk.config.json` stores the SHA-256 of the lock file's **raw bytes**; its presence means locked. `unlock` removes only that field and keeps the lock file; `unlock --remove` deletes the file too.
 - **Domain config hash**: computed from the `domains` subtree of `byk.config.json` serialized compactly on one line. It excludes `lock`, `net.github`, and other top-level keys; whitespace and key order do not matter.
 - **Protected files**: every valid `*.byk.json` under every registered non-`work` domain (including `alias` and `merge=false` domains), hashed from raw bytes; invalid JSON files still get their bytes recorded.
-- **Link files**: a JSON array link file records the pointer file hash, the canonical absolute target path, and the target file hash; targets outside the domain are included.
+- **Link files**: a JSON string link file records the pointer file hash, the canonical absolute target path, and the target file hash; targets outside the domain are included.
 - **Total hash**: the domain config hash plus file records sorted by domain and filename (with link target records) joined with fixed delimiters and hashed with SHA-256; `generated_at` is not part of it.
 - **Time**: `generated_at` is a Unix timestamp, displayed in the local time zone as `yymmdd-hhmm`.
 
@@ -62,7 +62,7 @@ byk -c hash lock --new --yes                        # accept current files, rebu
 
 ## Checkpoints and interception
 
-Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `file` / `hash` / `paths` / `resolve` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
+Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `file` / `hash` / `list` / `paths` / `resolve` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.

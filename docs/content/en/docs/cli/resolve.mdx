@@ -10,11 +10,12 @@ description: byk -c resolve — what an alias would run, without running it
 ```bash
 byk -c resolve dev build --env staging
 byk -c resolve --scope work@run build --env staging
+byk -c resolve -- -deploy
 ```
 
 Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file address>` it looks in that file only; without it, in the merged space. The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk -c resolve work@run.build` and `--scope work@run build` reach the same alias.
 
-Path segments starting with `-` are ignored and cannot be addressed as aliases. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
+Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk -c resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
 
 The result is always JSON, with the fields listed below.
 

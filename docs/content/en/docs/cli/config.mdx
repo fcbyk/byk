@@ -5,7 +5,7 @@ description: byk -c config — byk's settings file, dotted addresses, and extra 
 
 # Config
 
-`byk -c config` edits byk's own settings file, `~/.byk/cli/byk.config.json`. It is one of byk's built-in commands, reached through `-c` only; the others are [`completion`](/docs/cli/completion), [`file`](/docs/cli/file), [`hash`](/docs/cli/hash), [`paths`](/docs/cli/paths), [`resolve`](/docs/cli/resolve), and [`skill`](/docs/cli/skill).
+`byk -c config` edits byk's own settings file, `~/.byk/cli/byk.config.json`. It is one of byk's built-in commands, reached through `-c` only; the others are [`check`](/docs/cli/check), [`completion`](/docs/cli/completion), [`file`](/docs/cli/file), [`hash`](/docs/cli/hash), [`list`](/docs/cli/list), [`paths`](/docs/cli/paths), [`resolve`](/docs/cli/resolve), and [`skill`](/docs/cli/skill).
 
 ```bash
 byk -c config                         # print every setting
@@ -14,7 +14,7 @@ byk -c config set net.github ghproxy  # change one value
 byk -c config unset net.github        # back to the default
 ```
 
-The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. The command name is exact: `byk -c conf` is an unknown builtin, and `work@config` is an alias file named `config`, not the settings command.
+The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. A command name may be abbreviated to a unique prefix — `byk -c conf` reaches `config`, while `byk -c co` is ambiguous; `work@config` is an alias file named `config`, not the settings command.
 
 ## Commands
 

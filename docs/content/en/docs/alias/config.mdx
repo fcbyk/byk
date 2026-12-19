@@ -42,14 +42,14 @@ type AliasFileJSON =
   | string;  // single link: the path string of the target file
 ```
 
-Alias metadata fields use the `--` prefix. Ordinary keys starting with `-` are silently ignored so they cannot conflict with CLI options or metadata. The root `$schema` key is ignored as a JSON Schema declaration; other `$`-prefixed keys are ordinary aliases. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
+Alias metadata fields use fixed names such as `--cmd`, `--cwd`, and `--mode`. Ordinary alias keys may start with `-`, but avoid it to prevent confusion with CLI options; call a top-level one with `byk -- -name`. Fixed metadata names cannot also be alias keys. The root `$schema` key is ignored as a JSON Schema declaration; other `$`-prefixed keys are ordinary aliases. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
 
 ## Alias Objects
 
 ### Key Naming Rules
 
 - A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c check` reports them
-- A key cannot start with `-`; these keys are silently ignored so they cannot conflict with CLI options or metadata
+- Ordinary keys may start with `-`; fixed metadata names (such as `--cmd` and `--cwd`) are reserved as metadata fields and cannot be alias keys
 - Chinese key names are supported
 - Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk -c file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
@@ -122,7 +122,7 @@ When the first element is the number `0`, the array is not joined into a shell c
 - Placeholders are substituted in place inside each element, with no shell quoting and no whitespace folding; `${args}` / `${...args}` / `{{xxx}}` in a plain element are joined with spaces into one string element
 - A placeholder that resolves to empty renders as an empty string and the element is kept (an explicit `""` also stays as an empty argument); with no placeholders the alias accepts no arguments, and extra CLI words are dropped just like shell aliases
 - The program is looked up by OS rules, and `--paths` prefixes apply to `PATH`. On Windows bare names only append `.exe`: `.cmd` / `.bat` shims such as `npm` / `pnpm` need the explicit extension (e.g. `npm.cmd`), and cmd builtins (`echo`, `dir`, `cd`, ...) require the shell string form
-- `--mode: interactive` works too: placeholders are prompted one by one, then the resolved argv is confirmed and executed
+- `--mode: interactive` works too: placeholders (including `${args}` / `${...args}`) are prompted one by one, then the resolved argv is confirmed and executed
 - `byk -c resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
 
 **`@` expansion**: when an element is exactly `@` plus a **single** placeholder, it expands as an array — each array element becomes its own argv item, and an empty array drops the whole element. In every other case (extra characters, several placeholders, an unknown `${name}`) `@` stays literal and placeholders are substituted normally.
@@ -245,6 +245,8 @@ byk deploy
 # ~ deploy --env staging --tag v2.0     ← bold green
 #    Press Enter to execute...
 ```
+
+In interactive mode, `${args}` / `${...args}` are prompted too: the `args:` / `...args:` prompt shows the remaining command-line arguments as a hint and appends the words you type, after the other placeholders and before the final Enter confirmation.
 
 `--mode` inherits through three levels — file, group, alias — with the closest one winning.
 
@@ -676,7 +678,7 @@ Conventions:
 - File not found → `Alias file not found: work@release`
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
-- A path segment starts with `-` → it is ignored and cannot be addressed; the root `$schema` is ignored, while other `$`-prefixed names are ordinary aliases
+- Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
 - `--scope` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file

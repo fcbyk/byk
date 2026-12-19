@@ -79,7 +79,7 @@ installed at /opt/homebrew/bin/byk
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
-| `byk -c paths [--json]` | 打印 byk 在 CLI 主目录里使用的目录——见 [Paths](/docs/cli/paths) |
+| `byk -c paths [alias-files [域名]] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
 | `byk -c resolve [--scope <文件>] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
@@ -92,7 +92,7 @@ installed at /opt/homebrew/bin/byk
 
 `-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c file alias@ops set build --cmd "echo hi"`。
 
-名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
+命令名可以缩写成唯一前缀——`byk -c p` 运行 `paths`，`byk -c res` 运行 `resolve`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
 ```bash
 $ byk -c nope
@@ -226,14 +226,14 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `--scope` | 选项 |
 | `-c` | 选项 |
 
-除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，只要不带前导 `-`。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。
+除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。
 
 ## 匹配顺序
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
 1. 全局选项——只看第一个 token；`--scope` 与 `-c` 连它们的值一起吃掉
-2. `-c` 之后：名字只在内置命令表里找，不命中就报 `Unknown builtin`
+2. `-c` 之后：名字在内置命令表里解析（全名优先，再试唯一前缀），不命中报 `Unknown builtin`，前缀有歧义时列出匹配项
 3. `--scope` 之后：只在这个文件里按空格逐词下钻
 4. 否则在合并空间里按空格逐词下钻
 5. 第一词是文件地址（`work@文件`）时不是命令，报 `Unrecognized command or alias`，并提示 `--scope`
