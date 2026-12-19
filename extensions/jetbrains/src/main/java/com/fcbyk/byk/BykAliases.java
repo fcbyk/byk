@@ -2,6 +2,7 @@ package com.fcbyk.byk;
 
 import com.intellij.json.psi.JsonArray;
 import com.intellij.json.psi.JsonFile;
+import com.intellij.json.psi.JsonNumberLiteral;
 import com.intellij.json.psi.JsonObject;
 import com.intellij.json.psi.JsonProperty;
 import com.intellij.json.psi.JsonStringLiteral;
@@ -27,7 +28,7 @@ final class BykAliases {
 
     record Item(String label, String description, Address address) {}
 
-    record RawCommand(String command, String cwd, String mode) {}
+    record RawCommand(String command, List<String> argv, String cwd, String mode) {}
 
     private static final String SUFFIX = ".byk.json";
 
@@ -305,12 +306,16 @@ final class BykAliases {
     static RawCommand rawCommand(JsonValue value) {
         if (value instanceof JsonStringLiteral literal) {
             String command = literal.getValue();
-            return command.trim().isEmpty() ? null : new RawCommand(command, null, "normal");
+            return command.trim().isEmpty() ? null : new RawCommand(command, null, null, "normal");
         }
         if (value instanceof JsonArray array) {
+            List<String> argv = execArrayArgv(array);
+            if (argv != null) {
+                return new RawCommand(null, List.copyOf(argv), null, "normal");
+            }
             String command = commandArrayText(array);
             return command != null && !command.trim().isEmpty()
-                    ? new RawCommand(command, null, "normal")
+                    ? new RawCommand(command, null, null, "normal")
                     : null;
         }
         if (value instanceof JsonObject object) {
@@ -318,18 +323,27 @@ final class BykAliases {
             if (cmdProperty == null) {
                 return null;
             }
-            String command = commandValueText(cmdProperty.getValue());
+            String cwd = stringProperty(object, "--cwd");
+            String mode = readMode(object.findProperty("--mode"));
+            JsonValue cmdValue = cmdProperty.getValue();
+            List<String> argv = cmdValue instanceof JsonArray array ? execArrayArgv(array) : null;
+            if (argv != null) {
+                return new RawCommand(null, List.copyOf(argv), cwd.isEmpty() ? null : cwd, mode);
+            }
+            String command = commandValueText(cmdValue);
             if (command == null) {
                 return null;
             }
-            String cwd = stringProperty(object, "--cwd");
-            String mode = readMode(object.findProperty("--mode"));
-            return new RawCommand(command, cwd.isEmpty() ? null : cwd, mode);
+            return new RawCommand(command, null, cwd.isEmpty() ? null : cwd, mode);
         }
         return null;
     }
 
     private static String commandArrayText(JsonArray array) {
+        List<String> argv = execArrayArgv(array);
+        if (argv != null) {
+            return String.join(" ", argv);
+        }
         List<JsonValue> values = array.getValueList();
         if (values.isEmpty()) {
             return null;
@@ -342,6 +356,26 @@ final class BykAliases {
             parts.add(literal.getValue());
         }
         return String.join(" ", parts);
+    }
+
+    /** Direct-exec argv of `[0, program, args...]`; null when not that shape. */
+    private static List<String> execArrayArgv(JsonArray array) {
+        List<JsonValue> values = array.getValueList();
+        if (values.size() < 2) {
+            return null;
+        }
+        JsonValue tag = values.get(0);
+        if (!(tag instanceof JsonNumberLiteral number) || !"0".equals(number.getText())) {
+            return null;
+        }
+        List<String> argv = new ArrayList<>(values.size() - 1);
+        for (int i = 1; i < values.size(); i++) {
+            if (!(values.get(i) instanceof JsonStringLiteral literal)) {
+                return null;
+            }
+            argv.add(literal.getValue());
+        }
+        return argv.get(0).isEmpty() ? null : argv;
     }
 
     private static String commandValueText(JsonValue value) {

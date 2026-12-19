@@ -1,6 +1,6 @@
 //! 继承属性应用：把分组/文件级的 `--cwd` / `--mode` 填进未显式指定的别名。
 
-use crate::model::{AliasValue, Mode};
+use crate::model::{AliasValue, Command, Mode};
 
 /// 对未指定 --cwd / --mode 的别名应用继承。
 ///
@@ -31,7 +31,7 @@ pub(crate) fn apply_inherited(
             // `Mode::Normal` 继承值就是默认态，没必要为此把纯字符串别名升级成 Meta
             if inherited_cwd.is_some() || inherited_mode.is_some_and(|m| m != Mode::Normal) {
                 AliasValue::Meta {
-                    cmd,
+                    cmd: Command::Shell(cmd),
                     cwd: inherited_cwd.map(String::from),
                     mode: inherited_mode,
                     description: None,
@@ -39,6 +39,19 @@ pub(crate) fn apply_inherited(
                 }
             } else {
                 AliasValue::Str(cmd)
+            }
+        }
+        AliasValue::Exec(argv) => {
+            if inherited_cwd.is_some() || inherited_mode.is_some_and(|m| m != Mode::Normal) {
+                AliasValue::Meta {
+                    cmd: Command::Exec(argv),
+                    cwd: inherited_cwd.map(String::from),
+                    mode: inherited_mode,
+                    description: None,
+                    recursive: None,
+                }
+            } else {
+                AliasValue::Exec(argv)
             }
         }
     }
@@ -69,7 +82,7 @@ mod tests {
         let result = apply_inherited(av, Some("/app"), None);
         match result {
             AliasValue::Meta { cmd, cwd, mode, .. } => {
-                assert_eq!(cmd, "build");
+                assert_eq!(cmd.render(), "build");
                 assert_eq!(cwd, Some("/app".into()));
                 assert_eq!(mode, None);
             }
@@ -83,8 +96,22 @@ mod tests {
         let result = apply_inherited(av, None, Some(Mode::Interactive));
         match result {
             AliasValue::Meta { cmd, mode, .. } => {
-                assert_eq!(cmd, "run");
+                assert_eq!(cmd.render(), "run");
                 assert_eq!(mode, Some(Mode::Interactive));
+            }
+            _ => panic!("Expected Meta"),
+        }
+    }
+
+    #[test]
+    fn inherit_exec_with_silent_becomes_meta() {
+        let av = AliasValue::Exec(vec!["cargo".into(), "run".into()]);
+        let result = apply_inherited(av, Some("/app"), Some(Mode::Silent));
+        match result {
+            AliasValue::Meta { cmd, cwd, mode, .. } => {
+                assert_eq!(cmd, Command::Exec(vec!["cargo".into(), "run".into()]));
+                assert_eq!(cwd.as_deref(), Some("/app"));
+                assert_eq!(mode, Some(Mode::Silent));
             }
             _ => panic!("Expected Meta"),
         }
@@ -96,7 +123,7 @@ mod tests {
         let result = apply_inherited(av, None, Some(Mode::Silent));
         match result {
             AliasValue::Meta { cmd, mode, .. } => {
-                assert_eq!(cmd, "build");
+                assert_eq!(cmd.render(), "build");
                 assert_eq!(mode, Some(Mode::Silent));
             }
             _ => panic!("Expected Meta"),

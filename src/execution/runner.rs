@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::{Command, exit};
 
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 
 use super::chain::ENV_ALIAS_STACK;
 use super::environment::build_alias_env;
@@ -77,6 +77,67 @@ pub(super) fn run_command(
     }
 }
 
+/// 直接执行启动失败时的错误文本；Windows 找不到程序时补上 `.cmd`/`.bat` 提示。
+///
+/// Windows 的裸程序名查找只补 `.exe`、不读 `PATHEXT`，而 `npm` 这类 shim
+/// 是 `.cmd`；不提示的话错误与终端里能跑的现象对不上。
+fn exec_error_message(program: &str, error: &std::io::Error) -> String {
+    let message = trf!(
+        "Failed to execute {}: {}",
+        "执行 {} 失败：{}",
+        program,
+        error
+    );
+    #[cfg(windows)]
+    if error.kind() == std::io::ErrorKind::NotFound {
+        return format!(
+            "{}\n{}",
+            message,
+            tr!(
+                "Hint: direct exec on Windows searches only .exe; for .cmd/.bat shims write the extension (e.g. npm.cmd) or use the shell string form. cmd builtins also need the shell form.",
+                "提示：Windows 直接执行只查找 .exe；.cmd/.bat 需显式写出扩展名（如 npm.cmd）或改用字符串 shell 写法；cmd 内建命令也只能走 shell 写法。"
+            )
+        );
+    }
+    message
+}
+
+/// 直接执行 argv：`argv[0]` 是程序，其余逐个交给 `arg`，不经过 shell。
+pub(super) fn run_exec(
+    argv: &[String],
+    working_dir: &Path,
+    custom_paths: &[String],
+    alias_stack: &str,
+) -> ! {
+    let Some((program, args)) = argv.split_first() else {
+        eprintln!(
+            "{}",
+            tr!(
+                "Failed to execute alias: empty command",
+                "执行别名失败：命令为空"
+            )
+        );
+        exit(1);
+    };
+
+    let mut env_map = build_alias_env(working_dir, custom_paths);
+    env_map.insert(ENV_ALIAS_STACK.to_string(), alias_stack.to_string());
+
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(working_dir)
+        .envs(&env_map)
+        .status();
+
+    match status {
+        Ok(s) => exit(s.code().unwrap_or(1)),
+        Err(e) => {
+            eprintln!("{}", exec_error_message(program, &e));
+            exit(1);
+        }
+    }
+}
+
 /// 非交互执行：解析占位符后直接启动进程。
 pub(super) fn execute_direct_impl(
     command: &str,
@@ -106,8 +167,29 @@ pub(super) fn convert_unix_path_for_cmd(command: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(windows)]
     use super::*;
+
+    #[test]
+    fn exec_error_message_names_the_program() {
+        let error = std::io::Error::new(std::io::ErrorKind::NotFound, "program not found");
+        let message = exec_error_message("cargo", &error);
+        assert!(message.contains("cargo"), "{message}");
+        assert!(message.contains("program not found"), "{message}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exec_error_message_hints_cmd_shims_when_not_found() {
+        let not_found = std::io::Error::new(std::io::ErrorKind::NotFound, "program not found");
+        let message = exec_error_message("npm", &not_found);
+        assert!(message.contains("npm"), "{message}");
+        assert!(message.contains(".cmd"), "{message}");
+        assert!(message.contains("shell"), "{message}");
+
+        let denied = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+        let message = exec_error_message("npm", &denied);
+        assert!(!message.contains(".cmd"), "{message}");
+    }
 
     /// 命令内部的引号必须原样抵达 cmd，不能被转义成字面反斜杠。
     #[cfg(windows)]

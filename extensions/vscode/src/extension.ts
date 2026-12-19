@@ -9,8 +9,19 @@ function isGroup(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !('--cmd' in value);
 }
 
-/** Join a valid command array into one shell string; null when invalid. */
+/** Direct-exec argv of `[0, program, args...]`; null when not that shape. */
+function execArrayArgv(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value[0] !== 0) return null;
+  const argv = value.slice(1);
+  if (!argv.every((item): item is string => typeof item === 'string')) return null;
+  if (!argv[0]) return null;
+  return argv;
+}
+
+/** Join a valid command array into one display string; null when invalid. */
 function commandArrayText(value: unknown): string | null {
+  const argv = execArrayArgv(value);
+  if (argv) return argv.join(' ');
   if (!Array.isArray(value) || value.length === 0) return null;
   if (!value.every((item): item is string => typeof item === 'string')) return null;
   return value.join(' ');
@@ -1038,6 +1049,8 @@ interface ResolveResult {
   source: string;
   sourcePath: string | null;
   command: string;
+  /** Direct-exec argv; omitted by the CLI for shell aliases. */
+  argv?: string[];
   cwd: string;
   paths: string[];
   mode?: AliasMode;
@@ -1152,12 +1165,16 @@ function readMode(value: unknown): AliasMode {
     : 'normal';
 }
 
-/** Extract a runnable command (+ optional cwd/mode) from a raw config value. */
+/** Extract a runnable command or direct-exec argv (+ optional cwd/mode) from a raw config value. */
 function rawValueToCommand(
   value: unknown,
-): { command: string; cwd?: string; mode: AliasMode } | null {
+): { command?: string; argv?: string[]; cwd?: string; mode: AliasMode } | null {
   if (typeof value === 'string') {
     return value.trim() ? { command: value, mode: 'normal' } : null;
+  }
+  const argv = execArrayArgv(value);
+  if (argv) {
+    return { argv, mode: 'normal' };
   }
   const arrayCmd = commandArrayText(value);
   if (arrayCmd !== null) {
@@ -1165,13 +1182,15 @@ function rawValueToCommand(
   }
   if (typeof value === 'object' && value !== null && !Array.isArray(value) && '--cmd' in value) {
     const v = value as Record<string, unknown>;
+    const cwd = typeof v['--cwd'] === 'string' && v['--cwd'].trim() ? v['--cwd'] : undefined;
+    const mode = readMode(v['--mode']);
+    const cmdArgv = execArrayArgv(v['--cmd']);
+    if (cmdArgv) {
+      return { argv: cmdArgv, cwd, mode };
+    }
     const cmd = commandValueText(v['--cmd']);
     if (!cmd) return null;
-    return {
-      command: cmd,
-      cwd: typeof v['--cwd'] === 'string' && v['--cwd'].trim() ? v['--cwd'] : undefined,
-      mode: readMode(v['--mode']),
-    };
+    return { command: cmd, cwd, mode };
   }
   return null;
 }
@@ -1210,6 +1229,35 @@ function executeDirectCommand(command: string, cwd: string, paths: string[], tas
   vscode.tasks.executeTask(task);
 }
 
+/** Execute a direct-exec argv as a VS Code process task — no shell, no byk process. */
+function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskName: string) {
+  let envPath = buildPath();
+  if (paths.length > 0) {
+    envPath = paths.join(path.delimiter) + path.delimiter + envPath;
+  }
+
+  const options: vscode.ProcessExecutionOptions = {
+    cwd,
+    env: { [pathEnvKey()]: envPath },
+  };
+
+  const task = new vscode.Task(
+    { type: 'byk' },
+    vscode.TaskScope.Workspace,
+    taskName,
+    'byk',
+    new vscode.ProcessExecution(argv[0], argv.slice(1), options),
+  );
+  task.presentationOptions = {
+    echo: true,
+    focus: true,
+    reveal: vscode.TaskRevealKind.Always,
+    panel: vscode.TaskPanelKind.Shared,
+    showReuseMessage: true,
+  };
+  vscode.tasks.executeTask(task);
+}
+
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
  * Calls `byk print resolve --json` (read-only, exits immediately) to get the
@@ -1234,12 +1282,22 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
       runAliasTask(address, configDir);
       return;
     }
-    executeDirectCommand(
-      resolved.command,
-      resolved.cwd || configDir,
-      resolved.paths ?? [],
-      `${addressText(address)} (direct)`,
-    );
+    const taskName = `${addressText(address)} (direct)`;
+    if (Array.isArray(resolved.argv) && resolved.argv.length > 0) {
+      executeDirectArgv(
+        resolved.argv,
+        resolved.cwd || configDir,
+        resolved.paths ?? [],
+        taskName,
+      );
+    } else {
+      executeDirectCommand(
+        resolved.command,
+        resolved.cwd || configDir,
+        resolved.paths ?? [],
+        taskName,
+      );
+    }
     return;
   }
 
@@ -1270,7 +1328,12 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
       : '未找到 byk 二进制，直接运行原始命令（未做变量/占位符解析）',
   );
   const rawCwd = raw.cwd ? path.resolve(configDir, resolveTilde(raw.cwd)) : configDir;
-  executeDirectCommand(raw.command, rawCwd, [], `${addressText(address)} (direct)`);
+  const taskName = `${addressText(address)} (direct)`;
+  if (raw.argv) {
+    executeDirectArgv(raw.argv, rawCwd, [], taskName);
+  } else if (raw.command) {
+    executeDirectCommand(raw.command, rawCwd, [], taskName);
+  }
 }
 
 // ── Diagnostics ────────────────────────────────────────────────────

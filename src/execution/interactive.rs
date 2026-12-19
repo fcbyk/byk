@@ -5,10 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::exit;
 
-use super::placeholder::{collect_placeholders, parse_alias_arguments_with_mapping, split_ternary};
-use super::runner::run_command;
+use super::placeholder::{
+    ExecValue, collect_exec_placeholders, collect_placeholders, expand_nested_exec,
+    parse_alias_arguments_with_mapping, render_exec_argv, split_ternary,
+};
+use super::runner::{run_command, run_exec};
 use crate::i18n::{tr, trf};
-use crate::utils::quote::quote;
+use crate::utils::quote::{join, quote};
 
 /// 判断占位符是否为具名占位符 `{xxx}`（单层花括号，不含 ?）。
 pub(super) fn is_named_placeholder(ph: &str) -> bool {
@@ -143,6 +146,221 @@ pub(super) fn display_interactive_template(command: &str, placeholders: &[String
         display = display.replace(ph.as_str(), &colored);
     }
     println!("~ {}", display);
+}
+
+/// 读一行输入；读不到（无终端/EOF）按取消处理。
+fn prompt_line(rl: &mut DefaultEditor, prompt: &str) -> String {
+    match rl.readline(prompt) {
+        Ok(line) => line.trim().to_string(),
+        Err(_) => {
+            println!("{}", tr!("\nCancelled", "\n已取消"));
+            exit(0);
+        }
+    }
+}
+
+/// 直接执行数组的交互确认：逐项提示占位符，确认解析后的 argv 后直接执行。
+pub(super) fn execute_interactive_exec_impl(
+    template: &[String],
+    cli_args: &[String],
+    working_dir: &Path,
+    custom_paths: &[String],
+    alias_stack: &str,
+) -> ! {
+    let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
+        eprintln!(
+            "{}",
+            tr!(
+                "Error: interactive mode requires a terminal",
+                "错误：交互模式需要终端"
+            )
+        );
+        exit(1);
+    });
+
+    let placeholders = collect_exec_placeholders(template);
+    let mut values: HashMap<String, ExecValue> = HashMap::new();
+
+    if !placeholders.is_empty() {
+        display_interactive_template(&join(template), &placeholders);
+
+        let positional: Vec<&String> = placeholders
+            .iter()
+            .filter(|ph| is_positional_placeholder(ph))
+            .collect();
+        let conditional: Vec<&String> = placeholders
+            .iter()
+            .filter(|ph| is_conditional_placeholder(ph))
+            .collect();
+        let named: Vec<&String> = placeholders
+            .iter()
+            .filter(|ph| is_named_placeholder(ph) || is_optional_placeholder(ph))
+            .collect();
+        let has_rest_args = placeholders.iter().any(|ph| ph == "${...args}");
+        let has_args = placeholders.iter().any(|ph| ph == "${args}");
+
+        let (pre_filled, remaining_cli) =
+            pre_fill_from_cli(&positional, &conditional, &named, cli_args);
+
+        let mut positional_values: Vec<String> = Vec::new();
+        let mut named_pairs: Vec<String> = Vec::new();
+        let mut branch_placeholders: Vec<String> = Vec::new();
+
+        // Step 1: ${N} 位置占位符
+        for ph in &positional {
+            if let Some(val) = pre_filled.get(ph.as_str()) {
+                println!("  \x1b[33m{}\x1b[0m: {}", ph, val);
+                values.insert((*ph).clone(), ExecValue::Scalar(val.clone()));
+                if !val.is_empty() {
+                    positional_values.push(val.clone());
+                }
+                continue;
+            }
+            let n = &ph[2..ph.len() - 1];
+            let input = prompt_line(&mut rl, &format!("  ${{{}}}: ", n));
+            if input.is_empty() {
+                values.insert((*ph).clone(), ExecValue::Empty);
+            } else {
+                positional_values.push(input.clone());
+                values.insert((*ph).clone(), ExecValue::Scalar(input));
+            }
+        }
+
+        // Step 2: {xxx?...} 条件占位符
+        for ph in &conditional {
+            if let Some(val) = pre_filled.get(ph.as_str()) {
+                println!("  \x1b[33m{}\x1b[0m: {}", ph, val);
+                if val.is_empty() {
+                    values.insert((*ph).clone(), ExecValue::Empty);
+                } else {
+                    values.insert((*ph).clone(), ExecValue::Scalar(val.clone()));
+                    branch_placeholders.push((*ph).clone());
+                }
+                continue;
+            }
+            let inner = &ph[1..ph.len() - 1];
+            let (_key, true_branch, false_branch) = split_ternary(inner);
+            let false_label = if false_branch.is_empty() {
+                tr!("skip", "跳过")
+            } else {
+                &false_branch
+            };
+            let input = prompt_line(
+                &mut rl,
+                &trf!(
+                    "  [{}/{}] (y/N): ",
+                    "  [{}/{}] (y/N)：",
+                    true_branch,
+                    false_label
+                ),
+            );
+            let chosen = if input.to_lowercase().starts_with('y') {
+                true_branch
+            } else {
+                false_branch
+            };
+            if chosen.is_empty() {
+                values.insert((*ph).clone(), ExecValue::Empty);
+            } else {
+                values.insert((*ph).clone(), ExecValue::Scalar(chosen.clone()));
+                branch_placeholders.push((*ph).clone());
+            }
+        }
+
+        // Step 3: {xxx} 和 {{xxx}} 具名占位符
+        for ph in &named {
+            let optional = is_optional_placeholder(ph);
+            let key = if optional {
+                &ph[2..ph.len() - 2]
+            } else {
+                &ph[1..ph.len() - 1]
+            };
+            let value = if let Some(val) = pre_filled.get(ph.as_str()) {
+                if val.is_empty() {
+                    None
+                } else {
+                    println!("  \x1b[33m{}\x1b[0m: {}", ph, val);
+                    named_pairs.push(key.to_string());
+                    named_pairs.push(val.clone());
+                    Some(val.clone())
+                }
+            } else {
+                let input = prompt_line(&mut rl, &format!("  {}: ", key));
+                if input.is_empty() {
+                    None
+                } else {
+                    named_pairs.push(key.to_string());
+                    named_pairs.push(input.clone());
+                    Some(input)
+                }
+            };
+            let value = match value {
+                Some(text) if optional => ExecValue::Array(vec![key.to_string(), text]),
+                Some(text) => ExecValue::Scalar(text),
+                None if optional => ExecValue::Array(Vec::new()),
+                None => ExecValue::Empty,
+            };
+            values.insert((*ph).clone(), value);
+        }
+
+        // Step 4: ${...args} 剩余参数
+        let mut rest_values: Vec<String> = remaining_cli
+            .iter()
+            .filter(|arg| !arg.is_empty())
+            .cloned()
+            .collect();
+        if has_rest_args {
+            let hint = if rest_values.is_empty() {
+                String::new()
+            } else {
+                format!("{} ", rest_values.join(" "))
+            };
+            let input = prompt_line(&mut rl, &trf!("  ...args: {}", "  ...args：{}", hint));
+            for arg in input.split_whitespace() {
+                rest_values.push(arg.to_string());
+            }
+            values.insert(
+                "${...args}".to_string(),
+                ExecValue::Array(rest_values.clone()),
+            );
+        }
+
+        if has_args {
+            let mut effective_args = positional_values;
+            effective_args.extend(named_pairs);
+            effective_args.extend(rest_values.iter().cloned());
+            let args_str = if effective_args.is_empty() {
+                tr!("none", "无").to_string()
+            } else {
+                effective_args.join(" ")
+            };
+            println!("  \x1b[33margs\x1b[0m: {}", args_str);
+            values.insert("${args}".to_string(), ExecValue::Array(effective_args));
+        }
+
+        // 三元分支里的嵌套占位符展开
+        for ph in &branch_placeholders {
+            let text = match values.get(ph) {
+                Some(ExecValue::Scalar(text)) => text.clone(),
+                _ => continue,
+            };
+            let expanded = expand_nested_exec(&text, &values);
+            values.insert(ph.clone(), ExecValue::Scalar(expanded));
+        }
+    }
+
+    let argv = render_exec_argv(template, &values);
+    println!("~ \x1b[1;32m{}\x1b[0m", join(&argv));
+    if rl
+        .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
+        .is_err()
+    {
+        println!("{}", tr!("\nCancelled", "\n已取消"));
+        exit(0);
+    }
+    println!();
+
+    run_exec(&argv, working_dir, custom_paths, alias_stack);
 }
 
 pub(super) fn execute_interactive_impl(

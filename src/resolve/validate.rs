@@ -234,11 +234,38 @@ pub(super) fn validate_aliases(
     }
 }
 
-/// 数组形式命令的问题：空数组或含非字符串元素。合法数组返回 `None`。
+/// 数组形式命令的问题：空数组、非法编号或非字符串元素。合法数组返回 `None`。
 fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
     let items = raw.as_array()?;
     if items.is_empty() {
         return Some(tr!("must not be empty", "不能为空").to_string());
+    }
+    let first = &items[0];
+    if first.is_number() {
+        if first.as_i64() != Some(0) {
+            return Some(trf!(
+                "uses unsupported mode {} (only 0 is supported)",
+                "使用了不支持的编号 {}（仅支持 0）",
+                first
+            ));
+        }
+        let rest = &items[1..];
+        if rest.is_empty() {
+            return Some(tr!("needs a program after mode 0", "编号 0 后缺少程序").to_string());
+        }
+        if rest.iter().any(|item| !item.is_string()) {
+            return Some(
+                tr!(
+                    "may contain only strings after mode 0",
+                    "编号 0 之后只能包含字符串"
+                )
+                .to_string(),
+            );
+        }
+        if rest[0].as_str() == Some("") {
+            return Some(tr!("program must not be empty", "程序不能为空").to_string());
+        }
+        return None;
     }
     if items.iter().any(|item| !item.is_string()) {
         return Some(tr!("may contain only strings", "只能包含字符串").to_string());

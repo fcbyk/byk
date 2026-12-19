@@ -5,17 +5,21 @@
 
 use std::path::PathBuf;
 
-use crate::model::{Description, Mode, ResolvedAlias};
+use crate::model::{Command, Description, Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
+use crate::utils::quote;
 
 use super::environment::{absolutize_paths, build_path_prefixes, resolve_runtime_paths};
-use super::placeholder::parse_alias_arguments_with_mapping;
+use super::placeholder::{parse_alias_arguments_with_mapping, resolve_exec_argv};
 
 /// 别名的解析结果（只解析、不执行），供 `byk -c resolve` 使用。
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedCommand {
-    /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板
+    /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板；
+    /// 直接执行别名是按 shell 规则引用的展示文本
     pub(crate) command: String,
+    /// 直接执行别名的 argv；shell 别名为 `None`
+    pub(crate) argv: Option<Vec<String>>,
     /// 解析后的工作目录（`--cwd` + `~` 展开 + 相对路径已解析）
     pub(crate) cwd: PathBuf,
     /// 需要前置到 PATH 的目录列表（`--paths` 展开后的结果，已绝对化）
@@ -42,14 +46,21 @@ pub(crate) fn prepare(resolved: &ResolvedAlias, args: &[String]) -> ResolvedComm
     let custom_paths = absolutize_paths(&runtime_paths, config_dir);
     let paths = build_path_prefixes(&working_dir, &custom_paths);
 
-    let command = if definition.mode == Mode::Interactive {
-        definition.command.clone()
-    } else {
-        parse_alias_arguments_with_mapping(&definition.command, args, &[]).0
+    let (command, argv) = match &definition.command {
+        Command::Exec(template) => {
+            let argv = resolve_exec_argv(template, args);
+            (quote::join(&argv), Some(argv))
+        }
+        Command::Shell(command) if definition.mode == Mode::Interactive => (command.clone(), None),
+        Command::Shell(command) => (
+            parse_alias_arguments_with_mapping(command, args, &[]).0,
+            None,
+        ),
     };
 
     ResolvedCommand {
         command,
+        argv,
         cwd: working_dir,
         paths,
         mode: definition.mode,
@@ -183,5 +194,27 @@ mod tests {
 
         let rc = prepare(&resolved, &[]);
         assert_eq!(rc.paths, vec![nm_bin.to_string_lossy().into_owned()]);
+    }
+
+    #[test]
+    fn resolve_exec_array_returns_argv_and_rendered_command() {
+        use crate::model::AliasValue;
+        let resolved = ResolvedAlias {
+            definition: to_alias_definition(&AliasValue::Exec(vec![
+                "cargo".into(),
+                "run".into(),
+                "--release".into(),
+            ])),
+            source: "work@t".into(),
+            source_path: None,
+            paths: Vec::new(),
+        };
+        let rc = prepare(&resolved, &["ignored".into()]);
+        assert_eq!(
+            rc.argv,
+            Some(vec!["cargo".into(), "run".into(), "--release".into()])
+        );
+        assert_eq!(rc.command, "cargo run --release");
+        assert_eq!(rc.mode, Mode::Normal);
     }
 }

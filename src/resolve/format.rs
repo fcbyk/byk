@@ -154,6 +154,10 @@ fn filter_invalid_keys_at(
             serde_json::Value::Array(_) if key == "--paths" => {
                 result.insert(key.clone(), val.clone());
             }
+            // 直接执行数组保持原样，留给 to_alias_value 解析成 argv
+            serde_json::Value::Array(_) if exec_command_argv(val).is_some() => {
+                result.insert(key.clone(), val.clone());
+            }
             _ => {} // 其他类型（Number, Array, Null）静默丢弃
         }
     }
@@ -186,16 +190,37 @@ pub(crate) fn is_meta_only(object: &serde_json::Map<String, serde_json::Value>) 
 }
 
 /// 数组形式的命令：非空且元素全为字符串。
-pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
+fn is_shell_command_array(raw: &serde_json::Value) -> bool {
     raw.as_array()
         .is_some_and(|items| !items.is_empty() && items.iter().all(serde_json::Value::is_string))
+}
+
+/// 直接执行数组：`[0, program, args...]`，去掉编号后的 argv。
+pub(crate) fn exec_command_argv(raw: &serde_json::Value) -> Option<Vec<String>> {
+    let items = raw.as_array()?;
+    let mut iter = items.iter();
+    if iter.next()?.as_i64() != Some(0) {
+        return None;
+    }
+    let argv: Vec<String> = iter
+        .map(|item| item.as_str().map(str::to_string))
+        .collect::<Option<Vec<_>>>()?;
+    if argv.first().is_none_or(String::is_empty) {
+        return None;
+    }
+    Some(argv)
+}
+
+/// 数组形式的命令：全字符串的 shell 拼接，或以 0 开头的直接执行数组。
+pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
+    is_shell_command_array(raw) || exec_command_argv(raw).is_some()
 }
 
 /// 数组形式的命令按一个空格拼成单串；空数组或含非字符串元素时返回 `None`。
 ///
 /// 等价于 `items.join(" ")`：只有拼接处补空格，不裁剪元素。
 pub(crate) fn join_command_array(raw: &serde_json::Value) -> Option<String> {
-    if !is_command_array(raw) {
+    if !is_shell_command_array(raw) {
         return None;
     }
     let items = raw.as_array()?;
@@ -249,7 +274,13 @@ pub(crate) fn is_alias_value(val: &serde_json::Value) -> bool {
 pub(crate) fn to_alias_value(val: &serde_json::Value) -> Option<AliasValue> {
     match val {
         serde_json::Value::String(s) => Some(AliasValue::Str(s.clone())),
-        serde_json::Value::Array(_) => join_command_array(val).map(AliasValue::Str),
+        serde_json::Value::Array(_) => {
+            if let Some(argv) = exec_command_argv(val) {
+                Some(AliasValue::Exec(argv))
+            } else {
+                join_command_array(val).map(AliasValue::Str)
+            }
+        }
         serde_json::Value::Object(_) => serde_json::from_value(val.clone()).ok(),
         _ => None,
     }
@@ -258,8 +289,8 @@ pub(crate) fn to_alias_value(val: &serde_json::Value) -> Option<AliasValue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Mode;
     use crate::model::to_alias_definition;
+    use crate::model::{AliasValue, Command, Mode};
     use serde_json::json;
 
     #[test]
@@ -555,7 +586,7 @@ mod tests {
         let result = to_alias_value(&json!({"--cmd": "npm run build", "--cwd": "/proj"}));
         match result {
             Some(AliasValue::Meta { cmd, cwd, .. }) => {
-                assert_eq!(cmd, "npm run build");
+                assert_eq!(cmd.render(), "npm run build");
                 assert_eq!(cwd, Some("/proj".into()));
             }
             _ => panic!("Expected Meta"),
@@ -628,7 +659,7 @@ mod tests {
     fn definition_from_str() {
         let av = AliasValue::Str("echo hello".into());
         let def = to_alias_definition(&av);
-        assert_eq!(def.command, "echo hello");
+        assert_eq!(def.command.render(), "echo hello");
         assert_eq!(def.cwd, None);
     }
 
@@ -642,7 +673,7 @@ mod tests {
             recursive: None,
         };
         let def = to_alias_definition(&av);
-        assert_eq!(def.command, "build");
+        assert_eq!(def.command.render(), "build");
         assert_eq!(def.cwd, Some("/app".into()));
         assert_eq!(def.mode, Mode::Interactive);
         assert!(!def.recursive);
@@ -761,5 +792,48 @@ mod tests {
         assert_eq!(data["bad"], json!(["ok", 1]));
         assert_eq!(data["empty"], json!([]));
         assert_eq!(data["--paths"], json!(["./bin"]));
+    }
+
+    #[test]
+    fn exec_array_is_not_joined_and_becomes_exec_value() {
+        let mut data = json!({
+            "run": [0, "cargo", "run"],
+            "meta": {"--cmd": [0, "cargo", "test"], "--desc": "x"},
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        normalize_command_arrays(&mut data);
+        assert_eq!(data["run"], json!([0, "cargo", "run"]));
+        assert_eq!(data["meta"]["--cmd"], json!([0, "cargo", "test"]));
+
+        let filtered = filter_invalid_keys(&data);
+        assert_eq!(filtered["run"], json!([0, "cargo", "run"]));
+
+        match to_alias_value(&filtered["run"]) {
+            Some(AliasValue::Exec(argv)) => assert_eq!(argv, vec!["cargo", "run"]),
+            _ => panic!("Expected Exec"),
+        }
+        match to_alias_value(&filtered["meta"]) {
+            Some(AliasValue::Meta { cmd, .. }) => {
+                assert_eq!(cmd, Command::Exec(vec!["cargo".into(), "test".into()]));
+            }
+            _ => panic!("Expected Meta"),
+        }
+    }
+
+    #[test]
+    fn invalid_exec_arrays_are_not_alias_values() {
+        for bad in [
+            json!([1, "cargo"]),
+            json!([0]),
+            json!([0, ""]),
+            json!([0, "cargo", 1]),
+            json!([0, "cargo", "run", 2]),
+        ] {
+            assert!(!is_command_array(&bad), "{bad}");
+            assert!(!is_alias_value(&bad), "{bad}");
+            assert!(to_alias_value(&bad).is_none(), "{bad}");
+        }
     }
 }

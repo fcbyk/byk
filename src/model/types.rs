@@ -99,15 +99,75 @@ impl Description {
     }
 }
 
+/// 别名命令：交给 shell 解析的文本，或不经 shell 直接执行的 argv。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// shell 文本（`sh -c` / `cmd /C`）
+    Shell(String),
+    /// 直接执行：`argv[0]` 是程序，其余是参数
+    Exec(Vec<String>),
+}
+
+impl Command {
+    /// 展示与兼容用的单行文本：shell 原样返回，argv 按当前平台规则引用后拼接。
+    pub fn render(&self) -> String {
+        match self {
+            Command::Shell(command) => command.clone(),
+            Command::Exec(argv) => crate::utils::quote::join(argv),
+        }
+    }
+}
+
+impl From<&str> for Command {
+    fn from(value: &str) -> Self {
+        Command::Shell(value.to_string())
+    }
+}
+
+impl From<String> for Command {
+    fn from(value: String) -> Self {
+        Command::Shell(value)
+    }
+}
+
+/// `--cmd` 只接受字符串，或以数字 0 开头的 argv 数组。
+impl<'de> Deserialize<'de> for Command {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        match raw {
+            serde_json::Value::String(command) => Ok(Command::Shell(command)),
+            serde_json::Value::Array(items) => {
+                let mut iter = items.iter();
+                let is_mode_zero = iter.next().and_then(serde_json::Value::as_i64) == Some(0);
+                let argv: Option<Vec<String>> =
+                    iter.map(|item| item.as_str().map(str::to_string)).collect();
+                match argv {
+                    Some(argv) if is_mode_zero && !argv.is_empty() && !argv[0].is_empty() => {
+                        Ok(Command::Exec(argv))
+                    }
+                    _ => Err(serde::de::Error::custom(
+                        "--cmd array must be strings or start with mode 0",
+                    )),
+                }
+            }
+            _ => Err(serde::de::Error::custom(
+                "--cmd must be a string or an array",
+            )),
+        }
+    }
+}
+
 /// 别名值类型（叶子节点）。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
 pub enum AliasValue {
     Str(String),
+    /// 直接执行数组：`[0, program, args...]`
+    Exec(Vec<String>),
     /// 对象格式：{ "--cmd": "...", "--cwd": "...", "--mode": "silent", "--desc": "...", "--recursive": true }
     Meta {
         #[serde(rename = "--cmd")]
-        cmd: String,
+        cmd: Command,
         #[serde(rename = "--cwd")]
         #[serde(default)]
         cwd: Option<String>,
@@ -158,7 +218,7 @@ where
 
 #[derive(Debug, Clone)]
 pub struct AliasDefinition {
-    pub command: String,
+    pub command: Command,
     pub cwd: Option<String>,
     /// 执行方式，默认 `Mode::Normal`
     pub mode: Mode,
@@ -171,7 +231,14 @@ pub struct AliasDefinition {
 pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
     match value {
         AliasValue::Str(command) => AliasDefinition {
-            command: command.clone(),
+            command: Command::Shell(command.clone()),
+            cwd: None,
+            mode: Mode::Normal,
+            description: None,
+            recursive: false,
+        },
+        AliasValue::Exec(argv) => AliasDefinition {
+            command: Command::Exec(argv.clone()),
             cwd: None,
             mode: Mode::Normal,
             description: None,

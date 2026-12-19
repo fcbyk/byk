@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use crate::builtin;
 use crate::i18n::{tr, trf};
-use crate::model::{Description, MergedNode, Mode, PathLayout};
+use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
 
@@ -404,7 +404,11 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         return None;
     }
 
-    let mut target = passthrough_prefix(&hit.resolved.definition.command)?;
+    // 直接执行数组不解析占位符、忽略多余参数，没有可委派的动态补全
+    let Command::Shell(command) = &hit.resolved.definition.command else {
+        return None;
+    };
+    let mut target = passthrough_prefix(command)?;
     target.extend(hit.remaining.iter().cloned());
     Some(target)
 }
@@ -1693,7 +1697,8 @@ mod tests {
             .unwrap()
             .resolved
             .definition
-            .command;
+            .command
+            .render();
         let literal = expanded.split_whitespace().next().unwrap();
         // Windows 的路径带反斜杠，不是字面命令词，zsh 也派发不到
         #[cfg(windows)]

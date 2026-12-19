@@ -49,7 +49,7 @@ pub(crate) fn alias_display_text(resolved: &ResolvedAlias) -> String {
     if let Some(desc) = definition.description.as_ref().and_then(Description::text) {
         desc.to_string()
     } else {
-        let command = display::escape_for_display(&definition.command);
+        let command = display::escape_for_display(&definition.command.render());
         match definition.cwd.as_ref() {
             Some(cwd) => format!("{} ({})", command, resolve_cwd_display(cwd, base_dir)),
             None => command,

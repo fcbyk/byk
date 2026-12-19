@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 /** Calls {@code byk -c resolve} and parses its JSON response. */
 final class BykResolve {
 
-    record Result(String command, String cwd, List<String> paths, String mode, boolean interactive) {}
+    record Result(String command, List<String> argv, String cwd, List<String> paths, String mode, boolean interactive) {}
 
     private BykResolve() {}
 
@@ -68,7 +68,23 @@ final class BykResolve {
         if (!"normal".equals(mode) && !"interactive".equals(mode) && !"silent".equals(mode)) {
             mode = interactiveFlag ? "interactive" : "normal";
         }
-        return new Result(command, cwd, List.copyOf(paths), mode, "interactive".equals(mode));
+        List<String> argv = stringListField(object, "argv");
+        return new Result(command, argv, cwd, List.copyOf(paths), mode, "interactive".equals(mode));
+    }
+
+    private static List<String> stringListField(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        if (element == null || !element.isJsonArray()) {
+            return null;
+        }
+        List<String> values = new ArrayList<>();
+        for (JsonElement entry : element.getAsJsonArray()) {
+            if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) {
+                return null;
+            }
+            values.add(entry.getAsString());
+        }
+        return values.isEmpty() ? null : List.copyOf(values);
     }
 
     private static String stringField(JsonObject object, String name) {

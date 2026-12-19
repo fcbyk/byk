@@ -608,7 +608,7 @@ mod tests {
         let MergedResolution::Hit(hit) = resolve_merged_path(&merged, &tokens(&["greet"])) else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command, "echo hello");
+        assert_eq!(hit.resolved.definition.command.render(), "echo hello");
         assert_eq!(hit.consumed, tokens(&["greet"]));
         assert!(hit.remaining.is_empty());
     }
@@ -628,7 +628,7 @@ mod tests {
         else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command, "nested_cmd");
+        assert_eq!(hit.resolved.definition.command.render(), "nested_cmd");
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert!(hit.remaining.is_empty());
     }
@@ -649,7 +649,7 @@ mod tests {
         else {
             panic!("expected a hit");
         };
-        assert_eq!(hit.resolved.definition.command, "build_cmd");
+        assert_eq!(hit.resolved.definition.command.render(), "build_cmd");
         assert_eq!(hit.consumed, tokens(&["dev", "build"]));
         assert_eq!(hit.remaining, tokens(&["foo", "bar"]));
     }

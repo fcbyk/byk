@@ -72,12 +72,7 @@
             "description": "简写形式：key 直接映射命令字符串。示例：\"dev\": \"go run ./cmd/api\""
           },
           {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1,
-            "description": "数组形式：命令片段按一个空格拼接成单个命令字符串"
+            "$ref": "#/$defs/CommandArray"
           },
           {
             "$ref": "#/$defs/AliasObject"
@@ -100,18 +95,13 @@
       "type": "object",
       "properties": {
         "--cmd": {
-          "description": "执行命令（可选）：字符串，或字符串数组（按一个空格拼接成单个命令字符串）。示例：\"go build -o bin/api ./cmd/api\" 或 [\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"]",
+          "description": "执行命令（可选）：字符串、shell 命令片段数组（按一个空格拼接成单个命令字符串），或以 0 开头的直接执行数组 [0, program, args...]（不经过 shell，逐项传 argv）。示例：\"go build -o bin/api ./cmd/api\"、[\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"] 或 [0, \"cargo\", \"run\", \"--release\"]",
           "oneOf": [
             {
               "type": "string"
             },
             {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "minItems": 1,
-              "description": "命令片段数组：按顺序以一个空格拼接，连接符写在片段里"
+              "$ref": "#/$defs/CommandArray"
             }
           ]
         },
@@ -178,11 +168,7 @@
             "type": "string"
           },
           {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1
+            "$ref": "#/$defs/CommandArray"
           },
           {
             "$ref": "#/$defs/AliasObject"
@@ -192,6 +178,40 @@
           }
         ]
       }
+    },
+    "CommandArray": {
+      "title": "命令数组",
+      "description": "数组形式的命令：字符串数组按一个空格拼接成单个 shell 命令；或以 0 开头的直接执行数组 [0, program, args...]，不经过 shell，逐项作为 argv 传入。",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "shell 命令片段数组：按顺序以一个空格拼接成单个命令字符串，连接符写在片段里"
+        },
+        {
+          "type": "array",
+          "items": [
+            {
+              "const": 0,
+              "description": "解析方式编号：0 表示不经过 shell，直接执行"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "description": "程序名或路径（argv[0]）"
+            }
+          ],
+          "additionalItems": {
+            "type": "string",
+            "description": "程序参数，逐个原样传入"
+          },
+          "minItems": 2,
+          "description": "直接执行数组：[0, program, args...]，等价于逐项传 argv，支持占位符与 @ 展开"
+        }
+      ]
     },
     "PlatformMap": {
       "title": "平台映射",

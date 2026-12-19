@@ -79,12 +79,21 @@ final class BykRunner {
                 runInTerminal(project, address, fileDir, binary);
                 return;
             }
-            runDirectInConsole(
-                    project,
-                    resolved.command(),
-                    pathOrFallback(resolved.cwd(), fileDir),
-                    resolved.paths(),
-                    address.label() + " (direct)");
+            if (resolved.argv() != null) {
+                runDirectArgvInConsole(
+                        project,
+                        resolved.argv(),
+                        pathOrFallback(resolved.cwd(), fileDir),
+                        resolved.paths(),
+                        address.label() + " (direct)");
+            } else {
+                runDirectInConsole(
+                        project,
+                        resolved.command(),
+                        pathOrFallback(resolved.cwd(), fileDir),
+                        resolved.paths(),
+                        address.label() + " (direct)");
+            }
             return;
         }
 
@@ -108,7 +117,11 @@ final class BykRunner {
                 ? "byk resolve 不可用，直接运行原始命令（未做变量/占位符解析）"
                 : "未找到 byk 二进制，直接运行原始命令（未做变量/占位符解析）");
         Path cwd = raw.cwd() == null ? fileDir : resolveCwd(raw.cwd(), fileDir);
-        runDirectInConsole(project, raw.command(), cwd, List.of(), address.label() + " (direct)");
+        if (raw.argv() != null) {
+            runDirectArgvInConsole(project, raw.argv(), cwd, List.of(), address.label() + " (direct)");
+        } else {
+            runDirectInConsole(project, raw.command(), cwd, List.of(), address.label() + " (direct)");
+        }
     }
 
     private static void runBykInConsole(Project project, BykAliases.Address address, Path fileDir, Path binary) {
@@ -138,6 +151,19 @@ final class BykRunner {
             commandLine = new GeneralCommandLine("sh", "-c", command);
         }
         commandLine.withWorkDirectory(cwd.toFile());
+        commandLine.withEnvironment(environmentWithPaths(paths));
+        runInConsole(project, tabName, command, commandLine, tempScript);
+    }
+
+    private static void runDirectArgvInConsole(Project project, List<String> argv, Path cwd, List<String> paths,
+                                               String tabName) {
+        GeneralCommandLine commandLine = new GeneralCommandLine(argv);
+        commandLine.withWorkDirectory(cwd.toFile());
+        commandLine.withEnvironment(environmentWithPaths(paths));
+        runInConsole(project, tabName, String.join(" ", argv), commandLine, null);
+    }
+
+    private static Map<String, String> environmentWithPaths(List<String> paths) {
         Map<String, String> env = shellEnvironment();
         if (!paths.isEmpty()) {
             String key = pathEnvKey(env);
@@ -145,8 +171,7 @@ final class BykRunner {
             String prefix = String.join(File.pathSeparator, paths);
             env.put(key, existing.isEmpty() ? prefix : prefix + File.pathSeparator + existing);
         }
-        commandLine.withEnvironment(env);
-        runInConsole(project, tabName, command, commandLine, tempScript);
+        return env;
     }
 
     private static void runInConsole(Project project, String tabName, String echo, GeneralCommandLine commandLine,

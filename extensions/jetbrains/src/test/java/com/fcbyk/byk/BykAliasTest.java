@@ -102,6 +102,23 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals(List.of("multi"), hit.address().words());
     }
 
+    public void testExecArrayAliasRunnable() {
+        myFixture.configureByText("test.byk.json",
+                "{\n  \"run\": [0, \"cargo\", \"<caret>run\"]\n}");
+        BykAliases.Hit hit = hitAtCaret();
+        assertNotNull(hit);
+        assertEquals(List.of("run"), hit.address().words());
+    }
+
+    public void testFlattenExecArrayAlias() {
+        myFixture.configureByText("test.byk.json",
+                "{\n  \"run\": [0, \"cargo\", \"run\"]\n}");
+        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
+        assertEquals(1, items.size());
+        assertEquals("work@test run", items.get(0).label());
+        assertEquals("cargo run", items.get(0).description());
+    }
+
     public void testFlattenAliases() {
         myFixture.configureByText("test.byk.json",
                 "{\n"
@@ -158,23 +175,41 @@ public class BykAliasTest extends BasePlatformTestCase {
                         + "  \"str\": \"echo hi\",\n"
                         + "  \"arr\": [\"echo\", \"hi\"],\n"
                         + "  \"obj\": { \"--cmd\": \"echo hi\", \"--cwd\": \"sub\", \"--mode\": \"interactive\" },\n"
+                        + "  \"exec\": [0, \"cargo\", \"run\"],\n"
+                        + "  \"execObj\": { \"--cmd\": [0, \"npm.cmd\", \"run\", \"dev\"], \"--cwd\": \"web\", \"--mode\": \"silent\" },\n"
                         + "  \"group\": { \"child\": \"echo\" }\n"
                         + "}");
         BykAliases.RawCommand str = BykAliases.rawCommand(valueOf("str"));
         assertNotNull(str);
         assertEquals("echo hi", str.command());
+        assertNull(str.argv());
         assertNull(str.cwd());
         assertEquals("normal", str.mode());
 
         BykAliases.RawCommand arr = BykAliases.rawCommand(valueOf("arr"));
         assertNotNull(arr);
         assertEquals("echo hi", arr.command());
+        assertNull(arr.argv());
 
         BykAliases.RawCommand obj = BykAliases.rawCommand(valueOf("obj"));
         assertNotNull(obj);
         assertEquals("echo hi", obj.command());
+        assertNull(obj.argv());
         assertEquals("sub", obj.cwd());
         assertEquals("interactive", obj.mode());
+
+        BykAliases.RawCommand exec = BykAliases.rawCommand(valueOf("exec"));
+        assertNotNull(exec);
+        assertNull(exec.command());
+        assertEquals(List.of("cargo", "run"), exec.argv());
+        assertEquals("normal", exec.mode());
+
+        BykAliases.RawCommand execObj = BykAliases.rawCommand(valueOf("execObj"));
+        assertNotNull(execObj);
+        assertNull(execObj.command());
+        assertEquals(List.of("npm.cmd", "run", "dev"), execObj.argv());
+        assertEquals("web", execObj.cwd());
+        assertEquals("silent", execObj.mode());
 
         assertNull(BykAliases.rawCommand(valueOf("group")));
     }
@@ -193,10 +228,25 @@ public class BykAliasTest extends BasePlatformTestCase {
                 + "}");
         assertNotNull(result);
         assertEquals("deploy --env staging", result.command());
+        assertNull(result.argv());
         assertEquals("/proj", result.cwd());
         assertEquals(List.of("/proj/scripts"), result.paths());
         assertEquals("normal", result.mode());
         assertFalse(result.interactive());
+
+        BykResolve.Result exec = BykResolve.parse("{\n"
+                + "  \"key\": \"run\",\n"
+                + "  \"source\": \"work@run\",\n"
+                + "  \"command\": \"cargo run --release\",\n"
+                + "  \"argv\": [\"cargo\", \"run\", \"--release\"],\n"
+                + "  \"cwd\": \"/proj\",\n"
+                + "  \"paths\": [],\n"
+                + "  \"mode\": \"normal\",\n"
+                + "  \"interactive\": false\n"
+                + "}");
+        assertNotNull(exec);
+        assertEquals(List.of("cargo", "run", "--release"), exec.argv());
+        assertEquals("cargo run --release", exec.command());
 
         BykResolve.Result legacy = BykResolve.parse("{\n"
                 + "  \"command\": \"x\",\n"

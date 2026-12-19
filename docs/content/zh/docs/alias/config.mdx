@@ -13,16 +13,19 @@ import { Tab, Tabs } from '@rspress/core/theme';
 // 描述：字符串中英文共用，或 { zh, en } 按界面语言取用
 type AliasDesc = string | { zh?: string; en?: string };
 
+// 直接执行数组：不经过 shell，逐项作为 argv
+type ExecArray = [0, string, ...string[]];
+
 // 别名对象（带元数据的形式）
 type AliasObject = {
-  "--cmd"?: string | string[];
+  "--cmd"?: string | string[] | ExecArray;
   "--cwd"?: string;
   "--mode"?: 'normal' | 'interactive' | 'silent';
   "--desc"?: AliasDesc;
   "--recursive"?: boolean;
   "--private"?: boolean;
   "--clone"?: boolean;
-  [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
+  [key: string]: string | string[] | ExecArray | AliasDesc | AliasObject | boolean | undefined;
 }
 
 // 一个 *.byk.json 文件：别名对象，或单链接字符串
@@ -34,7 +37,7 @@ type AliasFileJSON =
       "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
       "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
       "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
-      [key: string]: string | string[] | AliasObject | number | boolean | undefined;
+      [key: string]: string | string[] | ExecArray | AliasObject | number | boolean | undefined;
     }
   | string;  // 单链接：指向目标文件的路径字符串
 ```
@@ -54,7 +57,7 @@ type AliasFileJSON =
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `--cmd` | string \| string[] | 执行命令；数组元素按一个空格拼接 |
+| `--cmd` | string \| string[] \| ExecArray | 执行命令；字符串数组按一个空格拼接；`[0, program, args...]` 直接执行，不经过 shell |
 | `--cwd` | string | 工作目录（可继承） |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
@@ -68,7 +71,11 @@ type AliasFileJSON =
 
 ### 命令数组
 
-`--cmd` 和简写叶子值都可以写字符串数组：元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
+`--cmd` 和简写叶子值都可以写数组，有两种形态：字符串数组按空格拼接成 shell 命令，或以数字 `0` 开头的直接执行数组。
+
+#### shell 命令片段数组
+
+元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
 
 ```json title="run.byk.json"
 {
@@ -84,6 +91,42 @@ type AliasFileJSON =
 - 连接符写在片段里（`&&`、`||`、`;`、`|` 等，按当前 shell 解释）
 - 元素不裁剪：除第一个元素外，每个元素前补一个空格拼上
 - 空数组、或元素不是字符串的数组会报错并忽略该别名
+
+#### 直接执行数组
+
+数组第一个元素是数字 `0` 时，数组不再拼接成 shell 命令，而是**不经过 shell 直接执行**：其余元素就是 argv，第 1 个是程序，后面逐个作为参数传给进程（等价于 `Command::new(argv[0]).args(argv[1..])`）。
+
+```json title="run.byk.json"
+{
+  "运行": [0, "cargo", "run", "--release"],
+  "提交": [0, "git", "commit", "-m", "{msg}", "@${...args}"]
+}
+```
+
+- 第一个元素是解析方式编号，目前只支持 `0`。其他数字、数字不在首位、`[0]` 缺程序、`[0, ""]`、编号 0 之后含非字符串元素都会报错并忽略该别名
+- 每个字符串元素原样成为一个 argv 项：空格、`$VAR`、`*`、`;`、`&&`、管道、重定向、`FOO=1` 赋值都不做 shell 解释，也不需要为空格加引号
+- `${var}` 变量照常在扫描期展开；元素里未声明的 `${xxx}` 原样保留
+- 占位符在每个元素内原位置替换，不加 shell 引号、不折叠空白；`${args}` / `${...args}` / `{{xxx}}` 出现在普通元素里时按空格拼成一个字符串元素
+- 占位符解析为空时渲染成空字符串，元素保留（显式写 `""` 也保留为空参数）；没有占位符时和 shell 别名一样不接收参数，多写的参数直接丢弃
+- 程序名按系统规则查找，`--paths` 前置的 `PATH` 生效。Windows 上裸名字只补 `.exe`，`npm` / `pnpm` 等 `.cmd` / `.bat` shim 需显式写扩展名（如 `npm.cmd`），cmd 内建命令（`echo`、`dir`、`cd` 等）只能走 shell 字符串写法
+- `--mode: interactive` 同样可用：逐项提示占位符，确认解析后的 argv 再执行
+- `byk -c resolve` 输出解析后的 `argv` 数组；`command` 字段同时保留按 shell 规则引用的展示文本
+
+**`@` 展开**：元素严格等于 `@` 加**单个**占位符时按数组展开，把数组元素逐个作为独立 argv 项插入，空数组时整个元素消失；其他情况（有别的字符、多个占位符、未知 `${name}`）`@` 当字面量，占位符照常替换。
+
+| 写法 | 展开结果 |
+|------|----------|
+| `"@${args}"` | 所有原始参数，逐个一项 |
+| `"@${...args}"` | 未被其他占位符消耗的剩余参数，逐个一项 |
+| `"@{{xxx}}"` | 有 `xxx` 时为 `[xxx, value]` 两项，无则消失 |
+| `"@{xxx?--release:}"` | 条件分支非空时为一项，否则消失 |
+| `"@${N}"` / `"@{xxx}"` | 取到数据时作为一项（数据本身是空串也保留）；取不到数据则消失 |
+
+```bash
+# "commit": [0, "git", "commit", "-m", "{msg}", "@${...args}"]
+byk commit msg "fix bug" -a --amend
+# argv: git commit -m "fix bug" -a --amend
+```
 
 ### 工作目录 cwd
 

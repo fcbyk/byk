@@ -728,4 +728,50 @@ mod tests {
                     .contains("array command must not be empty")
         }));
     }
+
+    #[test]
+    fn exec_command_arrays_keep_argv_and_report_bad_modes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(
+            &file,
+            r#"{
+                "run": [0, "cargo", "run"],
+                "meta": {"--cmd": [0, "cargo", "test"], "--mode": "silent"},
+                "badTag": [1, "cargo"],
+                "noProgram": [0],
+                "badArg": [0, "cargo", 1],
+                "emptyProgram": [0, ""]
+            }"#,
+        )
+        .unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+
+        assert_eq!(result.files.len(), 1);
+        let aliases = &result.files[0].aliases;
+        assert_eq!(aliases["run"], serde_json::json!([0, "cargo", "run"]));
+        assert_eq!(
+            aliases["meta"]["--cmd"],
+            serde_json::json!([0, "cargo", "test"])
+        );
+        for key in ["badTag", "noProgram", "badArg", "emptyProgram"] {
+            assert!(!aliases.contains_key(key), "{key} should be dropped");
+        }
+        let messages: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        for expected in [
+            "unsupported mode 1",
+            "needs a program after mode 0",
+            "may contain only strings after mode 0",
+            "program must not be empty",
+        ] {
+            assert!(
+                messages.iter().any(|message| message.contains(expected)),
+                "missing {expected:?} in {messages:?}"
+            );
+        }
+    }
 }

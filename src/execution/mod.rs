@@ -7,8 +7,9 @@ use std::io::IsTerminal;
 use std::process::exit;
 
 use crate::i18n::trf;
-use crate::model::{Mode, ResolvedAlias};
+use crate::model::{Command, Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
+use crate::utils::quote;
 
 mod chain;
 mod environment;
@@ -19,12 +20,12 @@ mod runner;
 
 pub(crate) use prepare::{ResolvedCommand, prepare};
 
-use self::placeholder::collect_placeholders;
+use self::placeholder::{collect_placeholders, resolve_exec_argv};
 
 use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
-use interactive::execute_interactive_impl;
-use runner::execute_direct_impl;
+use interactive::{execute_interactive_exec_impl, execute_interactive_impl};
+use runner::{execute_direct_impl, run_exec};
 
 /// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`--mode` 决定怎么跑
 /// （`normal` 直接执行、`interactive` 逐项提示、`silent` 全静默）。
@@ -67,31 +68,51 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
     // ${cwd_node_bin} 依赖工作目录，扫描期展开不了，这里再换成绝对路径
     let runtime_paths = resolve_runtime_paths(&resolved.paths, &working_dir);
     let custom_paths = absolutize_paths(&runtime_paths, config_dir);
-    let placeholders = collect_placeholders(&command);
 
     let announce = should_announce(mode);
     if announce {
         eprintln!("\n> {} {}", display_source, working_dir.display());
     }
 
-    if mode == Mode::Interactive {
-        execute_interactive_impl(
-            &command,
-            args,
-            &placeholders,
-            &working_dir,
-            &custom_paths,
-            &alias_stack,
-        );
-    } else {
-        execute_direct_impl(
-            &command,
-            args,
-            &working_dir,
-            &custom_paths,
-            announce,
-            &alias_stack,
-        );
+    match command {
+        Command::Exec(template) => {
+            if mode == Mode::Interactive {
+                execute_interactive_exec_impl(
+                    &template,
+                    args,
+                    &working_dir,
+                    &custom_paths,
+                    &alias_stack,
+                );
+            }
+            let argv = resolve_exec_argv(&template, args);
+            if announce {
+                eprintln!("> {}\n", quote::join(&argv));
+            }
+            run_exec(&argv, &working_dir, &custom_paths, &alias_stack);
+        }
+        Command::Shell(command) => {
+            let placeholders = collect_placeholders(&command);
+            if mode == Mode::Interactive {
+                execute_interactive_impl(
+                    &command,
+                    args,
+                    &placeholders,
+                    &working_dir,
+                    &custom_paths,
+                    &alias_stack,
+                );
+            } else {
+                execute_direct_impl(
+                    &command,
+                    args,
+                    &working_dir,
+                    &custom_paths,
+                    announce,
+                    &alias_stack,
+                );
+            }
+        }
     }
 }
 

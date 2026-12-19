@@ -73,6 +73,15 @@ Only plain values (letters, digits and `- _ . / : = @ + ,`) go in bare, so the h
 The `cmd` side uses double quotes. The one known gap is `%VAR%`: cmd expands environment variables even inside quotes, and there is no reliable escape at the command line (`%%` only works inside batch files).
 :::
 
+## Placeholders in Direct-Exec Arrays
+
+`[0, program, args...]` runs without a shell, and placeholder handling differs in two ways:
+
+- Each substitution lands verbatim inside its argv element — no quoting and no whitespace folding; `${args}` / `${...args}` / `{{xxx}}` in a plain element are joined with spaces into one element
+- An element that is exactly `@` plus one placeholder expands as an array, so each element becomes its own argument: `"@${args}"`, `"@${...args}"`, `"@{{xxx}}"`, `"@{xxx?--release:}"`, `"@${0}"`
+
+An empty string obtained as data is still one element; when no data is found (e.g. `${5}` out of range, `{xxx}` unmatched, `{{xxx}}` absent) an expanding element becomes an empty array and disappears, while a plain element renders as an empty string. Full rules: [Command Arrays](/docs/alias/config#direct-exec-arrays).
+
 ## Named Placeholder Examples
 
 <Tabs>
