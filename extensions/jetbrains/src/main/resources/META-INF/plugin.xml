@@ -4,11 +4,17 @@
     <vendor url="https://github.com/fcbyk/byk">fcbyk</vendor>
 
     <description><![CDATA[
-        JSON schema completion and validation for *.byk.json, byk.config.json, and byk.tap.json files.
+        JSON schema completion and validation for *.byk.json, byk.config.json, and byk.tap.json files,
+        with ${...} variable completion inside alias and tap file strings.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.json</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <typedHandler implementation="com.fcbyk.byk.BykTypedHandler" id="BykTypedHandler"/>
+        <completion.contributor language="JSON" implementationClass="com.fcbyk.byk.BykVariableCompletionContributor" order="first"/>
+    </extensions>
 
     <extensions defaultExtensionNs="JavaScript">
         <JsonSchema.ProviderFactory implementation="com.fcbyk.byk.BykSchemaProviderFactory"/>

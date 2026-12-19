@@ -1,3 +1,5 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+
 plugins {
     id("java")
     id("org.jetbrains.intellij.platform") version "2.20.1"
@@ -22,7 +24,9 @@ dependencies {
     intellijPlatform {
         intellijIdeaCommunity("2024.3.7")
         bundledPlugin("com.intellij.modules.json")
+        testFramework(TestFrameworkType.Platform)
     }
+    testImplementation("junit:junit:4.13.2")
 }
 
 val copySchemas = tasks.register<Copy>("copySchemas") {
