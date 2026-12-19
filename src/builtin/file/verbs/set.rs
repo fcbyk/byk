@@ -30,27 +30,10 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
         unset: Vec::new(),
     };
 
-    // 有 key 时必须是第一个参数。未知的选项形态首词按 key 处理；
-    // 已知元数据选项仍作用于文件根。
+    // 有 key 时必须是第一个参数。首词不是已知元数据选项就按 key 校验；
+    // 非法 key（如 a..b）要报 key 错误，而不是「未知选项」。
     let mut rest = match args.first() {
-        Some(first)
-            if key::validate(first).is_ok()
-                && !matches!(
-                    first.as_str(),
-                    "--cmd"
-                        | "--cwd"
-                        | "--desc"
-                        | "--mode"
-                        | "--paths"
-                        | "--private"
-                        | "--no-private"
-                        | "--clone"
-                        | "--recursive"
-                        | "--no-recursive"
-                        | "--var"
-                        | "--unset"
-                ) =>
-        {
+        Some(first) if !is_metadata_option(first) => {
             key::validate(first)?;
             parsed.key = Some(first.clone());
             args[1..].iter()
@@ -228,6 +211,25 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
         }
     }
     Ok(fields)
+}
+
+/// 已知的元数据选项：出现在首词时作用于文件根，其余首词按别名 key 处理。
+fn is_metadata_option(word: &str) -> bool {
+    matches!(
+        word,
+        "--cmd"
+            | "--cwd"
+            | "--desc"
+            | "--mode"
+            | "--paths"
+            | "--private"
+            | "--no-private"
+            | "--clone"
+            | "--recursive"
+            | "--no-recursive"
+            | "--var"
+            | "--unset"
+    )
 }
 
 fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
@@ -1111,8 +1113,16 @@ mod tests {
         assert!(parse_args(&args(&["", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["-build", "--cmd", "x"])).is_ok());
         assert!(parse_args(&args(&["--cmd", "--cmd", "x"])).is_err());
-        assert!(parse_args(&args(&["a..b", "--cmd", "x"])).is_err());
-        assert!(parse_args(&args(&["a@b", "--cmd", "x"])).is_err());
+        assert!(
+            parse_args(&args(&["a..b", "--cmd", "x"]))
+                .unwrap_err()
+                .contains("empty segment")
+        );
+        assert!(
+            parse_args(&args(&["a@b", "--cmd", "x"]))
+                .unwrap_err()
+                .contains("contains `@`")
+        );
         assert!(parse_args(&args(&["--paths", "--cmd", "x"])).is_err());
     }
 
