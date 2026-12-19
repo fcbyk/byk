@@ -22,6 +22,7 @@
 ### Bug Fixes
 
 - **Prompts and descriptions**: `file` missing-file hints include the full `byk -c file ...` command; merge, remote fetch, `check`, config, tap, and lock messages match their actual behavior
+- **Interactive mode**: `${args}` now prompts for arguments before the Enter confirmation instead of only showing the resolved args
 
 ## v0.12.0 (2026-12-12)
 

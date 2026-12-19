@@ -303,38 +303,47 @@ pub(super) fn execute_interactive_exec_impl(
             values.insert((*ph).clone(), value);
         }
 
-        // Step 4: ${...args} 剩余参数
+        // Step 4: ${...args} / ${args} 参数
         let mut rest_values: Vec<String> = remaining_cli
             .iter()
             .filter(|arg| !arg.is_empty())
             .cloned()
             .collect();
-        if has_rest_args {
+        if has_rest_args || has_args {
             let hint = if rest_values.is_empty() {
                 String::new()
             } else {
                 format!("{} ", rest_values.join(" "))
             };
-            let input = prompt_line(&mut rl, &trf!("  ...args: {}", "  ...args：{}", hint));
+            let prompt = if has_rest_args {
+                trf!("  ...args: {}", "  ...args：{}", hint)
+            } else {
+                trf!("  args: {}", "  args：{}", hint)
+            };
+            let input = prompt_line(&mut rl, &prompt);
             for arg in input.split_whitespace() {
                 rest_values.push(arg.to_string());
             }
-            values.insert(
-                "${...args}".to_string(),
-                ExecValue::Array(rest_values.clone()),
-            );
+            if has_rest_args {
+                values.insert(
+                    "${...args}".to_string(),
+                    ExecValue::Array(rest_values.clone()),
+                );
+            }
         }
 
         if has_args {
             let mut effective_args = positional_values;
             effective_args.extend(named_pairs);
             effective_args.extend(rest_values.iter().cloned());
-            let args_str = if effective_args.is_empty() {
-                tr!("none", "无").to_string()
-            } else {
-                effective_args.join(" ")
-            };
-            println!("  \x1b[33margs\x1b[0m: {}", args_str);
+            if placeholders.iter().any(|ph| ph != "${args}") {
+                let args_str = if effective_args.is_empty() {
+                    tr!("none", "无").to_string()
+                } else {
+                    effective_args.join(" ")
+                };
+                println!("  \x1b[33margs\x1b[0m: {}", args_str);
+            }
             values.insert("${args}".to_string(), ExecValue::Array(effective_args));
         }
 
@@ -373,7 +382,8 @@ pub(super) fn execute_interactive_impl(
 ) -> ! {
     // 零占位符：模板不接受参数，多写的直接丢弃
     let no_placeholders = placeholders.is_empty();
-    let show_args_info = placeholders.iter().any(|ph| ph == "${args}");
+    let has_args = placeholders.iter().any(|ph| ph == "${args}");
+    let show_args_info = has_args && placeholders.iter().any(|ph| ph != "${args}");
 
     let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
         eprintln!(
@@ -529,8 +539,8 @@ pub(super) fn execute_interactive_impl(
         }
     }
 
-    // Step 4: ${...args} 剩余参数
-    if has_rest_args {
+    // Step 4: ${...args} / ${args} 参数提示
+    if has_rest_args || has_args {
         for arg in &remaining_cli {
             if !arg.is_empty() {
                 interactive_args.push(arg.clone());
@@ -547,7 +557,12 @@ pub(super) fn execute_interactive_impl(
         } else {
             String::new()
         };
-        let input = match rl.readline(&trf!("  ...args: {}", "  ...args：{}", hint)) {
+        let prompt = if has_rest_args {
+            trf!("  ...args: {}", "  ...args：{}", hint)
+        } else {
+            trf!("  args: {}", "  args：{}", hint)
+        };
+        let input = match rl.readline(&prompt) {
             Ok(line) => line,
             Err(_) => {
                 println!("{}", tr!("\nCancelled", "\n已取消"));
@@ -560,7 +575,7 @@ pub(super) fn execute_interactive_impl(
             }
         }
     } else {
-        // 无 ${...args}，注入 CLI 剩余参数供 ${args} 计算
+        // 无 ${...args} / ${args}，注入 CLI 剩余参数
         for arg in &remaining_cli {
             if !arg.is_empty() {
                 interactive_args.push(arg.clone());

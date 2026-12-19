@@ -325,6 +325,20 @@ def test_interactive_inherited_from_file_level(runner):
     assert "Cancelled" in r.stdout
 
 
+def test_interactive_prompts_for_args_placeholder(runner):
+    """${args} 在交互模式下也询问参数，再回车确认"""
+    runner.prepare_alias_json(
+        "env", {"--mode": "interactive", "echoargs": "echo [${args}]"}
+    )
+    r = runner.run("echoargs", input="a b\n\n")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == "[a b]"
+
+    r = runner.run("echoargs", "x", input="y\n\n")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == "[x y]"
+
+
 def test_interactive_inherited_from_group_level(runner):
     """分组级 --mode=interactive 被组内别名继承"""
     runner.prepare_alias_json(

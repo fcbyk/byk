@@ -179,9 +179,24 @@ def test_exec_array_interactive_spreads_args(runner):
             }
         },
     )
-    r = runner.run("run", "a", "b c", input="\n")
+    r = runner.run("run", "a", "b c", input="\n\n")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1]) == ["a", "b c"]
+
+
+def test_exec_array_interactive_prompts_for_args(runner):
+    runner.prepare_alias_json(
+        "execiargs2",
+        {
+            "run": {
+                "--cmd": [0, PY, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))", "@${args}"],
+                "--mode": "interactive",
+            }
+        },
+    )
+    r = runner.run("run", input="a b c\n\n")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout.strip().splitlines()[-1]) == ["a", "b", "c"]
 
 
 def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
