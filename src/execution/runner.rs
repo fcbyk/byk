@@ -35,7 +35,7 @@ pub(super) fn windows_cmd(final_command: &str) -> Command {
 ///
 /// `alias_stack` 是当前的调用链（逗号分隔的别名身份），必须随环境下发：
 /// 子进程里的 byk 靠它认出「我正在被自己调用」。走环境变量而不是命令行参数，
-/// 是因为 `$cmd` 是任意 shell 字符串，命令行参数根本传不进去。
+/// 是因为 `--cmd` 是任意 shell 字符串，命令行参数根本传不进去。
 pub(super) fn run_command(
     final_command: &str,
     working_dir: &Path,

@@ -15,37 +15,38 @@ type AliasDesc = string | { zh?: string; en?: string };
 
 // Alias object (the metadata-carrying form)
 type AliasObject = {
-  $cmd?: string | string[];
-  $cwd?: string;
-  $mode?: 'normal' | 'interactive' | 'silent';
-  $desc?: AliasDesc;
-  $recursive?: boolean;
-  $private?: boolean;
-  $clone?: boolean;
+  "--cmd"?: string | string[];
+  "--cwd"?: string;
+  "--mode"?: 'normal' | 'interactive' | 'silent';
+  "--desc"?: AliasDesc;
+  "--recursive"?: boolean;
+  "--private"?: boolean;
+  "--clone"?: boolean;
   [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
 }
 
 // A single *.byk.json file: an alias object, or a link string
 type AliasFileJSON =
   | {
-      $cwd?: string;           // file- or group-level working directory, inherited by child aliases
-      $mode?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
-      $private?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
-      $clone?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of  clone copies
-      $paths?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
-      $var?: Record<string, string | Record<string, string>>;  // file-level variables
+      "--cwd"?: string;           // file- or group-level working directory, inherited by child aliases
+      "--mode"?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
+      "--private"?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
+      "--clone"?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of clone copies
+      "--paths"?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
+      "--var"?: Record<string, string | Record<string, string>>;  // file-level variables
       [key: string]: string | string[] | AliasObject | number | boolean | undefined;
     }
   | string;  // single link: the path string of the target file
 ```
 
-Only these six `$`-prefixed keys are interpreted at file level; any other `$xxx` is never treated as an alias and never joins the merged space — it is kept for other tools to store configuration. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
+Alias metadata fields use the `--` prefix. Ordinary keys starting with `-` are silently ignored so they cannot conflict with CLI options or metadata. The root `$schema` key is ignored as a JSON Schema declaration; other `$`-prefixed keys are ordinary aliases. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
 
 ## Alias Objects
 
 ### Key Naming Rules
 
 - A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c check` reports them
+- A key cannot start with `-`; these keys are silently ignored so they cannot conflict with CLI options or metadata
 - Chinese key names are supported
 - Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk -c file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
@@ -66,21 +67,21 @@ byk 开发 测试
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `$cmd` | string \| string[] | The command to execute; array elements are joined with a single space |
-| `$cwd` | string | Working directory (inheritable) |
-| `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
-| `$desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
-| `$recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
-| `$private` | boolean | Keep this subtree out of the merged space, reachable only through `--scope` (inheritable), defaults to `false` — see [Visibility](#visibility) |
-| `$clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
+| `--cmd` | string \| string[] | The command to execute; array elements are joined with a single space |
+| `--cwd` | string | Working directory (inheritable) |
+| `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
+| `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
+| `--recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
+| `--private` | boolean | Keep this subtree out of the merged space, reachable only through `--scope` (inheritable), defaults to `false` — see [Visibility](#visibility) |
+| `--clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
 
 :::note
-An object containing `$cmd` is an alias leaf node. An object with only `$cwd` / `$mode` / `$private` / `$clone` but no `$cmd` is a **group with inherited properties** and is not executable itself.
+An object containing `--cmd` is an alias leaf node. An object with only `--cwd` / `--mode` / `--private` / `--clone` but no `--cmd` is a **group with inherited properties** and is not executable itself.
 :::
 
 ### Command Arrays
 
-`$cmd` and shorthand leaf values may also be arrays of strings: elements are joined in order with a **single space** into one command string, after which placeholders, variables, the banner and execution behave exactly as if that string had been written inline.
+`--cmd` and shorthand leaf values may also be arrays of strings: elements are joined in order with a **single space** into one command string, after which placeholders, variables, the banner and execution behave exactly as if that string had been written inline.
 
 ```json title="run.byk.json"
 {
@@ -99,7 +100,7 @@ This is equivalent to `"hello": "echo hello && echo world"`. The array is only s
 
 ### Working Directory (cwd)
 
-Three levels of inheritance: file → group → alias, with the level closer to the alias winning. `~` expands, and **a relative path is resolved against the alias file's directory** — not the directory you happened to run `byk` from. With no `$cwd` at all, the alias runs in the invocation directory.
+Three levels of inheritance: file → group → alias, with the level closer to the alias winning. `~` expands, and **a relative path is resolved against the alias file's directory** — not the directory you happened to run `byk` from. With no `--cwd` at all, the alias runs in the invocation directory.
 
 <Tabs>
 <Tab label="Alias level">
@@ -107,8 +108,8 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 ```json
 {
   "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/project/api"
+    "--cmd": "go mod download",
+    "--cwd": "/project/api"
   }
 }
 ```
@@ -119,10 +120,10 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 ```json
 {
   "services": {
-    "$cwd": "/project",
+    "--cwd": "/project",
     "deps": "go mod download",
     "api": {
-      "$cwd": "/project/api",
+      "--cwd": "/project/api",
       "build": "go build -o bin/api ./cmd/api",
       "test": "go test ./... -race"
     }
@@ -137,11 +138,11 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 
 ```json
 {
-  "$cwd": "/project",
+  "--cwd": "/project",
   "install": "go mod download",
   "start": {
-    "$cmd": "go run ./cmd/api",
-    "$cwd": "/project/api"
+    "--cmd": "go run ./cmd/api",
+    "--cwd": "/project/api"
   }
 }
 ```
@@ -151,20 +152,20 @@ Three levels of inheritance: file → group → alias, with the level closer to 
 </Tab>
 </Tabs>
 
-A file-level `$cwd` is inherited by every child alias. If one alias needs to return to the directory where you typed `byk`, set its `$cwd` to `"${work_dir}"`:
+A file-level `--cwd` is inherited by every child alias. If one alias needs to return to the directory where you typed `byk`, set its `--cwd` to `"${work_dir}"`:
 
 ```json
 {
-  "$cwd": "/project/web",
-  "here": { "$cmd": "pwd", "$cwd": "${work_dir}" }
+  "--cwd": "/project/web",
+  "here": { "--cmd": "pwd", "--cwd": "${work_dir}" }
 }
 ```
 
-`${work_dir}` is substituted during the scan phase as an absolute path, so writing it is equivalent to writing that absolute path directly and it no longer takes part in relative-path resolution. It is the directory in which the current `byk` process started: when alias A calls `byk B` from its own `$cwd`, B sees A's working directory as `${work_dir}`.
+`${work_dir}` is substituted during the scan phase as an absolute path, so writing it is equivalent to writing that absolute path directly and it no longer takes part in relative-path resolution. It is the directory in which the current `byk` process started: when alias A calls `byk B` from its own `--cwd`, B sees A's working directory as `${work_dir}`.
 
 ### Execution Mode
 
-`$mode` decides how an alias runs. The three states are mutually exclusive and `normal` is the default.
+`--mode` decides how an alias runs. The three states are mutually exclusive and `normal` is the default.
 
 | Value | Behavior |
 |---|---|
@@ -176,7 +177,7 @@ Before running, byk prints two lines to **stderr**: the matched alias as `<file 
 
 - `byk build > log.txt` and `byk build | grep error` receive only the command's own output;
 - when stderr is not a terminal (redirected with `2>`, CI, editor tasks) the two lines are skipped entirely;
-- `$mode: "silent"` is for staying quiet on a terminal as well.
+- `--mode: "silent"` is for staying quiet on a terminal as well.
 
 ```bash
 byk build
@@ -186,7 +187,7 @@ byk build
 #
 # ...(output of go build)
 
-# with "$mode": "silent"
+# with "--mode": "silent"
 byk build
 # ...(output of go build only)
 ```
@@ -202,7 +203,7 @@ byk deploy
 #    Press Enter to execute...
 ```
 
-`$mode` inherits through three levels — file, group, alias — with the closest one winning.
+`--mode` inherits through three levels — file, group, alias — with the closest one winning.
 
 <Tabs>
 <Tab label="Alias level">
@@ -210,8 +211,8 @@ byk deploy
 ```json
 {
   "deploy": {
-    "$cmd": "deploy --env {env} --tag {version}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env} --tag {version}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -222,11 +223,11 @@ byk deploy
 ```json
 {
   "danger": {
-    "$mode": "interactive",
+    "--mode": "interactive",
     "drop": "rm -rf {path}",
     "backup": {
-      "$cmd": "rsync -a ./ {dest}",
-      "$mode": "silent"
+      "--cmd": "rsync -a ./ {dest}",
+      "--mode": "silent"
     }
   }
 }
@@ -239,11 +240,11 @@ byk deploy
 
 ```json
 {
-  "$mode": "silent",
+  "--mode": "silent",
   "build": "go build -o bin/api ./cmd/api",
   "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -259,7 +260,7 @@ Interactive and silent are the two extremes of one axis: interactive has to show
 
 ### Recursion Guard
 
-`$cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `$cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
+`--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
 
 byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
 
@@ -274,8 +275,8 @@ Deliberate self-invocation (`FOO=1 byk build`, `sudo byk serve`) needs an explic
 ```json
 {
   "build": {
-    "$cmd": "FOO=1 byk build",
-    "$recursive": true
+    "--cmd": "FOO=1 byk build",
+    "--recursive": true
   }
 }
 ```
@@ -287,19 +288,19 @@ BYK_ALLOW_RECURSION=1 byk build   # temporary, alias domain
 Opting in only disables the "same alias re-entered" check; the depth limit still applies.
 
 :::note
-`$recursive` applies to the current alias only and is not inherited. `$mode: "silent"` does not suppress this error either — explaining why a command hung is exactly what it is for.
+`--recursive` applies to the current alias only and is not inherited. `--mode: "silent"` does not suppress this error either — explaining why a command hung is exactly what it is for.
 :::
 
 ### Description Text
 
-`$desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. A plain string serves both languages; write `{ "zh": ..., "en": ... }` to follow the interface language (the `lang` setting), falling back to the other language when one is missing. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
+`--desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. A plain string serves both languages; write `{ "zh": ..., "en": ... }` to follow the interface language (the `lang` setting), falling back to the other language when one is missing. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
 
 ```json
 {
   "release": {
-    "$mode": "interactive",
-    "$cmd": "cz bump {version}",
-    "$desc": {
+    "--mode": "interactive",
+    "--cmd": "cz bump {version}",
+    "--desc": {
       "zh": "交互式更新版本号",
       "en": "Bump the version interactively"
     }
@@ -319,37 +320,37 @@ Aliases:
   release  cz bump {version}
 ```
 
-A resolved `$cwd` is appended in parentheses only when no description is set — with a description, the line stays a single summary and the working directory is left out.
+A resolved `--cwd` is appended in parentheses only when no description is set — with a description, the line stays a single summary and the working directory is left out.
 
 ### PATH Directories
 
-`$paths` prepends directories to `PATH` before an alias runs, letting the alias call executables in those directories directly.
+`--paths` prepends directories to `PATH` before an alias runs, letting the alias call executables in those directories directly.
 
-**It can be written on a file, a group, or an alias object**, and is inherited level by level like `$cwd` / `$mode`: a child `$paths` **replaces** the inherited list entirely — lists are never merged; `[]` clears the inherited entries.
+**It can be written on a file, a group, or an alias object**, and is inherited level by level like `--cwd` / `--mode`: a child `--paths` **replaces** the inherited list entirely — lists are never merged; `[]` clears the inherited entries.
 
 ```json title="run.byk.json"
 {
-  "$paths": ["./scripts", "~/tools/bin"],
+  "--paths": ["./scripts", "~/tools/bin"],
   "deploy": "deploy.sh",
   "check": "lint.sh",
-  "sys-python": { "$cmd": "python", "$paths": [] }
+  "sys-python": { "--cmd": "python", "--paths": [] }
 }
 ```
 
 - Relative paths are resolved against the directory containing the config file, and `~` expands
 - **Nonexistent directories are silently skipped** — they never reach the child process's `PATH`
-- The order of `$paths` is the order in `PATH`, so earlier entries win
+- The order of `--paths` is the order in `PATH`, so earlier entries win
 - byk **no longer prepends anything automatically**: the working directory's `node_modules/.bin` is opted in explicitly through `${cwd_node_bin}`, and the file's own dependency bins through `${deps_pip_bin}` / `${deps_npm_bin}` (see [Variables](#variables))
 - An empty array therefore means no extra directories at all
 
 ### Variables
 
-Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins split by value: path variables end with `_dir` / `_bin` and hold absolute paths; command variables carry no suffix and hold shell text you can put straight into `$cmd`; `${file_stem}` is a name — it expands to the file's own stem, neither a path nor a command:
+Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins split by value: path variables end with `_dir` / `_bin` and hold absolute paths; command variables carry no suffix and hold shell text you can put straight into `--cmd`; `${file_stem}` is a name — it expands to the file's own stem, neither a path nor a command:
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `$cwd`); `${file_dir}` → the directory holding the current alias file; `${file_stem}` → this file's own stem (`tool.byk.json` → `tool`, anonymous `.byk.json` → `@`); `${deps_dir}` → this file's dedicated dependency directory; `${deps_pip_bin}` → its venv's `bin` / `Scripts`; `${deps_npm_bin}` → its `node_modules/.bin`; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory (resolved at execution time only inside `$paths`); `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows; `${py_venv_init}` → a ready command that creates the venv; `${init_deps}` → a ready command that creates the dedicated directory and writes `.gitignore` in the `.byk_deps` container |
-| `$var` declarations | File-scoped custom variables |
+| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `--cwd`); `${file_dir}` → the directory holding the current alias file; `${file_stem}` → this file's own stem (`tool.byk.json` → `tool`, anonymous `.byk.json` → `@`); `${deps_dir}` → this file's dedicated dependency directory; `${deps_pip_bin}` → its venv's `bin` / `Scripts`; `${deps_npm_bin}` → its `node_modules/.bin`; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory (resolved at execution time only inside `--paths`); `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows; `${py_venv_init}` → a ready command that creates the venv; `${init_deps}` → a ready command that creates the dedicated directory and writes `.gitignore` in the `.byk_deps` container |
+| `--var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
 
@@ -357,7 +358,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 
 ```json title="run.byk.json"
 {
-  "$var": {
+  "--var": {
     "BASE": "https://github.com/owner/repo/releases/download",
     "VER": {
       "darwin-arm64": "tool-mac",
@@ -373,9 +374,9 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 |------|-------------|
 | Syntax | `${name}` — the braces are the delimiter and are required |
 | Bare `$xx` | Not recognized; passed to the shell as-is (`$HOME`, `$PATH` are still expanded by the shell) |
-| Reach | File-level: applies to all string values including `$cmd` / `$cwd` / `$paths`; JSON keys are untouched |
-| Result | Path built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `$cwd` to override an inherited value. Command built-ins (`${python}` / `${py_venv_init}` / `${init_deps}`) expand to command text; `${file_stem}` expands to the file's own stem (`tool` or `@`) |
-| Override | A `$var` entry with a built-in's name takes that built-in's place |
+| Reach | File-level: applies to all string values including `--cmd` / `--cwd` / `--paths`; JSON keys are untouched |
+| Result | Path built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `--cwd` to override an inherited value. Command built-ins (`${python}` / `${py_venv_init}` / `${init_deps}`) expand to command text; `${file_stem}` expands to the file's own stem (`tool` or `@`) |
+| Override | A `--var` entry with a built-in's name takes that built-in's place |
 | Self-reference | In `"byk_dir": "${byk_dir}/tools"` the right-hand side is the built-in value, yielding `~/.byk/tools` |
 | Escaping | `\${byk_dir}` is passed to the shell untouched, printing the literal `${byk_dir}` |
 | Platform mapping | A value can be a platform map (`linux-x86_64` / `linux-arm64` / `darwin-x86_64` / `darwin-arm64` / `windows-x64`); the current platform's value is used |
@@ -383,15 +384,15 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 | Undefined | `${XXX}` is kept as-is; `args` is reserved for placeholders and its declaration is ignored |
 | Invalid names | Names that are not valid identifiers are ignored with a warning on stderr |
 
-`${cwd_node_bin}` depends on the alias's actual working directory (`$cwd` can be overridden at file, group, and alias level), so it is not part of the scan-time table and is substituted at execution time only inside `$paths`. In any other field, including `$cmd`, it stays literal and the shell treats it as an ordinary variable.
+`${cwd_node_bin}` depends on the alias's actual working directory (`--cwd` can be overridden at file, group, and alias level), so it is not part of the scan-time table and is substituted at execution time only inside `--paths`. In any other field, including `--cmd`, it stays literal and the shell treats it as an ordinary variable.
 
-**The dependency directory is only an address.** `${deps_dir}` is derived from the file's location as `<file-dir>/.byk_deps/<stem>/` (anonymous `.byk.json` uses `@`), where `<stem>` is exactly `${file_stem}` — handy for building any same-named directory or file; byk does not create it, download anything, install anything, or record what is installed — do it yourself in the alias with `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`, or initialize with `${init_deps}`. `${deps_pip_bin}` points at `${deps_dir}/.venv`'s `bin` (or `Scripts` on Windows) and `${deps_npm_bin}` at `${deps_dir}/node_modules/.bin`; both can go straight into `$paths` (nonexistent directories are still skipped silently). `${py_venv_init}` is `<python> -m venv <deps_dir>/.venv` with the venv path already quoted for the target shell — put it straight into `$cmd` and do not wrap it in another pair of quotes. `${init_deps}` creates the dedicated directory and writes `.gitignore` (content `*`, keeping the whole dependency directory out of version control) in the `.byk_deps` container; it's idempotent and safe to rerun. There is no built-in for cleanup — write `rm -rf "${deps_dir}"` yourself (or `rmdir /s /q` on Windows) so the destructive command stays visible. Overriding `${deps_dir}` in `$var` does not change `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`, which stay derived from the file's location. A link file's content comes from its target, so `${deps_dir}` and friends point at the target file's location (`file json --expand` does not follow links and computes them from the link file's own name).
+**The dependency directory is only an address.** `${deps_dir}` is derived from the file's location as `<file-dir>/.byk_deps/<stem>/` (anonymous `.byk.json` uses `@`), where `<stem>` is exactly `${file_stem}` — handy for building any same-named directory or file; byk does not create it, download anything, install anything, or record what is installed — do it yourself in the alias with `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`, or initialize with `${init_deps}`. `${deps_pip_bin}` points at `${deps_dir}/.venv`'s `bin` (or `Scripts` on Windows) and `${deps_npm_bin}` at `${deps_dir}/node_modules/.bin`; both can go straight into `--paths` (nonexistent directories are still skipped silently). `${py_venv_init}` is `<python> -m venv <deps_dir>/.venv` with the venv path already quoted for the target shell — put it straight into `--cmd` and do not wrap it in another pair of quotes. `${init_deps}` creates the dedicated directory and writes `.gitignore` (content `*`, keeping the whole dependency directory out of version control) in the `.byk_deps` container; it's idempotent and safe to rerun. There is no built-in for cleanup — write `rm -rf "${deps_dir}"` yourself (or `rmdir /s /q` on Windows) so the destructive command stays visible. Overriding `${deps_dir}` in `--var` does not change `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`, which stay derived from the file's location. A link file's content comes from its target, so `${deps_dir}` and friends point at the target file's location (`file json --expand` does not follow links and computes them from the link file's own name).
 
 ```json title="tool.byk.json"
 {
-  "$paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
+  "--paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
   "setup": "${init_deps} && (test -d \"${deps_pip_bin}\" || ${py_venv_init})",
-  "run": { "$cmd": "tool --version", "$paths": ["${deps_dir}/bin"] },
+  "run": { "--cmd": "tool --version", "--paths": ["${deps_dir}/bin"] },
   "clean": "rm -rf \"${deps_dir}\""
 }
 ```
@@ -414,10 +415,10 @@ Keep the three directories apart:
 | Variable | Points at |
 |----------|-----------|
 | `${file_dir}` | The directory holding the alias file |
-| `${work_dir}` | The directory `byk` was invoked from, unaffected by any `$cwd` inheritance |
-| `$cwd` / `$PWD` | The directory the command actually runs in |
+| `${work_dir}` | The directory `byk` was invoked from, unaffected by any `--cwd` inheritance |
+| `--cwd` / `$PWD` | The directory the command actually runs in |
 
-Do not use the shell's `$PWD` to find the invocation directory: byk starts the shell with `$cwd` as its working directory, so `$PWD` is reset to `$cwd` and can never see the invocation directory. Windows' `%CD%` behaves the same way. Use `${work_dir}` instead.
+Do not use the shell's `$PWD` to find the invocation directory: byk starts the shell with `--cwd` as its working directory, so `$PWD` is reset to `--cwd` and can never see the invocation directory. Windows' `%CD%` behaves the same way. Use `${work_dir}` instead.
 
 ### Usage Examples
 
@@ -429,13 +430,13 @@ Do not use the shell's `$PWD` to find the invocation directory: byk starts the s
   "dev": "go run ./cmd/api",
 
   "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/Users/me/project/api"
+    "--cmd": "go mod download",
+    "--cwd": "/Users/me/project/api"
   },
 
   "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -521,7 +522,7 @@ The link file gives up its own identity: the `work@` / `alias@` prefix and its k
 
 ```json title="~/proj/web/run.byk.json"
 {
-  "$cwd": ".",
+  "--cwd": ".",
   "build": "node build.js",
   "deploy": "node deploy.js"
 }
@@ -538,7 +539,7 @@ byk --scope alias@ops build # goes through the link's key
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be a string; that is an error and the file is skipped |
 | Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
-| `$private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
+| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
 
 :::note
 A missing target or broken JSON only skips that one file — other aliases keep working.
@@ -553,7 +554,7 @@ All merged files share a single key space and have equal standing — no file ov
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
-A group's `$desc` survives only while the group comes from a single file. As soon as a second file contributes to it, the description is dropped and the group shows as `Alias group`. A group assembled from several files writes its count as `#merge-N`, e.g. `Alias group #merge-5`; it uses the same muted color as a normal count, so only conflicts stand out in yellow.
+A group's `--desc` survives only while the group comes from a single file. As soon as a second file contributes to it, the description is dropped and the group shows as `Alias group`. A group assembled from several files writes its count as `#merge-N`, e.g. `Alias group #merge-5`; it uses the same muted color as a normal count, so only conflicts stand out in yellow.
 
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
@@ -563,15 +564,15 @@ When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "
 
 ### Visibility
 
-`$private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
+`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
 
-Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
+Like `--cwd` and `--mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
 ```json title="run.byk.json"
 {
   "shared": "echo everyone-can-run-this",
   "scratch": {
-    "$private": true,
+    "--private": true,
     "deploy": "deploy --env {env}"
   }
 }
@@ -579,39 +580,39 @@ Like `$cwd` and `$mode`, it has three levels of inheritance: file → group → 
 
 `byk shared` still works; `byk scratch deploy` is not found and only `byk --scope work@run scratch deploy` reaches it.
 
-To keep a whole file out of the merged space, put `$private` at the file root:
+To keep a whole file out of the merged space, put `--private` at the file root:
 
 ```json title="local.byk.json"
 {
-  "$private": true,
+  "--private": true,
   "deploy": "deploy --env {env}"
 }
 ```
 
 :::note
-`$private` only affects the merged space; `--scope` always reaches the alias, including ones inside a private group.
+`--private` only affects the merged space; `--scope` always reaches the alias, including ones inside a private group.
 :::
 
 ### Cloning
 
-`$clone: false` marks a subtree as personal: `clone` never copies it. It is a copy-time tag only — it does not affect the merged space, execution, completion, or any other lookup.
+`--clone: false` marks a subtree as personal: `clone` never copies it. It is a copy-time tag only — it does not affect the merged space, execution, completion, or any other lookup.
 
-Like `$private`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `true` to expose its subtree again.
+Like `--private`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `true` to expose its subtree again.
 
 ```json title="run.byk.json"
 {
-  "$clone": false,
-  "shared": { "$clone": true, "whoami": "whoami" },
+  "--clone": false,
+  "shared": { "--clone": true, "whoami": "whoami" },
   "deploy": "deploy --prod"
 }
 ```
 
 Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing would be left, `clone` refuses and writes no file. The tag itself never appears in the copy.
 
-`$private` and `$clone` are independent: write both when an alias should stay out of the merged space **and** out of cloned copies.
+`--private` and `--clone` are independent: write both when an alias should stay out of the merged space **and** out of cloned copies.
 
 :::note
-`$clone` only governs `byk  clone`. `cp`, git, and fetching the file by other means still see the original bytes — it is a declaration, not encryption.
+`--clone` only governs `byk  clone`. `cp`, git, and fetching the file by other means still see the original bytes — it is a declaration, not encryption.
 :::
 
 ### File Scope
@@ -632,7 +633,7 @@ Conventions:
 - File not found → `Alias file not found: work@release`
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
-- A path segment starts with `$` → `Not an alias (reserved $ field)`; `$` fields are reserved or custom metadata, not aliases
+- A path segment starts with `-` → it is ignored and cannot be addressed; the root `$schema` is ignored, while other `$`-prefixed names are ordinary aliases
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
-- `--scope` changes the lookup range only, not the execution environment: `$cwd` still resolves against the alias file
+- `--scope` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file

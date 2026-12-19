@@ -1,8 +1,8 @@
-//! 继承属性应用：把分组/文件级的 `$cwd` / `$mode` 填进未显式指定的别名。
+//! 继承属性应用：把分组/文件级的 `--cwd` / `--mode` 填进未显式指定的别名。
 
 use crate::model::{AliasValue, Mode};
 
-/// 对未指定 $cwd / $mode 的别名应用继承。
+/// 对未指定 --cwd / --mode 的别名应用继承。
 ///
 /// 三者都用 `or`：别名自己写了就以自己为准（包括 `Mode::Normal`，
 /// 它表示「这条就要普通」，能覆盖文件级的 `interactive` / `silent`），
@@ -21,10 +21,10 @@ pub(crate) fn apply_inherited(
             recursive,
         } => AliasValue::Meta {
             cmd,
-            // 别名自己的 $cwd 优先，缺省才落回继承值
+            // 别名自己的 --cwd 优先，缺省才落回继承值
             cwd: cwd.or_else(|| inherited_cwd.map(String::from)),
             mode: mode.or(inherited_mode),
-            description, // $desc / $recursive 不继承，直接透传
+            description, // --desc / --recursive 不继承，直接透传
             recursive,
         },
         AliasValue::Str(cmd) => {

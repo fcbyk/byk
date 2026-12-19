@@ -353,29 +353,29 @@ mod imp {
     fn set_root(object: &mut Map<String, Value>, args: &SetArgs) {
         if !args.paths.is_empty() {
             let paths = args.paths.iter().cloned().map(Value::String).collect();
-            object.insert("$paths".to_string(), Value::Array(paths));
+            object.insert("--paths".to_string(), Value::Array(paths));
         }
         if let Some(cwd) = &args.cwd {
-            object.insert("$cwd".to_string(), Value::String(cwd.clone()));
+            object.insert("--cwd".to_string(), Value::String(cwd.clone()));
         }
         if let Some(mode) = args.mode {
             object.insert(
-                "$mode".to_string(),
+                "--mode".to_string(),
                 Value::String(mode.as_str().to_string()),
             );
         }
         if let Some(private) = args.private {
             if private {
-                object.insert("$private".to_string(), Value::Bool(true));
+                object.insert("--private".to_string(), Value::Bool(true));
             } else {
-                object.remove("$private");
+                object.remove("--private");
             }
         }
         for field in &args.unset {
             let key = match field {
-                UnsetField::Paths => "$paths",
-                UnsetField::Cwd => "$cwd",
-                UnsetField::Mode => "$mode",
+                UnsetField::Paths => "--paths",
+                UnsetField::Cwd => "--cwd",
+                UnsetField::Mode => "--mode",
                 UnsetField::Description | UnsetField::Recursive => continue,
             };
             object.remove(key);
@@ -425,7 +425,7 @@ mod imp {
                     || args.private.is_some();
                 if wants_object {
                     let mut node = Map::new();
-                    node.insert("$cmd".to_string(), Value::String(cmd.clone()));
+                    node.insert("--cmd".to_string(), Value::String(cmd.clone()));
                     apply_metadata(&mut node, args, true)?;
                     object.insert(key.to_string(), Value::Object(node));
                 } else {
@@ -464,7 +464,7 @@ mod imp {
                         }
                         let cmd = args.cmd.clone().unwrap_or_else(|| old.clone());
                         let mut node = Map::new();
-                        node.insert("$cmd".to_string(), Value::String(cmd));
+                        node.insert("--cmd".to_string(), Value::String(cmd));
                         apply_metadata(&mut node, args, true)?;
                         *value = collapse(node);
                     }
@@ -486,7 +486,7 @@ mod imp {
         Ok(())
     }
 
-    /// 数组叶子：`--cmd` 替换为字符串；只改元数据时转成对象并保留 `$cmd` 数组。
+    /// 数组叶子：`--cmd` 替换为字符串；只改元数据时转成对象并保留 `--cmd` 数组。
     fn apply_to_command_array(value: &mut Value, args: &SetArgs) -> Result<(), String> {
         let has_metadata = args.cwd.is_some()
             || args.mode.is_some()
@@ -501,7 +501,7 @@ mod imp {
                     return Ok(());
                 }
                 let mut node = Map::new();
-                node.insert("$cmd".to_string(), Value::String(cmd.clone()));
+                node.insert("--cmd".to_string(), Value::String(cmd.clone()));
                 apply_metadata(&mut node, args, true)?;
                 *value = collapse(node);
             }
@@ -509,7 +509,7 @@ mod imp {
                 if has_metadata {
                     let cmd = value.clone();
                     let mut node = Map::new();
-                    node.insert("$cmd".to_string(), cmd);
+                    node.insert("--cmd".to_string(), cmd);
                     apply_metadata(&mut node, args, true)?;
                     let taken = std::mem::take(&mut node);
                     *value = collapse(taken);
@@ -520,23 +520,23 @@ mod imp {
     }
 
     fn apply_to_object(node: &mut Map<String, Value>, args: &SetArgs) -> Result<(), String> {
-        match (&args.cmd, node.get("$cmd")) {
+        match (&args.cmd, node.get("--cmd")) {
             (Some(cmd), _) => {
-                node.insert("$cmd".to_string(), Value::String(cmd.clone()));
+                node.insert("--cmd".to_string(), Value::String(cmd.clone()));
             }
             (None, Some(Value::String(_))) | (None, None) => {}
             (None, Some(raw)) if is_command_array(raw) => {}
             (None, Some(_)) => {
                 return Err(tr!(
-                    "Existing $cmd is not a string or an array of strings; pass --cmd to replace it",
-                    "已有的 $cmd 不是字符串或字符串数组；请用 --cmd 替换"
+                    "Existing --cmd is not a string or an array of strings; pass --cmd to replace it",
+                    "已有的 --cmd 不是字符串或字符串数组；请用 --cmd 替换"
                 )
                 .to_string());
             }
         }
 
         let has_command = node
-            .get("$cmd")
+            .get("--cmd")
             .is_some_and(|raw| raw.is_string() || is_command_array(raw));
         apply_metadata(node, args, has_command)
     }
@@ -548,41 +548,41 @@ mod imp {
     ) -> Result<(), String> {
         if !has_command && (args.description.is_some() || args.recursive.is_some()) {
             return Err(tr!(
-                "$desc and $recursive require a command; pass --cmd",
-                "$desc 和 $recursive 需要命令；请传 --cmd"
+                "--desc and --recursive require a command; pass --cmd",
+                "--desc 和 --recursive 需要命令；请传 --cmd"
             )
             .to_string());
         }
 
         if let Some(cwd) = &args.cwd {
-            node.insert("$cwd".to_string(), Value::String(cwd.clone()));
+            node.insert("--cwd".to_string(), Value::String(cwd.clone()));
         }
         if let Some(mode) = args.mode {
             node.insert(
-                "$mode".to_string(),
+                "--mode".to_string(),
                 Value::String(mode.as_str().to_string()),
             );
         }
         if let Some(description) = &args.description {
-            node.insert("$desc".to_string(), Value::String(description.clone()));
+            node.insert("--desc".to_string(), Value::String(description.clone()));
         }
         if let Some(recursive) = args.recursive {
             if recursive {
-                node.insert("$recursive".to_string(), Value::Bool(true));
+                node.insert("--recursive".to_string(), Value::Bool(true));
             } else {
-                node.remove("$recursive");
+                node.remove("--recursive");
             }
         }
         if let Some(private) = args.private {
-            node.insert("$private".to_string(), Value::Bool(private));
+            node.insert("--private".to_string(), Value::Bool(private));
         }
         for field in &args.unset {
             let key = match field {
                 UnsetField::Paths => continue,
-                UnsetField::Cwd => "$cwd",
-                UnsetField::Mode => "$mode",
-                UnsetField::Description => "$desc",
-                UnsetField::Recursive => "$recursive",
+                UnsetField::Cwd => "--cwd",
+                UnsetField::Mode => "--mode",
+                UnsetField::Description => "--desc",
+                UnsetField::Recursive => "--recursive",
             };
             node.remove(key);
         }
@@ -590,10 +590,10 @@ mod imp {
         Ok(())
     }
 
-    /// 只剩 `$cmd` 的对象折叠回原始形态（字符串或数组），保持文件简洁。
+    /// 只剩 `--cmd` 的对象折叠回原始形态（字符串或数组），保持文件简洁。
     fn collapse(node: Map<String, Value>) -> Value {
         if node.len() == 1
-            && let Some(cmd) = node.get("$cmd")
+            && let Some(cmd) = node.get("--cmd")
         {
             if let Value::String(cmd) = cmd {
                 return Value::String(cmd.clone());
@@ -648,8 +648,8 @@ mod tests {
 
         let value = run_ok(&layout, &["--cwd", "./src", "--mode", "silent"]);
 
-        assert_eq!(value["$cwd"], json!("./src"));
-        assert_eq!(value["$mode"], json!("silent"));
+        assert_eq!(value["--cwd"], json!("./src"));
+        assert_eq!(value["--mode"], json!("silent"));
         assert_eq!(value["build"], json!("echo hi"));
     }
 
@@ -659,7 +659,7 @@ mod tests {
         let layout = test_layout(&temp);
         prepare(
             &layout,
-            r#"{"$cwd":"./src","$mode":"silent","build":"echo hi"}"#,
+            r#"{"--cwd":"./src","--mode":"silent","build":"echo hi"}"#,
         );
 
         let value = run_ok(&layout, &["--unset", "cwd,mode"]);
@@ -671,11 +671,11 @@ mod tests {
     fn sets_root_paths_and_replaces_old_list() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"$paths":["./old"],"build":"echo hi"}"#);
+        prepare(&layout, r#"{"--paths":["./old"],"build":"echo hi"}"#);
 
         let value = run_ok(&layout, &["--paths", "./bin", "--paths", "~/tools/bin"]);
 
-        assert_eq!(value["$paths"], json!(["./bin", "~/tools/bin"]));
+        assert_eq!(value["--paths"], json!(["./bin", "~/tools/bin"]));
         assert_eq!(value["build"], json!("echo hi"));
     }
 
@@ -683,7 +683,7 @@ mod tests {
     fn unsets_root_paths() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"$paths":["./bin"],"build":"echo hi"}"#);
+        prepare(&layout, r#"{"--paths":["./bin"],"build":"echo hi"}"#);
 
         let value = run_ok(&layout, &["--unset", "paths"]);
 
@@ -773,11 +773,11 @@ mod tests {
             ],
         );
 
-        assert_eq!(value["build"]["$cmd"], json!("echo hi"));
-        assert_eq!(value["build"]["$cwd"], json!("./web"));
-        assert_eq!(value["build"]["$mode"], json!("silent"));
-        assert_eq!(value["build"]["$desc"], json!("Build it"));
-        assert_eq!(value["build"]["$recursive"], json!(true));
+        assert_eq!(value["build"]["--cmd"], json!("echo hi"));
+        assert_eq!(value["build"]["--cwd"], json!("./web"));
+        assert_eq!(value["build"]["--mode"], json!("silent"));
+        assert_eq!(value["build"]["--desc"], json!("Build it"));
+        assert_eq!(value["build"]["--recursive"], json!(true));
     }
 
     #[test]
@@ -795,12 +795,12 @@ mod tests {
     fn keeps_metadata_when_updating_command() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"build":{"$cmd":"echo old","$desc":"keep"}}"#);
+        prepare(&layout, r#"{"build":{"--cmd":"echo old","--desc":"keep"}}"#);
 
         let value = run_ok(&layout, &["build", "--cmd", "echo new"]);
 
-        assert_eq!(value["build"]["$cmd"], json!("echo new"));
-        assert_eq!(value["build"]["$desc"], json!("keep"));
+        assert_eq!(value["build"]["--cmd"], json!("echo new"));
+        assert_eq!(value["build"]["--desc"], json!("keep"));
     }
 
     #[test]
@@ -811,8 +811,8 @@ mod tests {
 
         let value = run_ok(&layout, &["build", "--cwd", "./web"]);
 
-        assert_eq!(value["build"]["$cmd"], json!("echo hi"));
-        assert_eq!(value["build"]["$cwd"], json!("./web"));
+        assert_eq!(value["build"]["--cmd"], json!("echo hi"));
+        assert_eq!(value["build"]["--cwd"], json!("./web"));
     }
 
     #[test]
@@ -823,8 +823,8 @@ mod tests {
 
         let value = run_ok(&layout, &["web", "--cwd", ".", "--mode", "interactive"]);
 
-        assert_eq!(value["web"]["$cwd"], json!("."));
-        assert_eq!(value["web"]["$mode"], json!("interactive"));
+        assert_eq!(value["web"]["--cwd"], json!("."));
+        assert_eq!(value["web"]["--mode"], json!("interactive"));
         assert_eq!(value["web"]["deploy"], json!("echo hi"));
     }
 
@@ -883,7 +883,10 @@ mod tests {
     fn unsets_metadata_and_collapses_to_string() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"build":{"$cmd":"echo hi","$mode":"silent"}}"#);
+        prepare(
+            &layout,
+            r#"{"build":{"--cmd":"echo hi","--mode":"silent"}}"#,
+        );
 
         let value = run_ok(&layout, &["build", "--unset", "mode"]);
 
@@ -894,7 +897,10 @@ mod tests {
     fn no_recursive_removes_field() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"build":{"$cmd":"echo hi","$recursive":true}}"#);
+        prepare(
+            &layout,
+            r#"{"build":{"--cmd":"echo hi","--recursive":true}}"#,
+        );
 
         let value = run_ok(&layout, &["build", "--no-recursive"]);
 
@@ -908,10 +914,10 @@ mod tests {
         prepare(&layout, r#"{"build":"echo hi"}"#);
 
         let value = run_ok(&layout, &["--private"]);
-        assert_eq!(value["$private"], json!(true));
+        assert_eq!(value["--private"], json!(true));
 
         let value = run_ok(&layout, &["--no-private"]);
-        assert!(value.get("$private").is_none());
+        assert!(value.get("--private").is_none());
     }
 
     #[test]
@@ -922,19 +928,22 @@ mod tests {
 
         let value = run_ok(&layout, &["build", "--private"]);
 
-        assert_eq!(value["build"], json!({"$cmd": "echo hi", "$private": true}));
+        assert_eq!(
+            value["build"],
+            json!({"--cmd": "echo hi", "--private": true})
+        );
     }
 
     #[test]
     fn no_private_reexposes_alias_in_private_group() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        prepare(&layout, r#"{"group":{"$private":true,"build":"echo hi"}}"#);
+        prepare(&layout, r#"{"group":{"--private":true,"build":"echo hi"}}"#);
 
         let value = run_ok(&layout, &["group.build", "--no-private"]);
 
-        assert_eq!(value["group"]["build"]["$private"], json!(false));
-        assert_eq!(value["group"]["build"]["$cmd"], json!("echo hi"));
+        assert_eq!(value["group"]["build"]["--private"], json!(false));
+        assert_eq!(value["group"]["build"]["--cmd"], json!("echo hi"));
     }
 
     #[test]
@@ -1085,7 +1094,7 @@ mod tests {
         assert!(parse_args(&args(&["-build", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a..b", "--cmd", "x"])).is_err());
         assert!(parse_args(&args(&["a@b", "--cmd", "x"])).is_err());
-        assert!(parse_args(&args(&["$paths", "--cmd", "x"])).is_err());
+        assert!(parse_args(&args(&["--paths", "--cmd", "x"])).is_err());
     }
 
     #[test]
@@ -1122,7 +1131,7 @@ mod tests {
 
         assert_eq!(
             value["hello"],
-            json!({"$cmd": ["echo hello &&", "echo world"], "$desc": "greet"})
+            json!({"--cmd": ["echo hello &&", "echo world"], "--desc": "greet"})
         );
     }
 
@@ -1155,18 +1164,18 @@ mod tests {
         let layout = test_layout(&temp);
         prepare(
             &layout,
-            r#"{"hello":{"$cmd":["echo a","&& echo b"],"$desc":"greet"}}"#,
+            r#"{"hello":{"--cmd":["echo a","&& echo b"],"--desc":"greet"}}"#,
         );
 
         let value = run_ok(&layout, &["hello", "--cwd", "./web"]);
 
-        assert_eq!(value["hello"]["$cmd"], json!(["echo a", "&& echo b"]));
-        assert_eq!(value["hello"]["$cwd"], json!("./web"));
-        assert_eq!(value["hello"]["$desc"], json!("greet"));
+        assert_eq!(value["hello"]["--cmd"], json!(["echo a", "&& echo b"]));
+        assert_eq!(value["hello"]["--cwd"], json!("./web"));
+        assert_eq!(value["hello"]["--desc"], json!("greet"));
 
         let value = run_ok(&layout, &["hello", "--cmd", "echo new"]);
 
-        assert_eq!(value["hello"]["$cmd"], json!("echo new"));
-        assert_eq!(value["hello"]["$desc"], json!("greet"));
+        assert_eq!(value["hello"]["--cmd"], json!("echo new"));
+        assert_eq!(value["hello"]["--desc"], json!("greet"));
     }
 }

@@ -54,7 +54,7 @@ def test_json_does_not_follow_link_file(runner):
 def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     runner.prepare_alias_file(
         "ops",
-        '{"$var":{"TOOLS":"${byk_dir}/tools"},'
+        '{"--var":{"TOOLS":"${byk_dir}/tools"},'
         '"build":"cd ${file_dir} && ${TOOLS}/build.sh"}',
     )
 
@@ -64,14 +64,14 @@ def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     assert result.stderr == ""
     assert result.stdout.endswith("\n")
     data = json.loads(result.stdout)
-    assert "$var" not in data
+    assert "--var" not in data
     assert data["build"] == (
         f"cd {runner.byk_dir / 'alias'} && {runner.byk_dir / 'tools'}/build.sh"
     )
 
 
 def test_json_expand_reports_variable_warnings(runner):
-    runner.prepare_alias_file("ops", '{"$var":{"A":"${A}x"},"run":"echo ${A}"}')
+    runner.prepare_alias_file("ops", '{"--var":{"A":"${A}x"},"run":"echo ${A}"}')
 
     result = runner.run("-c", "file", "alias@ops", "json", "--expand")
 

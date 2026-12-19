@@ -72,14 +72,14 @@ def test_check_clean_report(runner, tmp_path):
 
 def test_check_groups_details_and_counts_levels(runner, tmp_path):
     runner.prepare_alias_file("gone", '"missing.byk.json"')
-    runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hi", "$mode": "interactiv"}})
+    runner.prepare_alias_json("env", {"hi": {"--cmd": "echo hi", "--mode": "interactiv"}})
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert "Scanned 2 alias files; 2 have problems (1 error, 1 warning)." in result.stdout
     assert "error: cannot load link target" in result.stdout
-    assert "warning: $mode must be one of" in result.stdout
+    assert "warning: --mode must be one of" in result.stdout
     assert "gone.byk.json" in result.stdout
     assert "env.byk.json" in result.stdout
 
@@ -151,20 +151,20 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
     runner.prepare_alias_json(
         "bad",
         {
-            "cmd": {"$cmd": 42},
-            "cwd": {"$cmd": "echo c", "$cwd": 42},
-            "desc": {"$cmd": "echo d", "$desc": 42},
-            "group": {"$cwd": 42, "ok": "echo ok"},
+            "cmd": {"--cmd": 42},
+            "cwd": {"--cmd": "echo c", "--cwd": 42},
+            "desc": {"--cmd": "echo d", "--desc": 42},
+            "group": {"--cwd": 42, "ok": "echo ok"},
         },
     )
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert 'alias "alias@bad.cmd": $cmd must be a string' in result.stdout
-    assert 'alias "alias@bad.cwd": $cwd must be a string' in result.stdout
-    assert 'alias "alias@bad.desc": $desc must be a string' in result.stdout
-    assert 'group "alias@bad.group": $cwd must be a string' in result.stdout
+    assert 'alias "alias@bad.cmd": --cmd must be a string' in result.stdout
+    assert 'alias "alias@bad.cwd": --cwd must be a string' in result.stdout
+    assert 'alias "alias@bad.desc": --desc must be a string' in result.stdout
+    assert 'group "alias@bad.group": --cwd must be a string' in result.stdout
 
 
 def test_check_reports_invalid_keys(runner, tmp_path):
@@ -195,33 +195,33 @@ def test_check_reports_invalid_keys(runner, tmp_path):
 def test_check_reports_file_level_metadata_types(runner, tmp_path):
     runner.prepare_alias_file(
         "meta",
-        '{"$private":"ture","$clone":"nope","$cwd":42,"$paths":"nope","ok":"echo ok"}',
+        '{"--private":"ture","--clone":"nope","--cwd":42,"--paths":"nope","ok":"echo ok"}',
     )
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
     assert (
-        '$private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "ture" is treated as false'
+        '--private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "ture" is treated as false'
         in result.stdout
     )
     assert (
-        '$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "nope" is treated as true'
+        '--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "nope" is treated as true'
         in result.stdout
     )
-    assert "$cwd must be a string" in result.stdout
-    assert "$paths must be an array of strings" in result.stdout
+    assert "--cwd must be a string" in result.stdout
+    assert "--paths must be an array of strings" in result.stdout
 
 
 def test_check_reports_non_string_paths_entries(runner, tmp_path):
     runner.prepare_alias_file(
-        "meta", '{"$paths":["./bin",42],"ok":"echo ok"}'
+        "meta", '{"--paths":["./bin",42],"ok":"echo ok"}'
     )
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert "$paths contains 1 non-string entry" in result.stdout
+    assert "--paths contains 1 non-string entry" in result.stdout
 
 
 def test_check_reports_invalid_link_target_json(runner, tmp_path):
@@ -295,7 +295,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
     """有问题时退出码同样是 1，细节放在 items 里，路径是绝对路径"""
     gone = runner.prepare_alias_file("gone", '"missing.byk.json"')
     env = runner.prepare_alias_json(
-        "env", {"hi": {"$cmd": "echo hi", "$mode": "activ"}}
+        "env", {"hi": {"--cmd": "echo hi", "--mode": "activ"}}
     )
 
     result = runner.run("-c", "check", "--json", cwd=str(tmp_path))
@@ -310,7 +310,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
     assert by_path[str(gone)]["level"] == "error"
     assert "cannot load link target" in by_path[str(gone)]["message"]
     assert by_path[str(env)]["level"] == "warning"
-    assert "$mode must be one of" in by_path[str(env)]["message"]
+    assert "--mode must be one of" in by_path[str(env)]["message"]
 
 
 def test_api_check_rejects_arguments(runner, tmp_path):

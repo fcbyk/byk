@@ -208,14 +208,14 @@ mod imp {
         fn expand_substitutes_vars_and_removes_var_block() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = r#"{"$var":{"TOOLS":"${byk_dir}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
+            let raw = r#"{"--var":{"TOOLS":"${byk_dir}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
             write_file(&layout, "ops", raw);
 
             let output =
                 apply(&Scope::Named("alias".into()), "ops", Mode::Expand, &layout).unwrap();
             let value: Value = serde_json::from_slice(&output).unwrap();
 
-            assert!(value.get("$var").is_none());
+            assert!(value.get("--var").is_none());
             let expected = format!(
                 "cd {} && {}/tools/build.sh",
                 layout.alias_dir().display(),

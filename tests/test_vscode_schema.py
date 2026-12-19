@@ -25,8 +25,8 @@ def test_schema_has_the_expected_definitions():
 
 
 def test_alias_object_accepts_paths():
-    """$paths 现在可写在别名对象 / 分组上，schema 必须允许，否则编辑器会误报。"""
-    paths = load_schema()["$defs"]["AliasObject"]["properties"]["$paths"]
+    """--paths 现在可写在别名对象 / 分组上，schema 必须允许，否则编辑器会误报。"""
+    paths = load_schema()["$defs"]["AliasObject"]["properties"]["--paths"]
 
     assert paths["type"] == "array"
     assert paths["items"] == {"type": "string"}
@@ -54,7 +54,7 @@ def test_platform_map_completes_every_platform_key():
 
 
 def test_var_values_may_be_a_platform_map():
-    value = load_schema()["$defs"]["AliasFileObject"]["properties"]["$var"][
+    value = load_schema()["$defs"]["AliasFileObject"]["properties"]["--var"][
         "additionalProperties"
     ]["oneOf"]
 

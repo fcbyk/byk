@@ -55,7 +55,7 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `$private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `$desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `$cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
 
 ```bash title="-V"
 $ byk -V
@@ -144,7 +144,7 @@ byk --scope work@ops deploy prod   # only ./ops.byk.json
 byk --scope work@ build            # only ./.byk.json
 ```
 
-It swaps the lookup root, not the execution environment: `$cwd` still resolves against the alias file, and `${file_dir}`, `$mode` and `$paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope work@ops file ...` the `file` is looked up as an alias in that file.
+It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope work@ops file ...` the `file` is looked up as an alias in that file.
 
 With no path it lists every alias in the file (`byk --scope work@ops -h` is the same); landing on a group lists its sub-aliases:
 
@@ -162,9 +162,9 @@ Failures describe that one file and never fall back:
 - missing file → `Alias file not found: work@run`
 - file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk -c check` hint
 - missing path → `Alias not found in work@run: deploy prd`, plus the keys that could replace the last segment
-- a path segment starts with `$` → `Not an alias (reserved $ field): work@run $cmd`
+- a path segment starts with `-` → it is ignored and cannot be addressed: `work@run --cmd`
 
-All of them exit with code 1. A `$`-prefixed segment is a reserved field or custom metadata and is never executed as an alias. A value without a domain (`byk --scope ops`) reports `Invalid scope`.
+All of them exit with code 1. A `-`-prefixed segment is ignored and cannot be addressed. Other `$`-prefixed aliases work normally. A value without a domain (`byk --scope ops`) reports `Invalid scope`.
 
 ### Usage on its own
 

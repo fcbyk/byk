@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, $cmd/$cwd/$mode/$desc/$private/$clone/$paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--paths fields, placeholders, ${...} variables, --scope, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -40,25 +40,28 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
-- Leaf value: a command string, an array of strings (joined with one space), or an object carrying `$cmd`.
-- Keys cannot contain `@`, `.` or spaces; a key starting with `$` is metadata, never an alias.
+- Leaf value: a command string, an array of strings (joined with one space), or an object carrying `--cmd`.
+- Keys cannot contain `@`, `.` or spaces; keys starting with `-` are ignored. Root `$schema` is ignored, while other `$`-prefixed names are aliases.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
 
-## `$` fields
+## `--` fields
 
 | Field | Type | Notes |
 |---|---|---|
-| `$cmd` | string \| string[] | The command; required on an executable leaf |
-| `$cwd` | string | Working directory, inheritable |
-| `$mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
-| `$desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
-| `$paths` | string[] | Prepended to `PATH`; replaces the inherited list entirely |
-| `$private` | boolean | Keeps the subtree out of the merged space, inheritable |
-| `$clone` | boolean | `false` keeps the subtree out of `clone` copies, inheritable |
-| `$recursive` | boolean | Allows re-entering the alias on the call chain, not inheritable |
+| `--cmd` | string \| string[] | The command; required on an executable leaf |
+| `--cwd` | string | Working directory, inheritable |
+| `--mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
+| `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
+| `--paths` | string[] | Prepended to `PATH`; replaces the inherited list entirely |
+| `--private` | boolean | Keeps the subtree out of the merged space, inheritable |
+| `--clone` | boolean | `false` keeps the subtree out of `clone` copies, inheritable |
+| `--recursive` | boolean | Allows re-entering the alias on the call chain, not inheritable |
+| `--var` | object | File-level variable declarations |
 
-Inheritance runs file → group → alias, closest level wins. An object with only `$cwd` / `$mode` / `$private` / `$clone` and no `$cmd` is a group, not an executable alias.
+All alias metadata fields use the `--` prefix. Ordinary alias keys cannot start with `-`; byk silently ignores them.
+
+Inheritance runs file → group → alias, closest level wins. An object with only `--cwd` / `--mode` / `--private` / `--clone` and no `--cmd` is a group, not an executable alias.
 
 ## Placeholders
 
@@ -73,10 +76,10 @@ An alias without placeholders accepts no arguments — extra words are dropped. 
 
 ## Variables
 
-`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${byk_dir}` (`~/.byk`), plus file-level `$var` declarations. An undeclared `${...}` passes through to the shell.
+`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${byk_dir}` (`~/.byk`), plus file-level `--var` declarations. An undeclared `${...}` passes through to the shell.
 
-- `$PWD` is reset to `$cwd` and cannot see the invocation directory — use `${work_dir}`.
-- A relative `$cwd` or `$paths` resolves against the alias file's directory, not the invocation directory.
+- `$PWD` is reset to `--cwd` and cannot see the invocation directory — use `${work_dir}`.
+- A relative `--cwd` or `--paths` resolves against the alias file's directory, not the invocation directory.
 
 ## Editing and verifying
 
@@ -90,7 +93,7 @@ byk -c check                  # exit 1 when there are problems
 byk -c resolve build    # final command, cwd, mode — without running
 ```
 
-`set` rewrites a shorthand string into `{ "$cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
+`set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
 
 ## Pitfalls
 
@@ -98,8 +101,8 @@ byk -c resolve build    # final command, cwd, mode — without running
 2. An illegally named file (`aaa.bbb.byk.json`) is skipped without any error.
 3. A leaf and a group at the same path block the whole subtree, including tokens below it.
 4. A missing placeholder value silently disappears — no error.
-5. `$private` only hides aliases from the merged space; `--scope` still reaches them.
-6. `$mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
+5. `--private` only hides aliases from the merged space; `--scope` still reaches them.
+6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
 
 ## Docs
 

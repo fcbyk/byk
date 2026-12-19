@@ -29,7 +29,7 @@ def test_remove_nested_prunes_empty_group(runner):
 
 def test_remove_nested_prunes_group_metadata(runner):
     path = runner.prepare_alias_json(
-        "ops", {"web": {"$cwd": ".", "deploy": "echo hi"}}
+        "ops", {"web": {"--cwd": ".", "deploy": "echo hi"}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "remove", "web.deploy")
@@ -40,20 +40,20 @@ def test_remove_nested_prunes_group_metadata(runner):
 
 def test_remove_keeps_parent_with_command(runner):
     path = runner.prepare_alias_json(
-        "ops", {"web": {"$cmd": "echo web", "deploy": "echo hi"}}
+        "ops", {"web": {"--cmd": "echo web", "deploy": "echo hi"}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "remove", "web.deploy")
 
     assert result.returncode == 0
-    assert read(path) == {"web": {"$cmd": "echo web"}}
+    assert read(path) == {"web": {"--cmd": "echo web"}}
 
 
 def test_remove_whole_group(runner):
     path = runner.prepare_alias_json(
         "ops",
         {
-            "web": {"$cwd": ".", "deploy": "echo hi", "test": "echo test"},
+            "web": {"--cwd": ".", "deploy": "echo hi", "test": "echo test"},
             "build": "echo build",
         },
     )
@@ -68,7 +68,7 @@ def test_remove_alias_object_with_metadata(runner):
     path = runner.prepare_alias_json(
         "ops",
         {
-            "build": {"$cmd": "echo hi", "$desc": "keep"},
+            "build": {"--cmd": "echo hi", "--desc": "keep"},
             "test": "echo test",
         },
     )
@@ -138,14 +138,13 @@ def test_remove_invalid_json(runner):
     assert path.read_text(encoding="utf-8") == "{not json"
 
 
-def test_remove_rejects_metadata_key_with_unset_hint(runner):
+def test_remove_rejects_dash_prefixed_key(runner):
     path = runner.prepare_alias_json("ops", {"build": "echo hi"})
 
-    result = runner.run("-c", "file", "alias@ops", "remove", "build.$cwd")
+    result = runner.run("-c", "file", "alias@ops", "remove", "build.--cwd")
 
     assert result.returncode == 1
-    assert "metadata field" in result.stderr
-    assert "--unset" in result.stderr
+    assert "reserved `-`" in result.stderr
     assert read(path) == {"build": "echo hi"}
 
 
@@ -199,7 +198,7 @@ def test_remove_key_completion_filters_nested_paths(runner):
 
 def test_remove_key_completion_excludes_metadata(runner):
     runner.prepare_alias_json(
-        "ops", {"build": {"$cmd": "echo hi", "$cwd": "."}}
+        "ops", {"build": {"--cmd": "echo hi", "--cwd": "."}}
     )
 
     result = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "remove", "$")

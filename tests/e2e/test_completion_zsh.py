@@ -80,7 +80,7 @@ def tab(runner, tmp_path, line: str, expect: str = "", tries: int = 6) -> str:
 
 def test_empty_candidates_stop_instead_of_completing_files(runner, tmp_path):
     # `sprout ${args}`：目标没有补全函数，zsh 无从可补，不该退回补本目录的文件
-    runner.prepare_alias_json("tools", {"sprout": {"$cmd": "sprout ${args}"}})
+    runner.prepare_alias_json("tools", {"sprout": {"--cmd": "sprout ${args}"}})
     (tmp_path / "aaa.txt").write_text("x", encoding="utf-8")
 
     screen = tab(runner, tmp_path, "byk sprout ")
@@ -98,7 +98,7 @@ def test_a_leaf_without_passthrough_has_nothing_to_offer(runner, tmp_path):
 
 
 def test_top_level_still_offers_aliases(runner, tmp_path):
-    runner.prepare_alias_json("tools", {"sprout": {"$cmd": "sprout ${args}"}})
+    runner.prepare_alias_json("tools", {"sprout": {"--cmd": "sprout ${args}"}})
 
     screen = tab(runner, tmp_path, "byk ", expect="sprout")
 

@@ -45,11 +45,11 @@ def test_set_creates_meta_alias(runner):
     assert result.returncode == 0
     assert read(path) == {
         "build": {
-            "$cmd": "npm run build",
-            "$cwd": "./web",
-            "$mode": "silent",
-            "$desc": "Build the web app",
-            "$recursive": True,
+            "--cmd": "npm run build",
+            "--cwd": "./web",
+            "--mode": "silent",
+            "--desc": "Build the web app",
+            "--recursive": True,
         }
     }
 
@@ -65,13 +65,13 @@ def test_set_updates_string_alias(runner):
 
 def test_set_preserves_metadata_when_updating_command(runner):
     path = runner.prepare_alias_json(
-        "ops", {"build": {"$cmd": "echo old", "$desc": "keep"}}
+        "ops", {"build": {"--cmd": "echo old", "--desc": "keep"}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "build", "--cmd", "echo new")
 
     assert result.returncode == 0
-    assert read(path) == {"build": {"$cmd": "echo new", "$desc": "keep"}}
+    assert read(path) == {"build": {"--cmd": "echo new", "--desc": "keep"}}
 
 
 def test_set_converts_string_alias_to_meta(runner):
@@ -80,7 +80,7 @@ def test_set_converts_string_alias_to_meta(runner):
     result = runner.run("-c", "file", "alias@ops", "set", "build", "--cwd", "./web")
 
     assert result.returncode == 0
-    assert read(path) == {"build": {"$cmd": "echo hi", "$cwd": "./web"}}
+    assert read(path) == {"build": {"--cmd": "echo hi", "--cwd": "./web"}}
 
 
 def test_set_group_metadata(runner):
@@ -93,8 +93,8 @@ def test_set_group_metadata(runner):
     assert result.returncode == 0
     assert read(path) == {
         "web": {
-            "$cwd": ".",
-            "$mode": "interactive",
+            "--cwd": ".",
+            "--mode": "interactive",
             "deploy": "echo hi",
         }
     }
@@ -102,7 +102,7 @@ def test_set_group_metadata(runner):
 
 def test_set_unset_collapses_back_to_string(runner):
     path = runner.prepare_alias_json(
-        "ops", {"build": {"$cmd": "echo hi", "$mode": "silent"}}
+        "ops", {"build": {"--cmd": "echo hi", "--mode": "silent"}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "build", "--unset", "mode")
@@ -113,7 +113,7 @@ def test_set_unset_collapses_back_to_string(runner):
 
 def test_set_no_recursive_removes_flag(runner):
     path = runner.prepare_alias_json(
-        "ops", {"build": {"$cmd": "echo hi", "$recursive": True}}
+        "ops", {"build": {"--cmd": "echo hi", "--recursive": True}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "build", "--no-recursive")
@@ -128,12 +128,12 @@ def test_set_marks_alias_private(runner):
     result = runner.run("-c", "file", "alias@ops", "set", "build", "--private")
 
     assert result.returncode == 0
-    assert read(path) == {"build": {"$cmd": "echo hi", "$private": True}}
+    assert read(path) == {"build": {"--cmd": "echo hi", "--private": True}}
 
 
 def test_set_no_private_reexposes_alias(runner):
     path = runner.prepare_alias_json(
-        "ops", {"group": {"$private": True, "build": "echo hi"}}
+        "ops", {"group": {"--private": True, "build": "echo hi"}}
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "group.build", "--no-private")
@@ -141,8 +141,8 @@ def test_set_no_private_reexposes_alias(runner):
     assert result.returncode == 0
     assert read(path) == {
         "group": {
-            "$private": True,
-            "build": {"$cmd": "echo hi", "$private": False},
+            "--private": True,
+            "build": {"--cmd": "echo hi", "--private": False},
         }
     }
 
@@ -166,7 +166,7 @@ def test_set_root_private(runner):
     result = runner.run("-c", "file", "alias@ops", "set", "--private")
 
     assert result.returncode == 0
-    assert read(path) == {"$private": True, "build": "echo hi"}
+    assert read(path) == {"--private": True, "build": "echo hi"}
 
     result = runner.run("-c", "file", "alias@ops", "set", "--no-private")
 
@@ -279,8 +279,8 @@ def test_set_root_metadata_without_key(runner):
     assert result.returncode == 0
     assert "Set file metadata in" in result.stderr
     assert read(path) == {
-        "$cwd": "./src",
-        "$mode": "silent",
+        "--cwd": "./src",
+        "--mode": "silent",
         "build": "echo hi",
     }
 
@@ -288,7 +288,7 @@ def test_set_root_metadata_without_key(runner):
 def test_set_root_unset_metadata(runner):
     path = runner.prepare_alias_json(
         "ops",
-        {"$cwd": "./src", "$mode": "silent", "build": "echo hi"},
+        {"--cwd": "./src", "--mode": "silent", "build": "echo hi"},
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "--unset", "cwd,mode")
@@ -326,7 +326,7 @@ def test_set_root_requires_change(runner):
 
 def test_set_root_paths_replaces_existing_list(runner):
     path = runner.prepare_alias_json(
-        "ops", {"$paths": ["./old"], "build": "echo hi"}
+        "ops", {"--paths": ["./old"], "build": "echo hi"}
     )
 
     result = runner.run(
@@ -336,14 +336,14 @@ def test_set_root_paths_replaces_existing_list(runner):
     assert result.returncode == 0
     assert "Set file metadata in" in result.stderr
     assert read(path) == {
-        "$paths": ["./bin", "~/tools/bin"],
+        "--paths": ["./bin", "~/tools/bin"],
         "build": "echo hi",
     }
 
 
 def test_set_root_unsets_paths(runner):
     path = runner.prepare_alias_json(
-        "ops", {"$paths": ["./bin"], "build": "echo hi"}
+        "ops", {"--paths": ["./bin"], "build": "echo hi"}
     )
 
     result = runner.run("-c", "file", "alias@ops", "set", "--unset", "paths")

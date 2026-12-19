@@ -95,7 +95,7 @@ def test_resolve_placeholder_with_args(runner):
 def test_resolve_interactive_returns_template(runner):
     runner.prepare_alias_json(
         "r",
-        {"deploy": {"$cmd": "echo {env}", "$mode": "interactive", "$desc": "部署"}},
+        {"deploy": {"--cmd": "echo {env}", "--mode": "interactive", "--desc": "部署"}},
     )
     r = runner.run("-c", "resolve", "deploy")
     assert r.returncode == 0, r.stderr
@@ -107,14 +107,14 @@ def test_resolve_interactive_returns_template(runner):
 
 
 def test_resolve_reports_mode_inherited(runner):
-    runner.prepare_alias_json("r", {"$mode": "silent", "build": "echo built"})
+    runner.prepare_alias_json("r", {"--mode": "silent", "build": "echo built"})
     r = runner.run("-c", "resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["mode"] == "silent"
 
 
 def test_resolve_private_alias(runner):
-    runner.prepare_alias_json("r", {"$private": True, "secret": "echo private"})
+    runner.prepare_alias_json("r", {"--private": True, "secret": "echo private"})
     r = runner.run("-c", "resolve", "--scope", "alias@r", "secret")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["command"] == "echo private"
@@ -171,11 +171,11 @@ def test_resolve_unloadable_file(runner):
     assert "invalid JSON" in r.stderr
 
 
-def test_resolve_reserved_field(runner):
+def test_resolve_rejects_dash_prefixed_key(runner):
     runner.prepare_alias_json("r", {"build": "echo b"})
-    r = runner.run("-c", "resolve", "--scope", "alias@r", "$custom")
+    r = runner.run("-c", "resolve", "--scope", "alias@r", "--custom")
     assert r.returncode == 1
-    assert "reserved $ field" in r.stderr
+    assert "Unknown option" in r.stderr
 
 
 def test_resolve_unknown_alias_fails(runner):

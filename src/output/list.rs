@@ -32,7 +32,7 @@ pub(crate) fn render_lines_with_limit(merged: &MergedConfig, limit: usize) -> (V
     (render_entries(&entries), truncated)
 }
 
-/// 一条渲染单元：分组名（不可执行，显示 `$desc` 或 `Alias group` + 计数）、
+/// 一条渲染单元：分组名（不可执行，显示 `--desc` 或 `Alias group` + 计数）、
 /// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
 enum Entry {
     Group {
@@ -53,7 +53,7 @@ enum Entry {
     },
 }
 
-/// 收集顶层节点。分组只显示一行摘要：有 `$desc` 用描述，
+/// 收集顶层节点。分组只显示一行摘要：有 `--desc` 用描述，
 /// 否则用 `Alias group`，计数只统计直接子别名。
 fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
     let mut keys: Vec<&String> = merged.keys().collect();

@@ -1,4 +1,4 @@
-"""E2E —— 执行环境：$cwd / $mode 三级继承、$paths 前置、$mode 三态行为"""
+"""E2E —— 执行环境：--cwd / --mode 三级继承、--paths 前置、--mode 三态行为"""
 
 
 def make_dir(runner, name: str):
@@ -8,21 +8,21 @@ def make_dir(runner, name: str):
 
 
 def test_cwd_alias_level(runner):
-    """别名级 $cwd 决定命令的落地目录"""
+    """别名级 --cwd 决定命令的落地目录"""
     target = make_dir(runner, "work")
-    runner.prepare_alias_json("env", {"w": {"$cmd": "pwd", "$cwd": str(target)}})
+    runner.prepare_alias_json("env", {"w": {"--cmd": "pwd", "--cwd": str(target)}})
     r = runner.run("w")
     assert r.returncode == 0, r.stderr
     assert str(target.resolve()) in r.stdout
 
 
 def test_cwd_group_level_inherited(runner):
-    """分组级 $cwd 被子别名继承"""
+    """分组级 --cwd 被子别名继承"""
     outer = make_dir(runner, "outer")
     inner = make_dir(runner, "inner")
     runner.prepare_alias_json(
         "env",
-        {"$cwd": str(outer), "g": {"$cwd": str(inner), "w": "pwd"}},
+        {"--cwd": str(outer), "g": {"--cwd": str(inner), "w": "pwd"}},
     )
     r = runner.run("g", "w")
     assert r.returncode == 0, r.stderr
@@ -30,9 +30,9 @@ def test_cwd_group_level_inherited(runner):
 
 
 def test_cwd_file_level_inherited(runner):
-    """文件级 $cwd 被所有子别名继承"""
+    """文件级 --cwd 被所有子别名继承"""
     target = make_dir(runner, "root")
-    runner.prepare_alias_json("env", {"$cwd": str(target), "w": "pwd"})
+    runner.prepare_alias_json("env", {"--cwd": str(target), "w": "pwd"})
     r = runner.run("w")
     assert r.returncode == 0, r.stderr
     assert str(target.resolve()) in r.stdout
@@ -46,8 +46,8 @@ def test_cwd_alias_overrides_group(runner):
         "env",
         {
             "g": {
-                "$cwd": str(group_dir),
-                "w": {"$cmd": "pwd", "$cwd": str(own_dir)},
+                "--cwd": str(group_dir),
+                "w": {"--cmd": "pwd", "--cwd": str(own_dir)},
             }
         },
     )
@@ -58,14 +58,14 @@ def test_cwd_alias_overrides_group(runner):
 
 
 def test_paths_prepends_custom_dir(runner):
-    """$paths 把目录前置到 PATH，别名可直接调用其中的可执行文件"""
+    """--paths 把目录前置到 PATH，别名可直接调用其中的可执行文件"""
     bin_dir = make_dir(runner, "bin")
     script = bin_dir / "greet.sh"
     script.write_text("#!/bin/sh\necho from-custom-path\n", encoding="utf-8")
     script.chmod(0o755)
 
     runner.prepare_alias_json(
-        "env", {"$paths": [str(bin_dir)], "greet": "greet.sh"}
+        "env", {"--paths": [str(bin_dir)], "greet": "greet.sh"}
     )
     r = runner.run("greet")
     assert r.returncode == 0, r.stderr
@@ -73,7 +73,7 @@ def test_paths_prepends_custom_dir(runner):
 
 
 def test_paths_relative_to_config_file(runner):
-    """相对 $paths 以配置文件所在目录为基准，而非调用时的当前目录"""
+    """相对 --paths 以配置文件所在目录为基准，而非调用时的当前目录"""
     alias_dir = runner.byk_dir / "alias"
     alias_dir.mkdir(parents=True, exist_ok=True)
     bin_dir = alias_dir / "bin2"
@@ -82,7 +82,7 @@ def test_paths_relative_to_config_file(runner):
     script.write_text("#!/bin/sh\necho hi-from-bin2\n", encoding="utf-8")
     script.chmod(0o755)
 
-    runner.prepare_alias_json("env", {"$paths": ["./bin2"], "hi": "hi.sh"})
+    runner.prepare_alias_json("env", {"--paths": ["./bin2"], "hi": "hi.sh"})
 
     other_cwd = make_dir(runner, "elsewhere")
     r = runner.run("hi", cwd=str(other_cwd))
@@ -91,15 +91,15 @@ def test_paths_relative_to_config_file(runner):
 
 
 def test_paths_group_level_inherited(runner):
-    """分组级 $paths 整体覆盖文件级，组内别名继承覆盖后的列表"""
+    """分组级 --paths 整体覆盖文件级，组内别名继承覆盖后的列表"""
     file_bin = make_dir(runner, "file_bin")
     group_bin = make_dir(runner, "group_bin")
     runner.prepare_alias_json(
         "env",
         {
-            "$paths": [str(file_bin)],
+            "--paths": [str(file_bin)],
             "top": "env",
-            "g": {"$paths": [str(group_bin)], "show": "env"},
+            "g": {"--paths": [str(group_bin)], "show": "env"},
         },
     )
 
@@ -114,15 +114,15 @@ def test_paths_group_level_inherited(runner):
 
 
 def test_paths_alias_level_overrides_group(runner):
-    """别名对象自己的 $paths 覆盖分组继承值，不与父级合并"""
+    """别名对象自己的 --paths 覆盖分组继承值，不与父级合并"""
     group_bin = make_dir(runner, "group_bin")
     own_bin = make_dir(runner, "own_bin")
     runner.prepare_alias_json(
         "env",
         {
             "g": {
-                "$paths": [str(group_bin)],
-                "own": {"$cmd": "env", "$paths": [str(own_bin)]},
+                "--paths": [str(group_bin)],
+                "own": {"--cmd": "env", "--paths": [str(own_bin)]},
                 "inherit": "env",
             }
         },
@@ -139,14 +139,14 @@ def test_paths_alias_level_overrides_group(runner):
 
 
 def test_paths_empty_array_clears_inherited(runner):
-    """$paths: [] 清空继承的显式路径，让别名回到系统 PATH"""
+    """--paths: [] 清空继承的显式路径，让别名回到系统 PATH"""
     bin_dir = make_dir(runner, "venv_bin")
     runner.prepare_alias_json(
         "env",
         {
-            "$paths": [str(bin_dir)],
+            "--paths": [str(bin_dir)],
             "venv": "env",
-            "system": {"$cmd": "env", "$paths": []},
+            "system": {"--cmd": "env", "--paths": []},
         },
     )
 
@@ -169,7 +169,7 @@ def test_working_dir_node_modules_bin_is_not_added_automatically(runner):
     script.chmod(0o755)
 
     runner.prepare_alias_json(
-        "env", {"run": {"$cmd": "greet.sh", "$cwd": str(work)}}
+        "env", {"run": {"--cmd": "greet.sh", "--cwd": str(work)}}
     )
     r = runner.run("run")
     assert r.returncode != 0
@@ -187,7 +187,7 @@ def test_cwd_node_bin_variable_opts_in(runner):
 
     runner.prepare_alias_json(
         "env",
-        {"run": {"$cmd": "greet.sh", "$cwd": str(work), "$paths": ["${cwd_node_bin}"]}},
+        {"run": {"--cmd": "greet.sh", "--cwd": str(work), "--paths": ["${cwd_node_bin}"]}},
     )
     r = runner.run("run")
     assert r.returncode == 0, r.stderr
@@ -197,8 +197,8 @@ def test_cwd_node_bin_variable_opts_in(runner):
 
 
 def test_paths_invalid_group_value_warns_in_check(runner):
-    """分组级 $paths 类型写错时告警，并按没写继续继承"""
-    runner.prepare_alias_json("env", {"g": {"$paths": "nope", "hi": "echo hi"}})
+    """分组级 --paths 类型写错时告警，并按没写继续继承"""
+    runner.prepare_alias_json("env", {"g": {"--paths": "nope", "hi": "echo hi"}})
 
     r = runner.run("g", "hi")
     assert r.returncode == 0, r.stderr
@@ -206,18 +206,18 @@ def test_paths_invalid_group_value_warns_in_check(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": $paths must be an array of strings' in check.stdout
+    assert 'group "alias@env.g": --paths must be an array of strings' in check.stdout
 
 
 def test_paths_non_string_entry_warns_in_check(runner):
-    """分组级 $paths 里的非字符串条目被过滤并告警"""
+    """分组级 --paths 里的非字符串条目被过滤并告警"""
     runner.prepare_alias_json(
-        "env", {"g": {"$paths": ["./bin", 42], "hi": "echo hi"}}
+        "env", {"g": {"--paths": ["./bin", 42], "hi": "echo hi"}}
     )
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": $paths contains 1 non-string entry' in check.stdout
+    assert 'group "alias@env.g": --paths contains 1 non-string entry' in check.stdout
 
 
 def test_preamble_skipped_when_stderr_is_not_a_tty(runner):
@@ -240,32 +240,32 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
 
 
 def test_mode_silent_alias_level(runner):
-    """$mode=silent：stdout 只剩子进程输出，没有 byk 的 > 提示行"""
-    runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hello", "$mode": "silent"}})
+    """--mode=silent：stdout 只剩子进程输出，没有 byk 的 > 提示行"""
+    runner.prepare_alias_json("env", {"hi": {"--cmd": "echo hello", "--mode": "silent"}})
     r = runner.run("hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 
 
 def test_mode_silent_file_level_inherited(runner):
-    """文件级 $mode=silent 被所有子别名继承"""
-    runner.prepare_alias_json("env", {"$mode": "silent", "hi": "echo hello"})
+    """文件级 --mode=silent 被所有子别名继承"""
+    runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
     r = runner.run("hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 
 
 def test_mode_silent_group_level_inherited(runner):
-    """分组级 $mode=silent 被组内别名继承"""
-    runner.prepare_alias_json("env", {"g": {"$mode": "silent", "hi": "echo hello"}})
+    """分组级 --mode=silent 被组内别名继承"""
+    runner.prepare_alias_json("env", {"g": {"--mode": "silent", "hi": "echo hello"}})
     r = runner.run("g", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 
 
 def test_mode_silent_applies_to_scope(runner):
-    """`--scope` 调用同样受 $mode 影响"""
-    runner.prepare_alias_json("env", {"$mode": "silent", "hi": "echo hello"})
+    """`--scope` 调用同样受 --mode 影响"""
+    runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
     r = runner.run("--scope", "alias@env", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
@@ -275,7 +275,7 @@ def test_mode_normal_overrides_inherited_silent(runner):
     """文件级 silent，别名写 normal 就能恢复提示"""
     runner.prepare_alias_json(
         "env",
-        {"$mode": "silent", "loud": {"$cmd": "echo hello", "$mode": "normal"}},
+        {"--mode": "silent", "loud": {"--cmd": "echo hello", "--mode": "normal"}},
     )
     r = runner.run("loud", tty_stderr=True)
     assert r.returncode == 0
@@ -284,8 +284,8 @@ def test_mode_normal_overrides_inherited_silent(runner):
 
 
 def test_mode_silent_suppresses_even_on_tty(runner):
-    """$mode=silent 是显式偏好：终端前也不说"""
-    runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hello", "$mode": "silent"}})
+    """--mode=silent 是显式偏好：终端前也不说"""
+    runner.prepare_alias_json("env", {"hi": {"--cmd": "echo hello", "--mode": "silent"}})
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
@@ -296,7 +296,7 @@ def test_mode_silent_overrides_inherited_interactive(runner):
     """文件级 interactive，别名只写 silent 就够——不必再关掉第二个开关"""
     runner.prepare_alias_json(
         "env",
-        {"$mode": "interactive", "backup": {"$cmd": "echo quiet", "$mode": "silent"}},
+        {"--mode": "interactive", "backup": {"--cmd": "echo quiet", "--mode": "silent"}},
     )
     r = runner.run("backup")
     assert r.returncode == 0, r.stderr
@@ -307,7 +307,7 @@ def test_mode_silent_overrides_inherited_interactive(runner):
 def test_interactive_shows_preview_then_cancels_without_tty(runner):
     """无 TTY 时交互模式打印预览后取消，不执行命令（提示行按降级规则省略）"""
     runner.prepare_alias_json(
-        "env", {"i": {"$cmd": "echo should-not-run", "$mode": "interactive"}}
+        "env", {"i": {"--cmd": "echo should-not-run", "--mode": "interactive"}}
     )
     r = runner.run("i")
     assert r.returncode == 0, r.stderr
@@ -318,17 +318,17 @@ def test_interactive_shows_preview_then_cancels_without_tty(runner):
 
 
 def test_interactive_inherited_from_file_level(runner):
-    """文件级 $mode=interactive 被继承"""
-    runner.prepare_alias_json("env", {"$mode": "interactive", "i": "echo should-not-run"})
+    """文件级 --mode=interactive 被继承"""
+    runner.prepare_alias_json("env", {"--mode": "interactive", "i": "echo should-not-run"})
     r = runner.run("i")
     assert r.returncode == 0, r.stderr
     assert "Cancelled" in r.stdout
 
 
 def test_interactive_inherited_from_group_level(runner):
-    """分组级 $mode=interactive 被组内别名继承"""
+    """分组级 --mode=interactive 被组内别名继承"""
     runner.prepare_alias_json(
-        "env", {"danger": {"$mode": "interactive", "drop": "echo should-not-run"}}
+        "env", {"danger": {"--mode": "interactive", "drop": "echo should-not-run"}}
     )
     r = runner.run("danger", "drop")
     assert r.returncode == 0, r.stderr
@@ -339,7 +339,7 @@ def test_interactive_overridden_to_normal(runner):
     """别名级 normal 覆盖文件级 interactive"""
     runner.prepare_alias_json(
         "env",
-        {"$mode": "interactive", "direct": {"$cmd": "echo ran-directly", "$mode": "normal"}},
+        {"--mode": "interactive", "direct": {"--cmd": "echo ran-directly", "--mode": "normal"}},
     )
     r = runner.run("direct")
     assert r.returncode == 0, r.stderr
@@ -348,8 +348,8 @@ def test_interactive_overridden_to_normal(runner):
 
 
 def test_mode_invalid_value_warns_and_falls_back_to_normal(runner):
-    """非法 $mode 值在 --check 中告警并回落 normal，别名不会整条消失"""
-    runner.prepare_alias_json("env", {"hi": {"$cmd": "echo hello", "$mode": "interactiv"}})
+    """非法 --mode 值在 --check 中告警并回落 normal，别名不会整条消失"""
+    runner.prepare_alias_json("env", {"hi": {"--cmd": "echo hello", "--mode": "interactiv"}})
 
     r = runner.run("hi")
     assert r.returncode == 0, r.stderr
@@ -358,5 +358,5 @@ def test_mode_invalid_value_warns_and_falls_back_to_normal(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert "$mode must be one of" in check.stdout
+    assert "--mode must be one of" in check.stdout
     assert "interactiv" in check.stdout

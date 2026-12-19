@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **别名元信息字段**：别名文件统一改用 `--` 字段名（`--cmd`、`--cwd`、`--mode`、`--desc`、`--private`、`--clone`、`--recursive`、`--paths`、`--var`）。以 `-` 开头的 key 会被忽略；根级 `$schema` 用于编辑器 schema 声明并被忽略，其他 `$` 开头的 key 是普通别名。
 - **`config`**: 设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取
 - **内置依赖管理**: 移除 `add` / `remove`、`$deps`、`tap` 命令与 `tap.default` / `--tap` / `-t`、`byk.tap.json` 脚本条目——需要什么自己装；远程来源改用 `tap:` 前缀，如 `clone tap:aaa/bb/hello`
 - **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`，`byk -c shell remove completion` → `byk -c completion uninstall`，`byk -c print completion <shell>` → `byk -c completion <shell>`，`byk -c print candidates ...` → `byk -c completion candidates -- ...`；`install` 原地更新过期块，旧安装器写的无标记行不再识别。升级后重跑一次 `byk -c completion install` 刷新启动文件里的块

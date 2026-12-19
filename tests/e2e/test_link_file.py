@@ -21,8 +21,8 @@ def test_link_resolves_to_target(runner):
 
 
 def test_link_relative_cwd_is_target_dir(runner):
-    """目标文件的 $cwd 相对路径以目标目录为基准"""
-    bundle(runner, "proj/web/run.byk.json", {"$cwd": ".", "where": "pwd"})
+    """目标文件的 --cwd 相对路径以目标目录为基准"""
+    bundle(runner, "proj/web/run.byk.json", {"--cwd": ".", "where": "pwd"})
     runner.prepare_alias_file("ops", '"../../proj/web/run.byk.json"')
     r = runner.run("where")
     assert r.returncode == 0, r.stderr
@@ -80,11 +80,11 @@ def test_link_path_accepts_variables(runner):
 
 
 def test_link_target_var_expands(runner):
-    """目标文件的 $var 正常展开（不剥掉）"""
+    """目标文件的 --var 正常展开（不剥掉）"""
     bundle(
         runner,
         "proj/web/run.byk.json",
-        {"$var": {"MSG": "from-target-var"}, "hi": "echo ${MSG}"},
+        {"--var": {"MSG": "from-target-var"}, "hi": "echo ${MSG}"},
     )
     runner.prepare_alias_file("ops", '"../../proj/web/run.byk.json"')
     r = runner.run("hi")
@@ -162,11 +162,11 @@ def test_link_missing_target_reports_error(runner):
 
 
 def test_link_target_private_honored(runner):
-    """目标文件的 $private 不剥：true 会让链接一起退出合并命名空间"""
+    """目标文件的 --private 不剥：true 会让链接一起退出合并命名空间"""
     bundle(
         runner,
         "proj/web/run.byk.json",
-        {"$private": True, "priv": "echo private-ok"},
+        {"--private": True, "priv": "echo private-ok"},
     )
     runner.prepare_alias_file("ops", '"../../proj/web/run.byk.json"')
     merged = runner.run("priv")

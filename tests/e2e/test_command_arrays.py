@@ -7,7 +7,7 @@ def test_command_arrays_join_and_execute(runner):
         {
             "hello": ["echo hello &&", "echo world"],
             "say": ["printf", "'%s\\n'", "{name}"],
-            "meta": {"$cmd": ["echo meta &&", "echo done"], "$desc": "meta array"},
+            "meta": {"--cmd": ["echo meta &&", "echo done"], "--desc": "meta array"},
         },
     )
 

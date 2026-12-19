@@ -38,7 +38,7 @@ pub(crate) fn aliases_label(count: usize) -> String {
 }
 
 fn count_object(map: &serde_json::Map<String, Value>) -> usize {
-    match map.get("$cmd") {
+    match map.get("--cmd") {
         Some(Value::String(_)) => 1 + count_children(map),
         Some(raw) if is_command_array(raw) => 1 + count_children(map),
         Some(_) => 0,
@@ -48,7 +48,7 @@ fn count_object(map: &serde_json::Map<String, Value>) -> usize {
 
 fn count_children(map: &serde_json::Map<String, Value>) -> usize {
     map.iter()
-        .filter(|(key, _)| !key.starts_with('$') && !key.contains('@') && !key.contains('.'))
+        .filter(|(key, _)| !key.starts_with('-') && !key.contains('@') && !key.contains('.'))
         .map(|(_, value)| count_value(value))
         .sum()
 }
@@ -88,11 +88,11 @@ mod tests {
             &temp,
             r#"{
                 "build": "echo build",
-                "group": {"one": "echo one", "two": {"$cmd": "echo two"}},
+                "group": {"one": "echo one", "two": {"--cmd": "echo two"}},
                 "count": 42,
                 "flag": true,
                 "a.b": "ignored",
-                "$cwd": "."
+                "--cwd": "."
             }"#,
         );
 
@@ -104,7 +104,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let path = write(
             &temp,
-            r#"{"dev": {"$cmd": "echo dev", "inner": "echo inner"}}"#,
+            r#"{"dev": {"--cmd": "echo dev", "inner": "echo inner"}}"#,
         );
 
         assert_eq!(summarize(&path), ContentSummary::Aliases(2));
@@ -148,7 +148,7 @@ mod tests {
             &temp,
             r#"{
                 "hello": ["echo a", "echo b"],
-                "meta": {"$cmd": ["echo c", "echo d"]},
+                "meta": {"--cmd": ["echo c", "echo d"]},
                 "group": {"nested": ["echo e", "echo f"]},
                 "bad": ["echo g", 42],
                 "empty": [],

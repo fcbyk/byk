@@ -98,7 +98,7 @@ mod imp {
         Ok(prunable(object))
     }
 
-    /// 没有别名值、只剩（或没有）`$` 元数据的对象视为空分组。
+    /// 没有别名值、只剩（或没有）`--` 元数据的对象视为空分组。
     fn prunable(object: &Map<String, Value>) -> bool {
         !is_meta_object(object) && is_meta_only(object)
     }
@@ -157,7 +157,7 @@ mod imp {
         fn prunes_group_metadata_with_empty_group() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            prepare(&layout, r#"{"web":{"$cwd":".","deploy":"echo hi"}}"#);
+            prepare(&layout, r#"{"web":{"--cwd":".","deploy":"echo hi"}}"#);
 
             let value = run_ok(&layout, &["web.deploy"]);
 
@@ -168,11 +168,14 @@ mod imp {
         fn keeps_parent_with_command() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            prepare(&layout, r#"{"web":{"$cmd":"echo web","deploy":"echo hi"}}"#);
+            prepare(
+                &layout,
+                r#"{"web":{"--cmd":"echo web","deploy":"echo hi"}}"#,
+            );
 
             let value = run_ok(&layout, &["web.deploy"]);
 
-            assert_eq!(value, json!({"web": {"$cmd": "echo web"}}));
+            assert_eq!(value, json!({"web": {"--cmd": "echo web"}}));
         }
 
         #[test]
@@ -181,7 +184,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(
                 &layout,
-                r#"{"web":{"$cwd":".","deploy":"echo hi","test":"echo test"},"build":"echo build"}"#,
+                r#"{"web":{"--cwd":".","deploy":"echo hi","test":"echo test"},"build":"echo build"}"#,
             );
 
             let value = run_ok(&layout, &["web"]);
@@ -195,7 +198,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(
                 &layout,
-                r#"{"build":{"$cmd":"echo hi","$desc":"keep"},"test":"echo test"}"#,
+                r#"{"build":{"--cmd":"echo hi","--desc":"keep"},"test":"echo test"}"#,
             );
 
             let value = run_ok(&layout, &["build"]);
@@ -326,9 +329,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_metadata_key_with_unset_hint() {
-        let err = parse_args(&["web.$cwd".to_string()]).unwrap_err();
-        assert!(err.contains("is a metadata field"));
-        assert!(err.contains("--unset"));
+    fn rejects_dash_prefixed_keys() {
+        let err = parse_args(&["web.--cwd".to_string()]).unwrap_err();
+        assert!(err.contains("starts with reserved `-`"));
     }
 }

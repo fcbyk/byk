@@ -173,11 +173,11 @@ export function BykHome() {
             <p className="b-feature__desc">
               <span className="b-ic">{'{xxx}'}</span>{' '}
               {t('homeFeat1DescA')}
-              <span className="b-ic">$cwd</span>
+              <span className="b-ic">--cwd</span>
               {t('homeFeat1Sep')}
-              <span className="b-ic">$mode</span>{' '}
+              <span className="b-ic">--mode</span>{' '}
               {t('homeFeat1DescB')}
-              <span className="b-ic">$var</span>{' '}
+              <span className="b-ic">--var</span>{' '}
               {t('homeFeat1DescC')}
             </p>
             <span className="b-feature__more">
@@ -261,8 +261,8 @@ export function BykHome() {
                 <code>{'{'}<br />
 {`  `}<span className="t-k">{`"clean"`}</span>{`: `}<span className="t-v">{`"go clean -cache"`}</span>{`,`}<br />
 {`  `}<span className="t-k">{`"deploy"`}</span>{`: {`}<br />
-{`    `}<span className="t-k">{`"$cmd"`}</span>{`: `}<span className="t-v">{`"deploy --env {env}"`}</span>{`,`}<br />
-{`    `}<span className="t-k">{`"$mode"`}</span>{`: `}<span className="t-v">{`"interactive"`}</span><br />
+{`    `}<span className="t-k">{`"--cmd"`}</span>{`: `}<span className="t-v">{`"deploy --env {env}"`}</span>{`,`}<br />
+{`    `}<span className="t-k">{`"--mode"`}</span>{`: `}<span className="t-v">{`"interactive"`}</span><br />
 {`  }`}<br />
 {`  `}<span className="t-k">{`"serve"`}</span>{`: `}<span className="t-v">{`"go run ./cmd/api"`}</span><br />
 {`}`}

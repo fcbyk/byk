@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'child_process';
 // ── Helpers ────────────────────────────────────────────────────────
 
 function isGroup(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && !('$cmd' in value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && !('--cmd' in value);
 }
 
 /** Join a valid command array into one shell string; null when invalid. */
@@ -23,7 +23,7 @@ function commandValueText(value: unknown): string | null {
   return joined && joined.trim() ? joined : null;
 }
 
-/** Text of a `$desc` value: a plain string, or a `{ zh, en }` object for the editor language. */
+/** Text of a `--desc` value: a plain string, or a `{ zh, en }` object for the editor language. */
 function descriptionText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return '';
@@ -80,7 +80,7 @@ function addressText(address: AliasAddress): string {
 
 /**
  * Flatten all runnable aliases in a single .byk.json file.
- * Skips all $‑prefixed system reserved fields ($cwd, $mode, etc.).
+ * Skips all -‑prefixed system reserved fields (--cwd, --mode, etc.).
  * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
  */
 function flattenAliases(
@@ -90,8 +90,8 @@ function flattenAliases(
 ): AliasItem[] {
   const items: AliasItem[] = [];
   for (const [key, value] of Object.entries(obj)) {
-    // Skip system reserved fields (all $‑prefixed keys)
-    if (key.startsWith('$')) continue;
+    // Skip system reserved fields and invalid alias keys (all -‑prefixed keys).
+    if (key.startsWith('-') || (prefix.length === 0 && key === '$schema')) continue;
 
     const words = [...prefix, key];
 
@@ -112,14 +112,14 @@ function flattenAliases(
           words,
         });
       }
-    } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
-      // Object‑mode alias: { $cmd, $cwd?, $mode?, $desc? }
+    } else if (typeof value === 'object' && value !== null && !Array.isArray(value) && '--cmd' in value) {
+      // Object‑mode alias: { --cmd, --cwd?, --mode?, --desc? }
       const v = value as Record<string, unknown>;
-      const cmd = commandValueText(v.$cmd) ?? '';
-      const desc = descriptionText(v.$desc);
+      const cmd = commandValueText(v['--cmd']) ?? '';
+      const desc = descriptionText(v['--desc']);
       const parts = desc ? [desc] : [cmd];
-      if (v.$cwd) parts.push(`cwd:${v.$cwd}`);
-      const mode = readMode(v.$mode);
+      if (v['--cwd']) parts.push(`cwd:${v['--cwd']}`);
+      const mode = readMode(v['--mode']);
       if (mode !== 'normal') parts.push(mode);
       items.push({
         label: addressText({ scope, words }),
@@ -162,14 +162,15 @@ function getAliasAtCursor(
   if (!bestPath) return null;
 
   // Determine the executable alias path.
-  // If cursor is on a system field (e.g. "build.$cmd"), resolve to parent.
+  // If cursor is on a system field (e.g. "build.--cmd"), resolve to parent.
   let execPath = bestPath;
 
-  if (bestPath.startsWith('$')) return null; // root‑level system field
+  if (bestPath === '$schema') return null; // root‑level JSON Schema declaration
+  if (bestPath.startsWith('-')) return null; // root‑level system field
 
-  if (bestPath.includes('.$')) {
+  if (bestPath.includes('.-')) {
     const parts = bestPath.split('.');
-    while (parts.length > 0 && parts[parts.length - 1].startsWith('$')) {
+    while (parts.length > 0 && parts[parts.length - 1].startsWith('-')) {
       parts.pop();
     }
     if (parts.length === 0) return null;
@@ -180,7 +181,7 @@ function getAliasAtCursor(
   const address = { scope: fileKey, words: execPath.split('.') };
   if (typeof value === 'string') return { ...address, value };
   if (commandArrayText(value) !== null) return { ...address, value };
-  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) return { ...address, value };
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '--cmd' in value) return { ...address, value };
   return null; // group — not executable
 }
 
@@ -240,15 +241,15 @@ function findKeyPositions(document: vscode.TextDocument): Map<string, vscode.Ran
   return map;
 }
 
-// ── $cwd / $paths Path Completion ──────────────────────────────────
+// ── --cwd / --paths Path Completion ──────────────────────────────────
 
-/** Return whether the cursor sits inside a "$cwd" string value. */
+/** Return whether the cursor sits inside a "--cwd" string value. */
 function isInCwdValue(
   document: vscode.TextDocument,
   position: vscode.Position,
 ): { valueStart: number; line: string } | null {
   const line = document.lineAt(position.line).text;
-  const m = line.match(/"\$cwd"\s*:\s*"/);
+  const m = line.match(/"--cwd"\s*:\s*"/);
   if (!m || m.index === undefined) return null;
   const valueStart = m.index + m[0].length;
   if (position.character <= valueStart) return null;
@@ -258,7 +259,7 @@ function isInCwdValue(
   return { valueStart, line };
 }
 
-/** Return whether the cursor sits inside a "$paths" array string element. */
+/** Return whether the cursor sits inside a "--paths" array string element. */
 function isInPathsValue(
   document: vscode.TextDocument,
   position: vscode.Position,
@@ -266,8 +267,8 @@ function isInPathsValue(
   const text = document.getText();
   const offset = document.offsetAt(position);
 
-  // Find the last "$paths" before the cursor
-  const pathsPattern = /"\$paths"\s*:\s*\[/g;
+  // Find the last "--paths" before the cursor
+  const pathsPattern = /"--paths"\s*:\s*\[/g;
   let match: RegExpExecArray | null;
   let lastPathsEnd = -1;
 
@@ -303,7 +304,7 @@ function isInPathsValue(
     const strStart = match.index;
     const strEnd = strStart + match[0].length;
     if (position.character > strStart && position.character < strEnd) {
-      // Verify this string is after $paths[ in the document
+      // Verify this string is after --paths[ in the document
       const lineStartOffset = document.offsetAt(new vscode.Position(position.line, 0));
       if (lineStartOffset + strStart >= lastPathsEnd) {
         return { valueStart: strStart + 1, line }; // +1 to skip opening quote
@@ -337,7 +338,7 @@ function resolvePathCompletions(
     searchDir = resolved.slice(0, lastSlash + 1);
   }
 
-  // $cwd / $paths point at arbitrary directories, so this is a plain
+  // --cwd / --paths point at arbitrary directories, so this is a plain
   // filesystem listing; alias-file enumeration comes from `file --list`.
   let entries: fs.Dirent[];
   try {
@@ -375,7 +376,7 @@ function resolvePathCompletions(
 
 const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = [
   { name: 'byk_dir', description: '`~/.byk`：byk 的资源根目录' },
-  { name: 'work_dir', description: '调用 byk 时的目录，不受 `$cwd` 影响' },
+  { name: 'work_dir', description: '调用 byk 时的目录，不受 `--cwd` 影响' },
   { name: 'file_dir', description: '当前别名文件所在目录' },
   {
     name: 'file_stem',
@@ -387,30 +388,30 @@ const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = 
   },
   {
     name: 'deps_pip_bin',
-    description: '专属目录里 venv 的 `bin`（Windows 是 `Scripts`），可直接放进 `$paths`',
+    description: '专属目录里 venv 的 `bin`（Windows 是 `Scripts`），可直接放进 `--paths`',
   },
   {
     name: 'deps_npm_bin',
-    description: '专属目录里的 `node_modules/.bin`，可直接放进 `$paths`',
+    description: '专属目录里的 `node_modules/.bin`，可直接放进 `--paths`',
   },
   {
     name: 'cwd_node_bin',
-    description: '别名工作目录下的 `node_modules/.bin`；只在 `$paths` 中按 `$cwd` 解析',
+    description: '别名工作目录下的 `node_modules/.bin`；只在 `--paths` 中按 `--cwd` 解析',
   },
   { name: 'python', description: '跨平台 Python 命令名：Unix 是 `python3`，Windows 是 `python`' },
   {
     name: 'py_venv_init',
-    description: '在 `${deps_dir}/.venv` 建 venv 的成品命令（路径已按目标 shell 加引号），写进 `$cmd`',
+    description: '在 `${deps_dir}/.venv` 建 venv 的成品命令（路径已按目标 shell 加引号），写进 `--cmd`',
   },
   {
     name: 'init_deps',
-    description: '建专属目录并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`）的成品命令，幂等、可反复执行，写进 `$cmd`',
+    description: '建专属目录并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`）的成品命令，幂等、可反复执行，写进 `--cmd`',
   },
 ];
 
 const BUILTIN_NAMES = new Set(BUILTIN_VARIABLES.map((variable) => variable.name));
 
-/** Alias argument placeholders — fixed meaning, not declarable through `$var`. */
+/** Alias argument placeholders — fixed meaning, not declarable through `--var`. */
 const ARGUMENT_PLACEHOLDERS: ReadonlyArray<{ name: string; description: string }> = [
   { name: 'args', description: '所有原始参数；不消耗参数位置' },
   {
@@ -419,7 +420,7 @@ const ARGUMENT_PLACEHOLDERS: ReadonlyArray<{ name: string; description: string }
   },
 ];
 
-/** Names the CLI refuses to declare in `$var`; they would shadow placeholders. */
+/** Names the CLI refuses to declare in `--var`; they would shadow placeholders. */
 const RESERVED_VARIABLE_NAMES = new Set(['args']);
 
 /** Skip a JSON string literal that starts at `start` (a double quote). */
@@ -461,7 +462,7 @@ function skipJsonTrivia(text: string, start: number): number {
   return i;
 }
 
-/** Locate the `{` of the root-level `$var` object, if any. */
+/** Locate the `{` of the root-level `--var` object, if any. */
 function findVarObjectStart(text: string): number | undefined {
   let i = skipJsonTrivia(text, 0);
   if (text[i] !== '{') return undefined;
@@ -489,7 +490,7 @@ function findVarObjectStart(text: string): number | undefined {
     }
     if (ch === '"') {
       const end = skipJsonString(text, i);
-      if (depth === 1 && expectingKey && text.slice(i + 1, end - 1) === '$var') {
+      if (depth === 1 && expectingKey && text.slice(i + 1, end - 1) === '--var') {
         let colon = skipJsonTrivia(text, end);
         if (text[colon] === ':') {
           colon = skipJsonTrivia(text, colon + 1);
@@ -545,13 +546,13 @@ function collectObjectKeys(text: string, openBrace: number): string[] {
 }
 
 /**
- * Read the file's root `$var` keys without parsing JSON: the document is
+ * Read the file's root `--var` keys without parsing JSON: the document is
  * usually mid-edit, so comments, trailing commas, and unfinished objects
  * must not break completion.
  */
 function collectDeclaredVariables(document: vscode.TextDocument): string[] {
   const text = document.getText();
-  if (!text.includes('$var')) return [];
+  if (!text.includes('--var')) return [];
 
   const openBrace = findVarObjectStart(text);
   if (openBrace === undefined) return [];
@@ -582,7 +583,7 @@ function isInsideJsonString(line: string, character: number): boolean {
 /**
  * Complete `${...}` names after the user types `$` or `${`.
  *
- * Candidates are the file's `$var` declarations (custom first, shadowing
+ * Candidates are the file's `--var` declarations (custom first, shadowing
  * built-ins of the same name), the built-in directory variables, and the
  * `${args}` / `${...args}` argument placeholders. Shell variables like
  * `$HOME` simply filter down to no items.
@@ -619,7 +620,7 @@ function resolveVariableCompletions(
       detail: 'byk 自定义变量',
       description: BUILTIN_NAMES.has(name)
         ? '自定义变量，覆盖同名内置变量'
-        : '自定义变量（`$var`）',
+        : '自定义变量（`--var`）',
       rank: '0',
     })),
     ...BUILTIN_VARIABLES.filter((variable) => !declaredNames.has(variable.name)).map(
@@ -673,14 +674,14 @@ const bykCompletionProvider: vscode.CompletionItemProvider = {
 
     const fileDir = path.dirname(document.uri.fsPath);
 
-    // Check $cwd (single string value)
+    // Check --cwd (single string value)
     const cwd = isInCwdValue(document, position);
     if (cwd) {
       const partialPath = cwd.line.substring(cwd.valueStart, position.character);
       return resolvePathCompletions(partialPath, fileDir, cwd.valueStart, position);
     }
 
-    // Check $paths (array string element)
+    // Check --paths (array string element)
     const paths = isInPathsValue(document, position);
     if (paths) {
       const partialPath = paths.line.substring(paths.valueStart, position.character);
@@ -734,7 +735,7 @@ function expandHome(p: string): string {
   return p;
 }
 
-/** Expand ~ to the user's home directory (kept for $cwd resolution). */
+/** Expand ~ to the user's home directory (kept for --cwd resolution). */
 function resolveTilde(p: string): string {
   return expandHome(p);
 }
@@ -1144,7 +1145,7 @@ function aliasFileKey(uri: vscode.Uri): string | null {
   return stem ? `work@${stem}` : 'work@';
 }
 
-/** Read `$mode` as a valid mode, ignoring anything unrecognised. */
+/** Read `--mode` as a valid mode, ignoring anything unrecognised. */
 function readMode(value: unknown): AliasMode {
   return value === 'interactive' || value === 'silent' || value === 'normal'
     ? value
@@ -1162,14 +1163,14 @@ function rawValueToCommand(
   if (arrayCmd !== null) {
     return arrayCmd.trim() ? { command: arrayCmd, mode: 'normal' } : null;
   }
-  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '$cmd' in value) {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value) && '--cmd' in value) {
     const v = value as Record<string, unknown>;
-    const cmd = commandValueText(v.$cmd);
+    const cmd = commandValueText(v['--cmd']);
     if (!cmd) return null;
     return {
       command: cmd,
-      cwd: typeof v.$cwd === 'string' && v.$cwd.trim() ? v.$cwd : undefined,
-      mode: readMode(v.$mode),
+      cwd: typeof v['--cwd'] === 'string' && v['--cwd'].trim() ? v['--cwd'] : undefined,
+      mode: readMode(v['--mode']),
     };
   }
   return null;
@@ -1363,7 +1364,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.tasks.registerTaskProvider('byk', bykTaskProvider),
   );
 
-  // Register path completion for $cwd values
+  // Register path completion for --cwd values
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
       [{ pattern: '**/*.byk.json' }, { pattern: '**/byk.tap.json' }],

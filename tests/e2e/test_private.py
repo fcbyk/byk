@@ -1,10 +1,10 @@
-"""E2E —— $private：只能用 --scope 指定文件调用，不进入合并空间"""
+"""E2E —— --private：只能用 --scope 指定文件调用，不进入合并空间"""
 
 import json
 
 
 def test_private_file_is_not_in_merged_lookup(runner):
-    runner.prepare_alias_json("ops", {"$private": True, "deploy": "echo private"})
+    runner.prepare_alias_json("ops", {"--private": True, "deploy": "echo private"})
 
     merged = runner.run("deploy")
     assert merged.returncode == 1
@@ -19,7 +19,7 @@ def test_private_alias_mixes_with_public_siblings(runner):
     runner.prepare_alias_json(
         "ops",
         {
-            "secret": {"$cmd": "echo secret", "$private": True},
+            "secret": {"--cmd": "echo secret", "--private": True},
             "open": "echo open",
         },
     )
@@ -39,9 +39,9 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
         "ops",
         {
             "group": {
-                "$private": True,
+                "--private": True,
                 "hidden": "echo hidden",
-                "shown": {"$private": False, "deep": "echo deep"},
+                "shown": {"--private": False, "deep": "echo deep"},
             }
         },
     )
@@ -59,7 +59,7 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
 def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
     runner.prepare_alias_json("g", {"deploy": "echo alias"})
     (tmp_path / "p.byk.json").write_text(
-        json.dumps({"$private": True, "deploy": "echo local"}),
+        json.dumps({"--private": True, "deploy": "echo local"}),
         encoding="utf-8",
     )
 
@@ -76,10 +76,10 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     runner.prepare_alias_json(
         "ops",
         {
-            "$private": True,
+            "--private": True,
             "secret": "echo secret",
             "group": {"hidden": "echo hidden"},
-            "shown": {"$private": False, "open": "echo open"},
+            "shown": {"--private": False, "open": "echo open"},
         },
     )
 
@@ -92,9 +92,9 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 
 
-def test_a_leftover_priority_is_ignored(runner, tmp_path):
+def test_dash_prefixed_key_is_ignored(runner, tmp_path):
     (tmp_path / "p.byk.json").write_text(
-        '{"$priority": -1, "hi": "echo hi"}',
+        '{"-priority": "echo hidden", "hi": "echo hi"}',
         encoding="utf-8",
     )
 

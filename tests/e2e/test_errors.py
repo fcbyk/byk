@@ -64,18 +64,22 @@ def test_scope_reports_unloadable_file(runner):
     assert "invalid JSON" in r.stderr
 
 
-def test_run_rejects_reserved_fields(runner):
+def test_run_accepts_dollar_alias_and_rejects_dash_prefixed_key(runner):
     runner.prepare_alias_json(
         "ops",
         {
             "$custom": "echo custom",
-            "build": {"$cmd": "echo hi", "$desc": "desc"},
+            "build": {"--cmd": "echo hi", "--desc": "desc"},
         },
     )
 
     r = runner.run("--scope", "alias@ops", "$custom")
-    assert r.returncode == 1
-    assert "Not an alias (reserved $ field)" in r.stderr
+    assert r.returncode == 0, r.stderr
+    assert "custom" in r.stdout
+
+    reserved = runner.run("--scope", "alias@ops", "--custom")
+    assert reserved.returncode == 1
+    assert "reserved - prefix" in reserved.stderr
 
     ok = runner.run("--scope", "alias@ops", "build")
     assert ok.returncode == 0, ok.stderr

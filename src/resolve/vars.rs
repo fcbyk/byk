@@ -1,10 +1,10 @@
 //! 文件级变量替换（扫描期一次性完成）。
 //!
-//! 一张表（内置变量与文件 `$var` 合并，声明覆盖内置）、一种语法（`${name}`，名字同
+//! 一张表（内置变量与文件 `--var` 合并，声明覆盖内置）、一种语法（`${name}`，名字同
 //! shell 标识符）。裸 `$xx` 原样透传给 shell，`\${...}` 输出字面量，未命中或名字非法
 //! 一律原样保留、不报错。
 //!
-//! 解析分两遍，不依赖 `$var` 的书写顺序：内置名按内置原值展开（`${byk_dir}` 的右侧
+//! 解析分两遍，不依赖 `--var` 的书写顺序：内置名按内置原值展开（`${byk_dir}` 的右侧
 //! 指 `~/.byk`），其余按合并后的表迭代到不动点。迭代用快照而非原地替换，自引用
 //! 才不会被逐轮放大。
 
@@ -53,10 +53,10 @@ pub const PY_VENV_INIT_VAR: &str = "py_venv_init";
 /// 初始化专属依赖目录的成品命令（建目录 + 在 `.byk_deps` 容器写 `.gitignore`）。
 pub const INIT_DEPS_VAR: &str = "init_deps";
 
-/// 允许被 `$var` 覆盖的内置变量名。
+/// 允许被 `--var` 覆盖的内置变量名。
 ///
 /// 路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，
-/// 值是可直接放进 `$cmd` 的 shell 文本；`file_stem` 是名字类，
+/// 值是可直接放进 `--cmd` 的 shell 文本；`file_stem` 是名字类，
 /// 展开为文件自身的 stem，既非路径也非命令。
 pub const BUILTIN_NAMES: &[&str] = &[
     "byk_dir",
@@ -71,10 +71,10 @@ pub const BUILTIN_NAMES: &[&str] = &[
     INIT_DEPS_VAR,
 ];
 
-/// 禁止在 `$var` 中声明的名字：会遮蔽别名参数占位符。
+/// 禁止在 `--var` 中声明的名字：会遮蔽别名参数占位符。
 pub const RESERVED_DECL_NAMES: &[&str] = &["args"];
 
-/// `$var` 声明被拒绝或冻结的原因。
+/// `--var` 声明被拒绝或冻结的原因。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VarIssue {
     /// 名字不符合 `[A-Za-z_][A-Za-z0-9_]*`
@@ -119,7 +119,7 @@ pub fn is_valid_var_name(name: &str) -> bool {
 /// 构建内置变量表。
 ///
 /// 放与文件无关的内置变量：`byk_dir`（byk 的资源根，`~/.byk`，不是二进制目录）、
-/// `work_dir`（调用 byk 时的进程工作目录，不受别名 `$cwd` 影响）与 `python`；
+/// `work_dir`（调用 byk 时的进程工作目录，不受别名 `--cwd` 影响）与 `python`；
 /// 其余按文件位置注入。
 pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     let mut table = VarTable::new();
@@ -247,10 +247,10 @@ fn resolve_platform_value(val: &Value, platform: &str) -> Option<String> {
     }
 }
 
-/// 从文件根对象提取 `$var` 声明（已按平台解析）。
+/// 从文件根对象提取 `--var` 声明（已按平台解析）。
 fn collect_declared(root: &serde_json::Map<String, Value>) -> BTreeMap<String, String> {
     let mut declared = BTreeMap::new();
-    if let Some(vars) = root.get("$var").and_then(|v| v.as_object()) {
+    if let Some(vars) = root.get("--var").and_then(|v| v.as_object()) {
         for (k, v) in vars {
             if let Some(s) = resolve_platform_value(v, PLATFORM) {
                 declared.insert(k.clone(), s);
@@ -333,12 +333,12 @@ fn resolve_table(
     (table, issues)
 }
 
-/// 扫描期入口：合并内置变量与 `$var`，对整个文件的字符串值做替换（原地修改）。
+/// 扫描期入口：合并内置变量与 `--var`，对整个文件的字符串值做替换（原地修改）。
 ///
 /// 返回被拒绝或冻结的声明，供调用方提示。
 pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     let Some(obj) = root.as_object() else {
-        // 根不是对象（单链接的字符串）时没有 `$var` 可收集，
+        // 根不是对象（单链接的字符串）时没有 `--var` 可收集，
         // 但内置变量仍要展开，否则链接路径里的 `${file_dir}` 会用不上。
         substitute_value(root, builtin);
         return Vec::new();
@@ -349,7 +349,7 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     issues
 }
 
-/// 文档级展开：内置变量加 `file_dir` 与依赖地址，随后移除顶层 `$var`。
+/// 文档级展开：内置变量加 `file_dir` 与依赖地址，随后移除顶层 `--var`。
 ///
 /// 文件位置由调用方按被处理文件给出。返回值是声明问题，供调用方提示。
 pub fn expand_document(
@@ -363,10 +363,10 @@ pub fn expand_document(
     expand_with(value, &vars)
 }
 
-/// 文档级展开：只认顶层 `$var`，不注入任何内置变量。
+/// 文档级展开：只认顶层 `--var`，不注入任何内置变量。
 ///
 /// `${byk_dir}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
-/// `$var` 里显式声明同名变量仍按普通声明生效。`$var` 展开后同样被移除。
+/// `--var` 里显式声明同名变量仍按普通声明生效。`--var` 展开后同样被移除。
 #[cfg(test)]
 fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
     expand_with(value, &VarTable::new())
@@ -375,7 +375,7 @@ fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
 pub(crate) fn expand_with(value: &mut Value, vars: &VarTable) -> Vec<VarIssue> {
     let issues = preprocess_vars(value, vars);
     if let Some(obj) = value.as_object_mut() {
-        obj.remove("$var");
+        obj.remove("--var");
     }
     issues
 }
@@ -471,11 +471,11 @@ mod tests {
     #[test]
     fn substitutes_user_var() {
         let (v, issues) = run(json!({
-            "$var": {"VER": "v1.2.0"},
-            "run": {"$cmd": "tool --version ${VER}"}
+            "--var": {"VER": "v1.2.0"},
+            "run": {"--cmd": "tool --version ${VER}"}
         }));
         assert!(issues.is_empty());
-        assert_eq!(v["run"]["$cmd"], json!("tool --version v1.2.0"));
+        assert_eq!(v["run"]["--cmd"], json!("tool --version v1.2.0"));
     }
 
     #[test]
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn user_var_overrides_builtin() {
-        let (v, issues) = run(json!({"$var": {"byk_dir": "/tmp/x"}, "hi": "echo ${byk_dir}"}));
+        let (v, issues) = run(json!({"--var": {"byk_dir": "/tmp/x"}, "hi": "echo ${byk_dir}"}));
         assert!(issues.is_empty());
         assert_eq!(v["hi"], json!("echo /tmp/x"));
     }
@@ -508,7 +508,7 @@ mod tests {
     fn override_rhs_sees_builtin_value() {
         // 等号右边的 ${byk_dir} 指内置原值：local byk_dir = $byk_dir/tools
         let (v, _) = run(json!({
-            "$var": {"byk_dir": "${byk_dir}/tools"},
+            "--var": {"byk_dir": "${byk_dir}/tools"},
             "hi": "echo ${byk_dir}"
         }));
         assert_eq!(v["hi"], json!("echo /home/u/.byk/tools"));
@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn other_var_sees_overridden_builtin() {
         let (v, _) = run(json!({
-            "$var": {"byk_dir": "/tmp/x", "T": "${byk_dir}/t"},
+            "--var": {"byk_dir": "/tmp/x", "T": "${byk_dir}/t"},
             "hi": "echo ${T}"
         }));
         assert_eq!(v["hi"], json!("echo /tmp/x/t"));
@@ -527,7 +527,7 @@ mod tests {
     fn cross_reference_order_independent() {
         // 字母序 A 在前、依赖方向相反，仍应收敛
         let (v, issues) = run(json!({
-            "$var": {"A": "1", "B": "${A}/x", "C": "${B}/y"},
+            "--var": {"A": "1", "B": "${A}/x", "C": "${B}/y"},
             "hi": "echo ${C}"
         }));
         assert!(issues.is_empty());
@@ -536,7 +536,7 @@ mod tests {
 
     #[test]
     fn self_reference_frozen_and_reported() {
-        let (v, issues) = run(json!({"$var": {"A": "${A}x"}, "hi": "echo ${A}"}));
+        let (v, issues) = run(json!({"--var": {"A": "${A}x"}, "hi": "echo ${A}"}));
         assert_eq!(issues, vec![VarIssue::SelfReference("A".into())]);
         assert_eq!(v["hi"], json!("echo ${A}x"));
     }
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn invalid_name_rejected() {
         let (v, issues) = run(json!({
-            "$var": {"9bad": "x", "中文": "y"},
+            "--var": {"9bad": "x", "中文": "y"},
             "hi": "echo ${9bad}${中文}"
         }));
         assert!(issues.contains(&VarIssue::InvalidName("9bad".into())));
@@ -554,31 +554,31 @@ mod tests {
 
     #[test]
     fn reserved_name_rejected() {
-        let (v, issues) = run(json!({"$var": {"args": "boom"}, "hi": "echo ${args}"}));
+        let (v, issues) = run(json!({"--var": {"args": "boom"}, "hi": "echo ${args}"}));
         assert_eq!(issues, vec![VarIssue::Reserved("args".into())]);
         assert_eq!(v["hi"], json!("echo ${args}"));
     }
 
     #[test]
     fn keys_not_substituted() {
-        let (v, _) = run(json!({"$var": {"V": "1"}, "${V}": "echo hi"}));
+        let (v, _) = run(json!({"--var": {"V": "1"}, "${V}": "echo hi"}));
         assert!(v.get("${V}").is_some());
     }
 
     #[test]
     fn nested_values_substituted() {
         let (v, _) = run(json!({
-            "$var": {"V": "1"},
-            "g": {"$cmd": "run ${V}", "sub": {"$cmd": "x ${V}"}}
+            "--var": {"V": "1"},
+            "g": {"--cmd": "run ${V}", "sub": {"--cmd": "x ${V}"}}
         }));
-        assert_eq!(v["g"]["$cmd"], json!("run 1"));
-        assert_eq!(v["g"]["sub"]["$cmd"], json!("x 1"));
+        assert_eq!(v["g"]["--cmd"], json!("run 1"));
+        assert_eq!(v["g"]["sub"]["--cmd"], json!("x 1"));
     }
 
     #[test]
     fn platform_map_value_resolved() {
         let (v, _) = run(json!({
-            "$var": {"BASE": {
+            "--var": {"BASE": {
                 "linux-x86_64": "https://linux.example",
                 "windows-x64": "https://win.example",
                 "darwin-arm64": "https://mac.example"
@@ -597,19 +597,19 @@ mod tests {
 
     #[test]
     fn platform_map_missing_leaves_var_undefined() {
-        let (v, _) = run(json!({"$var": {"X": {"nonexistent": "y"}}, "d": "${X}/t"}));
+        let (v, _) = run(json!({"--var": {"X": {"nonexistent": "y"}}, "d": "${X}/t"}));
         assert_eq!(v["d"], json!("${X}/t"));
     }
 
     #[test]
     fn cycle_terminates() {
-        let (v, _) = run(json!({"$var": {"A": "${B}", "B": "${A}"}, "d": "${A}"}));
+        let (v, _) = run(json!({"--var": {"A": "${B}", "B": "${A}"}, "d": "${A}"}));
         assert!(v["d"].is_string());
     }
 
     #[test]
     fn string_root_expands_builtin() {
-        // 链接文件根是字符串，没有 $var，但 ${file_dir} 之类仍要展开
+        // 链接文件根是字符串，没有 --var，但 ${file_dir} 之类仍要展开
         let (v, issues) = run(json!("${byk_dir}/x.json"));
         assert!(issues.is_empty());
         assert_eq!(v, json!("/home/u/.byk/x.json"));
@@ -677,20 +677,20 @@ mod tests {
     #[test]
     fn without_builtins_expands_only_user_vars() {
         let (v, issues) = expand_doc_without_builtins(json!({
-            "$var": {"P": "X", "Q": "${P}/y"},
+            "--var": {"P": "X", "Q": "${P}/y"},
             "a": "${Q}",
             "b": "${byk_dir} ${work_dir} ${file_dir} ${nope}",
         }));
         assert!(issues.is_empty());
         assert_eq!(v["a"], json!("X/y"));
         assert_eq!(v["b"], json!("${byk_dir} ${work_dir} ${file_dir} ${nope}"));
-        assert!(v.get("$var").is_none());
+        assert!(v.get("--var").is_none());
     }
 
     #[test]
     fn without_builtins_builtin_name_is_an_ordinary_var() {
         let (v, issues) = expand_doc_without_builtins(json!({
-            "$var": {"byk_dir": "/custom"},
+            "--var": {"byk_dir": "/custom"},
             "a": "${byk_dir}/x"
         }));
         assert!(issues.is_empty());
@@ -699,7 +699,8 @@ mod tests {
 
     #[test]
     fn without_builtins_still_reports_var_issues() {
-        let (v, issues) = expand_doc_without_builtins(json!({"$var": {"A": "${A}x"}, "a": "${A}"}));
+        let (v, issues) =
+            expand_doc_without_builtins(json!({"--var": {"A": "${A}x"}, "a": "${A}"}));
         assert_eq!(issues, vec![VarIssue::SelfReference("A".into())]);
         assert_eq!(v["a"], json!("${A}x"));
     }
@@ -717,15 +718,15 @@ mod tests {
 
     #[test]
     fn shell_vars_passthrough() {
-        let (v, issues) = run(json!({"run": {"$cmd": "echo $HOME ${HOME}"}}));
+        let (v, issues) = run(json!({"run": {"--cmd": "echo $HOME ${HOME}"}}));
         assert!(issues.is_empty());
-        assert_eq!(v["run"]["$cmd"], json!("echo $HOME ${HOME}"));
+        assert_eq!(v["run"]["--cmd"], json!("echo $HOME ${HOME}"));
     }
 
     #[test]
     fn paths_array_substituted() {
-        let (v, _) = run(json!({"$paths": ["${byk_dir}/bin"], "b": "make"}));
-        assert_eq!(v["$paths"][0], json!("/home/u/.byk/bin"));
+        let (v, _) = run(json!({"--paths": ["${byk_dir}/bin"], "b": "make"}));
+        assert_eq!(v["--paths"][0], json!("/home/u/.byk/bin"));
     }
 
     #[test]

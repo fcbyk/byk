@@ -1,4 +1,4 @@
-"""E2E —— 变量替换：内置 ${byk_dir}/${work_dir}/${file_dir} 与文件 $var"""
+"""E2E —— 变量替换：内置 ${byk_dir}/${work_dir}/${file_dir} 与文件 --var"""
 
 
 def test_builtin_byk_dir_expands(runner):
@@ -21,13 +21,13 @@ def test_file_dir_points_at_alias_alias_dir(runner):
 
 
 def test_file_dir_independent_of_cwd(runner):
-    """$cwd 把命令挪到别处时，${file_dir} 仍是配置文件所在目录"""
+    """--cwd 把命令挪到别处时，${file_dir} 仍是配置文件所在目录"""
     proj = runner.home / "proj"
     build = runner.home / "build"
     for d in (proj, build):
         d.mkdir(parents=True, exist_ok=True)
     (proj / "p.byk.json").write_text(
-        '{"w": {"$cmd": "echo ${file_dir}", "$cwd": "%s"}}' % build,
+        '{"w": {"--cmd": "echo ${file_dir}", "--cwd": "%s"}}' % build,
         encoding="utf-8",
     )
     r = runner.run("--scope", "work@p", "w", cwd=str(proj))
@@ -37,14 +37,14 @@ def test_file_dir_independent_of_cwd(runner):
 
 
 def test_work_dir_is_invocation_dir(runner):
-    """${work_dir} 是调用 byk 时的目录，$cwd 把命令挪走后也不变"""
+    """${work_dir} 是调用 byk 时的目录，--cwd 把命令挪走后也不变"""
     invoke = runner.home / "invoke"
     build = runner.home / "build"
     for d in (invoke, build):
         d.mkdir(parents=True, exist_ok=True)
     runner.prepare_alias_file(
         "vars",
-        '{"w": {"$cmd": "echo ${work_dir}", "$cwd": "%s"}}' % build,
+        '{"w": {"--cmd": "echo ${work_dir}", "--cwd": "%s"}}' % build,
     )
     r = runner.run("w", cwd=str(invoke))
     assert r.returncode == 0, r.stderr
@@ -53,14 +53,14 @@ def test_work_dir_is_invocation_dir(runner):
 
 
 def test_work_dir_resets_inherited_cwd(runner):
-    """把 $cwd 写成 ${work_dir} 可跳出文件级 cwd 的继承"""
+    """把 --cwd 写成 ${work_dir} 可跳出文件级 cwd 的继承"""
     invoke = runner.home / "invoke"
     build = runner.home / "build"
     for d in (invoke, build):
         d.mkdir(parents=True, exist_ok=True)
     runner.prepare_alias_file(
         "vars",
-        '{"$cwd": "%s", "w": {"$cmd": "pwd", "$cwd": "${work_dir}"}}' % build,
+        '{"--cwd": "%s", "w": {"--cmd": "pwd", "--cwd": "${work_dir}"}}' % build,
     )
     r = runner.run("w", cwd=str(invoke))
     assert r.returncode == 0, r.stderr
@@ -102,10 +102,10 @@ def test_prefix_concatenation(runner):
 
 
 def test_var_substitution_in_cmd(runner):
-    """$var 文件级变量在扫描期替换完成"""
+    """--var 文件级变量在扫描期替换完成"""
     runner.prepare_alias_file(
         "vars",
-        '{"$var": {"MSG": "hello-var"}, "say": {"$cmd": "echo ${MSG}"}}',
+        '{"--var": {"MSG": "hello-var"}, "say": {"--cmd": "echo ${MSG}"}}',
     )
     r = runner.run("say")
     assert r.returncode == 0
@@ -113,10 +113,10 @@ def test_var_substitution_in_cmd(runner):
 
 
 def test_var_overrides_builtin(runner):
-    """用户声明优先：$var 里的 byk_dir 覆盖内置值"""
+    """用户声明优先：--var 里的 byk_dir 覆盖内置值"""
     runner.prepare_alias_file(
         "vars",
-        '{"$var": {"byk_dir": "/tmp/custom-byk"}, "h": "echo ${byk_dir}"}',
+        '{"--var": {"byk_dir": "/tmp/custom-byk"}, "h": "echo ${byk_dir}"}',
     )
     r = runner.run("h")
     assert r.returncode == 0
@@ -127,7 +127,7 @@ def test_var_can_extend_builtin(runner):
     """等号右边的 ${byk_dir} 指内置原值：local byk_dir = $byk_dir/tools"""
     runner.prepare_alias_file(
         "vars",
-        '{"$var": {"byk_dir": "${byk_dir}/tools"}, "h": "echo ${byk_dir}"}',
+        '{"--var": {"byk_dir": "${byk_dir}/tools"}, "h": "echo ${byk_dir}"}',
     )
     r = runner.run("h")
     assert r.returncode == 0
@@ -144,7 +144,7 @@ def test_args_placeholder_not_shadowed(runner):
 
 def test_invalid_var_name_warns(runner):
     """非法变量名被忽略并在 --check 中提示（不参与替换）"""
-    runner.prepare_alias_file("vars", '{"$var": {"9bad": "x"}, "h": "echo ok"}')
+    runner.prepare_alias_file("vars", '{"--var": {"9bad": "x"}, "h": "echo ok"}')
 
     r = runner.run("h")
     assert r.returncode == 0
@@ -156,11 +156,11 @@ def test_invalid_var_name_warns(runner):
     assert "9bad" in check.stdout
 
 
-def test_install_blocks_ignored(runner):
-    """遗留的 $add / $remove 字段不再报错，也不暴露成别名"""
+def test_dash_prefixed_legacy_entries_are_ignored(runner):
+    """以 - 开头的 key 不再报错，也不暴露成别名"""
     runner.prepare_alias_file(
         "legacy",
-        '{"$add": {"pip": ["rich"]}, "$remove": {"pip": true}, "build": "echo built"}',
+        '{"-add": {"pip": ["rich"]}, "-remove": {"pip": true}, "build": "echo built"}',
     )
     r = runner.run("build")
     assert r.returncode == 0
@@ -207,9 +207,9 @@ def test_same_name_in_two_files_is_a_conflict(runner):
 
 
 def test_groups_merge_children_across_files(runner):
-    """同名分组取并集；$desc 在合并后丢弃，显示 Alias group"""
+    """同名分组取并集；--desc 在合并后丢弃，显示 Alias group"""
     runner.prepare_alias_file(
-        "g", '{"dev": {"$desc": "组描述", "build": "echo build"}}'
+        "g", '{"dev": {"--desc": "组描述", "build": "echo build"}}'
     )
     work = runner.home / "proj-groups"
     work.mkdir(parents=True, exist_ok=True)
@@ -253,11 +253,11 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
 
 
 def test_private_file_needs_scope(runner):
-    """$private: true 的文件不参与合并，只能用 --scope 指定它"""
+    """--private: true 的文件不参与合并，只能用 --scope 指定它"""
     work = runner.home / "proj3"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
-        '{"$private": true, "hidden": "echo hidden"}', encoding="utf-8"
+        '{"--private": true, "hidden": "echo hidden"}', encoding="utf-8"
     )
 
     r = runner.run("hidden", cwd=str(work))
@@ -292,7 +292,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
         {
             "ops": {
                 "cov": "echo cov",
-                "e2e": {"$cmd": "echo e2e", "$desc": "Run end-to-end tests"},
+                "e2e": {"--cmd": "echo e2e", "--desc": "Run end-to-end tests"},
                 "sub": {"deep": "echo deep"},
             }
         },

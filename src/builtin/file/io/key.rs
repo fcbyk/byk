@@ -1,4 +1,4 @@
-//! 别名 key 的公共校验：点号分段、保留前缀与 `$` 元数据。
+//! 别名 key 的公共校验：点号分段与保留的 `-` 前缀。
 
 use crate::i18n::{tr, trf};
 
@@ -35,10 +35,10 @@ pub(crate) fn validate(key: &str) -> Result<(), String> {
                 key
             ));
         }
-        if segment.starts_with('$') {
+        if segment.starts_with('-') {
             return Err(trf!(
-                "Invalid alias key: {:?} is a metadata field\nHint: remove metadata with `byk -c file <file> set <key> --unset <fields>`",
-                "别名 key 无效：{:?} 是元数据字段\n提示：用 `byk -c file <文件> set <key> --unset <字段>` 移除元数据",
+                "Invalid alias key: {:?} starts with reserved `-`\nHint: alias keys cannot start with `-`",
+                "别名 key 无效：{:?} 以保留字符 `-` 开头\n提示：别名 key 不能以 `-` 开头",
                 segment
             ));
         }
@@ -87,9 +87,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_metadata_fields_with_unset_hint() {
-        let err = validate("web.$cwd").unwrap_err();
-        assert!(err.contains("is a metadata field"));
-        assert!(err.contains("byk -c file <file> set <key> --unset <fields>"));
+    fn rejects_dash_prefixed_keys() {
+        let err = validate("web.--cwd").unwrap_err();
+        assert!(err.contains("starts with reserved `-`"));
     }
 }

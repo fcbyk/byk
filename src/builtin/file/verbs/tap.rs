@@ -150,6 +150,13 @@ fn validate_key(key: &str) -> Result<(), String> {
             key
         ));
     }
+    if key.starts_with('-') {
+        return Err(trf!(
+            "Tap key cannot start with '-': {:?}",
+            "Tap key 不能以 '-' 开头：{:?}",
+            key
+        ));
+    }
     Ok(())
 }
 
@@ -181,7 +188,7 @@ pub(super) enum Entry {
     Inline(Value),
 }
 
-/// 从索引里取出请求的键。`$` 开头的键是元数据，不参与查找。
+/// 从索引里取出请求的键。`$` 开头的键是索引元数据，`-` 开头的键不能作为别名。
 ///
 /// `index` 是索引的 URL，只用于报错定位。
 pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, String> {
@@ -225,7 +232,7 @@ pub(super) fn select(data: &[u8], spec: &Spec, index: &str) -> Result<Entry, Str
 fn missing_key(object: &Map<String, Value>, spec: &Spec, index: &str) -> String {
     let mut keys: Vec<&str> = object
         .keys()
-        .filter(|key| !key.starts_with('$'))
+        .filter(|key| !key.starts_with('$') && !key.starts_with('-'))
         .map(String::as_str)
         .collect();
     keys.sort_unstable();

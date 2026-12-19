@@ -41,7 +41,7 @@ fn is_cjk_ideograph(c: char) -> bool {
 
 /// 宽容布尔：布尔为准，`"true"` / `1` 之类也认，其余回落到调用方给的默认值。
 ///
-/// 与 `$recursive` 同一套规则——写错不该让别名从合并空间里莫名消失
+/// 与 `--recursive` 同一套规则——写错不该让别名从合并空间里莫名消失
 /// 或莫名出现，布尔语义以最直观的写法为准。
 fn parse_bool(raw: &serde_json::Value, default: bool) -> bool {
     match raw {
@@ -56,12 +56,12 @@ fn parse_bool(raw: &serde_json::Value, default: bool) -> bool {
     }
 }
 
-/// 解析 `$private`：默认 `false`（可见）。
+/// 解析 `--private`：默认 `false`（可见）。
 pub(crate) fn parse_private(raw: &serde_json::Value) -> bool {
     parse_bool(raw, false)
 }
 
-/// 解析 `$clone`：默认 `true`（可被复制）——没写或写错都保持最直观的行为。
+/// 解析 `--clone`：默认 `true`（可被复制）——没写或写错都保持最直观的行为。
 pub(crate) fn parse_clone(raw: &serde_json::Value) -> bool {
     parse_bool(raw, true)
 }
@@ -78,21 +78,21 @@ fn is_valid_bool(raw: &serde_json::Value) -> bool {
     }
 }
 
-/// `$private` 是否是合法写法；非法值按 `false` 处理，由调用方负责告警。
+/// `--private` 是否是合法写法；非法值按 `false` 处理，由调用方负责告警。
 pub(crate) fn is_valid_private(raw: &serde_json::Value) -> bool {
     is_valid_bool(raw)
 }
 
-/// `$clone` 是否是合法写法；非法值按 `true` 处理，由调用方负责告警。
+/// `--clone` 是否是合法写法；非法值按 `true` 处理，由调用方负责告警。
 pub(crate) fn is_valid_clone(raw: &serde_json::Value) -> bool {
     is_valid_bool(raw)
 }
 
-/// 解析 `$paths` 数组，过滤非字符串条目。
+/// 解析 `--paths` 数组，过滤非字符串条目。
 ///
 /// 返回 `None` 表示「没有声明或类型不对」——调用方应继续沿用继承值；
 /// 返回 `Some(vec![])` 表示显式声明了空数组，必须覆盖继承值。
-/// 这个区分是 `$paths: []` 能清空父级路径的关键。
+/// 这个区分是 `--paths: []` 能清空父级路径的关键。
 pub(crate) fn parse_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
     let items = raw.as_array()?;
     Some(
@@ -103,33 +103,45 @@ pub(crate) fn parse_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
     )
 }
 
-/// 递归过滤：丢掉 key 含 `@`/`.`/空格 的条目与非法的值类型。
+/// 递归过滤：丢掉以 `-` 开头、含 `@`/`.`/空格 的条目与非法的值类型。
 ///
-/// 含 `$cmd` 且无非 `$` 子键的 object 是别名叶子，整体保留；含 `$cmd` 又有普通子键的
-/// 违反叶子互斥，忽略 `$cmd`、作为分组继续递归；其余 object 视为分组继续递归。
+/// 含 `--cmd` 且无普通子键的 object 是别名叶子，整体保留；含 `--cmd` 又有普通子键的
+/// 违反叶子互斥，忽略 `--cmd`、作为分组继续递归；其余 object 视为分组继续递归。
 /// array / number / bool / null 静默丢弃。
 pub(crate) fn filter_invalid_keys(
     data: &serde_json::Map<String, serde_json::Value>,
 ) -> serde_json::Map<String, serde_json::Value> {
+    filter_invalid_keys_at(data, true)
+}
+
+fn filter_invalid_keys_at(
+    data: &serde_json::Map<String, serde_json::Value>,
+    is_root: bool,
+) -> serde_json::Map<String, serde_json::Value> {
     let mut result = serde_json::Map::new();
     for (key, val) in data {
-        if key.contains('@') || key.contains('.') || key.contains(' ') {
+        if (is_root && key == "$schema")
+            || (key.starts_with('-') && !is_metadata_key(key))
+            || key.contains('@')
+            || key.contains('.')
+            || key.contains(' ')
+        {
             continue;
         }
         match val {
             serde_json::Value::Object(inner) => {
-                // 叶子互斥：既有 $cmd 又有普通子键 → 忽略 $cmd，按分组处理。
+                // 叶子互斥：既有 --cmd 又有普通子键 → 忽略 --cmd，按分组处理。
                 if is_meta_object(inner) && !is_meta_only(inner) {
                     let mut group = inner.clone();
-                    group.remove("$cmd");
-                    let filtered = filter_invalid_keys(&group);
+                    group.remove("--cmd");
+                    let filtered = filter_invalid_keys_at(&group, false);
                     if !filtered.is_empty() {
                         result.insert(key.clone(), serde_json::Value::Object(filtered));
                     }
                 } else if is_meta_object(inner) {
                     result.insert(key.clone(), val.clone());
                 } else {
-                    let filtered = filter_invalid_keys(inner);
+                    let filtered = filter_invalid_keys_at(inner, false);
                     if !filtered.is_empty() {
                         result.insert(key.clone(), serde_json::Value::Object(filtered));
                     }
@@ -138,9 +150,9 @@ pub(crate) fn filter_invalid_keys(
             serde_json::Value::String(_) | serde_json::Value::Bool(_) => {
                 result.insert(key.clone(), val.clone());
             }
-            // 分组对象的 `$paths` 是数组，但必须留到合并阶段做逐层继承；
+            // 分组对象的 `--paths` 是数组，但必须留到合并阶段做逐层继承；
             // 别名对象走 is_meta_object 整体保留，不受这里影响。
-            serde_json::Value::Array(_) if key == "$paths" => {
+            serde_json::Value::Array(_) if key == "--paths" => {
                 result.insert(key.clone(), val.clone());
             }
             _ => {} // 其他类型（Number, Array, Null）静默丢弃
@@ -149,14 +161,31 @@ pub(crate) fn filter_invalid_keys(
     result
 }
 
-/// object 是否含 `$cmd`（叶子节点）；只有 `$cwd`/`$mode` 的是分组。
-pub(crate) fn is_meta_object(object: &serde_json::Map<String, serde_json::Value>) -> bool {
-    object.contains_key("$cmd")
+fn is_metadata_key(key: &str) -> bool {
+    matches!(
+        key,
+        "--cmd"
+            | "--cwd"
+            | "--mode"
+            | "--desc"
+            | "--paths"
+            | "--private"
+            | "--clone"
+            | "--recursive"
+            | "--var"
+    )
 }
 
-/// 对象是否只包含 `$` 元数据（别名树中的空分组）。
+/// object 是否含 `--cmd`（叶子节点）；只有 `--cwd`/`--mode` 的是分组。
+pub(crate) fn is_meta_object(object: &serde_json::Map<String, serde_json::Value>) -> bool {
+    object.contains_key("--cmd")
+}
+
+/// 对象是否只包含 `--` 元数据（别名树中的空分组）。
 pub(crate) fn is_meta_only(object: &serde_json::Map<String, serde_json::Value>) -> bool {
-    object.keys().all(|key| key.starts_with('$'))
+    object
+        .keys()
+        .all(|key| is_metadata_key(key) || key.starts_with('-'))
 }
 
 /// 数组形式的命令：非空且元素全为字符串。
@@ -185,10 +214,10 @@ pub(crate) fn join_command_array(raw: &serde_json::Value) -> Option<String> {
 
 /// 把别名树里的合法命令数组原地归一为字符串。
 ///
-/// 只处理别名叶子位置与别名对象的 `$cmd`；非法数组保持原样，留给过滤阶段丢弃。
+/// 只处理别名叶子位置与别名对象的 `--cmd`；非法数组保持原样，留给过滤阶段丢弃。
 pub(crate) fn normalize_command_arrays(object: &mut serde_json::Map<String, serde_json::Value>) {
     for (key, value) in object.iter_mut() {
-        if key.starts_with('$') {
+        if key.starts_with('-') {
             continue;
         }
         match value {
@@ -198,10 +227,10 @@ pub(crate) fn normalize_command_arrays(object: &mut serde_json::Map<String, serd
                 }
             }
             serde_json::Value::Object(inner) => {
-                if let Some(cmd) = inner.get("$cmd").cloned()
+                if let Some(cmd) = inner.get("--cmd").cloned()
                     && let Some(joined) = join_command_array(&cmd)
                 {
-                    inner.insert("$cmd".to_string(), serde_json::Value::String(joined));
+                    inner.insert("--cmd".to_string(), serde_json::Value::String(joined));
                 }
                 normalize_command_arrays(inner);
             }
@@ -210,7 +239,7 @@ pub(crate) fn normalize_command_arrays(object: &mut serde_json::Map<String, serd
     }
 }
 
-/// string、合法命令数组，或含 `$` 前缀 key 的 object 都是叶子。
+/// string、合法命令数组，或含 `--cmd` 元数据的 object 都是叶子。
 pub(crate) fn is_alias_value(val: &serde_json::Value) -> bool {
     match val {
         serde_json::Value::String(_) => true,
@@ -352,7 +381,7 @@ mod tests {
 
     #[test]
     fn is_meta_object_true() {
-        let obj = json!({"$cmd": "echo hello"}).as_object().unwrap().clone();
+        let obj = json!({"--cmd": "echo hello"}).as_object().unwrap().clone();
         assert!(is_meta_object(&obj));
     }
 
@@ -443,22 +472,22 @@ mod tests {
 
     #[test]
     fn filter_preserves_meta_object() {
-        let data = json!({"deploy": {"$cmd": "deploy.sh", "$cwd": "/app"}})
+        let data = json!({"deploy": {"--cmd": "deploy.sh", "--cwd": "/app"}})
             .as_object()
             .unwrap()
             .clone();
         let result = filter_invalid_keys(&data);
         assert_eq!(result.len(), 1);
-        assert!(result["deploy"].as_object().unwrap().contains_key("$cmd"));
+        assert!(result["deploy"].as_object().unwrap().contains_key("--cmd"));
     }
 
     #[test]
     fn filter_leaf_mutual_exclusion_drops_cmd_keeps_children() {
-        // 既有 $cmd 又有普通子键 → 忽略 $cmd，保留子节点作为分组。
+        // 既有 --cmd 又有普通子键 → 忽略 --cmd，保留子节点作为分组。
         let data = json!({
             "deploy": {
-                "$cmd": "echo default",
-                "$cwd": "/app",
+                "--cmd": "echo default",
+                "--cwd": "/app",
                 "prod": "echo prod",
                 "dev": "echo dev"
             }
@@ -468,8 +497,8 @@ mod tests {
         .clone();
         let result = filter_invalid_keys(&data);
         let deploy = result["deploy"].as_object().unwrap();
-        assert!(!deploy.contains_key("$cmd"));
-        assert_eq!(deploy["$cwd"], json!("/app"));
+        assert!(!deploy.contains_key("--cmd"));
+        assert_eq!(deploy["--cwd"], json!("/app"));
         assert_eq!(deploy["prod"], json!("echo prod"));
         assert_eq!(deploy["dev"], json!("echo dev"));
     }
@@ -500,7 +529,7 @@ mod tests {
 
     #[test]
     fn alias_value_meta_object() {
-        assert!(is_alias_value(&json!({"$cmd": "build.sh"})));
+        assert!(is_alias_value(&json!({"--cmd": "build.sh"})));
     }
 
     #[test]
@@ -526,7 +555,7 @@ mod tests {
 
     #[test]
     fn to_alias_from_meta() {
-        let result = to_alias_value(&json!({"$cmd": "npm run build", "$cwd": "/proj"}));
+        let result = to_alias_value(&json!({"--cmd": "npm run build", "--cwd": "/proj"}));
         match result {
             Some(AliasValue::Meta { cmd, cwd, .. }) => {
                 assert_eq!(cmd, "npm run build");
@@ -544,7 +573,7 @@ mod tests {
 
     #[test]
     fn to_alias_recursive_true() {
-        let result = to_alias_value(&json!({"$cmd": "byk build", "$recursive": true}));
+        let result = to_alias_value(&json!({"--cmd": "byk build", "--recursive": true}));
         assert!(matches!(
             result,
             Some(AliasValue::Meta {
@@ -556,7 +585,7 @@ mod tests {
 
     #[test]
     fn to_alias_recursive_absent_is_none() {
-        let result = to_alias_value(&json!({"$cmd": "byk build"}));
+        let result = to_alias_value(&json!({"--cmd": "byk build"}));
         assert!(matches!(
             result,
             Some(AliasValue::Meta {
@@ -569,7 +598,7 @@ mod tests {
     #[test]
     fn to_alias_recursive_string_value_is_coerced() {
         // 写成字符串也不该让整条别名消失
-        let result = to_alias_value(&json!({"$cmd": "byk build", "$recursive": "true"}));
+        let result = to_alias_value(&json!({"--cmd": "byk build", "--recursive": "true"}));
         assert!(matches!(
             result,
             Some(AliasValue::Meta {
@@ -582,7 +611,7 @@ mod tests {
     #[test]
     fn to_alias_recursive_weird_value_keeps_alias() {
         // 类型写错按「不放行」处理，但别名本身要留下来
-        let result = to_alias_value(&json!({"$cmd": "byk build", "$recursive": []}));
+        let result = to_alias_value(&json!({"--cmd": "byk build", "--recursive": []}));
         assert!(matches!(
             result,
             Some(AliasValue::Meta {
@@ -594,7 +623,7 @@ mod tests {
 
     #[test]
     fn definition_from_meta_recursive() {
-        let av = to_alias_value(&json!({"$cmd": "byk build", "$recursive": true})).unwrap();
+        let av = to_alias_value(&json!({"--cmd": "byk build", "--recursive": true})).unwrap();
         assert!(to_alias_definition(&av).recursive);
     }
 
@@ -675,24 +704,24 @@ mod tests {
 
     #[test]
     fn filter_keeps_group_paths_array() {
-        let data = json!({"group": {"$paths": ["./bin"], "hi": "echo hi"}})
+        let data = json!({"group": {"--paths": ["./bin"], "hi": "echo hi"}})
             .as_object()
             .unwrap()
             .clone();
         let result = filter_invalid_keys(&data);
         let group = result["group"].as_object().unwrap();
-        assert_eq!(group["$paths"], json!(["./bin"]));
+        assert_eq!(group["--paths"], json!(["./bin"]));
     }
 
     #[test]
     fn filter_drops_other_arrays_in_groups() {
-        let data = json!({"group": {"$custom": [1], "hi": "echo hi"}})
+        let data = json!({"group": {"--custom": [1], "hi": "echo hi"}})
             .as_object()
             .unwrap()
             .clone();
         let result = filter_invalid_keys(&data);
         let group = result["group"].as_object().unwrap();
-        assert!(!group.contains_key("$custom"));
+        assert!(!group.contains_key("--custom"));
     }
 
     #[test]
@@ -718,11 +747,11 @@ mod tests {
     fn normalizes_command_arrays_recursively() {
         let mut data = json!({
             "hello": ["echo hello &&", "echo world"],
-            "meta": {"$cmd": ["a", "b"], "$desc": "x"},
+            "meta": {"--cmd": ["a", "b"], "--desc": "x"},
             "group": {"nested": ["echo", "{name}"]},
             "bad": ["ok", 1],
             "empty": [],
-            "$paths": ["./bin"]
+            "--paths": ["./bin"]
         })
         .as_object()
         .unwrap()
@@ -730,10 +759,10 @@ mod tests {
         normalize_command_arrays(&mut data);
 
         assert_eq!(data["hello"], json!("echo hello && echo world"));
-        assert_eq!(data["meta"]["$cmd"], json!("a b"));
+        assert_eq!(data["meta"]["--cmd"], json!("a b"));
         assert_eq!(data["group"]["nested"], json!("echo {name}"));
         assert_eq!(data["bad"], json!(["ok", 1]));
         assert_eq!(data["empty"], json!([]));
-        assert_eq!(data["$paths"], json!(["./bin"]));
+        assert_eq!(data["--paths"], json!(["./bin"]));
     }
 }

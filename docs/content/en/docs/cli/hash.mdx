@@ -71,7 +71,7 @@ Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / 
 - **`--scope work@...`**: never checked or intercepted, loaded directly.
 - An invalid `--scope` value still reports `Invalid scope` and never reaches the check.
 
-While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk -c list`, and completion omit current-directory `work@` files. `--scope work@...` still calls them directly, and `unlock` restores the original behavior. `$private` in non-`work` domains keeps its original meaning.
+While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk -c list`, and completion omit current-directory `work@` files. `--scope work@...` still calls them directly, and `unlock` restores the original behavior. `--private` in non-`work` domains keeps its original meaning.
 
 ### The `Hash:` line in `-h`
 

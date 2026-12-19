@@ -30,19 +30,19 @@
       "title": "别名文件（对象模式）",
       "type": "object",
       "properties": {
-        "$private": {
+        "--private": {
           "description": "为 true 时不进入合并空间，只能通过 `byk --scope work@文件名 key`（`alias` 域是 `byk --scope alias@文件名 key`）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
-        "$clone": {
+        "--clone": {
           "description": "为 false 时不进入 clone 的副本（整份文件默认参与复制）。子别名自动继承；子级写 true 可重新暴露。默认 true。只影响 clone，不影响合并空间与执行。",
           "type": "boolean"
         },
-        "$cwd": {
-          "description": "文件级工作目录，所有子别名未单独指定 $cwd 时会自动继承。写 \"${work_dir}\" 可回到调用 byk 时的目录。",
+        "--cwd": {
+          "description": "文件级工作目录，所有子别名未单独指定 --cwd 时会自动继承。写 \"${work_dir}\" 可回到调用 byk 时的目录。",
           "type": "string"
         },
-        "$mode": {
+        "--mode": {
           "description": "文件级执行方式，子别名自动继承。normal 打印提示行后直接执行；interactive 逐项提示占位符、确认后执行；silent 不打印 byk 自己的提示行，stdout 只剩子进程输出。",
           "type": "string",
           "enum": [
@@ -52,15 +52,15 @@
           ],
           "default": "normal"
         },
-        "$paths": {
-          "description": "文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；分组或别名写自己的 $paths 会整体覆盖继承值（空数组表示清空），不合并。支持 ~ 和相对路径，相对路径以配置文件所在目录为基准。byk 不会自动前置任何目录：工作目录下的 node_modules/.bin 用 ${cwd_node_bin} 显式写进来。示例：[\"./scripts\", \"~/tools/bin\", \"${cwd_node_bin}\"]",
+        "--paths": {
+          "description": "文件级 PATH 目录列表，前置到 PATH 环境变量，子别名自动继承；分组或别名写自己的 --paths 会整体覆盖继承值（空数组表示清空），不合并。支持 ~ 和相对路径，相对路径以配置文件所在目录为基准。byk 不会自动前置任何目录：工作目录下的 node_modules/.bin 用 ${cwd_node_bin} 显式写进来。示例：[\"./scripts\", \"~/tools/bin\", \"${cwd_node_bin}\"]",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
-        "$var": {
-          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 $cwd 影响）、${file_dir}（当前别名文件所在目录）、${deps_dir}（该文件的专属依赖目录）、${deps_pip_bin}（其 venv 的 bin / Scripts）、${deps_npm_bin}（其 node_modules/.bin）、${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 $paths 里由执行期解析）、${python}（跨平台 Python 命令名）与 ${py_venv_init}（建 venv 的成品命令）也在这张表里，同名声明覆盖它们。路径类变量展开为绝对路径，命令类展开为命令文本。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
+        "--var": {
+          "description": "文件级变量：与内置变量合并为一张表，扫描期一次性替换文件内所有字符串值（JSON key 不动）。同名时此处覆盖内置值。内置变量 ${byk_dir}（~/.byk）、${work_dir}（调用 byk 时所在目录，不受 --cwd 影响）、${file_dir}（当前别名文件所在目录）、${deps_dir}（该文件的专属依赖目录）、${deps_pip_bin}（其 venv 的 bin / Scripts）、${deps_npm_bin}（其 node_modules/.bin）、${cwd_node_bin}（别名工作目录下的 node_modules/.bin，只在 --paths 里由执行期解析）、${python}（跨平台 Python 命令名）与 ${py_venv_init}（建 venv 的成品命令）也在这张表里，同名声明覆盖它们。路径类变量展开为绝对路径，命令类展开为命令文本。语法 ${name}，name 须符合 [A-Za-z_][A-Za-z0-9_]*。值可为字符串或平台映射（当前平台取值）。示例：{\"BASE\": \"https://github.com/o/r/releases/download/v1.0.0\", \"BIN\": {\"darwin-arm64\": \"${BASE}/mac\"}}",
           "type": "object",
           "additionalProperties": {
             "oneOf": [
@@ -101,15 +101,15 @@
     },
     "LinkFile": {
       "title": "单链接（字符串模式）",
-      "description": "根是一个路径字符串：本文件是链接文件，放弃自己的别名，内容与一切声明都来自目标文件，相对路径以目标文件所在目录为基准。key 与默认优先级仍留在本文件上，目标文件的 $private 照常生效。只支持一层，目标文件不能再是字符串。目标路径支持 ~ 与 ${...} 变量，相对路径按本文件所在目录解析。",
+      "description": "根是一个路径字符串：本文件是链接文件，放弃自己的别名，内容与一切声明都来自目标文件，相对路径以目标文件所在目录为基准。key 与默认优先级仍留在本文件上，目标文件的 --private 照常生效。只支持一层，目标文件不能再是字符串。目标路径支持 ~ 与 ${...} 变量，相对路径按本文件所在目录解析。",
       "type": "string"
     },
     "AliasObject": {
       "title": "别名对象（对象模式）",
-      "description": "使用 $cmd / $cwd / $mode / $paths / $private / $clone / $desc / $recursive 系统字段配置别名，可嵌套子别名。",
+      "description": "使用 --cmd / --cwd / --mode / --paths / --private / --clone / --desc / --recursive 系统字段配置别名，可嵌套子别名。",
       "type": "object",
       "properties": {
-        "$cmd": {
+        "--cmd": {
           "description": "执行命令（可选）：字符串，或字符串数组（按一个空格拼接成单个命令字符串）。示例：\"go build -o bin/api ./cmd/api\" 或 [\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"]",
           "oneOf": [
             {
@@ -125,20 +125,20 @@
             }
           ]
         },
-        "$private": {
+        "--private": {
           "description": "为 true 时不进入合并空间，只能精确调用；子级自动继承，写 false 可重新暴露。",
           "type": "boolean"
         },
-        "$clone": {
+        "--clone": {
           "description": "为 false 时不进入 clone 的副本；子级自动继承，写 true 可重新暴露。默认 true。只影响 clone。",
           "type": "boolean"
         },
-        "$cwd": {
-          "description": "工作目录（可选），覆盖继承的 $cwd。写 \"${work_dir}\" 可回到调用 byk 时的目录。示例：\"/project/web\"",
+        "--cwd": {
+          "description": "工作目录（可选），覆盖继承的 --cwd。写 \"${work_dir}\" 可回到调用 byk 时的目录。示例：\"/project/web\"",
           "type": "string"
         },
-        "$mode": {
-          "description": "执行方式（可选），覆盖继承的 $mode。normal 直接执行，interactive 交互确认，silent 不打印提示行。",
+        "--mode": {
+          "description": "执行方式（可选），覆盖继承的 --mode。normal 直接执行，interactive 交互确认，silent 不打印提示行。",
           "type": "string",
           "enum": [
             "normal",
@@ -146,18 +146,18 @@
             "silent"
           ]
         },
-        "$paths": {
-          "description": "PATH 目录列表（可选），整体覆盖继承的 $paths，不合并；空数组表示不给子进程额外加任何目录。",
+        "--paths": {
+          "description": "PATH 目录列表（可选），整体覆盖继承的 --paths，不合并；空数组表示不给子进程额外加任何目录。",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
-        "$desc": {
+        "--desc": {
           "description": "描述文本，在帮助页中替代命令映射显示。仅对当前别名生效，不可继承。",
           "type": "string"
         },
-        "$recursive": {
+        "--recursive": {
           "description": "为 true 时允许该别名在调用链上重复进入，用于刻意自调用（如 FOO=1 byk build）。仅对当前别名生效，不可继承，默认 false。BYK_ALLOW_RECURSION=1 可临时全局放行，链深超过 32 层始终会被拦截。",
           "type": "boolean",
           "default": false
@@ -186,7 +186,7 @@
     },
     "PlatformMap": {
       "title": "平台映射",
-      "description": "$var 取值按平台区分。平台键取自 linux-x86_64 / linux-arm64 / darwin-x86_64 / darwin-arm64 / windows-x64，键名与构建目标一一对应，写错或缺少当前平台时该变量视为未定义（`${NAME}` 原样透传）。",
+      "description": "--var 取值按平台区分。平台键取自 linux-x86_64 / linux-arm64 / darwin-x86_64 / darwin-arm64 / windows-x64，键名与构建目标一一对应，写错或缺少当前平台时该变量视为未定义（`${NAME}` 原样透传）。",
       "type": "object",
       "properties": {
         "linux-x86_64": {

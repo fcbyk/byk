@@ -73,7 +73,7 @@ fn symlink_problem(path: &Path) -> Option<String> {
 
 pub(crate) fn scan_alias_files(dir: &Path, scope: &Scope, vars: &VarTable) -> ScanResult {
     // 本地文件默认参与合并——进目录就能 `byk <key>`。
-    // 只想给本文件用（仅 `--scope work@file key` 可达）时写 `$private: true`。
+    // 只想给本文件用（仅 `--scope work@file key` 可达）时写 `--private: true`。
     let mut result = ScanResult::default();
 
     let entries = match fs::read_dir(dir) {
@@ -123,8 +123,8 @@ pub(crate) fn scan_alias_files(dir: &Path, scope: &Scope, vars: &VarTable) -> Sc
 /// 直接加载单个文件（按文件名 stem），不扫描目录。
 ///
 /// 单文件精确加载只需要目标文件，跳过其余文件的读取、解析与合并。
-/// 解析仍走 [`parse_alias_file`]，链接文件、`$var` / `${file_dir}`、继承的
-/// `$cwd` / `$mode` / `$paths` 都与扫描路径一致。
+/// 解析仍走 [`parse_alias_file`]，链接文件、`--var` / `${file_dir}`、继承的
+/// `--cwd` / `--mode` / `--paths` 都与扫描路径一致。
 pub(crate) fn load_alias_file(
     dir: &Path,
     scope: &Scope,
@@ -191,7 +191,7 @@ pub(crate) fn load_document(
     let mut file_vars = vars.clone();
     inject_file_vars(&mut file_vars, path);
 
-    // 变量替换：内置变量与文件 $var 合成一张表，扫描期一次替换完成
+    // 变量替换：内置变量与文件 --var 合成一张表，扫描期一次替换完成
     for issue in preprocess_vars(&mut data, &file_vars) {
         push_doc_diagnostic(
             diagnostics,
@@ -313,7 +313,7 @@ fn resolve_link_path(spec: &str, link_path: &Path) -> PathBuf {
     } else {
         expanded
     };
-    // 规范化，让 ${file_dir} 和 $cwd 看到的是干净路径而不是一串 ../
+    // 规范化，让 ${file_dir} 和 --cwd 看到的是干净路径而不是一串 ../
     canonical(&joined)
 }
 
@@ -362,10 +362,10 @@ fn parse_alias_file(
         return None;
     };
 
-    // $var 为文件级变量声明（已在变量替换阶段生效），移除避免泄漏为别名
-    obj.remove("$var");
+    // --var 为文件级变量声明（已在变量替换阶段生效），移除避免泄漏为别名
+    obj.remove("--var");
 
-    let inherited_cwd = match obj.remove("$cwd") {
+    let inherited_cwd = match obj.remove("--cwd") {
         None => None,
         Some(serde_json::Value::String(cwd)) => Some(cwd),
         Some(_) => {
@@ -375,8 +375,8 @@ fn parse_alias_file(
                 owner,
                 doc,
                 tr!(
-                    "$cwd must be a string; ignored",
-                    "$cwd 必须是字符串；已忽略"
+                    "--cwd must be a string; ignored",
+                    "--cwd 必须是字符串；已忽略"
                 )
                 .to_string(),
             );
@@ -384,9 +384,9 @@ fn parse_alias_file(
         }
     };
 
-    let inherited_mode = obj.remove("$mode").map(|v| Mode::from_json(&v));
+    let inherited_mode = obj.remove("--mode").map(|v| Mode::from_json(&v));
 
-    let inherited_private = match obj.remove("$private") {
+    let inherited_private = match obj.remove("--private") {
         None => false,
         Some(raw) if is_valid_private(&raw) => parse_private(&raw),
         Some(raw) => {
@@ -396,8 +396,8 @@ fn parse_alias_file(
                 owner,
                 doc,
                 trf!(
-                    "$private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
-                    "$private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
+                    "--private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
+                    "--private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
                     raw
                 ),
             );
@@ -405,8 +405,8 @@ fn parse_alias_file(
         }
     };
 
-    // $clone 只被 `clone` 读取：扫描阶段不消费，校验后移除以免泄漏进别名数据
-    if let Some(raw) = obj.remove("$clone")
+    // --clone 只被 `clone` 读取：扫描阶段不消费，校验后移除以免泄漏进别名数据
+    if let Some(raw) = obj.remove("--clone")
         && !is_valid_clone(&raw)
     {
         push_doc_diagnostic(
@@ -415,14 +415,14 @@ fn parse_alias_file(
             owner,
             doc,
             trf!(
-                "$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
-                "$clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
+                "--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
+                "--clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
                 raw
             ),
         );
     }
 
-    let inherited_paths = match obj.remove("$paths") {
+    let inherited_paths = match obj.remove("--paths") {
         None => Vec::new(),
         Some(raw) => match parse_paths(&raw) {
             Some(paths) => {
@@ -435,8 +435,8 @@ fn parse_alias_file(
                         owner,
                         doc,
                         trf!(
-                            "$paths contains {} non-string {}; ignored",
-                            "$paths 包含 {} 个非字符串{}；已忽略",
+                            "--paths contains {} non-string {}; ignored",
+                            "--paths 包含 {} 个非字符串{}；已忽略",
                             dropped,
                             if dropped == 1 {
                                 tr!("entry", "条目")
@@ -455,8 +455,8 @@ fn parse_alias_file(
                     owner,
                     doc,
                     tr!(
-                        "$paths must be an array of strings; ignored",
-                        "$paths 必须是字符串数组；已忽略"
+                        "--paths must be an array of strings; ignored",
+                        "--paths 必须是字符串数组；已忽略"
                     )
                     .to_string(),
                 );
@@ -493,7 +493,7 @@ mod tests {
         let file = dir.path().join("test.byk.json");
         std::fs::write(
             &file,
-            r#"{"$paths": ["./scripts", "~/tools/bin"], "build": "make build"}"#,
+            r#"{"--paths": ["./scripts", "~/tools/bin"], "build": "make build"}"#,
         )
         .unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
@@ -517,7 +517,7 @@ mod tests {
         let file = dir.path().join("test.byk.json");
         std::fs::write(
             &file,
-            r#"{"$paths": ["./good", 42, null, "./also-good"], "build": "echo"}"#,
+            r#"{"--paths": ["./good", 42, null, "./also-good"], "build": "echo"}"#,
         )
         .unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
@@ -529,7 +529,7 @@ mod tests {
     fn paths_empty_when_not_array() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"$paths": "not-an-array", "build": "echo"}"#).unwrap();
+        std::fs::write(&file, r#"{"--paths": "not-an-array", "build": "echo"}"#).unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
         assert_eq!(files.len(), 1);
         assert!(files[0].inherited_paths.is_empty());
@@ -539,11 +539,11 @@ mod tests {
     fn private_extracted_from_json() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"$private": true, "build": "make"}"#).unwrap();
+        std::fs::write(&file, r#"{"--private": true, "build": "make"}"#).unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
         assert_eq!(files.len(), 1);
         assert!(files[0].inherited_private);
-        assert!(!files[0].aliases.contains_key("$private"));
+        assert!(!files[0].aliases.contains_key("--private"));
     }
 
     #[test]
@@ -559,24 +559,24 @@ mod tests {
     fn clone_tag_is_not_leaked_into_aliases() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"$clone": false, "build": "make"}"#).unwrap();
+        std::fs::write(&file, r#"{"--clone": false, "build": "make"}"#).unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
         assert_eq!(files.len(), 1);
         assert!(files[0].aliases.contains_key("build"));
-        assert!(!files[0].aliases.contains_key("$clone"));
+        assert!(!files[0].aliases.contains_key("--clone"));
     }
 
     #[test]
     fn clone_invalid_value_is_reported_as_treated_true() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"$clone": "ture", "build": "make"}"#).unwrap();
+        std::fs::write(&file, r#"{"--clone": "ture", "build": "make"}"#).unwrap();
         let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
 
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.level == Level::Warning
                 && diagnostic.message.contains(
-                    "$clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); \"ture\" is treated as true",
+                    "--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); \"ture\" is treated as true",
                 )
         }));
     }
@@ -585,10 +585,10 @@ mod tests {
     fn paths_not_leaked_into_aliases() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"$paths": ["./bin"], "build": "make"}"#).unwrap();
+        std::fs::write(&file, r#"{"--paths": ["./bin"], "build": "make"}"#).unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
         assert_eq!(files.len(), 1);
-        assert!(!files[0].aliases.contains_key("$paths"));
+        assert!(!files[0].aliases.contains_key("--paths"));
     }
 
     #[test]
@@ -685,14 +685,14 @@ mod tests {
         std::fs::write(
             &file,
             r#"{
-                "$var": {"VER": "1.2.0"},
+                "--var": {"VER": "1.2.0"},
                 "hello": ["echo hello &&", "echo world"],
                 "shorthand": "echo plain",
-                "meta": {"$cmd": ["tool ${VER} &&", "echo done"], "$desc": "x"},
+                "meta": {"--cmd": ["tool ${VER} &&", "echo done"], "--desc": "x"},
                 "group": {"nested": ["echo {name}", "&& echo tail"]},
                 "bad": ["echo ok", 42],
                 "empty": [],
-                "$paths": ["./bin"]
+                "--paths": ["./bin"]
             }"#,
         )
         .unwrap();
@@ -706,7 +706,7 @@ mod tests {
         );
         assert_eq!(aliases["shorthand"], serde_json::json!("echo plain"));
         assert_eq!(
-            aliases["meta"]["$cmd"],
+            aliases["meta"]["--cmd"],
             serde_json::json!("tool 1.2.0 && echo done")
         );
         assert_eq!(

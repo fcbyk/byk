@@ -15,37 +15,38 @@ type AliasDesc = string | { zh?: string; en?: string };
 
 // 别名对象（带元数据的形式）
 type AliasObject = {
-  $cmd?: string | string[];
-  $cwd?: string;
-  $mode?: 'normal' | 'interactive' | 'silent';
-  $desc?: AliasDesc;
-  $recursive?: boolean;
-  $private?: boolean;
-  $clone?: boolean;
+  "--cmd"?: string | string[];
+  "--cwd"?: string;
+  "--mode"?: 'normal' | 'interactive' | 'silent';
+  "--desc"?: AliasDesc;
+  "--recursive"?: boolean;
+  "--private"?: boolean;
+  "--clone"?: boolean;
   [key: string]: string | string[] | AliasDesc | AliasObject | boolean | undefined;
 }
 
 // 一个 *.byk.json 文件：别名对象，或单链接字符串
 type AliasFileJSON =
   | {
-      $cwd?: string;           // 文件级 / 分组级工作目录，子别名自动继承
-      $mode?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
-      $private?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
-      $clone?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进  clone 的副本
-      $paths?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
-      $var?: Record<string, string | Record<string, string>>;  // 文件级变量
+      "--cwd"?: string;           // 文件级 / 分组级工作目录，子别名自动继承
+      "--mode"?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
+      "--private"?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
+      "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
+      "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
+      "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
       [key: string]: string | string[] | AliasObject | number | boolean | undefined;
     }
   | string;  // 单链接：指向目标文件的路径字符串
 ```
 
-文件级只解释这六个 `$` 开头的键；其余 `$xxx` 不会被当作别名，也不参与合并，保留给其他工具存放配置。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
+别名元信息字段统一以 `--` 开头。以 `-` 开头的普通 key 会被静默忽略；根级 `"$schema"` 为 JSON Schema 声明，也会被忽略。其他 `$` 开头的 key 是普通别名。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
 
 ## 别名对象
 
 ### Key 命名规则
 
 - key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
+- key 不能以 `-` 开头；这类 key 会被静默忽略，以免和命令行选项及元信息字段冲突
 - 支持中文 key 名
 - 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
@@ -53,21 +54,21 @@ type AliasFileJSON =
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `$cmd` | string \| string[] | 执行命令；数组元素按一个空格拼接 |
-| `$cwd` | string | 工作目录（可继承） |
-| `$mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
-| `$desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
-| `$recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
-| `$private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
-| `$clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
+| `--cmd` | string \| string[] | 执行命令；数组元素按一个空格拼接 |
+| `--cwd` | string | 工作目录（可继承） |
+| `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
+| `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
+| `--recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
+| `--private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
+| `--clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
 
 :::note
-含 `$cmd` 的 object 是别名叶子节点。只有 `$cwd` / `$mode` / `$private` / `$clone` 而没有 `$cmd` 的 object 是**带继承属性的分组**，本身不可执行。
+含 `--cmd` 的 object 是别名叶子节点。只有 `--cwd` / `--mode` / `--private` / `--clone` 而没有 `--cmd` 的 object 是**带继承属性的分组**，本身不可执行。
 :::
 
 ### 命令数组
 
-`$cmd` 和简写叶子值都可以写字符串数组：元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
+`--cmd` 和简写叶子值都可以写字符串数组：元素按顺序用**一个空格**拼成单个命令字符串，之后与直接写字符串完全一致，占位符、变量、banner 与执行都不变。
 
 ```json title="run.byk.json"
 {
@@ -86,7 +87,7 @@ type AliasFileJSON =
 
 ### 工作目录 cwd
 
-三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高。支持 `~`；**相对路径以别名文件所在目录为基准**解析，与你在哪个目录敲 `byk` 无关。不写 `$cwd` 时用调用时的工作目录。
+三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高。支持 `~`；**相对路径以别名文件所在目录为基准**解析，与你在哪个目录敲 `byk` 无关。不写 `--cwd` 时用调用时的工作目录。
 
 <Tabs>
 <Tab label="别名级指定">
@@ -94,8 +95,8 @@ type AliasFileJSON =
 ```json
 {
   "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/project/api"
+    "--cmd": "go mod download",
+    "--cwd": "/project/api"
   }
 }
 ```
@@ -106,10 +107,10 @@ type AliasFileJSON =
 ```json
 {
   "services": {
-    "$cwd": "/project",
+    "--cwd": "/project",
     "deps": "go mod download",
     "api": {
-      "$cwd": "/project/api",
+      "--cwd": "/project/api",
       "build": "go build -o bin/api ./cmd/api",
       "test": "go test ./... -race"
     }
@@ -124,11 +125,11 @@ type AliasFileJSON =
 
 ```json
 {
-  "$cwd": "/project",
+  "--cwd": "/project",
   "install": "go mod download",
   "start": {
-    "$cmd": "go run ./cmd/api",
-    "$cwd": "/project/api"
+    "--cmd": "go run ./cmd/api",
+    "--cwd": "/project/api"
   }
 }
 ```
@@ -138,20 +139,20 @@ type AliasFileJSON =
 </Tab>
 </Tabs>
 
-文件级 `$cwd` 会被所有子别名继承。若某个别名需要回到“敲下 byk 时”的目录，把它的 `$cwd` 写成 `"${work_dir}"`：
+文件级 `--cwd` 会被所有子别名继承。若某个别名需要回到“敲下 byk 时”的目录，把它的 `--cwd` 写成 `"${work_dir}"`：
 
 ```json
 {
-  "$cwd": "/project/web",
-  "here": { "$cmd": "pwd", "$cwd": "${work_dir}" }
+  "--cwd": "/project/web",
+  "here": { "--cmd": "pwd", "--cwd": "${work_dir}" }
 }
 ```
 
-`${work_dir}` 在扫描期就展开为绝对路径，写它等同于在配置里直接写绝对路径，因此不再参与相对路径解析。它指当前这次 byk 进程启动时的目录：别名 A 在自己的 `$cwd` 里调用 `byk B` 时，B 看到的 `${work_dir}` 是 A 的工作目录。
+`${work_dir}` 在扫描期就展开为绝对路径，写它等同于在配置里直接写绝对路径，因此不再参与相对路径解析。它指当前这次 byk 进程启动时的目录：别名 A 在自己的 `--cwd` 里调用 `byk B` 时，B 看到的 `${work_dir}` 是 A 的工作目录。
 
 ### 执行方式
 
-`$mode` 决定别名怎么跑，三态互斥，默认 `normal`。
+`--mode` 决定别名怎么跑，三态互斥，默认 `normal`。
 
 | 值 | 行为 |
 |---|---|
@@ -164,7 +165,7 @@ type AliasFileJSON =
 
 - `byk build > log.txt`、`byk build | grep error` 拿到的只有命令自己的输出；
 - stderr 不是终端时（被 `2>` 重定向、CI、编辑器任务）这两行干脆不打；
-- 想连终端上也保持安静，才写 `$mode: "silent"`。
+- 想连终端上也保持安静，才写 `--mode: "silent"`。
 
 ```bash
 byk build
@@ -174,7 +175,7 @@ byk build
 #
 # ...（go build 的输出）
 
-# "$mode": "silent" 时
+# "--mode": "silent" 时
 byk build
 # ...（只剩 go build 的输出）
 ```
@@ -190,7 +191,7 @@ byk deploy
 #    Press Enter to execute...
 ```
 
-`$mode` 支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高。
+`--mode` 支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高。
 
 <Tabs>
 <Tab label="别名级指定">
@@ -198,8 +199,8 @@ byk deploy
 ```json
 {
   "deploy": {
-    "$cmd": "deploy --env {env} --tag {version}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env} --tag {version}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -210,11 +211,11 @@ byk deploy
 ```json
 {
   "danger": {
-    "$mode": "interactive",
+    "--mode": "interactive",
     "drop": "rm -rf {path}",
     "backup": {
-      "$cmd": "rsync -a ./ {dest}",
-      "$mode": "silent"
+      "--cmd": "rsync -a ./ {dest}",
+      "--mode": "silent"
     }
   }
 }
@@ -227,11 +228,11 @@ byk deploy
 
 ```json
 {
-  "$mode": "silent",
+  "--mode": "silent",
   "build": "go build -o bin/api ./cmd/api",
   "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -248,7 +249,7 @@ byk deploy
 
 ### 递归保护
 
-`$cmd` 是任意 shell 字符串，它完全可以再调用 byk —— 包括解析回自己。把 `add` 的 `$cmd` 写成
+`--cmd` 是任意 shell 字符串，它完全可以再调用 byk —— 包括解析回自己。把 `add` 的 `--cmd` 写成
 `byk add`，每一层都会再展开同一个别名；每层都是独立进程，没有栈溢出这种天然上限，
 只有进程数一路往上涨，直到机器吃不下为止。
 
@@ -268,8 +269,8 @@ Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.
 ```json
 {
   "build": {
-    "$cmd": "FOO=1 byk build",
-    "$recursive": true
+    "--cmd": "FOO=1 byk build",
+    "--recursive": true
   }
 }
 ```
@@ -281,20 +282,20 @@ BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
 放行只取消「同一别名重入」这一项检查，深度上限照样生效。
 
 :::note
-`$recursive` 只对当前别名生效、不继承。`$mode: "silent"` 也压不住这条错误——
+`--recursive` 只对当前别名生效、不继承。`--mode: "silent"` 也压不住这条错误——
 它本来就是用来说明「命令为什么卡住」的。
 :::
 
 ### 描述文本
 
-`$desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。直接写字符串时中英文界面共用；写成 `{ "zh": ..., "en": ... }` 时按界面语言（`lang` 设置）取用，缺一种语言就回落到另一种。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
+`--desc` 替代仪表盘里默认显示的命令文本，仅对当前别名生效、不继承。直接写字符串时中英文界面共用；写成 `{ "zh": ..., "en": ... }` 时按界面语言（`lang` 设置）取用，缺一种语言就回落到另一种。写在分组上时，一旦有第二个文件贡献该分组，描述会被丢弃，回落到 `Alias group`。
 
 ```json
 {
   "更新版本号": {
-    "$mode": "interactive",
-    "$cmd": "cz bump {version}",
-    "$desc": {
+    "--mode": "interactive",
+    "--cmd": "cz bump {version}",
+    "--desc": {
       "zh": "交互式更新版本号",
       "en": "Bump the version interactively"
     }
@@ -314,37 +315,37 @@ Aliases:
   更新版本号  cz bump {version}
 ```
 
-只有在没有描述时，解析后的 `$cwd` 才会以括号追加在命令后面；有描述时只保留这一行摘要，不再显示工作目录。
+只有在没有描述时，解析后的 `--cwd` 才会以括号追加在命令后面；有描述时只保留这一行摘要，不再显示工作目录。
 
 ### PATH 目录
 
-`$paths` 在执行别名前把目录前置到 `PATH`，让别名可以直接调用这些目录下的可执行文件。
+`--paths` 在执行别名前把目录前置到 `PATH`，让别名可以直接调用这些目录下的可执行文件。
 
-**可写在文件、分组或别名对象上**，逐层继承，和 `$cwd` / `$mode` 一样：子级写了 `$paths` 就**整体覆盖**父级的列表，**不合并**；写空数组 `[]` 表示清空继承来的路径。
+**可写在文件、分组或别名对象上**，逐层继承，和 `--cwd` / `--mode` 一样：子级写了 `--paths` 就**整体覆盖**父级的列表，**不合并**；写空数组 `[]` 表示清空继承来的路径。
 
 ```json title="run.byk.json"
 {
-  "$paths": ["./scripts", "~/tools/bin"],
+  "--paths": ["./scripts", "~/tools/bin"],
   "deploy": "deploy.sh",
   "check": "lint.sh",
-  "sys-python": { "$cmd": "python", "$paths": [] }
+  "sys-python": { "--cmd": "python", "--paths": [] }
 }
 ```
 
 - 相对路径以配置文件所在目录为基准解析，`~` 会展开
 - **不存在的目录静默跳过**，不会出现在子进程的 `PATH` 里
-- `$paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
+- `--paths` 的顺序就是 `PATH` 里的优先级顺序，越靠前越优先
 - byk **不再自动前置任何目录**：工作目录下的 `node_modules/.bin` 要用 `${cwd_node_bin}` 显式写进来，文件自己的依赖 bin 用 `${deps_pip_bin}` / `${deps_npm_bin}`（见[变量](#变量)）
 - 因此空数组 `[]` 表示不给子进程额外加任何目录
 
 ### 变量
 
-变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量里，路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，值是可直接放进 `$cmd` 的 shell 文本；`${file_stem}` 是名字类，展开为文件自身的 stem，既非路径也非命令：
+变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量里，路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，值是可直接放进 `--cmd` 的 shell 文本；`${file_stem}` 是名字类，展开为文件自身的 stem，既非路径也非命令：
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `$cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.json` → `tool`，匿名 `.byk.json` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `$paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
-| `$var` 声明 | 文件级自定义变量 |
+| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `--cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.json` → `tool`，匿名 `.byk.json` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `--paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
+| `--var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
 
@@ -352,7 +353,7 @@ Aliases:
 
 ```json title="run.byk.json"
 {
-  "$var": {
+  "--var": {
     "BASE": "https://github.com/owner/repo/releases/download",
     "VER": {
       "darwin-arm64": "tool-mac",
@@ -368,9 +369,9 @@ Aliases:
 |------|------|
 | 语法 | `${name}`，花括号是定界符，必须写 |
 | 裸 `$xx` | 不识别，原样交给 shell（`$HOME`、`$PATH` 照常由 shell 展开） |
-| 生效范围 | 文件级，替换 `$cmd` / `$cwd` / `$paths` 等所有字符串值；JSON key 不动 |
-| 展开结果 | 路径类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `$cwd` 覆盖继承值。命令类变量（`${python}` / `${py_venv_init}` / `${init_deps}`）展开为命令文本；`${file_stem}` 展开为文件自身的 stem（`tool` 或 `@`） |
-| 覆盖 | `$var` 与内置同名时取 `$var` 的值 |
+| 生效范围 | 文件级，替换 `--cmd` / `--cwd` / `--paths` 等所有字符串值；JSON key 不动 |
+| 展开结果 | 路径类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `--cwd` 覆盖继承值。命令类变量（`${python}` / `${py_venv_init}` / `${init_deps}`）展开为命令文本；`${file_stem}` 展开为文件自身的 stem（`tool` 或 `@`） |
+| 覆盖 | `--var` 与内置同名时取 `--var` 的值 |
 | 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
 | 转义 | `\${byk_dir}` 原样交给 shell，最终打印字面量 `${byk_dir}` |
 | 平台映射 | 值可为平台映射（`linux-x86_64` / `linux-arm64` / `darwin-x86_64` / `darwin-arm64` / `windows-x64`），取当前平台的值 |
@@ -378,15 +379,15 @@ Aliases:
 | 未定义 | `${XXX}` 原样保留；`args` 是参数占位符保留名，声明会被忽略 |
 | 非法名 | 不符合标识符规则的名字被忽略，并在 stderr 提示 |
 
-`${cwd_node_bin}` 依赖别名的实际工作目录（`$cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `$paths` 里由执行期替换。写进 `$cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
+`${cwd_node_bin}` 依赖别名的实际工作目录（`--cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `--paths` 里由执行期替换。写进 `--cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
 
-**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `$paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `$cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`$var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file json --expand` 不跟随链接，按链接文件自己的名字算）。
+**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `--paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `--cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`--var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file json --expand` 不跟随链接，按链接文件自己的名字算）。
 
 ```json title="tool.byk.json"
 {
-  "$paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
+  "--paths": ["${deps_pip_bin}", "${deps_npm_bin}"],
   "setup": "${init_deps} && (test -d \"${deps_pip_bin}\" || ${py_venv_init})",
-  "run": { "$cmd": "tool --version", "$paths": ["${deps_dir}/bin"] },
+  "run": { "--cmd": "tool --version", "--paths": ["${deps_dir}/bin"] },
   "clean": "rm -rf \"${deps_dir}\""
 }
 ```
@@ -409,10 +410,10 @@ Aliases:
 | 变量 | 指向 |
 |------|------|
 | `${file_dir}` | 别名文件所在目录 |
-| `${work_dir}` | 调用 byk 时的目录，不受任何 `$cwd` 继承影响 |
-| `$cwd` / `$PWD` | 命令实际执行目录 |
+| `${work_dir}` | 调用 byk 时的目录，不受任何 `--cwd` 继承影响 |
+| `--cwd` / `$PWD` | 命令实际执行目录 |
 
-不要用 shell 的 `$PWD` 找调用目录：byk 用 `$cwd` 作为子进程的工作目录启动 shell，`$PWD` 会被重置成 `$cwd`，永远拿不到调用时的目录；Windows 的 `%CD%` 同理。需要调用目录时用 `${work_dir}`。
+不要用 shell 的 `$PWD` 找调用目录：byk 用 `--cwd` 作为子进程的工作目录启动 shell，`$PWD` 会被重置成 `--cwd`，永远拿不到调用时的目录；Windows 的 `%CD%` 同理。需要调用目录时用 `${work_dir}`。
 
 ### 调用示例
 
@@ -424,13 +425,13 @@ Aliases:
   "dev": "go run ./cmd/api",
 
   "install": {
-    "$cmd": "go mod download",
-    "$cwd": "/Users/me/project/api"
+    "--cmd": "go mod download",
+    "--cwd": "/Users/me/project/api"
   },
 
   "deploy": {
-    "$cmd": "deploy --env {env}",
-    "$mode": "interactive"
+    "--cmd": "deploy --env {env}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -516,7 +517,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 ```json title="~/proj/web/run.byk.json"
 {
-  "$cwd": ".",
+  "--cwd": ".",
   "build": "node build.js",
   "deploy": "node deploy.js"
 }
@@ -533,7 +534,7 @@ byk --scope alias@ops build # 走链接的 key
 | 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
 | 只允许一层 | 目标文件本身不能也是字符串，否则报错并跳过该文件 |
 | 身份 | key、`work@`/`alias@` 前缀来自链接；其余全部来自目标 |
-| `$private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
+| `--private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
 
 :::note
 目标缺失、JSON 损坏时，只跳过该文件，其他别名照常可用。
@@ -548,7 +549,7 @@ byk --scope alias@ops build # 走链接的 key
 - **同一路径既是叶子又是分组也是冲突。** 整条路径都不可用，包括它下面的 token。
 - 冲突节点会阻断其下所有内容；报错只指向遍历到的第一个冲突节点，比如 `byk aaa bbb ccc` 会报 `aaa.bbb`，不再看 `ccc`。
 
-分组的 `$desc` 只在分组来自单一文件时保留；一旦第二个文件也贡献了它，描述丢弃，显示回 `Alias group`。这种由多个文件拼成的分组会把计数写成 `#merge-N`，例如 `Alias group #merge-5`；颜色与普通计数相同，只有冲突用黄色高亮。
+分组的 `--desc` 只在分组来自单一文件时保留；一旦第二个文件也贡献了它，描述丢弃，显示回 `Alias group`。这种由多个文件拼成的分组会把计数写成 `#merge-N`，例如 `Alias group #merge-5`；颜色与普通计数相同，只有冲突用黄色高亮。
 
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
@@ -558,15 +559,15 @@ byk --scope alias@ops build # 走链接的 key
 
 ### 可见性
 
-`$private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件地址>` 指定文件后调用。
+`--private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件地址>` 指定文件后调用。
 
-它和 `$cwd` / `$mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
+它和 `--cwd` / `--mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
 ```json title="run.byk.json"
 {
   "shared": "echo everyone-can-run-this",
   "scratch": {
-    "$private": true,
+    "--private": true,
     "deploy": "deploy --env {env}"
   }
 }
@@ -574,39 +575,39 @@ byk --scope alias@ops build # 走链接的 key
 
 `byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope work@run scratch deploy`。
 
-整个文件都不进合并空间时，把 `$private` 写在文件根：
+整个文件都不进合并空间时，把 `--private` 写在文件根：
 
 ```json title="local.byk.json"
 {
-  "$private": true,
+  "--private": true,
   "deploy": "deploy --env {env}"
 }
 ```
 
 :::note
-`$private` 只影响合并空间；`--scope` 始终能调到，包括 private 分组里的别名。
+`--private` 只影响合并空间；`--scope` 始终能调到，包括 private 分组里的别名。
 :::
 
 ### 克隆
 
-`$clone: false` 把一段别名标成"自己的"：`clone` 永远不复制它。它只是复制期的标签，不影响合并空间、执行、补全或任何其他查找。
+`--clone: false` 把一段别名标成"自己的"：`clone` 永远不复制它。它只是复制期的标签，不影响合并空间、执行、补全或任何其他查找。
 
-和 `$private` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `true` 可以重新暴露。
+和 `--private` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `true` 可以重新暴露。
 
 ```json title="run.byk.json"
 {
-  "$clone": false,
-  "shared": { "$clone": true, "whoami": "whoami" },
+  "--clone": false,
+  "shared": { "--clone": true, "whoami": "whoami" },
   "deploy": "deploy --prod"
 }
 ```
 
 clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔除后什么都不剩，`clone` 会直接拒绝、不落盘。这个标记本身也不会出现在副本里。
 
-`$private` 和 `$clone` 相互独立：既要避开合并空间、又要避开 clone 副本时，两个都写。
+`--private` 和 `--clone` 相互独立：既要避开合并空间、又要避开 clone 副本时，两个都写。
 
 :::note
-`$clone` 只约束 `byk  clone`。`cp`、git、用其他方式拉取文件仍然能看到原始字节——它是声明式约定，不是加密。
+`--clone` 只约束 `byk  clone`。`cp`、git、用其他方式拉取文件仍然能看到原始字节——它是声明式约定，不是加密。
 :::
 
 ### 文件作用域
@@ -627,7 +628,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 - 文件不存在 → `Alias file not found: work@release`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
-- 路径段以 `$` 开头 → `Not an alias (reserved $ field)`；`$` 字段是保留字段或自定义元数据，不是别名
+- 路径段以 `-` 开头 → 该 key 会被忽略，无法寻址；根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名
 - 以上都以退出码 1 结束
 - 不给路径时列出文件里的全部别名；落到分组列出子别名而不是执行
-- `--scope` 只改查找范围，不改执行环境：`$cwd` 仍相对别名文件解析
+- `--scope` 只改查找范围，不改执行环境：`--cwd` 仍相对别名文件解析

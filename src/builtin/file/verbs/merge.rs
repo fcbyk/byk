@@ -99,7 +99,7 @@ fn parse_args(args: &[String]) -> Result<String, String> {
     source.ok_or_else(|| tr!("merge requires a source", "merge 需要一个来源").to_string())
 }
 
-/// 合并时只展开来源自己的 `$var` 与 `file_dir`；`work_dir` 保持符号，
+/// 合并时只展开来源自己的 `--var` 与 `file_dir`；`work_dir` 保持符号，
 /// 表示未来调用目录。
 fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
     let mut vars = VarTable::new();
@@ -116,7 +116,7 @@ fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
 struct Ctx {
     target_path: PathBuf,
     source_label: String,
-    /// 本地来源的目录：相对 `$cwd` / `$paths` 要按它绝对化；远程为 `None`。
+    /// 本地来源的目录：相对 `--cwd` / `--paths` 要按它绝对化；远程为 `None`。
     source_dir: Option<String>,
     stripped: usize,
 }
@@ -129,7 +129,7 @@ struct Outcome {
     relative_paths_left: bool,
 }
 
-/// 把已展开变量、已剔除 `$clone: false` 的来源并入目标根对象。
+/// 把已展开变量、已剔除 `--clone: false` 的来源并入目标根对象。
 fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome, String> {
     let target = root
         .as_object_mut()
@@ -149,7 +149,7 @@ fn merge_document(root: &mut Value, source: &Value, ctx: &Ctx) -> Result<Outcome
     let mut outcome = Outcome::default();
 
     for (key, value) in source {
-        if key.starts_with('$') {
+        if key.starts_with('-') {
             continue;
         }
         if target.contains_key(key) {
@@ -184,23 +184,23 @@ impl Level {
     fn of(object: &Map<String, Value>) -> Self {
         Self {
             cwd: object
-                .get("$cwd")
+                .get("--cwd")
                 .and_then(Value::as_str)
                 .map(str::to_string),
             mode: object
-                .get("$mode")
+                .get("--mode")
                 .map(Mode::from_json)
                 .unwrap_or(Mode::Normal),
-            private: object.get("$private").map(parse_private).unwrap_or(false),
+            private: object.get("--private").map(parse_private).unwrap_or(false),
             paths: object
-                .get("$paths")
+                .get("--paths")
                 .and_then(parse_paths)
                 .unwrap_or_default(),
         }
     }
 }
 
-/// `$cwd` / `$mode` / `$paths` / `$private` 的下沉值。
+/// `--cwd` / `--mode` / `--paths` / `--private` 的下沉值。
 ///
 /// 任一方声明过就写：来源有的写来源值，来源缺的用显式默认值抵消目标自己的继承，
 /// 否则别名搬过来后会跟着目标文件的行为走。
@@ -208,28 +208,28 @@ fn sinks_for(source: &Level, target: &Level) -> Vec<(&'static str, Value)> {
     let mut sinks = Vec::new();
 
     match &source.cwd {
-        Some(cwd) => sinks.push(("$cwd", Value::String(cwd.clone()))),
+        Some(cwd) => sinks.push(("--cwd", Value::String(cwd.clone()))),
         None if target.cwd.is_some() => {
-            sinks.push(("$cwd", Value::String("${work_dir}".to_string())));
+            sinks.push(("--cwd", Value::String("${work_dir}".to_string())));
         }
         None => {}
     }
 
     if source.mode != target.mode {
-        sinks.push(("$mode", Value::String(source.mode.as_str().to_string())));
+        sinks.push(("--mode", Value::String(source.mode.as_str().to_string())));
     }
 
     if !source.paths.is_empty() {
         sinks.push((
-            "$paths",
+            "--paths",
             Value::Array(source.paths.iter().cloned().map(Value::String).collect()),
         ));
     } else if !target.paths.is_empty() {
-        sinks.push(("$paths", Value::Array(Vec::new())));
+        sinks.push(("--paths", Value::Array(Vec::new())));
     }
 
     if source.private != target.private {
-        sinks.push(("$private", Value::Bool(source.private)));
+        sinks.push(("--private", Value::Bool(source.private)));
     }
 
     sinks
@@ -262,23 +262,23 @@ fn apply_sinks(value: &mut Value, sinks: &[(&'static str, Value)]) {
 /// 把命令值（字符串或数组）包装成带下沉属性的对象。
 fn alias_with_metadata(cmd: Value, sinks: &[(&'static str, Value)]) -> Value {
     let mut object = Map::new();
-    object.insert("$cmd".to_string(), cmd);
+    object.insert("--cmd".to_string(), cmd);
     for (key, sink) in sinks {
         object.insert((*key).to_string(), sink.clone());
     }
     Value::Object(object)
 }
 
-/// 递归把 `$cwd` / `$paths` 里的相对值按来源目录绝对化。
+/// 递归把 `--cwd` / `--paths` 里的相对值按来源目录绝对化。
 ///
 /// `~` 与仍带 `${...}` 的值保持原样：前者交给执行期展开，后者本身就表示动态目录。
 fn absolutize_relative(value: &mut Value, dir: Option<&str>, relative_left: &mut bool) {
     match value {
         Value::Object(object) => {
-            if let Some(Value::String(cwd)) = object.get_mut("$cwd") {
+            if let Some(Value::String(cwd)) = object.get_mut("--cwd") {
                 absolutize_one(cwd, dir, relative_left);
             }
-            if let Some(Value::Array(paths)) = object.get_mut("$paths") {
+            if let Some(Value::Array(paths)) = object.get_mut("--paths") {
                 for item in paths {
                     if let Value::String(path) = item {
                         absolutize_one(path, dir, relative_left);
@@ -286,7 +286,7 @@ fn absolutize_relative(value: &mut Value, dir: Option<&str>, relative_left: &mut
                 }
             }
             for (key, child) in object.iter_mut() {
-                if key != "$cwd" && key != "$paths" {
+                if key != "--cwd" && key != "--paths" {
                     absolutize_relative(child, dir, relative_left);
                 }
             }
@@ -351,8 +351,8 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
         eprintln!(
             "{}",
             trf!(
-                "Skipped {} {} marked $clone: false",
-                "已跳过 {} 个标记 $clone: false 的{}",
+                "Skipped {} {} marked --clone: false",
+                "已跳过 {} 个标记 --clone: false 的{}",
                 ctx.stripped,
                 plural_alias(ctx.stripped)
             )
@@ -385,8 +385,8 @@ fn report(ctx: &Ctx, outcome: &Outcome) {
         eprintln!(
             "{}",
             trf!(
-                "Warning: {}: relative $cwd / $paths now resolve against {}",
-                "警告：{}：相对 $cwd / $paths 现在按 {} 解析",
+                "Warning: {}: relative --cwd / --paths now resolve against {}",
+                "警告：{}：相对 --cwd / --paths 现在按 {} 解析",
                 ctx.source_label,
                 ctx.target_path.display()
             )
@@ -453,10 +453,10 @@ mod tests {
         let (target, _) = merge(
             json!({}),
             json!({
-                "$cwd": project.to_string_lossy().to_string(),
-                "$mode": "silent",
-                "$private": true,
-                "$paths": ["./bin"],
+                "--cwd": project.to_string_lossy().to_string(),
+                "--mode": "silent",
+                "--private": true,
+                "--paths": ["./bin"],
                 "build": "cargo build"
             }),
             &ctx,
@@ -466,11 +466,11 @@ mod tests {
         assert_eq!(
             target["build"],
             json!({
-                "$cmd": "cargo build",
-                "$cwd": project.to_string_lossy().to_string(),
-                "$mode": "silent",
-                "$private": true,
-                "$paths": [source_dir.join("bin").to_string_lossy().to_string()]
+                "--cmd": "cargo build",
+                "--cwd": project.to_string_lossy().to_string(),
+                "--mode": "silent",
+                "--private": true,
+                "--paths": [source_dir.join("bin").to_string_lossy().to_string()]
             })
         );
     }
@@ -482,10 +482,10 @@ mod tests {
 
         let (target, _) = merge(
             json!({
-                "$cwd": "/app",
-                "$mode": "silent",
-                "$paths": ["./bin"],
-                "$private": true
+                "--cwd": "/app",
+                "--mode": "silent",
+                "--paths": ["./bin"],
+                "--private": true
             }),
             json!({"run": "echo run"}),
             &ctx,
@@ -495,11 +495,11 @@ mod tests {
         assert_eq!(
             target["run"],
             json!({
-                "$cmd": "echo run",
-                "$cwd": "${work_dir}",
-                "$mode": "normal",
-                "$paths": [],
-                "$private": false
+                "--cmd": "echo run",
+                "--cwd": "${work_dir}",
+                "--mode": "normal",
+                "--paths": [],
+                "--private": false
             })
         );
     }
@@ -512,15 +512,15 @@ mod tests {
         let (target, _) = merge(
             json!({}),
             json!({
-                "$cwd": "/src",
-                "run": {"$cmd": "echo run", "$cwd": "/own", "$paths": []}
+                "--cwd": "/src",
+                "run": {"--cmd": "echo run", "--cwd": "/own", "--paths": []}
             }),
             &ctx,
         )
         .unwrap();
 
-        assert_eq!(target["run"]["$cwd"], "/own");
-        assert_eq!(target["run"]["$paths"], json!([]));
+        assert_eq!(target["run"]["--cwd"], "/own");
+        assert_eq!(target["run"]["--paths"], json!([]));
     }
 
     #[test]
@@ -532,20 +532,20 @@ mod tests {
         let (target, _) = merge(
             json!({}),
             json!({
-                "run": {"$cmd": "x", "$cwd": "./sub", "$paths": ["~/bin", "${work_dir}/t"]},
-                "group": {"$paths": ["./g"], "a": "echo a"}
+                "run": {"--cmd": "x", "--cwd": "./sub", "--paths": ["~/bin", "${work_dir}/t"]},
+                "group": {"--paths": ["./g"], "a": "echo a"}
             }),
             &ctx,
         )
         .unwrap();
 
         assert_eq!(
-            target["run"]["$cwd"],
+            target["run"]["--cwd"],
             json!(source_dir.join("sub").to_string_lossy().to_string())
         );
-        assert_eq!(target["run"]["$paths"], json!(["~/bin", "${work_dir}/t"]));
+        assert_eq!(target["run"]["--paths"], json!(["~/bin", "${work_dir}/t"]));
         assert_eq!(
-            target["group"]["$paths"],
+            target["group"]["--paths"],
             json!([source_dir.join("g").to_string_lossy().to_string()])
         );
     }
@@ -557,12 +557,12 @@ mod tests {
 
         let (target, outcome) = merge(
             json!({}),
-            json!({"run": {"$cmd": "x", "$cwd": "./sub"}}),
+            json!({"run": {"--cmd": "x", "--cwd": "./sub"}}),
             &ctx,
         )
         .unwrap();
 
-        assert_eq!(target["run"]["$cwd"], "./sub");
+        assert_eq!(target["run"]["--cwd"], "./sub");
         assert!(outcome.relative_paths_left);
     }
 
@@ -591,7 +591,7 @@ mod tests {
         let source = temp.path().join("src.byk.json");
         fs::write(
             &source,
-            r#"{"keep": "echo keep", "mine": {"$cmd": "echo mine", "$clone": false}}"#,
+            r#"{"keep": "echo keep", "mine": {"--cmd": "echo mine", "--clone": false}}"#,
         )
         .unwrap();
 
@@ -617,8 +617,8 @@ mod tests {
         let (target, _) = merge(
             json!({}),
             json!({
-                "$cwd": "/app",
-                "$mode": "silent",
+                "--cwd": "/app",
+                "--mode": "silent",
                 "build": ["cargo build &&", "cargo test"]
             }),
             &ctx,
@@ -628,9 +628,9 @@ mod tests {
         assert_eq!(
             target["build"],
             json!({
-                "$cmd": ["cargo build &&", "cargo test"],
-                "$cwd": "/app",
-                "$mode": "silent"
+                "--cmd": ["cargo build &&", "cargo test"],
+                "--cwd": "/app",
+                "--mode": "silent"
             })
         );
     }

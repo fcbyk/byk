@@ -22,8 +22,8 @@ byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.json`，文件
   "build": "go build -trimpath -ldflags \"-s -w\" -o bin/api ./cmd/api",
   "test": "go test ./... -race",
   "deploy": {
-    "$cmd": "./scripts/deploy.sh --env {env}",
-    "$mode": "interactive"
+    "--cmd": "./scripts/deploy.sh --env {env}",
+    "--mode": "interactive"
   }
 }
 ```
@@ -34,7 +34,7 @@ byk test
 byk deploy
 ```
 
-`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`$mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
+`{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`--mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 

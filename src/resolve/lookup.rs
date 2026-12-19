@@ -30,7 +30,7 @@ pub enum LookupFailure {
         file_key: String,
         reason: String,
     },
-    /// `$` 开头的路径段是保留字段或给其他程序的自定义字段，永远不是别名。
+    /// `-` 开头的路径段是保留前缀，永远不是别名。
     ReservedField {
         file_key: String,
         path: String,
@@ -72,8 +72,8 @@ impl LookupFailure {
                 reason
             ),
             LookupFailure::ReservedField { file_key, path } => trf!(
-                "Not an alias (reserved $ field): {} {}",
-                "不是别名（保留的 $ 字段）：{} {}",
+                "Not an alias (reserved - prefix): {} {}",
+                "不是别名（保留的 - 前缀）：{} {}",
                 file_key,
                 path
             ),
