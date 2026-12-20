@@ -2,6 +2,7 @@
 
 use rustyline::DefaultEditor;
 use std::collections::{HashMap, HashSet};
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::process::exit;
 
@@ -157,6 +158,155 @@ fn prompt_line(rl: &mut DefaultEditor, prompt: &str) -> String {
             exit(0);
         }
     }
+}
+
+/// 单键 y/n 确认：按 y 立即执行，按 n 立即取消，其他键提示后继续等待。
+fn confirm_execute() -> bool {
+    let prompt = tr!("  Proceed? [y/n] ", "  是否执行？[y/n] ");
+    let invalid = tr!(
+        "  Invalid input. Please press 'y' to proceed, or 'n' to abort.",
+        "  输入无效。请按 'y' 执行，或按 'n' 取消。"
+    );
+    let interactive = io::stdin().is_terminal();
+
+    print!("{}", prompt);
+    let _ = io::stdout().flush();
+    let mut prompt_open = true;
+
+    loop {
+        let Some(ch) = read_key(interactive) else {
+            if prompt_open && interactive {
+                println!();
+            }
+            return false;
+        };
+        match ch {
+            'y' | 'Y' => {
+                if prompt_open {
+                    if interactive {
+                        println!("y");
+                    } else {
+                        println!();
+                    }
+                }
+                return true;
+            }
+            'n' | 'N' => {
+                if prompt_open {
+                    if interactive {
+                        println!("n");
+                    } else {
+                        println!();
+                    }
+                }
+                return false;
+            }
+            '\x03' | '\x04' => {
+                if prompt_open && interactive {
+                    println!();
+                }
+                return false;
+            }
+            _ => {
+                if prompt_open {
+                    if interactive && !ch.is_control() {
+                        println!("{}", ch);
+                    } else {
+                        println!();
+                    }
+                    prompt_open = false;
+                }
+                println!("{}", invalid);
+            }
+        }
+    }
+}
+
+/// 读取一个按键；终端下关闭行缓冲与回显，管道下从 stdin 读一个字节。
+fn read_key(interactive: bool) -> Option<char> {
+    if interactive {
+        read_key_tty()
+    } else {
+        read_key_pipe()
+    }
+}
+
+fn read_key_pipe() -> Option<char> {
+    use std::io::Read;
+
+    let mut buf = [0u8; 1];
+    match io::stdin().lock().read(&mut buf) {
+        Ok(1) => Some(buf[0] as char),
+        _ => None,
+    }
+}
+
+#[cfg(unix)]
+fn read_key_tty() -> Option<char> {
+    use std::os::fd::AsRawFd;
+
+    let fd = io::stdin().as_raw_fd();
+    let mut original: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(fd, &mut original) } != 0 {
+        return read_key_pipe();
+    }
+    let mut raw = original;
+    raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
+    raw.c_cc[libc::VMIN] = 1;
+    raw.c_cc[libc::VTIME] = 0;
+    if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) } != 0 {
+        return read_key_pipe();
+    }
+
+    let mut buf = [0u8; 1];
+    let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), 1) };
+    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+    if n == 1 { Some(buf[0] as char) } else { None }
+}
+
+#[cfg(windows)]
+fn read_key_tty() -> Option<char> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Console::{
+        ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, GetConsoleMode, GetStdHandle,
+        ReadConsoleW, STD_INPUT_HANDLE, SetConsoleMode,
+    };
+
+    let handle = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+        return read_key_pipe();
+    }
+    let mut original = 0u32;
+    if unsafe { GetConsoleMode(handle, &mut original) } == 0 {
+        return read_key_pipe();
+    }
+    let raw = original & !(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
+    if unsafe { SetConsoleMode(handle, raw) } == 0 {
+        return read_key_pipe();
+    }
+
+    let mut buf = [0u16; 1];
+    let mut read = 0u32;
+    let ok = unsafe {
+        ReadConsoleW(
+            handle,
+            buf.as_mut_ptr().cast(),
+            1,
+            &mut read,
+            std::ptr::null(),
+        )
+    };
+    unsafe { SetConsoleMode(handle, original) };
+    if ok != 0 && read == 1 {
+        char::from_u32(buf[0] as u32)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn read_key_tty() -> Option<char> {
+    read_key_pipe()
 }
 
 /// 直接执行数组的交互确认：逐项提示占位符，确认解析后的 argv 后直接执行。
@@ -360,10 +510,7 @@ pub(super) fn execute_interactive_exec_impl(
 
     let argv = render_exec_argv(template, &values);
     println!("~ \x1b[1;32m{}\x1b[0m", join(&argv));
-    if rl
-        .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
-        .is_err()
-    {
+    if !confirm_execute() {
         println!("{}", tr!("\nCancelled", "\n已取消"));
         exit(0);
     }
@@ -396,16 +543,15 @@ pub(super) fn execute_interactive_impl(
         exit(1);
     });
 
-    display_interactive_template(command, placeholders);
+    if !placeholders.is_empty() {
+        display_interactive_template(command, placeholders);
+    }
 
     if no_placeholders {
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
         println!("~ \x1b[1;32m{}\x1b[0m", final_command);
 
-        if rl
-            .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
-            .is_err()
-        {
+        if !confirm_execute() {
             println!("{}", tr!("\nCancelled", "\n已取消"));
             exit(0);
         }
@@ -613,10 +759,7 @@ pub(super) fn execute_interactive_impl(
     };
 
     println!("~ \x1b[1;32m{}\x1b[0m", final_command);
-    if rl
-        .readline(tr!("  Press Enter to execute...", "  按回车执行…"))
-        .is_err()
-    {
+    if !confirm_execute() {
         println!("{}", tr!("\nCancelled", "\n已取消"));
         exit(0);
     }

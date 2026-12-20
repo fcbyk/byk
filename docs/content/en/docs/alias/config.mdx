@@ -250,7 +250,7 @@ A file-level `--cwd` is inherited by every child alias. If one alias needs to re
 | Value | Behavior |
 |---|---|
 | `normal` | Print the hint lines, then run directly |
-| `interactive` | Print the hint lines, ask for each placeholder, then wait for Enter |
+| `interactive` | Print the hint lines, ask for each placeholder, then confirm with a single y/n key |
 | `silent` | Say nothing even on a terminal (a pipe already gets nothing) |
 
 Before running, byk prints two lines to **stderr**: the matched alias as `<file key>.<alias path>` (plus the working directory), then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
@@ -280,10 +280,10 @@ byk deploy
 #   env: staging
 #   version: v2.0
 # ~ deploy --env staging --tag v2.0     ← bold green
-#    Press Enter to execute...
+#    Proceed? [y/n] y
 ```
 
-In interactive mode, `${args}` / `${...args}` are prompted too: the `args:` / `...args:` prompt shows the remaining command-line arguments as a hint and appends the words you type, after the other placeholders and before the final Enter confirmation.
+In interactive mode, `${args}` / `${...args}` are prompted too: the `args:` / `...args:` prompt shows the remaining command-line arguments as a hint and appends the words you type, after the other placeholders and before the final y/n confirmation. The confirmation reads a single key: `y` runs immediately, `n` cancels, and any other key shows an indented invalid-input hint while waiting for `y`/`n`.
 
 `--mode` inherits through three levels — file, group, alias — with the closest one winning.
 

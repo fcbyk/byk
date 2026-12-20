@@ -20,13 +20,14 @@
 - **`paths alias-files`**: `byk -c paths alias-files` lists every scanned alias file as `key: absolute path`; an optional domain limits it to one domain, and `--json` prints a `key → path` map
 - **`-c` prefixes**: a unique prefix names a builtin after `-c` — `byk -c p` → `paths`, `byk -c res` → `resolve`; ambiguous prefixes list the matches
 - **Dash-prefixed aliases**: ordinary alias keys may start with `-` while the fixed `--` metadata names stay reserved; `--` ends CLI option parsing — `byk -- -deploy`, `byk -c resolve -- -deploy`
+- **Interactive confirmation**: the final confirmation takes a single `y`/`n` key instead of Enter — `y` runs immediately, `n` cancels, and other keys show an indented invalid-input hint while waiting for `y`/`n`
 
 ### Bug Fixes
 
 - **Messages**: `file` help marks broken symlinks, and error hints spell out the full runnable `byk -c file ...` command; `merge`, remote fetches, `check`, `config`, `tap`, and the `hash` lock describe their actual state — e.g. HTTP failures no longer always say "not found", and lock messages distinguish unrecorded, missing, and mismatched files
 - **`file set`**: an invalid key reports the key error instead of an unknown option
 - **Completion**: the generated blocks fail silently when byk is missing, outdated, or removed mid-session, and fish sources the script through a pipe instead of process substitution
-- **Interactive mode**: `${args}` now prompts for arguments before the Enter confirmation instead of only showing the resolved args
+- **Interactive mode**: `${args}` now prompts for arguments before the Enter confirmation instead of only showing the resolved args; commands without placeholders show their preview only once
 
 ## v0.12.0 (2026-12-12)
 

@@ -312,6 +312,7 @@ def test_interactive_shows_preview_then_cancels_without_tty(runner):
     r = runner.run("i")
     assert r.returncode == 0, r.stderr
     assert "echo should-not-run" in r.stdout
+    assert r.stdout.count("echo should-not-run") == 1
     assert "${args}" not in r.stdout
     assert "Cancelled" in r.stdout
     assert r.stderr == ""
@@ -330,13 +331,41 @@ def test_interactive_prompts_for_args_placeholder(runner):
     runner.prepare_alias_json(
         "env", {"--mode": "interactive", "echoargs": "echo [${args}]"}
     )
-    r = runner.run("echoargs", input="a b\n\n")
+    r = runner.run("echoargs", input="a b\ny")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().splitlines()[-1] == "[a b]"
 
-    r = runner.run("echoargs", "x", input="y\n\n")
+    r = runner.run("echoargs", "x", input="y\ny")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().splitlines()[-1] == "[x y]"
+
+
+def test_interactive_single_key_y_executes_without_enter(runner):
+    """终端下按 y 立即执行，无需再按回车"""
+    runner.prepare_alias_json("env", {"--mode": "interactive", "i": "echo ran"})
+    r = runner.run_in_terminal("i", keys=b"y", wait_for=b"[y/n]")
+    assert r.returncode == 0, r.stderr
+    assert "ran" in r.stderr
+
+
+def test_interactive_single_key_n_cancels_without_enter(runner):
+    """终端下按 n 立即取消"""
+    runner.prepare_alias_json("env", {"--mode": "interactive", "i": "echo should-not-run"})
+    r = runner.run_in_terminal("i", keys=b"n", wait_for=b"[y/n]")
+    assert r.returncode == 0, r.stderr
+    assert "Cancelled" in r.stderr
+    assert r.stderr.count("should-not-run") == 1
+
+
+def test_interactive_invalid_key_reprompts(runner):
+    """非法按键只提示无效，不再重复显示询问，随后按 y 仍可执行"""
+    runner.prepare_alias_json("env", {"--mode": "interactive", "i": "echo ran"})
+    r = runner.run_in_terminal("i", keys=b"xxy", wait_for=b"[y/n]")
+    assert r.returncode == 0, r.stderr
+    invalid = "  Invalid input. Please press 'y' to proceed, or 'n' to abort."
+    assert r.stderr.count(invalid) == 2
+    assert r.stderr.count("[y/n]") == 1
+    assert "ran" in r.stderr
 
 
 def test_interactive_inherited_from_group_level(runner):

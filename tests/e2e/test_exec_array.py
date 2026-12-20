@@ -125,8 +125,8 @@ def test_exec_array_interactive_prompts_and_spreads(runner):
             }
         },
     )
-    # 提示顺序：条件 debug → 具名 name → 可选 flag → ...args → 回车确认
-    r = runner.run("run", input="y\nAlice\n\n-a -b\n\n")
+    # 提示顺序：条件 debug → 具名 name → 可选 flag → ...args → y 确认
+    r = runner.run("run", input="y\nAlice\n\n-a -b\ny")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1]) == [
         "--name=Alice",
@@ -153,8 +153,8 @@ def test_exec_array_interactive_prefills_from_cli(runner):
             }
         },
     )
-    # name/Alice 从 CLI 预填，不再提示；只剩 ...args 提示与回车确认
-    r = runner.run("run", "name", "Alice", "--release", input="-q\n\n")
+    # name/Alice 从 CLI 预填，不再提示；只剩 ...args 提示与 y 确认
+    r = runner.run("run", "name", "Alice", "--release", input="-q\ny")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1]) == [
         "--name=Alice",
@@ -179,7 +179,7 @@ def test_exec_array_interactive_spreads_args(runner):
             }
         },
     )
-    r = runner.run("run", "a", "b c", input="\n\n")
+    r = runner.run("run", "a", "b c", input="\ny")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1]) == ["a", "b c"]
 
@@ -194,7 +194,7 @@ def test_exec_array_interactive_prompts_for_args(runner):
             }
         },
     )
-    r = runner.run("run", input="a b c\n\n")
+    r = runner.run("run", input="a b c\ny")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout.strip().splitlines()[-1]) == ["a", "b", "c"]
 

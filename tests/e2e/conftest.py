@@ -122,6 +122,7 @@ class BykRunner:
         self,
         *args: str,
         keys: bytes,
+        wait_for: bytes = b"Type",
         cwd: str | None = None,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
@@ -159,7 +160,7 @@ class BykRunner:
 
         def wait_prompt() -> None:
             deadline = time.monotonic() + 10
-            while b"Type" not in b"".join(chunks):
+            while wait_for not in b"".join(chunks):
                 if time.monotonic() > deadline:
                     os.kill(pid, signal.SIGKILL)
                     return
