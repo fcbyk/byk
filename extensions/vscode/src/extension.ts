@@ -35,9 +35,21 @@ function execArrayArgv(value: unknown): string[] | null {
   return argv;
 }
 
+/** Sequence paths of `[2, "dev.lint", ...]`; null when not that shape. */
+function sequenceArrayPaths(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < 2 || value[0] !== 2) return null;
+  const paths = value.slice(1);
+  if (!paths.every((item): item is string => typeof item === 'string' && item.length > 0)) {
+    return null;
+  }
+  return paths;
+}
+
 /** Join a valid command array into one display string; null when invalid. */
 function commandArrayText(value: unknown): string | null {
   if (!Array.isArray(value) || value.length === 0) return null;
+  const sequence = sequenceArrayPaths(value);
+  if (sequence) return `-> ${sequence.join(', ')}`;
   const argv = execArrayArgv(value);
   if (argv) return argv.join(' ');
   const items = value[0] === 0 ? value.slice(1) : value;
@@ -1062,9 +1074,12 @@ interface ResolveResult {
   key: string;
   source: string;
   sourcePath: string | null;
-  command: string;
-  /** Direct-exec argv; omitted by the CLI for shell aliases. */
+  /** Omitted for sequence aliases. */
+  command?: string;
+  /** Direct-exec argv; omitted by the CLI for shell and sequence aliases. */
   argv?: string[];
+  /** Sequence target paths; present only for mode-2 sequence aliases. */
+  sequence?: string[];
   cwd: string;
   paths: string[];
   mode?: AliasMode;
@@ -1194,9 +1209,13 @@ function readMode(value: unknown): AliasMode {
 /** Extract a runnable command or direct-exec argv (+ optional cwd/mode) from a raw config value. */
 function rawValueToCommand(
   value: unknown,
-): { command?: string; argv?: string[]; cwd?: string; mode: AliasMode } | null {
+): { command?: string; argv?: string[]; sequence?: string[]; cwd?: string; mode: AliasMode } | null {
   if (typeof value === 'string') {
     return value.trim() ? { command: value, mode: 'normal' } : null;
+  }
+  const sequence = sequenceArrayPaths(value);
+  if (sequence) {
+    return { sequence, mode: 'normal' };
   }
   const argv = execArrayArgv(value);
   if (argv) {
@@ -1210,6 +1229,10 @@ function rawValueToCommand(
     const v = value as Record<string, unknown>;
     const cwd = typeof v['--cwd'] === 'string' && v['--cwd'].trim() ? v['--cwd'] : undefined;
     const mode = readMode(v['--mode']);
+    const cmdSequence = sequenceArrayPaths(v['--cmd']);
+    if (cmdSequence) {
+      return { sequence: cmdSequence, cwd, mode };
+    }
     const cmdArgv = execArrayArgv(v['--cmd']);
     if (cmdArgv) {
       return { argv: cmdArgv, cwd, mode };
@@ -1303,6 +1326,11 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
   const resolved = hasBinary ? callResolve(address, configDir) : null;
 
   if (resolved) {
+    if (Array.isArray(resolved.sequence)) {
+      // Sequence aliases cannot run directly: hand them to byk.
+      runAliasTask(address, configDir);
+      return;
+    }
     if (resolvedMode(resolved) === 'interactive') {
       vscode.window.showInformationMessage(`"${addressText(address)}" 需要交互输入，改用 byk 执行`);
       runAliasTask(address, configDir);
@@ -1318,7 +1346,7 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
       );
     } else {
       executeDirectCommand(
-        resolved.command,
+        resolved.command ?? '',
         resolved.cwd || configDir,
         resolved.paths ?? [],
         taskName,
@@ -1335,6 +1363,16 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
         ? `无法解析别名 "${addressText(address)}"，且 byk 不支持 resolve`
         : `无法解析别名 "${addressText(address)}"：未找到 byk 二进制`,
     );
+    return;
+  }
+  if (raw.sequence) {
+    if (!hasBinary) {
+      vscode.window.showErrorMessage(
+        `"${addressText(address)}" 是顺序执行别名，只能由 byk 执行，但未找到 byk 二进制`,
+      );
+      return;
+    }
+    runAliasTask(address, configDir);
     return;
   }
   if (raw.mode === 'interactive') {

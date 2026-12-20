@@ -19,11 +19,15 @@ pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
     is_metadata_key, is_valid_clone, is_valid_private, normalize_command_arrays, parse_clone,
-    parse_paths, parse_private, to_alias_value, validate_filename,
+    parse_paths, parse_private, sequence_command_paths, to_alias_value, validate_filename,
 };
 pub(crate) use inherit::apply_inherited;
 pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_group, lookup_scoped};
-pub use merge::{ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases};
+#[cfg(test)]
+pub(crate) use merge::load_merged_aliases_report_at;
+pub use merge::{
+    LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
+};
 pub(crate) use scan::list_alias_files;
 pub(crate) use scope::parse_scope;
 pub use scope::{load_scope_file, parse_scope_value};

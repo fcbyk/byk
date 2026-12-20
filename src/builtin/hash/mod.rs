@@ -542,7 +542,8 @@ mod tests {
         run(&words(&["lock", "-y"]), &layout).unwrap();
         assert!(Config::load(&layout.config_path()).lock_enabled());
 
-        let error = run(&words(&["unlock"]), &layout).unwrap_err();
+        let error =
+            prompt::test_support::with_non_tty(|| run(&words(&["unlock"]), &layout)).unwrap_err();
         assert!(
             error.contains("without confirmation; pass --yes"),
             "{error}"
@@ -630,7 +631,8 @@ mod tests {
         assert!(layout.lock_path().exists());
 
         // 已有旧文件：非 TTY 没有 --yes 时拒绝。
-        let error = run(&words(&["lock", "--new"]), &layout).unwrap_err();
+        let error = prompt::test_support::with_non_tty(|| run(&words(&["lock", "--new"]), &layout))
+            .unwrap_err();
         assert!(
             error.contains("without confirmation; pass --yes"),
             "{error}"

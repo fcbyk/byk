@@ -31,6 +31,17 @@ pub fn run(layout: &PathLayout) -> i32 {
 /// 整页的行；`run` 只负责打印。
 fn page(layout: &PathLayout) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report(layout);
+    page_with(layout, &loaded)
+}
+
+/// 指定工作目录的整页输出，供测试隔离当前目录里的别名文件。
+#[cfg(test)]
+fn page_at(layout: &PathLayout, cwd: &std::path::Path) -> Vec<String> {
+    let loaded = resolve::load_merged_aliases_report_at(layout, cwd);
+    page_with(layout, &loaded)
+}
+
+fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String> {
     let problems = loaded.report.problem_file_count();
 
     let mut lines = vec![String::new()];
@@ -309,7 +320,7 @@ mod tests {
         )
         .unwrap();
 
-        let lines = plain(&page(&layout));
+        let lines = plain(&page_at(&layout, tmp.path()));
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
@@ -322,7 +333,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
 
-        let lines = plain(&page(&layout));
+        let lines = plain(&page_at(&layout, tmp.path()));
 
         assert!(!lines.iter().any(|line| line.starts_with("Aliases:")));
         assert!(lines[lines.len() - 2].contains("Run a builtin command"));
@@ -367,7 +378,7 @@ mod tests {
     fn page_starts_with_the_banner() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout));
+        let lines = plain(&page_at(&layout, tmp.path()));
 
         assert_eq!(lines[0], "");
         assert!(lines[2].starts_with("BYK v"));
@@ -489,7 +500,7 @@ mod tests {
     fn one_page_uses_one_description_column() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        let lines = plain(&page(&layout));
+        let lines = plain(&page_at(&layout, tmp.path()));
 
         let column = |needle: &str| {
             lines

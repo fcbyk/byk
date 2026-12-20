@@ -223,6 +223,12 @@ pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
     load_report_at(layout, &cwd)
 }
 
+/// 指定工作目录的 [`load_merged_aliases_report`]，供需要隔离 cwd 的测试使用。
+#[cfg(test)]
+pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
+    load_report_at(layout, cwd)
+}
+
 /// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
 ///
 /// 这里连不参与合并的域一起扫——`check` 要能发现那些文件写错了，

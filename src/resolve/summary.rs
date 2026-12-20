@@ -7,11 +7,13 @@ use crate::model::{Command, Description, MergedNode, ResolvedAlias};
 use crate::utils::display;
 use crate::utils::path::display_path;
 
-/// 命令的展示与兼容文本：shell 原样返回，argv 按当前平台规则引用后拼接。
+/// 命令的展示与兼容文本：shell 原样返回，argv 按当前平台规则引用后拼接，
+/// 顺序执行列出目标别名。
 pub(crate) fn render_command(command: &Command) -> String {
     match command {
         Command::Shell(text) => text.clone(),
         Command::Exec(argv) => crate::utils::quote::join(argv),
+        Command::Sequence(paths) => format!("-> {}", paths.join(", ")),
     }
 }
 

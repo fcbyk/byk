@@ -6,7 +6,10 @@ use std::path::Path;
 
 use crate::i18n::{tr, trf};
 use crate::model::{CommandMode, Description};
-use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
+use crate::resolve::{
+    Diagnostic, Level, is_meta_object, is_metadata_key, is_valid_clone, is_valid_private,
+    sequence_command_paths, to_alias_value,
+};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
 pub(super) fn push_doc_diagnostic(
@@ -249,8 +252,8 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
     }
     let Some(mode) = first.as_i64().and_then(CommandMode::from_tag) else {
         return Some(trf!(
-            "uses unsupported mode {} (only 0 and 1 are supported)",
-            "使用了不支持的编号 {}（仅支持 0 和 1）",
+            "uses unsupported mode {} (only 0, 1 and 2 are supported)",
+            "使用了不支持的编号 {}（仅支持 0、1 和 2）",
             first
         ));
     };
@@ -286,6 +289,213 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
             }
             None
         }
+        CommandMode::Sequence => {
+            if rest.is_empty() {
+                return Some(
+                    tr!("needs an alias path after mode 2", "编号 2 后缺少别名路径").to_string(),
+                );
+            }
+            if rest.iter().any(|item| !item.is_string()) {
+                return Some(
+                    tr!(
+                        "may contain only strings after mode 2",
+                        "编号 2 之后只能包含字符串"
+                    )
+                    .to_string(),
+                );
+            }
+            if rest.iter().any(|item| item.as_str() == Some("")) {
+                return Some(tr!("alias path must not be empty", "别名路径不能为空").to_string());
+            }
+            None
+        }
+    }
+}
+
+/// 校验模式 2 顺序别名：目标必须是本文件内的可执行叶子，且不能再是模式 2。
+///
+/// 校验不通过的别名会从过滤后的别名树中移除，与其它非法命令数组的“忽略该别名”一致。
+pub(super) fn validate_sequence_aliases(
+    object: &mut serde_json::Map<String, serde_json::Value>,
+    prefix: &str,
+    doc: &Path,
+    owner: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut invalid: Vec<Vec<String>> = Vec::new();
+    collect_invalid_sequences(
+        object,
+        object,
+        prefix,
+        &mut Vec::new(),
+        doc,
+        owner,
+        diagnostics,
+        &mut invalid,
+    );
+    for path in &invalid {
+        remove_alias_path(object, path);
+    }
+    prune_empty_groups(object);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_invalid_sequences(
+    node: &serde_json::Map<String, serde_json::Value>,
+    root: &serde_json::Map<String, serde_json::Value>,
+    prefix: &str,
+    segments: &mut Vec<String>,
+    doc: &Path,
+    owner: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+    invalid: &mut Vec<Vec<String>>,
+) {
+    for (key, value) in node {
+        if is_metadata_key(key) {
+            continue;
+        }
+        let alias_path = format!("{}.{}", prefix, key);
+        let paths = match value {
+            serde_json::Value::Array(_) => sequence_command_paths(value),
+            serde_json::Value::Object(inner) if is_meta_object(inner) => {
+                inner.get("--cmd").and_then(sequence_command_paths)
+            }
+            _ => None,
+        };
+        if let Some(paths) = paths {
+            let mut bad = false;
+            for target in &paths {
+                if let Some(reason) = sequence_target_issue(root, target) {
+                    push_doc_diagnostic(
+                        diagnostics,
+                        Level::Error,
+                        owner,
+                        doc,
+                        trf!(
+                            "alias \"{}\": sequence target \"{}\" {}; alias ignored",
+                            "别名 \"{}\"：顺序执行目标 \"{}\" {}；已忽略该别名",
+                            alias_path,
+                            target,
+                            reason
+                        ),
+                    );
+                    bad = true;
+                }
+            }
+            if bad {
+                segments.push(key.clone());
+                invalid.push(segments.clone());
+                segments.pop();
+            }
+            continue;
+        }
+        if let serde_json::Value::Object(inner) = value
+            && !is_meta_object(inner)
+        {
+            segments.push(key.clone());
+            collect_invalid_sequences(
+                inner,
+                root,
+                &alias_path,
+                segments,
+                doc,
+                owner,
+                diagnostics,
+                invalid,
+            );
+            segments.pop();
+        }
+    }
+}
+
+/// 目标路径的问题；合法可执行叶子返回 `None`。
+fn sequence_target_issue(
+    root: &serde_json::Map<String, serde_json::Value>,
+    target: &str,
+) -> Option<String> {
+    let segments: Vec<&str> = target.split('.').collect();
+    if segments.iter().any(|segment| {
+        segment.is_empty()
+            || is_metadata_key(segment)
+            || segment.contains('@')
+            || segment.contains(' ')
+    }) {
+        return Some(tr!("is not a valid alias path", "不是有效的别名路径").to_string());
+    }
+    let mut current = root;
+    for (index, segment) in segments.iter().enumerate() {
+        let Some(value) = current.get(*segment) else {
+            return Some(tr!("was not found in this file", "在本文件中不存在").to_string());
+        };
+        if index + 1 == segments.len() {
+            if is_sequence_value(value) {
+                return Some(
+                    tr!(
+                        "cannot be another sequence alias",
+                        "不能是另一个顺序执行别名"
+                    )
+                    .to_string(),
+                );
+            }
+            if to_alias_value(value).is_some() {
+                return None;
+            }
+            return Some(tr!("is not an executable alias", "不是可执行别名").to_string());
+        }
+        let serde_json::Value::Object(inner) = value else {
+            return Some(tr!("was not found in this file", "在本文件中不存在").to_string());
+        };
+        if is_meta_object(inner) {
+            return Some(tr!("was not found in this file", "在本文件中不存在").to_string());
+        }
+        current = inner;
+    }
+    None
+}
+
+fn is_sequence_value(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Array(_) => sequence_command_paths(value).is_some(),
+        serde_json::Value::Object(inner) if is_meta_object(inner) => inner
+            .get("--cmd")
+            .and_then(sequence_command_paths)
+            .is_some(),
+        _ => false,
+    }
+}
+
+fn remove_alias_path(object: &mut serde_json::Map<String, serde_json::Value>, segments: &[String]) {
+    let Some((first, rest)) = segments.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        object.remove(first);
+        return;
+    }
+    if let Some(serde_json::Value::Object(inner)) = object.get_mut(first) {
+        remove_alias_path(inner, rest);
+    }
+}
+
+fn prune_empty_groups(object: &mut serde_json::Map<String, serde_json::Value>) {
+    let mut empty = Vec::new();
+    for (key, value) in object.iter_mut() {
+        if is_metadata_key(key) {
+            continue;
+        }
+        let serde_json::Value::Object(inner) = value else {
+            continue;
+        };
+        if is_meta_object(inner) {
+            continue;
+        }
+        prune_empty_groups(inner);
+        if inner.keys().all(|key| is_metadata_key(key)) {
+            empty.push(key.clone());
+        }
+    }
+    for key in empty {
+        object.remove(&key);
     }
 }
 

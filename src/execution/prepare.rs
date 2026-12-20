@@ -16,10 +16,12 @@ use super::placeholder::{parse_alias_arguments_with_mapping, resolve_exec_argv};
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedCommand {
     /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板；
-    /// 直接执行别名是按 shell 规则引用的展示文本
-    pub(crate) command: String,
-    /// 直接执行别名的 argv；shell 别名为 `None`
+    /// 直接执行别名是按 shell 规则引用的展示文本；顺序执行别名为 `None`
+    pub(crate) command: Option<String>,
+    /// 直接执行别名的 argv；shell 别名与顺序执行别名为 `None`
     pub(crate) argv: Option<Vec<String>>,
+    /// 顺序执行别名的目标路径列表；其他别名为 `None`
+    pub(crate) sequence: Option<Vec<String>>,
     /// 解析后的工作目录（`--cwd` + `~` 展开 + 相对路径已解析）
     pub(crate) cwd: PathBuf,
     /// 需要前置到 PATH 的目录列表（`--paths` 展开后的结果，已绝对化）
@@ -46,21 +48,26 @@ pub(crate) fn prepare(resolved: &ResolvedAlias, args: &[String]) -> ResolvedComm
     let custom_paths = absolutize_paths(&runtime_paths, config_dir);
     let paths = build_path_prefixes(&working_dir, &custom_paths);
 
-    let (command, argv) = match &definition.command {
+    let (command, argv, sequence) = match &definition.command {
         Command::Exec(template) => {
             let argv = resolve_exec_argv(template, args);
-            (quote::join(&argv), Some(argv))
+            (Some(quote::join(&argv)), Some(argv), None)
         }
-        Command::Shell(command) if definition.mode == Mode::Interactive => (command.clone(), None),
+        Command::Shell(command) if definition.mode == Mode::Interactive => {
+            (Some(command.clone()), None, None)
+        }
         Command::Shell(command) => (
-            parse_alias_arguments_with_mapping(command, args, &[]).0,
+            Some(parse_alias_arguments_with_mapping(command, args, &[]).0),
+            None,
             None,
         ),
+        Command::Sequence(paths) => (None, None, Some(paths.clone())),
     };
 
     ResolvedCommand {
         command,
         argv,
+        sequence,
         cwd: working_dir,
         paths,
         mode: definition.mode,
@@ -90,7 +97,7 @@ mod tests {
     #[test]
     fn resolve_simple_string() {
         let rc = prepare(&resolved_str("echo hi"), &[]);
-        assert_eq!(rc.command, "echo hi");
+        assert_eq!(rc.command.as_deref(), Some("echo hi"));
         assert_eq!(rc.mode, Mode::Normal);
         assert!(rc.description.is_none());
         assert!(rc.cwd.is_absolute());
@@ -103,7 +110,7 @@ mod tests {
             &resolved_str("echo {name}"),
             &["name".into(), "Alice".into()],
         );
-        assert_eq!(rc.command, "echo Alice");
+        assert_eq!(rc.command.as_deref(), Some("echo Alice"));
         assert_eq!(rc.mode, Mode::Normal);
     }
 
@@ -124,7 +131,7 @@ mod tests {
         };
         let rc = prepare(&resolved, &[]);
         assert_eq!(rc.mode, Mode::Interactive);
-        assert_eq!(rc.command, "deploy --env {env}");
+        assert_eq!(rc.command.as_deref(), Some("deploy --env {env}"));
         assert_eq!(rc.description.as_deref(), Some("部署"));
     }
 
@@ -166,7 +173,7 @@ mod tests {
         };
 
         let rc = prepare(&resolved, &[]);
-        assert_eq!(rc.command, "make");
+        assert_eq!(rc.command.as_deref(), Some("make"));
         assert_eq!(rc.mode, Mode::Normal);
         assert_eq!(rc.cwd, dir.path());
         assert_eq!(rc.paths, vec![dir.path().to_string_lossy().into_owned()]);
@@ -214,7 +221,29 @@ mod tests {
             rc.argv,
             Some(vec!["cargo".into(), "run".into(), "--release".into()])
         );
-        assert_eq!(rc.command, "cargo run --release");
+        assert_eq!(rc.command.as_deref(), Some("cargo run --release"));
+        assert_eq!(rc.mode, Mode::Normal);
+    }
+
+    #[test]
+    fn resolve_sequence_array_returns_paths_without_command() {
+        use crate::model::AliasValue;
+        let resolved = ResolvedAlias {
+            definition: to_alias_definition(&AliasValue::Sequence(vec![
+                "dev.lint".into(),
+                "dev.test".into(),
+            ])),
+            source: "work@t".into(),
+            source_path: None,
+            paths: Vec::new(),
+        };
+        let rc = prepare(&resolved, &[]);
+        assert!(rc.command.is_none());
+        assert!(rc.argv.is_none());
+        assert_eq!(
+            rc.sequence,
+            Some(vec!["dev.lint".into(), "dev.test".into()])
+        );
         assert_eq!(rc.mode, Mode::Normal);
     }
 }

@@ -19,8 +19,11 @@ type JoinArray = string[] | [0, string, ...string[]];
 // Direct-exec array: no shell, each element is one argv item
 type ExecArray = [1, string, ...string[]];
 
-// Command array: parsing mode 0 = join strings (default), 1 = direct exec
-type CommandArray = JoinArray | ExecArray;
+// Sequence array: run other aliases in this file in order
+type SequenceArray = [2, string, ...string[]];
+
+// Command array: parsing mode 0 = join strings (default), 1 = direct exec, 2 = sequence
+type CommandArray = JoinArray | ExecArray | SequenceArray;
 
 // Alias object (the metadata-carrying form)
 type AliasObject = {
@@ -76,7 +79,7 @@ byk 开发 测试
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `--cmd` | string \| CommandArray | The command to execute; arrays follow the parsing mode tag: `0` joins with a single space into a shell command, `1` runs directly without a shell, and omitting the tag defaults to `0` |
+| `--cmd` | string \| CommandArray | The command to execute; arrays follow the parsing mode tag: `0` joins with a single space into a shell command, `1` runs directly without a shell, `2` runs other aliases in this file in order, and omitting the tag defaults to `0` |
 | `--cwd` | string | Working directory (inheritable) |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
@@ -90,7 +93,7 @@ An object containing `--cmd` is an alias leaf node. An object with only `--cwd` 
 
 ### Command Arrays
 
-`--cmd` and shorthand leaf values may be arrays. The first element may be a parsing mode tag; two behaviors are supported today: `0` joins strings, `1` runs directly, and an array with no tag defaults to `0`.
+`--cmd` and shorthand leaf values may be arrays. The first element may be a parsing mode tag; three behaviors are supported today: `0` joins strings, `1` runs directly, `2` runs other aliases in this file in order, and an array with no tag defaults to `0`.
 
 #### Shell command fragments
 
@@ -147,6 +150,33 @@ When the first element is the parsing mode tag `1`, the array is not joined into
 byk commit msg "fix bug" -a --amend
 # argv: git commit -m "fix bug" -a --amend
 ```
+
+#### Sequence arrays
+
+When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk --scope <this file> <target>` call.
+
+```json title="dev.byk.json"
+{
+  "dev": {
+    "lint": "cargo clippy",
+    "fmt-check": "cargo fmt --check",
+    "test": "cargo test",
+    "e2e": "pytest",
+    "all-test": [2, "dev.lint", "dev.fmt-check", "dev.test", "dev.e2e"]
+  }
+}
+```
+
+- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk -c resolve`; a root-level alias is just `"lint"`
+- Resolution is limited to this file's own alias tree: no cross-file references, no merged-space conflicts, and `--private` aliases in the same file can be called
+- Targets must be executable leaves, not groups, and **not another sequence alias** (nesting is not supported, and self-references are rejected too)
+- Each target runs as a normal call: its own `--cwd`, `--paths`, `--mode`, and placeholder rules apply; it receives no extra arguments
+- The sequence alias's own `--cwd` / `--paths` / `--mode` only apply to the sequence itself and do not affect child aliases, so they have no practical effect
+- A failing target does not stop the rest; child exit codes are combined with bitwise OR, so any non-zero makes the overall result non-zero; a child that fails to start counts as `1` and the sequence continues
+- Child processes inherit the current terminal: interactive aliases prompt normally, cancelling one (exit `0`) continues to the next target, and Ctrl+C terminates both parent and current child, stopping the whole sequence
+- Each step is an independent byk call, so edits to the file during a sequence are visible to later steps
+- An empty array, mode `2` with no paths, an empty path, a missing target, a group target, or a target that is itself mode `2` is reported and the alias is ignored
+- `byk -c resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
 
 ### Working Directory (cwd)
 

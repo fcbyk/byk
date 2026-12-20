@@ -154,8 +154,8 @@ fn filter_invalid_keys_at(
             serde_json::Value::Array(_) if key == "--paths" => {
                 result.insert(key.clone(), val.clone());
             }
-            // 直接执行数组保持原样，留给 to_alias_value 解析成 argv
-            serde_json::Value::Array(_) if exec_command_argv(val).is_some() => {
+            // 直接执行 / 顺序执行数组保持原样，留给 to_alias_value 解析
+            serde_json::Value::Array(_) if is_command_array(val) => {
                 result.insert(key.clone(), val.clone());
             }
             _ => {} // 其他类型（Number, Array, Null）静默丢弃
@@ -219,9 +219,27 @@ pub(crate) fn exec_command_argv(raw: &serde_json::Value) -> Option<Vec<String>> 
     Some(argv)
 }
 
-/// 数组形式的命令：shell 拼接（默认或编号 0），或编号 1 的直接执行数组。
+/// 顺序执行数组：`[2, alias.path, ...]`，去掉编号后的别名路径。
+pub(crate) fn sequence_command_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
+    let items = raw.as_array()?;
+    let mut iter = items.iter();
+    if iter.next()?.as_i64() != Some(CommandMode::SEQUENCE_TAG) {
+        return None;
+    }
+    let paths: Vec<String> = iter
+        .map(|item| item.as_str().map(str::to_string))
+        .collect::<Option<Vec<_>>>()?;
+    if paths.is_empty() || paths.iter().any(String::is_empty) {
+        return None;
+    }
+    Some(paths)
+}
+
+/// 数组形式的命令：shell 拼接（默认或编号 0）、编号 1 的直接执行数组，或编号 2 的顺序执行数组。
 pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
-    shell_command_fragments(raw).is_some() || exec_command_argv(raw).is_some()
+    shell_command_fragments(raw).is_some()
+        || exec_command_argv(raw).is_some()
+        || sequence_command_paths(raw).is_some()
 }
 
 /// 数组形式的命令按一个空格拼成单串；空数组或含非字符串元素时返回 `None`。
@@ -282,6 +300,8 @@ pub(crate) fn to_alias_value(val: &serde_json::Value) -> Option<AliasValue> {
         serde_json::Value::Array(_) => {
             if let Some(argv) = exec_command_argv(val) {
                 Some(AliasValue::Exec(argv))
+            } else if let Some(paths) = sequence_command_paths(val) {
+                Some(AliasValue::Sequence(paths))
             } else {
                 join_command_array(val).map(AliasValue::Str)
             }
@@ -794,8 +814,10 @@ mod tests {
         let mut data = json!({
             "hello": ["echo hello &&", "echo world"],
             "tagged": [0, "echo tagged &&", "echo done"],
+            "seq": [2, "dev.lint", "dev.test"],
             "meta": {"--cmd": ["a", "b"], "--desc": "x"},
             "metaTagged": {"--cmd": [0, "a", "b"], "--desc": "x"},
+            "metaSeq": {"--cmd": [2, "dev.lint"], "--desc": "x"},
             "group": {"nested": ["echo", "{name}"]},
             "bad": ["ok", 1],
             "empty": [],
@@ -808,8 +830,10 @@ mod tests {
 
         assert_eq!(data["hello"], json!("echo hello && echo world"));
         assert_eq!(data["tagged"], json!("echo tagged && echo done"));
+        assert_eq!(data["seq"], json!([2, "dev.lint", "dev.test"]));
         assert_eq!(data["meta"]["--cmd"], json!("a b"));
         assert_eq!(data["metaTagged"]["--cmd"], json!("a b"));
+        assert_eq!(data["metaSeq"]["--cmd"], json!([2, "dev.lint"]));
         assert_eq!(data["group"]["nested"], json!("echo {name}"));
         assert_eq!(data["bad"], json!(["ok", 1]));
         assert_eq!(data["empty"], json!([]));
@@ -857,6 +881,27 @@ mod tests {
     }
 
     #[test]
+    fn sequence_arrays_are_valid_alias_values() {
+        let value = json!([2, "dev.lint", "dev.test"]);
+        assert!(is_command_array(&value));
+        assert!(is_alias_value(&value));
+        assert_eq!(join_command_array(&value), None);
+        assert_eq!(exec_command_argv(&value), None);
+        assert!(matches!(
+            to_alias_value(&value),
+            Some(AliasValue::Sequence(paths))
+                if paths == vec!["dev.lint".to_string(), "dev.test".to_string()]
+        ));
+
+        let data = json!({"all": [2, "dev.lint", "dev.test"]})
+            .as_object()
+            .unwrap()
+            .clone();
+        let filtered = filter_invalid_keys(&data);
+        assert_eq!(filtered["all"], value);
+    }
+
+    #[test]
     fn invalid_command_arrays_are_not_alias_values() {
         for bad in [
             json!([0]),
@@ -865,7 +910,10 @@ mod tests {
             json!([1, ""]),
             json!([1, "cargo", 1]),
             json!([1, "cargo", "run", 2]),
-            json!([2, "cargo"]),
+            json!([2]),
+            json!([2, ""]),
+            json!([2, "cargo", 1]),
+            json!([3, "cargo"]),
         ] {
             assert!(!is_command_array(&bad), "{bad}");
             assert!(!is_alias_value(&bad), "{bad}");

@@ -209,6 +209,7 @@ public class BykAliasTest extends BasePlatformTestCase {
                         + "  \"str\": \"echo hi\",\n"
                         + "  \"arr\": [\"echo\", \"hi\"],\n"
                         + "  \"tagged\": [0, \"echo\", \"tagged\"],\n"
+                        + "  \"seq\": [2, \"dev.lint\", \"dev.test\"],\n"
                         + "  \"obj\": { \"--cmd\": \"echo hi\", \"--cwd\": \"sub\", \"--mode\": \"interactive\" },\n"
                         + "  \"exec\": [1, \"cargo\", \"run\"],\n"
                         + "  \"execObj\": { \"--cmd\": [1, \"npm.cmd\", \"run\", \"dev\"], \"--cwd\": \"web\", \"--mode\": \"silent\" },\n"
@@ -230,6 +231,9 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertNotNull(tagged);
         assertEquals("echo tagged", tagged.command());
         assertNull(tagged.argv());
+
+        assertNull(BykAliases.rawCommand(valueOf("seq")));
+        assertEquals(List.of("dev.lint", "dev.test"), BykAliases.sequencePaths(valueOf("seq")));
 
         BykAliases.RawCommand obj = BykAliases.rawCommand(valueOf("obj"));
         assertNotNull(obj);
@@ -297,6 +301,19 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals("interactive", legacy.mode());
         assertTrue(legacy.interactive());
         assertEquals(List.of(), legacy.paths());
+
+        BykResolve.Result sequence = BykResolve.parse("{\n"
+                + "  \"key\": \"dev.all\",\n"
+                + "  \"source\": \"work@run\",\n"
+                + "  \"sequence\": [\"dev.lint\", \"dev.test\"],\n"
+                + "  \"cwd\": \"/proj\",\n"
+                + "  \"paths\": [],\n"
+                + "  \"mode\": \"normal\",\n"
+                + "  \"interactive\": false\n"
+                + "}");
+        assertNotNull(sequence);
+        assertNull(sequence.command());
+        assertEquals(List.of("dev.lint", "dev.test"), sequence.sequence());
     }
 
     public void testShellQuoting() {

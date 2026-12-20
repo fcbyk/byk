@@ -203,14 +203,14 @@ def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
     runner.prepare_alias_json(
         "execcheck",
         {
-            "bad": [2, "echo", "hi"],
+            "bad": [3, "echo", "hi"],
             "empty": [1],
             "good": [1, PY, "-c", "print('good')"],
         },
     )
     r = runner.run("-c", "check")
     assert r.returncode == 1
-    assert "unsupported mode 2 (only 0 and 1 are supported)" in r.stdout
+    assert "unsupported mode 3 (only 0, 1 and 2 are supported)" in r.stdout
     assert "needs a program after mode 1" in r.stdout
 
     r = runner.run("good")

@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class BykResolve {
 
-    record Result(String command, List<String> argv, String cwd, List<String> paths, String mode, boolean interactive) {}
+    record Result(String command, List<String> argv, List<String> sequence,
+                  String cwd, List<String> paths, String mode, boolean interactive) {}
 
     private BykResolve() {}
 
@@ -68,7 +69,8 @@ final class BykResolve {
         JsonObject object = root.getAsJsonObject();
         String command = stringField(object, "command");
         String cwd = stringField(object, "cwd");
-        if (command == null || cwd == null) {
+        List<String> sequence = stringListField(object, "sequence");
+        if (cwd == null || (command == null && sequence == null)) {
             return null;
         }
         List<String> paths = new ArrayList<>();
@@ -86,7 +88,7 @@ final class BykResolve {
             mode = interactiveFlag ? "interactive" : "normal";
         }
         List<String> argv = stringListField(object, "argv");
-        return new Result(command, argv, cwd, List.copyOf(paths), mode, "interactive".equals(mode));
+        return new Result(command, argv, sequence, cwd, List.copyOf(paths), mode, "interactive".equals(mode));
     }
 
     private static List<String> stringListField(JsonObject object, String name) {

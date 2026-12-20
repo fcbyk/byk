@@ -23,6 +23,15 @@ pub(crate) enum Confirmation {
 
 /// 非终端下拒绝执行需要确认的操作。
 pub(crate) fn require_tty(path: &Path, verb: &str) -> Result<(), String> {
+    #[cfg(test)]
+    if test_support::is_non_tty() {
+        return Err(trf!(
+            "Refusing to {} {} without confirmation; pass --yes",
+            "未确认，拒绝 {} {}；请加 --yes",
+            verb,
+            path.display()
+        ));
+    }
     if io::stderr().is_terminal() {
         Ok(())
     } else {
@@ -166,6 +175,33 @@ fn read_token(prompt: &str, colored_prompt: &str) -> Result<Option<String>, Stri
 /// 匿名文件没有 stem，改为输入完整文件名确认。
 fn confirm_token(stem: &str) -> &str {
     if stem.is_empty() { ".byk.json" } else { stem }
+}
+
+/// 测试用：在当前线程模拟“非终端”，避免 `cargo test` 在终端里等待交互输入。
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::cell::Cell;
+
+    thread_local! {
+        static NON_TTY: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(crate) fn is_non_tty() -> bool {
+        NON_TTY.with(Cell::get)
+    }
+
+    pub(crate) fn with_non_tty<R>(f: impl FnOnce() -> R) -> R {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                NON_TTY.with(|flag| flag.set(false));
+            }
+        }
+
+        NON_TTY.with(|flag| flag.set(true));
+        let _reset = Reset;
+        f()
+    }
 }
 
 #[cfg(test)]

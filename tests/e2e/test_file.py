@@ -157,7 +157,7 @@ def test_resolve_rejects_the_file_command_without_creating_file(runner):
 
 
 def test_main_help_offers_the_command_option_not_a_command_section(runner):
-    result = runner.run("-h")
+    result = runner.run("-h", cwd=str(runner.home))
 
     assert result.returncode == 0
     assert "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout

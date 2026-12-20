@@ -14,7 +14,9 @@ use crate::resolve::{
 };
 use crate::utils::path::{canonical, expand_home};
 
-use super::validate::{push_doc_diagnostic, validate_aliases, warn_invalid_modes};
+use super::validate::{
+    push_doc_diagnostic, validate_aliases, validate_sequence_aliases, warn_invalid_modes,
+};
 
 /// 一次目录扫描的结果：成功解析的文件、诊断、以及实际检查过的候选文件。
 #[derive(Debug, Default)]
@@ -469,7 +471,8 @@ fn parse_alias_file(
     validate_aliases(obj, &file_key, doc, owner, diagnostics);
     normalize_command_arrays(obj);
 
-    let filtered = filter_invalid_keys(obj);
+    let mut filtered = filter_invalid_keys(obj);
+    validate_sequence_aliases(&mut filtered, &file_key, doc, owner, diagnostics);
 
     Some(AliasFile {
         key: file_key,
@@ -744,7 +747,7 @@ mod tests {
                 "run": [1, "cargo", "run"],
                 "join": [0, "cargo", "test"],
                 "meta": {"--cmd": [1, "cargo", "test"], "--mode": "silent"},
-                "badTag": [2, "cargo"],
+                "badTag": [3, "cargo"],
                 "noProgram": [1],
                 "noCommand": [0],
                 "badArg": [1, "cargo", 1],
@@ -779,12 +782,80 @@ mod tests {
             .map(|diagnostic| diagnostic.message.as_str())
             .collect();
         for expected in [
-            "unsupported mode 2",
+            "unsupported mode 3",
             "needs a program after mode 1",
             "needs a command after mode 0",
             "may contain only strings after mode 1",
             "may contain only strings after mode 0",
             "program must not be empty",
+        ] {
+            assert!(
+                messages.iter().any(|message| message.contains(expected)),
+                "missing {expected:?} in {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn sequence_aliases_validate_targets_and_reject_nesting() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(
+            &file,
+            r#"{
+                "dev": {
+                    "lint": "echo lint",
+                    "test": "echo test",
+                    "all": [2, "dev.lint", "dev.test"],
+                    "metaSeq": {"--cmd": [2, "dev.lint"], "--desc": "seq"},
+                    "nested": [2, "dev.all"],
+                    "self": [2, "dev.self"],
+                    "missing": [2, "dev.nope"],
+                    "group": [2, "dev"],
+                    "badPath": [2, "dev..lint"],
+                    "emptyPath": [2, ""],
+                    "metaNested": {"--cmd": [2, "dev.all"]}
+                }
+            }"#,
+        )
+        .unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+
+        assert_eq!(result.files.len(), 1);
+        let aliases = &result.files[0].aliases;
+        assert_eq!(
+            aliases["dev"]["all"],
+            serde_json::json!([2, "dev.lint", "dev.test"])
+        );
+        assert_eq!(
+            aliases["dev"]["metaSeq"]["--cmd"],
+            serde_json::json!([2, "dev.lint"])
+        );
+        for key in [
+            "nested",
+            "self",
+            "missing",
+            "group",
+            "badPath",
+            "emptyPath",
+            "metaNested",
+        ] {
+            assert!(
+                !aliases["dev"].as_object().unwrap().contains_key(key),
+                "{key} should be dropped"
+            );
+        }
+        let messages: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        for expected in [
+            "cannot be another sequence alias",
+            "was not found in this file",
+            "is not an executable alias",
+            "is not a valid alias path",
+            "alias path must not be empty",
         ] {
             assert!(
                 messages.iter().any(|message| message.contains(expected)),

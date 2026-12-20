@@ -25,7 +25,7 @@ use self::placeholder::{collect_placeholders, resolve_exec_argv};
 use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
 use interactive::{execute_interactive_exec_impl, execute_interactive_impl};
-use runner::{execute_direct_impl, run_exec};
+use runner::{execute_direct_impl, run_exec, run_sequence};
 
 /// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`--mode` 决定怎么跑
 /// （`normal` 直接执行、`interactive` 逐项提示、`silent` 全静默）。
@@ -112,6 +112,9 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
                     &alias_stack,
                 );
             }
+        }
+        Command::Sequence(paths) => {
+            run_sequence(&paths, &resolved.source, &alias_stack);
         }
     }
 }

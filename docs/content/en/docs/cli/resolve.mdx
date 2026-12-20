@@ -24,8 +24,9 @@ The result is always JSON, with the fields listed below.
 | `key` | The matched alias path inside the file (scope value and arguments excluded), dot-joined: `build`, `dev.build` |
 | `source` | The file key that matched, e.g. `work@run` / `alias@ops` |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
-| `command` | Shell aliases: the final command with placeholders resolved when non-interactive (arguments are already quoted for the shell, so it can go straight to `sh -c`), or **the unresolved template** when interactive. Direct-exec aliases: a shell-quoted display rendering |
-| `argv` | Emitted only for direct-exec aliases (`[1, program, args...]`): the resolved argv array with `argv[0]` as the program; shell aliases omit this field |
+| `command` | Shell aliases: the final command with placeholders resolved when non-interactive (arguments are already quoted for the shell, so it can go straight to `sh -c`), or **the unresolved template** when interactive. Direct-exec aliases: a shell-quoted display rendering. Sequence aliases omit this field |
+| `argv` | Emitted only for direct-exec aliases (`[1, program, args...]`): the resolved argv array with `argv[0]` as the program; other aliases omit this field |
+| `sequence` | Emitted only for sequence aliases (`[2, alias.path, ...]`): the target alias paths without the leading mode tag `2`; other aliases omit this field |
 | `cwd` | Working directory the alias would run in (absolute) |
 | `paths` | Directories actually prepended to `PATH` |
 | `mode` | `normal` / `interactive` / `silent` |
@@ -36,6 +37,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 
 - **`command` is a template when `mode` is `interactive`** (shell aliases). The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation. For direct-exec aliases `argv` is always resolved from the CLI arguments passed in (prompting only happens inside byk), so interactive ones should likewise be handed back to byk.
 - **Prefer `argv` for direct-exec aliases.** It is the exact, shell-free argument list: spawn the process with it directly instead of joining it into a command line for a shell; `command` is only a display/legacy rendering.
+- **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
 ```json title="byk -c resolve --scope work@i int"

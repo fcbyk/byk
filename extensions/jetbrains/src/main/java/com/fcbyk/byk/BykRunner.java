@@ -63,17 +63,27 @@ final class BykRunner {
     static void runDirect(Project project, BykAliases.Address address, JsonValue rawValue, Path fileDir) {
         // PSI is only readable on the EDT; resolve the raw fallback before going async.
         BykAliases.RawCommand raw = BykAliases.rawCommand(rawValue);
+        List<String> rawSequence = BykAliases.sequencePaths(rawValue);
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             Path binary = BykBinary.resolve();
             BykResolve.Result resolved = binary == null ? null : BykResolve.resolve(binary, address, fileDir);
-            ui(project, () -> finishDirect(project, address, fileDir, binary, resolved, raw));
+            ui(project, () -> finishDirect(project, address, fileDir, binary, resolved, raw, rawSequence));
         });
     }
 
     private static void finishDirect(Project project, BykAliases.Address address, Path fileDir,
                                      @Nullable Path binary, @Nullable BykResolve.Result resolved,
-                                     @Nullable BykAliases.RawCommand raw) {
+                                     @Nullable BykAliases.RawCommand raw,
+                                     @Nullable List<String> rawSequence) {
         if (resolved != null && binary != null) {
+            if (resolved.sequence() != null) {
+                if (resolved.interactive()) {
+                    runInTerminal(project, address, fileDir, binary);
+                } else {
+                    runBykInConsole(project, address, fileDir, binary);
+                }
+                return;
+            }
             if (resolved.interactive()) {
                 BykNotifications.info(project, "\"" + address.label() + "\" 需要交互输入，改用终端中的 byk 执行");
                 runInTerminal(project, address, fileDir, binary);
@@ -94,6 +104,16 @@ final class BykRunner {
                         resolved.paths(),
                         address.label() + " (direct)");
             }
+            return;
+        }
+
+        if (rawSequence != null) {
+            if (binary == null) {
+                BykNotifications.error(project,
+                        "\"" + address.label() + "\" 是顺序执行别名，只能由 byk 执行，但未找到 byk 二进制");
+                return;
+            }
+            runBykInConsole(project, address, fileDir, binary);
             return;
         }
 

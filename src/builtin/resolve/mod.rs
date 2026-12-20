@@ -27,10 +27,15 @@ struct ResolveResponse {
     source: String,
     #[serde(rename = "sourcePath")]
     source_path: Option<PathBuf>,
-    command: String,
-    /// 直接执行别名的 argv；shell 别名不输出该字段
+    /// 顺序执行别名为 `None`，不输出该字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    /// 直接执行别名的 argv；shell 别名与顺序执行别名不输出该字段
     #[serde(skip_serializing_if = "Option::is_none")]
     argv: Option<Vec<String>>,
+    /// 顺序执行别名的目标别名路径列表；其他别名不输出该字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence: Option<Vec<String>>,
     cwd: PathBuf,
     paths: Vec<String>,
     /// `normal` / `interactive` / `silent`
@@ -131,6 +136,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         source_path: hit.resolved.source_path.clone(),
         command: rc.command,
         argv: rc.argv,
+        sequence: rc.sequence,
         cwd: rc.cwd,
         paths: rc.paths,
         mode: rc.mode.as_str(),

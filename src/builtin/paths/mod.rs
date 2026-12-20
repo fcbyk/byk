@@ -315,6 +315,29 @@ mod tests {
         items.iter().map(|item| (*item).to_string()).collect()
     }
 
+    fn strip_ansi(s: &str) -> String {
+        let mut result = String::new();
+        let mut chars = s.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            if c == '\x1b' {
+                chars.next();
+                if chars.peek() == Some(&'[') {
+                    chars.next();
+                    while let Some(&inner) = chars.peek() {
+                        chars.next();
+                        if inner.is_alphabetic() {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                result.push(c);
+                chars.next();
+            }
+        }
+        result
+    }
+
     #[test]
     fn response_matches_the_three_labels() {
         let layout = layout();
@@ -331,7 +354,7 @@ mod tests {
 
     #[test]
     fn render_is_blank_padded_and_has_no_files() {
-        let text = render(&response(&layout()));
+        let text = strip_ansi(&render(&response(&layout())));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5, "{text}");
         assert_eq!(lines[0], "");
@@ -402,7 +425,7 @@ mod tests {
             },
         ];
         let selected: Vec<&DomainGroup> = groups.iter().collect();
-        let text = render_alias_files(&selected);
+        let text = strip_ansi(&render_alias_files(&selected));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5, "{text}");
         assert_eq!(lines[0], "");
@@ -413,7 +436,7 @@ mod tests {
         assert_eq!(lines[3].split(':').next(), Some("work@hello"));
 
         // 单个域时没有分隔线。
-        let text = render_alias_files(&[&groups[1]]);
+        let text = strip_ansi(&render_alias_files(&[&groups[1]]));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 3, "{text}");
         assert_eq!(lines[1].split(':').next(), Some("work@hello"));

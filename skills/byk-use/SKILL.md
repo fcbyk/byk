@@ -41,7 +41,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
-- Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly; omitting the tag defaults to `0`), or an object carrying `--cmd`.
+- Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
@@ -50,7 +50,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 | Field | Type | Notes |
 |---|---|---|
-| `--cmd` | string \| string[] \| `[0, fragment, ...]` \| `[1, program, ...args]` | The command; required on an executable leaf |
+| `--cmd` | string \| string[] \| `[0, fragment, ...]` \| `[1, program, ...args]` \| `[2, alias.path, ...]` | The command; required on an executable leaf |
 | `--cwd` | string | Working directory, inheritable |
 | `--mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
@@ -77,14 +77,15 @@ An alias without placeholders accepts no arguments — extra words are dropped. 
 
 ## Command arrays
 
-An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings with one space, `1` runs directly, and no tag defaults to `0`.
+An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings with one space, `1` runs directly, `2` runs other aliases in the same file in order, and no tag defaults to `0`.
 
 - Shell join (mode `0` or untagged): `["echo a &&", "echo b"]` and `[0, "echo a &&", "echo b"]` both become `echo a && echo b`. Empty arrays, a tag-only `[0]`, or non-strings are rejected.
 - Direct exec (mode `1`): `[1, program, args...]` — the rest is argv run directly without a shell.
+- Sequence (mode `2`): `[2, "dev.lint", "dev.test"]` — each element is a dot-separated alias path from this file's root. Targets run in order, each in its own byk child process; failures do not stop later targets and exit codes are combined with bitwise OR. Targets must be executable leaves in the same file and cannot themselves be mode `2` (no nesting).
 - Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
-- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`. For sequence aliases `resolve` returns `sequence` (without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
 
 ## Variables
 
@@ -104,7 +105,7 @@ byk -c file alias@ops init
 byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
 byk -c file alias@ops json
 byk -c check                  # exit 1 when there are problems
-byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv
+byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk -c resolve -- -deploy     # resolve a key starting with -
 byk -c paths alias-files      # every scanned alias file: key and absolute path
 ```

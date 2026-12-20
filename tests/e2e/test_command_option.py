@@ -24,7 +24,7 @@ def test_command_option_passes_arguments_through(runner):
 
 
 def test_list_says_none_when_the_space_is_empty(runner):
-    r = runner.run("-c", "list")
+    r = runner.run("-c", "list", cwd=str(runner.home))
 
     assert r.returncode == 0, r.stderr
     assert r.stdout == "none\n"

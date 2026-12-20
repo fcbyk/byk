@@ -54,6 +54,19 @@ pub(crate) fn apply_inherited(
                 AliasValue::Exec(argv)
             }
         }
+        AliasValue::Sequence(paths) => {
+            if inherited_cwd.is_some() || inherited_mode.is_some_and(|m| m != Mode::Normal) {
+                AliasValue::Meta {
+                    cmd: Command::Sequence(paths),
+                    cwd: inherited_cwd.map(String::from),
+                    mode: inherited_mode,
+                    description: None,
+                    recursive: None,
+                }
+            } else {
+                AliasValue::Sequence(paths)
+            }
+        }
     }
 }
 

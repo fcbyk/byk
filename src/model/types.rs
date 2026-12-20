@@ -54,25 +54,29 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
-/// 命令数组的解析方式编号：`0` 纯拼接字符串（默认），`1` 直接执行。
+/// 命令数组的解析方式编号：`0` 纯拼接字符串（默认），`1` 直接执行，`2` 顺序执行本文件别名。
 ///
-/// 后续行为从 `2` 开始顺延；未知编号在校验阶段报错并忽略别名。
+/// 后续行为从 `3` 开始顺延；未知编号在校验阶段报错并忽略别名。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandMode {
     /// 纯拼接字符串：按一个空格拼成 shell 命令，数组不写编号时也是它
     Join,
     /// 直接执行：不经过 shell，逐项作为 argv
     Exec,
+    /// 顺序执行：按顺序启动本文件内的其他别名，每个目标一个 byk 子进程
+    Sequence,
 }
 
 impl CommandMode {
     pub const JOIN_TAG: i64 = 0;
     pub const EXEC_TAG: i64 = 1;
+    pub const SEQUENCE_TAG: i64 = 2;
 
     pub fn from_tag(tag: i64) -> Option<Self> {
         match tag {
             Self::JOIN_TAG => Some(Self::Join),
             Self::EXEC_TAG => Some(Self::Exec),
+            Self::SEQUENCE_TAG => Some(Self::Sequence),
             _ => None,
         }
     }
@@ -123,13 +127,15 @@ impl Description {
     }
 }
 
-/// 别名命令：交给 shell 解析的文本，或不经 shell 直接执行的 argv。
+/// 别名命令：交给 shell 解析的文本、不经 shell 直接执行的 argv，或本文件内的顺序别名列表。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// shell 文本（`sh -c` / `cmd /C`）
     Shell(String),
     /// 直接执行：`argv[0]` 是程序，其余是参数
     Exec(Vec<String>),
+    /// 顺序执行：本文件内的别名路径列表，每项启动一个 byk 子进程
+    Sequence(Vec<String>),
 }
 
 impl From<&str> for Command {
@@ -146,7 +152,8 @@ impl From<String> for Command {
 
 /// `--cmd` 接受字符串，或带解析方式编号的命令数组。
 ///
-/// 编号 0 与不写编号（全字符串数组）都按一个空格拼成 shell 文本；编号 1 直接执行 argv。
+/// 编号 0 与不写编号（全字符串数组）都按一个空格拼成 shell 文本；编号 1 直接执行 argv；
+/// 编号 2 顺序执行本文件内的其他别名。
 impl<'de> Deserialize<'de> for Command {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = serde_json::Value::deserialize(deserializer)?;
@@ -154,7 +161,7 @@ impl<'de> Deserialize<'de> for Command {
             serde_json::Value::String(command) => Ok(Command::Shell(command)),
             serde_json::Value::Array(items) => parse_command_array(&items).ok_or_else(|| {
                 serde::de::Error::custom(
-                    "--cmd array must be strings, [0, strings...], or [1, program, args...]",
+                    "--cmd array must be strings, [0, strings...], [1, program, args...], or [2, alias...]",
                 )
             }),
             _ => Err(serde::de::Error::custom(
@@ -179,6 +186,11 @@ fn parse_command_array(items: &[serde_json::Value]) -> Option<Command> {
             Some(CommandMode::Join) if !strings.is_empty() => {
                 Some(Command::Shell(strings.join(" ")))
             }
+            Some(CommandMode::Sequence)
+                if !strings.is_empty() && strings.iter().all(|path| !path.is_empty()) =>
+            {
+                Some(Command::Sequence(strings))
+            }
             _ => None,
         };
     }
@@ -200,6 +212,8 @@ pub enum AliasValue {
     Str(String),
     /// 直接执行数组：`[1, program, args...]`
     Exec(Vec<String>),
+    /// 顺序执行数组：`[2, alias.path, ...]`
+    Sequence(Vec<String>),
     /// 对象格式：{ "--cmd": "...", "--cwd": "...", "--mode": "silent", "--desc": "...", "--recursive": true }
     Meta {
         #[serde(rename = "--cmd")]
@@ -275,6 +289,13 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
         },
         AliasValue::Exec(argv) => AliasDefinition {
             command: Command::Exec(argv.clone()),
+            cwd: None,
+            mode: Mode::Normal,
+            description: None,
+            recursive: false,
+        },
+        AliasValue::Sequence(paths) => AliasDefinition {
+            command: Command::Sequence(paths.clone()),
             cwd: None,
             mode: Mode::Normal,
             description: None,
@@ -424,12 +445,19 @@ mod tests {
             parse(json!([1, "echo", "hi"])).unwrap(),
             Command::Exec(vec!["echo".into(), "hi".into()])
         );
+        assert_eq!(
+            parse(json!([2, "dev.lint", "dev.test"])).unwrap(),
+            Command::Sequence(vec!["dev.lint".into(), "dev.test".into()])
+        );
         for bad in [
             json!([]),
             json!([0]),
             json!([1]),
             json!([1, ""]),
-            json!([2, "echo"]),
+            json!([2]),
+            json!([2, ""]),
+            json!([2, "dev.lint", 1]),
+            json!([3, "echo"]),
             json!(["echo", 1]),
             json!([0, "echo", 1]),
             json!([1, "echo", 1]),

@@ -1,7 +1,7 @@
 //! Shell 进程启动与平台差异处理。
 
 use std::path::Path;
-use std::process::{Command, exit};
+use std::process::{Command, Stdio, exit};
 
 use crate::i18n::{tr, trf};
 
@@ -100,6 +100,59 @@ fn exec_error_message(program: &str, error: &std::io::Error) -> String {
         );
     }
     message
+}
+
+/// 顺序执行：每个目标启动一个 byk 子进程，等它结束后再跑下一个。
+///
+/// 子进程继承当前工作目录与终端，`--scope` 仍指向父别名所在的文件；退出码按位或累计，
+/// 任一步失败都不阻断后续步骤。Ctrl+C 由终端同时发给父子进程，父进程随 `SIGINT` 终止。
+pub(super) fn run_sequence(paths: &[String], source: &str, alias_stack: &str) -> ! {
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            eprintln!(
+                "{}",
+                trf!(
+                    "Failed to execute sequence alias: {}",
+                    "执行顺序别名失败：{}",
+                    e
+                )
+            );
+            exit(1);
+        }
+    };
+
+    let mut code = 0;
+    for path in paths {
+        let mut command = Command::new(&exe);
+        command
+            .arg("--scope")
+            .arg(source)
+            .arg("--")
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .env(ENV_ALIAS_STACK, alias_stack);
+        for segment in path.split('.') {
+            command.arg(segment);
+        }
+        match command.status() {
+            Ok(status) => code |= status.code().unwrap_or(1),
+            Err(e) => {
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "Failed to execute alias {}: {}",
+                        "执行别名 {} 失败：{}",
+                        path,
+                        e
+                    )
+                );
+                code |= 1;
+            }
+        }
+    }
+    exit(code);
 }
 
 /// 直接执行 argv：`argv[0]` 是程序，其余逐个交给 `arg`，不经过 shell。

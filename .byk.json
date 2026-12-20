@@ -15,6 +15,7 @@
   },
 
   "dev": {
+    "--mode": "interactive",
     "运行": "cargo run",
     "构建": "cargo build --release",
     "清空缓存": "hash -r",
@@ -24,7 +25,8 @@
     "fmt-check": "cargo fmt --check",
     "fmt": "cargo fmt",
     "e2e": "pytest",
-    "test-arch":"python3 scripts/check_arch.py"
+    "test-arch":"python3 scripts/check_arch.py",
+    "all-test":[2,"dev.lint","dev.fmt-check","dev.test","dev.e2e","dev.test-arch"]
   },
 
   "git": {

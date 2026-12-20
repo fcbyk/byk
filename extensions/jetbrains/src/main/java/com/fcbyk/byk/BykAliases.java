@@ -319,6 +319,9 @@ final class BykAliases {
             return command.trim().isEmpty() ? null : new RawCommand(command, null, null, "normal");
         }
         if (value instanceof JsonArray array) {
+            if (sequenceArrayPaths(array) != null) {
+                return null;
+            }
             List<String> argv = execArrayArgv(array);
             if (argv != null) {
                 return new RawCommand(null, List.copyOf(argv), null, "normal");
@@ -336,6 +339,9 @@ final class BykAliases {
             String cwd = stringProperty(object, "--cwd");
             String mode = readMode(object.findProperty("--mode"));
             JsonValue cmdValue = cmdProperty.getValue();
+            if (cmdValue instanceof JsonArray cmdArray && sequenceArrayPaths(cmdArray) != null) {
+                return null;
+            }
             List<String> argv = cmdValue instanceof JsonArray array ? execArrayArgv(array) : null;
             if (argv != null) {
                 return new RawCommand(null, List.copyOf(argv), cwd.isEmpty() ? null : cwd, mode);
@@ -350,6 +356,10 @@ final class BykAliases {
     }
 
     private static String commandArrayText(JsonArray array) {
+        List<String> sequence = sequenceArrayPaths(array);
+        if (sequence != null) {
+            return "-> " + String.join(", ", sequence);
+        }
         List<String> argv = execArrayArgv(array);
         if (argv != null) {
             return String.join(" ", argv);
@@ -372,6 +382,40 @@ final class BykAliases {
             parts.add(literal.getValue());
         }
         return String.join(" ", parts);
+    }
+
+    /** Sequence paths of `[2, "dev.lint", ...]`; null when not that shape. */
+    private static List<String> sequenceArrayPaths(JsonArray array) {
+        List<JsonValue> values = array.getValueList();
+        if (values.size() < 2) {
+            return null;
+        }
+        JsonValue tag = values.get(0);
+        if (!(tag instanceof JsonNumberLiteral number) || !"2".equals(number.getText())) {
+            return null;
+        }
+        List<String> paths = new ArrayList<>(values.size() - 1);
+        for (int i = 1; i < values.size(); i++) {
+            if (!(values.get(i) instanceof JsonStringLiteral literal) || literal.getValue().isEmpty()) {
+                return null;
+            }
+            paths.add(literal.getValue());
+        }
+        return paths;
+    }
+
+    /** Sequence target paths of a bare array or `--cmd` object; null when not a sequence alias. */
+    static List<String> sequencePaths(JsonValue value) {
+        if (value instanceof JsonArray array) {
+            return sequenceArrayPaths(array);
+        }
+        if (value instanceof JsonObject object) {
+            JsonProperty cmd = object.findProperty("--cmd");
+            if (cmd != null && cmd.getValue() instanceof JsonArray array) {
+                return sequenceArrayPaths(array);
+            }
+        }
+        return null;
     }
 
     /** Direct-exec argv of `[1, program, args...]`; null when not that shape. */
