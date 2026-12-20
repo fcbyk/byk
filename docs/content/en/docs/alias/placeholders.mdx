@@ -75,7 +75,7 @@ The `cmd` side uses double quotes. The one known gap is `%VAR%`: cmd expands env
 
 ## Placeholders in Direct-Exec Arrays
 
-`[0, program, args...]` runs without a shell, and placeholder handling differs in two ways:
+`[1, program, args...]` runs without a shell, and placeholder handling differs in two ways:
 
 - Each substitution lands verbatim inside its argv element — no quoting and no whitespace folding; `${args}` / `${...args}` / `{{xxx}}` in a plain element are joined with spaces into one element
 - An element that is exactly `@` plus one placeholder expands as an array, so each element becomes its own argument: `"@${args}"`, `"@${...args}"`, `"@{{xxx}}"`, `"@{xxx?--release:}"`, `"@${0}"`

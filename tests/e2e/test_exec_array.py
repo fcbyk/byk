@@ -1,4 +1,4 @@
-"""E2E —— 直接执行数组 `[0, program, args...]`：不经过 shell，原样传 argv"""
+"""E2E —— 直接执行数组 `[1, program, args...]`：不经过 shell，原样传 argv"""
 
 import json
 import os
@@ -14,7 +14,7 @@ def test_exec_array_runs_without_shell_and_keeps_arguments(runner):
         "exec",
         {
             "run": [
-                0,
+                1,
                 PY,
                 "-c",
                 "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -37,7 +37,7 @@ def test_exec_array_placeholders_and_spread(runner):
         "execph",
         {
             "run": [
-                0,
+                1,
                 PY,
                 "-c",
                 "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -45,7 +45,7 @@ def test_exec_array_placeholders_and_spread(runner):
                 "@${...args}",
             ],
             "single": [
-                0,
+                1,
                 PY,
                 "-c",
                 "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -66,7 +66,7 @@ def test_exec_array_placeholders_and_spread(runner):
 def test_exec_array_in_meta_object(runner):
     runner.prepare_alias_json(
         "execmeta",
-        {"hi": {"--cmd": [0, PY, "-c", "print('meta ok')"], "--mode": "silent"}},
+        {"hi": {"--cmd": [1, PY, "-c", "print('meta ok')"], "--mode": "silent"}},
     )
     r = runner.run("hi")
     assert r.returncode == 0, r.stderr
@@ -75,7 +75,7 @@ def test_exec_array_in_meta_object(runner):
 
 def test_exec_array_resolve_reports_resolved_argv(runner):
     runner.prepare_alias_json(
-        "execres", {"run": [0, "cargo", "run", "{name}", "@${...args}"]}
+        "execres", {"run": [1, "cargo", "run", "{name}", "@${...args}"]}
     )
     r = runner.run("-c", "resolve", "run", "name", "app", "--release")
     assert r.returncode == 0, r.stderr
@@ -90,7 +90,7 @@ def test_exec_array_interactive_resolves_before_confirm(runner):
         {
             "run": {
                 "--cmd": [
-                    0,
+                    1,
                     PY,
                     "-c",
                     "print('should-not-run')",
@@ -112,7 +112,7 @@ def test_exec_array_interactive_prompts_and_spreads(runner):
         {
             "run": {
                 "--cmd": [
-                    0,
+                    1,
                     PY,
                     "-c",
                     "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -142,7 +142,7 @@ def test_exec_array_interactive_prefills_from_cli(runner):
         {
             "run": {
                 "--cmd": [
-                    0,
+                    1,
                     PY,
                     "-c",
                     "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -169,7 +169,7 @@ def test_exec_array_interactive_spreads_args(runner):
         {
             "run": {
                 "--cmd": [
-                    0,
+                    1,
                     PY,
                     "-c",
                     "import json, sys; print(json.dumps(sys.argv[1:]))",
@@ -189,7 +189,7 @@ def test_exec_array_interactive_prompts_for_args(runner):
         "execiargs2",
         {
             "run": {
-                "--cmd": [0, PY, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))", "@${args}"],
+                "--cmd": [1, PY, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))", "@${args}"],
                 "--mode": "interactive",
             }
         },
@@ -203,15 +203,15 @@ def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
     runner.prepare_alias_json(
         "execcheck",
         {
-            "bad": [1, "echo", "hi"],
-            "empty": [0],
-            "good": [0, PY, "-c", "print('good')"],
+            "bad": [2, "echo", "hi"],
+            "empty": [1],
+            "good": [1, PY, "-c", "print('good')"],
         },
     )
     r = runner.run("-c", "check")
     assert r.returncode == 1
-    assert "unsupported mode 1" in r.stdout
-    assert "needs a program after mode 0" in r.stdout
+    assert "unsupported mode 2 (only 0 and 1 are supported)" in r.stdout
+    assert "needs a program after mode 1" in r.stdout
 
     r = runner.run("good")
     assert r.returncode == 0, r.stderr
@@ -220,7 +220,7 @@ def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
 
 def test_exec_array_missing_program_reports_its_name(runner):
     runner.prepare_alias_json(
-        "execmissing", {"run": [0, "byk-definitely-missing-program"]}
+        "execmissing", {"run": [1, "byk-definitely-missing-program"]}
     )
     r = runner.run("run")
     assert r.returncode == 1
@@ -230,7 +230,7 @@ def test_exec_array_missing_program_reports_its_name(runner):
 @pytest.mark.skipif(os.name != "nt", reason="Windows 裸名查找只补 .exe")
 def test_exec_array_missing_program_hints_cmd_extension_on_windows(runner):
     runner.prepare_alias_json(
-        "execwin", {"run": [0, "byk-definitely-missing-shim"]}
+        "execwin", {"run": [1, "byk-definitely-missing-shim"]}
     )
     r = runner.run("run")
     assert r.returncode == 1

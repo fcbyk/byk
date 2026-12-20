@@ -26,9 +26,9 @@ function isMetadataKey(key: string): boolean {
   return METADATA_KEYS.has(key);
 }
 
-/** Direct-exec argv of `[0, program, args...]`; null when not that shape. */
+/** Direct-exec argv of `[1, program, args...]`; null when not that shape. */
 function execArrayArgv(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length < 2 || value[0] !== 0) return null;
+  if (!Array.isArray(value) || value.length < 2 || value[0] !== 1) return null;
   const argv = value.slice(1);
   if (!argv.every((item): item is string => typeof item === 'string')) return null;
   if (!argv[0]) return null;
@@ -37,11 +37,13 @@ function execArrayArgv(value: unknown): string[] | null {
 
 /** Join a valid command array into one display string; null when invalid. */
 function commandArrayText(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
   const argv = execArrayArgv(value);
   if (argv) return argv.join(' ');
-  if (!Array.isArray(value) || value.length === 0) return null;
-  if (!value.every((item): item is string => typeof item === 'string')) return null;
-  return value.join(' ');
+  const items = value[0] === 0 ? value.slice(1) : value;
+  if (items.length === 0) return null;
+  if (!items.every((item): item is string => typeof item === 'string')) return null;
+  return items.join(' ');
 }
 
 /** Text of a command value: a plain string or a valid command array. */

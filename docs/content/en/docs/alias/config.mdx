@@ -13,19 +13,25 @@ import { Tab, Tabs } from '@rspress/core/theme';
 // Description: a plain string serves both languages; { zh, en } follows the interface language
 type AliasDesc = string | { zh?: string; en?: string };
 
+// Shell join array: joined with one space into one command; mode 0 is the default
+type JoinArray = string[] | [0, string, ...string[]];
+
 // Direct-exec array: no shell, each element is one argv item
-type ExecArray = [0, string, ...string[]];
+type ExecArray = [1, string, ...string[]];
+
+// Command array: parsing mode 0 = join strings (default), 1 = direct exec
+type CommandArray = JoinArray | ExecArray;
 
 // Alias object (the metadata-carrying form)
 type AliasObject = {
-  "--cmd"?: string | string[] | ExecArray;
+  "--cmd"?: string | CommandArray;
   "--cwd"?: string;
   "--mode"?: 'normal' | 'interactive' | 'silent';
   "--desc"?: AliasDesc;
   "--recursive"?: boolean;
   "--private"?: boolean;
   "--clone"?: boolean;
-  [key: string]: string | string[] | ExecArray | AliasDesc | AliasObject | boolean | undefined;
+  [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
 }
 
 // A single *.byk.json file: an alias object, or a link string
@@ -37,7 +43,7 @@ type AliasFileJSON =
       "--clone"?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of clone copies
       "--paths"?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
       "--var"?: Record<string, string | Record<string, string>>;  // file-level variables
-      [key: string]: string | string[] | ExecArray | AliasObject | number | boolean | undefined;
+      [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
     }
   | string;  // single link: the path string of the target file
 ```
@@ -70,7 +76,7 @@ byk 开发 测试
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `--cmd` | string \| string[] \| ExecArray | The command to execute; string arrays are joined with a single space; `[0, program, args...]` runs directly without a shell |
+| `--cmd` | string \| CommandArray | The command to execute; arrays follow the parsing mode tag: `0` joins with a single space into a shell command, `1` runs directly without a shell, and omitting the tag defaults to `0` |
 | `--cwd` | string | Working directory (inheritable) |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
@@ -84,7 +90,7 @@ An object containing `--cmd` is an alias leaf node. An object with only `--cwd` 
 
 ### Command Arrays
 
-`--cmd` and shorthand leaf values may be arrays in two forms: an array of strings joined into a shell command, or a direct-exec array starting with the number `0`.
+`--cmd` and shorthand leaf values may be arrays. The first element may be a parsing mode tag; two behaviors are supported today: `0` joins strings, `1` runs directly, and an array with no tag defaults to `0`.
 
 #### Shell command fragments
 
@@ -95,28 +101,29 @@ Elements are joined in order with a **single space** into one command string, af
   "hello": [
     "echo hello &&",
     "echo world"
-  ]
+  ],
+  "tagged": [0, "echo hello &&", "echo world"]
 }
 ```
 
-This is equivalent to `"hello": "echo hello && echo world"`. The array is only syntax sugar:
+Both forms are equivalent to `"hello": "echo hello && echo world"`: with no tag the whole array is fragments; when the first element is the tag `0`, the remaining elements are fragments. The array is only syntax sugar:
 
 - Put operators in the fragments themselves (`&&`, `||`, `;`, `|`, etc. — interpreted by the current shell)
 - Elements are not trimmed: every element after the first is joined with one space prepended
-- An empty array, or an array containing non-strings, is reported and the alias is ignored
+- An empty array, a mode `0` array with no fragments, or an array containing non-strings is reported and the alias is ignored
 
 #### Direct-exec arrays
 
-When the first element is the number `0`, the array is not joined into a shell command: it runs **directly without a shell**. The remaining elements are the argv — the first is the program, the rest are passed to it one by one (equivalent to `Command::new(argv[0]).args(argv[1..])`).
+When the first element is the parsing mode tag `1`, the array is not joined into a shell command: it runs **directly without a shell**. The remaining elements are the argv — the first is the program, the rest are passed to it one by one (equivalent to `Command::new(argv[0]).args(argv[1..])`).
 
 ```json title="run.byk.json"
 {
-  "run": [0, "cargo", "run", "--release"],
-  "commit": [0, "git", "commit", "-m", "{msg}", "@${...args}"]
+  "run": [1, "cargo", "run", "--release"],
+  "commit": [1, "git", "commit", "-m", "{msg}", "@${...args}"]
 }
 ```
 
-- The first element is the parsing mode tag; only `0` is supported today. Other numbers, a number outside the first position, `[0]` with no program, `[0, ""]`, or non-strings after mode `0` are reported and the alias is ignored
+- The first element is the parsing mode tag: `0` joins strings, `1` runs directly, and omitting it defaults to `0`. Other numbers, a number outside the first position, `[0]` with no fragments, `[1]` with no program, `[1, ""]`, or non-strings after the tag are reported and the alias is ignored
 - Every string element becomes exactly one argv item: spaces, `$VAR`, `*`, `;`, `&&`, pipes, redirections and `FOO=1` assignments are **not** interpreted by a shell, and no quoting is needed for spaces
 - `${var}` variables still expand at scan time; an undeclared `${xxx}` in an element is left verbatim
 - Placeholders are substituted in place inside each element, with no shell quoting and no whitespace folding; `${args}` / `${...args}` / `{{xxx}}` in a plain element are joined with spaces into one string element
@@ -136,7 +143,7 @@ When the first element is the number `0`, the array is not joined into a shell c
 | `"@${N}"` / `"@{xxx}"` | One item when data was found (an empty string still counts); disappears when no data was found |
 
 ```bash
-# "commit": [0, "git", "commit", "-m", "{msg}", "@${...args}"]
+# "commit": [1, "git", "commit", "-m", "{msg}", "@${...args}"]
 byk commit msg "fix bug" -a --amend
 # argv: git commit -m "fix bug" -a --amend
 ```

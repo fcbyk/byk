@@ -687,6 +687,7 @@ mod tests {
             r#"{
                 "--var": {"VER": "1.2.0"},
                 "hello": ["echo hello &&", "echo world"],
+                "tagged": [0, "echo tagged &&", "echo done"],
                 "shorthand": "echo plain",
                 "meta": {"--cmd": ["tool ${VER} &&", "echo done"], "--desc": "x"},
                 "group": {"nested": ["echo {name}", "&& echo tail"]},
@@ -703,6 +704,10 @@ mod tests {
         assert_eq!(
             aliases["hello"],
             serde_json::json!("echo hello && echo world")
+        );
+        assert_eq!(
+            aliases["tagged"],
+            serde_json::json!("echo tagged && echo done")
         );
         assert_eq!(aliases["shorthand"], serde_json::json!("echo plain"));
         assert_eq!(
@@ -736,12 +741,15 @@ mod tests {
         std::fs::write(
             &file,
             r#"{
-                "run": [0, "cargo", "run"],
-                "meta": {"--cmd": [0, "cargo", "test"], "--mode": "silent"},
-                "badTag": [1, "cargo"],
-                "noProgram": [0],
-                "badArg": [0, "cargo", 1],
-                "emptyProgram": [0, ""]
+                "run": [1, "cargo", "run"],
+                "join": [0, "cargo", "test"],
+                "meta": {"--cmd": [1, "cargo", "test"], "--mode": "silent"},
+                "badTag": [2, "cargo"],
+                "noProgram": [1],
+                "noCommand": [0],
+                "badArg": [1, "cargo", 1],
+                "badJoinArg": [0, "cargo", 1],
+                "emptyProgram": [1, ""]
             }"#,
         )
         .unwrap();
@@ -749,12 +757,20 @@ mod tests {
 
         assert_eq!(result.files.len(), 1);
         let aliases = &result.files[0].aliases;
-        assert_eq!(aliases["run"], serde_json::json!([0, "cargo", "run"]));
+        assert_eq!(aliases["run"], serde_json::json!([1, "cargo", "run"]));
+        assert_eq!(aliases["join"], serde_json::json!("cargo test"));
         assert_eq!(
             aliases["meta"]["--cmd"],
-            serde_json::json!([0, "cargo", "test"])
+            serde_json::json!([1, "cargo", "test"])
         );
-        for key in ["badTag", "noProgram", "badArg", "emptyProgram"] {
+        for key in [
+            "badTag",
+            "noProgram",
+            "noCommand",
+            "badArg",
+            "badJoinArg",
+            "emptyProgram",
+        ] {
             assert!(!aliases.contains_key(key), "{key} should be dropped");
         }
         let messages: Vec<&str> = result
@@ -763,8 +779,10 @@ mod tests {
             .map(|diagnostic| diagnostic.message.as_str())
             .collect();
         for expected in [
-            "unsupported mode 1",
-            "needs a program after mode 0",
+            "unsupported mode 2",
+            "needs a program after mode 1",
+            "needs a command after mode 0",
+            "may contain only strings after mode 1",
             "may contain only strings after mode 0",
             "program must not be empty",
         ] {

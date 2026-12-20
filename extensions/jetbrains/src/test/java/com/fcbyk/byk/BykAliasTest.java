@@ -104,7 +104,7 @@ public class BykAliasTest extends BasePlatformTestCase {
 
     public void testExecArrayAliasRunnable() {
         myFixture.configureByText("test.byk.json",
-                "{\n  \"run\": [0, \"cargo\", \"<caret>run\"]\n}");
+                "{\n  \"run\": [1, \"cargo\", \"<caret>run\"]\n}");
         BykAliases.Hit hit = hitAtCaret();
         assertNotNull(hit);
         assertEquals(List.of("run"), hit.address().words());
@@ -112,7 +112,7 @@ public class BykAliasTest extends BasePlatformTestCase {
 
     public void testFlattenExecArrayAlias() {
         myFixture.configureByText("test.byk.json",
-                "{\n  \"run\": [0, \"cargo\", \"run\"]\n}");
+                "{\n  \"run\": [1, \"cargo\", \"run\"]\n}");
         List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
         assertEquals(1, items.size());
         assertEquals("work@test run", items.get(0).label());
@@ -208,9 +208,10 @@ public class BykAliasTest extends BasePlatformTestCase {
                 "{\n"
                         + "  \"str\": \"echo hi\",\n"
                         + "  \"arr\": [\"echo\", \"hi\"],\n"
+                        + "  \"tagged\": [0, \"echo\", \"tagged\"],\n"
                         + "  \"obj\": { \"--cmd\": \"echo hi\", \"--cwd\": \"sub\", \"--mode\": \"interactive\" },\n"
-                        + "  \"exec\": [0, \"cargo\", \"run\"],\n"
-                        + "  \"execObj\": { \"--cmd\": [0, \"npm.cmd\", \"run\", \"dev\"], \"--cwd\": \"web\", \"--mode\": \"silent\" },\n"
+                        + "  \"exec\": [1, \"cargo\", \"run\"],\n"
+                        + "  \"execObj\": { \"--cmd\": [1, \"npm.cmd\", \"run\", \"dev\"], \"--cwd\": \"web\", \"--mode\": \"silent\" },\n"
                         + "  \"group\": { \"child\": \"echo\" }\n"
                         + "}");
         BykAliases.RawCommand str = BykAliases.rawCommand(valueOf("str"));
@@ -224,6 +225,11 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertNotNull(arr);
         assertEquals("echo hi", arr.command());
         assertNull(arr.argv());
+
+        BykAliases.RawCommand tagged = BykAliases.rawCommand(valueOf("tagged"));
+        assertNotNull(tagged);
+        assertEquals("echo tagged", tagged.command());
+        assertNull(tagged.argv());
 
         BykAliases.RawCommand obj = BykAliases.rawCommand(valueOf("obj"));
         assertNotNull(obj);

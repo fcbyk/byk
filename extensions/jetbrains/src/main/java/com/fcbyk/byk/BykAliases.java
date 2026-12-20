@@ -358,8 +358,14 @@ final class BykAliases {
         if (values.isEmpty()) {
             return null;
         }
-        List<String> parts = new ArrayList<>(values.size());
-        for (JsonValue value : values) {
+        JsonValue first = values.get(0);
+        boolean tagged = first instanceof JsonNumberLiteral number && "0".equals(number.getText());
+        List<JsonValue> items = tagged ? values.subList(1, values.size()) : values;
+        if (items.isEmpty()) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>(items.size());
+        for (JsonValue value : items) {
             if (!(value instanceof JsonStringLiteral literal)) {
                 return null;
             }
@@ -368,14 +374,14 @@ final class BykAliases {
         return String.join(" ", parts);
     }
 
-    /** Direct-exec argv of `[0, program, args...]`; null when not that shape. */
+    /** Direct-exec argv of `[1, program, args...]`; null when not that shape. */
     private static List<String> execArrayArgv(JsonArray array) {
         List<JsonValue> values = array.getValueList();
         if (values.size() < 2) {
             return null;
         }
         JsonValue tag = values.get(0);
-        if (!(tag instanceof JsonNumberLiteral number) || !"0".equals(number.getText())) {
+        if (!(tag instanceof JsonNumberLiteral number) || !"1".equals(number.getText())) {
             return null;
         }
         List<String> argv = new ArrayList<>(values.size() - 1);

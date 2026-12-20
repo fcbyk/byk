@@ -54,6 +54,30 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
+/// 命令数组的解析方式编号：`0` 纯拼接字符串（默认），`1` 直接执行。
+///
+/// 后续行为从 `2` 开始顺延；未知编号在校验阶段报错并忽略别名。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandMode {
+    /// 纯拼接字符串：按一个空格拼成 shell 命令，数组不写编号时也是它
+    Join,
+    /// 直接执行：不经过 shell，逐项作为 argv
+    Exec,
+}
+
+impl CommandMode {
+    pub const JOIN_TAG: i64 = 0;
+    pub const EXEC_TAG: i64 = 1;
+
+    pub fn from_tag(tag: i64) -> Option<Self> {
+        match tag {
+            Self::JOIN_TAG => Some(Self::Join),
+            Self::EXEC_TAG => Some(Self::Exec),
+            _ => None,
+        }
+    }
+}
+
 /// `--desc` 的取值：一段通用描述，或按界面语言分开的 `{ "zh": ..., "en": ... }`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Description {
@@ -120,30 +144,52 @@ impl From<String> for Command {
     }
 }
 
-/// `--cmd` 只接受字符串，或以数字 0 开头的 argv 数组。
+/// `--cmd` 接受字符串，或带解析方式编号的命令数组。
+///
+/// 编号 0 与不写编号（全字符串数组）都按一个空格拼成 shell 文本；编号 1 直接执行 argv。
 impl<'de> Deserialize<'de> for Command {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = serde_json::Value::deserialize(deserializer)?;
         match raw {
             serde_json::Value::String(command) => Ok(Command::Shell(command)),
-            serde_json::Value::Array(items) => {
-                let mut iter = items.iter();
-                let is_mode_zero = iter.next().and_then(serde_json::Value::as_i64) == Some(0);
-                let argv: Option<Vec<String>> =
-                    iter.map(|item| item.as_str().map(str::to_string)).collect();
-                match argv {
-                    Some(argv) if is_mode_zero && !argv.is_empty() && !argv[0].is_empty() => {
-                        Ok(Command::Exec(argv))
-                    }
-                    _ => Err(serde::de::Error::custom(
-                        "--cmd array must be strings or start with mode 0",
-                    )),
-                }
-            }
+            serde_json::Value::Array(items) => parse_command_array(&items).ok_or_else(|| {
+                serde::de::Error::custom(
+                    "--cmd array must be strings, [0, strings...], or [1, program, args...]",
+                )
+            }),
             _ => Err(serde::de::Error::custom(
                 "--cmd must be a string or an array",
             )),
         }
+    }
+}
+
+fn parse_command_array(items: &[serde_json::Value]) -> Option<Command> {
+    let first = items.first()?;
+    if first.is_number() {
+        let rest = &items[1..];
+        let strings: Vec<String> = rest
+            .iter()
+            .map(|item| item.as_str().map(str::to_string))
+            .collect::<Option<Vec<_>>>()?;
+        return match CommandMode::from_tag(first.as_i64()?) {
+            Some(CommandMode::Exec) if !strings.is_empty() && !strings[0].is_empty() => {
+                Some(Command::Exec(strings))
+            }
+            Some(CommandMode::Join) if !strings.is_empty() => {
+                Some(Command::Shell(strings.join(" ")))
+            }
+            _ => None,
+        };
+    }
+    let strings: Vec<&str> = items
+        .iter()
+        .map(serde_json::Value::as_str)
+        .collect::<Option<_>>()?;
+    if strings.is_empty() {
+        None
+    } else {
+        Some(Command::Shell(strings.join(" ")))
     }
 }
 
@@ -152,7 +198,7 @@ impl<'de> Deserialize<'de> for Command {
 #[serde(untagged)]
 pub enum AliasValue {
     Str(String),
-    /// 直接执行数组：`[0, program, args...]`
+    /// 直接执行数组：`[1, program, args...]`
     Exec(Vec<String>),
     /// 对象格式：{ "--cmd": "...", "--cwd": "...", "--mode": "silent", "--desc": "...", "--recursive": true }
     Meta {
@@ -357,5 +403,38 @@ mod tests {
         assert!(
             serde_json::from_value::<AliasValue>(json!({"--cmd": "make", "--desc": 42})).is_err()
         );
+    }
+
+    #[test]
+    fn command_arrays_use_mode_tags_and_default_to_join() {
+        let parse = |value: serde_json::Value| serde_json::from_value::<Command>(value);
+        assert_eq!(
+            parse(json!("echo hi")).unwrap(),
+            Command::Shell("echo hi".into())
+        );
+        assert_eq!(
+            parse(json!(["echo", "hi"])).unwrap(),
+            Command::Shell("echo hi".into())
+        );
+        assert_eq!(
+            parse(json!([0, "echo", "hi"])).unwrap(),
+            Command::Shell("echo hi".into())
+        );
+        assert_eq!(
+            parse(json!([1, "echo", "hi"])).unwrap(),
+            Command::Exec(vec!["echo".into(), "hi".into()])
+        );
+        for bad in [
+            json!([]),
+            json!([0]),
+            json!([1]),
+            json!([1, ""]),
+            json!([2, "echo"]),
+            json!(["echo", 1]),
+            json!([0, "echo", 1]),
+            json!([1, "echo", 1]),
+        ] {
+            assert!(parse(bad).is_err());
+        }
     }
 }

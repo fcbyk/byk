@@ -75,7 +75,7 @@ import { Tab, Tabs } from '@rspress/core/theme';
 
 ## 直接执行数组中的占位符
 
-`[0, program, args...]` 不经过 shell，占位符规则有两处不同：
+`[1, program, args...]` 不经过 shell，占位符规则有两处不同：
 
 - 替换结果原样放进原来的 argv 元素，不加引号、不折叠空白；`${args}` / `${...args}` / `{{xxx}}` 在普通元素里按空格拼成一个元素
 - `@` 加单个占位符的元素按数组展开，数组元素逐个成为独立参数：`"@${args}"`、`"@${...args}"`、`"@{{xxx}}"`、`"@{xxx?--release:}"`、`"@${0}"`

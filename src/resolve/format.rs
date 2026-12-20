@@ -1,6 +1,6 @@
 //! 原始 JSON → 结构化别名数据的转换：文件名校验、优先级解析、key 过滤、值类型转换。
 
-use crate::model::AliasValue;
+use crate::model::{AliasValue, CommandMode};
 
 /// 文件名 stem 是否合法：空串（匿名文件）或仅含字母、数字、`-`、`_`、中文。
 pub(crate) fn validate_filename(stem: &str) -> bool {
@@ -189,17 +189,25 @@ pub(crate) fn is_meta_only(object: &serde_json::Map<String, serde_json::Value>) 
     object.keys().all(|key| is_metadata_key(key))
 }
 
-/// 数组形式的命令：非空且元素全为字符串。
-fn is_shell_command_array(raw: &serde_json::Value) -> bool {
-    raw.as_array()
-        .is_some_and(|items| !items.is_empty() && items.iter().all(serde_json::Value::is_string))
+/// shell 拼接数组的片段：全字符串数组（默认编号 0），或 `[0, strings...]`。
+fn shell_command_fragments(raw: &serde_json::Value) -> Option<&[serde_json::Value]> {
+    let items = raw.as_array()?;
+    let rest = match items.first()?.as_i64() {
+        Some(CommandMode::JOIN_TAG) => &items[1..],
+        Some(_) => return None,
+        None => &items[..],
+    };
+    if rest.is_empty() || rest.iter().any(|item| !item.is_string()) {
+        return None;
+    }
+    Some(rest)
 }
 
-/// 直接执行数组：`[0, program, args...]`，去掉编号后的 argv。
+/// 直接执行数组：`[1, program, args...]`，去掉编号后的 argv。
 pub(crate) fn exec_command_argv(raw: &serde_json::Value) -> Option<Vec<String>> {
     let items = raw.as_array()?;
     let mut iter = items.iter();
-    if iter.next()?.as_i64() != Some(0) {
+    if iter.next()?.as_i64() != Some(CommandMode::EXEC_TAG) {
         return None;
     }
     let argv: Vec<String> = iter
@@ -211,19 +219,16 @@ pub(crate) fn exec_command_argv(raw: &serde_json::Value) -> Option<Vec<String>> 
     Some(argv)
 }
 
-/// 数组形式的命令：全字符串的 shell 拼接，或以 0 开头的直接执行数组。
+/// 数组形式的命令：shell 拼接（默认或编号 0），或编号 1 的直接执行数组。
 pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
-    is_shell_command_array(raw) || exec_command_argv(raw).is_some()
+    shell_command_fragments(raw).is_some() || exec_command_argv(raw).is_some()
 }
 
 /// 数组形式的命令按一个空格拼成单串；空数组或含非字符串元素时返回 `None`。
 ///
 /// 等价于 `items.join(" ")`：只有拼接处补空格，不裁剪元素。
 pub(crate) fn join_command_array(raw: &serde_json::Value) -> Option<String> {
-    if !is_shell_command_array(raw) {
-        return None;
-    }
-    let items = raw.as_array()?;
+    let items = shell_command_fragments(raw)?;
     let mut out = String::new();
     for (i, item) in items.iter().enumerate() {
         if i > 0 {
@@ -760,7 +765,15 @@ mod tests {
             Some("echo hello && echo world")
         );
         assert_eq!(
+            join_command_array(&json!([0, "echo hello &&", "echo world"])).as_deref(),
+            Some("echo hello && echo world")
+        );
+        assert_eq!(
             join_command_array(&json!(["only"])).as_deref(),
+            Some("only")
+        );
+        assert_eq!(
+            join_command_array(&json!([0, "only"])).as_deref(),
             Some("only")
         );
         assert_eq!(
@@ -768,7 +781,11 @@ mod tests {
             Some("a  b")
         );
         assert_eq!(join_command_array(&json!([])), None);
+        assert_eq!(join_command_array(&json!([0])), None);
+        assert_eq!(join_command_array(&json!([0, "ok", 42])), None);
         assert_eq!(join_command_array(&json!(["ok", 42])), None);
+        assert_eq!(join_command_array(&json!([1, "ok"])), None);
+        assert_eq!(join_command_array(&json!([2, "ok"])), None);
         assert_eq!(join_command_array(&json!("plain")), None);
     }
 
@@ -776,7 +793,9 @@ mod tests {
     fn normalizes_command_arrays_recursively() {
         let mut data = json!({
             "hello": ["echo hello &&", "echo world"],
+            "tagged": [0, "echo tagged &&", "echo done"],
             "meta": {"--cmd": ["a", "b"], "--desc": "x"},
+            "metaTagged": {"--cmd": [0, "a", "b"], "--desc": "x"},
             "group": {"nested": ["echo", "{name}"]},
             "bad": ["ok", 1],
             "empty": [],
@@ -788,7 +807,9 @@ mod tests {
         normalize_command_arrays(&mut data);
 
         assert_eq!(data["hello"], json!("echo hello && echo world"));
+        assert_eq!(data["tagged"], json!("echo tagged && echo done"));
         assert_eq!(data["meta"]["--cmd"], json!("a b"));
+        assert_eq!(data["metaTagged"]["--cmd"], json!("a b"));
         assert_eq!(data["group"]["nested"], json!("echo {name}"));
         assert_eq!(data["bad"], json!(["ok", 1]));
         assert_eq!(data["empty"], json!([]));
@@ -798,18 +819,18 @@ mod tests {
     #[test]
     fn exec_array_is_not_joined_and_becomes_exec_value() {
         let mut data = json!({
-            "run": [0, "cargo", "run"],
-            "meta": {"--cmd": [0, "cargo", "test"], "--desc": "x"},
+            "run": [1, "cargo", "run"],
+            "meta": {"--cmd": [1, "cargo", "test"], "--desc": "x"},
         })
         .as_object()
         .unwrap()
         .clone();
         normalize_command_arrays(&mut data);
-        assert_eq!(data["run"], json!([0, "cargo", "run"]));
-        assert_eq!(data["meta"]["--cmd"], json!([0, "cargo", "test"]));
+        assert_eq!(data["run"], json!([1, "cargo", "run"]));
+        assert_eq!(data["meta"]["--cmd"], json!([1, "cargo", "test"]));
 
         let filtered = filter_invalid_keys(&data);
-        assert_eq!(filtered["run"], json!([0, "cargo", "run"]));
+        assert_eq!(filtered["run"], json!([1, "cargo", "run"]));
 
         match to_alias_value(&filtered["run"]) {
             Some(AliasValue::Exec(argv)) => assert_eq!(argv, vec!["cargo", "run"]),
@@ -824,13 +845,27 @@ mod tests {
     }
 
     #[test]
-    fn invalid_exec_arrays_are_not_alias_values() {
+    fn tagged_join_arrays_are_valid_alias_values() {
+        for good in [json!([0, "cargo", "run"]), json!(["cargo", "run"])] {
+            assert!(is_command_array(&good), "{good}");
+            assert!(is_alias_value(&good), "{good}");
+            assert!(matches!(
+                to_alias_value(&good),
+                Some(AliasValue::Str(command)) if command == "cargo run"
+            ));
+        }
+    }
+
+    #[test]
+    fn invalid_command_arrays_are_not_alias_values() {
         for bad in [
-            json!([1, "cargo"]),
             json!([0]),
-            json!([0, ""]),
             json!([0, "cargo", 1]),
-            json!([0, "cargo", "run", 2]),
+            json!([1]),
+            json!([1, ""]),
+            json!([1, "cargo", 1]),
+            json!([1, "cargo", "run", 2]),
+            json!([2, "cargo"]),
         ] {
             assert!(!is_command_array(&bad), "{bad}");
             assert!(!is_alias_value(&bad), "{bad}");

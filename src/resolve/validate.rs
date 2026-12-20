@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::i18n::{tr, trf};
-use crate::model::Description;
+use crate::model::{CommandMode, Description};
 use crate::resolve::{Diagnostic, Level, is_valid_clone, is_valid_private};
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -241,36 +241,52 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
         return Some(tr!("must not be empty", "不能为空").to_string());
     }
     let first = &items[0];
-    if first.is_number() {
-        if first.as_i64() != Some(0) {
-            return Some(trf!(
-                "uses unsupported mode {} (only 0 is supported)",
-                "使用了不支持的编号 {}（仅支持 0）",
-                first
-            ));
-        }
-        let rest = &items[1..];
-        if rest.is_empty() {
-            return Some(tr!("needs a program after mode 0", "编号 0 后缺少程序").to_string());
-        }
-        if rest.iter().any(|item| !item.is_string()) {
-            return Some(
+    if !first.is_number() {
+        return items
+            .iter()
+            .any(|item| !item.is_string())
+            .then(|| tr!("may contain only strings", "只能包含字符串").to_string());
+    }
+    let Some(mode) = first.as_i64().and_then(CommandMode::from_tag) else {
+        return Some(trf!(
+            "uses unsupported mode {} (only 0 and 1 are supported)",
+            "使用了不支持的编号 {}（仅支持 0 和 1）",
+            first
+        ));
+    };
+    let rest = &items[1..];
+    match mode {
+        CommandMode::Join => {
+            if rest.is_empty() {
+                return Some(tr!("needs a command after mode 0", "编号 0 后缺少命令").to_string());
+            }
+            rest.iter().any(|item| !item.is_string()).then(|| {
                 tr!(
                     "may contain only strings after mode 0",
                     "编号 0 之后只能包含字符串"
                 )
-                .to_string(),
-            );
+                .to_string()
+            })
         }
-        if rest[0].as_str() == Some("") {
-            return Some(tr!("program must not be empty", "程序不能为空").to_string());
+        CommandMode::Exec => {
+            if rest.is_empty() {
+                return Some(tr!("needs a program after mode 1", "编号 1 后缺少程序").to_string());
+            }
+            if rest.iter().any(|item| !item.is_string()) {
+                return Some(
+                    tr!(
+                        "may contain only strings after mode 1",
+                        "编号 1 之后只能包含字符串"
+                    )
+                    .to_string(),
+                );
+            }
+            if rest[0].as_str() == Some("") {
+                return Some(tr!("program must not be empty", "程序不能为空").to_string());
+            }
+            None
         }
-        return None;
     }
-    if items.iter().any(|item| !item.is_string()) {
-        return Some(tr!("may contain only strings", "只能包含字符串").to_string());
-    }
-    None
 }
 
 /// 扫描期不允许的 key：空格、`@`、`.`。过滤阶段会整条丢弃，所以先在这里报出来。

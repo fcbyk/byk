@@ -41,7 +41,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
-- Leaf value: a command string, a string array (joined with one space), a direct-exec array `[0, program, args...]`, or an object carrying `--cmd`.
+- Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
@@ -50,7 +50,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 | Field | Type | Notes |
 |---|---|---|
-| `--cmd` | string \| string[] \| `[0, program, ...args]` | The command; required on an executable leaf |
+| `--cmd` | string \| string[] \| `[0, fragment, ...]` \| `[1, program, ...args]` | The command; required on an executable leaf |
 | `--cwd` | string | Working directory, inheritable |
 | `--mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
@@ -75,11 +75,13 @@ Inheritance runs file → group → alias, closest level wins. An object with on
 
 An alias without placeholders accepts no arguments — extra words are dropped. Values are single-quoted when spliced into `sh -c`, so spaces and `;` stay literal. In interactive mode `${args}` / `${...args}` are prompted too: the `args:` / `...args:` prompt shows remaining CLI arguments as a hint and appends typed words.
 
-## Direct-exec arrays
+## Command arrays
 
-A leaf or `--cmd` may be `[0, program, args...]`: the first element is the mode tag `0`, and the rest is argv run directly without a shell.
+An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings with one space, `1` runs directly, and no tag defaults to `0`.
 
-- Each element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
+- Shell join (mode `0` or untagged): `["echo a &&", "echo b"]` and `[0, "echo a &&", "echo b"]` both become `echo a && echo b`. Empty arrays, a tag-only `[0]`, or non-strings are rejected.
+- Direct exec (mode `1`): `[1, program, args...]` — the rest is argv run directly without a shell.
+- Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
 - Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`.

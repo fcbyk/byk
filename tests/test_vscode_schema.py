@@ -70,16 +70,22 @@ def test_var_values_may_be_a_platform_map():
 
 
 def test_command_arrays_accept_direct_exec_form():
-    """`[0, program, args...]` 必须被 schema 接受，三处命令数组共用一份定义。"""
+    """`[1, program, args...]` 与 `[0, fragment, ...]` 必须被 schema 接受，三处命令数组共用一份定义。"""
     schema = load_schema()
-    shell, direct = schema["$defs"]["CommandArray"]["oneOf"]
+    shell, tagged_join, direct = schema["$defs"]["CommandArray"]["oneOf"]
 
     assert shell["type"] == "array"
     assert shell["items"] == {"type": "string"}
     assert shell["minItems"] == 1
 
+    assert tagged_join["type"] == "array"
+    assert tagged_join["items"][0]["const"] == 0
+    assert tagged_join["items"][1]["type"] == "string"
+    assert tagged_join["additionalItems"]["type"] == "string"
+    assert tagged_join["minItems"] == 2
+
     assert direct["type"] == "array"
-    assert direct["items"][0]["const"] == 0
+    assert direct["items"][0]["const"] == 1
     assert direct["items"][1]["type"] == "string"
     assert direct["items"][1]["minLength"] == 1
     assert direct["additionalItems"]["type"] == "string"
