@@ -21,6 +21,7 @@
 - **`-c` prefixes**: a unique prefix names a builtin after `-c` — `byk -c p` → `paths`, `byk -c res` → `resolve`; ambiguous prefixes list the matches
 - **Dash-prefixed aliases**: ordinary alias keys may start with `-` while the fixed `--` metadata names stay reserved; `--` ends CLI option parsing — `byk -- -deploy`, `byk -c resolve -- -deploy`
 - **Interactive confirmation**: the final confirmation takes a single `y`/`n` key instead of Enter — `y` runs immediately, `n` cancels, and other keys show an indented invalid-input hint while waiting for `y`/`n`
+- **`curl`**: `byk -c curl <args...>` wraps the system curl with byk's proxy selection — proxy arguments are placed before yours, so an explicit `-x` / `--proxy` wins, while `-h`, stdio, and exit codes pass through unchanged
 
 ### Bug Fixes
 

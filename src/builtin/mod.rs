@@ -1,14 +1,16 @@
-//! 内置命令：`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
 //! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
-//! shell 的补全集成；`list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；
-//! `resolve` 只读地显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；`list` 列出合并
+//! 空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会
+//! 执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
+pub(crate) mod curl;
 pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod list;
@@ -44,6 +46,13 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "manage shell completion",
             zh: "管理 shell 补全",
+        },
+    ),
+    (
+        "curl",
+        Text {
+            en: "run curl through byk's proxy settings",
+            zh: "按 byk 的代理设置运行 curl",
         },
     ),
     (
@@ -154,6 +163,7 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
+        "curl" => curl::describe(candidate),
         "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
         "list" => list::describe(candidate),
@@ -191,6 +201,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
+        "curl" => curl::run(args),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
@@ -223,6 +234,7 @@ mod tests {
             "check",
             "config",
             "completion",
+            "curl",
             "file",
             "hash",
             "list",
@@ -249,6 +261,7 @@ mod tests {
                 "check",
                 "config",
                 "completion",
+                "curl",
                 "file",
                 "hash",
                 "list",
@@ -284,6 +297,7 @@ mod tests {
             ("ch", "check"),
             ("con", "config"),
             ("com", "completion"),
+            ("cu", "curl"),
             ("f", "file"),
             ("h", "hash"),
             ("l", "list"),
@@ -308,7 +322,7 @@ mod tests {
         assert_eq!(resolve_name("c"), None);
         assert_eq!(
             ambiguous_name("c"),
-            Some(vec!["check", "config", "completion"])
+            Some(vec!["check", "config", "completion", "curl"])
         );
         assert_eq!(resolve_name("co"), None);
         assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
