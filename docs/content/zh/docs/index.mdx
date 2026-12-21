@@ -7,7 +7,7 @@ description: byk 是什么、装在哪、一条命令从输入到执行经过哪
 
 byk 是一个**别名执行器**：把常用命令写进 `*.byk.json`，用短名字调用它们。
 
-它的命令行只有三层——**别名**、**九个内置命令**（`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`）和**四个选项**。除了保留字，任何一个词都可以是别名。
+它的命令行只有三层——**别名**、**内置命令**和**选项**。除了保留字，任何一个词都可以是别名。
 
 ## 安装
 
@@ -78,6 +78,7 @@ byk --scope work@hello hello
 - [Config](/docs/cli/config) —— `byk -c config`：设置项与额外的文件域
 - [Hash](/docs/cli/hash) —— `byk -c hash`：别名文件完整性哈希锁
 - [Completion](/docs/cli/completion) —— `byk -c completion`：安装补全与注册脚本
+- [Curl](/docs/cli/curl) —— `byk -c curl`：按 byk 的代理选择运行系统 curl
 - [快速开始](/docs/alias/start) —— 三分钟写出第一个别名文件
 - [别名配置](/docs/alias/config) —— 字段、继承、冲突、文件作用域
 - [参数处理](/docs/alias/placeholders) —— 占位符与参数消耗规则

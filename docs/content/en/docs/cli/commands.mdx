@@ -77,7 +77,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
 | `byk -c file <target> <command>` | Edits one alias file — see [File](/docs/cli/file) |
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
-| `byk -c curl [args...]` | Runs curl through byk's proxy settings, passing every argument through |
+| `byk -c curl [args...]` | Runs curl through byk's proxy settings, passing every argument through — see [Curl](/docs/cli/curl) |
 | `byk -c hash <command>` | Manages the integrity hash lock for alias files and domain config — see [Hash](/docs/cli/hash) |
 | `byk -c list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
 | `byk -c paths [alias-files [DOMAIN]] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
@@ -215,7 +215,7 @@ When `BYK_USE_PROXY` is absent or has any other value, proxying stays enabled �
 
 Windows automatic proxy configuration (PAC, `AutoConfigURL`) and automatic detection (WPAD) require running a script or probing the network, which curl cannot do; when either is set, byk prints a one-line warning and falls back to a direct connection. The static proxy's exception list becomes curl's `no_proxy`, with `<local>` expanded to `localhost`, `127.0.0.1`, and `::1`. Other platforms never read system settings — use `BYK_PROXY`, `BYK_USE_PROXY`, or proxy environment variables.
 
-`byk -c curl <args...>` is a thin wrapper around the system curl: it picks a proxy in the order above, places the proxy arguments before the user arguments, and passes the rest — arguments, `-h`, stdio, and exit code — through unchanged. curl uses the last repeated proxy option, so your own `-x` / `--proxy` wins; when you want full control over the proxy, call `curl` directly. macOS and Linux never read system settings, only `BYK_PROXY`, proxy environment variables, and curl's own `.curlrc`.
+`byk -c curl <args...>` is a thin wrapper around the system curl: it picks a proxy in the order above, places the proxy arguments before the user arguments, and passes the rest — arguments, `-h`, stdio, and exit code — through unchanged. curl uses the last repeated proxy option, so your own `-x` / `--proxy` wins; when you want full control over the proxy, call `curl` directly. macOS and Linux never read system settings, only `BYK_PROXY`, proxy environment variables, and curl's own `.curlrc`. See [Curl](/docs/cli/curl) for the full selection rules and Windows proxy details.
 
 The proxy and `net.github` are independent layers: the proxy decides which network curl leaves through, while `net.github` decides which URL is downloaded (direct, or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next.
 

@@ -1,0 +1,47 @@
+---
+title: Curl
+description: byk -c curl —— 按 byk 的代理选择运行系统 curl
+---
+
+# Curl
+
+`byk -c curl` 是系统 `curl` 的薄封装：按与 byk 其他网络请求相同的方式选出代理，把代理参数放在用户参数之前，其余内容原样透传。
+
+```bash
+byk -c curl -sSL https://example.com
+byk -c curl -x http://127.0.0.1:9000 https://example.com   # 自己写的 -x 在后面，生效
+```
+
+## 参数与透传
+
+- `-c curl` 之后的每个词都归 curl：URL、选项、stdin/stdout/stderr 与退出码都原样传递。curl 的非零退出码就是 byk 的退出码；Unix 上 curl 被信号终止时退出码为 `128 + 信号`（其他平台退出 1）。
+- curl 没有 byk 自己的选项或补全候选：`byk -c curl -h` 打印的是 curl 自己的帮助，不是 byk 的。
+- `curl` 无法启动（`PATH` 里找不到）时，byk 向 stderr 打印 `Failed to run curl: <原因>` 并退出 1。
+
+## 代理选择
+
+代理只解析一次，并且只注入 curl 子进程；别名与其他 byk 命令不受影响。选择顺序：
+
+1. `BYK_USE_PROXY=false` —— 强制直连。`false`、`0`、`no`、`off` 等价（忽略大小写与首尾空白）。byk 会从子进程清掉继承的代理变量（大小写的 `http_proxy`、`https_proxy`、`all_proxy`）与 `no_proxy` / `NO_PROXY`，并在参数前加 `--noproxy *`，`_curlrc` 里的代理同样失效。
+2. `BYK_PROXY` —— 非空值（去掉首尾空白后）。byk 会从子进程清掉继承的代理变量，并在参数前加 `--proxy <地址>`；不追加 `--noproxy`。因为它走命令行，能压过 `_curlrc` 里的代理。
+3. 已有的代理环境变量 —— 任意一个非空的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`（或小写形式）。byk 不改子进程环境，交给 curl 自己处理，`_curlrc` 照常生效。
+4. Windows 当前用户的静态系统代理。macOS 与 Linux 从不读取系统设置。
+5. 直连 —— curl 的默认行为。
+
+`BYK_USE_PROXY` 不存在或为其他值时视为开启代理，默认就是开启。
+
+### Windows 系统代理
+
+- 自动代理配置（PAC，`AutoConfigURL`）与自动检测（WPAD，`AutoDetect` = 1）需要执行脚本或探测网络，curl 无法接手。byk 向 stderr 打印一行警告并退回直连；可设置 `BYK_PROXY` 覆盖。
+- `ProxyServer` 接受裸 `host:port`（同时用于 HTTP 与 HTTPS，默认 `http://`），或带键形式 `http=...;https=...;socks=...;socks4=...`。缺省协议用 `http://`，`socks` / `socks5` 用 `socks5h://`，`socks4` 用 `socks4://`。
+- 单一地址——HTTP 与 HTTPS 代理相同，或只有 SOCKS——通过 `--proxy <地址>` 传入，能压过 `_curlrc`。按协议分开的代理改为通过子进程环境变量（`http_proxy`、`https_proxy`、`all_proxy`）传入，并替换继承的代理变量。
+- `ProxyOverride` 转成 curl 的 `--noproxy` / `no_proxy` 列表：按 `;` 与 `,` 拆分，`<local>` 展开为回环地址，列表非空时总会追加 `localhost`、`127.0.0.1`、`::1`。
+- 无法解析的 `ProxyServer` 会向 stderr 打印警告并被忽略。
+
+### 自己的代理选项
+
+代理参数排在用户参数之前。curl 对重复的代理选项以最后一个为准，所以自己写的 `-x` / `--proxy`（以及 `--noproxy`）在后面，会覆盖 byk 传入的值。要完全自己控制代理，直接用 `curl` 即可。
+
+## 与其他功能的关系
+
+远程 `clone` 取源文件走同一套代理选择，因为两条路都经过 byk 的 curl 子进程。代理与 `net.github` 是两个独立层：代理决定 curl 从哪条网络出去，`net.github` 决定下载哪个 URL（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。

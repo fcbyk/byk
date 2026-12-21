@@ -7,7 +7,7 @@
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in: `check` for alias file problems, `config` for byk's settings, `completion` for shell completion, `curl` for curl through byk's proxy settings, `file` for alias files, `hash` for the integrity hash lock, `list` for the merged aliases, `paths` for byk's directories, `resolve` for what an alias would run, `skill` for the agent skill
+- `byk -c <builtin>` — runs a built-in command; built-ins are reached only through `-c` and do not occupy alias names
 
 Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
 

@@ -7,7 +7,7 @@
 byk 只有两件事：
 
 - `byk <别名...>` —— 执行别名
-- `byk -c <内置命令>` —— 跑内置命令：`check` 查别名文件的问题，`config` 管设置，`completion` 管 shell 补全，`curl` 按 byk 的代理设置运行 curl，`file` 管别名文件，`hash` 管完整性哈希锁，`list` 列别名，`paths` 打印 byk 使用的目录，`resolve` 显示别名会执行什么，`skill` 装 agent skill
+- `byk -c <内置命令>` —— 运行内置命令；内置命令只能经 `-c` 进入，不占用别名名字
 
 选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
 

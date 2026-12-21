@@ -1,0 +1,47 @@
+---
+title: Curl
+description: byk -c curl — run the system curl with byk's proxy selection
+---
+
+# Curl
+
+`byk -c curl` is a thin wrapper around the system `curl`: it picks a proxy the same way byk's other network requests do, places the proxy arguments in front of your arguments, and passes everything else through unchanged.
+
+```bash
+byk -c curl -sSL https://example.com
+byk -c curl -x http://127.0.0.1:9000 https://example.com   # your own -x comes last and wins
+```
+
+## Arguments and pass-through
+
+- Every word after `-c curl` belongs to curl: URLs, options, stdin/stdout/stderr, and the exit code are passed through as-is. A non-zero curl exit code becomes byk's exit code; on Unix a curl killed by a signal exits with `128 + signal` (other platforms exit 1).
+- `curl` has no byk options or completion candidates of its own: `byk -c curl -h` prints curl's own help, not byk's.
+- When `curl` cannot be started (not found on `PATH`), byk prints `Failed to run curl: <reason>` to stderr and exits 1.
+
+## Proxy selection
+
+The proxy is resolved once and injected only into the curl child process; aliases and other byk commands are untouched. Selection order:
+
+1. `BYK_USE_PROXY=false` — force a direct connection. `false`, `0`, `no`, and `off` are equivalent (case-insensitive, surrounding whitespace ignored). byk removes inherited proxy variables (`http_proxy`, `https_proxy`, `all_proxy`, in both cases) and `no_proxy` / `NO_PROXY` from the child, and prepends `--noproxy *`, so a proxy in `_curlrc` is ignored too.
+2. `BYK_PROXY` — a non-empty value (trimmed). byk removes inherited proxy variables and prepends `--proxy <url>`; no `--noproxy` is added. Because it sits on the command line, it overrides a proxy in `_curlrc`.
+3. Existing proxy environment variables — any non-empty `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` (or their lowercase forms). byk leaves the child's environment alone and curl handles them itself, `_curlrc` included.
+4. The static system proxy of the current Windows user. macOS and Linux never read system settings.
+5. Direct connection — curl's default behavior.
+
+When `BYK_USE_PROXY` is absent or has any other value, proxying stays enabled; that is the default.
+
+### Windows system proxy
+
+- Automatic proxy configuration (PAC, `AutoConfigURL`) and automatic detection (WPAD, `AutoDetect` = 1) require running a script or probing the network, which curl cannot do. byk prints a one-line warning to stderr and falls back to a direct connection; set `BYK_PROXY` to override.
+- `ProxyServer` accepts a bare `host:port` (applies to both HTTP and HTTPS, `http://` assumed) or the keyed form `http=...;https=...;socks=...;socks4=...`. Missing schemes default to `http://`, except `socks` / `socks5` which become `socks5h://` and `socks4` which becomes `socks4://`.
+- A single URL — the same HTTP and HTTPS proxy, or only SOCKS — is passed as `--proxy <url>`, so it overrides `_curlrc`. A per-protocol mix is passed through child environment variables (`http_proxy`, `https_proxy`, `all_proxy`) instead, replacing inherited proxy variables.
+- `ProxyOverride` becomes curl's `--noproxy` / `no_proxy` list: entries are split on `;` and `,`, `<local>` expands to loopback, and `localhost`, `127.0.0.1`, `::1` are always appended when the list is non-empty.
+- A `ProxyServer` value that cannot be parsed prints a warning to stderr and is ignored.
+
+### Your own proxy options
+
+Proxy arguments are prepended before your arguments. curl uses the last repeated proxy option, so your own `-x` / `--proxy` (and `--noproxy`) comes later and wins. When you want full control over the proxy, call `curl` directly.
+
+## Relation to other features
+
+Remote `clone` fetching uses the same proxy selection, since both paths go through byk's curl child process. The proxy layer and `net.github` are independent: the proxy decides which network curl leaves through, while `net.github` decides which URL is downloaded (direct or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next.

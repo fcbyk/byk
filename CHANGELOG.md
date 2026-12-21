@@ -2,33 +2,33 @@
 
 ### Breaking Changes
 
-- **Alias metadata keys**: alias metadata fields move from `$` to `--` names — `$cmd` → `--cmd`, `$cwd` → `--cwd`, `$mode` → `--mode`, `$desc` → `--desc`, `$private` → `--private`, `$clone` → `--clone`, `$recursive` → `--recursive`, `$paths` → `--paths`, `$var` → `--var`. Fixed metadata names are reserved for metadata; other keys may start with `-` (call a top-level one with `byk -- -name`). Root `$schema` is ignored for editor schema declarations, and other `$`-prefixed keys are ordinary aliases.
-- **Link files**: a one-entry array → a bare path string — `["ops.byk.json"]` → `"ops.byk.json"`; a target that is itself a link string is an error.
-- **`config`**: the settings file moves to `~/.byk/cli/byk.config.json` — `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read
-- **Built-in dependency management**: `add` / `remove`, `$deps` (no longer interpreted; it is just an ordinary `$` key), `file <target> deps`, the `tap` builtin with `tap.default` and `--tap` / `-t`, and `byk.tap.json` script entries are removed — install dependencies yourself; tap sources use the `tap:` prefix instead, e.g. `clone tap:aaa/bb/hello`, and `rename` / `destroy` no longer touch `.byk_deps`
-- **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`, `byk -c shell remove completion` → `byk -c completion uninstall`, `byk -c print completion <shell>` → `byk -c completion <shell>`, `byk -c print candidates ...` → `byk -c completion candidates -- ...`; `install` updates an outdated block in place, and unmarked lines from old installers are no longer recognised. Re-run `byk -c completion install` after upgrading to refresh the block in your startup file
-- **`print` → built-in commands**: `print` is removed — `byk -c print resolve` → `byk -c resolve`, `byk -c print check` → `byk -c check`, `byk -c print alias` → `byk -c list`, `byk -c print paths` → `byk -c paths`, and the completion requests move to `completion`. `check --json` now exits 1 on problems; `list` takes an optional count and has no `--json`; `paths` prints only the CLI home, alias, and config directories, and `paths <name>` → `byk -c file <target> path`; `--json` stays on `check` and `paths`
-- **`resolve`**: always prints JSON — the text form and `--json` are removed, and `--` ends option parsing for keys starting with `-`, e.g. `byk -c resolve -- --json`
+- **Alias metadata keys**: metadata fields move from `$` to `--` names — `$cmd` → `--cmd`, `$cwd` → `--cwd`, `$mode` → `--mode`, `$desc` → `--desc`, `$private` → `--private`, `$clone` → `--clone`, `$recursive` → `--recursive`, `$paths` → `--paths`, `$var` → `--var`; other `$`-prefixed keys are ordinary aliases, and root `$schema` is still ignored
+- **Link files**: `["ops.byk.json"]` → `"ops.byk.json"`; a link to a link is an error
+- **`config`**: `~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`; the old file is no longer read
+- **Built-in dependency management**: `add` / `remove`, `$deps`, `file <target> deps`, the `tap` builtin (`tap.default`, `--tap` / `-t`), and `byk.tap.json` script entries are removed; install dependencies yourself, and tap sources use the `tap:` prefix — `clone tap:aaa/bb/hello`
+- **`shell` → `completion`**: `byk -c shell add completion` → `byk -c completion install`, `shell remove completion` → `completion uninstall`, `print completion <shell>` → `completion <shell>`, `print candidates ...` → `completion candidates -- ...`; unmarked lines from old installers are no longer recognised, so re-run `byk -c completion install`
+- **`print` → built-in commands**: `print resolve` → `resolve`, `print check` → `check`, `print alias` → `list`, `print paths` → `paths`, completion requests → `completion`; `check --json` exits 1 on problems, `list` takes an optional count without `--json`, and `paths <name>` → `byk -c file <target> path`
+- **`resolve`**: always prints JSON — the text form and `--json` are removed; `--` ends option parsing — `byk -c resolve -- --json`
 
 ### Features
 
-- **`i18n`**: switch the UI language, English or Chinese only — `byk -c config set lang zh`; `auto` (the default) follows `LC_ALL` / `LC_MESSAGES` / `LANG`. A `--desc` may be `{ "zh": "...", "en": "..." }` for one per language; a plain string serves both
-- **`hash`**: an optional SHA-256 integrity lock over non-`work` alias files and domain config — `byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`; `-h` shows `Hash: locked` / `Hash: unlocked`, and while locked `work@` leaves the merged space and a mismatch blocks alias routes before resolution
-- **Command arrays**: `--cmd` and shorthand leaf values may be arrays with an optional leading mode tag — `0` joins the remaining strings into one shell command, `1` runs `[1, program, args...]` directly without a shell (placeholders, `@` array expansion, interactive prompts, and an `argv` field in `resolve`), `2` runs `[2, alias.path, ...]` aliases from the same file in order, each in its own byk child process with exit codes combined by bitwise OR, and omitting the tag defaults to `0`; `resolve` emits `sequence` for mode `2`
-- **Dependency variables**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay, and `${py_venv_init}` / `${init_deps}` / `${file_stem}` are new — the first two are ready commands that create the venv and the dependency directory with its `.gitignore`, and `${file_stem}` is the file's own stem; byk only expands them and creates nothing itself
-- **`skill`**: `byk -c skill` writes the embedded agent skill to `<dir>/byk-use/SKILL.md`, or prints it with `stdout`; the file records the version, commit, and build date that generated it, and a file byk did not generate is left alone unless `--force` is passed
-- **`paths alias-files`**: `byk -c paths alias-files` lists every scanned alias file as `key: absolute path`; an optional domain limits it to one domain, and `--json` prints a `key → path` map
-- **`-c` prefixes**: a unique prefix names a builtin after `-c` — `byk -c p` → `paths`, `byk -c res` → `resolve`; ambiguous prefixes list the matches
-- **Dash-prefixed aliases**: ordinary alias keys may start with `-` while the fixed `--` metadata names stay reserved; `--` ends CLI option parsing — `byk -- -deploy`, `byk -c resolve -- -deploy`
-- **Interactive confirmation**: the final confirmation takes a single `y`/`n` key instead of Enter — `y` runs immediately, `n` cancels, and other keys show an indented invalid-input hint while waiting for `y`/`n`
-- **`curl`**: `byk -c curl <args...>` wraps the system curl with byk's proxy selection — proxy arguments are placed before yours, so an explicit `-x` / `--proxy` wins, while `-h`, stdio, and exit codes pass through unchanged
+- **`i18n`**: switch the UI language between Chinese and English, with `--desc` text in either language
+- **`hash`**: an optional SHA-256 integrity lock that protects non-`work` alias files and domain config from tampering
+- **Command arrays**: `--cmd` and shorthand leaf values may be arrays with an optional leading mode — `0` joins the remaining strings into one shell command, `1` runs `[1, program, args...]` without a shell, `2` runs `[2, alias.path, ...]` aliases from the same file in order; omitting the tag defaults to `0`
+- **Dependency variables**: `${py_venv_init}` / `${init_deps}` create the venv and dependency directory, and `${file_stem}` is the file's own stem; `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay
+- **`skill`**: `byk -c skill` installs or prints the embedded agent skill — `stdout` prints it, and `--force` overwrites a file byk did not generate
+- **`paths alias-files`**: `byk -c paths alias-files` lists every scanned alias file, optionally limited to one domain, with `--json` for a `key → path` map
+- **`-c` prefixes**: a unique prefix names a builtin — `byk -c p` → `paths`; ambiguous prefixes list the matches
+- **Dash-prefixed aliases**: ordinary alias keys may start with `-`; `--` ends CLI option parsing — `byk -- -deploy`
+- **Interactive confirmation**: the final confirmation takes a single `y`/`n` key instead of Enter — `y` runs, `n` cancels, and other keys show a hint and keep waiting
+- **`curl`**: `byk -c curl <args...>` runs the system curl through byk's proxy settings
 
 ### Bug Fixes
 
-- **Messages**: `file` help marks broken symlinks, and error hints spell out the full runnable `byk -c file ...` command; `merge`, remote fetches, `check`, `config`, `tap`, and the `hash` lock describe their actual state — e.g. HTTP failures no longer always say "not found", and lock messages distinguish unrecorded, missing, and mismatched files
+- **Messages**: `file` help marks broken symlinks, error hints spell out the full `byk -c file ...` command, and `merge`, remote fetches, `check`, `config`, `tap`, and the `hash` lock describe their actual state
 - **`file set`**: an invalid key reports the key error instead of an unknown option
-- **Completion**: the generated blocks fail silently when byk is missing, outdated, or removed mid-session, and fish sources the script through a pipe instead of process substitution
-- **Interactive mode**: `${args}` now prompts for arguments before the Enter confirmation instead of only showing the resolved args; commands without placeholders show their preview only once
+- **Completion**: generated blocks fail silently when byk is missing, outdated, or removed mid-session, and fish sources the script through a pipe
+- **Interactive mode**: `${args}` now prompts for arguments before the Enter confirmation, and commands without placeholders preview only once
 
 ## v0.12.0 (2026-12-12)
 

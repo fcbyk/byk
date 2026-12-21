@@ -2,33 +2,33 @@
 
 ### 破坏性变更
 
-- **别名元信息字段**：别名元信息字段从 `$` 改为 `--` 名称——`$cmd` → `--cmd`、`$cwd` → `--cwd`、`$mode` → `--mode`、`$desc` → `--desc`、`$private` → `--private`、`$clone` → `--clone`、`$recursive` → `--recursive`、`$paths` → `--paths`、`$var` → `--var`。固定元数据名称保留给元数据；其他 key 可以以 `-` 开头（顶层调用用 `byk -- -名字`）。根级 `$schema` 用于编辑器 schema 声明并被忽略，其他 `$` 开头的 key 是普通别名。
-- **链接文件**：单元素数组 → 裸路径字符串——`["ops.byk.json"]` → `"ops.byk.json"`；目标本身是链接字符串时按错误处理。
-- **`config`**：设置文件移到 `~/.byk/cli/byk.config.json`——`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取
-- **内置依赖管理**：移除 `add` / `remove`、`$deps`（不再解释，只是普通 `$` key）、`file <目标> deps`、`tap` 命令与 `tap.default` / `--tap` / `-t`、`byk.tap.json` 脚本条目——需要什么自己装；tap 来源改用 `tap:` 前缀，如 `clone tap:aaa/bb/hello`，`rename` / `destroy` 也不再移动或删除 `.byk_deps`
-- **`shell` → `completion`**：`byk -c shell add completion` → `byk -c completion install`，`byk -c shell remove completion` → `byk -c completion uninstall`，`byk -c print completion <shell>` → `byk -c completion <shell>`，`byk -c print candidates ...` → `byk -c completion candidates -- ...`；`install` 原地更新过期块，旧安装器写的无标记行不再识别。升级后重跑一次 `byk -c completion install` 刷新启动文件里的块
-- **`print` → 内置命令**：移除 `print`——`byk -c print resolve` → `byk -c resolve`，`byk -c print check` → `byk -c check`，`byk -c print alias` → `byk -c list`，`byk -c print paths` → `byk -c paths`，补全相关请求移到 `completion`。`check --json` 有问题时也退出 1；`list` 接可选数量，不支持 `--json`；`paths` 只输出 CLI 主目录、别名目录与设置文件，`paths <名字>` → `byk -c file <目标> path`；`--json` 保留在 `check` 与 `paths`
-- **`resolve`**：始终输出 JSON——文本形态与 `--json` 移除；`--` 结束选项解析，用于 `-` 开头的 key，例如 `byk -c resolve -- --json`
+- **别名元信息字段**：元信息字段从 `$` 改为 `--` 名称——`$cmd` → `--cmd`、`$cwd` → `--cwd`、`$mode` → `--mode`、`$desc` → `--desc`、`$private` → `--private`、`$clone` → `--clone`、`$recursive` → `--recursive`、`$paths` → `--paths`、`$var` → `--var`；其他 `$` 开头的 key 是普通别名，根级 `$schema` 仍被忽略
+- **链接文件**：`["ops.byk.json"]` → `"ops.byk.json"`；指向链接的链接按错误处理
+- **`config`**：`~/.byk/byk.config.json` → `~/.byk/cli/byk.config.json`；旧文件不再读取
+- **内置依赖管理**：移除 `add` / `remove`、`$deps`、`file <目标> deps`、`tap` 命令（`tap.default`、`--tap` / `-t`）与 `byk.tap.json` 脚本条目；依赖自己装，tap 来源改用 `tap:` 前缀——`clone tap:aaa/bb/hello`
+- **`shell` → `completion`**：`byk -c shell add completion` → `byk -c completion install`，`shell remove completion` → `completion uninstall`，`print completion <shell>` → `completion <shell>`，`print candidates ...` → `completion candidates -- ...`；旧安装器写的无标记行不再识别，升级后重跑 `byk -c completion install`
+- **`print` → 内置命令**：`print resolve` → `resolve`，`print check` → `check`，`print alias` → `list`，`print paths` → `paths`，补全请求 → `completion`；`check --json` 有问题时退出 1，`list` 接可选数量且不支持 `--json`，`paths <名字>` → `byk -c file <目标> path`
+- **`resolve`**：始终输出 JSON——文本形态与 `--json` 移除；`--` 结束选项解析——`byk -c resolve -- --json`
 
 ### 新功能
 
-- **`i18n`**: 新增界面语言切换，只支持中文与英文——`byk -c config set lang zh`，`auto`（默认）跟随 `LC_ALL` / `LC_MESSAGES` / `LANG`；`--desc` 可写成 `{ "zh": "...", "en": "..." }` 分别提供两种语言，直接写字符串时共用
-- **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置——`byk -c hash lock` / `lock --new` / `unlock` / `unlock --remove` / `verify`；`-h` 显示 `Hash: locked` / `Hash: unlocked`，上锁后 `work@` 退出合并空间，内容不一致时在解析前拦截别名路由
-- **命令数组**: `--cmd` 与简写叶子值可以写成数组，首位可选解析方式编号——`0` 把其余字符串拼成一条 shell 命令，`1` 让 `[1, program, args...]` 不经过 shell 直接执行（支持占位符、`@` 数组展开与交互提示，`resolve` 输出 `argv`），`2` 让 `[2, alias.path, ...]` 按顺序执行本文件内的其他别名（每个目标启动一个 byk 子进程，退出码按位或累计），不写编号默认 `0`；`resolve` 对编号 `2` 输出 `sequence`
-- **依赖变量**: `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 照旧，新增 `${py_venv_init}` 与 `${init_deps}`（分别创建 venv 与带 `.gitignore` 的依赖目录的成品命令）以及 `${file_stem}`（文件自己的 stem）；byk 只做展开，不创建任何东西
-- **`skill`**: `byk -c skill` 把内嵌的 agent skill 写到 `<目录>/byk-use/SKILL.md`，`stdout` 原样打印；文件里记录生成它的版本、提交与构建日期；不是 byk 生成的文件默认不覆盖，加 `--force` 才写入
-- **`paths alias-files`**: `byk -c paths alias-files` 按域列出扫描到的别名文件（`key: 绝对路径`）；可接一个域名只看该域，`--json` 输出 `key → path` 映射
-- **`-c` 前缀**: `-c` 后可用唯一前缀指定内置命令——`byk -c p` → `paths`、`byk -c res` → `resolve`；有歧义时列出匹配项
-- **短横线别名**: 普通别名 key 可以以 `-` 开头（固定的 `--` 元数据名保留）；`--` 结束 CLI 选项解析——`byk -- -deploy`、`byk -c resolve -- -deploy`
-- **交互确认**: 最终确认改为按单个 `y`/`n` 键，不再需要回车——按 `y` 立即执行，按 `n` 直接取消，其他按键显示缩进的输入无效提示并继续等待 `y`/`n`
-- **`curl`**: `byk -c curl <参数...>` 按 byk 的代理选择运行系统 curl——代理参数排在用户参数之前，自己写的 `-x` / `--proxy` 会覆盖，而 `-h`、stdio 与退出码原样透传
+- **`i18n`**: 界面语言可在中文与英文之间切换，`--desc` 可分别提供两种语言
+- **`hash`**: 可选的 SHA-256 完整性哈希锁，保护非 `work` 别名文件与域配置不被篡改
+- **命令数组**：`--cmd` 与简写叶子值可以写成数组，首位可选模式——`0` 把其余字符串拼成一条 shell 命令，`1` 直接执行 `[1, program, args...]`（不经 shell），`2` 按顺序执行本文件内的 `[2, alias.path, ...]` 别名；不写模式默认 `0`
+- **依赖变量**：新增 `${py_venv_init}` / `${init_deps}`（创建 venv 与依赖目录的成品命令）与 `${file_stem}`（文件自己的 stem）；`${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 照旧
+- **`skill`**：`byk -c skill` 安装或打印内嵌的 agent skill——`stdout` 打印，`--force` 覆盖非 byk 生成的文件
+- **`paths alias-files`**：`byk -c paths alias-files` 列出扫描到的别名文件，可限定一个域名，`--json` 输出 `key → path` 映射
+- **`-c` 前缀**：`-c` 后可用唯一前缀指定内置命令——`byk -c p` → `paths`；有歧义时列出匹配项
+- **短横线别名**：普通别名 key 可以以 `-` 开头；`--` 结束 CLI 选项解析——`byk -- -deploy`
+- **交互确认**：最终确认改为按单个 `y`/`n` 键，不再需要回车——`y` 立即执行，`n` 取消，其他按键提示后继续等待
+- **`curl`**: `byk -c curl <参数...>` 按 byk 的代理设置运行系统 curl
 
 ### 问题修复
 
-- **提示文案**: `file` 帮助会标出断开的符号链接，错误提示给出可直接执行的完整 `byk -c file ...` 命令；`merge`、远程加载、`check`、`config`、`tap` 与 `hash` 锁的提示按实际状态描述——例如 HTTP 请求失败不再一律说“找不到”，锁提示区分未记录、磁盘缺失与校验不一致
+- **提示文案**：`file` 帮助会标出断开的符号链接，错误提示给出完整 `byk -c file ...` 命令；`merge`、远程加载、`check`、`config`、`tap` 与 `hash` 锁的提示按实际状态描述
 - **`file set`**: 非法 key 报 key 错误，不再当成未知选项
-- **补全**: 生成的补全块在 byk 缺失、过旧或会话中被删除时静默失败；fish 改用管道 `source`，不再使用进程替换
-- **交互模式**: `${args}` 在确认前同样询问参数，不再只回显解析结果；无占位符的命令只显示一次预览
+- **补全**：生成的补全块在 byk 缺失、过旧或会话中被删除时静默失败；fish 改用管道 `source`
+- **交互模式**：`${args}` 在确认前询问参数；无占位符的命令只显示一次预览
 
 ## v0.12.0 (2026-12-12)
 

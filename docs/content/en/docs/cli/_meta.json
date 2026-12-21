@@ -46,6 +46,11 @@
   },
   {
     "type": "file",
+    "name": "curl",
+    "label": "Curl"
+  },
+  {
+    "type": "file",
     "name": "skill",
     "label": "Skill"
   }
