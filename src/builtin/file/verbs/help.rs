@@ -299,7 +299,11 @@ mod tests {
 
     #[test]
     fn index_describes_the_addressed_file() {
-        let text = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout()).unwrap());
+        // 不用 `/root`：Linux runner 上 `/root` 存在但不可进入，`symlink_metadata` 拿到的是
+        // PermissionDenied 而不是 NotFound，标记会变成空。
+        let temp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        let text = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
 
         assert!(text.starts_with(
             "\nCommands for this alias file. Run `byk -c file alias@ops <command> -h` for details.\n\nFilePath: "
