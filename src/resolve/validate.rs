@@ -8,7 +8,7 @@ use crate::i18n::{tr, trf};
 use crate::model::{CommandMode, Description};
 use crate::resolve::{
     Diagnostic, Level, is_meta_object, is_metadata_key, is_valid_clone, is_valid_private,
-    sequence_command_paths, to_alias_value,
+    relative_sequence_paths, sequence_command_paths, to_alias_value,
 };
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -252,8 +252,8 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
     }
     let Some(mode) = first.as_i64().and_then(CommandMode::from_tag) else {
         return Some(trf!(
-            "uses unsupported mode {} (only 0, 1 and 2 are supported)",
-            "使用了不支持的编号 {}（仅支持 0、1 和 2）",
+            "uses unsupported mode {} (only 0, 1, 2 and 3 are supported)",
+            "使用了不支持的编号 {}（仅支持 0、1、2 和 3）",
             first
         ));
     };
@@ -289,17 +289,24 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
             }
             None
         }
-        CommandMode::Sequence => {
+        CommandMode::Sequence | CommandMode::RelativeSequence => {
+            let tag = if mode == CommandMode::Sequence { 2 } else { 3 };
             if rest.is_empty() {
                 return Some(
-                    tr!("needs an alias path after mode 2", "编号 2 后缺少别名路径").to_string(),
+                    trf!(
+                        "needs an alias path after mode {}",
+                        "编号 {} 后缺少别名路径",
+                        tag
+                    )
+                    .to_string(),
                 );
             }
             if rest.iter().any(|item| !item.is_string()) {
                 return Some(
-                    tr!(
-                        "may contain only strings after mode 2",
-                        "编号 2 之后只能包含字符串"
+                    trf!(
+                        "may contain only strings after mode {}",
+                        "编号 {} 之后只能包含字符串",
+                        tag
                     )
                     .to_string(),
                 );
@@ -312,7 +319,57 @@ fn command_array_issue(raw: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// 校验模式 2 顺序别名：目标必须是本文件内的可执行叶子，且不能再是模式 2。
+/// 把编号 3 的相对路径按所在分组展开成完整路径并改写成编号 2。
+///
+/// 只做前缀拼接，不回落绝对路径；展开后的目标统一交给顺序别名校验。
+fn expand_relative_sequences(object: &mut serde_json::Map<String, serde_json::Value>) {
+    fn expand(object: &mut serde_json::Map<String, serde_json::Value>, group: &mut Vec<String>) {
+        for (key, value) in object.iter_mut() {
+            if is_metadata_key(key) {
+                continue;
+            }
+            match value {
+                serde_json::Value::Array(_) => {
+                    if let Some(paths) = relative_sequence_paths(value) {
+                        *value = expanded_sequence(&paths, group);
+                    }
+                }
+                serde_json::Value::Object(inner) => {
+                    if is_meta_object(inner) {
+                        if let Some(cmd) = inner.get("--cmd").cloned()
+                            && let Some(paths) = relative_sequence_paths(&cmd)
+                        {
+                            inner.insert("--cmd".to_string(), expanded_sequence(&paths, group));
+                        }
+                    } else {
+                        group.push(key.clone());
+                        expand(inner, group);
+                        group.pop();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn expanded_sequence(paths: &[String], group: &[String]) -> serde_json::Value {
+        let mut items = vec![serde_json::Value::from(CommandMode::SEQUENCE_TAG)];
+        for path in paths {
+            let target = if group.is_empty() {
+                path.clone()
+            } else {
+                format!("{}.{}", group.join("."), path)
+            };
+            items.push(serde_json::Value::String(target));
+        }
+        serde_json::Value::Array(items)
+    }
+
+    expand(object, &mut Vec::new());
+}
+
+/// 校验顺序别名（编号 2，以及已展开成完整路径的编号 3）：目标必须是本文件内的可执行叶子，
+/// 且不能再是顺序别名。
 ///
 /// 校验不通过的别名会从过滤后的别名树中移除，与其它非法命令数组的“忽略该别名”一致。
 pub(super) fn validate_sequence_aliases(
@@ -322,6 +379,7 @@ pub(super) fn validate_sequence_aliases(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    expand_relative_sequences(object);
     let mut invalid: Vec<Vec<String>> = Vec::new();
     collect_invalid_sequences(
         object,

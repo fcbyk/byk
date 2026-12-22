@@ -1,3 +1,9 @@
+## Unreleased
+
+### Features
+
+- **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `resolve` emits the expanded `sequence` paths
+
 ## v0.13.0 (2026-12-21)
 
 ### Breaking Changes

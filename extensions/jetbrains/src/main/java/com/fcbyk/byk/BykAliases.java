@@ -384,14 +384,15 @@ final class BykAliases {
         return String.join(" ", parts);
     }
 
-    /** Sequence paths of `[2, "dev.lint", ...]`; null when not that shape. */
+    /** Sequence paths of `[2, "dev.lint", ...]` or `[3, "lint", ...]`; null when not that shape. */
     private static List<String> sequenceArrayPaths(JsonArray array) {
         List<JsonValue> values = array.getValueList();
         if (values.size() < 2) {
             return null;
         }
         JsonValue tag = values.get(0);
-        if (!(tag instanceof JsonNumberLiteral number) || !"2".equals(number.getText())) {
+        if (!(tag instanceof JsonNumberLiteral number)
+                || !("2".equals(number.getText()) || "3".equals(number.getText()))) {
             return null;
         }
         List<String> paths = new ArrayList<>(values.size() - 1);

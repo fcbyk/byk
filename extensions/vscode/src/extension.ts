@@ -35,9 +35,9 @@ function execArrayArgv(value: unknown): string[] | null {
   return argv;
 }
 
-/** Sequence paths of `[2, "dev.lint", ...]`; null when not that shape. */
+/** Sequence paths of `[2, "dev.lint", ...]` or `[3, "lint", ...]`; null when not that shape. */
 function sequenceArrayPaths(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length < 2 || value[0] !== 2) return null;
+  if (!Array.isArray(value) || value.length < 2 || (value[0] !== 2 && value[0] !== 3)) return null;
   const paths = value.slice(1);
   if (!paths.every((item): item is string => typeof item === 'string' && item.length > 0)) {
     return null;
@@ -1078,7 +1078,7 @@ interface ResolveResult {
   command?: string;
   /** Direct-exec argv; omitted by the CLI for shell and sequence aliases. */
   argv?: string[];
-  /** Sequence target paths; present only for mode-2 sequence aliases. */
+  /** Sequence target paths; present only for sequence aliases (modes 2 and 3). */
   sequence?: string[];
   cwd: string;
   paths: string[];

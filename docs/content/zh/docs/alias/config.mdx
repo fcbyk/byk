@@ -22,8 +22,11 @@ type ExecArray = [1, string, ...string[]];
 // 顺序执行数组：按顺序执行本文件内的其他别名
 type SequenceArray = [2, string, ...string[]];
 
-// 命令数组：解析方式编号 0 = 拼接字符串（默认），1 = 直接执行，2 = 顺序执行
-type CommandArray = JoinArray | ExecArray | SequenceArray;
+// 相对顺序执行数组：路径相对当前别名所在分组，按顺序执行本文件内的其他别名
+type RelativeSequenceArray = [3, string, ...string[]];
+
+// 命令数组：解析方式编号 0 = 拼接字符串（默认），1 = 直接执行，2 = 顺序执行，3 = 相对当前分组顺序执行
+type CommandArray = JoinArray | ExecArray | SequenceArray | RelativeSequenceArray;
 
 // 别名对象（带元数据的形式）
 type AliasObject = {
@@ -66,7 +69,7 @@ type AliasFileJSON =
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `--cmd` | string \| CommandArray | 执行命令；数组按解析方式编号执行：`0` 按一个空格拼接成 shell 命令，`1` 直接执行（不经过 shell），`2` 顺序执行本文件内的其他别名，不写编号默认 `0` |
+| `--cmd` | string \| CommandArray | 执行命令；数组按解析方式编号执行：`0` 按一个空格拼接成 shell 命令，`1` 直接执行（不经过 shell），`2` 从文件根顺序执行本文件内的其他别名，`3` 相对当前分组顺序执行本文件内的其他别名，不写编号默认 `0` |
 | `--cwd` | string | 工作目录（可继承） |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
@@ -80,7 +83,7 @@ type AliasFileJSON =
 
 ### 命令数组
 
-`--cmd` 和简写叶子值都可以写数组。数组第一个元素可以写解析方式编号，目前支持三种行为：`0` 拼接字符串，`1` 直接执行，`2` 顺序执行本文件内的其他别名；不写编号时默认按 `0` 处理。
+`--cmd` 和简写叶子值都可以写数组。数组第一个元素可以写解析方式编号，目前支持四种行为：`0` 拼接字符串，`1` 直接执行，`2` 从文件根顺序执行本文件内的其他别名，`3` 相对当前别名所在分组顺序执行本文件内的其他别名；不写编号时默认按 `0` 处理。
 
 #### shell 命令片段数组
 
@@ -164,6 +167,28 @@ byk commit msg "fix bug" -a --amend
 - 每一步都是独立的 byk 调用，序列执行期间文件被修改时，后面的步骤会看到新内容
 - 空数组、编号 `2` 后没有路径、路径为空、目标不存在、目标是分组、目标也是编号 `2` 都会报错并忽略该别名
 - `byk -c resolve` 对顺序执行别名输出 `sequence` 数组（不带编号），不输出 `command` / `argv`；编辑器插件看到 `sequence` 时不能直接执行，应交给 byk 执行
+
+#### 相对当前分组顺序执行数组
+
+数组第一个元素是解析方式编号 `3` 时，同样按顺序执行本文件内的别名，但每个路径都相对于**当前别名所在的分组**解析：`dev` 里的 `all-test` 写 `"lint"` 指向 `dev.lint`。其余行为与编号 `2` 完全相同。
+
+```json title="dev.byk.json"
+{
+  "dev": {
+    "lint": "cargo clippy",
+    "fmt-check": "cargo fmt --check",
+    "test": "cargo test",
+    "e2e": "pytest",
+    "all-test": [3, "lint", "fmt-check", "test", "e2e"]
+  }
+}
+```
+
+- 当前分组是 `dev`，上面展开为 `[2, "dev.lint", "dev.fmt-check", "dev.test", "dev.e2e"]`；根级别名写编号 `3` 时前缀为空，等价于编号 `2`
+- 元素可以继续用 `.` 向下找当前分组的子别名：在 `发布` 分组里写 `"maturin.打包arm"` 指向 `发布.maturin.打包arm`
+- **严格相对，不回落**：在 `dev` 里写 `"git.tag"` 只找 `dev.git.tag`，找不到就报错并忽略该别名，不会回退去匹配根层的 `git.tag`；要引用其他分组请改用编号 `2`
+- 目标校验、子进程执行、退出码累计与 `resolve` 输出都与编号 `2` 一致；`sequence` 输出展开后的完整路径（如 `dev.lint`）
+- 空数组、编号 `3` 后没有路径、路径为空、元素非字符串都会报错并忽略该别名
 
 ### 工作目录 cwd
 

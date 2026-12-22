@@ -70,9 +70,11 @@ def test_var_values_may_be_a_platform_map():
 
 
 def test_command_arrays_accept_direct_exec_form():
-    """`[1, program, args...]`、`[0, fragment, ...]` 与 `[2, alias...]` 必须被 schema 接受，三处命令数组共用一份定义。"""
+    """`[1, program, args...]`、`[0, fragment, ...]`、`[2, alias...]` 与 `[3, alias...]` 必须被 schema 接受，三处命令数组共用一份定义。"""
     schema = load_schema()
-    shell, tagged_join, direct, sequence = schema["$defs"]["CommandArray"]["oneOf"]
+    shell, tagged_join, direct, sequence, relative_sequence = schema["$defs"]["CommandArray"][
+        "oneOf"
+    ]
 
     assert shell["type"] == "array"
     assert shell["items"] == {"type": "string"}
@@ -97,6 +99,13 @@ def test_command_arrays_accept_direct_exec_form():
     assert sequence["items"][1]["minLength"] == 1
     assert sequence["additionalItems"]["type"] == "string"
     assert sequence["minItems"] == 2
+
+    assert relative_sequence["type"] == "array"
+    assert relative_sequence["items"][0]["const"] == 3
+    assert relative_sequence["items"][1]["type"] == "string"
+    assert relative_sequence["items"][1]["minLength"] == 1
+    assert relative_sequence["additionalItems"]["type"] == "string"
+    assert relative_sequence["minItems"] == 2
 
     ref = {"$ref": "#/$defs/CommandArray"}
     assert ref in schema["$defs"]["AliasFileObject"]["additionalProperties"]["oneOf"]

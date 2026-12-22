@@ -210,6 +210,7 @@ public class BykAliasTest extends BasePlatformTestCase {
                         + "  \"arr\": [\"echo\", \"hi\"],\n"
                         + "  \"tagged\": [0, \"echo\", \"tagged\"],\n"
                         + "  \"seq\": [2, \"dev.lint\", \"dev.test\"],\n"
+                        + "  \"seqRel\": [3, \"lint\", \"test\"],\n"
                         + "  \"obj\": { \"--cmd\": \"echo hi\", \"--cwd\": \"sub\", \"--mode\": \"interactive\" },\n"
                         + "  \"exec\": [1, \"cargo\", \"run\"],\n"
                         + "  \"execObj\": { \"--cmd\": [1, \"npm.cmd\", \"run\", \"dev\"], \"--cwd\": \"web\", \"--mode\": \"silent\" },\n"
@@ -234,6 +235,8 @@ public class BykAliasTest extends BasePlatformTestCase {
 
         assertNull(BykAliases.rawCommand(valueOf("seq")));
         assertEquals(List.of("dev.lint", "dev.test"), BykAliases.sequencePaths(valueOf("seq")));
+        assertNull(BykAliases.rawCommand(valueOf("seqRel")));
+        assertEquals(List.of("lint", "test"), BykAliases.sequencePaths(valueOf("seqRel")));
 
         BykAliases.RawCommand obj = BykAliases.rawCommand(valueOf("obj"));
         assertNotNull(obj);

@@ -40,7 +40,7 @@ def test_invalid_command_arrays_are_reported_and_ignored(runner):
         {
             "bad": ["echo ok", 42],
             "empty": [],
-            "badTag": [3, "echo hi"],
+            "badTag": [4, "echo hi"],
             "noCommand": [0],
             "badJoinArg": [0, "echo ok", 42],
             "good": ["echo good"],
@@ -52,7 +52,7 @@ def test_invalid_command_arrays_are_reported_and_ignored(runner):
     assert r.returncode == 1
     assert "array command may contain only strings" in r.stdout
     assert "array command must not be empty" in r.stdout
-    assert "unsupported mode 3 (only 0, 1 and 2 are supported)" in r.stdout
+    assert "unsupported mode 4 (only 0, 1, 2 and 3 are supported)" in r.stdout
     assert "needs a command after mode 0" in r.stdout
     assert "may contain only strings after mode 0" in r.stdout
 

@@ -219,11 +219,11 @@ pub(crate) fn exec_command_argv(raw: &serde_json::Value) -> Option<Vec<String>> 
     Some(argv)
 }
 
-/// 顺序执行数组：`[2, alias.path, ...]`，去掉编号后的别名路径。
-pub(crate) fn sequence_command_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
+/// 带顺序路径编号的数组：`[tag, alias.path, ...]`，去掉编号后的别名路径。
+fn sequence_paths_with_tag(raw: &serde_json::Value, tag: i64) -> Option<Vec<String>> {
     let items = raw.as_array()?;
     let mut iter = items.iter();
-    if iter.next()?.as_i64() != Some(CommandMode::SEQUENCE_TAG) {
+    if iter.next()?.as_i64() != Some(tag) {
         return None;
     }
     let paths: Vec<String> = iter
@@ -235,11 +235,22 @@ pub(crate) fn sequence_command_paths(raw: &serde_json::Value) -> Option<Vec<Stri
     Some(paths)
 }
 
-/// 数组形式的命令：shell 拼接（默认或编号 0）、编号 1 的直接执行数组，或编号 2 的顺序执行数组。
+/// 顺序执行数组：`[2, alias.path, ...]`，路径从文件根开始。
+pub(crate) fn sequence_command_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
+    sequence_paths_with_tag(raw, CommandMode::SEQUENCE_TAG)
+}
+
+/// 相对顺序执行数组：`[3, alias.path, ...]`，路径以当前别名所在分组为基准。
+pub(crate) fn relative_sequence_paths(raw: &serde_json::Value) -> Option<Vec<String>> {
+    sequence_paths_with_tag(raw, CommandMode::RELATIVE_SEQUENCE_TAG)
+}
+
+/// 数组形式的命令：shell 拼接（默认或编号 0）、编号 1 直接执行、编号 2 顺序执行或编号 3 相对顺序执行。
 pub(crate) fn is_command_array(raw: &serde_json::Value) -> bool {
     shell_command_fragments(raw).is_some()
         || exec_command_argv(raw).is_some()
         || sequence_command_paths(raw).is_some()
+        || relative_sequence_paths(raw).is_some()
 }
 
 /// 数组形式的命令按一个空格拼成单串；空数组或含非字符串元素时返回 `None`。
@@ -902,6 +913,23 @@ mod tests {
     }
 
     #[test]
+    fn relative_sequence_arrays_are_command_arrays_but_need_scan_expansion() {
+        let value = json!([3, "lint", "nested.test"]);
+        assert!(is_command_array(&value));
+        assert_eq!(
+            relative_sequence_paths(&value),
+            Some(vec!["lint".to_string(), "nested.test".to_string()])
+        );
+        assert_eq!(sequence_command_paths(&value), None);
+        // 扫描期会先展开成编号 2；未展开时不能直接当别名值使用
+        assert!(to_alias_value(&value).is_none());
+
+        let data = json!({"all": [3, "lint"]}).as_object().unwrap().clone();
+        let filtered = filter_invalid_keys(&data);
+        assert_eq!(filtered["all"], json!([3, "lint"]));
+    }
+
+    #[test]
     fn invalid_command_arrays_are_not_alias_values() {
         for bad in [
             json!([0]),
@@ -913,7 +941,9 @@ mod tests {
             json!([2]),
             json!([2, ""]),
             json!([2, "cargo", 1]),
-            json!([3, "cargo"]),
+            json!([3]),
+            json!([3, ""]),
+            json!([3, "cargo", 1]),
         ] {
             assert!(!is_command_array(&bad), "{bad}");
             assert!(!is_alias_value(&bad), "{bad}");

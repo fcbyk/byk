@@ -183,3 +183,106 @@ def test_sequence_child_missing_program_continues(runner):
     r = runner.run("all")
     assert r.returncode == 1
     assert "after\n" in r.stdout
+
+
+def test_relative_sequence_runs_group_siblings_and_nested_paths(runner):
+    runner.prepare_alias_json(
+        "seqrel",
+        {
+            "lint": "echo root-lint",
+            "rootAll": [3, "lint"],
+            "dev": {
+                "lint": "echo dev-lint",
+                "fmt": "echo dev-fmt",
+                "all": [3, "lint", "fmt"],
+                "meta": {"--cmd": [3, "lint"], "--desc": "relative"},
+                "sub": {
+                    "package": "echo dev-pkg",
+                },
+                "deep": [3, "sub.package"],
+            },
+        },
+    )
+
+    r = runner.run("dev", "all")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "dev-lint\ndev-fmt\n"
+
+    r = runner.run("dev", "meta")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "dev-lint\n"
+
+    r = runner.run("dev", "deep")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "dev-pkg\n"
+
+    # 根级别名写编号 3 时前缀为空，等价于编号 2
+    r = runner.run("rootAll")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "root-lint\n"
+
+
+def test_relative_sequence_is_strict_and_reports_bad_targets(runner):
+    runner.prepare_alias_json(
+        "seqrelbad",
+        {
+            "rootOnly": "echo root-only",
+            "dev": {
+                "lint": "echo dev-lint",
+                "all": [3, "lint"],
+                "strictMiss": [3, "rootOnly"],
+                "nested": [3, "all"],
+                "self": [3, "self"],
+                "group": [3, "sub"],
+                "sub": {"a": "echo a"},
+                "emptyPath": [3, ""],
+                "noPath": [3],
+                "badArg": [3, "lint", 42],
+                "metaMiss": {"--cmd": [3, "nope"]},
+            },
+        },
+    )
+
+    r = runner.run("-c", "check")
+    assert r.returncode == 1
+    for expected in (
+        'sequence target "dev.rootOnly" was not found in this file',
+        "cannot be another sequence alias",
+        "is not an executable alias",
+        "alias path must not be empty",
+        "needs an alias path after mode 3",
+        "may contain only strings after mode 3",
+    ):
+        assert expected in r.stdout, expected
+
+    r = runner.run("dev", "all")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "dev-lint\n"
+
+    r = runner.run("dev", "strictMiss")
+    assert r.returncode == 1
+    assert "root-only" not in r.stdout
+
+    r = runner.run("rootOnly")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "root-only\n"
+
+
+def test_relative_sequence_resolve_emits_expanded_full_paths(runner):
+    runner.prepare_alias_json(
+        "seqrelres",
+        {
+            "dev": {
+                "lint": "echo lint",
+                "nested": {"unit": "echo unit"},
+                "all": [3, "lint", "nested.unit"],
+            }
+        },
+    )
+
+    r = runner.run("-c", "resolve", "dev", "all")
+    assert r.returncode == 0, r.stderr
+    payload = json.loads(r.stdout)
+    assert payload["sequence"] == ["dev.lint", "dev.nested.unit"]
+    assert "command" not in payload
+    assert "argv" not in payload

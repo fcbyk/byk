@@ -54,9 +54,10 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
-/// 命令数组的解析方式编号：`0` 纯拼接字符串（默认），`1` 直接执行，`2` 顺序执行本文件别名。
+/// 命令数组的解析方式编号：`0` 纯拼接字符串（默认），`1` 直接执行，
+/// `2` 从文件根顺序执行别名，`3` 相对当前分组顺序执行别名。
 ///
-/// 后续行为从 `3` 开始顺延；未知编号在校验阶段报错并忽略别名。
+/// `3` 在扫描期展开成完整的 `2` 路径列表，执行层只认 `2`；未知编号在校验阶段报错并忽略别名。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandMode {
     /// 纯拼接字符串：按一个空格拼成 shell 命令，数组不写编号时也是它
@@ -65,18 +66,22 @@ pub enum CommandMode {
     Exec,
     /// 顺序执行：按顺序启动本文件内的其他别名，每个目标一个 byk 子进程
     Sequence,
+    /// 相对当前分组顺序执行：路径以当前别名所在分组为基准，扫描期展开成 `Sequence`
+    RelativeSequence,
 }
 
 impl CommandMode {
     pub const JOIN_TAG: i64 = 0;
     pub const EXEC_TAG: i64 = 1;
     pub const SEQUENCE_TAG: i64 = 2;
+    pub const RELATIVE_SEQUENCE_TAG: i64 = 3;
 
     pub fn from_tag(tag: i64) -> Option<Self> {
         match tag {
             Self::JOIN_TAG => Some(Self::Join),
             Self::EXEC_TAG => Some(Self::Exec),
             Self::SEQUENCE_TAG => Some(Self::Sequence),
+            Self::RELATIVE_SEQUENCE_TAG => Some(Self::RelativeSequence),
             _ => None,
         }
     }
@@ -153,7 +158,7 @@ impl From<String> for Command {
 /// `--cmd` 接受字符串，或带解析方式编号的命令数组。
 ///
 /// 编号 0 与不写编号（全字符串数组）都按一个空格拼成 shell 文本；编号 1 直接执行 argv；
-/// 编号 2 顺序执行本文件内的其他别名。
+/// 编号 2 顺序执行本文件内的其他别名；编号 3 由扫描期展开为编号 2，不在这里解析。
 impl<'de> Deserialize<'de> for Command {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = serde_json::Value::deserialize(deserializer)?;
@@ -457,6 +462,7 @@ mod tests {
             json!([2]),
             json!([2, ""]),
             json!([2, "dev.lint", 1]),
+            // 编号 3 在扫描期展开成编号 2，Command 本身不接受未展开的相对路径
             json!([3, "echo"]),
             json!(["echo", 1]),
             json!([0, "echo", 1]),

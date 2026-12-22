@@ -99,7 +99,7 @@
       "type": "object",
       "properties": {
         "--cmd": {
-          "description": "执行命令（可选）：字符串、命令片段数组（默认或编号 0 按一个空格拼接成单个命令字符串）、编号 1 的直接执行数组 [1, program, args...]（不经过 shell，逐项传 argv），或编号 2 的顺序执行数组 [2, alias.path, ...]（顺序执行本文件内的其他别名）。示例：\"go build -o bin/api ./cmd/api\"、[\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"]、[1, \"cargo\", \"run\", \"--release\"] 或 [2, \"dev.lint\", \"dev.test\"]",
+          "description": "执行命令（可选）：字符串、命令片段数组（默认或编号 0 按一个空格拼接成单个命令字符串）、编号 1 的直接执行数组 [1, program, args...]（不经过 shell，逐项传 argv），编号 2 的顺序执行数组 [2, alias.path, ...]（从文件根顺序执行本文件内的其他别名），或编号 3 的相对顺序执行数组 [3, alias.path, ...]（相对当前分组顺序执行本文件内的其他别名）。示例：\"go build -o bin/api ./cmd/api\"、[\"go build -o bin/api ./cmd/api &&\", \"go test ./...\"]、[1, \"cargo\", \"run\", \"--release\"] 或 [2, \"dev.lint\", \"dev.test\"] 或 [3, \"lint\", \"test\"]",
           "oneOf": [
             {
               "type": "string"
@@ -215,7 +215,7 @@
     },
     "CommandArray": {
       "title": "命令数组",
-      "description": "数组形式的命令：字符串数组（默认编号 0）按一个空格拼接成单个 shell 命令；[0, fragment, ...] 显式写编号 0；[1, program, args...] 不经过 shell，逐项作为 argv 传入；[2, alias.path, ...] 顺序执行本文件内的其他别名。",
+      "description": "数组形式的命令：字符串数组（默认编号 0）按一个空格拼接成单个 shell 命令；[0, fragment, ...] 显式写编号 0；[1, program, args...] 不经过 shell，逐项作为 argv 传入；[2, alias.path, ...] 从文件根顺序执行本文件内的其他别名；[3, alias.path, ...] 相对当前分组顺序执行本文件内的其他别名。",
       "oneOf": [
         {
           "type": "array",
@@ -283,6 +283,26 @@
           },
           "minItems": 2,
           "description": "顺序执行数组：[2, alias.path, ...]，每个目标启动一个 byk 子进程，退出码按位或"
+        },
+        {
+          "type": "array",
+          "items": [
+            {
+              "const": 3,
+              "description": "解析方式编号：3 表示相对当前分组顺序执行本文件内的其他别名"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "description": "相对当前别名所在分组的别名路径，如 dev 分组里的 lint 指向 dev.lint"
+            }
+          ],
+          "additionalItems": {
+            "type": "string",
+            "description": "后续相对别名路径"
+          },
+          "minItems": 2,
+          "description": "相对顺序执行数组：[3, alias.path, ...]，路径以当前别名所在分组为基准，严格相对，不回落文件根"
         }
       ]
     }

@@ -50,7 +50,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 | Field | Type | Notes |
 |---|---|---|
-| `--cmd` | string \| string[] \| `[0, fragment, ...]` \| `[1, program, ...args]` \| `[2, alias.path, ...]` | The command; required on an executable leaf |
+| `--cmd` | string \| string[] \| `[0, fragment, ...]` \| `[1, program, ...args]` \| `[2, alias.path, ...]` \| `[3, alias.path, ...]` | The command; required on an executable leaf |
 | `--cwd` | string | Working directory, inheritable |
 | `--mode` | `normal` \| `interactive` \| `silent` | Default `normal`, inheritable |
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
@@ -77,15 +77,16 @@ An alias without placeholders accepts no arguments — extra words are dropped. 
 
 ## Command arrays
 
-An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings with one space, `1` runs directly, `2` runs other aliases in the same file in order, and no tag defaults to `0`.
+An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings with one space, `1` runs directly, `2` runs other aliases in the same file in order from the file root, `3` runs them in order relative to the containing group, and no tag defaults to `0`.
 
 - Shell join (mode `0` or untagged): `["echo a &&", "echo b"]` and `[0, "echo a &&", "echo b"]` both become `echo a && echo b`. Empty arrays, a tag-only `[0]`, or non-strings are rejected.
 - Direct exec (mode `1`): `[1, program, args...]` — the rest is argv run directly without a shell.
 - Sequence (mode `2`): `[2, "dev.lint", "dev.test"]` — each element is a dot-separated alias path from this file's root. Targets run in order, each in its own byk child process; failures do not stop later targets and exit codes are combined with bitwise OR. Targets must be executable leaves in the same file and cannot themselves be mode `2` (no nesting).
+- Relative sequence (mode `3`): `[3, "lint", "test"]` inside group `dev` runs `dev.lint` then `dev.test`. Paths resolve strictly against the containing group with no fallback to the file root; dotted paths descend within that group (`sub.task`). Same target rules as mode `2`, and `resolve` emits the expanded full paths.
 - Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
-- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`. For sequence aliases `resolve` returns `sequence` (without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
 
 ## Variables
 

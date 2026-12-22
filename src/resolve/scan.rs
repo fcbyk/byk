@@ -747,7 +747,7 @@ mod tests {
                 "run": [1, "cargo", "run"],
                 "join": [0, "cargo", "test"],
                 "meta": {"--cmd": [1, "cargo", "test"], "--mode": "silent"},
-                "badTag": [3, "cargo"],
+                "badTag": [4, "cargo"],
                 "noProgram": [1],
                 "noCommand": [0],
                 "badArg": [1, "cargo", 1],
@@ -782,7 +782,7 @@ mod tests {
             .map(|diagnostic| diagnostic.message.as_str())
             .collect();
         for expected in [
-            "unsupported mode 3",
+            "unsupported mode 4",
             "needs a program after mode 1",
             "needs a command after mode 0",
             "may contain only strings after mode 1",
@@ -862,5 +862,67 @@ mod tests {
                 "missing {expected:?} in {messages:?}"
             );
         }
+    }
+
+    #[test]
+    fn relative_sequence_aliases_expand_from_the_containing_group() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(
+            &file,
+            r#"{
+                "lint": "echo root lint",
+                "rootOnly": "echo root only",
+                "root": [3, "lint"],
+                "dev": {
+                    "lint": "echo lint",
+                    "test": "echo test",
+                    "all": [3, "lint", "test"],
+                    "metaSeq": {"--cmd": [3, "lint"], "--desc": "relative"},
+                    "strictMiss": [3, "rootOnly"],
+                    "nestedGroup": {"--cmd": [3, "lint"]},
+                    "deep": [3, "sub.build"],
+                    "sub": {
+                        "build": "echo build"
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+
+        assert_eq!(result.files.len(), 1);
+        let aliases = &result.files[0].aliases;
+        assert_eq!(aliases["root"], serde_json::json!([2, "lint"]));
+        assert_eq!(
+            aliases["dev"]["all"],
+            serde_json::json!([2, "dev.lint", "dev.test"])
+        );
+        assert_eq!(
+            aliases["dev"]["metaSeq"]["--cmd"],
+            serde_json::json!([2, "dev.lint"])
+        );
+        // 从 dev 看 rootOnly 是根层的绝对目标：严格不回落，必须报错并忽略别名
+        assert!(
+            !aliases["dev"]
+                .as_object()
+                .unwrap()
+                .contains_key("strictMiss")
+        );
+        assert_eq!(
+            aliases["dev"]["deep"],
+            serde_json::json!([2, "dev.sub.build"])
+        );
+        let messages: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        assert!(
+            messages.iter().any(
+                |message| message.contains("dev.rootOnly") && message.contains("was not found")
+            ),
+            "{messages:?}"
+        );
     }
 }
