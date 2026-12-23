@@ -6,7 +6,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "extensions" / "vscode" / "schemas" / "byk-alias.json"
-TAP_SCHEMA = ROOT / "extensions" / "vscode" / "schemas" / "byk-tap.json"
 CONFIG_SCHEMA = ROOT / "extensions" / "vscode" / "schemas" / "byk-config.json"
 PACKAGE = ROOT / "extensions" / "vscode" / "package.json"
 EXTENSION = ROOT / "extensions" / "vscode" / "src" / "extension.ts"
@@ -117,27 +116,6 @@ def test_var_description_lists_all_builtin_variables():
     desc = load_schema()["$defs"]["AliasFileObject"]["properties"]["--var"]["description"]
     for name in ("${file_stem}", "${init_deps}", "${py_venv_init}", "${deps_dir}"):
         assert name in desc
-
-
-def test_tap_schema_supports_current_alias_features():
-    schema = load_schema(TAP_SCHEMA)
-
-    for name in ("AliasFileObject", "AliasObject", "CommandArray", "PlatformMap"):
-        assert name in schema["$defs"], name
-
-    ref = {"$ref": "#/$defs/CommandArray"}
-    assert ref in schema["$defs"]["AliasFileObject"]["additionalProperties"]["oneOf"]
-    assert ref in schema["$defs"]["AliasObject"]["properties"]["--cmd"]["oneOf"]
-    assert ref in schema["$defs"]["AliasObject"]["additionalProperties"]["oneOf"]
-
-    desc = schema["$defs"]["AliasObject"]["properties"]["--desc"]["oneOf"]
-    assert desc[0]["type"] == "string"
-    assert desc[1]["type"] == "object"
-    assert set(desc[1]["properties"]) == {"zh", "en"}
-
-    var_desc = schema["$defs"]["AliasFileObject"]["properties"]["--var"]["description"]
-    for name in ("${file_stem}", "${init_deps}"):
-        assert name in var_desc
 
 
 def test_config_schema_uses_current_path_and_settings():

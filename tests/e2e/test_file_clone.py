@@ -349,8 +349,6 @@ def test_help_for_clone_shows_usage(runner):
     assert "ghproxy" not in result.stdout
     assert "-gh" not in result.stdout
     assert "--gitee" not in result.stdout
-    assert "tap:<user>/<repo>" in result.stdout
-    assert "--tap" not in result.stdout
 
 def test_clone_url_uses_curl(runner, tmp_path):
     url = "https://example.com/tool.byk.json"

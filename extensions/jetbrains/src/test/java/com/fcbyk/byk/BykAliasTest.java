@@ -199,7 +199,6 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals("work@", BykAliases.fileKey(".byk.json"));
         assertEquals("work@工具", BykAliases.fileKey("工具.byk.json"));
         assertNull(BykAliases.fileKey("aaa.bbb.byk.json"));
-        assertNull(BykAliases.fileKey("byk.tap.json"));
         assertNull(BykAliases.fileKey("run.json"));
     }
 

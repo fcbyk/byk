@@ -122,4 +122,3 @@ def test_merge_help_lists_the_source_forms(runner):
     assert "Usage: byk -c file alias@ops merge [OPTIONS] <source>" in result.stdout
     assert "Sources:" in result.stdout
     assert "github:<spec>" in result.stdout
-    assert "tap:<user>/<repo>" in result.stdout

@@ -13,8 +13,7 @@ public class BykSchemaProviderFactory implements JsonSchemaProviderFactory {
     public @NotNull List<JsonSchemaFileProvider> getProviders(@NotNull Project project) {
         return List.of(
                 new BykAliasSchemaProvider(),
-                new BykConfigSchemaProvider(),
-                new BykTapSchemaProvider()
+                new BykConfigSchemaProvider()
         );
     }
 }

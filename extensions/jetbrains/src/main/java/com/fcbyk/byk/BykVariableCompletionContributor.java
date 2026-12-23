@@ -24,7 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Completes {@code ${...}} variable names inside byk alias and tap strings. JSON Schema can
+ * Completes {@code ${...}} variable names inside byk alias strings. JSON Schema can
  * only suggest whole string values from {@code enum}/{@code default}, so this needs its own
  * contributor.
  */
@@ -36,7 +36,7 @@ public class BykVariableCompletionContributor extends CompletionContributor {
 
     @Override
     public void fillCompletionVariants(@NotNull CompletionParameters parameters, @NotNull CompletionResultSet result) {
-        if (!BykVars.isAliasOrTapFile(parameters.getOriginalFile().getName())) {
+        if (!BykVars.isAliasFile(parameters.getOriginalFile().getName())) {
             return;
         }
 

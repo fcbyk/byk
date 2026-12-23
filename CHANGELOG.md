@@ -3,6 +3,7 @@
 ### Breaking Changes
 
 - **Link files**: JSON-string alias files (a root path string pointing at another alias file) are removed — the root of a `*.byk.json` must be a JSON object; `byk -c file <target> link` and `init --link` are gone
+- **`tap:` sources**: the `tap:` source prefix and the `byk.tap.json` routing table are removed — `clone` and `merge` no longer accept `tap:user/repo/key` sources
 
 ### Features
 

@@ -53,8 +53,8 @@ final class BykVars {
         return result;
     }
 
-    static boolean isAliasOrTapFile(String name) {
-        return name.endsWith(".byk.json") || name.equals("byk.tap.json");
+    static boolean isAliasFile(String name) {
+        return name.endsWith(".byk.json");
     }
 
     static Set<String> declaredVariables(PsiFile file) {

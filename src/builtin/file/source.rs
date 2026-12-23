@@ -66,7 +66,7 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
 ///
 /// 标签取脱敏后的地址：带凭证的来源仍然能 clone，但凭证不会进日志。
 fn remote(url: &str, channel: crate::net::Channel) -> Result<Loaded, String> {
-    let data = fetch(url, FetchKind::Source, channel)?;
+    let data = fetch(url, channel)?;
     let display = crate::net::mirror::display_url(url);
     validate(&data, &display)?;
     Ok(Loaded {
@@ -521,7 +521,7 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(text)
 }
 
-/// 下载通道：从设置读一次，clone / merge / tap 共用。
+/// 下载通道：从设置读一次，clone / merge 共用。
 pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
     crate::net::Channel::parse(&layout.config().text("net.github").unwrap_or_default())
 }
@@ -541,21 +541,6 @@ pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
             e
         )),
     }
-}
-
-/// 索引和普通来源共用同一次下载，但 404 的措辞与提示不同。
-#[derive(Clone, Copy)]
-enum FetchKind {
-    Source,
-    TapIndex,
-}
-
-/// 下载 `byk.tap.json`；404 时提示在仓库根目录补索引，而不是检查路径。
-///
-/// 与普通来源共用同一个通道：远程索引同样受 `net.github` 约束。
-pub(crate) fn fetch_tap_index(url: &str, layout: &PathLayout) -> Result<Vec<u8>, String> {
-    let channel = crate::builtin::file::source::channel(layout);
-    fetch(url, FetchKind::TapIndex, channel)
 }
 
 /// 网络失败的下一步：直连失败提醒开镜像，镜像失败提醒回直连。
@@ -580,7 +565,7 @@ fn failure_hint(route: &crate::net::Route, url: &str) -> Option<&'static str> {
     }
 }
 
-fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
+fn fetch(url: &str, channel: crate::net::Channel) -> Result<Vec<u8>, String> {
     // 通道只决定这一次请求的地址；`url` 本身仍是规范上游地址，用于报错。
     let routed = channel.route(url);
     let hint = failure_hint(&routed, url);
@@ -615,35 +600,18 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
         // 22 是 `-f` 下的 HTTP 错误（4xx/5xx），不能断言是 404：保留服务器原话，提示检查或稍后重试。
         let shown = crate::net::mirror::display_url(&target);
         if code == 22 {
-            let mut message = match kind {
-                FetchKind::Source => {
-                    trf!(
-                        "Remote source request failed: {}",
-                        "远程来源请求失败：{}",
-                        shown
-                    )
-                }
-                FetchKind::TapIndex => {
-                    trf!(
-                        "Tap index request failed: {}",
-                        "Tap 索引请求失败：{}",
-                        shown
-                    )
-                }
-            };
+            let mut message = trf!(
+                "Remote source request failed: {}",
+                "远程来源请求失败：{}",
+                shown
+            );
             if !reason.is_empty() {
                 message.push_str(&trf!("\nServer said: {}", "\n服务器返回：{}", reason));
             }
-            message.push_str(match kind {
-                FetchKind::Source => tr!(
-                    "\nHint: check the repository, ref, and path (a directory path must end with `/`), or retry if the server is rate-limiting or failing",
-                    "\n提示：检查仓库、ref 和路径（目录路径必须以 `/` 结尾）；若服务器限流或出错，稍后重试"
-                ),
-                FetchKind::TapIndex => tr!(
-                    "\nHint: check that byk.tap.json exists at the repository root, or retry if the server is failing",
-                    "\n提示：确认仓库根目录有 byk.tap.json；若服务器出错，稍后重试"
-                ),
-            });
+            message.push_str(tr!(
+                "\nHint: check the repository, ref, and path (a directory path must end with `/`), or retry if the server is rate-limiting or failing",
+                "\n提示：检查仓库、ref 和路径（目录路径必须以 `/` 结尾）；若服务器限流或出错，稍后重试"
+            ));
             return Err(message);
         }
         let mut message = if reason.is_empty() {

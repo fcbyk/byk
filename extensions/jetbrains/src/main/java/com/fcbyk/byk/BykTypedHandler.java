@@ -17,7 +17,7 @@ public class BykTypedHandler extends TypedHandlerDelegate {
 
     @Override
     public @NotNull Result charTyped(char c, @NotNull Project project, @NotNull Editor editor, @NotNull PsiFile file) {
-        if (!BykVars.isAliasOrTapFile(file.getName())) {
+        if (!BykVars.isAliasFile(file.getName())) {
             return Result.CONTINUE;
         }
         if (LookupManager.getActiveLookup(editor) != null) {

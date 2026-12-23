@@ -1,8 +1,7 @@
 //! `clone` 的入口参数解析。
 //!
 //! 来源只占一个位置参数：`@name` / `alias@name`、本地路径、`https://…`，以及
-//! `github:` / `gitee:` 平台前缀或 `tap:` 索引前缀——前缀本身就是来源写法，
-//! 所以没有任何来源选项。
+//! `github:` / `gitee:` 平台前缀——前缀本身就是来源写法，所以没有任何来源选项。
 
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
@@ -45,7 +44,6 @@ mod imp {
     use crate::builtin::file::io::create;
     use crate::builtin::file::io::path::resolve_target;
     use crate::builtin::file::source::{self, Origin};
-    use crate::builtin::file::verbs::source_load;
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
@@ -61,7 +59,7 @@ mod imp {
         let target = resolve_target(scope, stem, layout)?;
         create::ensure_absent(&target)?;
 
-        let loaded = source_load::load(&options.source, layout)?;
+        let loaded = source::load(&options.source, layout)?;
         apply_loaded(scope, stem, &loaded, layout)
     }
 
@@ -396,14 +394,13 @@ mod tests {
         assert_eq!(raw(&["gitee:a/b/x"]), "gitee:a/b/x");
         assert_eq!(raw(&["jsdelivr:a/b@v1/x"]), "jsdelivr:a/b@v1/x");
         assert_eq!(raw(&["ghproxy:a/b"]), "ghproxy:a/b");
-        assert_eq!(raw(&["tap:a/b/build"]), "tap:a/b/build");
         assert_eq!(raw(&["-"]), "-");
     }
 
     #[test]
     fn rejects_the_removed_source_options() {
         // 平台与通道都是前缀，已移除的选项必须报错，而不是被当成路径
-        for flag in ["-gh", "--github", "-ge", "--gitee", "-t", "--tap"] {
+        for flag in ["-gh", "--github", "-ge", "--gitee"] {
             assert_eq!(
                 parse_args(&args(&[flag, "a/b"])).unwrap_err(),
                 format!("Unknown option: {}", flag)
@@ -417,7 +414,7 @@ mod tests {
         let layout = test_layout(&temp);
 
         assert_eq!(
-            parse_args(&args(&["github:a/b", "tap:c/d/e"])).unwrap_err(),
+            parse_args(&args(&["github:a/b", "gitee:c/d/e"])).unwrap_err(),
             "clone takes exactly one source"
         );
 

@@ -5,8 +5,8 @@
 
     <description><![CDATA[
         Run aliases from *.byk.json with right-click, with JSON schema completion and validation
-        for *.byk.json, byk.config.json, and byk.tap.json files, plus ${...} variable completion
-        inside alias and tap file strings.
+        for *.byk.json and byk.config.json files, plus ${...} variable completion
+        inside alias file strings.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

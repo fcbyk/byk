@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::builtin::file::io::edit;
-use crate::builtin::file::source::Origin;
+use crate::builtin::file::source::{self, Origin};
 use crate::builtin::file::verbs::clone;
-use crate::builtin::file::verbs::source_load;
 use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
@@ -35,7 +34,7 @@ pub(crate) fn run(
     ));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint)?;
 
-    let loaded = source_load::load(&source, layout)?;
+    let loaded = source::load(&source, layout)?;
     let prepared = clone::prepare(&loaded.data, &loaded.origin).map_err(|err| {
         err.replace(
             tr!("Nothing to clone:", "没有可克隆的内容："),
@@ -578,11 +577,6 @@ mod tests {
             parse_args(&args(&["a", "b"])).unwrap_err(),
             "merge takes exactly one source"
         );
-        assert_eq!(
-            parse_args(&args(&["--tap", "a/b/k"])).unwrap_err(),
-            "Unknown option: --tap"
-        );
-        assert_eq!(parse_args(&args(&["tap:a/b/k"])).unwrap(), "tap:a/b/k");
     }
 
     #[test]

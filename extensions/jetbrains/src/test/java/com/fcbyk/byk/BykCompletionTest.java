@@ -98,16 +98,6 @@ public class BykCompletionTest extends BasePlatformTestCase {
         }
     }
 
-    public void testTapFileOffersVariables() {
-        myFixture.configureByText("byk.tap.json",
-                "{\n  \"demo\": {\n    \"--cwd\": \"${work_<caret>\"\n  }\n}");
-        LookupElement[] elements = myFixture.completeBasic();
-        if (elements != null) {
-            myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR);
-        }
-        myFixture.checkResult("{\n  \"demo\": {\n    \"--cwd\": \"${work_dir}\"\n  }\n}");
-    }
-
     public void testTypedHandlerTriggersOnDashInPropertyKey() {
         myFixture.configureByText("test.byk.json", "{\n  \"-<caret>\"\n}");
         assertTrue(BykTypedHandler.shouldTrigger('-', document(), offset()));

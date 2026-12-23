@@ -53,7 +53,7 @@ Hint: did you mean net.github?
 
 `lang` is read once at startup; unset or unrecognized values fall back to `auto`. `auto` follows the Unix locale environment — `LC_ALL`, then `LC_MESSAGES`, then `LANG` — and uses `en` when none is set; Windows has no such variables, so `auto` is `en` there. An explicit `en` or `zh` overrides the environment.
 
-`net.github` only affects **requests that read or write GitHub files**: `clone` sources and the `tap:` index. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
+`net.github` only affects **requests that read or write GitHub files**: `clone` sources. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
