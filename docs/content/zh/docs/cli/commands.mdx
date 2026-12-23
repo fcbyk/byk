@@ -120,7 +120,7 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
 | `byk --scope <域名@文件> <路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/`、当前目录，以及所有 `domains.<名字>.merge` 打开的文件域组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `--scope` 指定其中一份。
+合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成，两者都参与合并，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `--scope` 指定其中一份。
 
 ```bash
 byk dev build                        # 合并空间路径
@@ -175,7 +175,7 @@ Domains:
   alias@<name>  Alias files under the CLI home
 ```
 
-域条目是 `名字@<name>` 加一句说明。`work` 是固定说明（它跟着调用目录走）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`。
+域条目是 `名字@<name>` 加一句固定说明：`work` 跟着调用目录走，`alias` 指向 `~/.byk/alias/`。
 
 ### 诊断
 

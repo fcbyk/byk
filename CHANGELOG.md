@@ -2,6 +2,7 @@
 
 ### Breaking Changes
 
+- **Custom file domains**: only the fixed `work` and `alias` domains remain — both always join the merged space, rooted at the current directory and `~/.byk/alias`; the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
 - **`file` builtin**: the entire `byk -c file` builtin is removed — `init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, and `merge` are all gone (link files and the `tap:` source prefix went with them); edit `*.byk.json` files directly, and run aliases from one file with `--scope`
 - **`--clone` attribute**: the `--clone` copy tag is removed from alias files — nothing is filtered out of copies
 - **`net` config and network requests**: the `net` module and the `byk -c config` `net` group are removed — byk no longer makes any network requests

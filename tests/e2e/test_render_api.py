@@ -325,7 +325,6 @@ def test_api_complete_system_settings(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "lang\tInterface language",
-        "domains.\tExtra file domains",
     ]
 
     r = runner.run(

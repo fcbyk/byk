@@ -263,7 +263,7 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "check" => Some(builtin::check::complete(args, partial)),
-        "config" => Some(builtin::config::complete(args, partial, layout)),
+        "config" => Some(builtin::config::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "resolve" => Some(builtin::resolve::complete(args, partial)),
@@ -1228,7 +1228,7 @@ mod tests {
         let env = TestEnv::new();
         let map = dynamic_descriptions(
             &words(&["config", "set", ""]),
-            &words(&["lang", "domains."]),
+            &words(&["lang"]),
             &env.layout,
         );
         assert_eq!(

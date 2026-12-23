@@ -120,7 +120,7 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
 | `byk --scope <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
 
-The merged space consists of the alias directory `~/.byk/alias/`, the current directory, and any registered file domain that opts in with `domains.<name>.merge`. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
+The merged space consists of the alias directory `~/.byk/alias/` and the current directory; both join the merge. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
 
 ```bash
 byk dev build                        # merged-space path
@@ -175,7 +175,7 @@ Domains:
   alias@<name>  Alias files under the CLI home
 ```
 
-A domain entry is `name@<name>` plus a description. `work` keeps a fixed description (it follows the calling directory); `alias` keeps one until its root is moved elsewhere, at which point the root path is shown; every other registered domain shows its root directory, with the home directory abbreviated as `~`, and domains outside the merge carry `(file-scoped)`.
+A domain entry is `name@<name>` plus a fixed description: `work` follows the calling directory, and `alias` points at `~/.byk/alias/`.
 
 ### Diagnostics
 

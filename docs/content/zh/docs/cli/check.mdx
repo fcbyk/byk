@@ -5,7 +5,7 @@ description: byk -c check —— 检查别名文件的问题，有问题就退�
 
 # Check
 
-`byk -c check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk -c check` 扫描工作目录与 `~/.byk/alias/`——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
 
 ```bash
 byk -c check          # 文本报告
@@ -16,7 +16,7 @@ byk -c check --json   # 同一份数据的结构化形态
 
 **有没有问题决定退出码，与输出形态无关**：没有问题返回 0，否则返回 1。`--json` 让调用方读 `items`，但不会把判决改成成功，所以两种形态都能直接进 CI。用法错误（多余参数、未知选项）同样返回 1。
 
-没有问题时的文本报告是 `Scanned N alias files; no problems.`；如果有设置文件的告警走了 stderr，这句话会收窄成 `no problems in alias files.`。
+没有问题时的文本报告是 `Scanned N alias files; no problems.`。
 
 ## 文本形态
 
@@ -37,7 +37,6 @@ Scanned 2 alias files; 1 has problems (1 error).
   "scanned": 2,
   "errors": 1,
   "warnings": 1,
-  "configWarnings": [],
   "items": [
     {
       "level": "error",
@@ -57,13 +56,11 @@ Scanned 2 alias files; 1 has problems (1 error).
 |------|------|
 | `scanned` | 遇到的候选 `*.byk.json` 目录项数量，包括非法文件名与断链符号链接 |
 | `errors` / `warnings` | 条目数量，调用方不必遍历列表就能出徽标 |
-| `configWarnings` | `byk.config.json` 里被跳过的条目（文本形态把它们打在 stderr） |
 | `items[].level` | `error`（文件或别名不可用）或 `warning`（仍可用但可疑） |
 | `items[].path` | 问题所属文件的绝对路径 |
 | `items[].message` | 与人读报告里完全相同的文本 |
 
-`configWarnings` 里的条目同样计入退出码，所以 `--json` 的 0 与文本形态的 0 是同一个判决。
 
 ## 扫描范围
 
-扫描和正常执行一样不递归：只覆盖进程工作目录与每个文件域，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+扫描和正常执行一样不递归：只覆盖进程工作目录与 `~/.byk/alias/`，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。

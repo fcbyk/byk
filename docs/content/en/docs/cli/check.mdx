@@ -5,7 +5,7 @@ description: byk -c check — alias file diagnostics that exit 1 on problems
 
 # Check
 
-`byk -c check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk -c check` scans the working directory and `~/.byk/alias/` — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
 byk -c check          # text report
@@ -16,7 +16,7 @@ byk -c check --json   # the same data, structured
 
 **Problems decide the exit code, not the output shape**: 0 when there are none, 1 otherwise. `--json` gives callers `items`, but it does not turn the verdict into success, so both forms work directly in CI. Usage errors (an extra argument, an unknown option) exit 1 too.
 
-With no problems the text report is `Scanned N alias files; no problems.`; if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.`
+With no problems the text report is `Scanned N alias files; no problems.`
 
 ## Text form
 
@@ -37,7 +37,6 @@ Scanned 2 alias files; 1 has problems (1 error).
   "scanned": 2,
   "errors": 1,
   "warnings": 1,
-  "configWarnings": [],
   "items": [
     {
       "level": "error",
@@ -57,13 +56,11 @@ Scanned 2 alias files; 1 has problems (1 error).
 |-------|---------|
 | `scanned` | Number of candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks |
 | `errors` / `warnings` | Item counts, so a caller can badge without walking the list |
-| `configWarnings` | Entries in `byk.config.json` that were skipped (the text form prints them on stderr) |
 | `items[].level` | `error` (file or alias unusable) or `warning` (still usable, but suspicious) |
 | `items[].path` | Absolute path of the file the problem belongs to |
 | `items[].message` | Same text the human-readable report prints |
 
-`configWarnings` entries count toward the exit code too, so a `--json` 0 is the same verdict as a text 0.
 
 ## Scan scope
 
-The scan is not recursive, exactly like execution: it covers the process working directory plus each file domain, so an editor plugin runs one request per directory it wants covered.
+The scan is not recursive, exactly like execution: it covers the process working directory plus `~/.byk/alias/`, so an editor plugin runs one request per directory it wants covered.

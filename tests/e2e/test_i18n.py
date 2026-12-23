@@ -82,7 +82,6 @@ def test_set_lang_then_list_is_chinese(runner):
     assert r.returncode == 0, r.stderr
     assert "文件路径: " in r.stdout
     assert "界面语言" in r.stdout
-    assert "默认域" in r.stdout
 
 
 def test_set_lang_auto(runner):

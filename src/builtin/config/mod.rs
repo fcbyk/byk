@@ -1,6 +1,6 @@
 //! `byk -c config`：byk 的设置文件，落在 `~/.byk/cli/byk.config.json`。
 //!
-//! 所有设置共享一条点号地址（`lang`、`domains.proj.path`），四个动词对它一视同仁；
+//! 设置只有 `lang` 这类点号地址，四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
 
 mod render;
@@ -8,7 +8,7 @@ mod render;
 use serde_json::Map;
 
 use crate::i18n::{Text, tr, trf};
-use crate::model::config::schema::{self, Intent, resolve};
+use crate::model::config::schema::{self, resolve};
 use crate::model::{Config, PathLayout};
 use crate::output::help::{VerbInfo, help_flag_candidates, requested_verb_help, verb_candidates};
 use crate::utils::io::write_stdout;
@@ -59,20 +59,11 @@ pub(crate) const VERBS: &[VerbInfo] = &[
 
 /// 补全说明：本命令的动词、选项或设置地址。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "--new" => {
-            return Some(tr!(
-                "Register a domain that does not exist yet",
-                "登记一个尚不存在的域"
-            ));
-        }
-        "--json" => {
-            return Some(tr!(
-                "Print effective settings as JSON",
-                "以 JSON 打印生效的设置"
-            ));
-        }
-        _ => {}
+    if candidate == "--json" {
+        return Some(tr!(
+            "Print effective settings as JSON",
+            "以 JSON 打印生效的设置"
+        ));
     }
 
     VERBS
@@ -83,7 +74,7 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
 }
 
 /// 补全候选：动词、`get` / `set` / `unset` 的设置地址，以及 `set` 之后的值。
-pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
     let Some(verb) = args.first().map(String::as_str) else {
         // 刚敲完 `config`：`-` 开头补开关，否则补动词
         return if partial.starts_with('-') {
@@ -102,19 +93,17 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> V
         .collect();
 
     match (verb, positional.len()) {
-        ("get" | "set" | "unset", 0) => schema::candidates(partial, layout.domains()),
+        ("get" | "set" | "unset", 0) => schema::candidates(partial),
         ("set", 1) => schema::value_candidates(positional[0], partial),
         _ => Vec::new(),
     }
 }
 
-/// 本命令自己的开关：`--help` 之外，`set` 认 `--new`、`list` 认 `--json`。
+/// 本命令自己的开关：`--help` 之外，`list` 认 `--json`。
 fn flags(verb: &str, partial: &str) -> Vec<String> {
     let mut flags = vec!["--help", "-h"];
-    match verb {
-        "set" => flags.push("--new"),
-        "list" => flags.push("--json"),
-        _ => {}
+    if verb == "list" {
+        flags.push("--json");
     }
     flags
         .into_iter()
@@ -169,46 +158,39 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
 fn list(layout: &PathLayout, as_json: bool) -> Result<(), String> {
     let config = Config::load(&layout.config_path());
     print_warning(config.warning().map(str::to_string));
-    for warning in layout.domain_warnings() {
-        print_warning(Some(warning.clone()));
-    }
-    for warning in config.value_warnings(layout.domains()) {
+    for warning in config.value_warnings() {
         print_warning(Some(warning));
     }
 
     let text = if as_json {
-        render::json(&config, layout)?
+        render::json(&config)?
     } else {
-        render::table(&config, layout)
+        render::table(&config)
     };
     write_stdout(text.as_bytes())
 }
 
 fn get(layout: &PathLayout, setting: &str) -> Result<(), String> {
-    let target = resolve(setting, layout.domains(), Intent::Read)?;
+    let target = resolve(setting)?;
     let config = Config::load(&layout.config_path());
     print_warning(config.warning().map(str::to_string));
 
-    let shown = config.shown(&target, layout.domains())?;
+    let shown = config.shown(&target)?;
     print_warning(shown.warning);
     write_stdout(format!("{}\n", shown.value).as_bytes())
 }
 
 fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
-    let mut create = false;
     let mut positional = Vec::new();
     for arg in args {
-        match arg.as_str() {
-            "--new" => create = true,
-            other if other.starts_with('-') => {
-                return Err(trf!(
-                    "Unknown option: {}\nHint: `set` takes --new, then a setting and a value",
-                    "未知选项：{}\n提示：`set` 接受 --new，然后是一个设置名和一个值",
-                    other
-                ));
-            }
-            other => positional.push(other),
+        if arg.starts_with('-') {
+            return Err(trf!(
+                "Unknown option: {}\nHint: `set` takes a setting and a value",
+                "未知选项：{}\n提示：`set` 接受一个设置名和一个值",
+                arg
+            ));
         }
+        positional.push(arg.as_str());
     }
     if positional.len() != 2 {
         return Err(tr!(
@@ -218,28 +200,18 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
         .to_string());
     }
 
-    let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
-    if create && target.field().map(|field| field.name) != Some("path") {
-        return Err(
-            tr!(
-                "--new needs a path\nHint: `byk -c config set --new domains.<name>.path <path>`",
-                "--new 需要指定的字段是 path\n提示：`byk -c config set --new domains.<name>.path <path>`"
-            )
-            .to_string(),
-        );
-    }
-
+    let target = resolve(positional[0])?;
     let mut config = Config::load(&layout.config_path());
     print_warning(config.warning().map(str::to_string));
 
-    let value = config.set(&target, positional[1], layout.domains())?;
+    let value = config.set(&target, positional[1])?;
     save(&config, &layout.config_path())?;
     eprintln!("{} = {}", target.path(), value);
     Ok(())
 }
 
 fn unset(layout: &PathLayout, setting: &str) -> Result<(), String> {
-    let target = resolve(setting, layout.domains(), Intent::Read)?;
+    let target = resolve(setting)?;
     let mut config = Config::load(&layout.config_path());
     print_warning(config.warning().map(str::to_string));
 
@@ -281,7 +253,7 @@ fn edit(layout: &PathLayout) -> Result<(), String> {
     if let Some(warning) = config.warning() {
         return Err(warning.to_string());
     }
-    for warning in config.value_warnings(layout.domains()) {
+    for warning in config.value_warnings() {
         print_warning(Some(warning));
     }
     Ok(())
@@ -364,58 +336,44 @@ mod tests {
 
     #[test]
     fn completes_verbs() {
-        let (_temp, layout) = fixture();
+        let (_temp, _layout) = fixture();
 
         assert_eq!(
-            complete(&words(&[]), "", &layout),
+            complete(&words(&[]), ""),
             vec!["list", "get", "set", "unset", "edit"]
         );
-        assert_eq!(complete(&words(&[]), "s", &layout), vec!["set"]);
+        assert_eq!(complete(&words(&[]), "s"), vec!["set"]);
     }
 
     #[test]
     fn completes_setting_paths() {
-        let (_temp, layout) = fixture();
+        let (_temp, _layout) = fixture();
 
-        assert_eq!(
-            complete(&words(&["get"]), "", &layout),
-            vec!["lang", "domains."]
-        );
-        assert_eq!(complete(&words(&["set"]), "lan", &layout), vec!["lang"]);
-        // `--new` 在路径之前，不影响后面的候选
-        assert_eq!(
-            complete(&words(&["set", "--new"]), "", &layout),
-            vec!["lang", "domains."]
-        );
+        assert_eq!(complete(&words(&["get"]), ""), vec!["lang"]);
+        assert_eq!(complete(&words(&["set"]), "lan"), vec!["lang"]);
     }
 
     #[test]
     fn completes_values_after_a_path() {
-        let (_temp, layout) = fixture();
+        let (_temp, _layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["set", "lang"]), "", &layout),
+            complete(&words(&["set", "lang"]), ""),
             vec!["auto", "en", "zh"]
         );
-        // 路径与整数没有候选
-        assert!(complete(&words(&["set", "domains.alias.path"]), "", &layout).is_empty());
+        // 没有候选的设置项
+        assert!(complete(&words(&["set", "lang", "auto"]), "").is_empty());
         // 值已给：不再补
-        assert!(complete(&words(&["set", "lang", "auto"]), "", &layout).is_empty());
+        assert!(complete(&words(&["set", "lang", "auto"]), "").is_empty());
     }
 
     #[test]
     fn completes_flags() {
-        let (_temp, layout) = fixture();
+        let (_temp, _layout) = fixture();
 
-        assert_eq!(complete(&words(&[]), "-", &layout), vec!["--help", "-h"]);
-        assert_eq!(
-            complete(&words(&["set"]), "--", &layout),
-            vec!["--help", "--new"]
-        );
-        assert_eq!(
-            complete(&words(&["list"]), "--", &layout),
-            vec!["--help", "--json"]
-        );
-        assert!(complete(&words(&["list"]), "", &layout).is_empty());
+        assert_eq!(complete(&words(&[]), "-"), vec!["--help", "-h"]);
+        assert_eq!(complete(&words(&["set"]), "--"), vec!["--help"]);
+        assert_eq!(complete(&words(&["list"]), "--"), vec!["--help", "--json"]);
+        assert!(complete(&words(&["list"]), "").is_empty());
     }
 }

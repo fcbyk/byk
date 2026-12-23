@@ -1,28 +1,16 @@
 //! 设置项的地址树：键名、取值类型、默认值与说明。
 //!
-//! 地址是点号分隔的路径，`lang` 与 `domains.proj.path` 一样对待。`domains` 是唯一的
-//! Map 节点：中间那段是域名（运行时才知道），最后一段是固定字段。
+//! 地址是点号分隔的路径，例如 `lang`。域不在这里：`work` 与 `alias` 固定且不可配置。
 
 use serde_json::Value;
 
-use std::path::PathBuf;
-
-use super::super::domain::{DEFAULT_DOMAIN, Domains, validate_domain_name};
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{Text, trf};
 
 /// 一个叶子设置项。
 #[derive(Debug)]
 pub(crate) struct Leaf {
     pub(crate) kind: Kind,
     pub(crate) default: &'static str,
-    pub(crate) description: Text,
-}
-
-/// Map 节点里的一项固定字段。
-#[derive(Debug)]
-pub(crate) struct Field {
-    pub(crate) name: &'static str,
-    pub(crate) kind: Kind,
     pub(crate) description: Text,
 }
 
@@ -34,39 +22,13 @@ pub(crate) enum Node {
         description: Text,
         children: &'static [(&'static str, Node)],
     },
-    Map {
-        description: Text,
-        fields: &'static [Field],
-    },
 }
 
 /// 取值范围。
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
     Enum(&'static [&'static str]),
-    Bool,
-    Path,
 }
-
-/// `domains.<名字>.*` 的字段表。
-pub(crate) const DOMAIN_FIELDS: &[Field] = &[
-    Field {
-        name: "path",
-        kind: Kind::Path,
-        description: Text {
-            en: "Root directory; must already exist",
-            zh: "根目录，必须已经存在",
-        },
-    },
-    Field {
-        name: "merge",
-        kind: Kind::Bool,
-        description: Text {
-            en: "Join bare lookups",
-            zh: "参与裸调用（合并进查找空间）",
-        },
-    },
-];
 
 /// 整棵地址树。
 pub(crate) const ROOT: Node = Node::Group {
@@ -74,29 +36,17 @@ pub(crate) const ROOT: Node = Node::Group {
         en: "byk settings",
         zh: "byk 的设置",
     },
-    children: &[
-        (
-            "lang",
-            Node::Leaf(Leaf {
-                kind: Kind::Enum(&["auto", "en", "zh"]),
-                default: "auto",
-                description: Text {
-                    en: "Interface language",
-                    zh: "界面语言",
-                },
-            }),
-        ),
-        (
-            "domains",
-            Node::Map {
-                description: Text {
-                    en: "Extra file domains",
-                    zh: "额外的文件域",
-                },
-                fields: DOMAIN_FIELDS,
+    children: &[(
+        "lang",
+        Node::Leaf(Leaf {
+            kind: Kind::Enum(&["auto", "en", "zh"]),
+            default: "auto",
+            description: Text {
+                en: "Interface language",
+                zh: "界面语言",
             },
-        ),
-    ],
+        }),
+    )],
 };
 
 /// 一次寻址的结果。
@@ -111,29 +61,12 @@ pub(crate) enum Target {
         description: Text,
         children: &'static [(&'static str, Node)],
     },
-    Map {
-        segments: Vec<String>,
-        description: Text,
-    },
-    Entry {
-        segments: Vec<String>,
-        name: String,
-    },
-    Field {
-        segments: Vec<String>,
-        name: String,
-        field: &'static Field,
-    },
 }
 
 impl Target {
     pub(crate) fn segments(&self) -> &[String] {
         match self {
-            Self::Leaf { segments, .. }
-            | Self::Group { segments, .. }
-            | Self::Map { segments, .. }
-            | Self::Entry { segments, .. }
-            | Self::Field { segments, .. } => segments,
+            Self::Leaf { segments, .. } | Self::Group { segments, .. } => segments,
         }
     }
 
@@ -141,60 +74,15 @@ impl Target {
     pub(crate) fn path(&self) -> String {
         self.segments().join(".")
     }
-
-    pub(crate) fn field(&self) -> Option<&'static Field> {
-        match self {
-            Self::Field { field, .. } => Some(field),
-            _ => None,
-        }
-    }
 }
 
-/// 调用方允许这次寻址做什么；域名是否存在、能否新建都取决于它。
-pub(crate) enum Intent {
-    /// `get`：域名必须已经登记。
-    Read,
-    /// `set`：`create` 为真时允许登记新域。
-    Write { create: bool },
+/// 按点号路径解析。
+pub(crate) fn resolve(path: &str) -> Result<Target, String> {
+    walk(path)
 }
 
-/// 按点号路径解析；域名是否合法/存在由 [`Intent`] 决定。
-pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<Target, String> {
-    let (target, domain) = walk(path)?;
-    let Some(name) = domain else {
-        return Ok(target);
-    };
-
-    let registered = domains.get(&name).is_some() || name == DEFAULT_DOMAIN;
-    match intent {
-        Intent::Read if !registered => {
-            return Err(trf!(
-                "Unknown domain: {:?}\nHint: `byk -c config list` shows what is registered",
-                "未知域：{:?}\n提示：用 `byk -c config list` 查看已登记的域",
-                name
-            ));
-        }
-        Intent::Write { create: false } if !registered => {
-            return Err(trf!(
-                "Unknown domain: {:?}\nHint: pass --new to register it",
-                "未知域：{:?}\n提示：加 --new 登记它",
-                name
-            ));
-        }
-        Intent::Write { create: true } if registered => {
-            return Err(trf!(
-                "Domain {:?} is already registered\nHint: drop --new to change it",
-                "域 {:?} 已经登记\n提示：去掉 --new 即可修改",
-                name
-            ));
-        }
-        _ => {}
-    }
-    Ok(target)
-}
-
-/// 只做结构解析：不查域名登记，只看树。
-fn walk(path: &str) -> Result<(Target, Option<String>), String> {
+/// 只做结构解析，只看树。
+fn walk(path: &str) -> Result<Target, String> {
     if path.is_empty() {
         return Err(invalid(path));
     }
@@ -215,14 +103,11 @@ fn walk(path: &str) -> Result<(Target, Option<String>), String> {
                 ..
             } => {
                 if index == segments.len() {
-                    return Ok((
-                        Target::Group {
-                            segments: seen,
-                            description: *description,
-                            children,
-                        },
-                        None,
-                    ));
+                    return Ok(Target::Group {
+                        segments: seen,
+                        description: *description,
+                        children,
+                    });
                 }
                 let Some(next) = lookup(children, segments[index]) else {
                     return Err(unknown(&seen, segments[index], names(children)));
@@ -240,80 +125,10 @@ fn walk(path: &str) -> Result<(Target, Option<String>), String> {
                         seen.join(".")
                     ));
                 }
-                return Ok((
-                    Target::Leaf {
-                        segments: seen,
-                        leaf,
-                    },
-                    None,
-                ));
-            }
-            Node::Map {
-                description,
-                fields,
-                ..
-            } => {
-                if index == segments.len() {
-                    return Ok((
-                        Target::Map {
-                            segments: seen,
-                            description: *description,
-                        },
-                        None,
-                    ));
-                }
-                let name = segments[index];
-                if !validate_domain_name(name) {
-                    return Err(trf!(
-                        "Invalid domain name: {:?}\nHint: a lowercase letter first, then letters, digits, `-` or `_`",
-                        "域名无效：{:?}\n提示：首字符为小写字母，后面可接字母、数字、`-` 或 `_`",
-                        name
-                    ));
-                }
-                if name == "work" {
-                    return Err(trf!(
-                        "Domain name {:?} is reserved\nHint: `work@` is built in",
-                        "域名 {:?} 是保留名\n提示：`work@` 是内置的",
-                        name
-                    ));
-                }
-                seen.push(name.to_string());
-                index += 1;
-                if index == segments.len() {
-                    return Ok((
-                        Target::Entry {
-                            segments: seen,
-                            name: name.to_string(),
-                        },
-                        Some(name.to_string()),
-                    ));
-                }
-
-                let Some(field) = fields.iter().find(|field| field.name == segments[index]) else {
-                    return Err(unknown(
-                        &seen,
-                        segments[index],
-                        fields.iter().map(|field| field.name),
-                    ));
-                };
-                seen.push(field.name.to_string());
-                index += 1;
-                if index != segments.len() {
-                    return Err(trf!(
-                        "Invalid setting: {:?}\nHint: {:?} has no settings below it",
-                        "无效设置：{:?}\n提示：{:?} 下面没有设置项",
-                        path,
-                        seen.join(".")
-                    ));
-                }
-                return Ok((
-                    Target::Field {
-                        segments: seen,
-                        name: name.to_string(),
-                        field,
-                    },
-                    Some(name.to_string()),
-                ));
+                return Ok(Target::Leaf {
+                    segments: seen,
+                    leaf,
+                });
             }
         }
     }
@@ -346,16 +161,16 @@ fn collect(node: &'static Node, prefix: &mut Vec<String>, leaves: &mut Vec<(Stri
     }
 }
 
-/// 某个静态叶子（不含 `domains`）：`lang` 这类。
+/// 某个静态叶子：`lang` 这类。
 pub(crate) fn static_leaf(path: &str) -> Option<&'static Leaf> {
-    match walk(path).ok()?.0 {
+    match walk(path).ok()? {
         Target::Leaf { leaf, .. } => Some(leaf),
         _ => None,
     }
 }
 
-/// 路径的补全候选。`partial` 是光标前的整词，可能是 `lan` 或 `domains.proj.`。
-pub(crate) fn candidates(partial: &str, domains: &Domains) -> Vec<String> {
+/// 路径的补全候选。`partial` 是光标前的整词，例如 `lan`。
+pub(crate) fn candidates(partial: &str) -> Vec<String> {
     let (prefix, typed) = match partial.rfind('.') {
         Some(index) => (&partial[..=index], &partial[index + 1..]),
         None => ("", partial),
@@ -365,7 +180,7 @@ pub(crate) fn candidates(partial: &str, domains: &Domains) -> Vec<String> {
     let target = if bare.is_empty() {
         root()
     } else {
-        walk(bare).ok().map(|(target, _)| target)
+        walk(bare).ok()
     };
     let Some(target) = target else {
         return Vec::new();
@@ -384,28 +199,17 @@ pub(crate) fn candidates(partial: &str, domains: &Domains) -> Vec<String> {
                 format!("{prefix}{name}{tail}")
             })
             .collect(),
-        Target::Map { .. } => domains
-            .names()
-            .filter(|name| name.starts_with(typed))
-            .map(|name| format!("{prefix}{name}."))
-            .collect(),
-        Target::Entry { .. } => DOMAIN_FIELDS
-            .iter()
-            .filter(|field| field.name.starts_with(typed))
-            .map(|field| format!("{prefix}{}", field.name))
-            .collect(),
         _ => Vec::new(),
     }
 }
 
-/// 某个地址的取值候选：枚举给全部可选值，布尔给真假，其余没有候选。
+/// 某个地址的取值候选：枚举给全部可选值，其余没有候选。
 pub(crate) fn value_candidates(path: &str, partial: &str) -> Vec<String> {
-    let Ok((target, _)) = walk(path) else {
+    let Ok(target) = walk(path) else {
         return Vec::new();
     };
     let kind = match target {
         Target::Leaf { leaf, .. } => leaf.kind,
-        Target::Field { field, .. } => field.kind,
         _ => return Vec::new(),
     };
     kind.choices()
@@ -415,18 +219,15 @@ pub(crate) fn value_candidates(path: &str, partial: &str) -> Vec<String> {
         .collect()
 }
 
-/// 补全界面上的说明：组、Map、叶子各不相同。
+/// 补全界面上的说明：组、叶子各不相同。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     let dotted = candidate.strip_suffix('.').unwrap_or(candidate);
     if dotted.is_empty() {
         return None;
     }
-    match walk(dotted).ok()?.0 {
+    match walk(dotted).ok()? {
         Target::Leaf { leaf, .. } => Some(leaf.description.get()),
-        Target::Field { field, .. } => Some(field.description.get()),
         Target::Group { description, .. } => Some(description.get()),
-        Target::Map { description, .. } => Some(description.get()),
-        Target::Entry { .. } => Some(tr!("A file domain", "一个文件域")),
     }
 }
 
@@ -510,21 +311,10 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// `~` 展开。`utils` 是独立的叶子模块，model 用不到它，这里留一份最小的。
-fn expand_home(raw: &str) -> PathBuf {
-    match raw.strip_prefix('~') {
-        Some(rest) => {
-            let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
-            home.join(rest.trim_start_matches(['/', '\\']))
-        }
-        None => PathBuf::from(raw),
-    }
-}
-
 fn invalid(path: &str) -> String {
     trf!(
-        "Invalid setting: {:?}\nHint: use a dotted path, e.g. `lang` or `domains.proj.path`",
-        "无效设置：{:?}\n提示：使用点号分隔的地址，例如 `lang` 或 `domains.proj.path`",
+        "Invalid setting: {:?}\nHint: use a dotted path, e.g. `lang`",
+        "无效设置：{:?}\n提示：使用点号分隔的地址，例如 `lang`",
         path
     )
 }
@@ -533,8 +323,6 @@ impl Kind {
     pub(crate) fn choices(self) -> &'static [&'static str] {
         match self {
             Self::Enum(values) => values,
-            Self::Bool => &["true", "false"],
-            Self::Path => &[],
         }
     }
 
@@ -543,22 +331,6 @@ impl Kind {
         match self {
             Self::Enum(values) if values.contains(&raw) => Ok(Value::String(raw.to_string())),
             Self::Enum(values) => Err(trf!("Expected: {}", "应为：{}", values.join(", "))),
-            Self::Bool => match raw.to_ascii_lowercase().as_str() {
-                "true" | "yes" | "on" | "1" => Ok(Value::Bool(true)),
-                "false" | "no" | "off" | "0" => Ok(Value::Bool(false)),
-                _ => Err(tr!("Expected: true, false", "应为：true 或 false").to_string()),
-            },
-            Self::Path => {
-                let path = expand_home(raw);
-                if raw.is_empty() || !path.is_absolute() {
-                    return Err(tr!(
-                        "Expected: an absolute path or `~/...`",
-                        "应为：绝对路径或 `~/...`"
-                    )
-                    .to_string());
-                }
-                Ok(Value::String(path.to_string_lossy().into_owned()))
-            }
         }
     }
 
@@ -571,15 +343,6 @@ impl Kind {
                 }
                 _ => Err(trf!("Expected: {}", "应为：{}", values.join(", "))),
             },
-            Self::Bool => match stored {
-                Value::Bool(value) => Ok(Value::Bool(*value)),
-                Value::String(text) => self.parse(text),
-                _ => Err(tr!("Expected: true, false", "应为：true 或 false").to_string()),
-            },
-            Self::Path => match stored {
-                Value::String(text) if !text.is_empty() => Ok(Value::String(text.clone())),
-                _ => Err(tr!("Expected: an absolute path", "应为：绝对路径").to_string()),
-            },
         }
     }
 
@@ -587,8 +350,6 @@ impl Kind {
         match value {
             Value::Null => "none".to_string(),
             Value::String(text) => text.clone(),
-            Value::Bool(true) => "true".to_string(),
-            Value::Bool(false) => "false".to_string(),
             other => other.to_string(),
         }
     }
@@ -602,122 +363,44 @@ impl Kind {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::DEFAULT_DOMAIN;
     use super::*;
-
-    fn domains() -> Domains {
-        Domains::with_default(DEFAULT_DOMAIN, PathBuf::from("/home/u/.byk/alias"))
-    }
-
-    fn with_proj() -> Domains {
-        let mut domains = domains();
-        domains.insert("proj", PathBuf::from("/work/proj"), false);
-        domains
-    }
 
     #[test]
     fn resolves_top_level_leaves() {
-        let target = resolve("lang", &domains(), Intent::Read).unwrap();
+        let target = resolve("lang").unwrap();
         assert_eq!(target.path(), "lang");
         assert!(matches!(target, Target::Leaf { .. }));
     }
 
     #[test]
-    fn domains_has_three_levels() {
-        let map = resolve("domains", &domains(), Intent::Read).unwrap();
-        assert_eq!(map.path(), "domains");
-
-        let entry = resolve("domains.proj", &with_proj(), Intent::Read).unwrap();
-        assert_eq!(entry.path(), "domains.proj");
-
-        let field = resolve("domains.proj.merge", &with_proj(), Intent::Read).unwrap();
-        assert_eq!(field.path(), "domains.proj.merge");
-        assert_eq!(field.field().map(|field| field.name), Some("merge"));
+    fn domains_are_not_settings_anymore() {
+        for path in ["domains", "domains.alias.path", "domains.proj.merge"] {
+            let error = resolve(path).unwrap_err();
+            assert!(error.contains("Unknown setting"), "{path}: {error}");
+        }
     }
 
     #[test]
-    fn a_leaf_field_hint_names_the_full_field_path() {
-        let error = resolve("domains.proj.path.extra", &with_proj(), Intent::Read).unwrap_err();
-        assert!(
-            error.contains("Hint: \"domains.proj.path\" has no settings below it"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn unknown_domains_depend_on_the_intent() {
-        let error = resolve("domains.proj.path", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Unknown domain"), "{error}");
-
-        let error = resolve(
-            "domains.proj.path",
-            &domains(),
-            Intent::Write { create: false },
-        )
-        .unwrap_err();
-        assert!(error.contains("--new"), "{error}");
-
-        assert!(
-            resolve(
-                "domains.proj.path",
-                &domains(),
-                Intent::Write { create: true }
-            )
-            .is_ok()
-        );
-        assert!(resolve("domains.proj.path", &with_proj(), Intent::Read).is_ok());
-
-        let error = resolve(
-            "domains.proj.path",
-            &with_proj(),
-            Intent::Write { create: true },
-        )
-        .unwrap_err();
-        assert!(error.contains("already registered"), "{error}");
-    }
-
-    #[test]
-    fn the_default_domain_is_always_registered() {
-        assert!(resolve("domains.alias.path", &domains(), Intent::Read).is_ok());
-    }
-
-    #[test]
-    fn rejects_bad_names_and_malformed_paths() {
-        let error = resolve(
-            "domains.Proj.path",
-            &domains(),
-            Intent::Write { create: true },
-        )
-        .unwrap_err();
-        assert!(error.contains("Invalid domain name"), "{error}");
-
-        let error = resolve(
-            "domains.work.path",
-            &domains(),
-            Intent::Write { create: true },
-        )
-        .unwrap_err();
-        assert!(error.contains("reserved"), "{error}");
-
-        for path in ["", "lang.", ".lang", "lang..x"] {
-            assert!(resolve(path, &domains(), Intent::Read).is_err(), "{path}");
+    fn rejects_bad_paths() {
+        for path in ["", "lang.", ".lang", "lang..x", "lang.extra"] {
+            assert!(resolve(path).is_err(), "{path}");
         }
     }
 
     #[test]
     fn suggests_a_close_name() {
-        let error = resolve("lng", &domains(), Intent::Read).unwrap_err();
+        let error = resolve("lng").unwrap_err();
         assert!(error.contains("did you mean lang?"), "{error}");
 
-        let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: lang, domains"), "{error}");
+        let error = resolve("banner").unwrap_err();
+        assert!(error.contains("Available: lang"), "{error}");
     }
 
     #[test]
     fn messages_follow_the_ui_language() {
         crate::i18n::set(crate::i18n::Lang::Zh);
 
-        let error = resolve("lng", &domains(), Intent::Read).unwrap_err();
+        let error = resolve("lng").unwrap_err();
         assert!(error.contains("未知设置"), "{error}");
         assert!(error.contains("是不是想输入 lang？"), "{error}");
 
@@ -732,78 +415,21 @@ mod tests {
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["lang", "domains."]);
-        assert_eq!(candidates("lan", &domains()), vec!["lang"]);
-        assert!(candidates("lang.", &domains()).is_empty());
-    }
-
-    #[test]
-    fn completion_offers_registered_domains_and_their_fields() {
-        let domains = with_proj();
-        assert_eq!(
-            candidates("domains.", &domains),
-            vec!["domains.alias.", "domains.proj."]
-        );
-        assert_eq!(candidates("domains.pr", &domains), vec!["domains.proj."]);
-        assert_eq!(
-            candidates("domains.proj.", &domains),
-            vec!["domains.proj.path", "domains.proj.merge"]
-        );
-        assert_eq!(
-            candidates("domains.proj.m", &domains),
-            vec!["domains.proj.merge"]
-        );
+        assert_eq!(candidates(""), vec!["lang"]);
+        assert_eq!(candidates("lan"), vec!["lang"]);
+        assert!(candidates("lang.").is_empty());
     }
 
     #[test]
     fn values_complete_only_for_choices() {
         assert_eq!(value_candidates("lang", ""), vec!["auto", "en", "zh"]);
-        assert_eq!(value_candidates("domains.proj.merge", "t"), vec!["true"]);
-        assert!(value_candidates("domains.proj.path", "").is_empty());
+        assert_eq!(value_candidates("lang", "e"), vec!["en"]);
     }
 
     #[test]
-    fn describes_maps_and_leaves() {
+    fn describes_groups_and_leaves() {
         assert_eq!(describe("lang"), Some("Interface language"));
-        assert_eq!(describe("command"), None);
-        assert_eq!(describe("domains."), Some("Extra file domains"));
-        assert_eq!(
-            describe("domains.proj.path"),
-            Some("Root directory; must already exist")
-        );
+        assert_eq!(describe("domains."), None);
         assert_eq!(describe("nope"), None);
-    }
-
-    #[test]
-    fn bools_accept_the_usual_spellings_but_render_one() {
-        for raw in ["true", "yes", "on", "1", "TRUE"] {
-            assert_eq!(Kind::Bool.parse(raw).unwrap(), Value::Bool(true), "{raw}");
-        }
-        for raw in ["false", "no", "off", "0"] {
-            assert_eq!(Kind::Bool.parse(raw).unwrap(), Value::Bool(false), "{raw}");
-        }
-        assert!(Kind::Bool.parse("maybe").is_err());
-        assert_eq!(Kind::Bool.render(&Value::Bool(true)), "true");
-    }
-
-    #[test]
-    fn paths_expand_the_tilde_and_require_an_absolute_form() {
-        let home = dirs::home_dir().unwrap();
-        assert_eq!(
-            Kind::Path.parse("~/work").unwrap(),
-            Value::String(home.join("work").to_string_lossy().into_owned())
-        );
-        assert!(Kind::Path.parse("work").is_err());
-        assert!(Kind::Path.parse("").is_err());
-    }
-
-    #[test]
-    fn reads_are_lenient_about_json_types() {
-        assert_eq!(
-            Kind::Bool.read(&serde_json::json!("yes")).unwrap(),
-            Value::Bool(true)
-        );
-        assert!(Kind::Bool.read(&serde_json::json!(5)).is_err());
-        assert!(Kind::Enum(&["a"]).read(&serde_json::json!("b")).is_err());
     }
 }

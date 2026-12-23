@@ -99,30 +99,6 @@ def test_default_domain_keeps_its_sentence(runner, tmp_path):
     assert row.endswith("Alias files under the CLI home")
 
 
-def test_registered_domains_show_their_path(runner, tmp_path):
-    """注册域写根目录，`~` 缩写"""
-    domain = runner.home / "work"
-    domain.mkdir(parents=True, exist_ok=True)
-    runner.set_config({"domains": {"proj": {"path": str(domain), "merge": True}}})
-
-    r = runner.run("--scope", cwd=str(tmp_path))
-
-    row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
-    assert row.endswith("~/work")
-
-
-def test_domains_outside_the_merged_space_are_marked(runner, tmp_path):
-    """不参与合并的注册域标 `(file-scoped)`，解释别名清单里为什么没有它"""
-    domain = runner.home / "work"
-    domain.mkdir(parents=True, exist_ok=True)
-    runner.set_config({"domains": {"proj": {"path": str(domain)}}})
-
-    r = runner.run("--scope", cwd=str(tmp_path))
-
-    row = next(line for line in r.stdout.splitlines() if "proj@<name>" in line)
-    assert row.endswith("~/work (file-scoped)")
-
-
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     """两个入口都只列 20 条，超出部分指向全量的 `-c list`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
@@ -136,18 +112,6 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     assert "a24" not in dashboard.stdout
     assert "run `byk -c list` to see all aliases" in help_page.stdout
     assert "run `byk -c list` to see all aliases" in dashboard.stdout
-
-
-def test_moving_the_default_domain_shows_its_path(runner, tmp_path):
-    """默认域的根被改到别处，就写路径"""
-    moved = runner.home / "dotfiles"
-    moved.mkdir(parents=True, exist_ok=True)
-    runner.set_config({"domains": {"alias": {"path": str(moved)}}})
-
-    r = runner.run("--scope", cwd=str(tmp_path))
-
-    row = next(line for line in r.stdout.splitlines() if "alias@<name>" in line)
-    assert row.endswith("~/dotfiles")
 
 
 def test_without_aliases_the_block_is_absent(runner, tmp_path):

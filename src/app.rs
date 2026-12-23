@@ -22,7 +22,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         },
 
         // `--scope` 换掉查找的根：给了文件就只查它，没给就报用法。
-        Route::ScopeUsage => output::page::render_scope_usage(layout),
+        Route::ScopeUsage => output::page::render_scope_usage(),
         Route::Scope { file, args } => match resolve::parse_scope(layout, file) {
             Some((scope, stem)) => {
                 let file_key = build_file_key(&stem, &scope);

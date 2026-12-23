@@ -570,7 +570,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`config set --new domains.<名字>.path`](/docs/cli/config#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和 **`~/.byk/alias/`**，都不递归。只有 `work` 与 `alias` 两个固定域，都参与合并。
 
 ### 文件命名规范
 

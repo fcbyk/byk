@@ -14,7 +14,7 @@ Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` is byk's home directory, `~/.byk`
-- `Alias` is where the default alias domain keeps its files; a `domains.alias.path` setting can move it
+- `Alias` is the fixed root of the `alias` domain, `~/.byk/alias`; it cannot be moved
 - `Config` is the settings file behind `byk -c config`
 
 Without `alias-files`, the command does not scan alias files and does not report the current directory. It never creates anything either: the values only answer "where is it".
@@ -33,7 +33,7 @@ The fields match the text labels one-to-one, so `byk -c paths --json` is the str
 
 ## Alias files
 
-`byk -c paths alias-files [DOMAIN]` scans alias files and prints each one's key and absolute path, one per line, grouped by domain (named domains first, then `work`, separated by a line of dashes). An optional domain limits the output to that domain; an unknown domain is an error listing the accepted names.
+`byk -c paths alias-files [DOMAIN]` scans alias files and prints each one's key and absolute path, one per line, grouped by domain (`alias` first, then `work`, separated by a line of dashes). An optional domain (`alias` or `work`) limits the output to that domain; an unknown domain is an error listing the accepted names.
 
 ```text title="byk -c paths alias-files"
 alias@ops: /Users/you/.byk/alias/ops.byk.json

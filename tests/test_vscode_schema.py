@@ -123,3 +123,6 @@ def test_config_schema_uses_current_path_and_settings():
 
     assert "~/.byk/cli/byk.config.json" in schema["description"]
     assert schema["properties"]["lang"]["enum"] == ["auto", "en", "zh"]
+    # 域固定为 work / alias，设置文件里不再有 domains
+    assert "domains" not in schema["properties"]
+    assert "$defs" not in schema

@@ -230,12 +230,9 @@ pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> 
 }
 
 /// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
-///
-/// 这里连不参与合并的域一起扫——`check` 要能发现那些文件写错了，
-/// 哪怕它们只能通过 `--scope work@file key` 调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    scan_at(layout, &cwd, true)
+    scan_at(layout, &cwd)
 }
 
 /// 指定工作目录加载（测试与需要显式 cwd 的调用方使用）。
@@ -244,21 +241,19 @@ pub(crate) fn load_merged_aliases_at(
     layout: &PathLayout,
     cwd: &Path,
 ) -> (MergedConfig, Vec<AliasFile>) {
-    let scanned = scan_at(layout, cwd, false);
+    let scanned = scan_at(layout, cwd);
     let merged = merge_at(&scanned.files);
     (merged, scanned.files)
 }
 
-/// `all` 为假时只扫参与合并的域（执行路径）；为真时连不参与的一起扫（检查路径）。
-fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
+/// 扫描两个固定域：`work`（当前目录）与 `alias`（CLI 别名目录），两者都参与合并。
+fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scans = Vec::new();
-    scans.push(scan_alias_files(cwd, &Scope::Work, &vars));
-    for domain in scanned_domains(layout, all) {
-        let scope = Scope::Named(domain.name.clone());
-        scans.push(scan_alias_files(&domain.root, &scope, &vars));
-    }
+    let scans = [
+        scan_alias_files(cwd, &Scope::Work, &vars),
+        scan_alias_files(&layout.alias_dir(), &layout.default_scope(), &vars),
+    ];
 
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
@@ -301,19 +296,10 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
 }
 
 fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
-    let scanned = scan_at(layout, cwd, false);
+    let scanned = scan_at(layout, cwd);
     LoadedAliases {
         merged: merge_at(&scanned.files),
         report: scanned.report,
-    }
-}
-
-// `all` 为真时连不参与合并的域一起扫（检查路径），为假时只扫参与合并的域（执行路径）。
-fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
-    if all {
-        layout.domains().iter().collect()
-    } else {
-        layout.domains().merge_domains().collect()
     }
 }
 

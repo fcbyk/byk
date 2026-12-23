@@ -268,7 +268,6 @@ def test_api_check_clean_report(runner, tmp_path):
         "scanned": 1,
         "errors": 0,
         "warnings": 0,
-        "configWarnings": [],
         "items": [],
     }
 

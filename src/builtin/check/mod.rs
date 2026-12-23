@@ -28,9 +28,6 @@ struct CheckResponse {
     scanned: usize,
     errors: usize,
     warnings: usize,
-    /// `byk.config.json` 里被跳过的域条目；文本形态把它们打在 stderr。
-    #[serde(rename = "configWarnings")]
-    config_warnings: Vec<String>,
     items: Vec<CheckItem>,
 }
 
@@ -84,21 +81,15 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         });
     }
 
-    let warnings = layout.domain_warnings();
     let scanned = resolve::load_scanned_aliases(layout);
     // 两种形态都是 CI 的判决：有问题就退 1，`--json` 不是例外
-    let code = if scanned.report.is_clean() && warnings.is_empty() {
-        0
-    } else {
-        1
-    };
+    let code = if scanned.report.is_clean() { 0 } else { 1 };
 
     if json {
         let response = CheckResponse {
             scanned: scanned.report.scanned,
             errors: scanned.report.error_count(),
             warnings: scanned.report.warning_count(),
-            config_warnings: warnings.to_vec(),
             items: scanned
                 .report
                 .items
@@ -117,12 +108,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         return Ok(code);
     }
 
-    // 设置文件里的域条目写坏了走 stderr：stdout 留给别名文件报告，管道里两件事不混
-    for warning in warnings {
-        eprintln!("{}", warning);
-    }
-
-    write_stdout(format_report(&scanned, !warnings.is_empty()).as_bytes())?;
+    write_stdout(format_report(&scanned).as_bytes())?;
     Ok(code)
 }
 
@@ -163,23 +149,15 @@ fn help_description() -> &'static str {
     tr!("Show this help", "显示此帮助")
 }
 
-/// `config_dirty` 为真时把「没问题」限定到别名文件——设置文件的告警在 stderr，
-/// 只写「no problems」会和上面那几行自相矛盾。
-fn format_report(loaded: &ScannedAliases, config_dirty: bool) -> String {
+fn format_report(loaded: &ScannedAliases) -> String {
     let report = &loaded.report;
     let mut output = String::new();
 
     if report.is_clean() {
-        let scope = if config_dirty {
-            tr!("no problems in alias files.", "别名文件没有问题。")
-        } else {
-            tr!("no problems.", "没有问题。")
-        };
         output.push_str(&trf!(
-            "Scanned {}; {}\n",
-            "已扫描 {}；{}\n",
-            files_phrase(report.scanned),
-            scope
+            "Scanned {}; no problems.\n",
+            "已扫描 {}；没有问题。\n",
+            files_phrase(report.scanned)
         ));
         return output;
     }
@@ -311,29 +289,20 @@ mod tests {
 
     #[test]
     fn clean_report_has_no_details() {
-        let text = strip_ansi(&format_report(&loaded(3, Vec::new()), false));
+        let text = strip_ansi(&format_report(&loaded(3, Vec::new())));
         assert_eq!(text, "Scanned 3 alias files; no problems.\n");
-    }
-
-    #[test]
-    fn config_dirty_narrows_the_clean_sentence() {
-        let text = strip_ansi(&format_report(&loaded(1, Vec::new()), true));
-        assert_eq!(text, "Scanned 1 alias file; no problems in alias files.\n");
     }
 
     #[test]
     fn groups_by_path_and_orders_by_level() {
         let path = PathBuf::from("/tmp/ops.byk.json");
-        let text = strip_ansi(&format_report(
-            &loaded(
-                1,
-                vec![
-                    Diagnostic::warning(&path, "warn one"),
-                    Diagnostic::error(&path, "boom"),
-                ],
-            ),
-            false,
-        ));
+        let text = strip_ansi(&format_report(&loaded(
+            1,
+            vec![
+                Diagnostic::warning(&path, "warn one"),
+                Diagnostic::error(&path, "boom"),
+            ],
+        )));
         assert_eq!(
             text,
             "Scanned 1 alias file; 1 has problems (1 error, 1 warning).\n\n/tmp/ops.byk.json\n  error: boom\n  warning: warn one\n\n"
@@ -343,16 +312,13 @@ mod tests {
     #[test]
     fn continuation_lines_align_with_the_message() {
         let path = PathBuf::from("/tmp/ops.byk.json");
-        let text = strip_ansi(&format_report(
-            &loaded(
-                1,
-                vec![
-                    Diagnostic::warning(&path, "first line\nHint: read this"),
-                    Diagnostic::error(&path, "boom\nHint: fix it"),
-                ],
-            ),
-            false,
-        ));
+        let text = strip_ansi(&format_report(&loaded(
+            1,
+            vec![
+                Diagnostic::warning(&path, "first line\nHint: read this"),
+                Diagnostic::error(&path, "boom\nHint: fix it"),
+            ],
+        )));
 
         // 续行缩进到消息起始列，否则 `Hint:` 会顶格，看着像下一条诊断
         assert!(

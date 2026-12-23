@@ -14,7 +14,6 @@ use crate::i18n::{Text, tr, trf};
 use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
 use crate::resolve;
 use crate::utils::display;
-use crate::utils::path::display_path;
 
 const USAGE: Text = Text::new(
     "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...",
@@ -74,15 +73,15 @@ fn page_with(loaded: &resolve::LoadedAliases) -> Vec<String> {
 /// `byk --scope` 没跟文件：这个选项的用法，加上它能取的值。
 ///
 /// 域清单只在这里出现：`-h` 里没有它，域已经只是 `--scope` 的取值。
-pub(crate) fn render_scope_usage(layout: &PathLayout) -> i32 {
-    for line in scope_page(layout) {
+pub(crate) fn render_scope_usage() -> i32 {
+    for line in scope_page() {
         println!("{line}");
     }
     1
 }
 
-fn scope_page(layout: &PathLayout) -> Vec<String> {
-    let domains = domain_rows(layout);
+fn scope_page() -> Vec<String> {
+    let domains = domain_rows();
     let label_width = domains
         .iter()
         .map(|(label, _)| label.len())
@@ -169,38 +168,20 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Domains:` 的每一行：`work` 与注册域，与寻址顺序一致。
-///
-/// 注册域写它的根目录，比一句抽象描述有用；默认域仍写那句话，除非根被改到了别处——
-/// 那时再说 "under the CLI home" 就是在撒谎。不参与合并的注册域标 `(file-scoped)`，
-/// 解释下面为什么要按文件寻址才能拿到它的别名；`work` / `alias` 天生合并，不用标。
-fn domain_rows(layout: &PathLayout) -> Vec<(String, String)> {
-    let mut rows = vec![(label("work"), domain_description("work", false).to_string())];
-
-    for domain in layout.domains().iter() {
-        let mut description = if domain.name == DEFAULT_DOMAIN && !alias_root_moved(layout) {
-            domain_description(DEFAULT_DOMAIN, true).to_string()
-        } else {
-            display_path(&domain.root)
-        };
-        if !domain.merge {
-            description.push_str(tr!(" (file-scoped)", "（仅限 --scope 调用）"));
-        }
-        rows.push((label(&domain.name), description));
-    }
-
-    rows
+/// `Domains:` 的每一行：固定的 `work` 与 `alias`，与寻址顺序一致。
+fn domain_rows() -> Vec<(String, String)> {
+    vec![
+        (label("work"), domain_description("work").to_string()),
+        (
+            label(DEFAULT_DOMAIN),
+            domain_description(DEFAULT_DOMAIN).to_string(),
+        ),
+    ]
 }
 
 /// 域名后接 `@<name>`：`@` 是域名与文件名的分隔符，单独列域时也得带上。
 fn label(name: &str) -> String {
     format!("{name}@<name>")
-}
-
-/// 默认域的根被改到别处才算覆盖：写回同一个值不该改变这一页。
-fn alias_root_moved(layout: &PathLayout) -> bool {
-    let default_root = layout.root_dir.join(DEFAULT_DOMAIN);
-    layout.domains().root(DEFAULT_DOMAIN) != Some(default_root.as_path())
 }
 
 /// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
@@ -290,12 +271,6 @@ mod tests {
         PathLayout::from_dirs(root.to_path_buf(), root.join(DEFAULT_DOMAIN))
     }
 
-    /// 写一份设置文件，供 `from_dirs` 读入域表。
-    fn write_config(root: &Path, document: &str) {
-        std::fs::create_dir_all(root.join("cli")).unwrap();
-        std::fs::write(root.join("cli").join("byk.config.json"), document).unwrap();
-    }
-
     fn plain(lines: &[String]) -> Vec<String> {
         lines.iter().map(|line| strip_ansi(line)).collect()
     }
@@ -341,9 +316,7 @@ mod tests {
 
     #[test]
     fn scope_page_lists_the_domains_it_accepts() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = layout_at(tmp.path());
-        let lines = plain(&scope_page(&layout));
+        let lines = plain(&scope_page());
 
         assert!(lines[1].starts_with("Usage: byk --scope <DOMAIN@NAME>"));
         assert!(position(&lines, "Domains:") > 1);
@@ -385,58 +358,11 @@ mod tests {
 
     #[test]
     fn domain_rows_cover_the_builtins_in_address_order() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = layout_at(tmp.path());
-        let labels: Vec<String> = domain_rows(&layout)
-            .into_iter()
-            .map(|(label, _)| label)
-            .collect();
+        let rows = domain_rows();
+        let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
 
         assert_eq!(labels, ["work@<name>", "alias@<name>"]);
-    }
-
-    #[test]
-    fn registered_domains_show_their_path() {
-        let tmp = tempfile::tempdir().unwrap();
-        let proj = tmp.path().join("proj");
-        std::fs::create_dir(&proj).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"proj": {{"path": "{}"}}}}}}"#,
-                // 正斜杠才是落盘形态：Windows 反斜杠会在 JSON 里被当成转义符
-                display_path(&proj)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        assert_eq!(rows[1].0, "alias@<name>");
         assert_eq!(rows[1].1, "Alias files under the CLI home");
-        assert_eq!(rows[2].0, "proj@<name>");
-        assert_eq!(rows[2].1, format!("{} (file-scoped)", display_path(&proj)));
-        assert_eq!(rows.len(), 3);
-    }
-
-    #[test]
-    fn moving_the_default_domain_switches_it_to_a_path() {
-        let tmp = tempfile::tempdir().unwrap();
-        let moved = tmp.path().join("dotfiles");
-        std::fs::create_dir(&moved).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"alias": {{"path": "{}"}}}}}}"#,
-                display_path(&moved)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        assert_eq!(rows[1].0, "alias@<name>");
-        assert_eq!(rows[1].1, display_path(&moved));
     }
 
     #[test]
@@ -589,35 +515,5 @@ mod tests {
             plain(&alias_lines(&merged)),
             vec!["Aliases:", "  list    echo hi", "  sprout  echo hi"]
         );
-    }
-
-    #[test]
-    fn domains_outside_the_merged_space_are_marked() {
-        let tmp = tempfile::tempdir().unwrap();
-        let loose = tmp.path().join("loose");
-        let joined = tmp.path().join("joined");
-        std::fs::create_dir(&loose).unwrap();
-        std::fs::create_dir(&joined).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"loose": "{}", "joined": {{"path": "{}", "merge": true}}}}}}"#,
-                display_path(&loose),
-                display_path(&joined)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        let row = |name: &str| {
-            rows.iter()
-                .find(|(label, _)| label == &format!("{name}@<name>"))
-                .map(|(_, desc)| desc.clone())
-                .unwrap()
-        };
-        assert!(row("loose").ends_with("(file-scoped)"), "{}", row("loose"));
-        assert!(!row("joined").contains("file-scoped"));
-        assert!(!row("alias").contains("file-scoped"));
     }
 }

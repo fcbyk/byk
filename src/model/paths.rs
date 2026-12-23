@@ -1,12 +1,12 @@
 //! CLI 持久化目录布局。
 //!
-//! byk 自己只碰家目录（`~/.byk`）；默认域的根在 `~/.byk/alias`，其余域由
-//! `~/.byk/cli/byk.config.json` 的 `domains` 登记，名字与根都放在 [`Domains`] 里。
+//! byk 自己只碰家目录（`~/.byk`）；域只有固定的两个：`alias` 的根在
+//! `~/.byk/alias`，`work` 跟着调用目录走，都不能通过配置修改。
 
 use std::path::{Path, PathBuf};
 
 use super::config::Config;
-use super::domain::{DOMAINS_KEY, Domains, parse_domains};
+use super::domain::Domains;
 use super::{DEFAULT_DOMAIN, Scope};
 use crate::i18n::{self, Lang, tr};
 
@@ -19,8 +19,6 @@ const CONFIG_FILE: &str = "byk.config.json";
 pub struct PathLayout {
     pub root_dir: PathBuf,
     domains: Domains,
-    /// `byk.config.json` 里被跳过的域条目；由 `check` 负责显示。
-    domain_warnings: Vec<String>,
 }
 
 impl PathLayout {
@@ -47,24 +45,14 @@ impl PathLayout {
 
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
-    /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`byk -c config`），这里只拿它派生域名。
+    /// 顺手读 `<root>/cli/byk.config.json` 定界面语言；缺文件是常态，读不懂交给读设置的那条路径报
+    /// （`byk -c config`）。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
-        // 语言先定，后面域解析拼出来的警告才是对的语言。
+        // 语言先定，后面文案才是对的语言。
         i18n::set(Lang::from_setting(config.text("lang").as_deref()));
-        let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
-        let domain_warnings = load_domains(&mut domains, &config);
-        Self {
-            root_dir,
-            domains,
-            domain_warnings,
-        }
-    }
-
-    /// `byk.config.json` 里被跳过的域条目。
-    pub(crate) fn domain_warnings(&self) -> &[String] {
-        &self.domain_warnings
+        let domains = Domains::new(alias_dir);
+        Self { root_dir, domains }
     }
 
     pub(crate) fn domains(&self) -> &Domains {
@@ -98,16 +86,6 @@ impl PathLayout {
     pub fn config_path(&self) -> PathBuf {
         self.root_dir.join(CLI_DIR).join(CONFIG_FILE)
     }
-}
-
-/// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
-fn load_domains(domains: &mut Domains, config: &Config) -> Vec<String> {
-    let (specs, warnings) = parse_domains(config.raw().get(DOMAINS_KEY));
-    for spec in specs {
-        // 同名（`alias`）覆盖 `with_default` 建的那条：这正是「把默认域指到别处」
-        domains.insert(&spec.name, spec.root, spec.merge);
-    }
-    warnings
 }
 
 #[cfg(test)]

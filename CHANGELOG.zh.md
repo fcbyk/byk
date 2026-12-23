@@ -2,6 +2,7 @@
 
 ### 破坏性变更
 
+- **自定义文件域**：只保留固定的 `work` 与 `alias` 两个域——两者固定参与合并，根目录分别是当前目录与 `~/.byk/alias`；`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
 - **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容
 - **`net` 配置与网络请求**：`net` 模块与 `byk -c config` 的 `net` 分组被移除——byk 不再发起任何网络请求

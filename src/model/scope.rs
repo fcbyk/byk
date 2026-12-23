@@ -3,8 +3,8 @@
 //! 用户与文档叫它「域」（domain），代码沿用 `Scope`——`Domain` 已经是注册表里
 //! 那条目录记录，两者不是一回事。
 //!
-//! 名字到根目录的映射在 [`crate::model::Domains`]；`work` 是结构性的内置域，
-//! 其余由注册表提供，名字可以随时改。`config`、`completion` 等内置命令不是域。
+//! 名字到根目录的映射在 [`crate::model::Domains`]；只有固定的 `work` 与 `alias` 两个域。
+//! `config`、`completion` 等内置命令不是域。
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {

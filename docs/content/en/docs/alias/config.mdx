@@ -575,7 +575,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`config set --new domains.<name>.path`](/docs/cli/config#file-domains) and are read the same way.
+byk reads the **current working directory** and **`~/.byk/alias/`**, neither recursively. There are only two fixed domains, `work` and `alias`, and both join the merged space.
 
 ### File Naming
 

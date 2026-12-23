@@ -14,7 +14,7 @@ Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` 是 byk 的家目录 `~/.byk`
-- `Alias` 是默认别名域的根目录，可用 `domains.alias.path` 改到别处
+- `Alias` 是 `alias` 域的固定根目录 `~/.byk/alias`，不能改
 - `Config` 是 `byk -c config` 改的设置文件
 
 不带 `alias-files` 时，它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——三个值只回答「在哪」。
@@ -33,7 +33,7 @@ Config: /Users/you/.byk/cli/byk.config.json
 
 ## 别名文件
 
-`byk -c paths alias-files [域名]` 扫描别名文件，按域分组逐行输出每个文件的 key 与绝对路径（命名域在前，`work` 在后，组间用一行横线分隔）。可接一个域名只看该域；未知域名报错并列出可选域名。
+`byk -c paths alias-files [域名]` 扫描别名文件，按域分组逐行输出每个文件的 key 与绝对路径（`alias` 在前，`work` 在后，组间用一行横线分隔）。可接一个域名只看该域（`alias` 或 `work`）；未知域名报错并列出可选域名。
 
 ```text title="byk -c paths alias-files"
 alias@ops: /Users/you/.byk/alias/ops.byk.json
