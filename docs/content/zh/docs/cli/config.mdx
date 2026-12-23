@@ -14,7 +14,7 @@ byk -c config set lang zh     # 改一个值
 byk -c config unset lang      # 回到默认
 ```
 
-设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。命令名可以缩写成唯一前缀——`byk -c conf` 会命中 `config`，`byk -c co` 有歧义；而 `work@config` 是叫 `config` 的别名文件，不是设置命令。
+设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。命令名可以缩写成唯一前缀——`byk -c conf` 会命中 `config`，`byk -c co` 有歧义；而 `config` 是叫 `config.byk.json` 的别名文件，不是设置命令。
 
 域只有固定的 `work`：根目录是当前目录，不能通过设置文件新增域或修改路径；没有全局别名目录。
 

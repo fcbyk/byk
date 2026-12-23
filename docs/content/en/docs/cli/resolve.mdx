@@ -9,11 +9,11 @@ description: byk -c resolve — what an alias would run, without running it
 
 ```bash
 byk -c resolve dev build --env staging
-byk -c resolve --scope work@run build --env staging
+byk -c resolve --scope run build --env staging
 byk -c resolve -- -deploy
 ```
 
-Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file address>` it looks in that file only; without it, in the merged space. The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk -c resolve work@run.build` and `--scope work@run build` reach the same alias.
+Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file>` it looks in that file only; without it, in the merged space. Dotted addressing like `aaa.bbb.ccc` is no longer supported — alias paths are always space-separated (`byk -c resolve --scope run dev build`).
 
 Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk -c resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
 
@@ -22,7 +22,7 @@ The result is always JSON, with the fields listed below.
 | Field | Meaning |
 |-------|---------|
 | `key` | The matched alias path inside the file (scope value and arguments excluded), dot-joined: `build`, `dev.build` |
-| `source` | The file key that matched, e.g. `work@run` / `work@ops` |
+| `source` | The file key that matched, e.g. `run`; `.` for the anonymous file |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
 | `command` | Shell aliases: the final command with placeholders resolved when non-interactive (arguments are already quoted for the shell, so it can go straight to `sh -c`), or **the unresolved template** when interactive. Direct-exec aliases: a shell-quoted display rendering. Sequence aliases omit this field |
 | `argv` | Emitted only for direct-exec aliases (`[1, program, args...]`): the resolved argv array with `argv[0]` as the program; other aliases omit this field |
@@ -40,10 +40,10 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk -c resolve --scope work@i int"
+```json title="byk -c resolve --scope i int"
 {
   "key": "int",
-  "source": "work@i",
+  "source": "i",
   "sourcePath": "/Users/you/proj/i.byk.json",
   "command": "deploy --env {env}",
   "cwd": "/Users/you/proj",

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::scan::scan_alias_files;
 use crate::model::PathLayout;
-use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias, Scope};
+use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
 use crate::resolve::{
     DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
     parse_private, to_alias_definition, to_alias_value,
@@ -244,11 +244,11 @@ pub(crate) fn load_merged_aliases_at(
     (merged, scanned.files)
 }
 
-/// 只扫当前目录；`work` 是唯一剩下的域。
+/// 只扫当前目录。
 fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scan = scan_alias_files(cwd, &Scope::Work, &vars);
+    let mut scan = scan_alias_files(cwd, &vars);
     scan.diagnostics.sort_by(|a, b| {
         a.path
             .cmp(&b.path)
@@ -352,7 +352,7 @@ pub fn resolve_merged_path<'a>(
             sources.sort();
             sources.dedup();
             return MergedResolution::Conflict {
-                path: consumed.join("."),
+                path: consumed.join(" "),
                 sources,
             };
         }
@@ -426,7 +426,7 @@ mod tests {
     fn make_alias(cmd: &str) -> ResolvedAlias {
         ResolvedAlias {
             definition: to_alias_definition(&AliasValue::Str(cmd.into())),
-            source: "work@test".into(),
+            source: "test".into(),
             source_path: None,
             paths: Vec::new(),
         }
@@ -654,7 +654,7 @@ mod tests {
             serde_json::Value::String("make build".into()),
         );
         let files = vec![AliasFile {
-            key: "work@test".into(),
+            key: "test".into(),
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -675,7 +675,7 @@ mod tests {
             serde_json::Value::String("make build".into()),
         );
         let files = vec![AliasFile {
-            key: "work@test".into(),
+            key: "test".into(),
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -854,7 +854,7 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(sources, vec!["work@g", "work@p"]);
+        assert_eq!(sources, vec!["g", "p"]);
     }
 
     #[test]
@@ -870,8 +870,8 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) =
             conflict_of(&merged, &["aaa", "bbb", "ccc", "ddd"]).expect("bbb 应冲突");
-        assert_eq!(path, "aaa.bbb");
-        assert_eq!(sources, vec!["work@g", "work@p"]);
+        assert_eq!(path, "aaa bbb");
+        assert_eq!(sources, vec!["g", "p"]);
     }
 
     #[test]
@@ -890,7 +890,7 @@ mod tests {
         assert!(node.conflicted);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("叶子与分组同名应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(sources, vec!["work@g", "work@p"]);
+        assert_eq!(sources, vec!["g", "p"]);
     }
 
     #[test]
@@ -945,8 +945,8 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolved(&merged, &["dev"]).unwrap();
-        assert_eq!(resolved.source, "work@g", "private 文件不应参与合并");
-        assert!(files.iter().any(|f| f.key == "work@p"));
+        assert_eq!(resolved.source, "g", "private 文件不应参与合并");
+        assert!(files.iter().any(|f| f.key == "p"));
     }
 
     #[test]
@@ -997,7 +997,7 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         assert!(merged.is_empty(), "整份 private 文件的合并树应为空");
-        assert!(files.iter().any(|f| f.key == "work@p"));
+        assert!(files.iter().any(|f| f.key == "p"));
     }
 
     #[test]

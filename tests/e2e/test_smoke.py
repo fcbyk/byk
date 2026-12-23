@@ -80,22 +80,22 @@ def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
     assert "-c <COMMAND>" in r.stdout
 
 
-def test_scope_page_lists_the_domains(runner, tmp_path):
-    """域清单跟着 `--scope` 出现，帮助页里没有"""
+def test_scope_page_lists_the_files(runner, tmp_path):
+    """文件清单跟着 `--scope` 出现，帮助页里没有"""
     page = runner.run()
-    assert "Domains:" not in page.stdout
+    assert "Files:" not in page.stdout
 
     r = runner.run("--scope")
     assert r.returncode == 1
-    assert "Usage: byk --scope <DOMAIN@NAME>" in r.stdout
-    assert "work@<name>" in r.stdout
-    assert "alias@<name>" not in r.stdout
+    assert "Usage: byk --scope <FILE>" in r.stdout
+    assert "<name>" in r.stdout
+    assert "The anonymous .byk.json in the current directory" in r.stdout
 
 
-def test_work_domain_keeps_its_sentence(runner, tmp_path):
+def test_named_file_keeps_its_sentence(runner, tmp_path):
     r = runner.run("--scope")
 
-    row = next(line for line in r.stdout.splitlines() if "work@<name>" in line)
+    row = next(line for line in r.stdout.splitlines() if "<name>" in line)
     assert row.endswith("Alias files in the current directory")
 
 

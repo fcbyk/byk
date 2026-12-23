@@ -1,4 +1,4 @@
-//! 文件作用域执行：`--scope <domain@file>` 只在一个别名文件里找别名。
+//! 文件作用域执行：`--scope <file>` 只在一个别名文件里找别名。
 
 use std::io;
 
@@ -6,21 +6,19 @@ use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key, parse_domain};
+use crate::model::{AliasFile, MergedConfig, ResolvedAlias, stem_of_key};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
-/// `--scope` 的值 → `(域, 文件名)`；文件名按现有规则校验。
-pub(crate) fn parse_scope(_layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
-    let (scope, stem) = parse_domain(value)?;
-    validate_filename(stem).then(|| (scope, stem.to_string()))
-}
-
-/// `--scope` 的值 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
-pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
-    parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
+/// `--scope` 的值 → 文件 key：`hello` 指当前目录的 `hello.byk.json`，
+/// `.` 指当前目录的匿名 `.byk.json`。
+pub fn parse_scope_value(value: &str) -> Option<String> {
+    if value == "." {
+        return Some(".".to_string());
+    }
+    (!value.is_empty() && validate_filename(value)).then(|| value.to_string())
 }
 
 /// 文件作用域查找结果。
@@ -34,7 +32,7 @@ pub enum ScopedLookup {
     },
     /// 命中的是分组：不执行，交给终端列子别名。
     Group {
-        /// 用法行里的路径，形如 `--scope work@ops deploy`。
+        /// 用法行里的路径，形如 `--scope ops deploy`。
         path: String,
         children: MergedConfig,
     },
@@ -60,13 +58,11 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按 `work@file` 加载当前目录下的目标文件。
+/// 按文件 key（`ops` 或 `.`）加载当前目录下的目标文件。
 ///
 /// 文件名不合法时视作不存在，避免路径穿越。
 pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
-    let Some((scope, stem)) = split_file_key(layout, file_key) else {
-        return Err(LoadFailure::NotFound);
-    };
+    let stem = stem_of_key(file_key);
     if !validate_filename(stem) {
         return Err(LoadFailure::NotFound);
     }
@@ -125,7 +121,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
 
     let vars = build_builtin_table(&layout.root_dir, layout.work_dir());
     let mut diagnostics = Vec::new();
-    match load_alias_file(&dir, &scope, stem, &vars, &mut diagnostics) {
+    match load_alias_file(&dir, stem, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
         None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
     }
@@ -169,7 +165,7 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
     }
 }
 
-/// 分组页的用法行：`--scope work@ops deploy`；空路径时只剩文件本身。
+/// 分组页的用法行：`--scope ops deploy`；空路径时只剩文件本身。
 fn usage_path(file_key: &str, segments: &[String]) -> String {
     if segments.is_empty() {
         format!("--scope {}", file_key)
@@ -196,7 +192,7 @@ fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<St
         .map(|(_, sibling)| {
             let mut segments = parent.to_vec();
             segments.push(sibling);
-            format!("{} {}", file_key, segments.join(" "))
+            format!("--scope {} {}", file_key, segments.join(" "))
         })
         .collect()
 }
@@ -223,8 +219,4 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     } else {
         messages.join("; ")
     }
-}
-
-fn split_file_key<'a>(_layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
-    parse_domain(file_key)
 }

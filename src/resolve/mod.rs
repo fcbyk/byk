@@ -29,7 +29,6 @@ pub use merge::{
     LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
 };
 pub(crate) use scan::list_alias_files;
-pub(crate) use scope::parse_scope;
 pub use scope::{load_scope_file, parse_scope_value};
 #[cfg(test)]
 pub(crate) use summary::render_command;

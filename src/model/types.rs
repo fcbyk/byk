@@ -323,7 +323,7 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 /// 单个别名文件的数据结构。
 #[derive(Debug, Clone)]
 pub struct AliasFile {
-    /// 文件 key: "work@release" | "work@"
+    /// 文件 key: "release" | "."（匿名文件）
     pub key: String,
     /// 过滤后的原始 JSON（已去除 --cwd/--mode/--private/--paths/--var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
@@ -332,7 +332,7 @@ pub struct AliasFile {
     pub inherited_cwd: Option<String>,
     /// 文件级 --mode，所有子别名自动继承（除非自行指定）
     pub inherited_mode: Option<Mode>,
-    /// 文件级 --private：为真时不进入合并空间，只能通过 `--scope work@file key` 调用
+    /// 文件级 --private：为真时不进入合并空间，只能通过 `--scope file key` 调用
     pub inherited_private: bool,
     /// 文件级 --paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
@@ -342,7 +342,7 @@ pub struct AliasFile {
 #[derive(Debug, Clone)]
 pub struct ResolvedAlias {
     pub definition: AliasDefinition,
-    /// 来源文件 key，如 "work@release"
+    /// 来源文件 key，如 "release" / "."（匿名文件）
     pub source: String,
     /// 来源配置文件路径（文件本身，非目录）
     pub source_path: Option<PathBuf>,

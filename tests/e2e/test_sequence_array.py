@@ -149,7 +149,7 @@ def test_sequence_works_in_private_file(runner):
     r = runner.run("all")
     assert r.returncode == 1
 
-    r = runner.run("--scope", "work@seqpriv", "all")
+    r = runner.run("--scope", "seqpriv", "all")
     assert r.returncode == 0, r.stderr
     assert r.stdout == "private-lint\n"
 

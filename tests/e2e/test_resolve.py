@@ -9,7 +9,7 @@ def test_resolve_merged_key(runner):
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "build"
-    assert payload["source"] == "work@r"
+    assert payload["source"] == "r"
     assert payload["command"] == "echo built"
     assert payload["mode"] == "normal"
     assert payload["interactive"] is False
@@ -25,7 +25,7 @@ def test_resolve_refuses_a_conflicted_key(runner, tmp_path):
     assert r.returncode == 1
     assert "multiple files" in r.stderr
 
-    scoped = runner.run("-c", "resolve", "--scope", "work@p", "hello", cwd=str(work))
+    scoped = runner.run("-c", "resolve", "--scope", "p", "hello", cwd=str(work))
     assert scoped.returncode == 0, scoped.stderr
 
 
@@ -38,30 +38,24 @@ def test_resolve_merged_nested_key(runner):
     assert payload["command"] == "echo nested"
 
 
-def test_resolve_accepts_the_legacy_dotted_file_key(runner):
+def test_resolve_no_longer_splits_dotted_keys(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
-    r = runner.run("-c", "resolve", "work@r.dev.build")
-    assert r.returncode == 0, r.stderr
-    payload = json.loads(r.stdout)
-    assert payload["key"] == "dev.build"
-    assert payload["source"] == "work@r"
-    assert payload["command"] == "echo nested"
+    r = runner.run("-c", "resolve", "dev.build")
+    assert r.returncode == 1
+    assert "Alias not found" in r.stderr
 
-
-def test_resolve_accepts_a_legacy_dotted_key_after_scope(runner):
-    runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "dev.build")
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["key"] == "dev.build"
+    scoped = runner.run("-c", "resolve", "--scope", "r", "dev.build")
+    assert scoped.returncode == 1
+    assert "Alias not found in r: dev.build" in scoped.stderr
 
 
 def test_resolve_scoped_key(runner):
     runner.prepare_alias_json("r", {"build": "echo built"})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "build")
+    r = runner.run("-c", "resolve", "--scope", "r", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "build"
-    assert payload["source"] == "work@r"
+    assert payload["source"] == "r"
     assert payload["command"] == "echo built"
 
 
@@ -69,17 +63,17 @@ def test_resolve_scoped_local_key(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
     (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
-    r = runner.run("-c", "resolve", "--scope", "work@p", "hello", cwd=str(work))
+    r = runner.run("-c", "resolve", "--scope", "p", "hello", cwd=str(work))
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["command"] == "echo local"
-    assert payload["source"] == "work@p"
+    assert payload["source"] == "p"
 
 
 def test_resolve_does_not_execute(runner):
     marker = runner.home / "marker.txt"
     runner.prepare_alias_json("r", {"run": f"echo ran > {marker}"})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "run")
+    r = runner.run("-c", "resolve", "--scope", "r", "run")
     assert r.returncode == 0, r.stderr
     assert "ran" in json.loads(r.stdout)["command"]
     assert not marker.exists(), "resolve 不应执行命令"
@@ -87,7 +81,7 @@ def test_resolve_does_not_execute(runner):
 
 def test_resolve_placeholder_with_args(runner):
     runner.prepare_alias_json("r", {"greet": "echo {name}"})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "greet", "name", "Alice")
+    r = runner.run("-c", "resolve", "--scope", "r", "greet", "name", "Alice")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["command"] == "echo Alice"
 
@@ -115,7 +109,7 @@ def test_resolve_reports_mode_inherited(runner):
 
 def test_resolve_private_alias(runner):
     runner.prepare_alias_json("r", {"--private": True, "secret": "echo private"})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "secret")
+    r = runner.run("-c", "resolve", "--scope", "r", "secret")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["command"] == "echo private"
 
@@ -126,7 +120,7 @@ def test_resolve_scope_bypasses_a_conflict(runner, tmp_path):
     (work / "a.byk.json").write_text('{"build": "echo alias"}', encoding="utf-8")
     (work / "p.byk.json").write_text('{"build": "echo local"}', encoding="utf-8")
 
-    scoped = runner.run("-c", "resolve", "--scope", "work@p", "build", cwd=str(work))
+    scoped = runner.run("-c", "resolve", "--scope", "p", "build", cwd=str(work))
     assert scoped.returncode == 0, scoped.stderr
     assert json.loads(scoped.stdout)["command"] == "echo local"
 
@@ -136,36 +130,41 @@ def test_resolve_scope_bypasses_a_conflict(runner, tmp_path):
     assert "multiple files" in merged.stderr
 
 
-def test_resolve_anonymous_and_abbreviated_scopes(runner, tmp_path):
+def test_resolve_anonymous_and_named_scopes(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
     (work / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
-    anon = runner.run("-c", "resolve", "--scope", "work@", "build", cwd=str(work))
+    anon = runner.run("-c", "resolve", "--scope", ".", "build", cwd=str(work))
     assert anon.returncode == 0, anon.stderr
     assert json.loads(anon.stdout)["command"] == "echo anon"
+    assert json.loads(anon.stdout)["source"] == "."
 
     runner.prepare_alias_json("r", {"build": "echo alias"})
-    short = runner.run("-c", "resolve", "--scope", "w@r", "build")
-    assert short.returncode == 0, short.stderr
-    assert json.loads(short.stdout)["source"] == "work@r"
+    named = runner.run("-c", "resolve", "--scope", "r", "build")
+    assert named.returncode == 0, named.stderr
+    assert json.loads(named.stdout)["source"] == "r"
+
+    legacy = runner.run("-c", "resolve", "--scope", "work@r", "build")
+    assert legacy.returncode == 1
+    assert "invalid scope" in legacy.stderr
 
 
 def test_resolve_group_is_not_executable(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo b"}})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "dev")
+    r = runner.run("-c", "resolve", "--scope", "r", "dev")
     assert r.returncode == 1
     assert "Not an executable alias" in r.stderr
 
 
 def test_resolve_missing_file(runner):
-    r = runner.run("-c", "resolve", "--scope", "work@missing", "build")
+    r = runner.run("-c", "resolve", "--scope", "missing", "build")
     assert r.returncode == 1
     assert "Alias file not found" in r.stderr
 
 
 def test_resolve_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("-c", "resolve", "--scope", "work@broken", "build")
+    r = runner.run("-c", "resolve", "--scope", "broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
@@ -173,7 +172,7 @@ def test_resolve_unloadable_file(runner):
 
 def test_resolve_rejects_dash_prefixed_key(runner):
     runner.prepare_alias_json("r", {"build": "echo b"})
-    r = runner.run("-c", "resolve", "--scope", "work@r", "--custom")
+    r = runner.run("-c", "resolve", "--scope", "r", "--custom")
     assert r.returncode == 1
     assert "Unknown option" in r.stderr
 
@@ -192,7 +191,7 @@ def test_resolve_never_reaches_a_builtin(runner):
 
 
 def test_resolve_requires_key(runner):
-    r = runner.run("-c", "resolve", "--scope", "work@p")
+    r = runner.run("-c", "resolve", "--scope", "p")
     assert r.returncode == 1
     assert "missing" in r.stderr.lower()
 

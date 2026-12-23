@@ -3,7 +3,7 @@
 //! 裸 `byk` 与 `-h` 输出一字不差。内容随目录与机器变化，都要扫别名文件，
 //! 所以这一页不是常量。只打快照，不刷新、不发网络请求——管道里跑同样安全。
 //! 顶部的框在本模块的 [`super::banner`]，条目渲染与 `byk <group>` 共用 [`super::list`]。
-//! 域清单不在这里：域只是 `--scope` 的取值，跟着那个选项一起出现。
+//! 文件清单不在这里：文件只是 `--scope` 的取值，跟着那个选项一起出现。
 
 use colored::Colorize;
 
@@ -72,7 +72,7 @@ fn page_with(loaded: &resolve::LoadedAliases) -> Vec<String> {
 
 /// `byk --scope` 没跟文件：这个选项的用法，加上它能取的值。
 ///
-/// 域清单只在这里出现：`-h` 里没有它，域已经只是 `--scope` 的取值。
+/// 文件清单只在这里出现：`-h` 里没有它，文件已经只是 `--scope` 的取值。
 pub(crate) fn render_scope_usage() -> i32 {
     for line in scope_page() {
         println!("{line}");
@@ -81,8 +81,8 @@ pub(crate) fn render_scope_usage() -> i32 {
 }
 
 fn scope_page() -> Vec<String> {
-    let domains = domain_rows();
-    let label_width = domains
+    let files = file_rows();
+    let label_width = files
         .iter()
         .map(|(label, _)| label.len())
         .max()
@@ -92,14 +92,14 @@ fn scope_page() -> Vec<String> {
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
         tr!(
-            "byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...",
-            "byk --scope <DOMAIN@NAME> [别名 [子别名]...] [参数]..."
+            "byk --scope <FILE> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+            "byk --scope <文件> [别名 [子别名]...] [参数]..."
         ),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push(tr!("Domains:", "域:").green().bold().to_string());
-    lines.extend(table::two_column(&domains, label_width, terminal_width));
+    lines.push(tr!("Files:", "文件:").green().bold().to_string());
+    lines.extend(table::two_column(&files, label_width, terminal_width));
     lines.push(String::new());
     lines.push(
         tr!(
@@ -158,7 +158,7 @@ fn option_rows() -> Vec<(String, String)> {
         ("--version, -V", tr!("Print version", "打印版本")),
         ("--help, -h", tr!("Print help", "打印帮助")),
         (
-            "--scope <DOMAIN@NAME>",
+            "--scope <FILE>",
             tr!("Run aliases from one file only", "只在一个文件里运行别名"),
         ),
         ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
@@ -168,21 +168,26 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Domains:` 的每一行：只剩固定的 `work`。
-fn domain_rows() -> Vec<(String, String)> {
-    vec![(
-        label("work"),
-        tr!(
-            "Alias files in the current directory",
-            "当前目录下的别名文件"
-        )
-        .to_string(),
-    )]
-}
-
-/// 域名后接 `@<name>`：`@` 是域名与文件名的分隔符，单独列域时也得带上。
-fn label(name: &str) -> String {
-    format!("{name}@<name>")
+/// `Files:` 的每一行：命名文件写 `<name>`，匿名文件写 `.`。
+fn file_rows() -> Vec<(String, String)> {
+    vec![
+        (
+            "<name>".to_string(),
+            tr!(
+                "Alias files in the current directory",
+                "当前目录下的别名文件"
+            )
+            .to_string(),
+        ),
+        (
+            ".".to_string(),
+            tr!(
+                "The anonymous .byk.json in the current directory",
+                "当前目录下的匿名 .byk.json"
+            )
+            .to_string(),
+        ),
+    ]
 }
 
 /// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
@@ -293,8 +298,8 @@ mod tests {
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
-        // 域清单搬到了 `--scope` 那一页，帮助页里不该再出现
-        assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
+        // 文件清单搬到了 `--scope` 那一页，帮助页里不该再出现
+        assert!(!lines.iter().any(|line| line.starts_with("Files:")));
     }
 
     #[test]
@@ -311,13 +316,13 @@ mod tests {
     }
 
     #[test]
-    fn scope_page_lists_the_domains_it_accepts() {
+    fn scope_page_lists_the_files_it_accepts() {
         let lines = plain(&scope_page());
 
-        assert!(lines[1].starts_with("Usage: byk --scope <DOMAIN@NAME>"));
-        assert!(position(&lines, "Domains:") > 1);
-        assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
-        assert!(!lines.iter().any(|line| line.contains("alias@")));
+        assert!(lines[1].starts_with("Usage: byk --scope <FILE>"));
+        assert!(position(&lines, "Files:") > 1);
+        assert!(lines.iter().any(|line| line.starts_with("  <name>")));
+        assert!(lines.iter().any(|line| line.starts_with("  .  ")));
     }
 
     #[test]
@@ -353,12 +358,16 @@ mod tests {
     }
 
     #[test]
-    fn domain_rows_cover_the_builtins_in_address_order() {
-        let rows = domain_rows();
+    fn file_rows_list_named_and_anonymous_files() {
+        let rows = file_rows();
         let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
 
-        assert_eq!(labels, ["work@<name>"]);
+        assert_eq!(labels, ["<name>", "."]);
         assert_eq!(rows[0].1, "Alias files in the current directory");
+        assert_eq!(
+            rows[1].1,
+            "The anonymous .byk.json in the current directory"
+        );
     }
 
     #[test]
@@ -371,16 +380,13 @@ mod tests {
     #[test]
     fn table_lines_align_on_the_widest_label() {
         let rows = vec![
-            ("work@<name>".to_string(), "Alias files".to_string()),
-            (
-                "other@<name>".to_string(),
-                "Alias files elsewhere".to_string(),
-            ),
+            ("<name>".to_string(), "Alias files".to_string()),
+            ("other".to_string(), "Alias files elsewhere".to_string()),
         ];
         let lines = plain(&table::two_column(&rows, 14, 80));
 
         assert_eq!(lines[0].find("Alias files"), lines[1].find("Alias files"));
-        assert!(lines[0].starts_with("  work@<name>"));
+        assert!(lines[0].starts_with("  <name>"));
     }
 
     #[test]
@@ -444,7 +450,7 @@ mod tests {
                 MergedNode {
                     alias: Some(ResolvedAlias {
                         definition: to_alias_definition(&AliasValue::Str("echo hi".into())),
-                        source: "work@test".into(),
+                        source: "test".into(),
                         source_path: None,
                         paths: Vec::new(),
                     }),

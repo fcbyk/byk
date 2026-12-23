@@ -98,7 +98,7 @@ function hasBykFileSuffix(filename: string): boolean {
 
 /** An alias addressed by a `--scope` file key plus space-separated words. */
 interface AliasAddress {
-  /** The file key for `--scope`, e.g. `work@run` or `work@` for `.byk.json`. */
+  /** The file key for `--scope`, e.g. `run`, or `.` for `.byk.json`. */
   scope: string;
   /** The alias path inside that file, one word per nested group. */
   words: string[];
@@ -114,7 +114,7 @@ interface AliasHit extends AliasAddress {
   value: unknown;
 }
 
-/** Human-readable form of an address, e.g. `work@run dev build`. */
+/** Human-readable form of an address, e.g. `run dev build`. */
 function addressText(address: AliasAddress): string {
   return `${address.scope} ${address.words.join(' ')}`;
 }
@@ -122,7 +122,7 @@ function addressText(address: AliasAddress): string {
 /**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips reserved metadata fields (--cmd, --cwd, etc.).
- * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
+ * @param scope  The file key for `--scope`, e.g. "run" or "."
  */
 function flattenAliases(
   obj: Record<string, unknown>,
@@ -1169,16 +1169,16 @@ function validateStem(stem: string): boolean {
 }
 
 /**
- * The `work@file` address prefix for the file behind `uri` — `work@stem`, or
- * `work@` for the anonymous `.byk.json`.
+ * The `--scope` file key for the file behind `uri` — `stem`, or `.` for the
+ * anonymous `.byk.json`.
  *
  * Derived from the filename, never from a byk process. The key is a pure
  * function of the name (`build_file_key` in Rust is the same rule), so asking
  * the CLI for it only made a missing binary fatal — including for run-direct,
  * whose whole point is to work without the CLI.
  *
- * `work@` is enough because every task runs with its cwd set to the file's
- * directory; that directory is the work domain, so the file is found there.
+ * Every task runs with its cwd set to the file's directory, so the plain stem
+ * (or `.`) is enough for `--scope` to find the file there.
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
@@ -1194,7 +1194,7 @@ function aliasFileKey(uri: vscode.Uri): string | null {
     vscode.window.showErrorMessage(`Not a valid .byk.json file: ${name}`);
     return null;
   }
-  return stem ? `work@${stem}` : 'work@';
+  return stem || '.';
 }
 
 /** Read `--mode` as a valid mode, ignoring anything unrecognised. */
@@ -1312,7 +1312,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.
  *
- * Interactive aliases fall back to `byk --scope work@file key`; when the byk
+ * Interactive aliases fall back to `byk --scope file key`; when the byk
  * binary predates the resolve request — or is missing entirely — it falls back
  * to running the raw config value. Nothing about this path waits on a byk
  * process.
@@ -1564,7 +1564,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- Commands ---
 
-  // Right-click: precisely run the alias under the cursor (byk --scope work@file key)
+  // Right-click: precisely run the alias under the cursor (byk --scope file key)
   context.subscriptions.push(
     vscode.commands.registerCommand('byk.runAtCursor', () => {
       const editor = vscode.window.activeTextEditor;

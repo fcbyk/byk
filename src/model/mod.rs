@@ -3,11 +3,9 @@
 pub(crate) mod config;
 mod keys;
 mod paths;
-mod scope;
 mod types;
 
 pub(crate) use config::Config;
-pub(crate) use keys::build_file_key;
+pub(crate) use keys::{build_file_key, display_identity, stem_of_key};
 pub use paths::PathLayout;
-pub(crate) use scope::{Scope, parse_domain};
 pub use types::*;

@@ -12,7 +12,7 @@ pub(crate) enum Route {
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk --scope` 没跟文件：打域清单与这个选项的用法。
+    /// `byk --scope` 没跟文件：打文件清单与这个选项的用法。
     ScopeUsage,
     /// `--scope <file>` 换掉查找的根，其余词交给别名。
     Scope { file: String, args: Vec<String> },
@@ -136,9 +136,9 @@ mod tests {
     #[test]
     fn scope_takes_one_value_and_leaves_the_rest() {
         assert_eq!(
-            parse(&["--scope", "work@hello", "aaa", "bbb"]),
+            parse(&["--scope", "hello", "aaa", "bbb"]),
             Route::Scope {
-                file: "work@hello".into(),
+                file: "hello".into(),
                 args: vec!["aaa".into(), "bbb".into()],
             }
         );
@@ -157,9 +157,9 @@ mod tests {
     #[test]
     fn scope_is_not_recognized_after_the_first_token() {
         assert_eq!(
-            parse(&["hello", "--scope", "work@hello"]),
+            parse(&["hello", "--scope", "hello"]),
             Route::Alias {
-                words: vec!["hello".into(), "--scope".into(), "work@hello".into()]
+                words: vec!["hello".into(), "--scope".into(), "hello".into()]
             }
         );
     }
@@ -266,11 +266,8 @@ mod tests {
 
     #[test]
     fn command_and_scope_are_mutually_exclusive() {
-        assert_eq!(
-            parse(&["--scope", "work@hello", "-c", "print"]),
-            Route::Conflict
-        );
-        assert_eq!(parse(&["-c", "--scope", "work@hello"]), Route::Conflict);
+        assert_eq!(parse(&["--scope", "hello", "-c", "print"]), Route::Conflict);
+        assert_eq!(parse(&["-c", "--scope", "hello"]), Route::Conflict);
         // 别名参数里出现 `-c` 不算冲突：选项只在第一个 token 识别
         assert_eq!(
             parse(&["hello", "-c", "print"]),

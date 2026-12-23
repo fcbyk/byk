@@ -9,11 +9,11 @@ description: byk -c resolve —— 别名会执行什么，但不执行
 
 ```bash
 byk -c resolve dev build --env staging
-byk -c resolve --scope work@run build --env staging
+byk -c resolve --scope run build --env staging
 byk -c resolve -- -deploy
 ```
 
-寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件地址>` 时只在那个文件里找，否则查合并空间。旧的点号写法仍然可用：第一个 `.` 把文件 key 与别名路径分开，所以 `byk -c resolve work@run.build` 与 `--scope work@run build` 指向同一个别名。
+寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件>` 时只在那个文件里找，否则查合并空间。不支持 `aaa.bbb.ccc` 这种点号寻址——别名路径一律用空格分隔（`byk -c resolve --scope run dev build`）。
 
 以 `-` 开头的别名可以寻址；在本命令的选项位置使用 `--` 结束选项解析，例如 `byk -c resolve -- -deploy`。`--` 不列在本命令选项中。固定元数据名称（如 `--cwd`）不能作为别名路径。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。落到分组也不是可执行别名，同样退出 1。
 
@@ -22,7 +22,7 @@ byk -c resolve -- -deploy
 | 字段 | 说明 |
 |------|------|
 | `key` | 命中别名在文件内的路径（不含 `--scope` 的值与参数），点连接：`build`、`dev.build` |
-| `source` | 命中的文件 key，如 `work@run` / `work@ops` |
+| `source` | 命中的文件 key，如 `run`；匿名文件是 `.` |
 | `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
 | `command` | shell 别名：非交互时是占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`），交互时是**未解析的模板**；直接执行别名：按 shell 规则引用的展示文本；顺序执行别名不输出该字段 |
 | `argv` | 仅直接执行别名（`[1, program, args...]`）输出：解析后的 argv 数组，`argv[0]` 是程序；其他别名不输出该字段 |
@@ -40,10 +40,10 @@ byk -c resolve -- -deploy
 - **顺序执行别名只输出 `sequence`**，没有 `command` / `argv`。它不能由插件直接执行，应交给 byk 本体按顺序运行；byk 不存在时报错。
 - **`paths` 是生效值，不是配置值**。它来自 `--paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
-```json title="byk -c resolve --scope work@i int"
+```json title="byk -c resolve --scope i int"
 {
   "key": "int",
-  "source": "work@i",
+  "source": "i",
   "sourcePath": "/Users/you/proj/i.byk.json",
   "command": "deploy --env {env}",
   "cwd": "/Users/you/proj",

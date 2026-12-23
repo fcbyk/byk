@@ -2,7 +2,7 @@
 
 ### 破坏性变更
 
-- **只保留 `work` 一个域**：移除 `alias` 域与全局 `~/.byk/alias` 目录——只剩以当前目录为根的 `work` 域，只扫描当前目录的 `*.byk.json`；`work@` 及其前缀（`w@`、`wo@`、`wor@`）照旧可用，`alias@…` 地址被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 不再接受域名参数，`--scope` 只接受 `work@NAME` / `work@`
+- **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`，`--scope` 直接写文件名（`hello`）或 `.`（匿名 `.byk.json`）；`work@NAME` 被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 的 key 不带前缀，`resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(hello).aaa.bbb` / `().aaa.bbb`，`--scope` 页面用 `Files:` 列出 `<name>` 与 `.`
 - **自定义文件域**：`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
 - **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容

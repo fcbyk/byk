@@ -36,11 +36,11 @@ Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is 
 
 | File               | Runs as                            |
 | ------------------ | ---------------------------------- |
-| `run.byk.json`     | `byk --scope work@run dev`         |
-| `release.byk.json` | `byk --scope work@release publish` |
-| `.byk.json`        | `byk --scope work@ build`          |
+| `run.byk.json`     | `byk --scope run dev`         |
+| `release.byk.json` | `byk --scope release publish` |
+| `.byk.json`        | `byk --scope . build`          |
 
-The `--scope work@<file>` form calls the alias in that exact file. Project files also join bare lookups now, so `--scope` pins the run to the file you are editing instead of hitting a merged-space conflict when several files define the same name.
+The `--scope <file>` form (`run`, or `.` for the anonymous `.byk.json`) calls the alias in that exact file. Project files also join bare lookups now, so `--scope` pins the run to the file you are editing instead of hitting a merged-space conflict when several files define the same name.
 
 The file key is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk -c check --json` in the Problems panel.
 
@@ -147,11 +147,11 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 
 | 文件               | 实际执行                           |
 | ------------------ | ---------------------------------- |
-| `run.byk.json`     | `byk --scope work@run dev`         |
-| `release.byk.json` | `byk --scope work@release publish` |
-| `.byk.json`        | `byk --scope work@ build`          |
+| `run.byk.json`     | `byk --scope run dev`         |
+| `release.byk.json` | `byk --scope release publish` |
+| `.byk.json`        | `byk --scope . build`          |
 
-`--scope work@文件` 形式只调用该文件里的别名。项目内的文件现在也会参与裸调用，所以 `--scope` 用于把运行固定在正在编辑的这份文件上，而不是在多个文件定义了同名别名时撞上合并冲突。
+`--scope <文件>` 形式（`run`，匿名文件写 `.`）只调用该文件里的别名。项目内的文件现在也会参与裸调用，所以 `--scope` 用于把运行固定在正在编辑的这份文件上，而不是在多个文件定义了同名别名时撞上合并冲突。
 
 文件 key 由文件名推导（规则与 CLI 一致），无需启动 byk 进程，所以「独立运行别名」在不安装 byk 时也能用。文件名非法时由 `byk -c check --json` 在问题面板中报告。
 

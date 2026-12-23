@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
+use crate::model::{
+    AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias, display_identity,
+};
 use crate::resolve::{
     apply_inherited, is_alias_value, parse_paths, to_alias_definition, to_alias_value,
 };
@@ -134,13 +136,9 @@ fn child_keys(object: &serde_json::Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// 文件 key 与路径段拼成点号形式：`work@ops.deploy.prod`。
+/// 执行提示行里的身份：`(ops).deploy.prod`，匿名文件 `().deploy.prod`。
 fn path_joined(file: &AliasFile, consumed: &[String]) -> String {
-    if consumed.is_empty() {
-        file.key.clone()
-    } else {
-        format!("{}.{}", file.key, consumed.join("."))
-    }
+    display_identity(&file.key, &consumed.join("."))
 }
 
 fn build_leaf(

@@ -10,7 +10,7 @@ def test_private_file_is_not_in_merged_lookup(runner):
     assert merged.returncode == 1
     assert "deploy" in merged.stderr
 
-    scoped = runner.run("--scope", "work@ops", "deploy")
+    scoped = runner.run("--scope", "ops", "deploy")
     assert scoped.returncode == 0
     assert "private" in scoped.stdout
 
@@ -29,7 +29,7 @@ def test_private_alias_mixes_with_public_siblings(runner):
     assert opened.returncode == 0
     assert "open" in opened.stdout
 
-    exact = runner.run("--scope", "work@ops", "secret")
+    exact = runner.run("--scope", "ops", "secret")
     assert exact.returncode == 0
     assert "secret" in exact.stdout
 
@@ -51,7 +51,7 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
-    exact = runner.run("--scope", "work@ops", "group", "hidden")
+    exact = runner.run("--scope", "ops", "group", "hidden")
     assert exact.returncode == 0
     assert "hidden" in exact.stdout
 
@@ -69,7 +69,7 @@ def test_private_file_does_not_shadow_other_file(runner):
     assert merged.returncode == 0
     assert "public" in merged.stdout
 
-    exact = runner.run("--scope", "work@p", "deploy", cwd=str(work))
+    exact = runner.run("--scope", "p", "deploy", cwd=str(work))
     assert exact.returncode == 0
     assert "local" in exact.stdout
 

@@ -9,7 +9,7 @@ byk's command line has two paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c <COMMAND>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <FILE>`, `-c <COMMAND>` |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
@@ -24,10 +24,10 @@ Options are recognized in the first token only; every other first word is an ali
 |--------|-------------|
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
-| `--scope <DOMAIN@NAME>` | Run aliases from one file only |
+| `--scope <FILE>` | Run aliases from one file only |
 | `-c <COMMAND>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
 
 `--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`. All four global options are recognized in the first token only.
 
@@ -44,10 +44,10 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V          Print version
-  --help, -h             Print help
-  --scope <DOMAIN@NAME>  Run aliases from one file only
-  -c <COMMAND>           Run a builtin command
+  --version, -V   Print version
+  --help, -h      Print help
+  --scope <FILE>  Run aliases from one file only
+  -c <COMMAND>    Run a builtin command
 
 Aliases:
   dev     Alias group #10
@@ -75,7 +75,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
-| `byk -c paths [alias-files [DOMAIN]] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
+| `byk -c paths [alias-files] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
 | `byk -c resolve [--scope <file>] <key> [args...]` | Shows what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
 
@@ -118,33 +118,33 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | Form | Description |
 |------|-------------|
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
-| `byk --scope <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
+| `byk --scope <file> <path...> [args...]` | Walk **one file only** by space-separated words |
 
 The merged space consists of the alias files in the current directory only; every file has equal standing, and there is no global alias directory. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
 
 ```bash
 byk dev build                        # merged-space path
-byk --scope work@run build           # build from ./run.byk.json
+byk --scope run build                # build from ./run.byk.json
 ```
 
 Both forms share one addressing rule: **descend by spaces, longest prefix wins, stop at a leaf, and the remaining words are arguments**. A node is either a leaf or a group, never both (see [Alias Configuration](/docs/alias/config)), so there is no ambiguity about where the path ends — no argument ever gets swallowed as a path segment.
 
 ### File scope `--scope`
 
-The value is a **file address**: `domain@file`. The domain is mandatory; the only domain is `work` (the current directory), and `work@` addresses the anonymous `.byk.json` there. `work` may be abbreviated to any of its prefixes (`w@` / `wo@` / `wor@`); file names and alias keys never are.
+The value is a **file name** in the current directory: `ops` means `./ops.byk.json`, and `.` means the anonymous `./.byk.json`. There is no domain prefix — `work@ops` reports `Invalid scope`.
 
 ```bash
-byk --scope work@ops deploy prod   # only ./ops.byk.json
-byk --scope work@ build            # only ./.byk.json
+byk --scope ops deploy prod   # only ./ops.byk.json
+byk --scope . build           # only ./.byk.json
 ```
 
-It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope work@ops resolve ...` the `resolve` is looked up as an alias in that file.
+It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ops resolve ...` the `resolve` is looked up as an alias in that file.
 
-With no path it lists every alias in the file (`byk --scope work@ops -h` is the same); landing on a group lists its sub-aliases:
+With no path it lists every alias in the file (`byk --scope ops -h` is the same); landing on a group lists its sub-aliases:
 
 ```bash
-$ byk --scope work@ops
-Usage: byk --scope work@ops [SUB_ALIAS]... [ARGS]...
+$ byk --scope ops
+Usage: byk --scope ops [SUB_ALIAS]... [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -153,27 +153,28 @@ Sub Aliases:
 
 Failures describe that one file and never fall back:
 
-- missing file → `Alias file not found: work@run`
-- file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk -c check` hint
-- missing path → `Alias not found in work@run: deploy prd`, plus the keys that could replace the last segment
-- Fixed metadata names cannot be an alias path segment: `work@run --cmd`; other keys starting with `-` can be addressed
+- missing file → `Alias file not found: run`
+- file exists but cannot be loaded → `Alias file cannot be loaded: run`, with the reason and a `byk -c check` hint
+- missing path → `Alias not found in run: deploy prd`, plus the keys that could replace the last segment
+- Fixed metadata names cannot be an alias path segment: `--scope run --cmd`; other keys starting with `-` can be addressed
 
-All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. A value without a domain (`byk --scope ops`) reports `Invalid scope`.
+All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. An invalid value (such as `byk --scope work@ops`) reports `Invalid scope`.
 
 ### Usage on its own
 
-Without a file, `--scope` prints its own usage and the domains it accepts:
+Without a file, `--scope` prints its own usage and the files it accepts:
 
 ```bash
 $ byk --scope
 
-Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk --scope <FILE> [ALIAS [SUB_ALIAS]...] [ARGS]...
 
-Domains:
-  work@<name>   Alias files in the current directory
+Files:
+  <name>  Alias files in the current directory
+  .       The anonymous .byk.json in the current directory
 ```
 
-A domain entry is `name@<name>` plus a fixed description: `work` follows the calling directory.
+`<name>` stands for a named alias file in the current directory, and `.` for the anonymous file.
 
 ### Diagnostics
 
@@ -209,7 +210,6 @@ When you run `byk <word...>`, the following order applies — the first match wi
 2. After `-c`: the name is resolved against the built-in table (exact name first, then a unique prefix); a miss reports `Unknown builtin`, and an ambiguous prefix lists the matches
 3. After `--scope`: walk that one file by space-separated words
 4. Otherwise aliases in the merged space, walked by space-separated words
-5. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `--scope`
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.
 
@@ -218,7 +218,7 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
-- after `--scope` it offers the file address (`work@`), then only that file's keys;
+- after `--scope` it offers the current directory's alias file keys (`ops` / `.`), then only that file's keys;
 - after `-c` it offers the builtin names, then that command's own grammar: `-c resolve ` offers its options until the key.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.

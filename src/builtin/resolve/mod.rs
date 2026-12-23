@@ -107,7 +107,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         return write_stdout(help().as_bytes());
     }
 
-    let (scope, words, end_of_options) = split_args(layout, args)?;
+    let (scope, words, end_of_options) = split_args(args)?;
     if !end_of_options && let Some(flag) = words.first().filter(|word| word.starts_with('-')) {
         return Err(trf!(
             "Unknown option: {}\nHint: run `byk -c resolve -h`",
@@ -147,77 +147,34 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     write_stdout(json::pretty_line(&response)?.as_bytes())
 }
 
-/// 拆开本命令的开关与查找词：`--scope`、旧式点号照旧，`--` 只在 key 之前结束选项解析。
+/// 拆开本命令的开关与查找词：`--scope`、`--` 结束选项解析。
 ///
 /// 返回 `(scope, words, end_of_options)`；`end_of_options` 为真时 `words` 就是
 /// `--` 后面的原文（含可能以 `-` 开头的 key 与别名参数），不再按开关解释。
-fn split_args(
-    layout: &PathLayout,
-    args: &[String],
-) -> Result<(Option<String>, Vec<String>, bool), String> {
-    let index = if args.first().map(String::as_str) == Some("--scope") {
-        2.min(args.len())
-    } else {
-        0
-    };
-    let delimiter = if args.get(index).map(String::as_str) == Some("--") {
-        Some(index)
-    } else {
-        None
-    };
-    let Some(pos) = delimiter else {
-        let (scope, words) = split_target(layout, args)?;
-        return Ok((scope, words, false));
-    };
-    let (scope, _) = split_target(layout, &args[..pos])?;
-    Ok((scope, args[pos + 1..].to_vec(), true))
+fn split_args(args: &[String]) -> Result<(Option<String>, Vec<String>, bool), String> {
+    let (scope, rest) = split_scope(args)?;
+    if rest.first().map(String::as_str) == Some("--") {
+        return Ok((scope, rest[1..].to_vec(), true));
+    }
+    Ok((scope, rest.to_vec(), false))
 }
 
-/// 解析 `--scope` 与旧式点号写法，返回文件 key 与空格分隔的查找词。
-///
-/// `work@ops.dev.build` 是旧写法：第一个点把文件 key 与别名路径分开。
-/// 别名 key 本身不允许点，所以拆开没有歧义。
-fn split_target(
-    layout: &PathLayout,
-    args: &[String],
-) -> Result<(Option<String>, Vec<String>), String> {
-    let mut scope: Option<String> = None;
-    let mut words: Vec<String> = args.to_vec();
-
-    if words.first().map(String::as_str) == Some("--scope") {
-        let Some(value) = words.get(1) else {
-            return Err(tr!("missing <file> after --scope", "--scope 后缺少 <file>").to_string());
-        };
-        let Some(file_key) = resolve::parse_scope_value(layout, value) else {
-            return Err(trf!(
-                "invalid scope: {} (expected work@NAME)",
-                "无效作用域：{}（应为 work@NAME）",
-                value
-            ));
-        };
-        scope = Some(file_key);
-        words = words[2..].to_vec();
+/// 解析 `--scope <file>`：文件 key 是 `hello` 或 `.`，其余词原样返回。
+fn split_scope(args: &[String]) -> Result<(Option<String>, &[String]), String> {
+    if args.first().map(String::as_str) != Some("--scope") {
+        return Ok((None, args));
     }
-
-    let Some((head, tail)) = words.first().and_then(|first| first.split_once('.')) else {
-        return Ok((scope, words));
+    let Some(value) = args.get(1) else {
+        return Err(tr!("missing <file> after --scope", "--scope 后缺少 <file>").to_string());
     };
-    let mut tokens: Vec<String> = Vec::new();
-    if scope.is_none() && head.contains('@') {
-        let Some(file_key) = resolve::parse_scope_value(layout, head) else {
-            return Err(trf!(
-                "invalid scope: {} (expected work@NAME)",
-                "无效作用域：{}（应为 work@NAME）",
-                head
-            ));
-        };
-        scope = Some(file_key);
-    } else {
-        tokens.push(head.to_string());
-    }
-    tokens.extend(tail.split('.').map(str::to_string));
-    tokens.extend_from_slice(&words[1..]);
-    Ok((scope, tokens))
+    let Some(file_key) = resolve::parse_scope_value(value) else {
+        return Err(trf!(
+            "invalid scope: {} (expected NAME or .)",
+            "无效作用域：{}（应为 NAME 或 .）",
+            value
+        ));
+    };
+    Ok((Some(file_key), &args[2..]))
 }
 
 fn options() -> Vec<(String, &'static str)> {
@@ -271,7 +228,7 @@ mod tests {
 
     #[test]
     fn resolve_needs_a_key() {
-        let error = run(&args(&["--scope", "work@ops"]), &layout()).unwrap_err();
+        let error = run(&args(&["--scope", "ops"]), &layout()).unwrap_err();
         assert_eq!(error, "missing <key>");
     }
 
@@ -295,43 +252,42 @@ mod tests {
     }
 
     #[test]
-    fn legacy_dotted_form_carries_the_scope() {
-        let layout = layout();
-        let (scope, words) =
-            split_target(&layout, &args(&["work@ops.dev.build", "--env", "prod"])).unwrap();
-        assert_eq!(scope.as_deref(), Some("work@ops"));
-        assert_eq!(words, args(&["dev", "build", "--env", "prod"]));
-    }
-
-    #[test]
-    fn legacy_dotted_form_works_after_scope() {
-        let layout = layout();
-        let (scope, words) =
-            split_target(&layout, &args(&["--scope", "work@ops", "dev.build"])).unwrap();
-        assert_eq!(scope.as_deref(), Some("work@ops"));
+    fn scope_takes_a_plain_file_key() {
+        let (scope, words, _) = split_args(&args(&["--scope", "ops", "dev", "build"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("ops"));
         assert_eq!(words, args(&["dev", "build"]));
     }
 
     #[test]
-    fn bare_dotted_key_uses_the_merged_space() {
-        let (scope, words) = split_target(&layout(), &args(&["dev.build"])).unwrap();
+    fn dot_scope_is_the_anonymous_file() {
+        let (scope, words, _) = split_args(&args(&["--scope", ".", "build"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("."));
+        assert_eq!(words, args(&["build"]));
+    }
+
+    #[test]
+    fn dotted_keys_are_no_longer_split() {
+        let (scope, words, _) =
+            split_args(&args(&["--scope", "ops", "dev.build", "--env", "prod"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("ops"));
+        assert_eq!(words, args(&["dev.build", "--env", "prod"]));
+
+        let (scope, words, _) = split_args(&args(&["dev.build"])).unwrap();
         assert_eq!(scope, None);
-        assert_eq!(words, args(&["dev", "build"]));
+        assert_eq!(words, args(&["dev.build"]));
+    }
+
+    #[test]
+    fn work_prefixed_scope_is_invalid() {
+        let error = split_args(&args(&["--scope", "work@ops", "dev"])).unwrap_err();
+        assert!(error.contains("invalid scope"), "{error}");
     }
 
     #[test]
     fn plain_words_are_untouched() {
-        let layout = layout();
-        let (scope, words) =
-            split_target(&layout, &args(&["--scope", "work@ops", "dev", "build"])).unwrap();
-        assert_eq!(scope.as_deref(), Some("work@ops"));
+        let (scope, words, _) = split_args(&args(&["--scope", "ops", "dev", "build"])).unwrap();
+        assert_eq!(scope.as_deref(), Some("ops"));
         assert_eq!(words, args(&["dev", "build"]));
-    }
-
-    #[test]
-    fn dotted_form_with_an_unknown_domain_is_an_error() {
-        let error = split_target(&layout(), &args(&["nope@ops.dev"])).unwrap_err();
-        assert!(error.contains("invalid scope"), "{error}");
     }
 
     #[test]
@@ -341,14 +297,14 @@ mod tests {
         assert_eq!(complete(&[], "--"), vec!["--scope", "--help"]);
         // key 之后是别名的参数，byk 不补
         assert!(complete(&args(&["dev"]), "-").is_empty());
-        assert!(complete(&args(&["--scope", "work@ops", "dev"]), "-").is_empty());
+        assert!(complete(&args(&["--scope", "ops", "dev"]), "-").is_empty());
         assert!(complete(&args(&["--"]), "-").is_empty());
         assert!(complete(&[], "dev").is_empty());
     }
 
     #[test]
     fn double_dash_makes_everything_a_key() {
-        let (scope, words, end) = split_args(&layout(), &args(&["--", "--json"])).unwrap();
+        let (scope, words, end) = split_args(&args(&["--", "--json"])).unwrap();
         assert!(end);
         assert_eq!(scope, None);
         assert_eq!(words, args(&["--json"]));
@@ -356,26 +312,24 @@ mod tests {
 
     #[test]
     fn double_dash_keeps_scope_before_it() {
-        let (scope, words, end) =
-            split_args(&layout(), &args(&["--scope", "work@ops", "--", "--json"])).unwrap();
+        let (scope, words, end) = split_args(&args(&["--scope", "ops", "--", "--json"])).unwrap();
         assert!(end);
-        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(scope.as_deref(), Some("ops"));
         assert_eq!(words, args(&["--json"]));
     }
 
     #[test]
     fn double_dash_alone_has_no_key() {
-        let (_, words, end) = split_args(&layout(), &args(&["--"])).unwrap();
+        let (_, words, end) = split_args(&args(&["--"])).unwrap();
         assert!(end);
         assert!(words.is_empty());
     }
 
     #[test]
     fn without_double_dash_flags_are_still_interpreted() {
-        let (scope, words, end) =
-            split_args(&layout(), &args(&["--scope", "work@ops", "dev"])).unwrap();
+        let (scope, words, end) = split_args(&args(&["--scope", "ops", "dev"])).unwrap();
         assert!(!end);
-        assert_eq!(scope.as_deref(), Some("work@ops"));
+        assert_eq!(scope.as_deref(), Some("ops"));
         assert_eq!(words, args(&["dev"]));
     }
 

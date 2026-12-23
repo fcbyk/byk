@@ -1,9 +1,4 @@
-"""bash 补全脚本的活性验证：在 bash 里加载脚本，直接喂 COMP_WORDS / COMP_CWORD。
-
-Git Bash 的 COMP_WORDBREAKS 含 @，`work@demo` 会被拆成 work / @ / demo，
-而且 readline 只从最后一个 @ 开始替换——所以 COMPREPLY 里要摘掉重复的前缀。
-Linux / macOS 上 @ 不是分隔符，整词进整词出。
-"""
+"""bash 补全脚本的活性验证：在 bash 里加载脚本，直接喂 COMP_WORDS / COMP_CWORD。"""
 
 import os
 import shutil
@@ -30,23 +25,13 @@ run() {
     printf '%s=%s\\n' "$id" "${COMPREPLY[*]-}"
 }
 
-# Git Bash：@ 也是词分隔符
-[[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
-run split_key 'byk --scope work@' byk --scope work @ ''
-run split_key_no_empty 'byk --scope work@' byk --scope work @
 run split_builtin 'byk -c config ' byk -c config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
-run split_domain_token 'byk --scope work' byk --scope work
-run split_scope_keys 'byk --scope work@demo ' byk --scope work @ demo ''
-
-# Linux / macOS：@ 不切词
-COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
-run intact_key 'byk --scope work@' byk --scope 'work@'
-run intact_scope_keys 'byk --scope work@demo ' byk --scope 'work@demo' ''
-run intact_group_children 'byk web ' byk 'web' ''
-run intact_domain_token 'byk --scope work' byk --scope 'work'
+run scope_value_prefix 'byk --scope de' byk --scope de
+run scope_value_empty 'byk --scope ' byk --scope ''
+run scope_keys 'byk --scope demo ' byk --scope demo ''
 """
 
 
@@ -80,27 +65,16 @@ def run_cases(runner, tmp_path):
     return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
 
 
-def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
+def test_bash_completion_shapes(runner, tmp_path):
     cases = run_cases(runner, tmp_path)
 
-    # readline 从 @ 开始替换，候选里的 `work` / `s` 前缀要摘掉
-    assert cases["split_key"] == "@demo"
-    assert cases["split_key_no_empty"] == "@demo"
     assert cases["split_builtin"] == "list get set unset edit"
     assert cases["split_flags"] == "--version --help --scope"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""
     # 合并空间空格寻址：组名后补子层 key
     assert cases["split_group_children"] == "deploy"
-    # `--scope` 的值补到 @ 为止，文件 key 留给下一次 TAB
-    assert cases["split_domain_token"] == "work@"
-    assert cases["split_scope_keys"] == "build web"
-
-
-def test_intact_shapes_still_work(runner, tmp_path):
-    cases = run_cases(runner, tmp_path)
-
-    assert cases["intact_key"] == "work@demo"
-    assert cases["intact_scope_keys"] == "build web"
-    assert cases["intact_group_children"] == "deploy"
-    assert cases["intact_domain_token"] == "work@"
+    # `--scope` 的值补当前目录的别名文件 key
+    assert cases["scope_value_prefix"] == "demo"
+    assert cases["scope_value_empty"] == "demo"
+    assert cases["scope_keys"] == "build web"

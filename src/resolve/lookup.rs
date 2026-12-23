@@ -6,14 +6,14 @@ use super::merge::{
 use super::scope::{ScopedLookup, resolve_scoped};
 use crate::i18n::trf;
 use crate::model::PathLayout;
-use crate::model::{MergedConfig, ResolvedAlias};
+use crate::model::{MergedConfig, ResolvedAlias, display_identity};
 
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
     pub resolved: ResolvedAlias,
     /// 命中的别名路径，点连接（`dev.build`）；不含文件 key 与参数。
     pub key: String,
-    /// 文件 key 与路径的点号拼接（`work@ops.dev.build`），用于执行提示行。
+    /// 执行提示行里的身份（`(ops).dev.build`，匿名文件 `().dev.build`）。
     pub display_source: String,
     /// 叶子之后的剩余参数。
     pub remaining: Vec<String>,
@@ -72,10 +72,9 @@ impl LookupFailure {
                 reason
             ),
             LookupFailure::ReservedField { file_key, path } => trf!(
-                "Not an alias (reserved metadata name): {} {}",
-                "不是别名（保留元数据名称）：{} {}",
-                file_key,
-                path
+                "Not an alias (reserved metadata name): {}",
+                "不是别名（保留元数据名称）：{}",
+                display_identity(file_key, path)
             ),
             LookupFailure::ScopedNotFound {
                 file_key,
@@ -133,11 +132,7 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     match resolve_merged_path(&merged, tokens) {
         MergedResolution::Hit(hit) => {
             let key = hit.consumed.join(".");
-            let display_source = if key.is_empty() {
-                hit.resolved.source.clone()
-            } else {
-                format!("{}.{}", hit.resolved.source, key)
-            };
+            let display_source = display_identity(&hit.resolved.source, &key);
             Ok(LookupMatch {
                 resolved: hit.resolved.clone(),
                 key,
@@ -232,7 +227,7 @@ mod tests {
         MergedNode {
             alias: Some(ResolvedAlias {
                 definition: to_alias_definition(&AliasValue::Str("echo x".into())),
-                source: "work@test".into(),
+                source: "test".into(),
                 source_path: None,
                 paths: Vec::new(),
             }),
@@ -276,13 +271,13 @@ mod tests {
     #[test]
     fn scoped_miss_names_the_file_and_the_path() {
         let failure = LookupFailure::ScopedNotFound {
-            file_key: "work@ops".into(),
+            file_key: "ops".into(),
             path: "deploy prd".into(),
-            suggestions: vec!["work@ops deploy prod".into()],
+            suggestions: vec!["--scope ops deploy prod".into()],
         };
         assert_eq!(
             failure.message(),
-            "Alias not found in work@ops: deploy prd\nDid you mean:\n  work@ops deploy prod"
+            "Alias not found in ops: deploy prd\nDid you mean:\n  --scope ops deploy prod"
         );
     }
 
@@ -290,8 +285,8 @@ mod tests {
     fn ambiguity_points_at_scope() {
         let failure = LookupFailure::AliasAmbiguous {
             path: "deploy".into(),
-            sources: vec!["work@alias".into(), "work@run".into()],
+            sources: vec!["alias".into(), "run".into()],
         };
-        assert!(failure.message().contains("byk --scope work@run deploy"));
+        assert!(failure.message().contains("byk --scope run deploy"));
     }
 }

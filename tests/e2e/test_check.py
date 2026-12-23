@@ -18,8 +18,8 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[4] == "-----------------------------"
     assert lines[6] == "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..."
     # 域清单只在 `--scope` 的用法页里，帮助页不再列
-    assert "work@<name>" not in result.stdout
-    assert "--scope <DOMAIN@NAME>" in result.stdout
+    assert "<name>" not in result.stdout
+    assert "--scope <FILE>" in result.stdout
 
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):
@@ -150,10 +150,10 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
     result = runner.run("-c", "check")
 
     assert result.returncode == 1
-    assert 'alias "work@bad.cmd": --cmd must be a string' in result.stdout
-    assert 'alias "work@bad.cwd": --cwd must be a string' in result.stdout
-    assert 'alias "work@bad.desc": --desc must be a string' in result.stdout
-    assert 'group "work@bad.group": --cwd must be a string' in result.stdout
+    assert 'alias "(bad).cmd": --cmd must be a string' in result.stdout
+    assert 'alias "(bad).cwd": --cwd must be a string' in result.stdout
+    assert 'alias "(bad).desc": --desc must be a string' in result.stdout
+    assert 'group "(bad).group": --cwd must be a string' in result.stdout
 
 
 def test_check_reports_invalid_keys(runner, tmp_path):
@@ -172,11 +172,11 @@ def test_check_reports_invalid_keys(runner, tmp_path):
 
     assert result.returncode == 1
     assert "4 errors" in result.stdout
-    assert 'alias "work@bad.hello world": key contains a space; ignored' in result.stdout
-    assert 'alias "work@bad.bad@key": key contains `@`; ignored' in result.stdout
-    assert 'alias "work@bad.bad.key": key contains `.`; ignored' in result.stdout
+    assert 'alias "(bad).hello world": key contains a space; ignored' in result.stdout
+    assert 'alias "(bad).bad@key": key contains `@`; ignored' in result.stdout
+    assert 'alias "(bad).bad.key": key contains `.`; ignored' in result.stdout
     assert (
-        'alias "work@bad.group.nested key": key contains a space; ignored'
+        'alias "(bad).group.nested key": key contains a space; ignored'
         in result.stdout
     )
 

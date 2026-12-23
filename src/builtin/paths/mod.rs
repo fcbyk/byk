@@ -9,7 +9,7 @@ use colored::Colorize;
 use serde::Serialize;
 
 use crate::i18n::{Text, tr, trf};
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::output::table;
 use crate::resolve;
 use crate::utils::io::write_stdout;
@@ -151,7 +151,7 @@ fn render(response: &PathsResponse) -> String {
 }
 
 fn report_alias_files(json: bool, layout: &PathLayout) -> Result<(), String> {
-    let files = resolve::list_alias_files(layout.work_dir(), &Scope::Work);
+    let files = resolve::list_alias_files(layout.work_dir());
 
     if json {
         let map: BTreeMap<String, PathBuf> = files.into_iter().collect();
@@ -316,22 +316,19 @@ mod tests {
     fn render_alias_files_lists_keys_and_paths() {
         let files = vec![
             (
-                "work@hello".to_string(),
+                "hello".to_string(),
                 PathBuf::from("/tmp/work/hello.byk.json"),
             ),
-            (
-                "work@ops".to_string(),
-                PathBuf::from("/tmp/work/ops.byk.json"),
-            ),
+            ("ops".to_string(), PathBuf::from("/tmp/work/ops.byk.json")),
         ];
         let text = strip_ansi(&render_alias_files(&files));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 4, "{text}");
         assert_eq!(lines[0], "");
         assert_eq!(lines[3], "");
-        assert_eq!(lines[1].split(':').next(), Some("work@hello"));
+        assert_eq!(lines[1].split(':').next(), Some("hello"));
         assert!(lines[1].ends_with("/tmp/work/hello.byk.json"), "{text}");
-        assert_eq!(lines[2].split(':').next(), Some("work@ops"));
+        assert_eq!(lines[2].split(':').next(), Some("ops"));
     }
 
     #[test]
@@ -348,8 +345,8 @@ mod tests {
         std::fs::write(global.join("ops.byk.json"), "{}").unwrap();
 
         let layout = PathLayout::from_dirs(root.path().to_path_buf(), cwd);
-        let files = resolve::list_alias_files(layout.work_dir(), &Scope::Work);
-        assert_eq!(files, vec![("work@hi".to_string(), hi)]);
+        let files = resolve::list_alias_files(layout.work_dir());
+        assert_eq!(files, vec![("hi".to_string(), hi)]);
     }
 
     #[test]

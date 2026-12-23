@@ -273,7 +273,7 @@ A file-level `--cwd` is inherited by every child alias. If one alias needs to re
 | `interactive` | Print the hint lines, ask for each placeholder, then confirm with a single y/n key |
 | `silent` | Say nothing even on a terminal (a pipe already gets nothing) |
 
-Before running, byk prints two lines to **stderr**: the matched alias as `<file key>.<alias path>` (plus the working directory), then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
+Before running, byk prints two lines to **stderr**: the matched alias as `(<file>).<alias path>` — `().<alias path>` for the anonymous file — plus the working directory, then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
 
 - `byk build > log.txt` and `byk build | grep error` receive only the command's own output;
 - when stderr is not a terminal (redirected with `2>`, CI, editor tasks) the two lines are skipped entirely;
@@ -281,7 +281,7 @@ Before running, byk prints two lines to **stderr**: the matched alias as `<file 
 
 ```bash
 byk build
-# > work@.build /project
+# > ().build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -364,10 +364,10 @@ Interactive and silent are the two extremes of one axis: interactive has to show
 
 `--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
 
-byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
+byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `(<file>).<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
 
 ```text
-Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
+Error: alias recursion detected: (dev).build -> (dev).release -> (dev).build
 ```
 
 The **whole chain** is printed, not just the endpoints — which level looped back is the thing worth locating. Chains deeper than 32 levels are stopped as well: that backstop exists for wrappers that scrub the environment (`env -i byk build`), where the trail cannot survive and depth is all that is left.
@@ -633,7 +633,7 @@ Like `--cwd` and `--mode`, it has three levels of inheritance: file → group �
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope work@run scratch deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `--private` at the file root:
 
@@ -652,18 +652,18 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 
 | Syntax | Description |
 |--------|-------------|
-| `byk --scope work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk --scope work@ build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk --scope release build` | `build` from `release.byk.json` in the current directory |
+| `byk --scope . build` | `build` from the anonymous `.byk.json` in the current directory |
 
 `--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
 - Pure file routing, no fallback
-- The only domain is `work`; it may be abbreviated to any of its prefixes: `w@` / `wo@` / `wor@` for `work@`; the file name and key are never abbreviated
-- File not found → `Alias file not found: work@release`
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
-- Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
+- The value is a file name in the current directory (`release` means `release.byk.json`); `.` is the anonymous file. There is no domain prefix — `work@...` reports `Invalid scope`
+- File not found → `Alias file not found: release`
+- File exists but cannot be loaded → `Alias file cannot be loaded: release`, with the reason and a `byk -c check` hint
+- Missing path → `Alias not found in release: deploy prd`, plus the keys that could replace the last segment
 - Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing

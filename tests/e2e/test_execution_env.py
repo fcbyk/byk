@@ -206,7 +206,7 @@ def test_paths_invalid_group_value_warns_in_check(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "work@env.g": --paths must be an array of strings' in check.stdout
+    assert 'group "(env).g": --paths must be an array of strings' in check.stdout
 
 
 def test_paths_non_string_entry_warns_in_check(runner):
@@ -217,7 +217,7 @@ def test_paths_non_string_entry_warns_in_check(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "work@env.g": --paths contains 1 non-string entry' in check.stdout
+    assert 'group "(env).g": --paths contains 1 non-string entry' in check.stdout
 
 
 def test_preamble_skipped_when_stderr_is_not_a_tty(runner):
@@ -235,7 +235,7 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
-    assert "> work@env.hi" in r.stderr
+    assert "> (env).hi" in r.stderr
     assert "> echo hello" in r.stderr
 
 
@@ -266,7 +266,7 @@ def test_mode_silent_group_level_inherited(runner):
 def test_mode_silent_applies_to_scope(runner):
     """`--scope` 调用同样受 --mode 影响"""
     runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
-    r = runner.run("--scope", "work@env", "hi")
+    r = runner.run("--scope", "env", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 

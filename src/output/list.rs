@@ -291,7 +291,7 @@ mod tests {
     fn make_resolved_alias(cmd: &str) -> ResolvedAlias {
         ResolvedAlias {
             definition: to_alias_definition(&AliasValue::Str(cmd.into())),
-            source: "work@test".into(),
+            source: "test".into(),
             source_path: None,
             paths: Vec::new(),
         }
@@ -306,7 +306,7 @@ mod tests {
                 description: None,
                 recursive: None,
             }),
-            source: "work@test".into(),
+            source: "test".into(),
             source_path: None,
             paths: Vec::new(),
         }
@@ -353,7 +353,7 @@ mod tests {
             ..Default::default()
         };
         node.conflicted = true;
-        node.sources = vec!["work@a".into(), "work@b".into()];
+        node.sources = vec!["a".into(), "b".into()];
         merged.insert("world".into(), node);
 
         assert_eq!(
@@ -370,7 +370,7 @@ mod tests {
             ..Default::default()
         };
         node.conflicted = true;
-        node.sources = vec!["work@a".into(), "work@b".into()];
+        node.sources = vec!["a".into(), "b".into()];
         node.children.insert(
             "build".into(),
             MergedNode {
@@ -441,7 +441,7 @@ mod tests {
         insert_nested_alias(&mut merged, "deploy", "dev", "deploy-dev.sh");
         insert_nested_alias(&mut merged, "deploy", "prod", "deploy-prod.sh");
         if let Some(node) = merged.get_mut("deploy") {
-            node.sources = vec!["work@p".into(), "work@g".into()];
+            node.sources = vec!["p".into(), "g".into()];
         }
         let result = format_lines(&merged);
         assert_eq!(result, vec!["  deploy  Alias group #merge-2".to_string()]);
@@ -548,7 +548,7 @@ mod tests {
                     description: Some(Description::Plain("Say hello".into())),
                     recursive: None,
                 }),
-                source: "work@test".into(),
+                source: "test".into(),
                 source_path: None,
                 paths: Vec::new(),
             }),
@@ -572,7 +572,7 @@ mod tests {
                     description: Some(Description::Plain("A general-purpose AI agent".into())),
                     recursive: None,
                 }),
-                source: "work@test".into(),
+                source: "test".into(),
                 source_path: None,
                 paths: Vec::new(),
             }),

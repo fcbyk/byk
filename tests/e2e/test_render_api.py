@@ -190,11 +190,11 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 def test_api_complete_scoped_keys(runner):
     """`--scope` 之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "work@ops")
+    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "ops")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
 
-    nested = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "work@ops", "dev")
+    nested = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "ops", "dev")
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout.splitlines() == ["start"]
 
@@ -205,22 +205,21 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert "_describe 'byk' items" in r.stdout
 
 
-def test_api_complete_at_prefix(runner):
-    """work@ 前缀只返回文件命名空间候选"""
+def test_api_complete_file_keys(runner):
+    """`--scope` 的值只返回当前目录的别名文件 key"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "--scope", "work@")
+    r = runner.run("-c", "completion", "candidates", "--scope", "")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
-    assert lines, "expected at least one work@ candidate"
-    assert all(line.startswith("work@") for line in lines)
+    assert lines == ["r"]
 
 
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "work@")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "")
     assert r.returncode == 0, r.stderr
-    assert f"work@ops\t{runner.workdir.resolve()}/ops.byk.json" in r.stdout.splitlines()
+    assert f"ops\t{runner.workdir.resolve()}/ops.byk.json" in r.stdout.splitlines()
 
 
 def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
@@ -229,10 +228,10 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "--scope", "work@p", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "--scope", "p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
-    assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
+    assert f"p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
 
 
 def test_api_completion_script_zsh(runner):
