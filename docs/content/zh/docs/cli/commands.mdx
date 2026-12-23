@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -69,7 +69,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
@@ -77,7 +77,6 @@ installed at /opt/homebrew/bin/byk
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
-| `byk -c curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
 | `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk -c paths [alias-files [域名]] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
@@ -111,7 +110,6 @@ Commands:
   check       check alias files for problems
   config      edit byk's settings
   completion  manage shell completion
-  curl        run curl through byk's proxy settings
   file        edit alias files
   hash        manage the alias integrity hash lock
   list        list aliases in the merge space
@@ -201,7 +199,7 @@ Run byk -c check for details
 
 ### 网络代理
 
-byk 自己发起的网络请求有两处：远程 `clone` 取源文件，以及 `byk -c curl`。它们都调用系统 `curl`，代理只注入这个 curl 子进程；别名本身不受影响。
+byk 自己发起的网络请求只有一处：远程 `clone` 取源文件。它调用系统 `curl`，代理只注入这个 curl 子进程；别名本身不受影响。
 
 选择顺序：
 
@@ -214,8 +212,6 @@ byk 自己发起的网络请求有两处：远程 `clone` 取源文件，以及 
 `BYK_USE_PROXY` 不存在或为其他值时视为开启代理，默认就是开启。`BYK_PROXY` 通过 curl 命令行传入，能压过 `_curlrc`；其他代理环境变量交给 curl 自己处理。`BYK_USE_PROXY=false` 会清掉继承的代理变量、跳过 Windows 系统代理，并让 curl 忽略 `_curlrc` 里的代理，用于单次绕过配错的代理。
 
 Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD）需要执行脚本或探测网络，curl 无法接手；遇到这两种设置会打印一行警告并退回直连。静态代理的例外列表会转成 curl 的 `no_proxy`，`<local>` 展开为 `localhost`、`127.0.0.1`、`::1`。其他平台不读取系统设置——用 `BYK_PROXY`、`BYK_USE_PROXY` 或代理环境变量。
-
-`byk -c curl <参数...>` 是系统 curl 的薄封装：先按上面的顺序选出代理，把代理参数放在用户参数之前，再把其余参数、`-h`、stdio 与退出码原样交给 curl。curl 对重复的代理选项以最后一个为准，所以自己写了 `-x` / `--proxy` 时后写的那个生效；要完全自己控制代理，直接用 `curl` 即可。macOS 与 Linux 不读取系统代理，只认 `BYK_PROXY`、代理环境变量与 curl 自己的 `.curlrc`。完整的选择规则与 Windows 代理细节见 [Curl](/docs/cli/curl)。
 
 代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
 
