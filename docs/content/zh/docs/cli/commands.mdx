@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -40,8 +40,6 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 BYK v0.10.0
 Docs https://cli.fcbyk.com
 -----------------------------
-
-Hash: unlocked
 
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
@@ -69,7 +67,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`file`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
 
 | 命令 | 作用 |
 |------|------|
@@ -77,7 +75,6 @@ installed at /opt/homebrew/bin/byk
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
-| `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk -c paths [alias-files [域名]] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
 | `byk -c resolve [--scope <文件>] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
@@ -111,7 +108,6 @@ Commands:
   config      edit byk's settings
   completion  manage shell completion
   file        edit alias files
-  hash        manage the alias integrity hash lock
   list        list aliases in the merge space
   paths       print the directories byk uses
   resolve     show what an alias would run

@@ -5,7 +5,6 @@ mod cli;
 mod completion;
 mod execution;
 mod i18n;
-mod integrity;
 mod model;
 mod net;
 mod outcome;

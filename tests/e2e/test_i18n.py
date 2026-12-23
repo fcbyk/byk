@@ -177,12 +177,6 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "用法: byk -c resolve [选项] <键> [参数...]" in r.stdout
 
-    r = runner.run("-c", "hash", "-h")
-    assert r.returncode == 0, r.stderr
-    assert "哈希:" in r.stdout
-    assert "按完整性哈希锁校验别名文件。" in r.stdout
-    assert "用法: byk -c hash [命令 [选项]]" in r.stdout
-
     r = runner.run("-c", "completion")
     assert r.returncode == 0, r.stderr
     assert "补全:" in r.stdout

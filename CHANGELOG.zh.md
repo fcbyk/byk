@@ -5,6 +5,7 @@
 - **链接文件**：移除 JSON 字符串形式的链接文件（根为指向另一别名文件的路径字符串）——`*.byk.json` 的根必须是 JSON 对象；`byk -c file <target> link` 与 `init --link` 一并删除
 - **`tap:` 来源**：移除 `tap:` 来源前缀与 `byk.tap.json` 路由表——`clone` / `merge` 不再接受 `tap:user/repo/key` 这类来源
 - **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`，代理通过 `BYK_PROXY` / `BYK_USE_PROXY` 或 curl 自己的选项控制
+- **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
 
 ### 新功能
 

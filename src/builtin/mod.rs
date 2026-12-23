@@ -1,17 +1,15 @@
-//! 内置命令：`check`、`config`、`completion`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`file`、`list`、`paths`、`resolve`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
-//! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
-//! shell 的补全集成；`list` 列出合并空间的别名；`paths` 打印 CLI 主目录里
-//! 的位置；`resolve` 只读地显示别名会执行什么。名字之后有什么、`-h` 算什
-//! 么，归各自的模块定。
+//! `skill` 装内嵌的 agent skill；`completion` 管当前 shell 的补全集成；
+//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve`
+//! 只读地显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
 pub(crate) mod file;
-pub(crate) mod hash;
 pub(crate) mod list;
 pub(crate) mod paths;
 pub(crate) mod resolve;
@@ -52,13 +50,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "edit alias files",
             zh: "编辑别名文件",
-        },
-    ),
-    (
-        "hash",
-        Text {
-            en: "manage the alias integrity hash lock",
-            zh: "管理别名完整性哈希锁",
         },
     ),
     (
@@ -156,7 +147,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "file" => file::describe(candidate),
-        "hash" => hash::describe(candidate),
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
         "resolve" => resolve::describe(candidate),
@@ -193,7 +183,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
-        "hash" => hash::run(args, layout).map(Outcome::from_code),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
@@ -225,7 +214,6 @@ mod tests {
             "config",
             "completion",
             "file",
-            "hash",
             "list",
             "paths",
             "resolve",
@@ -251,7 +239,6 @@ mod tests {
                 "config",
                 "completion",
                 "file",
-                "hash",
                 "list",
                 "paths",
                 "resolve",
@@ -286,7 +273,6 @@ mod tests {
             ("con", "config"),
             ("com", "completion"),
             ("f", "file"),
-            ("h", "hash"),
             ("l", "list"),
             ("p", "paths"),
             ("r", "resolve"),

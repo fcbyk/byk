@@ -280,7 +280,6 @@ fn builtin_candidates(
         "check" => Some(builtin::check::complete(args, partial)),
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
-        "hash" => Some(builtin::hash::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "resolve" => Some(builtin::resolve::complete(args, partial)),

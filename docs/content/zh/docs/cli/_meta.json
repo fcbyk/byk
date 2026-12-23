@@ -16,11 +16,6 @@
   },
   {
     "type": "file",
-    "name": "hash",
-    "label": "Hash"
-  },
-  {
-    "type": "file",
     "name": "list",
     "label": "List"
   },

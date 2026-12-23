@@ -45,10 +45,6 @@
           }
         ]
       }
-    },
-    "lock": {
-      "description": "完整性哈希锁状态：保存锁文件原始字节的 SHA-256，由 `byk -c hash lock` / `unlock` 管理，不要手工编辑。",
-      "type": "string"
     }
   },
   "additionalProperties": true,

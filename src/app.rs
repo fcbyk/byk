@@ -4,7 +4,6 @@ use crate::alias;
 use crate::builtin;
 use crate::cli::{Cli, Route};
 use crate::i18n::{tr, trf};
-use crate::integrity;
 use crate::model::{PathLayout, build_file_key};
 use crate::outcome::{CommandResult, Outcome};
 use crate::output;
@@ -26,14 +25,8 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         Route::ScopeUsage => output::page::render_scope_usage(layout),
         Route::Scope { file, args } => match resolve::parse_scope(layout, file) {
             Some((scope, stem)) => {
-                let check = integrity::check_scope(layout, &scope, &stem);
-                if let Some(message) = integrity::report::scope_block(&check) {
-                    eprintln!("{message}");
-                    1
-                } else {
-                    let file_key = build_file_key(&stem, &scope);
-                    finish(alias::run_scoped(&file_key, args, layout))
-                }
+                let file_key = build_file_key(&stem, &scope);
+                finish(alias::run_scoped(&file_key, args, layout))
             }
             None => {
                 eprintln!(
@@ -67,15 +60,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             1
         }
 
-        Route::Alias { words } => {
-            let check = integrity::check_full(layout);
-            if let Some(message) = integrity::report::route_block(&check) {
-                eprintln!("{message}");
-                1
-            } else {
-                finish(alias::run(words, layout))
-            }
-        }
+        Route::Alias { words } => finish(alias::run(words, layout)),
     }
 }
 

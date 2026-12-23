@@ -12,11 +12,9 @@ Rules:
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `file` / `hash` / `list` / `paths` / `resolve` / `skill`. It reaches output for
+  `file` / `list` / `paths` / `resolve` / `skill`. It reaches output for
   help primitives, completion for the generated scripts and candidate protocol,
   execution for `resolve`, and net for `clone`.
-- integrity owns the alias file hash/lock file; it reads model/resolve/utils and is
-  consumed by app (route checks), builtin (the lock command), and output (`-h` Lock line).
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (generated scripts / candidates) and
   `completion -> builtin` (command names/descriptions) is a known two-way edge;
@@ -43,7 +41,6 @@ ALLOWED = {
         "builtin",
         "cli",
         "i18n",
-        "integrity",
         "model",
         "outcome",
         "output",
@@ -55,7 +52,6 @@ ALLOWED = {
         "completion",
         "execution",
         "i18n",
-        "integrity",
         "model",
         "net",
         "outcome",
@@ -63,10 +59,9 @@ ALLOWED = {
         "resolve",
         "utils",
     },
-    "output": {"i18n", "integrity", "model", "resolve", "utils"},
+    "output": {"i18n", "model", "resolve", "utils"},
     "completion": {"builtin", "completion", "i18n", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "i18n", "model", "outcome", "resolve"},
-    "integrity": {"i18n", "integrity", "model", "resolve", "utils"},
     "outcome": {"i18n", "resolve"},
     "execution": {"execution", "i18n", "model", "utils"},
     "resolve": {"i18n", "model", "resolve", "utils"},

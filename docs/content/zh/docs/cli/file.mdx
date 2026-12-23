@@ -12,7 +12,7 @@ byk -c file work@文件 命令 [参数...]  # 当前目录
 byk -c file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、完整性哈希锁与 shell 补全各自是一个命令：[Config](/docs/cli/config)、[Hash](/docs/cli/hash) 与 [Completion](/docs/cli/completion)。
+`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置与 shell 补全各自是一个命令：[Config](/docs/cli/config) 与 [Completion](/docs/cli/completion)。
 
 ```bash
 byk -c file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json

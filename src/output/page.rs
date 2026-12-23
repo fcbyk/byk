@@ -31,23 +31,21 @@ pub fn run(layout: &PathLayout) -> i32 {
 /// 整页的行；`run` 只负责打印。
 fn page(layout: &PathLayout) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report(layout);
-    page_with(layout, &loaded)
+    page_with(&loaded)
 }
 
 /// 指定工作目录的整页输出，供测试隔离当前目录里的别名文件。
 #[cfg(test)]
 fn page_at(layout: &PathLayout, cwd: &std::path::Path) -> Vec<String> {
     let loaded = resolve::load_merged_aliases_report_at(layout, cwd);
-    page_with(layout, &loaded)
+    page_with(&loaded)
 }
 
-fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String> {
+fn page_with(loaded: &resolve::LoadedAliases) -> Vec<String> {
     let problems = loaded.report.problem_file_count();
 
     let mut lines = vec![String::new()];
     lines.extend(banner::lines(problems));
-    lines.push(String::new());
-    lines.push(crate::integrity::report::hash_line(layout));
     lines.push(String::new());
 
     let options = option_rows();

@@ -25,7 +25,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `resolve`, `skill` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `list`, `paths`, `resolve`, `skill` |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
@@ -120,7 +120,6 @@ byk -c paths alias-files      # every scanned alias file: key and absolute path
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; `--scope` still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk -c hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk -c hash lock --new`; while locked `work@` leaves the merged space.
 
 ## Docs
 
