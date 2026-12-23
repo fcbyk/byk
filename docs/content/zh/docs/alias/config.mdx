@@ -570,7 +570,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和 **`~/.byk/alias/`**，都不递归。只有 `work` 与 `alias` 两个固定域，都参与合并。
+byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 
 ### 文件命名规范
 
@@ -592,14 +592,6 @@ byk 读取**当前工作目录**和 **`~/.byk/alias/`**，都不递归。只有 
 ### 目录结构
 
 ```tree
-# alias 域
-~/.byk/alias/
-├── alias.byk.json
-├── work.byk.json
-└── .byk.json
-```
-
-```tree
 # 当前目录
 ./
 ├── run.byk.json
@@ -619,10 +611,6 @@ byk 读取**当前工作目录**和 **`~/.byk/alias/`**，都不递归。只有 
 分组的 `--desc` 只在分组来自单一文件时保留；一旦第二个文件也贡献了它，描述丢弃，显示回 `Alias group`。这种由多个文件拼成的分组会把计数写成 `#merge-N`，例如 `Alias group #merge-5`；颜色与普通计数相同，只有冲突用黄色高亮。
 
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
-
-:::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。
-:::
 
 ### 可见性
 
@@ -660,16 +648,14 @@ byk 读取**当前工作目录**和 **`~/.byk/alias/`**，都不递归。只有 
 | 语法 | 说明 |
 |------|------|
 | `byk --scope work@release build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk --scope alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
 | `byk --scope work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
-| `byk --scope alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
 
 `--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 
 约定：
 
 - 只做文件路由，不做 fallback
-- 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
+- 唯一的域是 `work`，可缩写成它的前缀：`work@` 写 `w@` / `wo@` / `wor@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`
 - 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key

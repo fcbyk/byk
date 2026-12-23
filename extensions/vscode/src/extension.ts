@@ -893,7 +893,7 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk -c check --json` scans the working directory and the alias
+// `byk -c check --json` scans the working directory
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
 // and merged by file: two directories that both scan the alias dir
@@ -1178,8 +1178,7 @@ function validateStem(stem: string): boolean {
  * whose whole point is to work without the CLI.
  *
  * `work@` is enough because every task runs with its cwd set to the file's
- * directory; that directory is the work domain, so the file is found there
- * even when it also lives in the alias directory.
+ * directory; that directory is the work domain, so the file is found there.
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid

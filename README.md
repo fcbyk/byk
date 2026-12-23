@@ -13,7 +13,7 @@ Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builti
 
 ## Quick Start
 
-byk reads every `*.byk.json` in the **current directory** and in `~/.byk/alias/`; each key is a command you can run.
+byk reads every `*.byk.json` in the **current directory**; each key is a command you can run.
 
 Write a `run.byk.json` in your project:
 
@@ -36,11 +36,7 @@ byk deploy
 
 `{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `--mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
-To use it from any directory, put the file in `~/.byk/alias/`:
-
-```bash
-cp run.byk.json ~/.byk/alias/
-```
+There is no global alias directory: put the file in the directory where you want to run it.
 
 ## Installation
 

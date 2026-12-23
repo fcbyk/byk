@@ -9,15 +9,12 @@ def test_builtin_byk_dir_expands(runner):
     assert str(runner.byk_dir) in r.stdout
 
 
-def test_file_dir_points_at_alias_alias_dir(runner):
-    """${file_dir} 指向别名文件所在目录：`alias` 域文件的目录与调用目录无关"""
-    work = runner.home / "somewhere"
-    work.mkdir(parents=True, exist_ok=True)
+def test_file_dir_points_at_alias_work_dir(runner):
+    """${file_dir} 指向别名文件所在目录：当前目录里的别名文件"""
     runner.prepare_alias_file("vars", '{"w": "echo ${file_dir}"}')
-    r = runner.run("w", cwd=str(work))
+    r = runner.run("w")
     assert r.returncode == 0, r.stderr
-    assert str(runner.byk_dir / "alias") in r.stdout
-    assert str(work) not in r.stdout
+    assert str(runner.workdir) in r.stdout
 
 
 def test_file_dir_independent_of_cwd(runner):
@@ -42,9 +39,9 @@ def test_work_dir_is_invocation_dir(runner):
     build = runner.home / "build"
     for d in (invoke, build):
         d.mkdir(parents=True, exist_ok=True)
-    runner.prepare_alias_file(
-        "vars",
+    (invoke / "vars.byk.json").write_text(
         '{"w": {"--cmd": "echo ${work_dir}", "--cwd": "%s"}}' % build,
+        encoding="utf-8",
     )
     r = runner.run("w", cwd=str(invoke))
     assert r.returncode == 0, r.stderr
@@ -58,9 +55,9 @@ def test_work_dir_resets_inherited_cwd(runner):
     build = runner.home / "build"
     for d in (invoke, build):
         d.mkdir(parents=True, exist_ok=True)
-    runner.prepare_alias_file(
-        "vars",
+    (invoke / "vars.byk.json").write_text(
         '{"--cwd": "%s", "w": {"--cmd": "pwd", "--cwd": "${work_dir}"}}' % build,
+        encoding="utf-8",
     )
     r = runner.run("w", cwd=str(invoke))
     assert r.returncode == 0, r.stderr
@@ -180,15 +177,15 @@ def test_local_file_is_callable_without_scope(runner):
 
 def test_same_name_in_two_files_is_a_conflict(runner):
     """两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
-    runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     work = runner.home / "proj2"
     work.mkdir(parents=True, exist_ok=True)
+    (work / "g.byk.json").write_text('{"hello": "echo g-hi"}', encoding="utf-8")
     (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
 
     r = runner.run("hello", cwd=str(work))
     assert r.returncode != 0
     assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "byk --scope alias@g hello" in r.stderr
+    assert "byk --scope work@g hello" in r.stderr
     assert "byk --scope work@p hello" in r.stderr
 
     # 各取所需：用 --scope 指定文件
@@ -196,23 +193,18 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("--scope", "alias@g", "hello", cwd=str(work))
-    assert global_one.returncode == 0, global_one.stderr
-    assert "alias-hi" in global_one.stdout
-
-    # 离开该目录后只剩 `alias` 域那份
-    r2 = runner.run("hello")
-    assert r2.returncode == 0, r2.stderr
-    assert "alias-hi" in r2.stdout
+    other = runner.run("--scope", "work@g", "hello", cwd=str(work))
+    assert other.returncode == 0, other.stderr
+    assert "g-hi" in other.stdout
 
 
 def test_groups_merge_children_across_files(runner):
     """同名分组取并集；--desc 在合并后丢弃，显示 Alias group"""
-    runner.prepare_alias_file(
-        "g", '{"dev": {"--desc": "组描述", "build": "echo build"}}'
-    )
     work = runner.home / "proj-groups"
     work.mkdir(parents=True, exist_ok=True)
+    (work / "g.byk.json").write_text(
+        '{"dev": {"--desc": "组描述", "build": "echo build"}}', encoding="utf-8"
+    )
     (work / "p.byk.json").write_text(
         '{"dev": {"test": "echo test"}}', encoding="utf-8"
     )
@@ -234,16 +226,16 @@ def test_groups_merge_children_across_files(runner):
 
 def test_group_and_leaf_at_the_same_path_conflict(runner):
     """同一路径既是分组又是叶子时整条路径不可用"""
-    runner.prepare_alias_file("g", '{"dev": {"build": "echo build"}}')
     work = runner.home / "proj-mixed"
     work.mkdir(parents=True, exist_ok=True)
+    (work / "g.byk.json").write_text('{"dev": {"build": "echo build"}}', encoding="utf-8")
     (work / "p.byk.json").write_text('{"dev": "echo local"}', encoding="utf-8")
 
     for args in (("dev",), ("dev", "build")):
         result = runner.run(*args, cwd=str(work))
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "byk --scope alias@g dev" in result.stderr
+        assert "byk --scope work@g dev" in result.stderr
         assert "byk --scope work@p dev" in result.stderr
 
     dashboard = runner.run(cwd=str(work))
@@ -298,7 +290,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
         },
     )
     # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
-    r = runner.run("ops", cwd=str(tmp_path))
+    r = runner.run("ops")
     assert r.returncode == 0
     assert r.stdout.splitlines() == [
         "",
@@ -312,11 +304,11 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
     ]
 
     # 叶子照常执行，嵌套分组继续下钻
-    leaf = runner.run("ops", "cov", cwd=str(tmp_path))
+    leaf = runner.run("ops", "cov")
     assert leaf.returncode == 0
     assert leaf.stdout.splitlines() == ["cov"]
 
-    nested = runner.run("ops", "sub", cwd=str(tmp_path))
+    nested = runner.run("ops", "sub")
     assert nested.returncode == 0
     assert nested.stdout.splitlines() == [
         "",
@@ -328,9 +320,9 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
     ]
 
     for flag in ("-h", "--help"):
-        help_view = runner.run("ops", flag, cwd=str(tmp_path))
+        help_view = runner.run("ops", flag)
         assert help_view.returncode == 0, help_view.stderr
-        assert help_view.stdout == runner.run("ops", cwd=str(tmp_path)).stdout
+        assert help_view.stdout == runner.run("ops").stdout
 
 def test_deps_vars_follow_the_alias_file(runner, tmp_path):
     """${deps_dir} 等按当前别名文件位置推导，${py_venv_init} 是包好引号的成品命令"""

@@ -5,16 +5,14 @@ description: byk -c paths — the directories byk uses under its CLI home
 
 # Paths
 
-`byk -c paths` prints the three directories byk uses inside its CLI home — nothing else:
+`byk -c paths` prints the two locations byk uses inside its CLI home — nothing else:
 
 ```text title="byk -c paths"
 CLI Home: /Users/you/.byk
-Alias: /Users/you/.byk/alias
 Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` is byk's home directory, `~/.byk`
-- `Alias` is the fixed root of the `alias` domain, `~/.byk/alias`; it cannot be moved
 - `Config` is the settings file behind `byk -c config`
 
 Without `alias-files`, the command does not scan alias files and does not report the current directory. It never creates anything either: the values only answer "where is it".
@@ -24,7 +22,6 @@ Without `alias-files`, the command does not scan alias files and does not report
 ```json title="byk -c paths --json"
 {
   "root": "/Users/you/.byk",
-  "alias": "/Users/you/.byk/alias",
   "config": "/Users/you/.byk/cli/byk.config.json"
 }
 ```
@@ -33,13 +30,12 @@ The fields match the text labels one-to-one, so `byk -c paths --json` is the str
 
 ## Alias files
 
-`byk -c paths alias-files [DOMAIN]` scans alias files and prints each one's key and absolute path, one per line, grouped by domain (`alias` first, then `work`, separated by a line of dashes). An optional domain (`alias` or `work`) limits the output to that domain; an unknown domain is an error listing the accepted names.
+`byk -c paths alias-files` scans the current directory's alias files and prints each one's key and absolute path, one per line.
 
 ```text title="byk -c paths alias-files"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
 work@hello: /Users/you/proj/hello.byk.json
 ```
 
-`--json` prints a `key → path` map: the domain's map when `DOMAIN` is given, or an object keyed by domain name when omitted. Empty domains are skipped.
+`--json` prints a `key → path` map.
 
-Arguments other than `alias-files [DOMAIN]`, `--json`, and `-h` are errors and exit 1.
+Arguments other than `alias-files`, `--json`, and `-h` are errors and exit 1.

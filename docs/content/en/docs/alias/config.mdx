@@ -384,7 +384,7 @@ Deliberate self-invocation (`FOO=1 byk build`, `sudo byk serve`) needs an explic
 ```
 
 ```bash
-BYK_ALLOW_RECURSION=1 byk build   # temporary, alias domain
+BYK_ALLOW_RECURSION=1 byk build   # temporary
 ```
 
 Opting in only disables the "same alias re-entered" check; the depth limit still applies.
@@ -575,7 +575,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and **`~/.byk/alias/`**, neither recursively. There are only two fixed domains, `work` and `alias`, and both join the merged space.
+byk reads the **current working directory** only, non-recursively; there is no global alias directory.
 
 ### File Naming
 
@@ -597,14 +597,6 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 ### Directory Layout
 
 ```tree
-# alias domain
-~/.byk/alias/
-├── alias.byk.json
-├── work.byk.json
-└── .byk.json
-```
-
-```tree
 # current directory
 ./
 ├── run.byk.json
@@ -624,10 +616,6 @@ All merged files share a single key space and have equal standing — no file ov
 A group's `--desc` survives only while the group comes from a single file. As soon as a second file contributes to it, the description is dropped and the group shows as `Alias group`. A group assembled from several files writes its count as `#merge-N`, e.g. `Alias group #merge-5`; it uses the same muted color as a normal count, so only conflicts stand out in yellow.
 
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
-
-:::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice.
-:::
 
 ### Visibility
 
@@ -665,16 +653,14 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 | Syntax | Description |
 |--------|-------------|
 | `byk --scope work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk --scope alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
 | `byk --scope work@ build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk --scope alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
 
 `--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
 - Pure file routing, no fallback
-- A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
+- The only domain is `work`; it may be abbreviated to any of its prefixes: `w@` / `wo@` / `wor@` for `work@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release`
 - File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment

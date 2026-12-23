@@ -30,6 +30,9 @@ class BykRunner:
         self.binary = binary
         self.home = Path(home)
         self.byk_dir = self.home / ".byk"
+        # 别名只扫当前目录：给每个 runner 一个独立工作目录，默认在那里运行
+        self.workdir = self.home / "work"
+        self.workdir.mkdir(parents=True, exist_ok=True)
 
     def run(
         self,
@@ -56,6 +59,8 @@ class BykRunner:
         if env:
             process_env.update(env)
         argv = [str(self.binary), *args]
+        if cwd is None:
+            cwd = str(self.workdir)
         if tty_stderr:
             return self._run_with_tty(argv, input=input, cwd=cwd, env=process_env)
         return subprocess.run(
@@ -133,6 +138,8 @@ class BykRunner:
         """
         process_env = _base_env(self.home)
         process_env["TERM"] = "xterm-256color"
+        if cwd is None:
+            cwd = str(self.workdir)
         if env:
             process_env.update(env)
         argv = [str(self.binary), *args]
@@ -181,10 +188,9 @@ class BykRunner:
         )
 
     def prepare_alias_file(self, stem: str, content: str) -> Path:
-        """在隔离环境中创建别名 JSON 文件"""
-        alias_dir = self.byk_dir / "alias"
-        alias_dir.mkdir(parents=True, exist_ok=True)
-        path = alias_dir / f"{stem}.byk.json"
+        """在当前工作目录中创建别名 JSON 文件"""
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        path = self.workdir / f"{stem}.byk.json"
         path.write_text(content, encoding="utf-8")
         return path
 

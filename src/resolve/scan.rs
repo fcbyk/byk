@@ -338,7 +338,6 @@ fn parse_alias_file(
 
     Some(AliasFile {
         key: file_key,
-        scope: scope.clone(),
         aliases: filtered,
         path: source_path,
         inherited_cwd,
@@ -451,19 +450,13 @@ mod tests {
     }
 
     #[test]
-    fn list_alias_files_uses_alias_prefix_and_missing_dir_is_empty() {
+    fn list_alias_files_uses_work_prefix_and_missing_dir_is_empty() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ops.byk.json"), "{}").unwrap();
 
-        let files = list_alias_files(dir.path(), &Scope::Named("alias".into()));
-        assert_eq!(files[0].0, "alias@ops");
-        assert!(
-            list_alias_files(
-                Path::new("/nonexistent/byk-test-dir"),
-                &Scope::Named("alias".into())
-            )
-            .is_empty()
-        );
+        let files = list_alias_files(dir.path(), &Scope::Work);
+        assert_eq!(files[0].0, "work@ops");
+        assert!(list_alias_files(Path::new("/nonexistent/byk-test-dir"), &Scope::Work).is_empty());
     }
 
     #[test]

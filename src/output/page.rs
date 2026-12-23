@@ -11,7 +11,7 @@ use super::banner;
 use super::list;
 use super::table;
 use crate::i18n::{Text, tr, trf};
-use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
+use crate::model::{MergedConfig, PathLayout};
 use crate::resolve;
 use crate::utils::display;
 
@@ -168,15 +168,16 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Domains:` 的每一行：固定的 `work` 与 `alias`，与寻址顺序一致。
+/// `Domains:` 的每一行：只剩固定的 `work`。
 fn domain_rows() -> Vec<(String, String)> {
-    vec![
-        (label("work"), domain_description("work").to_string()),
-        (
-            label(DEFAULT_DOMAIN),
-            domain_description(DEFAULT_DOMAIN).to_string(),
-        ),
-    ]
+    vec![(
+        label("work"),
+        tr!(
+            "Alias files in the current directory",
+            "当前目录下的别名文件"
+        )
+        .to_string(),
+    )]
 }
 
 /// 域名后接 `@<name>`：`@` 是域名与文件名的分隔符，单独列域时也得带上。
@@ -268,7 +269,7 @@ mod tests {
     }
 
     fn layout_at(root: &Path) -> PathLayout {
-        PathLayout::from_dirs(root.to_path_buf(), root.join(DEFAULT_DOMAIN))
+        PathLayout::from_dirs(root.to_path_buf(), root.to_path_buf())
     }
 
     fn plain(lines: &[String]) -> Vec<String> {
@@ -286,12 +287,7 @@ mod tests {
     fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        std::fs::create_dir_all(layout.alias_dir()).unwrap();
-        std::fs::write(
-            layout.alias_dir().join("demo.byk.json"),
-            r#"{"hello": "echo hi"}"#,
-        )
-        .unwrap();
+        std::fs::write(tmp.path().join("demo.byk.json"), r#"{"hello": "echo hi"}"#).unwrap();
 
         let lines = plain(&page_at(&layout, tmp.path()));
 
@@ -321,7 +317,7 @@ mod tests {
         assert!(lines[1].starts_with("Usage: byk --scope <DOMAIN@NAME>"));
         assert!(position(&lines, "Domains:") > 1);
         assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
-        assert!(lines.iter().any(|line| line.starts_with("  alias@<name>")));
+        assert!(!lines.iter().any(|line| line.contains("alias@")));
     }
 
     #[test]
@@ -361,8 +357,8 @@ mod tests {
         let rows = domain_rows();
         let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
 
-        assert_eq!(labels, ["work@<name>", "alias@<name>"]);
-        assert_eq!(rows[1].1, "Alias files under the CLI home");
+        assert_eq!(labels, ["work@<name>"]);
+        assert_eq!(rows[0].1, "Alias files in the current directory");
     }
 
     #[test]
@@ -377,16 +373,13 @@ mod tests {
         let rows = vec![
             ("work@<name>".to_string(), "Alias files".to_string()),
             (
-                "alias@<name>".to_string(),
-                "Alias files under the CLI home".to_string(),
+                "other@<name>".to_string(),
+                "Alias files elsewhere".to_string(),
             ),
         ];
         let lines = plain(&table::two_column(&rows, 14, 80));
 
-        assert_eq!(
-            lines[0].find("Alias files"),
-            lines[1].find("Alias files under")
-        );
+        assert_eq!(lines[0].find("Alias files"), lines[1].find("Alias files"));
         assert!(lines[0].starts_with("  work@<name>"));
     }
 
@@ -451,7 +444,7 @@ mod tests {
                 MergedNode {
                     alias: Some(ResolvedAlias {
                         definition: to_alias_definition(&AliasValue::Str("echo hi".into())),
-                        source: "alias@test".into(),
+                        source: "work@test".into(),
                         source_path: None,
                         paths: Vec::new(),
                     }),

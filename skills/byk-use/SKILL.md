@@ -31,10 +31,10 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 
 ## Running
 
-The merged space is the current directory plus `~/.byk/alias/` (the only two fixed domains: `work` and `alias`), scanned non-recursively. Every file has equal standing.
+The merged space is the current directory only (the only domain is `work`), scanned non-recursively. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk --scope work@run build` — one file only: `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
+- `byk --scope work@run build` — one file only: `work@<name>` for the current directory, `work@` for the anonymous `.byk.json`. The domain may be abbreviated (`w@`, `wo@`, `wor@`); file names and alias keys never.
 
 ## Alias files
 

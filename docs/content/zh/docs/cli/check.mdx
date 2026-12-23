@@ -5,7 +5,7 @@ description: byk -c check —— 检查别名文件的问题，有问题就退�
 
 # Check
 
-`byk -c check` 扫描工作目录与 `~/.byk/alias/`——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk -c check` 扫描当前工作目录——和正常执行读的是同一位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
 
 ```bash
 byk -c check          # 文本报告
@@ -24,7 +24,7 @@ byk -c check --json   # 同一份数据的结构化形态
 $ byk -c check
 Scanned 2 alias files; 1 has problems (1 error).
 
-/Users/you/.byk/alias/gone.byk.json
+/Users/you/proj/gone.byk.json
   error: root must be a JSON object
 ```
 
@@ -63,4 +63,4 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## 扫描范围
 
-扫描和正常执行一样不递归：只覆盖进程工作目录与 `~/.byk/alias/`，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+扫描和正常执行一样不递归：只覆盖进程工作目录，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。

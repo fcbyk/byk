@@ -50,7 +50,7 @@ def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
 
 
 def test_command_option_and_scope_are_mutually_exclusive(runner):
-    r = runner.run("--scope", "alias@ops", "-c", "resolve")
+    r = runner.run("--scope", "work@ops", "-c", "resolve")
 
     assert r.returncode == 1
     assert "--scope and -c cannot be combined" in r.stderr

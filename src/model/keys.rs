@@ -13,15 +13,9 @@ pub(crate) fn build_file_key(stem: &str, scope: &Scope) -> String {
 mod tests {
     use super::*;
 
-    fn alias() -> Scope {
-        Scope::Named("alias".into())
-    }
-
     #[test]
-    fn build_key_for_every_domain() {
+    fn build_key_for_work_domain() {
         assert_eq!(build_file_key("", &Scope::Work), "work@");
-        assert_eq!(build_file_key("", &alias()), "alias@");
         assert_eq!(build_file_key("release", &Scope::Work), "work@release");
-        assert_eq!(build_file_key("release", &alias()), "alias@release");
     }
 }

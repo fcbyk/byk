@@ -1,4 +1,4 @@
-//! `byk -c paths`：byk 在 CLI 主目录里用的三个位置。
+//! `byk -c paths`：byk 在 CLI 主目录里用的两个位置。
 //!
 //! 只回答「在哪」：不扫别名文件、不创建任何东西。
 
@@ -9,7 +9,7 @@ use colored::Colorize;
 use serde::Serialize;
 
 use crate::i18n::{Text, tr, trf};
-use crate::model::{DEFAULT_DOMAIN, PathLayout, Scope};
+use crate::model::{PathLayout, Scope};
 use crate::output::table;
 use crate::resolve;
 use crate::utils::io::write_stdout;
@@ -17,11 +17,10 @@ use crate::utils::json;
 
 const USAGE: Text = Text::new("byk -c paths [OPTIONS]", "byk -c paths [选项]");
 
-/// `paths` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
+/// `paths` 的返回体：CLI 主目录下的两个位置，字段名与文本标签一一对应。
 #[derive(Serialize)]
 struct PathsResponse {
     root: PathBuf,
-    alias: PathBuf,
     config: PathBuf,
 }
 
@@ -76,22 +75,21 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     }
 
     if alias_files {
-        if extras.len() > 1 {
-            return Err(trf!(
-                "`paths alias-files` takes at most one domain, got {}",
-                "`paths alias-files` 最多接一个域名，多出 {}",
-                extras.join(" ")
-            ));
-        }
-        let domain = extras.first().copied();
-        if let Some(flag) = domain.filter(|word| word.starts_with('-')) {
+        if let Some(flag) = extras.first().filter(|word| word.starts_with('-')) {
             return Err(trf!(
                 "Unknown option: {}\nHint: run `byk -c paths -h`",
                 "未知选项：{}\n提示：运行 `byk -c paths -h`",
                 flag
             ));
         }
-        return report_alias_files(json, domain, layout);
+        if let Some(extra) = extras.first() {
+            return Err(trf!(
+                "`paths alias-files` takes no arguments, got {:?}",
+                "`paths alias-files` 不接受参数，多出：{:?}",
+                extra
+            ));
+        }
+        return report_alias_files(json, layout);
     }
 
     if let Some(extra) = extras.first() {
@@ -131,23 +129,17 @@ fn report(json: bool, layout: &PathLayout) -> Result<(), String> {
 fn response(layout: &PathLayout) -> PathsResponse {
     PathsResponse {
         root: layout.root_dir.clone(),
-        alias: layout.alias_dir(),
         config: layout.config_path(),
     }
 }
 
-/// 三个位置一行一个；前后各一空行，与其它内置命令的报告同形。
+/// 两个位置一行一个；前后各一空行，与其它内置命令的报告同形。
 fn render(response: &PathsResponse) -> String {
     let mut output = String::from("\n");
     output.push_str(&format!(
         "{}: {}\n",
         tr!("CLI Home", "CLI 主目录").yellow(),
         response.root.display()
-    ));
-    output.push_str(&format!(
-        "{}: {}\n",
-        tr!("Alias", "别名").yellow(),
-        response.alias.display()
     ));
     output.push_str(&format!(
         "{}: {}\n",
@@ -158,99 +150,22 @@ fn render(response: &PathsResponse) -> String {
     output
 }
 
-/// 一个域的一组别名文件：域名字 + `(文件 key, 绝对路径)`，组内按 key 排序。
-#[derive(Debug)]
-struct DomainGroup {
-    name: String,
-    files: Vec<(String, PathBuf)>,
-}
-
-/// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
-const SEPARATOR: &str = "---------------------------";
-
-/// 可选域名：固定的 `work` 与 `alias`。
-fn domain_names() -> Vec<String> {
-    vec![Scope::Work.name().to_string(), DEFAULT_DOMAIN.to_string()]
-}
-
-fn unknown_domain(name: &str) -> String {
-    trf!(
-        "unknown domain {:?} (expected one of: {})",
-        "未知域 {:?}（可选：{}）",
-        name,
-        domain_names().join(", ")
-    )
-}
-
-/// 按域切段扫描别名文件：先 `alias` 后 `work`，各自按 key 排序，空域跳过。
-fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
-    let mut groups = Vec::new();
-    let alias_files = resolve::list_alias_files(&layout.alias_dir(), &layout.default_scope());
-    if !alias_files.is_empty() {
-        groups.push(DomainGroup {
-            name: DEFAULT_DOMAIN.to_string(),
-            files: alias_files,
-        });
-    }
-    let workdir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let work_files = resolve::list_alias_files(&workdir, &Scope::Work);
-    if !work_files.is_empty() {
-        groups.push(DomainGroup {
-            name: Scope::Work.name().to_string(),
-            files: work_files,
-        });
-    }
-    groups
-}
-
-fn report_alias_files(json: bool, domain: Option<&str>, layout: &PathLayout) -> Result<(), String> {
-    let groups = alias_file_groups(layout);
-
-    // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
-    if let Some(name) = domain
-        && !domain_names().iter().any(|known| known == name)
-    {
-        return Err(unknown_domain(name));
-    }
+fn report_alias_files(json: bool, layout: &PathLayout) -> Result<(), String> {
+    let files = resolve::list_alias_files(layout.work_dir(), &Scope::Work);
 
     if json {
-        // 单域打印该域的 map 对象；全部域则打印 `域名 -> map` 的对象。
-        return match domain {
-            Some(name) => {
-                let map: BTreeMap<String, PathBuf> = groups
-                    .iter()
-                    .find(|group| group.name == name)
-                    .map(|group| group.files.iter().cloned().collect())
-                    .unwrap_or_default();
-                write_stdout(json::pretty_line(&map)?.as_bytes())
-            }
-            None => {
-                let object: BTreeMap<String, BTreeMap<String, PathBuf>> = groups
-                    .iter()
-                    .map(|group| (group.name.clone(), group.files.iter().cloned().collect()))
-                    .collect();
-                write_stdout(json::pretty_line(&object)?.as_bytes())
-            }
-        };
+        let map: BTreeMap<String, PathBuf> = files.into_iter().collect();
+        return write_stdout(json::pretty_line(&map)?.as_bytes());
     }
 
-    let selected: Vec<&DomainGroup> = match domain {
-        None => groups.iter().collect(),
-        Some(name) => groups.iter().filter(|group| group.name == name).collect(),
-    };
-    write_stdout(render_alias_files(&selected).as_bytes())
+    write_stdout(render_alias_files(&files).as_bytes())
 }
 
-/// 一组一段，从第二段起在段前用横线分隔；每段内 `key: 绝对路径` 一行一个，前后各一空行。
-fn render_alias_files(groups: &[&DomainGroup]) -> String {
+/// 每行 `key: 绝对路径`，前后各一空行。
+fn render_alias_files(files: &[(String, PathBuf)]) -> String {
     let mut output = String::from("\n");
-    for (index, group) in groups.iter().enumerate() {
-        if index > 0 {
-            output.push_str(&format!("{}\n", SEPARATOR.dimmed()));
-        }
-        for (key, path) in &group.files {
-            output.push_str(&format!("{}: {}\n", key.as_str().yellow(), path.display()));
-        }
+    for (key, path) in files {
+        output.push_str(&format!("{}: {}\n", key.as_str().yellow(), path.display()));
     }
     output.push('\n');
     output
@@ -285,10 +200,10 @@ fn help() -> String {
     ));
     output.push_str(&format!(
         "  {}  {}\n\n",
-        "alias-files [DOMAIN]".cyan().bold(),
+        "alias-files".cyan().bold(),
         tr!(
-            "Print the absolute paths of every scanned alias file, optionally limited to one domain",
-            "打印每个扫描到的别名文件的绝对路径，可限定某个域"
+            "Print the absolute paths of every alias file in the current directory",
+            "打印当前目录里每个别名文件的绝对路径"
         )
     ));
     output.push_str(&table::section(tr!("Options:", "选项:"), &options()));
@@ -333,14 +248,13 @@ mod tests {
     }
 
     #[test]
-    fn response_matches_the_three_labels() {
+    fn response_matches_the_two_labels() {
         let layout = layout();
         let value = serde_json::to_value(response(&layout)).unwrap();
         assert_eq!(
             value,
             json!({
                 "root": layout.root_dir,
-                "alias": layout.alias_dir(),
                 "config": layout.config_path(),
             })
         );
@@ -350,12 +264,11 @@ mod tests {
     fn render_is_blank_padded_and_has_no_files() {
         let text = strip_ansi(&render(&response(&layout())));
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5, "{text}");
+        assert_eq!(lines.len(), 4, "{text}");
         assert_eq!(lines[0], "");
-        assert_eq!(lines[4], "");
+        assert_eq!(lines[3], "");
         assert_eq!(lines[1].split(':').next(), Some("CLI Home"));
-        assert_eq!(lines[2].split(':').next(), Some("Alias"));
-        assert_eq!(lines[3].split(':').next(), Some("Config"));
+        assert_eq!(lines[2].split(':').next(), Some("Config"));
     }
 
     #[test]
@@ -400,77 +313,50 @@ mod tests {
     }
 
     #[test]
-    fn render_alias_files_separates_domains() {
-        let groups = [
-            DomainGroup {
-                name: "alias".to_string(),
-                files: vec![(
-                    "alias@ops".to_string(),
-                    PathBuf::from("/tmp/alias/ops.byk.json"),
-                )],
-            },
-            DomainGroup {
-                name: "work".to_string(),
-                files: vec![(
-                    "work@hello".to_string(),
-                    PathBuf::from("/tmp/work/hello.byk.json"),
-                )],
-            },
+    fn render_alias_files_lists_keys_and_paths() {
+        let files = vec![
+            (
+                "work@hello".to_string(),
+                PathBuf::from("/tmp/work/hello.byk.json"),
+            ),
+            (
+                "work@ops".to_string(),
+                PathBuf::from("/tmp/work/ops.byk.json"),
+            ),
         ];
-        let selected: Vec<&DomainGroup> = groups.iter().collect();
-        let text = strip_ansi(&render_alias_files(&selected));
+        let text = strip_ansi(&render_alias_files(&files));
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5, "{text}");
+        assert_eq!(lines.len(), 4, "{text}");
         assert_eq!(lines[0], "");
-        assert_eq!(lines[4], "");
-        assert_eq!(lines[1].split(':').next(), Some("alias@ops"));
-        assert!(lines[1].ends_with("/tmp/alias/ops.byk.json"), "{text}");
-        assert_eq!(lines[2], SEPARATOR);
-        assert_eq!(lines[3].split(':').next(), Some("work@hello"));
-
-        // 单个域时没有分隔线。
-        let text = strip_ansi(&render_alias_files(&[&groups[1]]));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3, "{text}");
+        assert_eq!(lines[3], "");
         assert_eq!(lines[1].split(':').next(), Some("work@hello"));
-        assert!(!text.contains(SEPARATOR), "{text}");
+        assert!(lines[1].ends_with("/tmp/work/hello.byk.json"), "{text}");
+        assert_eq!(lines[2].split(':').next(), Some("work@ops"));
     }
 
     #[test]
-    fn alias_file_groups_keep_each_domain_apart() {
+    fn alias_files_lists_only_the_current_directory() {
         let root = tempfile::tempdir().unwrap();
-        let alias_dir = root.path().join("alias");
-        let other_dir = root.path().join("other");
-        std::fs::create_dir_all(&alias_dir).unwrap();
-        std::fs::create_dir_all(&other_dir).unwrap();
+        let cwd = root.path().join("proj");
+        std::fs::create_dir_all(&cwd).unwrap();
 
-        let hi = alias_dir.join("hi.byk.json");
-        let ops = other_dir.join("ops.byk.json");
+        let hi = cwd.join("hi.byk.json");
         std::fs::write(&hi, "{}").unwrap();
-        std::fs::write(&ops, "{}").unwrap();
+        // 旧全局目录不再被扫描
+        let global = root.path().join("alias");
+        std::fs::create_dir_all(&global).unwrap();
+        std::fs::write(global.join("ops.byk.json"), "{}").unwrap();
 
-        // 手写的 domains 配置不再生效：只有固定的 alias / work 两个域
-        let cli_dir = root.path().join("cli");
-        std::fs::create_dir_all(&cli_dir).unwrap();
-        let config = json!({ "domains": { "other": other_dir.to_string_lossy() } });
-        std::fs::write(cli_dir.join("byk.config.json"), config.to_string()).unwrap();
-
-        let layout = PathLayout::from_dirs(root.path().to_path_buf(), alias_dir.clone());
-        let groups = alias_file_groups(&layout);
-
-        assert!(
-            groups.iter().any(|g| g.name == "alias"
-                && g.files == vec![("alias@hi".to_string(), hi.clone())]),
-            "{groups:?}"
-        );
-        assert!(groups.iter().all(|g| g.name != "other"), "{groups:?}");
+        let layout = PathLayout::from_dirs(root.path().to_path_buf(), cwd);
+        let files = resolve::list_alias_files(layout.work_dir(), &Scope::Work);
+        assert_eq!(files, vec![("work@hi".to_string(), hi)]);
     }
 
     #[test]
-    fn alias_files_rejects_unknown_domain() {
+    fn alias_files_rejects_extra_arguments() {
         let layout = layout();
-        let error = run(&args(&["alias-files", "none"]), &layout).unwrap_err();
-        assert!(error.contains("unknown domain"), "{error}");
+        let error = run(&args(&["alias-files", "work"]), &layout).unwrap_err();
+        assert!(error.contains("takes no arguments"), "{error}");
     }
 
     #[test]
@@ -479,11 +365,5 @@ mod tests {
         assert!(run(&args(&["alias-files"]), &layout).is_ok());
         assert!(run(&args(&["--json", "alias-files"]), &layout).is_ok());
         assert!(run(&args(&["alias-files", "--json"]), &layout).is_ok());
-        // 域名参数可跟在 alias-files 后面，`--json` 也可夹在任意位置。
-        assert!(run(&args(&["alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["--json", "alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["alias-files", "work", "--json"]), &layout).is_ok());
-        // 域名最多一个，多出报错。
-        assert!(run(&args(&["alias-files", "work", "alias"]), &layout).is_err());
     }
 }

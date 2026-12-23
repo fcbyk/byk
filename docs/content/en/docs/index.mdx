@@ -41,7 +41,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. To make an alias available in every directory, put its file under the alias directory `~/.byk/alias/`.
+Put the file in the directory where you want to use it, then run `byk hello` there.
 
 Run it:
 
@@ -49,15 +49,15 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
+byk scans only the `*.byk.json` files in the current directory — there is no global alias directory; `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
 
-To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the current directory, `alias@` the alias directory):
+To look aliases up in one file only, add `--scope <domain@file>` (the only domain is `work`, the current directory):
 
 ```bash
 byk --scope work@hello hello
 ```
 
-The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
+The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists the available domains. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
 
 ## How a Command Runs
 

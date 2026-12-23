@@ -113,7 +113,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     let scoped: Vec<(crate::model::Scope, &str, &String)> = candidates
         .iter()
         .filter_map(|candidate| {
-            let (scope, rest) = layout.domains().parse(candidate)?;
+            let (scope, rest) = crate::model::parse_domain(candidate)?;
             (!rest.contains('.')).then_some((scope, rest, candidate))
         })
         .collect();
@@ -122,14 +122,9 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
         return HashMap::new();
     }
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let files: HashMap<String, String> =
-        resolve::list_alias_files(&cwd, &crate::model::Scope::Work)
+        resolve::list_alias_files(layout.work_dir(), &crate::model::Scope::Work)
             .into_iter()
-            .chain(resolve::list_alias_files(
-                &layout.alias_dir(),
-                &layout.default_scope(),
-            ))
             .map(|(key, path)| (key, display_path(&path)))
             .collect();
 
@@ -723,12 +718,10 @@ mod tests {
     impl TestEnv {
         fn new() -> Self {
             let temp = tempfile::tempdir().unwrap();
-            let alias_dir = temp.path().join("alias");
             let root_dir = temp.path().to_path_buf();
+            let work_dir = temp.path().to_path_buf();
 
-            fs::create_dir_all(&alias_dir).unwrap();
-
-            let layout = PathLayout::from_dirs(root_dir.clone(), alias_dir);
+            let layout = PathLayout::from_dirs(root_dir, work_dir);
 
             TestEnv {
                 _temp: temp,
@@ -736,9 +729,9 @@ mod tests {
             }
         }
 
-        /// 在 alias_dir 中创建一个 .byk.json 文件。
+        /// 在当前目录中创建一个 .byk.json 文件。
         fn add_alias_file(&self, stem: &str, content: &serde_json::Value) {
-            let path = self.layout.alias_dir().join(format!("{}.byk.json", stem));
+            let path = self.layout.work_dir().join(format!("{}.byk.json", stem));
             fs::write(&path, serde_json::to_string_pretty(content).unwrap()).unwrap();
         }
     }
@@ -876,9 +869,9 @@ mod tests {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
-        // alias_dir 中是默认域文件，key 为 alias@ 前缀
-        let completions = address::complete_file_names("alias@r", &env.layout);
-        assert_eq!(completions, vec!["alias@release".to_string()]);
+        // 当前目录里的文件，key 为 work@ 前缀
+        let completions = address::complete_file_names("work@r", &env.layout);
+        assert_eq!(completions, vec!["work@release".to_string()]);
     }
 
     #[test]
@@ -887,15 +880,15 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         assert_eq!(
-            address::complete_file_names("alias@", &env.layout),
-            vec!["alias@debug".to_string(), "alias@release".to_string()]
+            address::complete_file_names("work@", &env.layout),
+            vec!["work@debug".to_string(), "work@release".to_string()]
         );
     }
 
     #[test]
     fn at_prefix_unknown_file_returns_empty() {
         let env = TestEnv::new();
-        assert!(address::complete_file_names("alias@nope", &env.layout).is_empty());
+        assert!(address::complete_file_names("work@nope", &env.layout).is_empty());
     }
 
     #[test]
@@ -905,11 +898,11 @@ mod tests {
 
         assert_eq!(
             candidates(&words(&["--scope", ""]), &env.layout),
-            vec!["work@".to_string(), "alias@".to_string()]
+            vec!["work@".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["--scope", "alias@r"]), &env.layout),
-            vec!["alias@release".to_string()]
+            candidates(&words(&["--scope", "work@r"]), &env.layout),
+            vec!["work@release".to_string()]
         );
     }
 
@@ -923,11 +916,11 @@ mod tests {
         env.add_alias_file("other", &json!({"nothing": "echo nothing"}));
 
         assert_eq!(
-            candidates(&words(&["--scope", "alias@release", ""]), &env.layout),
+            candidates(&words(&["--scope", "work@release", ""]), &env.layout),
             vec!["build".to_string(), "deploy".to_string()]
         );
         assert_eq!(
-            candidates(&words(&["--scope", "alias@release", "bu"]), &env.layout),
+            candidates(&words(&["--scope", "work@release", "bu"]), &env.layout),
             vec!["build".to_string()]
         );
     }
@@ -942,7 +935,7 @@ mod tests {
 
         assert_eq!(
             candidates(
-                &words(&["--scope", "alias@release", "deploy", ""]),
+                &words(&["--scope", "work@release", "deploy", ""]),
                 &env.layout
             ),
             vec!["dev".to_string(), "prod".to_string()]
@@ -957,7 +950,7 @@ mod tests {
         // 叶子没有子层：后面不该冒出别的文件的 key
         assert!(
             candidates(
-                &words(&["--scope", "alias@release", "deploy", ""]),
+                &words(&["--scope", "work@release", "deploy", ""]),
                 &env.layout
             )
             .is_empty()
@@ -1162,10 +1155,10 @@ mod tests {
 
     #[test]
     fn a_file_address_is_not_a_first_word() {
-        // 地址只能出现在 `--scope` 之后：第一词位置的 `alias@` 没有候选
+        // 地址只能出现在 `--scope` 之后：第一词位置的 `work@` 没有候选
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        assert!(get_completions("alias@r", &env.layout).is_empty());
+        assert!(get_completions("work@r", &env.layout).is_empty());
     }
 
     #[test]
@@ -1248,12 +1241,12 @@ mod tests {
             "--scope\tRun aliases from one file only"
         );
         assert_eq!(
-            format_candidate("alias@release", true, Some("~/.byk/alias/release.byk.json")),
-            "alias@release\t~/.byk/alias/release.byk.json"
+            format_candidate("work@release", true, Some("release.byk.json")),
+            "work@release\trelease.byk.json"
         );
         assert_eq!(
-            format_candidate("alias@release", false, Some("ignored")),
-            "alias@release"
+            format_candidate("work@release", false, Some("ignored")),
+            "work@release"
         );
     }
 
@@ -1261,10 +1254,10 @@ mod tests {
     fn file_key_descriptions_use_display_path() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let descriptions = file_key_descriptions(&["alias@release".to_string()], &env.layout);
+        let descriptions = file_key_descriptions(&["work@release".to_string()], &env.layout);
         let path = descriptions
-            .get("alias@release")
-            .expect("path for alias@release");
+            .get("work@release")
+            .expect("path for work@release");
         assert!(path.ends_with("release.byk.json"));
         assert!(!path.contains('\\'));
     }
@@ -1416,7 +1409,7 @@ mod tests {
         assert_eq!(delegation_target(&words(&["grp", ""]), &env.layout), None);
         assert_eq!(delegation_target(&words(&["nope", ""]), &env.layout), None);
         assert_eq!(
-            delegation_target(&words(&["--scope", "alias@tools"]), &env.layout),
+            delegation_target(&words(&["--scope", "work@tools"]), &env.layout),
             None
         );
     }
@@ -1427,10 +1420,7 @@ mod tests {
         env.add_alias_file("tools", &json!({"hello": "git branch ${args}"}));
 
         assert_eq!(
-            delegation_target(
-                &words(&["--scope", "alias@tools", "hello", ""]),
-                &env.layout
-            ),
+            delegation_target(&words(&["--scope", "work@tools", "hello", ""]), &env.layout),
             Some(words(&["git", "branch"]))
         );
     }

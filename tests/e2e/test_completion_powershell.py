@@ -39,7 +39,7 @@ def run_in_pwsh(runner, body: str) -> str:
         capture_output=True,
         text=True,
         env=env,
-        cwd=str(runner.home),
+        cwd=str(runner.workdir),
         timeout=120,
     )
     assert result.returncode == 0, result.stderr

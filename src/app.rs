@@ -32,8 +32,8 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
                 eprintln!(
                     "{}",
                     trf!(
-                        "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
-                        "无效作用域：{}（应为 DOMAIN@NAME，例如 work@hello）",
+                        "Invalid scope: {} (expected work@NAME, e.g. work@hello)",
+                        "无效作用域：{}（应为 work@NAME，例如 work@hello）",
                         file
                     )
                 );

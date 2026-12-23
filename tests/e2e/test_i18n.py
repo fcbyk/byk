@@ -128,24 +128,24 @@ def test_alias_desc_follows_lang(runner, tmp_path):
         },
     )
 
-    r = runner.run(cwd=str(tmp_path))
+    r = runner.run()
     assert r.returncode == 0, r.stderr
     assert "Build" in r.stdout
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
     runner.set_config({"lang": "zh"})
-    r = runner.run(cwd=str(tmp_path))
+    r = runner.run()
     assert r.returncode == 0, r.stderr
     assert "构建" in r.stdout
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
+    r = runner.run("-c", "resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 

@@ -52,7 +52,7 @@ pub(crate) fn count_direct_aliases(node: &MergedNode) -> usize {
 pub(crate) fn alias_display_text(resolved: &ResolvedAlias) -> String {
     let definition = &resolved.definition;
     // cwd 相对路径以别名来源文件所在目录为基准解析，
-    // 无 source_path 时回退到 ~/.byk/alias/
+    // 无 source_path 时按当前目录解析
     let base_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
     // 有描述时描述就是用户挑好的一行摘要，cwd 属于实现细节；
     // 无描述时回退显示命令，此时路径才有辨识价值。

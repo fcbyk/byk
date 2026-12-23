@@ -5,7 +5,7 @@ description: byk -c check — alias file diagnostics that exit 1 on problems
 
 # Check
 
-`byk -c check` scans the working directory and `~/.byk/alias/` — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk -c check` scans the working directory — the same place normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
 byk -c check          # text report
@@ -24,7 +24,7 @@ With no problems the text report is `Scanned N alias files; no problems.`
 $ byk -c check
 Scanned 2 alias files; 1 has problems (1 error).
 
-/Users/you/.byk/alias/gone.byk.json
+/Users/you/proj/gone.byk.json
   error: root must be a JSON object
 ```
 
@@ -63,4 +63,4 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## Scan scope
 
-The scan is not recursive, exactly like execution: it covers the process working directory plus `~/.byk/alias/`, so an editor plugin runs one request per directory it wants covered.
+The scan is not recursive, exactly like execution: it covers the process working directory, so an editor plugin runs one request per directory it wants covered.

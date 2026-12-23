@@ -2,7 +2,8 @@
 
 ### Breaking Changes
 
-- **Custom file domains**: only the fixed `work` and `alias` domains remain — both always join the merged space, rooted at the current directory and `~/.byk/alias`; the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
+- **Single `work` domain**: the `alias` domain and the global `~/.byk/alias` directory are removed — only `work` remains, rooted at the current directory, and only `*.byk.json` files in the current directory are scanned; `work@` and its prefixes (`w@`, `wo@`, `wor@`) still work, `alias@…` addresses are rejected, `paths` drops the `alias` field, `paths alias-files` takes no domain argument, and `--scope` accepts `work@NAME` / `work@` only
+- **Custom file domains**: the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
 - **`file` builtin**: the entire `byk -c file` builtin is removed — `init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, and `merge` are all gone (link files and the `tap:` source prefix went with them); edit `*.byk.json` files directly, and run aliases from one file with `--scope`
 - **`--clone` attribute**: the `--clone` copy tag is removed from alias files — nothing is filtered out of copies
 - **`net` config and network requests**: the `net` module and the `byk -c config` `net` group are removed — byk no longer makes any network requests
@@ -32,7 +33,7 @@
 - **Command arrays**: `--cmd` and shorthand leaf values may be arrays with an optional leading mode — `0` joins the remaining strings into one shell command, `1` runs `[1, program, args...]` without a shell, `2` runs `[2, alias.path, ...]` aliases from the same file in order; omitting the tag defaults to `0`
 - **Dependency variables**: `${py_venv_init}` / `${init_deps}` create the venv and dependency directory, and `${file_stem}` is the file's own stem; `${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` stay
 - **`skill`**: `byk -c skill` installs or prints the embedded agent skill — `stdout` prints it, and `--force` overwrites a file byk did not generate
-- **`paths alias-files`**: `byk -c paths alias-files` lists every scanned alias file, optionally limited to one domain, with `--json` for a `key → path` map
+- **`paths alias-files`**: `byk -c paths alias-files` lists every scanned alias file in the current directory, with `--json` for a `key → path` map
 - **`-c` prefixes**: a unique prefix names a builtin — `byk -c p` → `paths`; ambiguous prefixes list the matches
 - **Dash-prefixed aliases**: ordinary alias keys may start with `-`; `--` ends CLI option parsing — `byk -- -deploy`
 - **Interactive confirmation**: the final confirmation takes a single `y`/`n` key instead of Enter — `y` runs, `n` cancels, and other keys show a hint and keep waiting

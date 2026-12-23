@@ -113,12 +113,8 @@ export const i18nSource = {
     en: 'The directory is the namespace',
   },
   homeWhy1BodyA: {
-    zh: '当前目录与',
-    en: 'The current directory and',
-  },
-  homeWhy1BodyB: {
-    zh: '地位平等：进项目就能敲项目里的短名字，离开后家目录那份照常可用。',
-    en: 'have equal standing: project aliases work as soon as you cd in, and the home copy works anywhere.',
+    zh: '只扫当前目录里的别名文件：进项目就能敲项目里的短名字，没有全局目录，也不会和别处的定义冲突。',
+    en: 'Only the current directory is scanned: project aliases work as soon as you cd in, with no global directory and no conflicts from elsewhere.',
   },
   homeWhy2Term: {
     zh: '冲突不猜',

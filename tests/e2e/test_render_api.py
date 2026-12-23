@@ -39,7 +39,7 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
         "r", {"dev": {"build": "echo b", "sub": {"deep": "echo d"}}}
     )
     # 隔离 cwd，避免把项目根目录的 .byk.json 一并合并进来
-    r = runner.run(cwd=str(tmp_path))
+    r = runner.run()
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     idx = lines.index("Aliases:")
@@ -65,13 +65,12 @@ def assert_blank_padded(stdout):
 
 
 def test_paths_prints_the_cli_home_directories(runner):
-    """裸执行只输出家目录相关的三个目录"""
+    """裸执行只输出家目录相关的两个目录"""
     r = runner.run("-c", "paths")
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
     assert lines[1:-1] == [
         f"CLI Home: {runner.byk_dir}",
-        f"Alias: {runner.byk_dir / 'alias'}",
         f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}",
     ]
 
@@ -84,18 +83,17 @@ def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
     r = runner.run("-c", "paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     lines = assert_blank_padded(r.stdout)
-    assert len(lines) == 5
+    assert len(lines) == 4
     assert not any("@" in line for line in lines)
     assert str(tmp_path) not in r.stdout
 
 
 def test_api_paths_json(runner):
-    """`paths --json` 只有三个目录，不再有工作目录与别名文件清单"""
+    """`paths --json` 只有两个目录，不再有别名目录、工作目录与别名文件清单"""
     r = runner.run("-c", "paths", "--json")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == {
         "root": str(runner.byk_dir),
-        "alias": str(runner.byk_dir / "alias"),
         "config": str(runner.byk_dir / "cli" / "byk.config.json"),
     }
 
@@ -173,7 +171,7 @@ def test_api_complete_with_descriptions_flags(runner):
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):
     """合并空间顶层叶子别名补全附带命令描述"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "", cwd=str(tmp_path))
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "")
     assert r.returncode == 0, r.stderr
     assert "alpha\techo a" in r.stdout.splitlines()
 
@@ -184,7 +182,7 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
         "r",
         {"dev": {"build": "echo b", "test": "echo t"}},
     )
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "", cwd=str(tmp_path))
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "")
     assert r.returncode == 0, r.stderr
     assert "dev\tAlias group #2" in r.stdout.splitlines()
 
@@ -192,11 +190,11 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 def test_api_complete_scoped_keys(runner):
     """`--scope` 之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "alias@ops")
+    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "work@ops")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
 
-    nested = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "alias@ops", "dev")
+    nested = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "work@ops", "dev")
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout.splitlines() == ["start"]
 
@@ -208,21 +206,21 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 
 
 def test_api_complete_at_prefix(runner):
-    """alias@ 前缀只返回文件命名空间候选"""
+    """work@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "--scope", "alias@")
+    r = runner.run("-c", "completion", "candidates", "--scope", "work@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
-    assert lines, "expected at least one alias@ candidate"
-    assert all(line.startswith("alias@") for line in lines)
+    assert lines, "expected at least one work@ candidate"
+    assert all(line.startswith("work@") for line in lines)
 
 
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "alias@")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "work@")
     assert r.returncode == 0, r.stderr
-    assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert f"work@ops\t{runner.workdir.resolve()}/ops.byk.json" in r.stdout.splitlines()
 
 
 def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):

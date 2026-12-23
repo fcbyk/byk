@@ -41,7 +41,7 @@ byk -c completion install
 }
 ```
 
-项目里这份手写最直接。想在任何目录都能用时，把它放进 `alias` 目录 `~/.byk/alias/` 即可。
+把这份文件放在要使用的目录里，进入该目录后 `byk hello` 即可。
 
 执行：
 
@@ -49,15 +49,15 @@ byk -c completion install
 byk hello
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并，和 `alias` 目录地位平等——`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定文件。
+byk 只扫描当前目录里的 `*.byk.json`，没有全局别名目录；`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定文件。
 
-只在一个文件里找别名时，加 `--scope <域名@文件>`（`work@` 是当前目录，`alias@` 是 `alias` 目录）：
+只在一个文件里找别名时，加 `--scope <域名@文件>`（唯一的域是 `work`，对应当前目录）：
 
 ```bash
 byk --scope work@hello hello
 ```
 
-`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk --scope` 不带文件则列出全部域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
+`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk --scope` 不带文件则列出可用域。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
 
 ## 一个命令是怎么执行的
 

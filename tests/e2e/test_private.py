@@ -10,7 +10,7 @@ def test_private_file_is_not_in_merged_lookup(runner):
     assert merged.returncode == 1
     assert "deploy" in merged.stderr
 
-    scoped = runner.run("--scope", "alias@ops", "deploy")
+    scoped = runner.run("--scope", "work@ops", "deploy")
     assert scoped.returncode == 0
     assert "private" in scoped.stdout
 
@@ -29,7 +29,7 @@ def test_private_alias_mixes_with_public_siblings(runner):
     assert opened.returncode == 0
     assert "open" in opened.stdout
 
-    exact = runner.run("--scope", "alias@ops", "secret")
+    exact = runner.run("--scope", "work@ops", "secret")
     assert exact.returncode == 0
     assert "secret" in exact.stdout
 
@@ -51,23 +51,25 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
-    exact = runner.run("--scope", "alias@ops", "group", "hidden")
+    exact = runner.run("--scope", "work@ops", "group", "hidden")
     assert exact.returncode == 0
     assert "hidden" in exact.stdout
 
 
-def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
-    runner.prepare_alias_json("g", {"deploy": "echo alias"})
-    (tmp_path / "p.byk.json").write_text(
+def test_private_file_does_not_shadow_other_file(runner):
+    work = runner.home / "proj"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "g.byk.json").write_text('{"deploy": "echo public"}', encoding="utf-8")
+    (work / "p.byk.json").write_text(
         json.dumps({"--private": True, "deploy": "echo local"}),
         encoding="utf-8",
     )
 
-    merged = runner.run("deploy", cwd=str(tmp_path))
+    merged = runner.run("deploy", cwd=str(work))
     assert merged.returncode == 0
-    assert "alias" in merged.stdout
+    assert "public" in merged.stdout
 
-    exact = runner.run("--scope", "work@p", "deploy", cwd=str(tmp_path))
+    exact = runner.run("--scope", "work@p", "deploy", cwd=str(work))
     assert exact.returncode == 0
     assert "local" in exact.stdout
 
@@ -83,13 +85,13 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
         },
     )
 
-    result = runner.run("-c", "completion", "candidates", "", cwd=str(tmp_path))
+    result = runner.run("-c", "completion", "candidates", "")
 
     assert result.returncode == 0
     # 私有别名与分组不出现在合并空间；`--scope` 之后才补得出来
     assert result.stdout.splitlines() == ["shown"]
-    assert runner.run("secret", cwd=str(tmp_path)).returncode == 1
-    assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
+    assert runner.run("secret").returncode == 1
+    assert runner.run("group", "hidden").returncode == 1
 
 
 def test_dash_prefixed_key_is_ignored(runner, tmp_path):

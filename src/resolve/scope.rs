@@ -1,21 +1,20 @@
 //! 文件作用域执行：`--scope <domain@file>` 只在一个别名文件里找别名。
 
 use std::io;
-use std::path::PathBuf;
 
 use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
+use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key, parse_domain};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
 /// `--scope` 的值 → `(域, 文件名)`；文件名按现有规则校验。
-pub(crate) fn parse_scope(layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
-    let (scope, stem) = layout.domains().parse(value)?;
+pub(crate) fn parse_scope(_layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
+    let (scope, stem) = parse_domain(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
@@ -61,9 +60,9 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按 `work@file` / `alias@file` 加载目标文件。
+/// 按 `work@file` 加载当前目录下的目标文件。
 ///
-/// `work@` 指向当前目录，`alias@` 指向默认域目录。文件名不合法时视作不存在，避免路径穿越。
+/// 文件名不合法时视作不存在，避免路径穿越。
 pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
     let Some((scope, stem)) = split_file_key(layout, file_key) else {
         return Err(LoadFailure::NotFound);
@@ -72,10 +71,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
         return Err(LoadFailure::NotFound);
     }
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let Some(dir) = layout.root_of(&scope) else {
-        return Err(LoadFailure::NotFound);
-    };
+    let dir = layout.work_dir().to_path_buf();
     let path = dir.join(format!("{}.byk.json", stem));
 
     let metadata = match std::fs::symlink_metadata(&path) {
@@ -127,7 +123,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
         )));
     }
 
-    let vars = build_builtin_table(&layout.root_dir, &cwd);
+    let vars = build_builtin_table(&layout.root_dir, layout.work_dir());
     let mut diagnostics = Vec::new();
     match load_alias_file(&dir, &scope, stem, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
@@ -229,6 +225,6 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     }
 }
 
-fn split_file_key<'a>(layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
-    layout.domains().parse(file_key)
+fn split_file_key<'a>(_layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
+    parse_domain(file_key)
 }

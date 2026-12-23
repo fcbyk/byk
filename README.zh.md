@@ -13,7 +13,7 @@ byk 只有两件事：
 
 ## 快速开始
 
-byk 读取**当前目录**和 `~/.byk/alias/` 下的所有 `*.byk.json`，文件里的每个 key 都能直接当命令敲。
+byk 读取**当前目录**下的所有 `*.byk.json`，文件里的每个 key 都能直接当命令敲。
 
 项目里写一个 `run.byk.json`：
 
@@ -36,11 +36,7 @@ byk deploy
 
 `{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`--mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
-想在任何目录都能用，把文件放进 `~/.byk/alias/`：
-
-```bash
-cp run.byk.json ~/.byk/alias/
-```
+没有全局别名目录：把文件放进要使用它的目录即可。
 
 ## 安装
 

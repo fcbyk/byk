@@ -73,19 +73,19 @@ def test_paths_prepends_custom_dir(runner):
 
 
 def test_paths_relative_to_config_file(runner):
-    """相对 --paths 以配置文件所在目录为基准，而非调用时的当前目录"""
-    alias_dir = runner.byk_dir / "alias"
-    alias_dir.mkdir(parents=True, exist_ok=True)
-    bin_dir = alias_dir / "bin2"
+    """相对 --paths 以配置文件所在目录为基准"""
+    work = make_dir(runner, "proj")
+    bin_dir = work / "bin2"
     bin_dir.mkdir(exist_ok=True)
     script = bin_dir / "hi.sh"
     script.write_text("#!/bin/sh\necho hi-from-bin2\n", encoding="utf-8")
     script.chmod(0o755)
 
-    runner.prepare_alias_json("env", {"--paths": ["./bin2"], "hi": "hi.sh"})
+    (work / "env.byk.json").write_text(
+        '{"--paths": ["./bin2"], "hi": "hi.sh"}', encoding="utf-8"
+    )
 
-    other_cwd = make_dir(runner, "elsewhere")
-    r = runner.run("hi", cwd=str(other_cwd))
+    r = runner.run("hi", cwd=str(work))
     assert r.returncode == 0, r.stderr
     assert "hi-from-bin2" in r.stdout
 
@@ -206,7 +206,7 @@ def test_paths_invalid_group_value_warns_in_check(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": --paths must be an array of strings' in check.stdout
+    assert 'group "work@env.g": --paths must be an array of strings' in check.stdout
 
 
 def test_paths_non_string_entry_warns_in_check(runner):
@@ -217,7 +217,7 @@ def test_paths_non_string_entry_warns_in_check(runner):
 
     check = runner.run("-c", "check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": --paths contains 1 non-string entry' in check.stdout
+    assert 'group "work@env.g": --paths contains 1 non-string entry' in check.stdout
 
 
 def test_preamble_skipped_when_stderr_is_not_a_tty(runner):
@@ -235,7 +235,7 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
-    assert "> alias@env.hi" in r.stderr
+    assert "> work@env.hi" in r.stderr
     assert "> echo hello" in r.stderr
 
 
@@ -266,7 +266,7 @@ def test_mode_silent_group_level_inherited(runner):
 def test_mode_silent_applies_to_scope(runner):
     """`--scope` 调用同样受 --mode 影响"""
     runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
-    r = runner.run("--scope", "alias@env", "hi")
+    r = runner.run("--scope", "work@env", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 

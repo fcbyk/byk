@@ -16,7 +16,7 @@ byk -c config unset lang      # back to the default
 
 The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. A command name may be abbreviated to a unique prefix — `byk -c conf` reaches `config`, while `byk -c co` is ambiguous; `work@config` is an alias file named `config`, not the settings command.
 
-Domains (`work` and `alias`) are fixed: both join the merged space, rooted at the current directory and `~/.byk/alias/` respectively. The settings file cannot register new domains or move them.
+The only domain is the fixed `work`, rooted at the current directory; the settings file cannot register new domains or move it. There is no global alias directory.
 
 ## Commands
 

@@ -22,7 +22,7 @@ byk -c resolve -- -deploy
 | 字段 | 说明 |
 |------|------|
 | `key` | 命中别名在文件内的路径（不含 `--scope` 的值与参数），点连接：`build`、`dev.build` |
-| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
+| `source` | 命中的文件 key，如 `work@run` / `work@ops` |
 | `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
 | `command` | shell 别名：非交互时是占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`），交互时是**未解析的模板**；直接执行别名：按 shell 规则引用的展示文本；顺序执行别名不输出该字段 |
 | `argv` | 仅直接执行别名（`[1, program, args...]`）输出：解析后的 argv 数组，`argv[0]` 是程序；其他别名不输出该字段 |

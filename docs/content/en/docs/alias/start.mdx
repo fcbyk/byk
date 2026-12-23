@@ -31,7 +31,7 @@ byk test
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory. So short names work the moment you enter the directory; if a name exists in both, it is a conflict and `byk <key>` asks you to pick a file.
+`*.byk.json` files in the current directory are merged in by default. So short names work the moment you enter the directory; if a name exists in more than one file, it is a conflict and `byk <key>` asks you to pick a file.
 
 ### Keep It Out of the Directory
 
@@ -49,14 +49,9 @@ byk dev                  # not found
 byk --scope work@run dev # the only way to call it
 ```
 
-### Make It Available in Your Home Directory
+### Current Directory Only
 
-```bash
-cp run.byk.json ~/.byk/alias/
-byk dev
-```
-
-Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
+Alias files are read from the current directory only; there is no global directory. To reuse a file, place it in the directory of the project that needs it.
 
 ### Going Further
 

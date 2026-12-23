@@ -190,8 +190,8 @@ fn split_target(
         };
         let Some(file_key) = resolve::parse_scope_value(layout, value) else {
             return Err(trf!(
-                "invalid scope: {} (expected DOMAIN@NAME)",
-                "无效作用域：{}（应为 DOMAIN@NAME）",
+                "invalid scope: {} (expected work@NAME)",
+                "无效作用域：{}（应为 work@NAME）",
                 value
             ));
         };
@@ -206,8 +206,8 @@ fn split_target(
     if scope.is_none() && head.contains('@') {
         let Some(file_key) = resolve::parse_scope_value(layout, head) else {
             return Err(trf!(
-                "invalid scope: {} (expected DOMAIN@NAME)",
-                "无效作用域：{}（应为 DOMAIN@NAME）",
+                "invalid scope: {} (expected work@NAME)",
+                "无效作用域：{}（应为 work@NAME）",
                 head
             ));
         };

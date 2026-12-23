@@ -353,7 +353,7 @@ mod tests {
             ..Default::default()
         };
         node.conflicted = true;
-        node.sources = vec!["work@a".into(), "alias@b".into()];
+        node.sources = vec!["work@a".into(), "work@b".into()];
         merged.insert("world".into(), node);
 
         assert_eq!(
@@ -370,7 +370,7 @@ mod tests {
             ..Default::default()
         };
         node.conflicted = true;
-        node.sources = vec!["work@a".into(), "alias@b".into()];
+        node.sources = vec!["work@a".into(), "work@b".into()];
         node.children.insert(
             "build".into(),
             MergedNode {
@@ -441,7 +441,7 @@ mod tests {
         insert_nested_alias(&mut merged, "deploy", "dev", "deploy-dev.sh");
         insert_nested_alias(&mut merged, "deploy", "prod", "deploy-prod.sh");
         if let Some(node) = merged.get_mut("deploy") {
-            node.sources = vec!["work@p".into(), "alias@g".into()];
+            node.sources = vec!["work@p".into(), "work@g".into()];
         }
         let result = format_lines(&merged);
         assert_eq!(result, vec!["  deploy  Alias group #merge-2".to_string()]);

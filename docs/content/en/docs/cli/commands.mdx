@@ -120,19 +120,18 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
 | `byk --scope <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
 
-The merged space consists of the alias directory `~/.byk/alias/` and the current directory; both join the merge. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
+The merged space consists of the alias files in the current directory only; every file has equal standing, and there is no global alias directory. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
 
 ```bash
 byk dev build                        # merged-space path
 byk --scope work@run build           # build from ./run.byk.json
-byk --scope alias@work deploy        # deploy from ~/.byk/alias/work.byk.json
 ```
 
 Both forms share one addressing rule: **descend by spaces, longest prefix wins, stop at a leaf, and the remaining words are arguments**. A node is either a leaf or a group, never both (see [Alias Configuration](/docs/alias/config)), so there is no ambiguity about where the path ends — no argument ever gets swallowed as a path segment.
 
 ### File scope `--scope`
 
-The value is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are.
+The value is a **file address**: `domain@file`. The domain is mandatory; the only domain is `work` (the current directory), and `work@` addresses the anonymous `.byk.json` there. `work` may be abbreviated to any of its prefixes (`w@` / `wo@` / `wor@`); file names and alias keys never are.
 
 ```bash
 byk --scope work@ops deploy prod   # only ./ops.byk.json
@@ -172,10 +171,9 @@ Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Domains:
   work@<name>   Alias files in the current directory
-  alias@<name>  Alias files under the CLI home
 ```
 
-A domain entry is `name@<name>` plus a fixed description: `work` follows the calling directory, and `alias` points at `~/.byk/alias/`.
+A domain entry is `name@<name>` plus a fixed description: `work` follows the calling directory.
 
 ### Diagnostics
 
@@ -220,7 +218,7 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
-- after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
+- after `--scope` it offers the file address (`work@`), then only that file's keys;
 - after `-c` it offers the builtin names, then that command's own grammar: `-c resolve ` offers its options until the key.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.

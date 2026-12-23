@@ -7,8 +7,6 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use super::scope::Scope;
-
 /// 执行方式，三态互斥。
 ///
 /// 交互要求说话（模板 / 占位符提示 / Enter 确认），静默要求闭嘴，两者天然互斥。
@@ -325,9 +323,8 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 /// 单个别名文件的数据结构。
 #[derive(Debug, Clone)]
 pub struct AliasFile {
-    /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
+    /// 文件 key: "work@release" | "work@"
     pub key: String,
-    pub scope: Scope,
     /// 过滤后的原始 JSON（已去除 --cwd/--mode/--private/--paths/--var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,

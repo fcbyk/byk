@@ -290,7 +290,7 @@ mod tests {
     fn ambiguity_points_at_scope() {
         let failure = LookupFailure::AliasAmbiguous {
             path: "deploy".into(),
-            sources: vec!["alias@work".into(), "work@run".into()],
+            sources: vec!["work@alias".into(), "work@run".into()],
         };
         assert!(failure.message().contains("byk --scope work@run deploy"));
     }

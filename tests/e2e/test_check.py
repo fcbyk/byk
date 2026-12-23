@@ -6,7 +6,7 @@ import json
 def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
 
-    result = runner.run(cwd=str(tmp_path))
+    result = runner.run()
 
     assert result.returncode == 0
     assert result.stderr == ""
@@ -26,7 +26,7 @@ def test_dashboard_banner_counts_problem_files(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
     runner.prepare_alias_file("gone", '"missing.byk.json"')
 
-    result = runner.run(cwd=str(tmp_path))
+    result = runner.run()
 
     assert result.returncode == 0
     lines = result.stdout.splitlines()
@@ -47,7 +47,7 @@ def test_help_shows_the_problem_frame(runner, tmp_path):
     """`-h` 的框也换成问题汇总：装饰可以关，诊断不能关"""
     runner.prepare_alias_file("gone", '"missing.byk.json"')
 
-    result = runner.run("-h", cwd=str(tmp_path))
+    result = runner.run("-h")
 
     assert result.returncode == 0
     lines = result.stdout.splitlines()
@@ -62,7 +62,7 @@ def test_help_shows_the_problem_frame(runner, tmp_path):
 def test_check_clean_report(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 0
     assert result.stderr == ""
@@ -73,7 +73,7 @@ def test_check_groups_details_and_counts_levels(runner, tmp_path):
     runner.prepare_alias_file("gone", '"missing.byk.json"')
     runner.prepare_alias_json("env", {"hi": {"--cmd": "echo hi", "--mode": "interactiv"}})
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
     assert "Scanned 2 alias files; 2 have problems (1 error, 1 warning)." in result.stdout
@@ -87,25 +87,15 @@ def test_check_is_silent_during_normal_execution(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo still-works"})
     runner.prepare_alias_file("gone", '"missing.byk.json"')
 
-    result = runner.run("hi", cwd=str(tmp_path))
+    result = runner.run("hi")
 
     assert result.returncode == 0
     assert "still-works" in result.stdout
     assert result.stderr == ""
 
 
-def test_check_dedupes_files_scanned_twice(runner):
-    alias_dir = runner.byk_dir / "alias"
-    runner.prepare_alias_json("ok", {"hi": "echo hi"})
-
-    result = runner.run("-c", "check", cwd=str(alias_dir))
-
-    assert result.returncode == 0
-    assert result.stdout == "Scanned 1 alias file; no problems.\n"
-
-
 def test_check_rejects_arguments(runner, tmp_path):
-    result = runner.run("-c", "check", "extra", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "extra")
 
     assert result.returncode == 1
     assert "takes no arguments" in result.stderr
@@ -138,7 +128,7 @@ def test_check_reports_unloadable_files(runner, tmp_path):
     runner.prepare_alias_file("broken", "{not json")
     runner.prepare_alias_file("root", "42")
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
     assert "invalid JSON" in result.stdout
@@ -157,13 +147,13 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
         },
     )
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
-    assert 'alias "alias@bad.cmd": --cmd must be a string' in result.stdout
-    assert 'alias "alias@bad.cwd": --cwd must be a string' in result.stdout
-    assert 'alias "alias@bad.desc": --desc must be a string' in result.stdout
-    assert 'group "alias@bad.group": --cwd must be a string' in result.stdout
+    assert 'alias "work@bad.cmd": --cmd must be a string' in result.stdout
+    assert 'alias "work@bad.cwd": --cwd must be a string' in result.stdout
+    assert 'alias "work@bad.desc": --desc must be a string' in result.stdout
+    assert 'group "work@bad.group": --cwd must be a string' in result.stdout
 
 
 def test_check_reports_invalid_keys(runner, tmp_path):
@@ -178,15 +168,15 @@ def test_check_reports_invalid_keys(runner, tmp_path):
         },
     )
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
     assert "4 errors" in result.stdout
-    assert 'alias "alias@bad.hello world": key contains a space; ignored' in result.stdout
-    assert 'alias "alias@bad.bad@key": key contains `@`; ignored' in result.stdout
-    assert 'alias "alias@bad.bad.key": key contains `.`; ignored' in result.stdout
+    assert 'alias "work@bad.hello world": key contains a space; ignored' in result.stdout
+    assert 'alias "work@bad.bad@key": key contains `@`; ignored' in result.stdout
+    assert 'alias "work@bad.bad.key": key contains `.`; ignored' in result.stdout
     assert (
-        'alias "alias@bad.group.nested key": key contains a space; ignored'
+        'alias "work@bad.group.nested key": key contains a space; ignored'
         in result.stdout
     )
 
@@ -197,7 +187,7 @@ def test_check_reports_file_level_metadata_types(runner, tmp_path):
         '{"--private":"ture","--cwd":42,"--paths":"nope","ok":"echo ok"}',
     )
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
     assert (
@@ -213,7 +203,7 @@ def test_check_reports_non_string_paths_entries(runner, tmp_path):
         "meta", '{"--paths":["./bin",42],"ok":"echo ok"}'
     )
 
-    result = runner.run("-c", "check", cwd=str(tmp_path))
+    result = runner.run("-c", "check")
 
     assert result.returncode == 1
     assert "--paths contains 1 non-string entry" in result.stdout
@@ -223,7 +213,7 @@ def test_check_findings_stay_silent_on_execution(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
     runner.prepare_alias_file("broken", "{not json")
 
-    result = runner.run("hi", cwd=str(tmp_path))
+    result = runner.run("hi")
 
     assert result.returncode == 0
     assert "hi" in result.stdout
@@ -232,7 +222,7 @@ def test_check_findings_stay_silent_on_execution(runner, tmp_path):
 
 def test_check_is_completed_with_description(runner, tmp_path):
     result = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "ch", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "ch"
     )
 
     assert result.returncode == 0
@@ -240,7 +230,7 @@ def test_check_is_completed_with_description(runner, tmp_path):
 
 
 def test_check_help_lists_its_own_options(runner, tmp_path):
-    result = runner.run("-c", "check", "-h", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "-h")
 
     assert result.returncode == 0, result.stderr
     assert "Usage: byk -c check [OPTIONS]" in result.stdout
@@ -249,7 +239,7 @@ def test_check_help_lists_its_own_options(runner, tmp_path):
 
 
 def test_check_rejects_unknown_options(runner, tmp_path):
-    result = runner.run("-c", "check", "--bogus", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "--bogus")
 
     assert result.returncode == 1
     assert "Unknown option: --bogus" in result.stderr
@@ -260,7 +250,7 @@ def test_api_check_clean_report(runner, tmp_path):
     """无问题时返回空 items，退出码 0"""
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
 
-    result = runner.run("-c", "check", "--json", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "--json")
 
     assert result.returncode == 0
     assert result.stderr == ""
@@ -279,7 +269,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
         "env", {"hi": {"--cmd": "echo hi", "--mode": "activ"}}
     )
 
-    result = runner.run("-c", "check", "--json", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "--json")
 
     assert result.returncode == 1
     payload = json.loads(result.stdout)
@@ -288,14 +278,14 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
     assert payload["warnings"] == 1
 
     by_path = {item["path"]: item for item in payload["items"]}
-    assert by_path[str(gone)]["level"] == "error"
-    assert "root must be a JSON object" in by_path[str(gone)]["message"]
-    assert by_path[str(env)]["level"] == "warning"
-    assert "--mode must be one of" in by_path[str(env)]["message"]
+    assert by_path[str(gone.resolve())]["level"] == "error"
+    assert "root must be a JSON object" in by_path[str(gone.resolve())]["message"]
+    assert by_path[str(env.resolve())]["level"] == "warning"
+    assert "--mode must be one of" in by_path[str(env.resolve())]["message"]
 
 
 def test_api_check_rejects_arguments(runner, tmp_path):
-    result = runner.run("-c", "check", "extra", cwd=str(tmp_path))
+    result = runner.run("-c", "check", "extra")
 
     assert result.returncode == 1
     assert "takes no arguments" in result.stderr

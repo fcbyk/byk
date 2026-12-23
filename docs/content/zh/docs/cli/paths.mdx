@@ -5,26 +5,23 @@ description: byk -c paths —— byk 在 CLI 主目录里使用的目录
 
 # Paths
 
-`byk -c paths` 打印 byk 在 CLI 主目录里使用的三个目录，仅此而已：
+`byk -c paths` 打印 byk 在 CLI 主目录里使用的两个位置，仅此而已：
 
 ```text title="byk -c paths"
 CLI Home: /Users/you/.byk
-Alias: /Users/you/.byk/alias
 Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` 是 byk 的家目录 `~/.byk`
-- `Alias` 是 `alias` 域的固定根目录 `~/.byk/alias`，不能改
 - `Config` 是 `byk -c config` 改的设置文件
 
-不带 `alias-files` 时，它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——三个值只回答「在哪」。
+不带 `alias-files` 时，它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——两个值只回答「在哪」。
 
 ## JSON
 
 ```json title="byk -c paths --json"
 {
   "root": "/Users/you/.byk",
-  "alias": "/Users/you/.byk/alias",
   "config": "/Users/you/.byk/cli/byk.config.json"
 }
 ```
@@ -33,13 +30,12 @@ Config: /Users/you/.byk/cli/byk.config.json
 
 ## 别名文件
 
-`byk -c paths alias-files [域名]` 扫描别名文件，按域分组逐行输出每个文件的 key 与绝对路径（`alias` 在前，`work` 在后，组间用一行横线分隔）。可接一个域名只看该域（`alias` 或 `work`）；未知域名报错并列出可选域名。
+`byk -c paths alias-files` 扫描当前目录的别名文件，逐行输出每个文件的 key 与绝对路径。
 
 ```text title="byk -c paths alias-files"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
 work@hello: /Users/you/proj/hello.byk.json
 ```
 
-`--json` 输出 `key → path` 映射：给 `域名` 时是该域的映射，省略时是以域名为键的对象。空域会跳过。
+`--json` 输出 `key → path` 映射。
 
-除 `alias-files [域名]`、`--json` 与 `-h` 之外的参数都是错误，退出码 1。
+除 `alias-files`、`--json` 与 `-h` 之外的参数都是错误，退出码 1。

@@ -22,7 +22,7 @@ The result is always JSON, with the fields listed below.
 | Field | Meaning |
 |-------|---------|
 | `key` | The matched alias path inside the file (scope value and arguments excluded), dot-joined: `build`, `dev.build` |
-| `source` | The file key that matched, e.g. `work@run` / `alias@ops` |
+| `source` | The file key that matched, e.g. `work@run` / `work@ops` |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
 | `command` | Shell aliases: the final command with placeholders resolved when non-interactive (arguments are already quoted for the shell, so it can go straight to `sh -c`), or **the unresolved template** when interactive. Direct-exec aliases: a shell-quoted display rendering. Sequence aliases omit this field |
 | `argv` | Emitted only for direct-exec aliases (`[1, program, args...]`): the resolved argv array with `argv[0]` as the program; other aliases omit this field |

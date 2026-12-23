@@ -2,7 +2,8 @@
 
 ### 破坏性变更
 
-- **自定义文件域**：只保留固定的 `work` 与 `alias` 两个域——两者固定参与合并，根目录分别是当前目录与 `~/.byk/alias`；`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
+- **只保留 `work` 一个域**：移除 `alias` 域与全局 `~/.byk/alias` 目录——只剩以当前目录为根的 `work` 域，只扫描当前目录的 `*.byk.json`；`work@` 及其前缀（`w@`、`wo@`、`wor@`）照旧可用，`alias@…` 地址被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 不再接受域名参数，`--scope` 只接受 `work@NAME` / `work@`
+- **自定义文件域**：`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
 - **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容
 - **`net` 配置与网络请求**：`net` 模块与 `byk -c config` 的 `net` 分组被移除——byk 不再发起任何网络请求
@@ -32,7 +33,7 @@
 - **命令数组**：`--cmd` 与简写叶子值可以写成数组，首位可选模式——`0` 把其余字符串拼成一条 shell 命令，`1` 直接执行 `[1, program, args...]`（不经 shell），`2` 按顺序执行本文件内的 `[2, alias.path, ...]` 别名；不写模式默认 `0`
 - **依赖变量**：新增 `${py_venv_init}` / `${init_deps}`（创建 venv 与依赖目录的成品命令）与 `${file_stem}`（文件自己的 stem）；`${deps_dir}` / `${deps_pip_bin}` / `${deps_npm_bin}` / `${python}` 照旧
 - **`skill`**：`byk -c skill` 安装或打印内嵌的 agent skill——`stdout` 打印，`--force` 覆盖非 byk 生成的文件
-- **`paths alias-files`**：`byk -c paths alias-files` 列出扫描到的别名文件，可限定一个域名，`--json` 输出 `key → path` 映射
+- **`paths alias-files`**：`byk -c paths alias-files` 列出当前目录扫描到的别名文件，`--json` 输出 `key → path` 映射
 - **`-c` 前缀**：`-c` 后可用唯一前缀指定内置命令——`byk -c p` → `paths`；有歧义时列出匹配项
 - **短横线别名**：普通别名 key 可以以 `-` 开头；`--` 结束 CLI 选项解析——`byk -- -deploy`
 - **交互确认**：最终确认改为按单个 `y`/`n` 键，不再需要回车——`y` 立即执行，`n` 取消，其他按键提示后继续等待
