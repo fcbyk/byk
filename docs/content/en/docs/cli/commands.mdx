@@ -9,14 +9,14 @@ byk's command line has two paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <FILE>`, `-c <COMMAND>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <FILE>`, `--only-resolve`, `-c <COMMAND>` |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized at the start only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `list` prints the merged aliases, `paths` prints byk's directories, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup. `--only-resolve` resolves an alias to JSON without running it and pairs with `--scope`.
 
 ## Options
 
@@ -25,13 +25,14 @@ Options are recognized in the first token only; every other first word is an ali
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
 | `--scope <FILE>` | Run aliases from one file only |
+| `--only-resolve` | Print an alias's resolved JSON without running it |
 | `-c <COMMAND>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. `--only-resolve` takes no fixed value: alias paths and arguments follow directly, and it may be paired with `--scope` in either order. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
 
-`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`. All four global options are recognized in the first token only.
+`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`; `--only-resolve` and `-c` are likewise exclusive (`--only-resolve and -c cannot be combined`). `--scope` and `--only-resolve` work together in either order. Global options are recognized at the start only.
 
-`--` is the option terminator, recognized by the main CLI while parsing global options; for example `byk -- -deploy` treats `-deploy` as an alias path. `byk -c resolve` also supports `--` in its own option parsing to address aliases starting with `-`. Other `-c` built-ins do not automatically support `--`; whether they do depends on each command's own grammar.
+`--` is the option terminator, recognized by the main CLI while parsing global options; for example `byk -- -deploy` treats `-deploy` as an alias path. `--only-resolve` also supports `--` to address aliases starting with `-`: `byk --only-resolve -- -deploy`. Other `-c` built-ins do not automatically support `--`; whether they do depends on each command's own grammar.
 
 `-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk -c list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
@@ -47,6 +48,7 @@ Options:
   --version, -V   Print version
   --help, -h      Print help
   --scope <FILE>  Run aliases from one file only
+  --only-resolve  Print an alias's resolved JSON without running it
   -c <COMMAND>    Run a builtin command
 
 Aliases:
@@ -67,7 +69,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`check`, `config`, `completion`, `list`, `paths`, `resolve`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
+`check`, `config`, `completion`, `list`, `paths`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
 
 | Command | What it does |
 |---------|--------------|
@@ -76,18 +78,17 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
 | `byk -c paths [alias-files] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
-| `byk -c resolve [--scope <file>] <key> [args...]` | Shows what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
 
-- `-h` works before or after a command: `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` and `resolve` layer the same way; `check` takes only its own options.
+- `-h` works before or after a command: `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` layers the same way; `check` takes only its own options.
 - Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `completion` still runs.
 - completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`completion ` offers its commands and shell names).
 
 ### Running a builtin with `-c`
 
-`-c` takes the command name, and every word after it belongs to that command: `byk -c resolve dev`, `byk -c config set lang zh`.
+`-c` takes the command name, and every word after it belongs to that command: `byk -c list`, `byk -c config set lang zh`.
 
-A command name may be abbreviated to a unique prefix — `byk -c p` runs `paths`, `byk -c res` runs `resolve`; an ambiguous prefix such as `byk -c co` reports `Ambiguous builtin: co (matches: config, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
+A command name may be abbreviated to a unique prefix — `byk -c p` runs `paths`, `byk -c sk` runs `skill`; an ambiguous prefix such as `byk -c co` reports `Ambiguous builtin: co (matches: config, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
 
 ```bash
 $ byk -c nope
@@ -107,7 +108,6 @@ Commands:
   completion  manage shell completion
   list        list aliases in the merge space
   paths       print the directories byk uses
-  resolve     show what an alias would run
   skill       install or print the agent skill
 
 Each command explains its own arguments: byk -c <COMMAND> -h
@@ -119,6 +119,7 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 |------|-------------|
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
 | `byk --scope <file> <path...> [args...]` | Walk **one file only** by space-separated words |
+| `byk --only-resolve [--scope <file>] <path...> [args...]` | Resolve to JSON without running — see [Resolve](/docs/cli/resolve) |
 
 The merged space consists of the alias files in the current directory only; every file has equal standing, and there is no global alias directory. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
 
@@ -138,7 +139,7 @@ byk --scope ops deploy prod   # only ./ops.byk.json
 byk --scope . build           # only ./.byk.json
 ```
 
-It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ops resolve ...` the `resolve` is looked up as an alias in that file.
+It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ops resolve ...` the `resolve` is looked up as an alias in that file. With `--only-resolve`, `--scope` likewise limits the lookup to that one file: `byk --only-resolve --scope ops build` (or `byk --scope ops --only-resolve build`).
 
 With no path it lists every alias in the file (`byk --scope ops -h` is the same); landing on a group lists its sub-aliases:
 
@@ -200,7 +201,7 @@ The first word after `byk` is treated as an alias, with only the four global opt
 | `--scope` | Option |
 | `-c` | Option |
 
-Everything else is free — even words like `version`, `paths`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Built-in commands claim no name, so an alias called `resolve` and `-c resolve` are two different things.
+Everything else is free — even words like `version`, `paths`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Built-in commands claim no name, so an alias called `resolve` and the `--only-resolve` option are two different things.
 
 ## Match Order
 
@@ -219,7 +220,7 @@ Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
 - after `--scope` it offers the current directory's alias file keys (`ops` / `.`), then only that file's keys;
-- after `-c` it offers the builtin names, then that command's own grammar: `-c resolve ` offers its options until the key.
+- after `--only-resolve` it completes alias paths like a direct call; `--only-resolve --scope <file> ` completes only that file's keys.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 

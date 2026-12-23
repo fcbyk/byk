@@ -3,7 +3,7 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`-c`、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--only-resolve`、`-c`、别名。
 ///
 /// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余一律是别名。
 #[derive(Debug, PartialEq, Eq)]
@@ -16,12 +16,21 @@ pub(crate) enum Route {
     ScopeUsage,
     /// `--scope <file>` 换掉查找的根，其余词交给别名。
     Scope { file: String, args: Vec<String> },
+    /// `--only-resolve [--scope <file>] [--] <key> [args...]`：只解析别名并输出 JSON。
+    OnlyResolve {
+        scope: Option<String>,
+        words: Vec<String>,
+    },
+    /// `--only-resolve --scope` 没跟文件。
+    OnlyResolveMissingScopeFile,
     /// `byk -c` 没跟命令名：打内置命令表与这个选项的用法。
     CommandUsage,
     /// `-c <name>`：名字只在内置命令表里找，不回落到别名。
     Command { name: String, args: Vec<String> },
     /// 两个带值的全局选项同时出现：`--scope` 与 `-c` 都指定在哪运行，互斥。
     Conflict,
+    /// `--only-resolve` 与 `-c` 互斥：前者只解析别名，后者只跑内置命令。
+    OnlyResolveConflict,
     /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
     UnknownOption { option: String },
     /// 默认路由：合并空间按空格寻址。
@@ -55,6 +64,9 @@ impl Cli {
             Some("--scope") => match args.get(1) {
                 Some(value) if !value.starts_with('-') => match args.get(2).map(String::as_str) {
                     Some("-c") => Route::Conflict,
+                    Some("--only-resolve") => {
+                        parse_only_resolve_tail(Some(value.clone()), &args[3..])
+                    }
                     Some("--") => Route::Scope {
                         file: value.clone(),
                         args: args[3..].to_vec(),
@@ -66,9 +78,11 @@ impl Cli {
                 },
                 _ => Route::ScopeUsage,
             },
+            Some("--only-resolve") => parse_only_resolve(&args[1..]),
             // 和 `--scope` 同一套取值规矩：以 `-` 开头的不是命令名，按没给处理。
             Some("-c") => match args.get(1).map(String::as_str) {
                 Some("--scope") => Route::Conflict,
+                Some("--only-resolve") => Route::OnlyResolveConflict,
                 Some("--") => match args.get(2) {
                     Some(name) if !name.starts_with('-') => Route::Command {
                         name: name.clone(),
@@ -91,6 +105,37 @@ impl Cli {
         };
 
         Self { route }
+    }
+}
+
+/// `--only-resolve` 之后：可选一个 `--scope <file>`，然后 `--` 或直接是别名路径。
+fn parse_only_resolve(rest: &[String]) -> Route {
+    if rest.first().map(String::as_str) == Some("--scope") {
+        return match rest.get(1) {
+            Some(value) if !value.starts_with('-') => {
+                parse_only_resolve_tail(Some(value.clone()), &rest[2..])
+            }
+            _ => Route::OnlyResolveMissingScopeFile,
+        };
+    }
+    parse_only_resolve_tail(None, rest)
+}
+
+/// `--only-resolve` 的尾部：`--` 结束选项解析，其余以 `-` 开头的词报未知选项。
+fn parse_only_resolve_tail(scope: Option<String>, tail: &[String]) -> Route {
+    match tail.first().map(String::as_str) {
+        Some("--") => Route::OnlyResolve {
+            scope,
+            words: tail[1..].to_vec(),
+        },
+        Some("-c") => Route::OnlyResolveConflict,
+        Some(word) if word.starts_with('-') => Route::UnknownOption {
+            option: word.to_string(),
+        },
+        _ => Route::OnlyResolve {
+            scope,
+            words: tail.to_vec(),
+        },
     }
 }
 
@@ -273,6 +318,113 @@ mod tests {
             parse(&["hello", "-c", "print"]),
             Route::Alias {
                 words: vec!["hello".into(), "-c".into(), "print".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn only_resolve_takes_the_alias_and_its_arguments() {
+        assert_eq!(
+            parse(&["--only-resolve", "dev", "build", "--env", "prod"]),
+            Route::OnlyResolve {
+                scope: None,
+                words: vec!["dev".into(), "build".into(), "--env".into(), "prod".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn only_resolve_pairs_with_scope_in_either_order() {
+        let expected = Route::OnlyResolve {
+            scope: Some("ops".into()),
+            words: vec!["build".into()],
+        };
+        assert_eq!(
+            parse(&["--only-resolve", "--scope", "ops", "build"]),
+            expected
+        );
+        assert_eq!(
+            parse(&["--scope", "ops", "--only-resolve", "build"]),
+            expected
+        );
+    }
+
+    #[test]
+    fn only_resolve_supports_double_dash_for_dash_prefixed_keys() {
+        assert_eq!(
+            parse(&["--only-resolve", "--", "-deploy"]),
+            Route::OnlyResolve {
+                scope: None,
+                words: vec!["-deploy".into()],
+            }
+        );
+        assert_eq!(
+            parse(&["--only-resolve", "--scope", "ops", "--", "-deploy"]),
+            Route::OnlyResolve {
+                scope: Some("ops".into()),
+                words: vec!["-deploy".into()],
+            }
+        );
+        assert_eq!(
+            parse(&["--scope", "ops", "--only-resolve", "--", "-deploy"]),
+            Route::OnlyResolve {
+                scope: Some("ops".into()),
+                words: vec!["-deploy".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn only_resolve_rejects_other_leading_options() {
+        assert_eq!(
+            parse(&["--only-resolve", "--bogus", "build"]),
+            Route::UnknownOption {
+                option: "--bogus".into()
+            }
+        );
+        assert_eq!(
+            parse(&["--scope", "ops", "--only-resolve", "--bogus"]),
+            Route::UnknownOption {
+                option: "--bogus".into()
+            }
+        );
+    }
+
+    #[test]
+    fn only_resolve_without_a_key_is_left_to_the_caller() {
+        assert_eq!(
+            parse(&["--only-resolve"]),
+            Route::OnlyResolve {
+                scope: None,
+                words: vec![],
+            }
+        );
+        assert_eq!(
+            parse(&["--only-resolve", "--scope"]),
+            Route::OnlyResolveMissingScopeFile
+        );
+        assert_eq!(
+            parse(&["--only-resolve", "--scope", "--help"]),
+            Route::OnlyResolveMissingScopeFile
+        );
+    }
+
+    #[test]
+    fn only_resolve_and_command_option_are_mutually_exclusive() {
+        assert_eq!(
+            parse(&["--only-resolve", "-c", "paths"]),
+            Route::OnlyResolveConflict
+        );
+        assert_eq!(
+            parse(&["-c", "--only-resolve", "paths"]),
+            Route::OnlyResolveConflict
+        );
+        // 别名参数里的 `-c` 仍归别名
+        assert_eq!(
+            parse(&["--only-resolve", "build", "-c", "paths"]),
+            Route::OnlyResolve {
+                scope: None,
+                words: vec!["build".into(), "-c".into(), "paths".into()],
             }
         );
     }

@@ -2,7 +2,7 @@
 
 ### Breaking Changes
 
-- **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned, and `--scope` takes a plain file key (`hello`) or `.` for the anonymous `.byk.json`; `work@NAME` is rejected, `paths` drops the `alias` field, `paths alias-files` keys carry no prefix, `resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(hello).aaa.bbb` / `().aaa.bbb`, and the `--scope` page lists `Files:` as `<name>` and `.`
+- **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned, and `--scope` takes a plain file key (`hello`) or `.` for the anonymous `.byk.json`; `work@NAME` is rejected, `paths` drops the `alias` field, `paths alias-files` keys carry no prefix, `--only-resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(hello).aaa.bbb` / `().aaa.bbb`, and the `--scope` page lists `Files:` as `<name>` and `.`
 - **Custom file domains**: the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
 - **`file` builtin**: the entire `byk -c file` builtin is removed — `init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, and `merge` are all gone (link files and the `tap:` source prefix went with them); edit `*.byk.json` files directly, and run aliases from one file with `--scope`
 - **`--clone` attribute**: the `--clone` copy tag is removed from alias files — nothing is filtered out of copies
@@ -12,7 +12,7 @@
 
 ### Features
 
-- **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `resolve` emits the expanded `sequence` paths
+- **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `--only-resolve` emits the expanded `sequence` paths
 
 ## v0.13.0 (2026-12-21)
 

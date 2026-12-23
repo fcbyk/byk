@@ -1,10 +1,16 @@
 //! 别名调用：合并空间按空格查找；`--scope` 时只在一个文件里查找。
+//! `--only-resolve` 走同一条查找路径，只是把结果写成 JSON 而不是执行。
+
+use serde::Serialize;
 
 use crate::execution;
-use crate::model::PathLayout;
+use crate::i18n::tr;
+use crate::model::{Mode, PathLayout};
 use crate::outcome::{CommandResult, Outcome};
 use crate::resolve;
 use crate::resolve::{GroupView, LookupFailure};
+use crate::utils::io::write_stdout;
+use crate::utils::json;
 
 /// 在合并空间里查找并执行；落在分组时返回该分组。
 pub fn run(tokens: &[String], layout: &PathLayout) -> CommandResult {
@@ -39,6 +45,69 @@ pub fn run_scoped(file_key: &str, tokens: &[String], layout: &PathLayout) -> Com
         }
         Err(failure) => Err(failure.message()),
     }
+}
+
+/// `--only-resolve`：只读地解析别名并输出 JSON，不执行、不写磁盘。
+///
+/// 查找规则与执行一致：合并空间或 `--scope` 指定的单个文件，空格逐词下钻。
+pub fn run_only_resolve(
+    file_key: Option<&str>,
+    tokens: &[String],
+    layout: &PathLayout,
+) -> CommandResult {
+    if tokens.is_empty() {
+        return Err(tr!("missing <key>", "缺少 <键>").to_string());
+    }
+    let hit = match file_key {
+        Some(file_key) => resolve::lookup_scoped(layout, file_key, tokens),
+        None => resolve::lookup(layout, tokens),
+    };
+    let hit = match hit {
+        Ok(hit) => hit,
+        Err(failure) => return Err(failure.message()),
+    };
+
+    let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
+    let response = ResolveResponse {
+        key: hit.key.clone(),
+        source: hit.resolved.source.clone(),
+        source_path: hit.resolved.source_path.clone(),
+        command: rc.command,
+        argv: rc.argv,
+        sequence: rc.sequence,
+        cwd: rc.cwd,
+        paths: rc.paths,
+        mode: rc.mode.as_str(),
+        interactive: rc.mode == Mode::Interactive,
+        description: rc.description,
+    };
+
+    write_stdout(json::pretty_line(&response)?.as_bytes())?;
+    Ok(Outcome::Done)
+}
+
+/// 别名解析后的完整信息，供编辑器/插件直接执行。
+#[derive(Serialize)]
+struct ResolveResponse {
+    key: String,
+    source: String,
+    #[serde(rename = "sourcePath")]
+    source_path: Option<std::path::PathBuf>,
+    /// 顺序执行别名为 `None`，不输出该字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    /// 直接执行别名的 argv；shell 别名与顺序执行别名不输出该字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    argv: Option<Vec<String>>,
+    /// 顺序执行别名的目标别名路径列表；其他别名不输出该字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence: Option<Vec<String>>,
+    cwd: std::path::PathBuf,
+    paths: Vec<String>,
+    /// `normal` / `interactive` / `silent`
+    mode: &'static str,
+    interactive: bool,
+    description: Option<String>,
 }
 
 fn finish(hit: resolve::LookupMatch) -> CommandResult {

@@ -91,7 +91,7 @@ fn dynamic_descriptions(
     layout: &PathLayout,
 ) -> HashMap<String, String> {
     // `--scope` 的值就是文件 key，候选附带文件路径；其他位置候选是别名，描述由下方补
-    let mut descriptions = if args.len() == 2 && args[0] == "--scope" {
+    let mut descriptions = if completing_scope_file_key(args) {
         file_key_descriptions(candidates, layout)
     } else {
         HashMap::new()
@@ -136,6 +136,10 @@ fn describe_in(candidate: &str) -> Option<&'static str> {
             "Run aliases from one file only",
             "只在一个文件里运行别名"
         )),
+        "--only-resolve" => Some(tr!(
+            "Print an alias's resolved JSON without running it",
+            "把别名解析成 JSON 而不执行"
+        )),
         "-c" => Some(tr!("Run a builtin command", "运行内置命令")),
         _ => builtin::describe_name(candidate),
     }
@@ -174,9 +178,23 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return merged_top_level_completion(partial, layout);
     }
 
-    // `--scope` 的值与它之后的路径都只在这一个文件里补
+    // `--scope` 的值与它之后的路径都只在这一个文件里补；
+    // `--scope <file> --only-resolve ...` 也是同一条路
     if prev.first().map(String::as_str) == Some("--scope") {
+        if prev.get(2).map(String::as_str) == Some("--only-resolve") {
+            let file_key = prev.get(1).map(String::as_str).unwrap_or_default();
+            let rest = &prev[3..];
+            if rest.first().map(String::as_str) == Some("--") {
+                return scoped_path_completion(file_key, &[], partial, layout);
+            }
+            return scoped_path_completion(file_key, rest, partial, layout);
+        }
         return scope_completion(prev, partial, layout);
+    }
+
+    // `--only-resolve` 之后的补全与直接调用别名一致
+    if prev.first().map(String::as_str) == Some("--only-resolve") {
+        return only_resolve_completion(&prev[1..], partial, layout);
     }
 
     // `-c` 之后：先补命令名，选定后按那个命令自己的语法补
@@ -221,14 +239,9 @@ fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Re
         };
     };
 
-    match builtin::resolve_name(name).and_then(|command| {
-        let args = &words[1..];
-        if command == "resolve" && args.iter().any(|arg| arg == "--") {
-            Some(merged_top_level_completion(partial, layout).candidates)
-        } else {
-            builtin_candidates(command, args, partial, layout)
-        }
-    }) {
+    match builtin::resolve_name(name)
+        .and_then(|command| builtin_candidates(command, &words[1..], partial, layout))
+    {
         Some(candidates) => ResolvedCompletion {
             candidates,
             descriptions: HashMap::new(),
@@ -249,7 +262,6 @@ fn builtin_candidates(
         "config" => Some(builtin::config::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
-        "resolve" => Some(builtin::resolve::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
@@ -281,13 +293,22 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
             descriptions: HashMap::new(),
         };
     };
+    scoped_path_completion(file_key, &prev[2..], partial, layout)
+}
 
+/// 在指定文件里按空格路径补全别名 key。
+fn scoped_path_completion(
+    file_key: &str,
+    path: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> ResolvedCompletion {
     let Ok(file) = resolve::load_scope_file(layout, file_key) else {
         return empty();
     };
 
     let mut current = &file.aliases;
-    for part in &prev[2..] {
+    for part in path {
         match current.get(part) {
             Some(serde_json::Value::Object(inner)) => current = inner,
             _ => return empty(),
@@ -306,6 +327,63 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
     }
     result.candidates.sort();
     result
+}
+
+/// `--only-resolve` 之后的补全：可选 `--scope <file>`，其余按别名路径补。
+fn only_resolve_completion(
+    rest: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> ResolvedCompletion {
+    match rest.first().map(String::as_str) {
+        Some("--scope") => {
+            let Some(file_key) = rest.get(1) else {
+                return ResolvedCompletion {
+                    candidates: address::complete_file_keys(partial, layout),
+                    descriptions: HashMap::new(),
+                };
+            };
+            let path = if rest.get(2).map(String::as_str) == Some("--") {
+                &[][..]
+            } else {
+                &rest[2..]
+            };
+            scoped_path_completion(file_key, path, partial, layout)
+        }
+        Some("--") => merged_top_level_completion(partial, layout),
+        Some(_) => merged_completion(rest, partial, layout),
+        None => {
+            if partial.starts_with('-') {
+                return ResolvedCompletion {
+                    candidates: ["--scope"]
+                        .into_iter()
+                        .filter(|flag| flag.starts_with(partial))
+                        .map(str::to_string)
+                        .collect(),
+                    descriptions: HashMap::new(),
+                };
+            }
+            merged_completion(&[], partial, layout)
+        }
+    }
+}
+
+/// 按合并空间里的别名路径补全；路径不命中时返回空结果。
+fn merged_completion(path: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
+    match merged_path_completion(path, partial, layout) {
+        Some((candidates, descriptions)) => ResolvedCompletion {
+            candidates,
+            descriptions,
+        },
+        None => empty(),
+    }
+}
+
+/// 当前是不是在补 `--scope` 的文件 key（`--scope <partial>` 或
+/// `--only-resolve --scope <partial>`）。
+fn completing_scope_file_key(args: &[String]) -> bool {
+    matches!(args, [scope, _] if scope == "--scope")
+        || matches!(args, [only, scope, _] if only == "--only-resolve" && scope == "--scope")
 }
 
 /// 候选摘要：分组看 `--desc`，叶子看 `--cmd`；都没有就不给描述。
@@ -446,7 +524,15 @@ fn same_dir(dir: &std::path::Path) -> bool {
     canonical(dir) == canonical(&cwd)
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope", "-c"];
+const GLOBAL_FLAGS: &[&str] = &[
+    "--version",
+    "-V",
+    "--help",
+    "-h",
+    "--scope",
+    "--only-resolve",
+    "-c",
+];
 
 /// 顶层补全：全局开关与顶级别名（合并树 key）。内置命令只从 `-c` 之后补。
 ///
@@ -934,6 +1020,63 @@ mod tests {
 
         // 叶子没有子层：后面不该冒出别的文件的 key
         assert!(candidates(&words(&["--scope", "release", "deploy", ""]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn only_resolve_completes_merged_aliases() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({"build": "echo build", "deploy": {"prod": "echo prod"}}),
+        );
+
+        assert_eq!(
+            candidates(&words(&["--only-resolve", "b"]), &env.layout),
+            vec!["build".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--only-resolve", "deploy", ""]), &env.layout),
+            vec!["prod".to_string()]
+        );
+        // 刚打完选项、空格之后：补 `--scope` 与合并空间别名
+        let resolved = resolve_completion(&words(&["--only-resolve", "--s"]), &env.layout);
+        assert_eq!(resolved.candidates, vec!["--scope".to_string()]);
+    }
+
+    #[test]
+    fn only_resolve_completes_scoped_keys_in_either_order() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({"deploy": "echo deploy", "build": "echo build"}),
+        );
+        env.add_alias_file("other", &json!({"nothing": "echo nothing"}));
+
+        assert_eq!(
+            candidates(
+                &words(&["--only-resolve", "--scope", "release", ""]),
+                &env.layout
+            ),
+            vec!["build".to_string(), "deploy".to_string()]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["--scope", "release", "--only-resolve", ""]),
+                &env.layout
+            ),
+            vec!["build".to_string(), "deploy".to_string()]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["--scope", "release", "--only-resolve", "b"]),
+                &env.layout
+            ),
+            vec!["build".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--only-resolve", "--scope", ""]), &env.layout),
+            vec!["other".to_string(), "release".to_string()]
+        );
     }
 
     #[test]

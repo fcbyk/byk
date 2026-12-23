@@ -166,6 +166,7 @@ def test_api_complete_with_descriptions_flags(runner):
     assert "--help\tPrint help" in lines
     assert "--version\tPrint version" in lines
     assert "--scope\tRun aliases from one file only" in lines
+    assert "--only-resolve\tPrint an alias's resolved JSON without running it" in lines
 
 
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):

@@ -182,7 +182,7 @@ export function BykHome() {
             href={`${langPrefix}/docs/cli/resolve`}
             className="b-feature"
           >
-            <span className="b-feature__mark">byk -c resolve</span>
+            <span className="b-feature__mark">byk --only-resolve</span>
             <h3 className="b-feature__title">{t('homeFeat2Title')}</h3>
             <p className="b-feature__desc">
               {t('homeFeat2DescA')}{' '}

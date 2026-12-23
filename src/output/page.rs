@@ -161,6 +161,13 @@ fn option_rows() -> Vec<(String, String)> {
             "--scope <FILE>",
             tr!("Run aliases from one file only", "只在一个文件里运行别名"),
         ),
+        (
+            "--only-resolve",
+            tr!(
+                "Print an alias's resolved JSON without running it",
+                "把别名解析成 JSON 而不执行"
+            ),
+        ),
         ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()

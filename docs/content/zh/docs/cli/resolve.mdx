@@ -1,21 +1,22 @@
 ---
 title: Resolve
-description: byk -c resolve —— 别名会执行什么，但不执行
+description: byk --only-resolve —— 把别名解析成 JSON，但不执行
 ---
 
 # Resolve
 
-`byk -c resolve` 打印一个别名的最终命令、工作目录、PATH 前缀与执行方式，但不执行任何东西：只读，不跑别名，也不写磁盘。
+`byk --only-resolve` 把别名解析成 JSON，返回最终命令、工作目录、PATH 前缀与执行方式，但不执行任何东西：只读，不跑别名，也不写磁盘。
 
 ```bash
-byk -c resolve dev build --env staging
-byk -c resolve --scope run build --env staging
-byk -c resolve -- -deploy
+byk --only-resolve dev build --env staging
+byk --only-resolve --scope run build --env staging
+byk --scope run --only-resolve build --env staging
+byk --only-resolve -- -deploy
 ```
 
-寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件>` 时只在那个文件里找，否则查合并空间。不支持 `aaa.bbb.ccc` 这种点号寻址——别名路径一律用空格分隔（`byk -c resolve --scope run dev build`）。
+寻址规则与命令行一致：空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数。加 `--scope <文件>` 时只在那个文件里找，否则查合并空间；`--scope` 放在 `--only-resolve` 前后都可以。不支持 `aaa.bbb.ccc` 这种点号寻址——别名路径一律用空格分隔（`byk --only-resolve --scope run dev build`）。
 
-以 `-` 开头的别名可以寻址；在本命令的选项位置使用 `--` 结束选项解析，例如 `byk -c resolve -- -deploy`。`--` 不列在本命令选项中。固定元数据名称（如 `--cwd`）不能作为别名路径。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。落到分组也不是可执行别名，同样退出 1。
+以 `-` 开头的别名可以寻址；在选项位置使用 `--` 结束选项解析，例如 `byk --only-resolve -- -deploy` 或 `byk --only-resolve --scope run -- -deploy`。固定元数据名称（如 `--cwd`）不能作为别名路径。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。落到分组也不是可执行别名，同样退出 1。
 
 结果始终是 JSON，字段见下表。
 
@@ -40,7 +41,7 @@ byk -c resolve -- -deploy
 - **顺序执行别名只输出 `sequence`**，没有 `command` / `argv`。它不能由插件直接执行，应交给 byk 本体按顺序运行；byk 不存在时报错。
 - **`paths` 是生效值，不是配置值**。它来自 `--paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
 
-```json title="byk -c resolve --scope i int"
+```json title="byk --only-resolve --scope i int"
 {
   "key": "int",
   "source": "i",
@@ -59,4 +60,4 @@ byk -c resolve -- -deploy
 字段可能随版本增加。写集成时：
 
 - 解析 JSON 时容忍未知字段，字段只会增加
-- 动手前用 `byk -V` 确认版本，旧版本上没有 `resolve` 会直接以退出码 1 失败
+- 动手前用 `byk -V` 确认版本，旧版本上没有 `--only-resolve` 会直接以退出码 1 失败

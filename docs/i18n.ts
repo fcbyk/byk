@@ -73,8 +73,8 @@ export const i18nSource = {
     en: 'turns an alias into its final command,',
   },
   homeFeat2Token: {
-    zh: 'byk -c resolve',
-    en: 'byk -c resolve',
+    zh: 'byk --only-resolve',
+    en: 'byk --only-resolve',
   },
   homeFeat2DescB: {
     zh: '工作目录与 argv，交给编辑器插件原样执行。',

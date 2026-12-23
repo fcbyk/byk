@@ -56,7 +56,7 @@ When working on VS Code or JetBrains extensions, distinguish an extension defect
 The README is for first-time users: what the project is, how to install it, and how to run it once. It is **not** a table of contents for the docs.
 
 - Keep one line per command area: its form and one sentence about what it does. Put verb lists, arguments, and behavior details in the docs instead of repeating what `-h` already shows.
-- Say that built-in commands are available only through `-c` and do not occupy alias names. You may mention names such as `check` or `resolve`, but do not list their verbs.
+- Say that built-in commands are available only through `-c` and do not occupy alias names. You may mention names such as `check` or `list`, but do not list their verbs.
 - Prefer the smallest copyable command examples. Include output or notes only when they help a first-time user; avoid repeating details already covered by the docs or `-h`.
 - Keep `README.md` and `README.zh.md` in sync: their structure, item counts, and links must match.
 

@@ -63,7 +63,7 @@ def test_sequence_resolve_emits_sequence_without_command(runner):
             }
         },
     )
-    r = runner.run("-c", "resolve", "dev", "all")
+    r = runner.run("--only-resolve", "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.test"]
@@ -280,7 +280,7 @@ def test_relative_sequence_resolve_emits_expanded_full_paths(runner):
         },
     )
 
-    r = runner.run("-c", "resolve", "dev", "all")
+    r = runner.run("--only-resolve", "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.nested.unit"]

@@ -134,7 +134,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build")
+    r = runner.run("--only-resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -145,7 +145,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build")
+    r = runner.run("--only-resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
@@ -163,9 +163,10 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "用法: byk -c config get [选项] <设置项>" in r.stdout
 
-    r = runner.run("-c", "resolve", "-h")
+    r = runner.run("-h")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c resolve [选项] <键> [参数...]" in r.stdout
+    assert "--only-resolve" in r.stdout
+    assert "把别名解析成 JSON 而不执行" in r.stdout
 
     r = runner.run("-c", "completion")
     assert r.returncode == 0, r.stderr

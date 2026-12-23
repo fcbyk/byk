@@ -1,17 +1,15 @@
-//! 内置命令：`check`、`config`、`completion`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`list`、`paths`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`config` 改 byk 设置；`skill` 装内嵌的 agent
 //! skill；`completion` 管当前 shell 的补全集成；`list` 列出合并空间的别名；
-//! `paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会执行什么。
-//! 名字之后有什么、`-h` 算什么，归各自的模块定。
+//! `paths` 打印 CLI 主目录里的位置。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
 pub(crate) mod list;
 pub(crate) mod paths;
-pub(crate) mod resolve;
 pub(crate) mod skill;
 
 use crate::i18n::{Text, trf};
@@ -56,13 +54,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "print the directories byk uses",
             zh: "打印 byk 使用的目录",
-        },
-    ),
-    (
-        "resolve",
-        Text {
-            en: "show what an alias would run",
-            zh: "显示别名会执行什么",
         },
     ),
     (
@@ -140,7 +131,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "config" => config::describe(candidate),
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
-        "resolve" => resolve::describe(candidate),
         "skill" => skill::describe(candidate),
         _ => None,
     }
@@ -175,7 +165,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
-        "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
@@ -199,15 +188,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in [
-            "check",
-            "config",
-            "completion",
-            "list",
-            "paths",
-            "resolve",
-            "skill",
-        ] {
+        for name in ["check", "config", "completion", "list", "paths", "skill"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -223,15 +204,7 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec![
-                "check",
-                "config",
-                "completion",
-                "list",
-                "paths",
-                "resolve",
-                "skill"
-            ]
+            vec!["check", "config", "completion", "list", "paths", "skill"]
         );
     }
 
@@ -262,7 +235,6 @@ mod tests {
             ("com", "completion"),
             ("l", "list"),
             ("p", "paths"),
-            ("r", "resolve"),
             ("s", "skill"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
@@ -312,10 +284,6 @@ mod tests {
         assert_eq!(
             describe_name("paths"),
             Some("print the directories byk uses")
-        );
-        assert_eq!(
-            describe_name("resolve"),
-            Some("show what an alias would run")
         );
         assert_eq!(describe_name("sprout"), None);
     }

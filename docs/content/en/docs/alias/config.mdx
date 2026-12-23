@@ -131,7 +131,7 @@ When the first element is the parsing mode tag `1`, the array is not joined into
 - A placeholder that resolves to empty renders as an empty string and the element is kept (an explicit `""` also stays as an empty argument); with no placeholders the alias accepts no arguments, and extra CLI words are dropped just like shell aliases
 - The program is looked up by OS rules, and `--paths` prefixes apply to `PATH`. On Windows bare names only append `.exe`: `.cmd` / `.bat` shims such as `npm` / `pnpm` need the explicit extension (e.g. `npm.cmd`), and cmd builtins (`echo`, `dir`, `cd`, ...) require the shell string form
 - `--mode: interactive` works too: placeholders (including `${args}` / `${...args}`) are prompted one by one, then the resolved argv is confirmed and executed
-- `byk -c resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
+- `byk --only-resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
 
 **`@` expansion**: when an element is exactly `@` plus a **single** placeholder, it expands as an array — each array element becomes its own argv item, and an empty array drops the whole element. In every other case (extra characters, several placeholders, an unknown `${name}`) `@` stays literal and placeholders are substituted normally.
 
@@ -165,7 +165,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 }
 ```
 
-- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk -c resolve`; a root-level alias is just `"lint"`
+- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk --only-resolve`; a root-level alias is just `"lint"`
 - Resolution is limited to this file's own alias tree: no cross-file references, no merged-space conflicts, and `--private` aliases in the same file can be called
 - Targets must be executable leaves, not groups, and **not another sequence alias** (nesting is not supported, and self-references are rejected too)
 - Each target runs as a normal call: its own `--cwd`, `--paths`, `--mode`, and placeholder rules apply; it receives no extra arguments
@@ -174,7 +174,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 - Child processes inherit the current terminal: interactive aliases prompt normally, cancelling one (exit `0`) continues to the next target, and Ctrl+C terminates both parent and current child, stopping the whole sequence
 - Each step is an independent byk call, so edits to the file during a sequence are visible to later steps
 - An empty array, mode `2` with no paths, an empty path, a missing target, a group target, or a target that is itself mode `2` is reported and the alias is ignored
-- `byk -c resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
+- `byk --only-resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
 
 #### Relative sequence arrays
 
@@ -195,7 +195,7 @@ When the first element is the parsing mode tag `3`, the remaining elements are a
 - The containing group is `dev`, so the alias above expands to `[2, "dev.lint", "dev.fmt-check", "dev.test", "dev.e2e"]`; at the file root the prefix is empty and mode `3` behaves like mode `2`
 - Elements may still descend into sub-groups with `.`: inside `发布`, `"maturin.打包arm"` resolves to `发布.maturin.打包arm`
 - **Strictly relative, no fallback**: inside `dev`, `"git.tag"` only looks for `dev.git.tag`; when missing the alias is reported and ignored instead of falling back to a root `git.tag` — use mode `2` to reference other groups
-- Target validation, child processes, exit-code accumulation, and `resolve` output match mode `2`; `sequence` contains the expanded full paths (such as `dev.lint`)
+- Target validation, child processes, exit-code accumulation, and `--only-resolve` output match mode `2`; `sequence` contains the expanded full paths (such as `dev.lint`)
 - An empty array, mode `3` with no paths, an empty path, or non-string elements are reported and the alias is ignored
 
 ### Working Directory (cwd)

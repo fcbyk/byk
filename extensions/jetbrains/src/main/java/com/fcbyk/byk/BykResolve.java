@@ -18,12 +18,11 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Calls {@code byk -c resolve} and parses its JSON response.
+ * Calls {@code byk --only-resolve} and parses its JSON response.
  *
- * Falls back to the 0.12.0 spelling {@code byk -c print resolve --json} so
- * users still on the released CLI keep resolve instead of the raw-command
- * warning. The older bare {@code byk print resolve} form no longer exists —
- * builtins became reachable only through {@code -c} in 0.12.0.
+ * Falls back to the 0.13.0 spelling {@code byk -c resolve} and the 0.12.0
+ * spelling {@code byk -c print resolve --json} so users on older releases
+ * keep resolve instead of the raw-command warning.
  */
 final class BykResolve {
 
@@ -33,6 +32,11 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
+        List<String> onlyResolveArgs = new ArrayList<>(List.of("--only-resolve", "--scope", address.scope()));
+        if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
+            onlyResolveArgs.add("--");
+        }
+        onlyResolveArgs.addAll(address.words());
         List<String> resolveArgs = new ArrayList<>(List.of("-c", "resolve", "--scope", address.scope()));
         if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
             resolveArgs.add("--");
@@ -40,7 +44,7 @@ final class BykResolve {
         resolveArgs.addAll(address.words());
         List<String> legacyArgs = new ArrayList<>(List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
         legacyArgs.addAll(address.words());
-        List<List<String>> argSets = List.of(resolveArgs, legacyArgs);
+        List<List<String>> argSets = List.of(onlyResolveArgs, resolveArgs, legacyArgs);
         for (List<String> prefix : argSets) {
             List<String> args = new ArrayList<>();
             args.add(binary.toString());

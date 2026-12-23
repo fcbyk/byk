@@ -1100,17 +1100,16 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
 }
 
 /**
- * Call `byk -c resolve --scope <file> <key>` (JSON is the only output) and parse it.
+ * Call `byk --only-resolve --scope <file> <key>` (JSON is the only output) and parse it.
  *
- * Falls back to the older `-c print resolve --json` spelling so a bundled
- * 0.12.0 binary — where `resolve` still lives under the `print` builtin —
- * keeps working. The bare `byk print resolve` form used before was removed in
- * 0.12.0, when builtins became reachable only through `-c`.
+ * Falls back to `-c resolve` for 0.13.0 binaries and to the older
+ * `-c print resolve --json` spelling so a bundled 0.12.0 binary keeps working.
  */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   const resolveWords =
     address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
   const argSets: string[][] = [
+    ['--only-resolve', '--scope', address.scope, ...resolveWords],
     ['-c', 'resolve', '--scope', address.scope, ...resolveWords],
     ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
   ];
@@ -1307,7 +1306,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk -c resolve` (read-only, exits immediately) to get the
+ * Calls `byk --only-resolve` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.

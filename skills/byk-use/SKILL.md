@@ -25,7 +25,8 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `resolve`, `skill` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `skill` |
+| `byk --only-resolve [--scope <file>] <key> [args...]` | Print the resolved alias as JSON without running it |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk paths` is an alias lookup, `byk -c paths` lists alias files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
@@ -80,11 +81,11 @@ An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings wit
 - Shell join (mode `0` or untagged): `["echo a &&", "echo b"]` and `[0, "echo a &&", "echo b"]` both become `echo a && echo b`. Empty arrays, a tag-only `[0]`, or non-strings are rejected.
 - Direct exec (mode `1`): `[1, program, args...]` — the rest is argv run directly without a shell.
 - Sequence (mode `2`): `[2, "dev.lint", "dev.test"]` — each element is a dot-separated alias path from this file's root. Targets run in order, each in its own byk child process; failures do not stop later targets and exit codes are combined with bitwise OR. Targets must be executable leaves in the same file and cannot themselves be mode `2` (no nesting).
-- Relative sequence (mode `3`): `[3, "lint", "test"]` inside group `dev` runs `dev.lint` then `dev.test`. Paths resolve strictly against the containing group with no fallback to the file root; dotted paths descend within that group (`sub.task`). Same target rules as mode `2`, and `resolve` emits the expanded full paths.
+- Relative sequence (mode `3`): `[3, "lint", "test"]` inside group `dev` runs `dev.lint` then `dev.test`. Paths resolve strictly against the containing group with no fallback to the file root; dotted paths descend within that group (`sub.task`). Same target rules as mode `2`, and `--only-resolve` emits the expanded full paths.
 - Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
-- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk --only-resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `--only-resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
 
 ## Variables
 
@@ -101,12 +102,13 @@ Edit the JSON directly; byk validates it on load:
 
 ```bash
 byk -c check                  # exit 1 when there are problems
-byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
-byk -c resolve -- -deploy     # resolve a key starting with -
+byk --only-resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
+byk --only-resolve --scope ops build   # look only in ./ops.byk.json (--scope may also come first)
+byk --only-resolve -- -deploy     # resolve a key starting with -
 byk -c paths alias-files      # every scanned alias file: key and absolute path
 ```
 
-`resolve` always prints JSON; use `--` before a key starting with `-`. Structural edits by hand are fine, then run `byk -c check`.
+`--only-resolve` always prints JSON; use `--` before a key starting with `-`. Structural edits by hand are fine, then run `byk -c check`.
 
 ## Pitfalls
 

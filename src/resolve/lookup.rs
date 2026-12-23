@@ -59,7 +59,7 @@ pub enum LookupFailure {
 }
 
 impl LookupFailure {
-    /// 终端与 `print resolve` 共用的文案。分组不在这里：它要渲染成子别名清单。
+    /// 终端与 `--only-resolve` 共用的文案。分组不在这里：它要渲染成子别名清单。
     pub fn message(&self) -> String {
         match self {
             LookupFailure::FileNotFound { file_key } => {

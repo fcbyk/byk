@@ -77,7 +77,7 @@ def test_exec_array_resolve_reports_resolved_argv(runner):
     runner.prepare_alias_json(
         "execres", {"run": [1, "cargo", "run", "{name}", "@${...args}"]}
     )
-    r = runner.run("-c", "resolve", "run", "name", "app", "--release")
+    r = runner.run("--only-resolve", "run", "name", "app", "--release")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["argv"] == ["cargo", "run", "app", "--release"]

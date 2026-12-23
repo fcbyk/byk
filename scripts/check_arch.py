@@ -8,13 +8,13 @@ Rules:
 - resolve may use model, utils, resolve.
 - outcome is the command result type; it only needs resolve::GroupView.
 - execution may use model, utils.
-- alias is the default route: lookup and execute, so it reaches execution and resolve.
+- alias is the default route: lookup and execute, so it reaches execution and
+  resolve; `--only-resolve` also formats its JSON output through utils.
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `list` / `paths` / `resolve` / `skill`. It reaches output for
-  help primitives, completion for the generated scripts and candidate protocol,
-  and execution for `resolve`.
+  `list` / `paths` / `skill`. It reaches output for help primitives and
+  completion for the generated scripts and candidate protocol.
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (generated scripts / candidates) and
   `completion -> builtin` (command names/descriptions) is a known two-way edge;
@@ -60,7 +60,7 @@ ALLOWED = {
     },
     "output": {"i18n", "model", "resolve", "utils"},
     "completion": {"builtin", "completion", "i18n", "model", "resolve", "utils"},
-    "alias": {"alias", "execution", "i18n", "model", "outcome", "resolve"},
+    "alias": {"alias", "execution", "i18n", "model", "outcome", "resolve", "utils"},
     "outcome": {"i18n", "resolve"},
     "execution": {"execution", "i18n", "model", "utils"},
     "resolve": {"i18n", "model", "resolve", "utils"},
