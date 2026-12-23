@@ -25,10 +25,10 @@ $ byk -c check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+  error: root must be a JSON object
 ```
 
-`Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `--mode`, and `--var`. It only looks at configuration and takes no alias argument.
+`Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, invalid file names, broken symlinks, `--mode`, and `--var`. It only looks at configuration and takes no alias argument.
 
 ## JSON form
 
@@ -42,7 +42,7 @@ Scanned 2 alias files; 1 has problems (1 error).
     {
       "level": "error",
       "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+      "message": "root must be a JSON object"
     },
     {
       "level": "warning",

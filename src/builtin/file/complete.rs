@@ -53,7 +53,7 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
                 options(verb, partial).unwrap_or_default()
             }
         }
-        Verb::Clone | Verb::Merge | Verb::Link | Verb::Init => {
+        Verb::Clone | Verb::Merge | Verb::Init => {
             if let Some(prefixes) = source_prefix(verb, verb_args, partial, layout) {
                 prefixes
             } else if let Some(sources) = source_args(verb, verb_args, partial, layout) {
@@ -101,7 +101,7 @@ fn options(verb: Verb, partial: &str) -> Option<Vec<String>> {
     Some(candidates)
 }
 
-/// 补全 clone/merge/link 的来源参数，以及 `init --link` 的值。
+/// 补全 clone/merge 的来源参数。
 ///
 /// 作用域形态给别名文件候选；其他形态返回空，让 shell 回退到路径补全。
 fn source_args(
@@ -111,14 +111,9 @@ fn source_args(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match verb {
-        Verb::Clone | Verb::Merge | Verb::Link => {
+        Verb::Clone | Verb::Merge => {
             if !args.is_empty() {
-                // 源已给：交给 options 看还有没有选项；link 无选项，落下去只会得到空列表。
-                return None;
-            }
-        }
-        Verb::Init => {
-            if !(args.len() == 1 && args[0] == "--link") {
+                // 源已给：交给 options 看还有没有选项。
                 return None;
             }
         }
@@ -301,8 +296,7 @@ mod tests {
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
-                "merge".to_string(),
-                "link".to_string()
+                "merge".to_string()
             ])
         );
         assert_eq!(
@@ -346,9 +340,9 @@ mod tests {
 
         assert_eq!(
             opts("init", "--"),
-            Some(vec!["--help".to_string(), "--link".to_string()])
+            Some(vec!["--help".to_string()])
         );
-        assert_eq!(opts("init", "--l"), Some(vec!["--link".to_string()]));
+        assert_eq!(opts("init", "--l"), Some(Vec::new()));
         assert_eq!(
             opts("json", "--"),
             Some(vec![
@@ -387,7 +381,6 @@ mod tests {
             opts("set", "--c"),
             Some(vec!["--cmd".to_string(), "--cwd".to_string()])
         );
-        assert_eq!(opts("link", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(
             opts("clone", "-"),
@@ -415,14 +408,6 @@ mod tests {
             complete(&words(&["alias@ops", "merge"]), "alias@", &layout),
             Some(vec!["alias@ops".to_string(), "alias@src".to_string()])
         );
-        assert_eq!(
-            complete(&words(&["alias@ops", "link"]), "alias@s", &layout),
-            Some(vec!["alias@src".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops", "init", "--link"]), "alias@", &layout),
-            Some(vec!["alias@ops".to_string(), "alias@src".to_string()])
-        );
     }
 
     #[test]
@@ -436,10 +421,6 @@ mod tests {
         assert_eq!(
             complete(&words(&["alias@ops", "clone", "src"]), "", &layout),
             Some(Vec::new())
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops", "init"]), "--", &layout),
-            Some(vec!["--help".to_string(), "--link".to_string()])
         );
         assert_eq!(
             complete(&words(&["alias@ops", "set"]), "work@", &layout),
@@ -474,7 +455,7 @@ mod tests {
         );
         // 其他命令没有前缀补全
         assert_eq!(
-            complete(&words(&["alias@ops", "link"]), "git", &layout),
+            complete(&words(&["alias@ops", "merge"]), "set", &layout),
             Some(Vec::new())
         );
     }
@@ -503,21 +484,6 @@ mod tests {
         );
         assert_eq!(
             complete(&words(&["alias@ops", "remove", "build"]), "", &layout),
-            Some(Vec::new())
-        );
-    }
-
-    #[test]
-    fn complete_remove_args_skips_link_files() {
-        let (_temp, layout) = fixture();
-        fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            r#""shared.byk.json""#,
-        )
-        .unwrap();
-
-        assert_eq!(
-            complete(&words(&["alias@ops", "remove"]), "", &layout),
             Some(Vec::new())
         );
     }

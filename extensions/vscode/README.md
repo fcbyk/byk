@@ -7,7 +7,7 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 - **Right-click to run** — execute the alias under the cursor, from the editor or the Explorer
 - **Quick Pick** — search every alias in a file via the command palette
 - **JSON validation** — validates `*.byk.json` against the alias schema, `byk.config.json` against the settings schema, and `byk.tap.json` against the tap index schema
-- **Problems panel** — invalid JSON, bad metadata types, and broken links in `*.byk.json` show up as diagnostics while you edit
+- **Problems panel** — invalid JSON and bad metadata types in `*.byk.json` show up as diagnostics while you edit
 - **Path completion** — completes file paths in `--cwd` values and `--paths` entries, including inline `byk.tap.json` entries
 - **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${byk_dir}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `--var` declarations, and `${args}` / `${...args}`
 - **Task provider** — registers `byk` as a VS Code task type, so output lands in the task panel

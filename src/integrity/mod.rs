@@ -19,20 +19,14 @@ use sha2::{Digest, Sha256};
 use crate::i18n::{tr, trf};
 use crate::model::{Config, PathLayout, Scope};
 use crate::resolve::validate_filename;
-use crate::utils::path::{canonical, expand_home};
 
 const LOCK_VERSION: u32 = 1;
 
-/// 一个受保护文件的记录：普通文件只存哈希，链接文件附带目标路径与目标哈希。
+/// 一个受保护文件的记录：存哈希。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum FileRecord {
     Hash(String),
-    Link {
-        file: String,
-        target: String,
-        target_hash: String,
-    },
 }
 
 /// `byk.lock.json` 的结构；字段顺序即写盘顺序，`domains` 用 BTreeMap 保证稳定。
@@ -220,21 +214,6 @@ fn total_for(
                     field(&mut input, filename);
                     field(&mut input, hash);
                 }
-                FileRecord::Link {
-                    file,
-                    target,
-                    target_hash,
-                } => {
-                    field(&mut input, "file");
-                    field(&mut input, domain);
-                    field(&mut input, filename);
-                    field(&mut input, file);
-                    field(&mut input, "link");
-                    field(&mut input, domain);
-                    field(&mut input, filename);
-                    field(&mut input, target);
-                    field(&mut input, target_hash);
-                }
             }
         }
     }
@@ -278,80 +257,7 @@ fn candidate_entries(dir: &Path) -> Vec<(String, PathBuf)> {
 fn file_record(path: &Path) -> Result<FileRecord, String> {
     let bytes = fs::read(path)
         .map_err(|e| trf!("cannot read {}: {}", "无法读取 {}：{}", path.display(), e))?;
-    let file_hash = sha256_hex(&bytes);
-    let Some(spec) = link_spec(&bytes)? else {
-        return Ok(FileRecord::Hash(file_hash));
-    };
-
-    let target = resolve_link_target(&spec, path)?;
-    let target_bytes = fs::read(&target).map_err(|e| {
-        trf!(
-            "cannot read link target {}: {}",
-            "无法读取链接目标 {}：{}",
-            target.display(),
-            e
-        )
-    })?;
-    Ok(FileRecord::Link {
-        file: file_hash,
-        target: normalized_path(&target),
-        target_hash: sha256_hex(&target_bytes),
-    })
-}
-
-fn link_spec(bytes: &[u8]) -> Result<Option<String>, String> {
-    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
-        return Ok(None);
-    };
-    match value {
-        Value::String(spec) => Ok(Some(spec)),
-        Value::Array(_) => Err(tr!(
-            "link file must be a JSON string, not an array",
-            "链接文件必须是 JSON 字符串，而不是数组"
-        )
-        .to_string()),
-        _ => Ok(None),
-    }
-}
-
-fn resolve_link_target(spec: &str, link_path: &Path) -> Result<PathBuf, String> {
-    let expanded = expand_home(spec);
-    let joined = if expanded.is_relative() {
-        link_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(expanded)
-    } else {
-        expanded
-    };
-    let target = canonical(&joined);
-
-    let Some(name) = target.file_name().and_then(|name| name.to_str()) else {
-        return Err(trf!(
-            "link target must be a *.byk.json file: {}",
-            "链接目标必须是 *.byk.json 文件：{}",
-            target.display()
-        ));
-    };
-    let Some(stem) = name.strip_suffix(".byk.json") else {
-        return Err(trf!(
-            "link target must be a *.byk.json file: {}",
-            "链接目标必须是 *.byk.json 文件：{}",
-            target.display()
-        ));
-    };
-    if !validate_filename(stem) {
-        return Err(trf!(
-            "link target has an invalid file name: {}",
-            "链接目标的文件名无效：{}",
-            target.display()
-        ));
-    }
-    Ok(target)
-}
-
-fn normalized_path(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    Ok(FileRecord::Hash(sha256_hex(&bytes)))
 }
 
 fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFailure> {
@@ -646,42 +552,6 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
                 }
             }
         }
-        FileRecord::Link {
-            file,
-            target,
-            target_hash,
-        } => {
-            if sha256_hex(&bytes) != *file {
-                return ScopeCheck::Mismatch {
-                    label,
-                    reason: None,
-                };
-            }
-            let target_path = PathBuf::from(target);
-            let target_bytes = match fs::read(&target_path) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return ScopeCheck::Mismatch {
-                        label,
-                        reason: Some(trf!(
-                            "cannot read link target: {}",
-                            "无法读取链接目标：{}",
-                            error
-                        )),
-                    };
-                }
-            };
-            if sha256_hex(&target_bytes) == *target_hash {
-                ScopeCheck::Allowed
-            } else {
-                ScopeCheck::Mismatch {
-                    label,
-                    reason: Some(
-                        tr!("link target hash mismatch", "链接目标哈希不匹配").to_string(),
-                    ),
-                }
-            }
-        }
     }
 }
 
@@ -784,19 +654,11 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_records_files_links_and_total() {
+    fn snapshot_records_files_and_total() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let shared = root.join("shared.byk.json");
-        fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
         fs::create_dir_all(root.join("alias")).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
-        fs::write(
-            &linked,
-            serde_json::to_string(shared.to_str().unwrap()).unwrap(),
-        )
-        .unwrap();
         fs::write(root.join("alias").join(".byk.json"), "{}").unwrap();
         fs::write(root.join("alias").join("bad.byk.json"), "{not json").unwrap();
 
@@ -818,21 +680,6 @@ mod tests {
             FileRecord::Hash(sha256_hex(b"{not json"))
         );
         assert!(files.contains_key(".byk.json"));
-
-        let FileRecord::Link {
-            file,
-            target,
-            target_hash,
-        } = &files["linked.byk.json"]
-        else {
-            panic!("expected a link record");
-        };
-        assert_eq!(file, &sha256_hex(fs::read(&linked).unwrap().as_slice()));
-        assert_eq!(target, &normalized_path(&canonical(&shared)));
-        assert_eq!(
-            target_hash,
-            &sha256_hex(fs::read(&shared).unwrap().as_slice())
-        );
 
         let rendered: LockFile = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(rendered, lock);
@@ -952,29 +799,17 @@ mod tests {
     }
 
     #[test]
-    fn scope_check_only_validates_target_file_and_link_target() {
+    fn scope_check_only_validates_target_file() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
         let other = root.join("alias").join("other.byk.json");
         fs::write(&other, r#"{"x":"echo x"}"#).unwrap();
-        let shared = root.join("shared.byk.json");
-        fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
-        fs::write(
-            &linked,
-            serde_json::to_string(shared.to_str().unwrap()).unwrap(),
-        )
-        .unwrap();
 
         let lock = write_lock(&layout, layout.config(), 1_800_000_000);
         let layout = enable(root);
         assert!(matches!(
             check_scope_at(&layout, "alias", "ops"),
-            ScopeCheck::Allowed
-        ));
-        assert!(matches!(
-            check_scope_at(&layout, "alias", "linked"),
             ScopeCheck::Allowed
         ));
 
@@ -987,12 +822,6 @@ mod tests {
         assert!(matches!(
             check_scope_at(&layout, "alias", "other"),
             ScopeCheck::Allowed
-        ));
-
-        fs::write(&shared, r#"{"deploy":"echo other"}"#).unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "alias", "linked"),
-            ScopeCheck::Mismatch { ref reason, .. } if reason.as_deref() == Some("link target hash mismatch")
         ));
 
         fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();

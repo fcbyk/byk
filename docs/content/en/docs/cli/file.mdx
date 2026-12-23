@@ -1,6 +1,6 @@
 ---
 title: File
-description: byk -c file — create, edit, clone, merge, link, and inspect one alias file
+description: byk -c file — create, edit, clone, merge, and inspect one alias file
 ---
 
 # File
@@ -34,8 +34,7 @@ byk -c file alias@ops -h                           # list all commands
 - A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed.
 - Anything but a file address — `byk -c file ops`, `byk -c file alias@ops.build` — is refused with `Unknown target`.
 - A missing command, `-h`, or `--help` prints this file's command help; `byk -c file` without a target lists the address forms and the commands.
-- Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
-- `set` and `remove` refuse to rewrite a link file (a JSON string); edit the link target instead. `clear` empties the link file itself.
+- Mutating commands only write the addressed file; sources of `clone` and `merge` are read-only.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
 - Mutating commands print status to stderr; `json`, `path`, and help output go to stdout, so pipes and `$(...)` work as expected.
 
@@ -43,7 +42,7 @@ byk -c file alias@ops -h                           # list all commands
 
 | Command | Purpose |
 |---------|---------|
-| `init` | Create an empty alias file or a link file |
+| `init` | Create an empty alias file |
 | `destroy` | Delete the alias file |
 | `clear` | Reset the file to `{}` |
 | `set` | Create or edit an alias, or file-level metadata |
@@ -53,7 +52,6 @@ byk -c file alias@ops -h                           # list all commands
 | `rename` | Rename the alias file |
 | `clone` | Copy a local or remote alias file |
 | `merge` | Merge another alias file's top-level aliases into this file |
-| `link` | Turn the current file into a link to another file |
 
 ## Creating and Deleting
 
@@ -61,12 +59,9 @@ byk -c file alias@ops -h                           # list all commands
 
 ```bash
 byk -c file alias@ops init                   # create an empty file {}
-byk -c file work@ops init --link work@shared # link to ./shared.byk.json
 ```
 
 - Contents are always `{}` plus a trailing newline; an existing file is never overwritten.
-- `--link <source>` creates a **link file** (a bare JSON string) holding the source's canonical absolute path.
-- The source may be `work@name` (current directory), `alias@name` (alias directory), or a path (`~` expands, relative paths resolve from the current directory). It must be an existing object alias file; a link file is rejected because links support only one level.
 - A bare local name is literal first and falls back to `.byk.json`; `.`, `..`, a trailing `/`, or a directory name reads that directory's `.byk.json` — the same local rules as `clone`.
 - Creating a file in the alias domain creates `~/.byk/alias/` when it does not exist.
 
@@ -87,7 +82,6 @@ byk -c file alias@ops clear --yes
 ```
 
 - Resets the file to `{}`. An already-empty file only reports `Already empty` and is left alone.
-- Clearing a link file empties the link file itself; the target is untouched.
 - Clearing a symlink is refused — use `destroy` to remove the link.
 - Like `destroy`, non-TTY environments require `--yes`.
 
@@ -164,7 +158,6 @@ byk -c file alias@ops json --expand   # expand variables and pretty-print
 - `--no-check` skips validation entirely and prints even invalid JSON.
 - `--expand` expands built-in and file `--var` variables, removes `--var`, and pretty-prints; variable problems go to stderr.
 - `--expand` and `--no-check` cannot be combined.
-- A link file prints the string itself; the target is not followed.
 
 ### `path`
 
@@ -183,7 +176,6 @@ byk -c file alias@ops rename tools
 
 - Renames within the same domain (`work@` only affects the current directory, `alias@` only the alias one).
 - The new name follows the same file-name rules; an existing target is refused.
-- For a link file, only the link file is renamed; its target is untouched.
 
 ### `--help` / `-h`
 
@@ -193,9 +185,9 @@ byk -c file alias@ops set -h       # usage and options for set
 byk -c file alias@ops set build -h # also shows help for set
 ```
 
-The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, `(broken symlink)` when a symlink's target is missing, or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
+The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, or `(broken symlink)` when a symlink's target is missing), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
 
-## Cloning, Merging, and Linking
+## Cloning and Merging
 
 ### `clone <source>`
 
@@ -275,12 +267,11 @@ Local path resolution:
 - A bare name is literal first: `./tool` reads `tool`, and only falls back to `tool.byk.json` when `tool` is missing. So both stay reachable when they coexist — writing `./tool.byk.json` always addresses the alias file.
 - Only names that could legally be an alias file name get the suffix: `hello.txt` or `my tool` stay literal and are never probed as `hello.txt.byk.json`, which would not be a valid alias file name anyway.
 - When a bare name resolves to a directory, that directory's `.byk.json` is read, so `./tools`, `./tools/` and `.` all address the anonymous file.
-- `link` and `init --link` resolve sources exactly the same way.
 - When nothing matches, the error lists every candidate: `Source not found: …` plus `Also tried: …`.
 
 - The destination must not exist; `clone` never overwrites.
-- A local source is validated first: it must be a JSON object, and a link file (string) is rejected.
-- The result is an independent copy with no relationship to the source. Use `link` for a live reference.
+- A local source is validated first: it must be a JSON object.
+- The result is an independent copy with no relationship to the source.
 - Aliases and groups marked `--clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `--clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `--private` does not affect cloning.
 - Remote sources require `curl`; without it you get an install hint. An HTTP error (curl exit 22) reports `Remote source request failed: <url>`, keeps `Server said: …`, and hints to check the repository, ref, and path — a directory path missing its trailing `/` also lands here — or retry if the server is rate-limiting or failing.
 - The source is a single positional value: `clone tap:user/repo/build`, never `clone --tap …`.
@@ -312,7 +303,7 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 - **Always remote.** The index is fetched on every lookup; there is no local `~/.byk/tap/` cache and nothing to install. `@<ref>` pins the revision, and `HEAD` is the moving default.
 - A string value is a literal pointer; no `.byk.json` suffix is added and directories are not followed. A target starting with `work@` or `alias@` is a literal file name, never an alias reference.
   - A relative value resolves from the repository root; `http(s)` URLs are used as-is. Local paths (absolute, `~`, or `C:`) are refused.
-- An object value is the alias file's **top-level object**, inlined. Its `--` keys belong to the alias file (such as `--var`), not to the tap index; the tap index's own `$` keys stay one level above. Inline objects cannot be link files — use a pointer for a link file.
+- An object value is the alias file's **top-level object**, inlined. Its `--` keys belong to the alias file (such as `--var`), not to the tap index; the tap index's own `$` keys stay one level above.
 - Inline values are cloned like pointer targets: `--clone` filtering runs unchanged.
 - Only one level is routed. A pointer target must be an alias file, not another tap index: a target whose last segment is `byk.tap.json` is refused, and the resolved file is never followed as a second route.
 - `--cwd` / `--paths` are not frozen at clone time and still resolve against the landed file (`~/.byk/alias/`).
@@ -327,7 +318,7 @@ byk -c file alias@ops merge ./tools/release
 byk -c file alias@ops merge tap:user/repo/build
 ```
 
-- Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
+- Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file; a missing file suggests `init`.
 - The source accepts every `clone` form (paths, `work@name` / `alias@name`, URLs, `github:` / `gitee:`, `tap:`) and goes through the same `--clone` filtering; aliases marked `--clone: false` never arrive.
 - Shallow: only top-level keys are copied, and an existing key is skipped, never overwritten. Groups move as a whole — keys inside them are not merged.
 - File-level `--cwd` / `--mode` / `--paths` / `--private` sink onto each copied node, because the node would otherwise inherit the destination's values. If the destination declares one and the source does not, the copied node gets the explicit neutral form (`${work_dir}`, `normal`, `[]`, `false`) so its behaviour does not change. A node's own value always wins.
@@ -336,24 +327,11 @@ byk -c file alias@ops merge tap:user/repo/build
 - `--clone` is not merged. The source goes through the same clone preparation before it is copied.
 - A merge that adds nothing reports `Nothing to merge` and does not rewrite the file.
 
-### `link <target>`
-
-```bash
-byk -c file alias@ops link work@shared
-```
-
-- Rewrites the addressed file into a link string pointing at the target's canonical absolute path.
-- Works only on an empty `{}` object or a file that is already a link; a non-empty alias file is refused.
-- The target must be a local object alias file whose name ends in `.byk.json` and is valid (letters, digits, `-`, `_` or CJK ideographs); a URL is rejected with a hint to use `clone`. Local names follow the same rules as `clone`: literal first, then `.byk.json`, with directories reading their `.byk.json`.
-- Pointing at itself is refused, and symlinks are not rewritten.
-- When the addressed file is missing, the error suggests `init --link`.
-- For link behaviour, path resolution, and identity rules, see [Single Link](/docs/alias/config#single-link).
-
 ## Completion
 
 Completion for `byk -c file` covers:
 
 - file names after `work@` / `alias@`, and commands after the file address and a space;
 - options after a command (for example `set --`), including `--help` / `-h`;
-- existing key paths after `remove` (read from the target file; link files are not completed);
-- source arguments for `clone`, `link`, and `init --link` (alias files starting with `work@`).
+- existing key paths after `remove` (read from the target file);
+- source arguments for `clone` (alias files starting with `work@`).

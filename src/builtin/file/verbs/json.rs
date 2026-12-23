@@ -192,19 +192,6 @@ mod imp {
         }
 
         #[test]
-        fn link_file_is_output_as_is() {
-            let temp = tempfile::tempdir().unwrap();
-            let layout = test_layout(&temp);
-            let raw = "\"shared.byk.json\"\n";
-            write_file(&layout, "ops", raw);
-
-            let output =
-                apply(&Scope::Named("alias".into()), "ops", Mode::Checked, &layout).unwrap();
-
-            assert_eq!(output, raw.as_bytes());
-        }
-
-        #[test]
         fn expand_substitutes_vars_and_removes_var_block() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
@@ -223,23 +210,6 @@ mod imp {
             );
             assert_eq!(value["build"], serde_json::json!(expected));
             assert!(output.ends_with(b"\n"));
-        }
-
-        #[test]
-        fn expand_works_for_link_file_without_following() {
-            let temp = tempfile::tempdir().unwrap();
-            let layout = test_layout(&temp);
-            let raw = r#""${byk_dir}/shared.byk.json""#;
-            write_file(&layout, "ops", raw);
-
-            let output =
-                apply(&Scope::Named("alias".into()), "ops", Mode::Expand, &layout).unwrap();
-            let value: Value = serde_json::from_slice(&output).unwrap();
-
-            assert_eq!(
-                value,
-                serde_json::json!(format!("{}/shared.byk.json", layout.root_dir.display()))
-            );
         }
 
         #[test]

@@ -1,7 +1,3 @@
-import json
-import os
-
-
 def test_init_alias_creates_dir_and_file(runner):
     result = runner.run("-c", "file", "alias@ops", "init")
 
@@ -39,21 +35,11 @@ def test_init_anonymous_files(runner, tmp_path):
     assert (tmp_path / ".byk.json").read_text() == "{}\n"
 
 
-def test_init_link_accepts_alias_name(runner):
-    source = runner.prepare_alias_json("src", {"build": "echo hi"})
-
-    result = runner.run("-c", "file", "alias@ops", "init", "--link", "alias@src")
-
-    assert result.returncode == 0
-    path = runner.byk_dir / "alias" / "ops.byk.json"
-    assert json.loads(path.read_text()) == os.path.realpath(source)
-
-
 def test_init_rejects_arguments(runner):
     result = runner.run("-c", "file", "alias@ops", "init", "extra")
 
     assert result.returncode == 1
-    assert "accepts only --link" in result.stderr
+    assert "init takes no arguments" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
@@ -135,7 +121,6 @@ def test_help_flag_after_verb_shows_verb_help(runner):
     assert result.returncode == 0
     assert "Usage: byk -c file alias@ops init [OPTIONS]" in result.stdout
     assert "Create this alias file" in result.stdout
-    assert "--link" in result.stdout
 
 
 def test_complete_offers_verbs_after_file_token(runner):

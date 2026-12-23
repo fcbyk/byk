@@ -1,4 +1,4 @@
-//! 别名文件来源解析：`work@name` / `alias@name` / 路径，link 与 clone 共用。
+//! 别名文件来源解析：`work@name` / `alias@name` / 路径，clone 与 merge 共用。
 
 use std::fs;
 use std::io;
@@ -38,18 +38,6 @@ impl Origin {
             Self::Url(url) => url.clone(),
             Self::File(path) => path.to_string_lossy().replace('\\', "/"),
         }
-    }
-}
-
-/// 解析链接目标：只接受本地文件；URL 与前缀来源明确拒绝并提示用 clone。
-pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
-    match classify(spec)? {
-        SourceKind::Url(_) | SourceKind::Forge(..) => Err(trf!(
-            "Remote source is not supported here: {}\nHint: use `byk -c file <file> clone <url>` for URLs",
-            "这里不支持远程来源：{}\n提示：URL 请用 `byk -c file <文件> clone <url>`",
-            spec
-        )),
-        SourceKind::Local => load_local(spec, layout).map(|(path, _)| path),
     }
 }
 
@@ -541,11 +529,6 @@ pub(crate) fn channel(layout: &PathLayout) -> crate::net::Channel {
 pub(crate) fn validate(data: &[u8], label: &str) -> Result<(), String> {
     match serde_json::from_slice::<Value>(data) {
         Ok(Value::Object(_)) => Ok(()),
-        Ok(Value::String(_)) => Err(trf!(
-            "Source is itself a link: {}",
-            "来源本身是链接：{}",
-            label
-        )),
         Ok(_) => Err(trf!(
             "Source must be a JSON object: {}",
             "来源必须是 JSON 对象：{}",
@@ -719,6 +702,10 @@ mod tests {
 
     fn spec(path: &Path) -> String {
         path.to_str().unwrap().to_string()
+    }
+
+    fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
+        load_local(spec, layout).map(|(path, _)| path)
     }
 
     #[test]
@@ -909,7 +896,7 @@ mod tests {
     #[test]
     fn rejects_empty() {
         let temp = tempfile::tempdir().unwrap();
-        assert_eq!(resolve("", &layout(&temp)).unwrap_err(), "Source is empty");
+        assert_eq!(load("", &layout(&temp)).unwrap_err(), "Source is empty");
     }
 
     #[test]
@@ -943,17 +930,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_link_source() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("chain.byk.json");
-        fs::write(&path, r#""other.byk.json""#).unwrap();
-
-        let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
-
-        assert!(err.starts_with("Source is itself a link:"));
-    }
-
-    #[test]
     fn rejects_non_object() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("scalar.byk.json");
@@ -965,18 +941,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_url_for_link_targets() {
+    fn rejects_a_string_source() {
         let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("chain.byk.json");
+        fs::write(&path, r#""other.byk.json""#).unwrap();
 
-        let err = resolve("https://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
 
-        assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
-
-        // 前缀来源同样是远程，链接只接本地文件
-        let err = resolve("github:aaa/bb", &layout(&temp)).unwrap_err();
-        assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
+        assert!(err.starts_with("Source must be a JSON object:"));
     }
 
     #[test]

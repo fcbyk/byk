@@ -95,11 +95,6 @@ mod imp {
                 let note = match summary::summarize(&target) {
                     ContentSummary::Empty => summary::aliases_label(0),
                     ContentSummary::Aliases(count) => summary::aliases_label(count),
-                    ContentSummary::Link => tr!(
-                        "(link file; aliases are stored in its target)",
-                        "（链接文件；别名存放在其目标中）"
-                    )
-                    .to_string(),
                     ContentSummary::Unreadable => {
                         tr!("(alias count unavailable)", "（无法统计别名数量）").to_string()
                     }

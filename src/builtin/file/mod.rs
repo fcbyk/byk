@@ -15,7 +15,7 @@ use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
-use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
+use verbs::{clear, clone, destroy, help, init, json, merge, path, remove, rename, set};
 
 /// 补全说明：本命令的动词或选项。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
@@ -124,7 +124,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
         Verb::Path => {
             path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
-        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to, _)| {
+        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to)| {
             eprintln!(
                 "{}",
                 trf!(
@@ -137,17 +137,6 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
         }),
         Verb::Clone => clone::run(scope, stem, args, layout),
         Verb::Merge => merge::run(scope, stem, args, layout),
-        Verb::Link => link::run(scope, stem, args, layout).map(|(path, target)| {
-            eprintln!(
-                "{}",
-                trf!(
-                    "Linked {} to {}",
-                    "已将 {} 链接到 {}",
-                    path.display(),
-                    target.display()
-                )
-            );
-        }),
         Verb::Help => {
             help::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }

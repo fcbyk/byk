@@ -78,7 +78,7 @@ def test_check_groups_details_and_counts_levels(runner, tmp_path):
 
     assert result.returncode == 1
     assert "Scanned 2 alias files; 2 have problems (1 error, 1 warning)." in result.stdout
-    assert "error: cannot load link target" in result.stdout
+    assert "error: root must be a JSON object" in result.stdout
     assert "warning: --mode must be one of" in result.stdout
     assert "gone.byk.json" in result.stdout
     assert "env.byk.json" in result.stdout
@@ -224,19 +224,6 @@ def test_check_reports_non_string_paths_entries(runner, tmp_path):
     assert "--paths contains 1 non-string entry" in result.stdout
 
 
-def test_check_reports_invalid_link_target_json(runner, tmp_path):
-    target = runner.home / "proj" / "target.byk.json"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("{not json", encoding="utf-8")
-    runner.prepare_alias_file("link", '"../../proj/target.byk.json"')
-
-    result = runner.run("-c", "check", cwd=str(tmp_path))
-
-    assert result.returncode == 1
-    assert "cannot load link target" in result.stdout
-    assert "invalid JSON" in result.stdout
-
-
 def test_check_findings_stay_silent_on_execution(runner, tmp_path):
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
     runner.prepare_alias_file("broken", "{not json")
@@ -308,7 +295,7 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
 
     by_path = {item["path"]: item for item in payload["items"]}
     assert by_path[str(gone)]["level"] == "error"
-    assert "cannot load link target" in by_path[str(gone)]["message"]
+    assert "root must be a JSON object" in by_path[str(gone)]["message"]
     assert by_path[str(env)]["level"] == "warning"
     assert "--mode must be one of" in by_path[str(env)]["message"]
 

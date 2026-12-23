@@ -12,7 +12,6 @@ use crate::resolve::{
     is_valid_clone, is_valid_private, normalize_command_arrays, parse_paths, parse_private,
     preprocess_vars, validate_filename,
 };
-use crate::utils::path::{canonical, expand_home};
 
 use super::validate::{
     push_doc_diagnostic, validate_aliases, validate_sequence_aliases, warn_invalid_modes,
@@ -209,120 +208,7 @@ pub(crate) fn load_document(
     Ok((data, path.to_path_buf()))
 }
 
-/// 根是字符串时跟随链接指针，返回 `(目标文档, 目标路径)`。
-///
-/// 语义是「放弃自己的身份」：key 与优先级留在链接文件上，内容和相对基准
-/// 都来自目标，所以返回的路径会替换 `AliasFile.path`。链深只允许一层，目标是字符串直接报错。
-pub(crate) fn follow_link(
-    data: serde_json::Value,
-    link_path: &Path,
-    vars: &VarTable,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Option<(serde_json::Value, PathBuf)> {
-    let serde_json::Value::String(spec) = &data else {
-        if data.is_array() {
-            diagnostics.push(Diagnostic::error(
-                link_path,
-                tr!(
-                    "link file must be a JSON string, not an array",
-                    "链接文件必须是 JSON 字符串，而不是数组"
-                ),
-            ));
-            return None;
-        }
-        return Some((data, link_path.to_path_buf()));
-    };
-
-    let target = resolve_link_path(spec, link_path);
-    // 目标是别名文件才有资格被链接；名字合法也挡住了 `..` 造成的命名撞车。
-    let Some(stem) = target
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(".byk.json"))
-    else {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            trf!(
-                "link target must be a *.byk.json file: {}",
-                "链接目标必须是 *.byk.json 文件：{}",
-                target.display()
-            ),
-        ));
-        return None;
-    };
-    if !validate_filename(stem) {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            trf!(
-                "link target has an invalid file name: {}",
-                "链接目标的文件名无效：{}",
-                target.display()
-            ),
-        ));
-        return None;
-    }
-    let (target_data, target_path) = match load_document(&target, vars, link_path, diagnostics) {
-        Ok(loaded) => loaded,
-        Err(reason) => {
-            diagnostics.push(Diagnostic::error(
-                link_path,
-                trf!(
-                    "cannot load link target {}: {}",
-                    "无法加载链接目标 {}：{}",
-                    target.display(),
-                    reason
-                ),
-            ));
-            return None;
-        }
-    };
-
-    if target_data.is_string() {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            trf!(
-                "link chains are limited to one level; target is another link file: {}",
-                "链接最多一层；目标又是链接文件：{}",
-                target.display()
-            ),
-        ));
-        return None;
-    }
-
-    if !target_data.is_object() {
-        diagnostics.push(Diagnostic::error(
-            link_path,
-            trf!(
-                "link target must be a JSON object: {}",
-                "链接目标必须是 JSON 对象：{}",
-                target.display()
-            ),
-        ));
-        return None;
-    }
-
-    Some((target_data, target_path))
-}
-
-/// 链接路径：`~` 展开，相对路径按**链接文件所在目录**解析（与调用目录无关）。
-fn resolve_link_path(spec: &str, link_path: &Path) -> PathBuf {
-    let expanded = expand_home(spec);
-    let joined = if expanded.is_relative() {
-        link_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(expanded)
-    } else {
-        expanded
-    };
-    // 规范化，让 ${file_dir} 和 --cwd 看到的是干净路径而不是一串 ../
-    canonical(&joined)
-}
-
 /// 解析单个文件；文件名非法、读取失败或 JSON 损坏时静默返回 None。
-///
-/// 根是对象时按别名文件处理；根是字符串时视为**单链接指针**，转去解析它指向的
-/// 文件（见 `follow_link`）。
 fn parse_alias_file(
     path: &Path,
     scope: &Scope,
@@ -338,16 +224,12 @@ fn parse_alias_file(
         return None;
     }
 
-    // 读链接文件本身，再顺着指针（如果有）拿到真正的别名文档；
-    let (mut data, source_path) = {
-        let (link_data, link_path) = match load_document(path, vars, path, diagnostics) {
-            Ok(loaded) => loaded,
-            Err(reason) => {
-                diagnostics.push(Diagnostic::error(path, reason));
-                return None;
-            }
-        };
-        follow_link(link_data, &link_path, vars, diagnostics)?
+    let (mut data, source_path) = match load_document(path, vars, path, diagnostics) {
+        Ok(loaded) => loaded,
+        Err(reason) => {
+            diagnostics.push(Diagnostic::error(path, reason));
+            return None;
+        }
     };
 
     let owner = path;
@@ -357,8 +239,8 @@ fn parse_alias_file(
         diagnostics.push(Diagnostic::error(
             owner,
             tr!(
-                "root must be a JSON object (or a link string)",
-                "根节点必须是 JSON 对象（或链接字符串）"
+                "root must be a JSON object",
+                "根节点必须是 JSON 对象"
             ),
         ));
         return None;
@@ -641,20 +523,6 @@ mod tests {
         assert!(result.files.is_empty());
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.level == Level::Error && diagnostic.message.contains("invalid file name")
-        }));
-    }
-
-    #[test]
-    fn link_rejects_targets_that_are_not_alias_files() {
-        let temp = tempfile::tempdir().unwrap();
-        std::fs::write(temp.path().join("tool.json"), r#"{"dir": "echo hi"}"#).unwrap();
-        std::fs::write(temp.path().join("tools.byk.json"), r#""tool.json""#).unwrap();
-
-        let result = scan_alias_files(temp.path(), &Scope::Named("alias".into()), &VarTable::new());
-
-        assert!(result.files.is_empty());
-        assert!(result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.level == Level::Error && diagnostic.message.contains("*.byk.json")
         }));
     }
 

@@ -1,5 +1,9 @@
 ## 未发布
 
+### 破坏性变更
+
+- **链接文件**：移除 JSON 字符串形式的链接文件（根为指向另一别名文件的路径字符串）——`*.byk.json` 的根必须是 JSON 对象；`byk -c file <target> link` 与 `init --link` 一并删除
+
 ### 新功能
 
 - **命令数组**：编号 `3` 让 `[3, alias.path, ...]` 相对当前别名所在分组按顺序执行其他别名——`dev` 里的 `[3, "lint", "test"]` 展开为 `dev.lint`、`dev.test`；严格相对、不回落文件根，`resolve` 输出展开后的 `sequence` 路径

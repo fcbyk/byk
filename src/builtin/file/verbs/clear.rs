@@ -97,11 +97,6 @@ mod imp {
             let note = match content {
                 ContentSummary::Empty => unreachable!("handled above"),
                 ContentSummary::Aliases(count) => summary::aliases_label(count),
-                ContentSummary::Link => tr!(
-                    "(link file; its target will not be touched)",
-                    "（链接文件；不会改动其目标）"
-                )
-                .to_string(),
                 ContentSummary::Unreadable => {
                     tr!("(content cannot be summarized)", "（无法汇总内容）").to_string()
                 }
@@ -158,25 +153,6 @@ mod imp {
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
-        }
-
-        #[test]
-        fn run_clears_link_without_touching_target() {
-            let temp = tempfile::tempdir().unwrap();
-            let layout = test_layout(&temp);
-            let target = temp.path().join("real.byk.json");
-            fs::write(&target, "{\"hi\": \"echo hi\"}").unwrap();
-            let link = serde_json::to_string(&target.to_string_lossy()).unwrap();
-            let path = prepare(&layout, &link);
-
-            let outcome = apply(&Scope::Named("alias".into()), "ops", true, &layout).unwrap();
-
-            assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
-            assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
-            assert_eq!(
-                fs::read_to_string(&target).unwrap(),
-                "{\"hi\": \"echo hi\"}"
-            );
         }
 
         #[test]

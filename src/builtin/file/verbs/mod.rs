@@ -8,7 +8,6 @@ pub(crate) mod destroy;
 pub(super) mod help;
 pub(super) mod init;
 pub(super) mod json;
-pub(super) mod link;
 pub(super) mod merge;
 pub(super) mod path;
 pub(super) mod remove;

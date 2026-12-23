@@ -1252,8 +1252,7 @@ mod tests {
                 "path".to_string(),
                 "rename".to_string(),
                 "clone".to_string(),
-                "merge".to_string(),
-                "link".to_string()
+                "merge".to_string()
             ]
         );
         // 点号形式不产生文件内 key 候选。

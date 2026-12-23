@@ -12,17 +12,6 @@ def test_clear_object_with_yes(runner):
     assert path.read_text() == "{}\n"
 
 
-def test_clear_link_file_does_not_touch_target(runner):
-    target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
-
-    result = runner.run("-c", "file", "alias@ops", "clear", "--yes")
-
-    assert result.returncode == 0
-    assert link_file.read_text() == "{}\n"
-    assert target.read_text() == '{"build": "echo hi"}'
-
-
 def test_clear_local_and_anonymous(runner, tmp_path):
     local = tmp_path / "ops.byk.json"
     local.write_text('{"build": "echo local"}', encoding="utf-8")
@@ -90,18 +79,6 @@ def test_clear_interactive_eof_cancels(runner):
     assert result.returncode == 0
     assert "Cancelled." in result.stderr
     assert path.read_text() == '{"build": "echo build"}'
-
-
-def test_clear_interactive_link_note(runner):
-    target = runner.prepare_alias_json("shared", {"build": "echo hi"})
-    link_file = runner.prepare_alias_file("ops", '"shared.byk.json"')
-
-    result = runner.run("-c", "file", "alias@ops", "clear", input="ops\n", tty_stderr=True)
-
-    assert result.returncode == 0
-    assert "link file; its target will not be touched" in result.stderr
-    assert link_file.read_text() == "{}\n"
-    assert target.read_text() == '{"build": "echo hi"}'
 
 
 def test_clear_interactive_unreadable_note(runner):

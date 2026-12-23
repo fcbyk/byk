@@ -5,7 +5,7 @@ description: byk -c hash — an optional SHA-256 integrity hash lock for non-wor
 
 # Hash
 
-`byk -c hash` optionally protects alias files in non-`work` domains and the file-domain config: once locked it records SHA-256 hashes of each domain's `*.byk.json`, link targets, and the `domains` config in a lock file, then recomputes and compares them at a small set of checkpoints.
+`byk -c hash` optionally protects alias files in non-`work` domains and the file-domain config: once locked it records SHA-256 hashes of each domain's `*.byk.json` and the `domains` config in a lock file, then recomputes and compares them at a small set of checkpoints.
 
 ```bash
 byk -c hash lock               # lock: create the file if missing, reuse it otherwise; no interaction
@@ -20,8 +20,7 @@ byk -c hash verify             # verify and print full details or differences
 - **Switch**: the top-level `lock` field of `~/.byk/cli/byk.config.json` stores the SHA-256 of the lock file's **raw bytes**; its presence means locked. `unlock` removes only that field and keeps the lock file; `unlock --remove` deletes the file too.
 - **Domain config hash**: computed from the `domains` subtree of `byk.config.json` serialized compactly on one line. It excludes `lock`, `net.github`, and other top-level keys; whitespace and key order do not matter.
 - **Protected files**: every valid `*.byk.json` under every registered non-`work` domain (including `alias` and `merge=false` domains), hashed from raw bytes; invalid JSON files still get their bytes recorded.
-- **Link files**: a JSON string link file records the pointer file hash, the canonical absolute target path, and the target file hash; targets outside the domain are included.
-- **Total hash**: the domain config hash plus file records sorted by domain and filename (with link target records) joined with fixed delimiters and hashed with SHA-256; `generated_at` is not part of it.
+- **Total hash**: the domain config hash plus file records sorted by domain and filename joined with fixed delimiters and hashed with SHA-256; `generated_at` is not part of it.
 - **Time**: `generated_at` is a Unix timestamp, displayed in the local time zone as `yymmdd-hhmm`.
 
 The lock file is derived data managed by byk: any byte change (including reformatting) counts as tampering. Its raw-byte hash is checked against the config `lock` value before parsing; missing, mismatched, or unparseable lock files are all "lock file verification failed" and none of their fields are trusted.
@@ -67,7 +66,7 @@ Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.
 - **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
-- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
+- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash. It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
 - **`--scope work@...`**: never checked or intercepted, loaded directly.
 - An invalid `--scope` value still reports `Invalid scope` and never reaches the check.
 
@@ -157,9 +156,9 @@ Generated: 261215-1818
 Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.
 ```
 
-- File entries are domain-qualified as `<domain>: <filename>`; only non-empty sections appear. `Config` means the `domains` config hash changed; a link target path or hash change appears under `Modified`.
+- File entries are domain-qualified as `<domain>: <filename>`; only non-empty sections appear. `Config` means the `domains` config hash changed.
 - A lock file verification failure prints `Lock file verification failed: <path>`, the reason, expected/actual hashes, and the repair hint; it never parses or prints contents of the untrusted lock file.
-- When consistent it lists the full `total`, generation time, lock file hash, config hash, and each domain's file/link records, exiting 0; differences or a lock file failure exit 1.
+- When consistent it lists the full `total`, generation time, lock file hash, config hash, and each domain's file records, exiting 0; differences or a lock file failure exit 1.
 
 ## Example flow
 

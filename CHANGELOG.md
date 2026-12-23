@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Breaking Changes
+
+- **Link files**: JSON-string alias files (a root path string pointing at another alias file) are removed — the root of a `*.byk.json` must be a JSON object; `byk -c file <target> link` and `init --link` are gone
+
 ### Features
 
 - **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `resolve` emits the expanded `sequence` paths

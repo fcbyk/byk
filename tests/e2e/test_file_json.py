@@ -40,17 +40,6 @@ def test_json_does_not_add_trailing_newline(runner):
     assert result.stdout == content
 
 
-def test_json_does_not_follow_link_file(runner):
-    runner.prepare_alias_file("shared", "not json at all")
-    content = '"shared.byk.json"\n'
-    runner.prepare_alias_file("ops", content)
-
-    result = runner.run("-c", "file", "alias@ops", "json")
-
-    assert result.returncode == 0
-    assert result.stdout == content
-
-
 def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     runner.prepare_alias_file(
         "ops",
@@ -79,16 +68,6 @@ def test_json_expand_reports_variable_warnings(runner):
     assert json.loads(result.stdout)["run"] == "echo ${A}x"
     assert "Warning" in result.stderr
     assert "references itself" in result.stderr
-
-
-def test_json_expand_does_not_follow_link_file(runner):
-    runner.prepare_alias_file("shared", "not json at all")
-    runner.prepare_alias_file("ops", '"${byk_dir}/shared.byk.json"')
-
-    result = runner.run("-c", "file", "alias@ops", "json", "--expand")
-
-    assert result.returncode == 0
-    assert json.loads(result.stdout) == f"{runner.byk_dir}/shared.byk.json"
 
 
 def test_json_expand_invalid_json_fails_without_output(runner):

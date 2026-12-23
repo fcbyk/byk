@@ -344,24 +344,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_link_source() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
-
-        let err = run(
-            &Scope::Named("alias".into()),
-            "ops",
-            &args(&[source.to_str().unwrap()]),
-            &layout,
-        )
-        .unwrap_err();
-
-        assert!(err.starts_with("Source is itself a link:"));
-        assert!(!layout.alias_dir().exists());
-    }
-
-    #[test]
     fn rejects_invalid_json_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
@@ -382,8 +364,9 @@ mod tests {
     fn rejects_non_object_source() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        let source = source_file(temp.path(), "src.byk.json", "42");
 
+        // 标量不是对象。
+        let source = source_file(temp.path(), "scalar.byk.json", "42");
         let err = run(
             &Scope::Named("alias".into()),
             "ops",
@@ -391,7 +374,17 @@ mod tests {
             &layout,
         )
         .unwrap_err();
+        assert!(err.starts_with("Source must be a JSON object:"));
 
+        // 字符串来源同样不是对象。
+        let source = source_file(temp.path(), "string.byk.json", r#""other.byk.json""#);
+        let err = run(
+            &Scope::Named("alias".into()),
+            "ops",
+            &args(&[source.to_str().unwrap()]),
+            &layout,
+        )
+        .unwrap_err();
         assert!(err.starts_with("Source must be a JSON object:"));
     }
 

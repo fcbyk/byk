@@ -40,18 +40,16 @@ type AliasObject = {
   [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
 }
 
-// 一个 *.byk.json 文件：别名对象，或单链接字符串
-type AliasFileJSON =
-  | {
-      "--cwd"?: string;           // 文件级 / 分组级工作目录，子别名自动继承
-      "--mode"?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
-      "--private"?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
-      "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
-      "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
-      "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
-      [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
-    }
-  | string;  // 单链接：指向目标文件的路径字符串
+// 一个 *.byk.json 文件：别名对象
+type AliasFileJSON = {
+  "--cwd"?: string;           // 文件级 / 分组级工作目录，子别名自动继承
+  "--mode"?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
+  "--private"?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
+  "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
+  "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
+  "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
+  [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
+};
 ```
 
 别名元信息字段使用固定名称，如 `--cmd`、`--cwd`、`--mode`。普通别名 key 可以以 `-` 开头，但建议避免这样命名，以免与命令行选项混淆；顶层这类别名用 `byk -- -name` 调用。固定元数据名称不能同时作为别名 key。根级 `"$schema"` 为 JSON Schema 声明，也会被忽略；其他 `$` 开头的 key 是普通别名。字符串里的 `${xxx}` 由[变量](#变量)机制展开，未声明的名字原样留给 shell。
@@ -488,7 +486,7 @@ Aliases:
 
 `${cwd_node_bin}` 依赖别名的实际工作目录（`--cwd` 可在文件、分组、别名三级覆盖），所以不进扫描期变量表，只在 `--paths` 里由执行期替换。写进 `--cmd` 等其他字段时它保持字面量，交给 shell 当普通变量处理。
 
-**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `--paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `--cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`--var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。链接文件的内容来自目标文件，所以 `${deps_dir}` 等同名变量指向目标文件的位置（`file json --expand` 不跟随链接，按链接文件自己的名字算）。
+**依赖目录只是地址。** `${deps_dir}` 按文件位置推导为 `<文件所在目录>/.byk_deps/<stem>/`（匿名 `.byk.json` 用 `@`），其中 `<stem>` 就是 `${file_stem}`，可用来拼任意同名目录或文件；byk 不主动创建、下载、安装，也不记录装了什么——需要时在别名里自己 `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`，或用 `${init_deps}` 一键初始化。`${deps_pip_bin}` 指向 `${deps_dir}/.venv` 的 `bin`（Windows 是 `Scripts`），`${deps_npm_bin}` 指向 `${deps_dir}/node_modules/.bin`，两者都可以直接列进 `--paths`（不存在的目录照旧静默跳过）。`${py_venv_init}` 是 `<python> -m venv <deps_dir>/.venv`，venv 路径已按目标 shell 的引号规则包好，直接写进 `--cmd`，不要再整体加引号。`${init_deps}` 建专属目录，并在 `.byk_deps` 容器写 `.gitignore`（内容 `*`，让整个依赖目录不进版本库），幂等、可反复执行。清理依赖目录没有内置变量，需要时自己写 `rm -rf "${deps_dir}"`（Windows 写 `rmdir /s /q`），删除逻辑可见、也更直观。`--var` 里覆盖 `${deps_dir}` 不会改变由文件位置推导出的 `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`。
 
 ```json title="tool.byk.json"
 {
@@ -612,41 +610,6 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 └── .byk.json
 ```
 
-### 单链接
-
-根是**一个路径字符串**时，这个文件是链接文件：指向另一个别名文件的指针：
-
-```json title="~/.byk/alias/ops.byk.json"
-"~/proj/web/run.byk.json"
-```
-
-含义是「放弃自己的身份」：`work@`/`alias@` 前缀和 key 留在链接文件上，别名内容与一切声明都来自目标文件，相对路径也以**目标文件所在目录**为基准。所以同一份 bundle，直接扫描和通过链接，行为完全一致。
-
-```json title="~/proj/web/run.byk.json"
-{
-  "--cwd": ".",
-  "build": "node build.js",
-  "deploy": "node deploy.js"
-}
-```
-
-```bash
-byk build           # 在 ~/proj/web 里执行 node build.js
-byk --scope alias@ops build # 走链接的 key
-```
-
-| 规则 | 说明 |
-|---|---|
-| 路径基准 | 相对**链接文件所在目录**解析，支持 `~` 和 `${...}` 变量 |
-| 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
-| 只允许一层 | 目标文件本身不能也是字符串，否则报错并跳过该文件 |
-| 身份 | key、`work@`/`alias@` 前缀来自链接；其余全部来自目标 |
-| `--private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
-
-:::note
-目标缺失、JSON 损坏时，只跳过该文件，其他别名照常可用。
-:::
-
 ### 冲突
 
 所有参与合并的文件共享一个 key 空间，地位完全平等，不存在谁覆盖谁。
@@ -661,7 +624,7 @@ byk --scope alias@ops build # 走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。
 :::
 
 ### 可见性

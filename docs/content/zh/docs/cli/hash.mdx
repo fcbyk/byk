@@ -5,7 +5,7 @@ description: byk -c hash —— 用 SHA-256 完整性哈希锁保护非 work 域
 
 # Hash
 
-`byk -c hash` 可选地保护非 `work` 域的别名文件与文件域配置：开锁后计算各域 `*.byk.json`、链接目标与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
+`byk -c hash` 可选地保护非 `work` 域的别名文件与文件域配置：开锁后计算各域 `*.byk.json` 与 `domains` 配置的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。
 
 ```bash
 byk -c hash lock               # 开锁：无锁文件则生成，有则沿用；无交互
@@ -20,8 +20,7 @@ byk -c hash verify             # 校验并打印详细差异
 - **开关**：`~/.byk/cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开锁。`unlock` 只删除该字段，锁文件保留；`unlock --remove` 连锁文件一起删。
 - **域配置哈希**：`byk.config.json` 的 `domains` 子树按紧凑单行 JSON 计算；不含 `lock`、`net.github` 等顶层其他键，空白与键顺序不影响结果。
 - **受保护文件**：所有已登记非 `work` 域（含 `alias` 与 `merge=false` 的域）根目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。
-- **链接文件**：JSON 字符串链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在域外也照样纳入。
-- **总哈希**：把域配置哈希与按域名、文件名排序的文件记录（链接文件附带目标记录）用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
+- **总哈希**：把域配置哈希与按域名、文件名排序的文件记录用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
 - **时间**：`generated_at` 是 Unix 时间戳，展示时按本机时区转为 `yymmdd-hhmm`。
 
 锁文件是 byk 管理的派生数据：任何手工改写字节（包括重排缩进）都会被视为篡改。锁文件先与 config 的 `lock` 哈希比对，匹配后才解析；缺失、哈希不一致或解析失败都归为「锁文件校验失败」，不采信其中任何内容。
@@ -67,7 +66,7 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。
 - **全局合并空间路由**（`Route::Alias`，任何裸别名或分组调用）：进入路由即完整校验，**不先查找别名、不先解析别名文件**；不通过就拦截并退出 1，分组帮助/列表同样适用。
-- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。磁盘与锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found`。
+- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。磁盘与锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found`。
 - **`--scope work@...`**：任何情况都不校验、不拦截，直接加载。
 - `--scope` 值本身非法时照旧报 `Invalid scope`，不进入校验。
 
@@ -157,9 +156,9 @@ Generated: 261215-1818
 Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.
 ```
 
-- 文件项带域前缀 `<domain>: <filename>`，只输出非空分类；`Config` 表示 `domains` 配置哈希变化；链接目标路径或哈希变化归入 `Modified`。
+- 文件项带域前缀 `<domain>: <filename>`，只输出非空分类；`Config` 表示 `domains` 配置哈希变化。
 - 锁文件校验失败时 `verify` 输出 `Lock file verification failed: <路径>`、原因、期望/实际哈希与修复提示；不会解析或输出锁文件里的内容。
-- 全部一致时列出完整 `total`、生成时间、锁文件哈希、配置哈希与各域文件/链接目标详情，退出 0；有差异或锁文件失败时退出 1。
+- 全部一致时列出完整 `total`、生成时间、锁文件哈希、配置哈希与各域文件详情，退出 0；有差异或锁文件失败时退出 1。
 
 ## 示例流程
 

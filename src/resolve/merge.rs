@@ -497,12 +497,6 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
-    /// 链接文件就是一个 JSON 字符串标量。交给 serde_json 拼串，Windows 路径的
-    /// 反斜杠才会被正确转义。
-    fn link_file(target: &Path) -> String {
-        serde_json::to_string(&target.to_string_lossy()).unwrap()
-    }
-
     fn resolved<'a>(merged: &'a MergedConfig, path: &[&str]) -> Option<&'a ResolvedAlias> {
         match resolve_merged_path(merged, &tokens(path)) {
             MergedResolution::Hit(hit) => Some(hit.resolved),
@@ -1176,65 +1170,5 @@ mod tests {
         // 合并只发生一次，统一保留 work 身份
         let resolved = resolved(&merged, &["hi"]).unwrap();
         assert_eq!(resolved.source, "work@f");
-    }
-
-    #[test]
-    fn a_link_file_and_its_target_merge_once() {
-        let (_tmp, layout, cwd) = project();
-        // cwd 的匿名文件是 work@；域里的链接文件指向它，内容只有一份。
-        let target = cwd.join(".byk.json");
-        fs::write(&target, r#"{"sprout": "echo sprout"}"#).unwrap();
-        fs::write(
-            layout.alias_dir().join("sprout.byk.json"),
-            link_file(&target),
-        )
-        .unwrap();
-
-        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
-
-        // 两个身份都在，`--scope alias@sprout sprout` 依然可达
-        assert_eq!(files.len(), 2);
-        assert!(files.iter().any(|f| f.key == "alias@sprout"));
-        assert!(files.iter().any(|f| f.key == "work@"));
-
-        // 但同一份内容不参与两次合并，因此不构成冲突
-        let resolved = resolved(&merged, &["sprout"]).expect("同一份内容不应冲突");
-        assert_eq!(resolved.source, "work@");
-    }
-
-    #[test]
-    fn alias_dir_as_cwd_with_a_link_inside_merges_once() {
-        let tmp = tempfile::tempdir().unwrap();
-        let alias_dir = tmp.path().to_path_buf();
-        let target = alias_dir.join("target.byk.json");
-        fs::write(&target, r#"{"hi": "echo hi"}"#).unwrap();
-        fs::write(alias_dir.join("link.byk.json"), link_file(&target)).unwrap();
-
-        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
-        let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
-
-        // 一份内容扫出四个身份（work@ / alias@ × target / link），合并只做一次；
-        // 同源的多个 work 身份按 key 顺序取第一个。
-        assert_eq!(files.len(), 4);
-        let resolved = resolved(&merged, &["hi"]).expect("同一份内容不应冲突");
-        assert_eq!(resolved.source, "work@link");
-    }
-
-    #[test]
-    fn two_links_to_the_same_target_merge_once() {
-        let (tmp, layout, cwd) = project();
-        let target = tmp.path().join("shared.byk.json");
-        fs::write(&target, r#"{"build": "echo build"}"#).unwrap();
-        for name in ["a", "b"] {
-            fs::write(
-                layout.alias_dir().join(format!("{}.byk.json", name)),
-                link_file(&target),
-            )
-            .unwrap();
-        }
-
-        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
-        let resolved = resolved(&merged, &["build"]).expect("同一目标的两个链接不应冲突");
-        assert_eq!(resolved.source, "alias@a");
     }
 }

@@ -2,10 +2,7 @@
 //!
 //! 输出格式与 `byk -h` 对齐：Usage / Targets / Options / Commands。
 
-use std::path::Path;
-
 use colored::Colorize;
-use serde_json::Value;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
@@ -78,7 +75,7 @@ fn base(scope: &Scope, stem: &str) -> String {
     format!("byk -c file {}{}", scope.token(), stem)
 }
 
-/// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 断链 / 链接文件）。
+/// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 断链）。
 fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
     let Ok(path) = resolve_target(scope, stem, layout) else {
         return "-".to_string();
@@ -94,17 +91,9 @@ fn target_line(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
                 .yellow()
                 .to_string()
         }
-        Ok(_) if is_link_file(&path) => tr!(" (link)", "（链接）").yellow().to_string(),
         _ => String::new(),
     };
     format!("{}{}", path.display(), marker)
-}
-
-fn is_link_file(path: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return false;
-    };
-    matches!(serde_json::from_str::<Value>(&text), Ok(Value::String(_)))
 }
 
 fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
@@ -327,13 +316,12 @@ mod tests {
                 "  merge    Merge another alias file's top-level aliases into this file\n"
             )
         );
-        assert!(text.contains("  link     Point this file at another alias file\n"));
         assert!(!text.contains("  help "));
         assert!(text.ends_with("\n\n"));
     }
 
     #[test]
-    fn target_line_marks_missing_plain_and_link_files() {
+    fn target_line_marks_missing_plain_and_broken_files() {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
         std::fs::create_dir_all(layout.alias_dir()).unwrap();
@@ -344,14 +332,6 @@ mod tests {
         std::fs::write(layout.alias_dir().join("ops.byk.json"), "{}\n").unwrap();
         let plain = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
         assert!(plain.contains("ops.byk.json\nUsage:"));
-
-        std::fs::write(
-            layout.alias_dir().join("ops.byk.json"),
-            "\"/tmp/other.byk.json\"\n",
-        )
-        .unwrap();
-        let link = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
-        assert!(link.contains("ops.byk.json (link)"));
 
         #[cfg(unix)]
         {
@@ -421,17 +401,6 @@ mod tests {
             .unwrap(),
         );
         assert!(rename.contains("Usage: byk -c file alias@ops rename [OPTIONS] <new-name>"));
-
-        let link = strip_ansi(
-            &run(
-                &Scope::Named("alias".into()),
-                "ops",
-                &args(&["link"]),
-                &layout(),
-            )
-            .unwrap(),
-        );
-        assert!(link.contains("Usage: byk -c file alias@ops link [OPTIONS] <target>"));
 
         let clone = strip_ansi(
             &run(
@@ -555,7 +524,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge"
         ));
         assert!(!err.contains(", help"));
     }

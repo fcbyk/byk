@@ -33,7 +33,7 @@ pub(crate) fn run(
         "提示：运行 `byk -c file {} init`",
         key
     ));
-    let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
+    let (path, mut root) = edit::load_object(scope, stem, layout, hint)?;
 
     let loaded = source_load::load(&source, layout)?;
     let prepared = clone::prepare(&loaded.data, &loaded.origin).map_err(|err| {

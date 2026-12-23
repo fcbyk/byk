@@ -12,7 +12,6 @@ use crate::utils::json;
 pub(crate) enum ContentSummary {
     Empty,
     Aliases(usize),
-    Link,
     Unreadable,
 }
 
@@ -22,7 +21,6 @@ pub(crate) fn summarize(path: &Path) -> ContentSummary {
     };
 
     match &value {
-        Value::String(_) => ContentSummary::Link,
         Value::Object(map) if map.is_empty() => ContentSummary::Empty,
         Value::Object(map) => ContentSummary::Aliases(count_object(map)),
         _ => ContentSummary::Unreadable,
@@ -110,14 +108,6 @@ mod tests {
         );
 
         assert_eq!(summarize(&path), ContentSummary::Aliases(2));
-    }
-
-    #[test]
-    fn summary_link_file() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = write(&temp, r#""shared.byk.json""#);
-
-        assert_eq!(summarize(&path), ContentSummary::Link);
     }
 
     #[test]

@@ -46,7 +46,7 @@ mod imp {
         key: &str,
         layout: &PathLayout,
     ) -> Result<(PathBuf, String), String> {
-        let (path, mut root) = edit::load_object(scope, stem, layout, None, "remove")?;
+        let (path, mut root) = edit::load_object(scope, stem, layout, None)?;
 
         {
             let Value::Object(object) = &mut root else {
@@ -239,17 +239,6 @@ mod imp {
                 apply(&Scope::Named("alias".into()), "ops", "web.deploy", &layout).unwrap_err();
 
             assert_eq!(err, "Cannot remove below non-object alias: web");
-        }
-
-        #[test]
-        fn refuses_link_file() {
-            let temp = tempfile::tempdir().unwrap();
-            let layout = test_layout(&temp);
-            prepare(&layout, r#""shared.byk.json""#);
-
-            let err = apply(&Scope::Named("alias".into()), "ops", "build", &layout).unwrap_err();
-
-            assert!(err.starts_with("Cannot remove aliases in a link file:"));
         }
 
         #[test]

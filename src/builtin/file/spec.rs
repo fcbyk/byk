@@ -93,7 +93,6 @@ pub(crate) enum Verb {
     Rename,
     Clone,
     Merge,
-    Link,
     Help,
 }
 
@@ -197,15 +196,6 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         },
         usage: Text::new("<source>", "<来源>"),
     },
-    VerbInfo {
-        name: "link",
-        verb: Verb::Link,
-        description: Text {
-            en: "Point this file at another alias file",
-            zh: "让这个文件指向另一个别名文件",
-        },
-        usage: Text::new("<target>", "<目标>"),
-    },
 ];
 
 /// 每个命令都有的帮助开关；`-h` / `--help` 不是命令，而是选项。
@@ -224,15 +214,6 @@ pub(crate) struct OptionInfo {
 
 /// 每个动词自己的选项；顺序即补全与帮助输出顺序。
 pub(crate) const OPTIONS: &[OptionInfo] = &[
-    OptionInfo {
-        verb: Verb::Init,
-        flag: "--link",
-        syntax: "--link",
-        description: Text {
-            en: "Create as a link to another alias file",
-            zh: "创建为指向另一个别名文件的链接",
-        },
-    },
     OptionInfo {
         verb: Verb::Destroy,
         flag: "--yes",

@@ -40,18 +40,16 @@ type AliasObject = {
   [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
 }
 
-// A single *.byk.json file: an alias object, or a link string
-type AliasFileJSON =
-  | {
-      "--cwd"?: string;           // file- or group-level working directory, inherited by child aliases
-      "--mode"?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
-      "--private"?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
-      "--clone"?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of clone copies
-      "--paths"?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
-      "--var"?: Record<string, string | Record<string, string>>;  // file-level variables
-      [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
-    }
-  | string;  // single link: the path string of the target file
+// A single *.byk.json file: an alias object
+type AliasFileJSON = {
+  "--cwd"?: string;           // file- or group-level working directory, inherited by child aliases
+  "--mode"?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
+  "--private"?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
+  "--clone"?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of clone copies
+  "--paths"?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
+  "--var"?: Record<string, string | Record<string, string>>;  // file-level variables
+  [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
+};
 ```
 
 Alias metadata fields use fixed names such as `--cmd`, `--cwd`, and `--mode`. Ordinary alias keys may start with `-`, but avoid it to prevent confusion with CLI options; call a top-level one with `byk -- -name`. Fixed metadata names cannot also be alias keys. The root `$schema` key is ignored as a JSON Schema declaration; other `$`-prefixed keys are ordinary aliases. A `${xxx}` inside a string is handled by [variables](#variables), and undeclared names are passed to the shell verbatim.
@@ -493,7 +491,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 
 `${cwd_node_bin}` depends on the alias's actual working directory (`--cwd` can be overridden at file, group, and alias level), so it is not part of the scan-time table and is substituted at execution time only inside `--paths`. In any other field, including `--cmd`, it stays literal and the shell treats it as an ordinary variable.
 
-**The dependency directory is only an address.** `${deps_dir}` is derived from the file's location as `<file-dir>/.byk_deps/<stem>/` (anonymous `.byk.json` uses `@`), where `<stem>` is exactly `${file_stem}` — handy for building any same-named directory or file; byk does not create it, download anything, install anything, or record what is installed — do it yourself in the alias with `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`, or initialize with `${init_deps}`. `${deps_pip_bin}` points at `${deps_dir}/.venv`'s `bin` (or `Scripts` on Windows) and `${deps_npm_bin}` at `${deps_dir}/node_modules/.bin`; both can go straight into `--paths` (nonexistent directories are still skipped silently). `${py_venv_init}` is `<python> -m venv <deps_dir>/.venv` with the venv path already quoted for the target shell — put it straight into `--cmd` and do not wrap it in another pair of quotes. `${init_deps}` creates the dedicated directory and writes `.gitignore` (content `*`, keeping the whole dependency directory out of version control) in the `.byk_deps` container; it's idempotent and safe to rerun. There is no built-in for cleanup — write `rm -rf "${deps_dir}"` yourself (or `rmdir /s /q` on Windows) so the destructive command stays visible. Overriding `${deps_dir}` in `--var` does not change `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`, which stay derived from the file's location. A link file's content comes from its target, so `${deps_dir}` and friends point at the target file's location (`file json --expand` does not follow links and computes them from the link file's own name).
+**The dependency directory is only an address.** `${deps_dir}` is derived from the file's location as `<file-dir>/.byk_deps/<stem>/` (anonymous `.byk.json` uses `@`), where `<stem>` is exactly `${file_stem}` — handy for building any same-named directory or file; byk does not create it, download anything, install anything, or record what is installed — do it yourself in the alias with `mkdir -p` / `curl` / `pip install` / `npm install --prefix "${deps_dir}"`, or initialize with `${init_deps}`. `${deps_pip_bin}` points at `${deps_dir}/.venv`'s `bin` (or `Scripts` on Windows) and `${deps_npm_bin}` at `${deps_dir}/node_modules/.bin`; both can go straight into `--paths` (nonexistent directories are still skipped silently). `${py_venv_init}` is `<python> -m venv <deps_dir>/.venv` with the venv path already quoted for the target shell — put it straight into `--cmd` and do not wrap it in another pair of quotes. `${init_deps}` creates the dedicated directory and writes `.gitignore` (content `*`, keeping the whole dependency directory out of version control) in the `.byk_deps` container; it's idempotent and safe to rerun. There is no built-in for cleanup — write `rm -rf "${deps_dir}"` yourself (or `rmdir /s /q` on Windows) so the destructive command stays visible. Overriding `${deps_dir}` in `--var` does not change `${deps_pip_bin}` / `${py_venv_init}` / `${init_deps}`, which stay derived from the file's location.
 
 ```json title="tool.byk.json"
 {
@@ -617,41 +615,6 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 └── .byk.json
 ```
 
-### Single Link
-
-When the root is a **path string**, the file is a link file: a pointer to another alias file:
-
-```json title="~/.byk/alias/ops.byk.json"
-"~/proj/web/run.byk.json"
-```
-
-The link file gives up its own identity: the `work@` / `alias@` prefix and its key stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
-
-```json title="~/proj/web/run.byk.json"
-{
-  "--cwd": ".",
-  "build": "node build.js",
-  "deploy": "node deploy.js"
-}
-```
-
-```bash
-byk build           # runs node build.js inside ~/proj/web
-byk --scope alias@ops build # goes through the link's key
-```
-
-| Rule | Behavior |
-|---|---|
-| Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
-| Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
-| One level | The target may not itself be a string; that is an error and the file is skipped |
-| Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
-| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
-
-:::note
-A missing target or broken JSON only skips that one file — other aliases keep working.
-:::
-
 ### Conflicts
 
 All merged files share a single key space and have equal standing — no file overrides another.
@@ -666,7 +629,7 @@ A group's `--desc` survives only while the group comes from a single file. As so
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice.
 :::
 
 ### Visibility

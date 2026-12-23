@@ -355,7 +355,6 @@ mod imp {
             stem,
             layout,
             Some(hint),
-            "set",
             |object| match &parsed.key {
                 Some(key) => {
                     let segments: Vec<&str> = key.split('.').collect();
@@ -981,23 +980,6 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(err, "set requires --cmd when creating a new alias");
-    }
-
-    #[test]
-    fn refuses_link_file() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = test_layout(&temp);
-        prepare(&layout, r#""shared.byk.json""#);
-
-        let err = run(
-            &Scope::Named("alias".into()),
-            "ops",
-            &args(&["build", "--cmd", "echo hi"]),
-            &layout,
-        )
-        .unwrap_err();
-
-        assert!(err.starts_with("Cannot set aliases in a link file:"));
     }
 
     #[test]

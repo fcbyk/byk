@@ -246,10 +246,6 @@ mod tests {
             describe_verb("clone"),
             Some("Copy a local or remote alias file into this file")
         );
-        assert_eq!(
-            describe_verb("link"),
-            Some("Point this file at another alias file")
-        );
         assert_eq!(describe_verb("help"), None);
         assert_eq!(describe_verb("ops.init"), None);
     }

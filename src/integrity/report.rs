@@ -149,15 +149,6 @@ fn verified_info(verified: &Verified) -> String {
                 FileRecord::Hash(hash) => {
                     output.push_str(&format!("    {filename}  {hash}\n"));
                 }
-                FileRecord::Link {
-                    file,
-                    target,
-                    target_hash,
-                } => {
-                    output.push_str(&format!(
-                        "    {filename}  {file} -> {target} ({target_hash})\n"
-                    ));
-                }
             }
         }
     }
@@ -345,8 +336,8 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
         ScopeCheck::Mismatch { label, reason } => {
             let detail = if reason.is_some() {
                 tr!(
-                    "The file or its link target cannot be read, or no longer matches its lock record.",
-                    "该文件或其链接目标无法读取，或与锁文件中的记录不一致。"
+                    "The file cannot be read, or no longer matches its lock record.",
+                    "该文件无法读取，或与锁文件中的记录不一致。"
                 )
             } else {
                 tr!(

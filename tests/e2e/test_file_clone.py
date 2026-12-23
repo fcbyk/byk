@@ -247,16 +247,6 @@ def test_clone_missing_bare_source_lists_candidates(runner, tmp_path):
     assert "missing.byk.json" in result.stderr
     assert "Also tried:" in result.stderr
 
-def test_link_uses_the_same_bare_path_resolution(runner, tmp_path):
-    source = tmp_path / "src.byk.json"
-    source.write_text('{"build": "echo hi"}', encoding="utf-8")
-    runner.prepare_alias_file("ops", "{}\n")
-
-    result = runner.run("-c", "file", "alias@ops", "link", str(tmp_path / "src"), cwd=str(tmp_path))
-
-    assert result.returncode == 0, result.stderr
-    assert read(runner.byk_dir / "alias" / "ops.byk.json") == str(source.resolve())
-
 def test_clone_refuses_existing_destination(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
     dest = runner.prepare_alias_json("ops", {"keep": "echo keep"})
@@ -267,14 +257,14 @@ def test_clone_refuses_existing_destination(runner):
     assert "File already exists" in result.stderr
     assert read(dest) == {"keep": "echo keep"}
 
-def test_clone_refuses_link_source(runner):
+def test_clone_refuses_non_object_source(runner):
     source = runner.prepare_alias_file("src", '"shared.byk.json"')
     target = runner.prepare_alias_json("shared", {"build": "echo hi"})
 
     result = runner.run("-c", "file", "alias@ops", "clone", str(source))
 
     assert result.returncode == 1
-    assert "Source is itself a link" in result.stderr
+    assert "Source must be a JSON object" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
     assert read(target) == {"build": "echo hi"}
 
@@ -342,17 +332,6 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
     assert local_only.stdout.splitlines() == ["work@local"]
     assert path_partial.returncode == 0
     assert path_partial.stdout == ""
-
-def test_link_and_init_link_complete_sources(runner):
-    runner.prepare_alias_json("src", {"build": "echo hi"})
-
-    link = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "link", "alias@")
-    init = runner.run("-c", "completion", "candidates", "-c", "file", "alias@ops", "init", "--link", "alias@")
-
-    assert link.returncode == 0
-    assert link.stdout.splitlines() == ["alias@src"]
-    assert init.returncode == 0
-    assert init.stdout.splitlines() == ["alias@src"]
 
 def test_help_for_clone_shows_usage(runner):
     result = runner.run("-c", "file", "alias@ops", "clone", "-h")
@@ -479,15 +458,6 @@ def test_clone_existing_destination_skips_curl(runner, tmp_path):
     assert "File already exists" in result.stderr
     assert not args_path.exists()
     assert read(dest) == {"keep": "echo keep"}
-
-def test_link_rejects_url(runner):
-    runner.prepare_alias_file("ops", "{}\n")
-
-    result = runner.run("-c", "file", "alias@ops", "link", "https://example.com/x.byk.json")
-
-    assert result.returncode == 1
-    assert "Remote source is not supported here" in result.stderr
-    assert "use `byk -c file <file> clone <url>`" in result.stderr
 
 def test_clone_github_shorthand(runner, tmp_path):
     payload = b'{"build": "echo hi"}'

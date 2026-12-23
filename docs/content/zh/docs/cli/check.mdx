@@ -25,10 +25,10 @@ $ byk -c check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+  error: root must be a JSON object
 ```
 
-`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
+`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
 
 ## JSON 形态
 
@@ -42,7 +42,7 @@ Scanned 2 alias files; 1 has problems (1 error).
     {
       "level": "error",
       "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+      "message": "root must be a JSON object"
     },
     {
       "level": "warning",

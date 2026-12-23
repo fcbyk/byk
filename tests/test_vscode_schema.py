@@ -22,7 +22,7 @@ def test_schema_has_the_expected_definitions():
     schema = load_schema()
 
     assert schema["$schema"].startswith("http://json-schema.org/")
-    for name in ("AliasFileObject", "LinkFile", "AliasObject", "PlatformMap"):
+    for name in ("AliasFileObject", "AliasObject", "PlatformMap"):
         assert name in schema["$defs"], name
 
 

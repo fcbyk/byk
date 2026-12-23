@@ -185,7 +185,6 @@ def test_api_complete_with_descriptions_file_command_verbs(runner):
         "rename\tRename this alias file",
         "clone\tCopy a local or remote alias file into this file",
         "merge\tMerge another alias file's top-level aliases into this file",
-        "link\tPoint this file at another alias file",
     ]
 
 
