@@ -41,7 +41,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the alias directory `~/.byk/alias/` there is no editor to open: `byk -c file alias@hello init` creates the file, then `byk -c file alias@hello set hello --cmd "echo hello world"` adds the entry. See [File](/docs/cli/file).
+The copy in your project is quickest to hand-write. To make an alias available in every directory, put its file under the alias directory `~/.byk/alias/`.
 
 Run it:
 
@@ -71,7 +71,6 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 
 - [Overview](/docs/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
 - [Check](/docs/cli/check) — `byk -c check`: alias file diagnostics that exit 1 on problems
-- [File](/docs/cli/file) — `byk -c file <target> <command>`: edit one alias file
 - [List](/docs/cli/list) — `byk -c list [COUNT]`: every alias in the merged space
 - [Paths](/docs/cli/paths) — `byk -c paths [alias-files] [--json]`: the directories byk uses and the scanned alias files
 - [Resolve](/docs/cli/resolve) — `byk -c resolve <key>`: what an alias would run

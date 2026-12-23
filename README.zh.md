@@ -36,15 +36,11 @@ byk deploy
 
 `{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`--mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
-想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
+想在任何目录都能用，把文件放进 `~/.byk/alias/`：
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+cp run.byk.json ~/.byk/alias/
 ```
-
-项目里已经有现成的，`byk -c file alias@run clone work@run` 可以直接复制过去。
 
 ## 安装
 
@@ -69,7 +65,6 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 - [概述](https://cli.fcbyk.com/zh/docs)
 - [命令行](https://cli.fcbyk.com/zh/docs/cli/commands)
 - [检查](https://cli.fcbyk.com/zh/docs/cli/check)
-- [文件](https://cli.fcbyk.com/zh/docs/cli/file)
 - [列表](https://cli.fcbyk.com/zh/docs/cli/list)
 - [目录](https://cli.fcbyk.com/zh/docs/cli/paths)
 - [解析](https://cli.fcbyk.com/zh/docs/cli/resolve)

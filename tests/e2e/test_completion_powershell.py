@@ -3,7 +3,7 @@
 装了 pwsh 才跑（brew 的 powershell 或官方 tar 包都行）；没有就 skip。
 CI 的 ubuntu runner 自带 pwsh，这条链在那里照样覆盖。
 
-PowerShell 这边覆盖 `alias` 域选项与 byk 自己解释的参数（文件域动词、key、选项）。
+PowerShell 这边覆盖 `alias` 域选项与 byk 自己解释的参数（内置命令动词、选项）。
 """
 
 import os
@@ -91,27 +91,6 @@ def test_completes_alias_options(runner):
 
 def test_descriptions_land_in_tooltips(runner):
     assert complete(runner, "byk --h", field="ToolTip") == ["Print help"]
-
-
-def test_completes_file_verbs_after_the_key(runner):
-    """`byk -c file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
-    runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
-
-    assert complete(runner, "byk -c file ") == ["work@", "alias@"]
-    assert complete(runner, "byk -c file alias@ops ") == [
-        "init",
-        "destroy",
-        "clear",
-        "set",
-        "remove",
-        "json",
-        "path",
-        "rename",
-        "clone",
-        "merge",
-    ]
-    assert complete(runner, "byk -c file alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk -c file alias@ops set ")
 
 
 def test_completes_builtin_command_verbs_after_the_name(runner):

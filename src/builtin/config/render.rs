@@ -256,7 +256,7 @@ fn note_for(name: &str, merge: bool) -> String {
     parts.join(", ")
 }
 
-/// 把 `net.github` 这样的地址还原成嵌套对象。
+/// 把 `domains.proj.path` 这样的地址还原成嵌套对象。
 fn nest(object: &mut Map<String, Value>, path: &str, value: Value) {
     let segments: Vec<&str> = path.split('.').collect();
     let mut current = object;

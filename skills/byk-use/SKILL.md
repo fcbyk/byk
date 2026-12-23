@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, --scope, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, --scope, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -25,9 +25,9 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `list`, `paths`, `resolve`, `skill` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `resolve`, `skill` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk paths` is an alias lookup, `byk -c paths` lists alias files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
 ## Running
 
@@ -40,7 +40,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
-- Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
+- Root is an object. Nested objects are groups addressed by spaces (`byk dev build`).
 - Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
@@ -55,13 +55,12 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
 | `--paths` | string[] | Prepended to `PATH`; replaces the inherited list entirely |
 | `--private` | boolean | Keeps the subtree out of the merged space, inheritable |
-| `--clone` | boolean | `false` keeps the subtree out of `clone` copies, inheritable |
 | `--recursive` | boolean | Allows re-entering the alias on the call chain, not inheritable |
 | `--var` | object | File-level variable declarations |
 
 All alias metadata fields use the `--` prefix; fixed metadata names are reserved. Ordinary alias keys may start with `-` but cannot reuse those names.
 
-Inheritance runs file → group → alias, closest level wins. An object with only `--cwd` / `--mode` / `--private` / `--clone` and no `--cmd` is a group, not an executable alias.
+Inheritance runs file → group → alias, closest level wins. An object with only `--cwd` / `--mode` / `--private` and no `--cmd` is a group, not an executable alias.
 
 ## Placeholders
 
@@ -98,19 +97,16 @@ Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip
 
 ## Editing and verifying
 
-Prefer the builtin for small edits; it keeps the JSON valid:
+Edit the JSON directly; byk validates it on load:
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
-byk -c file alias@ops json
 byk -c check                  # exit 1 when there are problems
 byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk -c resolve -- -deploy     # resolve a key starting with -
 byk -c paths alias-files      # every scanned alias file: key and absolute path
 ```
 
-`resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
+`resolve` always prints JSON; use `--` before a key starting with `-`. Structural edits by hand are fine, then run `byk -c check`.
 
 ## Pitfalls
 
@@ -127,5 +123,5 @@ Details live remotely; fetch only the page you need:
 
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
-- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
-- Installed binary: `byk -h`, `byk -c file -h`, `byk -c file alias@ops set -h`
+- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
+- Installed binary: `byk -h`, `byk -c <builtin> -h`

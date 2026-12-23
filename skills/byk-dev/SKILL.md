@@ -55,8 +55,8 @@ When working on VS Code or JetBrains extensions, distinguish an extension defect
 
 The README is for first-time users: what the project is, how to install it, and how to run it once. It is **not** a table of contents for the docs.
 
-- Keep one line per command area: its form and one sentence about what it does. Put verb lists, arguments, and behavior details in the docs instead of repeating what `-h` already shows. The `file` line is the exception: its verb list describes what users can do with alias files.
-- Say that built-in commands are available only through `-c` and do not occupy alias names. You may mention names such as `file` or `resolve`, but do not list their verbs.
+- Keep one line per command area: its form and one sentence about what it does. Put verb lists, arguments, and behavior details in the docs instead of repeating what `-h` already shows.
+- Say that built-in commands are available only through `-c` and do not occupy alias names. You may mention names such as `check` or `resolve`, but do not list their verbs.
 - Prefer the smallest copyable command examples. Include output or notes only when they help a first-time user; avoid repeating details already covered by the docs or `-h`.
 - Keep `README.md` and `README.zh.md` in sync: their structure, item counts, and links must match.
 
@@ -65,9 +65,9 @@ The README is for first-time users: what the project is, how to install it, and 
 The CHANGELOG answers only “what changed.” Keep each entry to one short paragraph; put reasons and implementation details in the docs.
 
 - Use one entry per feature, usually one or two lines. Do not include implementation details, design arguments, or test counts.
-- Keep one feature together instead of splitting it into several entries. For example, combine `special@config`, `special@tap`, `special@shell`, the banner, and `special@` completion into one **`special@` special file** entry; combine `$deps` proxy handling and progress reporting as well.
+- Keep one feature together instead of splitting it into several entries. For example, combine `special@config`, `special@tap`, `special@shell`, the banner, and `special@` completion into one **`special@` special file** entry; combine `$deps` directory layout and derived variables as well.
 - Put details in `docs/content/{en,zh}/cli/` instead of repeating them in the CHANGELOG. Details such as `special@shell` detection order and write behavior belong only in `builtin.mdx`.
-- State breaking changes as “old form → new form” and include necessary values. If combining entries removes the only place a value was documented, keep that value in the combined entry (for example, `direct` / `ghproxy` in the `net-github` entry).
+- State breaking changes as “old form → new form” and include necessary values. If combining entries removes the only place a value was documented, keep that value in the combined entry (for example, `auto` / `en` / `zh` in the `lang` entry).
 - Keep the existing structure: `## Unreleased` with `### Breaking Changes`, `### Features`, and `### Bug Fixes`; version headings use the form `## v0.8.2 (2026-11-20)`.
 - Format entries as `- **scope**: description`; wrap code in the description in backticks.
 - Keep `CHANGELOG.md` and `CHANGELOG.zh.md` aligned in entry order, count, and section headings. The generated `docs/content/{en,zh}/changelog.mdx` files must not be edited by hand.

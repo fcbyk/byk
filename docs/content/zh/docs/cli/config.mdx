@@ -5,20 +5,20 @@ description: byk -c config —— byk 的设置文件、点号地址与额外的
 
 # Config
 
-`byk -c config` 改 byk 自己的设置文件 `~/.byk/cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`file`](/docs/cli/file)、[`list`](/docs/cli/list)、[`paths`](/docs/cli/paths)、[`resolve`](/docs/cli/resolve) 与 [`skill`](/docs/cli/skill)。
+`byk -c config` 改 byk 自己的设置文件 `~/.byk/cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`list`](/docs/cli/list)、[`paths`](/docs/cli/paths)、[`resolve`](/docs/cli/resolve) 与 [`skill`](/docs/cli/skill)。
 
 ```bash
-byk -c config                         # 看全部设置
-byk -c config get net.github          # 一个裸值
-byk -c config set net.github ghproxy  # 改一个值
-byk -c config unset net.github        # 回到默认
+byk -c config                 # 看全部设置
+byk -c config get lang        # 一个裸值
+byk -c config set lang zh     # 改一个值
+byk -c config unset lang      # 回到默认
 ```
 
 设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。命令名可以缩写成唯一前缀——`byk -c conf` 会命中 `config`，`byk -c co` 有歧义；而 `work@config` 是叫 `config` 的别名文件，不是设置命令。
 
 ## 命令
 
-所有设置共用一条点号地址——`net.github`、`domains.proj.path`——四个动词对它一视同仁。不带命令时打印全部设置（设置在前、文件域在后），`-h` 才是用法帮助。
+所有设置共用一条点号地址——`lang`、`domains.proj.path`——四个动词对它一视同仁。不带命令时打印全部设置（设置在前、文件域在后），`-h` 才是用法帮助。
 
 | 命令 | 作用 |
 |------|------|
@@ -29,19 +29,19 @@ byk -c config unset net.github        # 回到默认
 | `edit` | 用 `$VISUAL` / `$EDITOR` 打开设置文件 |
 
 ```bash
-byk -c config                         # 看全部设置
-byk -c config get net.github          # direct
-byk -c config set net.github ghproxy  # 之后 GitHub 文件都经 gh-proxy 取
-byk -c config unset net.github        # 回到默认
-byk -c config list --json             # 有效值，给脚本用
+byk -c config                 # 看全部设置
+byk -c config get lang        # auto
+byk -c config set lang zh     # 中文提示
+byk -c config unset lang      # 回到默认
+byk -c config list --json     # 有效值，给脚本用
 ```
 
 `get` 打印裸值，可以直接进 `$(...)`；`set` / `unset` 的结果提示写 stderr，管道里不会混进输出。地址写错会给出最近的候选，把组当值用会列出它下面的项：
 
 ```text
-$ byk -c config get net.githb
-Unknown setting: "net.githb"
-Hint: did you mean net.github?
+$ byk -c config get lng
+Unknown setting: "lng"
+Hint: did you mean lang?
 ```
 
 ## 设置项
@@ -49,19 +49,13 @@ Hint: did you mean net.github?
 | 地址 | 取值 | 默认 | 作用 |
 |------|------|------|------|
 | `lang` | `auto` / `en` / `zh` | `auto` | byk 的提示文案、帮助页与设置说明使用的语言 |
-| `net.github` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
 
 `lang` 在启动时读一次；缺省或取值不认识时回落到 `auto`。`auto` 跟随 Unix 的 locale 环境变量——依次看 `LC_ALL`、`LC_MESSAGES`、`LANG`，都没有时用 `en`；Windows 没有这些变量，`auto` 即 `en`。显式写 `en` 或 `zh` 会覆盖环境。
-
-`net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源。它不改写 URL 里写的地址——镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
-
-一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
 
 ## 文件
 
 ```json title="~/.byk/cli/byk.config.json"
 {
-  "net": { "github": "ghproxy" },
   "domains": {
     "alias": { "path": "/Users/me/.byk/alias", "merge": true },
     "proj": { "path": "/Users/me/work/proj", "merge": true }
@@ -105,5 +99,5 @@ byk -c config unset domains.proj           # 注销；磁盘上的文件不动
 
 - `-c config` 之后补动词（`list`、`get`、`set`、`unset`、`edit`）；`-` 开头补 `--help` / `-h`；
 - `get` / `set` / `unset` 补设置名；
-- `set <设置名>` 补齐该键的候选值（如 `net.github` → `direct` / `ghproxy`）；
+- `set <设置名>` 补齐该键的候选值（如 `lang` → `auto` / `en` / `zh`）；
 - 不带参数的动词（`list`、`edit`）后面没有候选。

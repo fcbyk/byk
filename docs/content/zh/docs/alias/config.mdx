@@ -36,7 +36,6 @@ type AliasObject = {
   "--desc"?: AliasDesc;
   "--recursive"?: boolean;
   "--private"?: boolean;
-  "--clone"?: boolean;
   [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
 }
 
@@ -45,7 +44,6 @@ type AliasFileJSON = {
   "--cwd"?: string;           // 文件级 / 分组级工作目录，子别名自动继承
   "--mode"?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
   "--private"?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
-  "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
   "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
   "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
   [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
@@ -61,7 +59,7 @@ type AliasFileJSON = {
 - key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
 - 普通 key 可以以 `-` 开头；固定元数据名称（如 `--cmd`、`--cwd`）保留为元数据字段，不能作为别名 key
 - 支持中文 key 名
-- 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
+- 嵌套分组（object）用空格访问（`byk dev build`）
 
 ### 系统字段
 
@@ -73,10 +71,9 @@ type AliasFileJSON = {
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
 | `--recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `--private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
-| `--clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
 
 :::note
-含 `--cmd` 的 object 是别名叶子节点。只有 `--cwd` / `--mode` / `--private` / `--clone` 而没有 `--cmd` 的 object 是**带继承属性的分组**，本身不可执行。
+含 `--cmd` 的 object 是别名叶子节点。只有 `--cwd` / `--mode` / `--private` 而没有 `--cmd` 的 object 是**带继承属性的分组**，本身不可执行。
 :::
 
 ### 命令数组
@@ -656,28 +653,6 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 :::note
 `--private` 只影响合并空间；`--scope` 始终能调到，包括 private 分组里的别名。
-:::
-
-### 克隆
-
-`--clone: false` 把一段别名标成"自己的"：`clone` 永远不复制它。它只是复制期的标签，不影响合并空间、执行、补全或任何其他查找。
-
-和 `--private` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `true` 可以重新暴露。
-
-```json title="run.byk.json"
-{
-  "--clone": false,
-  "shared": { "--clone": true, "whoami": "whoami" },
-  "deploy": "deploy --prod"
-}
-```
-
-clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔除后什么都不剩，`clone` 会直接拒绝、不落盘。这个标记本身也不会出现在副本里。
-
-`--private` 和 `--clone` 相互独立：既要避开合并空间、又要避开 clone 副本时，两个都写。
-
-:::note
-`--clone` 只约束 `byk  clone`。`cp`、git、用其他方式拉取文件仍然能看到原始字节——它是声明式约定，不是加密。
 :::
 
 ### 文件作用域

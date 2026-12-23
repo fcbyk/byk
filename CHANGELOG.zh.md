@@ -2,9 +2,10 @@
 
 ### 破坏性变更
 
-- **链接文件**：移除 JSON 字符串形式的链接文件（根为指向另一别名文件的路径字符串）——`*.byk.json` 的根必须是 JSON 对象；`byk -c file <target> link` 与 `init --link` 一并删除
-- **`tap:` 来源**：移除 `tap:` 来源前缀与 `byk.tap.json` 路由表——`clone` / `merge` 不再接受 `tap:user/repo/key` 这类来源
-- **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`，代理通过 `BYK_PROXY` / `BYK_USE_PROXY` 或 curl 自己的选项控制
+- **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
+- **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容
+- **`net` 配置与网络请求**：`net` 模块与 `byk -c config` 的 `net` 分组被移除——byk 不再发起任何网络请求
+- **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`
 - **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
 
 ### 新功能

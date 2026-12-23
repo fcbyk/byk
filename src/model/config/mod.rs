@@ -614,17 +614,17 @@ mod tests {
     }
 
     #[test]
-    fn set_writes_nested_json_and_get_reads_it_back() {
+    fn set_writes_a_value_and_get_reads_it_back() {
         let (_temp, root) = fixture();
 
-        assert_eq!(set(&root, "net.github", "ghproxy").unwrap(), "ghproxy");
-        assert_eq!(read(&root), json!({"net": {"github": "ghproxy"}}));
+        assert_eq!(set(&root, "lang", "en").unwrap(), "en");
+        assert_eq!(read(&root), json!({"lang": "en"}));
 
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
-        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
+        let target = resolve("lang", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
-        assert_eq!(shown.value, "ghproxy");
+        assert_eq!(shown.value, "en");
         assert!(!shown.is_default);
     }
 
@@ -634,21 +634,18 @@ mod tests {
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
 
-        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
+        let target = resolve("lang", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
-        assert_eq!(shown.value, "direct");
+        assert_eq!(shown.value, "auto");
         assert!(shown.is_default);
     }
 
     #[test]
-    fn unset_prunes_the_empty_group() {
+    fn unset_restores_the_default() {
         let (_temp, root) = fixture();
 
-        set(&root, "net.github", "ghproxy").unwrap();
-        assert_eq!(
-            unset(&root, "net.github").unwrap(),
-            "net.github = direct (default)"
-        );
+        set(&root, "lang", "en").unwrap();
+        assert_eq!(unset(&root, "lang").unwrap(), "lang = auto (default)");
         assert_eq!(read(&root), json!({}));
     }
 
@@ -656,10 +653,10 @@ mod tests {
     fn invalid_values_never_reach_the_file() {
         let (_temp, root) = fixture();
 
-        let error = set(&root, "net.github", "mirror").unwrap_err();
+        let error = set(&root, "lang", "fr").unwrap_err();
         assert_eq!(
             error,
-            "Invalid value for net.github: \"mirror\"\nExpected: direct, ghproxy"
+            "Invalid value for lang: \"fr\"\nExpected: auto, en, zh"
         );
         assert!(!config_file(&root).exists());
     }
@@ -669,7 +666,7 @@ mod tests {
         let (_temp, root) = fixture();
         fs::write(config_file(&root), "{not json").unwrap();
 
-        let error = set(&root, "net.github", "ghproxy").unwrap_err();
+        let error = set(&root, "lang", "en").unwrap_err();
         assert!(error.contains("cannot be read as a JSON object"), "{error}");
 
         // 原文件一个字节都不该被动
@@ -785,32 +782,18 @@ mod tests {
             config_file(&root),
             json!({
                 "future": {"key": 1},
-                "net": {"github": "direct", "note": "keep me"},
                 "domains": {"proj": {"path": "/tmp", "extra": true}}
             })
             .to_string(),
         )
         .unwrap();
 
-        set(&root, "net.github", "ghproxy").unwrap();
+        set(&root, "lang", "zh").unwrap();
         set(&root, "domains.proj.merge", "true").unwrap();
 
         let after = read(&root);
         assert_eq!(after["future"]["key"], json!(1));
-        assert_eq!(after["net"]["note"], json!("keep me"));
         assert_eq!(after["domains"]["proj"]["extra"], json!(true));
-    }
-
-    #[test]
-    fn a_group_cannot_be_read_or_written() {
-        let (_temp, root) = fixture();
-        let layout = layout(&root);
-        let config = Config::load(&layout.config_path());
-
-        let target = resolve("net", layout.domains(), Intent::Read).unwrap();
-        let error = config.shown(&target, layout.domains()).unwrap_err();
-        assert!(error.contains("net is a group"), "{error}");
-        assert!(error.contains("net.github"), "{error}");
     }
 
     #[test]

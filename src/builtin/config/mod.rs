@@ -1,6 +1,6 @@
 //! `byk -c config`：byk 的设置文件，落在 `~/.byk/cli/byk.config.json`。
 //!
-//! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
+//! 所有设置共享一条点号地址（`lang`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
 
 mod render;
@@ -379,16 +379,13 @@ mod tests {
 
         assert_eq!(
             complete(&words(&["get"]), "", &layout),
-            vec!["lang", "net.", "domains."]
+            vec!["lang", "domains."]
         );
-        assert_eq!(
-            complete(&words(&["set"]), "net.", &layout),
-            vec!["net.github"]
-        );
+        assert_eq!(complete(&words(&["set"]), "lan", &layout), vec!["lang"]);
         // `--new` 在路径之前，不影响后面的候选
         assert_eq!(
             complete(&words(&["set", "--new"]), "", &layout),
-            vec!["lang", "net.", "domains."]
+            vec!["lang", "domains."]
         );
     }
 
@@ -397,17 +394,13 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["set", "net.github"]), "", &layout),
-            vec!["direct", "ghproxy"]
-        );
-        assert_eq!(
             complete(&words(&["set", "lang"]), "", &layout),
             vec!["auto", "en", "zh"]
         );
         // 路径与整数没有候选
         assert!(complete(&words(&["set", "domains.alias.path"]), "", &layout).is_empty());
         // 值已给：不再补
-        assert!(complete(&words(&["set", "net.github", "direct"]), "", &layout).is_empty());
+        assert!(complete(&words(&["set", "lang", "auto"]), "", &layout).is_empty());
     }
 
     #[test]

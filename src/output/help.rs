@@ -4,7 +4,7 @@ use crate::i18n::{Text, tr};
 
 /// 一个内置命令动词：名字、描述与位置参数片段。
 ///
-/// `usage` 只写参数部分，渲染时自动补上 `[OPTIONS]`（中文 `[选项]`），和 `file` 的帮助同形。
+/// `usage` 只写参数部分，渲染时自动补上 `[OPTIONS]`（中文 `[选项]`）。
 pub(crate) struct VerbInfo {
     pub(crate) name: &'static str,
     pub(crate) description: Text,

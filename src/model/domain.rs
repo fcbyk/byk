@@ -201,10 +201,6 @@ impl Domains {
         }
     }
 
-    pub(crate) fn default_name(&self) -> &str {
-        &self.default
-    }
-
     pub(crate) fn default_scope(&self) -> Scope {
         Scope::Named(self.default.clone())
     }
@@ -229,7 +225,7 @@ impl Domains {
     /// 按第一个 `@` 切分：`w@ops` → `(Work, "ops")`。
     ///
     /// 全名优先：写了 `abc@` 就一定命中 `abc`，不跟 `abcde` 抢前缀。全名没命中才按
-    /// 最小唯一前缀匹配；多个域同时命中返回 `None`，由 [`Self::ambiguous_prefix`] 报候选。
+    /// 最小唯一前缀匹配；多个域同时命中返回 `None`。
     pub(crate) fn parse<'a>(&self, token: &'a str) -> Option<(Scope, &'a str)> {
         let (head, rest) = token.split_once('@')?;
         if head.is_empty() {
@@ -269,43 +265,6 @@ impl Domains {
                 .values()
                 .map(|domain| (domain.name.as_str(), Scope::Named(domain.name.clone()))),
         )
-    }
-
-    /// `@` 左侧是多个域名的前缀时，返回 `(前缀, 候选域名)`。
-    ///
-    /// 只在报错路径上用：`parse` 对歧义与未知一律返回 `None`，不区分两者。
-    pub(crate) fn ambiguous_prefix<'a>(
-        &'a self,
-        token: &'a str,
-    ) -> Option<(&'a str, Vec<&'a str>)> {
-        let (head, _) = token.split_once('@')?;
-        if head.is_empty() || self.exact(head).is_some() {
-            return None;
-        }
-        let matches: Vec<&str> = self
-            .candidates()
-            .filter(|(name, _)| name.starts_with(head))
-            .map(|(name, _)| name)
-            .collect();
-        (matches.len() > 1).then_some((head, matches))
-    }
-
-    /// `@` 左侧是非空 ASCII 字母、却没解析成域时返回那段。
-    ///
-    /// 路径（`./dir@2`）与带数字的名字不算域名形态，交回普通查找。
-    pub(crate) fn unknown_prefix<'a>(&self, token: &'a str) -> Option<&'a str> {
-        if self.parse(token).is_some() || self.ambiguous_prefix(token).is_some() {
-            return None;
-        }
-        let (head, _) = token.split_once('@')?;
-        (!head.is_empty() && head.bytes().all(|byte| byte.is_ascii_alphabetic())).then_some(head)
-    }
-
-    /// 帮助与报错里的完整域名列表：`work@, alias@`。
-    pub(crate) fn tokens(&self) -> String {
-        let mut items = vec![Scope::Work.token()];
-        items.extend(self.names().map(|name| format!("{}@", name)));
-        items.join(", ")
     }
 
     /// 表里的每个域，按名字排序。
@@ -391,24 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn ambiguous_prefix_reports_the_candidates() {
-        let mut domains = domains();
-        domains.insert("abc", PathBuf::from("/a/abc"), true);
-        domains.insert("abcde", PathBuf::from("/a/abcde"), true);
-
-        assert_eq!(domains.parse("ab@x"), None);
-        assert_eq!(
-            domains.ambiguous_prefix("ab@x"),
-            Some(("ab", vec!["abc", "abcde"]))
-        );
-        // 歧义不是「未知」，别让 unknown_prefix 抢先报错
-        assert_eq!(domains.unknown_prefix("ab@x"), None);
-        // 全名和唯一前缀都不算歧义
-        assert_eq!(domains.ambiguous_prefix("abc@x"), None);
-        assert_eq!(domains.ambiguous_prefix("abcd@x"), None);
-    }
-
-    #[test]
     fn keeps_the_rest_verbatim() {
         assert_eq!(domains().parse("work@"), Some((Scope::Work, "")));
         assert_eq!(
@@ -431,23 +372,6 @@ mod tests {
         assert_eq!(domains.parse("WORK@ops"), None);
         assert_eq!(domains.parse("hello@123"), None);
         assert_eq!(domains.parse("./dir@2"), None);
-    }
-
-    #[test]
-    fn reports_only_domain_shaped_heads() {
-        let domains = domains();
-        assert_eq!(domains.unknown_prefix("gla@ops"), Some("gla"));
-        assert_eq!(domains.unknown_prefix("hello@123"), Some("hello"));
-        assert_eq!(domains.unknown_prefix("work@ops"), None);
-        assert_eq!(domains.unknown_prefix("./dir@2"), None);
-        assert_eq!(domains.unknown_prefix("C:\\a@b"), None);
-        assert_eq!(domains.unknown_prefix("@ops"), None);
-        assert_eq!(domains.unknown_prefix("ops"), None);
-    }
-
-    #[test]
-    fn lists_every_domain() {
-        assert_eq!(domains().tokens(), "work@, alias@");
     }
 
     #[test]

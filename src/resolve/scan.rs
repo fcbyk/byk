@@ -9,8 +9,8 @@ use crate::model::build_file_key;
 use crate::model::{AliasFile, Mode, Scope};
 use crate::resolve::{
     Diagnostic, Level, VarTable, describe_issue, filter_invalid_keys, inject_file_vars,
-    is_valid_clone, is_valid_private, normalize_command_arrays, parse_paths, parse_private,
-    preprocess_vars, validate_filename,
+    is_valid_private, normalize_command_arrays, parse_paths, parse_private, preprocess_vars,
+    validate_filename,
 };
 
 use super::validate::{
@@ -140,7 +140,7 @@ pub(crate) fn load_alias_file(
 /// 只枚举目录里的别名文件，不读取内容。
 ///
 /// 与 [`scan_alias_files`] 的区别：这里只做文件名层面的检查，JSON 损坏、
-/// 链接目标缺失之类的文件照样返回。`file` 的地址补全与 `path` 需要知道“文件在哪”，
+/// 链接目标缺失之类的文件照样返回。`paths alias-files` 与文件地址补全需要知道“文件在哪”，
 /// 内容是否可用交给 `check`。返回 `(file key, path)`，按 key 排序。
 pub(crate) fn list_alias_files(dir: &Path, scope: &Scope) -> Vec<(String, PathBuf)> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -238,10 +238,7 @@ fn parse_alias_file(
     let Some(obj) = data.as_object_mut() else {
         diagnostics.push(Diagnostic::error(
             owner,
-            tr!(
-                "root must be a JSON object",
-                "根节点必须是 JSON 对象"
-            ),
+            tr!("root must be a JSON object", "根节点必须是 JSON 对象"),
         ));
         return None;
     };
@@ -288,23 +285,6 @@ fn parse_alias_file(
             false
         }
     };
-
-    // --clone 只被 `clone` 读取：扫描阶段不消费，校验后移除以免泄漏进别名数据
-    if let Some(raw) = obj.remove("--clone")
-        && !is_valid_clone(&raw)
-    {
-        push_doc_diagnostic(
-            diagnostics,
-            Level::Warning,
-            owner,
-            doc,
-            trf!(
-                "--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
-                "--clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
-                raw
-            ),
-        );
-    }
 
     let inherited_paths = match obj.remove("--paths") {
         None => Vec::new(),
@@ -438,32 +418,6 @@ mod tests {
         std::fs::write(&file, r#"{"build": "make"}"#).unwrap();
         let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
         assert!(!files[0].inherited_private);
-    }
-
-    #[test]
-    fn clone_tag_is_not_leaked_into_aliases() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"--clone": false, "build": "make"}"#).unwrap();
-        let files = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new()).files;
-        assert_eq!(files.len(), 1);
-        assert!(files[0].aliases.contains_key("build"));
-        assert!(!files[0].aliases.contains_key("--clone"));
-    }
-
-    #[test]
-    fn clone_invalid_value_is_reported_as_treated_true() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("test.byk.json");
-        std::fs::write(&file, r#"{"--clone": "ture", "build": "make"}"#).unwrap();
-        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
-
-        assert!(result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.level == Level::Warning
-                && diagnostic.message.contains(
-                    "--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); \"ture\" is treated as true",
-                )
-        }));
     }
 
     #[test]

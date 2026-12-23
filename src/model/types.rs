@@ -328,7 +328,7 @@ pub struct AliasFile {
     /// 文件 key: "work@release" | "alias@release" | "work@" | "alias@"
     pub key: String,
     pub scope: Scope,
-    /// 过滤后的原始 JSON（已去除 --cwd/--mode/--private/--clone/--paths/--var，已过滤非法 key）
+    /// 过滤后的原始 JSON（已去除 --cwd/--mode/--private/--paths/--var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,
     /// 文件级 --cwd，所有子别名自动继承（除非自行指定）

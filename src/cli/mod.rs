@@ -166,11 +166,11 @@ mod tests {
 
     #[test]
     fn builtin_names_are_plain_words_now() {
-        // 第一个词不再有命令这一档：`file` 只有在 `-c` 之后才是命令
+        // 第一个词不再有命令这一档：内置命令只从 `-c` 之后进入
         assert_eq!(
-            parse(&["file", "alias@ops", "init"]),
+            parse(&["config", "set", "lang"]),
             Route::Alias {
-                words: vec!["file".into(), "alias@ops".into(), "init".into()]
+                words: vec!["config".into(), "set".into(), "lang".into()]
             }
         );
         assert_eq!(

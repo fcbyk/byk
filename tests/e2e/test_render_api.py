@@ -77,7 +77,7 @@ def test_paths_prints_the_cli_home_directories(runner):
 
 
 def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
-    """别名文件清单与工作目录都不再输出：单个文件的路径用 `file <目标> path`"""
+    """别名文件清单与工作目录都不再输出"""
     runner.prepare_alias_json("g", {"build": "echo g"})
     (tmp_path / "l.byk.json").write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
 
@@ -108,11 +108,10 @@ def test_api_paths_does_not_create_dirs(runner):
 
 
 def test_api_paths_rejects_positional_arguments(runner):
-    """旧的 `paths <name>` 已去掉：取文件路径交给 `file <目标> path`"""
+    """旧的 `paths <name>` 已去掉"""
     r = runner.run("-c", "paths", "root")
     assert r.returncode == 1
     assert "takes no arguments" in r.stderr
-    assert "byk -c file <target> path" in r.stderr
     assert r.stdout == ""
 
     extra = runner.run("-c", "paths", "--json", "root")
@@ -150,7 +149,7 @@ def test_api_complete_lists_aliases(runner):
     assert "alpha" in lines
     assert "beta" in lines
     assert "file" not in lines
-    # 文件地址只跟在 `--scope` / `-c file` 之后
+    # 文件地址只跟在 `--scope` 之后
     assert not any("@" in line for line in lines)
 
 
@@ -169,23 +168,6 @@ def test_api_complete_with_descriptions_flags(runner):
     assert "--help\tPrint help" in lines
     assert "--version\tPrint version" in lines
     assert "--scope\tRun aliases from one file only" in lines
-
-
-def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "init\tCreate this alias file",
-        "destroy\tDelete this alias file",
-        "clear\tReset this alias file to an empty object",
-        "set\tCreate or update an alias",
-        "remove\tRemove an alias or group",
-        "json\tShow this alias file's JSON",
-        "path\tPrint this alias file's absolute path",
-        "rename\tRename this alias file",
-        "clone\tCopy a local or remote alias file into this file",
-        "merge\tMerge another alias file's top-level aliases into this file",
-    ]
 
 
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):
@@ -228,7 +210,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 def test_api_complete_at_prefix(runner):
     """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "-c", "file", "alias@")
+    r = runner.run("-c", "completion", "candidates", "--scope", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
     assert lines, "expected at least one alias@ candidate"
@@ -238,7 +220,7 @@ def test_api_complete_at_prefix(runner):
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "alias@")
     assert r.returncode == 0, r.stderr
     assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
@@ -249,7 +231,7 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "work@p", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "--scope", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
     assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
@@ -317,10 +299,10 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "fi")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "p")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "file\tedit alias files"
+        "paths\tprint the directories byk uses"
     ]
 
 
@@ -343,22 +325,14 @@ def test_api_complete_system_settings(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "lang\tInterface language",
-        "net.\tHow byk reaches the network",
         "domains.\tExtra file domains",
     ]
 
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "config", "set", "net."
+        "-c", "completion", "candidates", "-c", "config", "set", "lang", ""
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "net.github\tHow byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
-    ]
-
-    r = runner.run("-c", "completion", "candidates", "-c", "config", "set", "net.github", "")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["direct", "ghproxy"]
-
+    assert r.stdout.splitlines() == ["auto", "en", "zh"]
 
 
 def test_list_rejects_json(runner):

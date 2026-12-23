@@ -36,7 +36,7 @@ final class BykAliases {
     /** Reserved metadata fields; ordinary alias keys may start with `-`. */
     private static final Set<String> METADATA_KEYS = Set.of(
             "--cmd", "--cwd", "--mode", "--desc", "--private",
-            "--clone", "--recursive", "--paths", "--var");
+            "--recursive", "--paths", "--var");
 
     private BykAliases() {}
 

@@ -1,6 +1,6 @@
 //! 设置项的地址树：键名、取值类型、默认值与说明。
 //!
-//! 地址是点号分隔的路径，`net.github` 与 `domains.proj.path` 一样对待。`domains` 是唯一的
+//! 地址是点号分隔的路径，`lang` 与 `domains.proj.path` 一样对待。`domains` 是唯一的
 //! Map 节点：中间那段是域名（运行时才知道），最后一段是固定字段。
 
 use serde_json::Value;
@@ -85,26 +85,6 @@ pub(crate) const ROOT: Node = Node::Group {
                     zh: "界面语言",
                 },
             }),
-        ),
-        (
-            "net",
-            Node::Group {
-                description: Text {
-                    en: "How byk reaches the network",
-                    zh: "byk 访问网络的方式",
-                },
-                children: &[(
-                    "github",
-                    Node::Leaf(Leaf {
-                        kind: Kind::Enum(&["direct", "ghproxy"]),
-                        default: "direct",
-                        description: Text {
-                            en: "How byk reaches GitHub files (gh-proxy is a mirror in mainland China)",
-                            zh: "byk 获取 GitHub 文件的方式（gh-proxy 是中国大陆可用的镜像）",
-                        },
-                    }),
-                )],
-            },
         ),
         (
             "domains",
@@ -366,7 +346,7 @@ fn collect(node: &'static Node, prefix: &mut Vec<String>, leaves: &mut Vec<(Stri
     }
 }
 
-/// 某个静态叶子（不含 `domains`）：`net.github` 这类。
+/// 某个静态叶子（不含 `domains`）：`lang` 这类。
 pub(crate) fn static_leaf(path: &str) -> Option<&'static Leaf> {
     match walk(path).ok()?.0 {
         Target::Leaf { leaf, .. } => Some(leaf),
@@ -374,7 +354,7 @@ pub(crate) fn static_leaf(path: &str) -> Option<&'static Leaf> {
     }
 }
 
-/// 路径的补全候选。`partial` 是光标前的整词，可能是 `net.g` 或 `domains.proj.`。
+/// 路径的补全候选。`partial` 是光标前的整词，可能是 `lan` 或 `domains.proj.`。
 pub(crate) fn candidates(partial: &str, domains: &Domains) -> Vec<String> {
     let (prefix, typed) = match partial.rfind('.') {
         Some(index) => (&partial[..=index], &partial[index + 1..]),
@@ -543,8 +523,8 @@ fn expand_home(raw: &str) -> PathBuf {
 
 fn invalid(path: &str) -> String {
     trf!(
-        "Invalid setting: {:?}\nHint: use a dotted path, e.g. `net.github` or `domains.proj.path`",
-        "无效设置：{:?}\n提示：使用点号分隔的地址，例如 `net.github` 或 `domains.proj.path`",
+        "Invalid setting: {:?}\nHint: use a dotted path, e.g. `lang` or `domains.proj.path`",
+        "无效设置：{:?}\n提示：使用点号分隔的地址，例如 `lang` 或 `domains.proj.path`",
         path
     )
 }
@@ -637,15 +617,9 @@ mod tests {
 
     #[test]
     fn resolves_top_level_leaves() {
-        let target = resolve("net.github", &domains(), Intent::Read).unwrap();
-        assert_eq!(target.path(), "net.github");
+        let target = resolve("lang", &domains(), Intent::Read).unwrap();
+        assert_eq!(target.path(), "lang");
         assert!(matches!(target, Target::Leaf { .. }));
-    }
-
-    #[test]
-    fn group_alone_is_a_target_but_not_a_value() {
-        let target = resolve("net", &domains(), Intent::Read).unwrap();
-        assert!(matches!(target, Target::Group { .. }));
     }
 
     #[test]
@@ -725,27 +699,27 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("reserved"), "{error}");
 
-        for path in ["", "net.", ".net", "net..github"] {
+        for path in ["", "lang.", ".lang", "lang..x"] {
             assert!(resolve(path, &domains(), Intent::Read).is_err(), "{path}");
         }
     }
 
     #[test]
     fn suggests_a_close_name() {
-        let error = resolve("net.githb", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("did you mean net.github?"), "{error}");
+        let error = resolve("lng", &domains(), Intent::Read).unwrap_err();
+        assert!(error.contains("did you mean lang?"), "{error}");
 
         let error = resolve("banner", &domains(), Intent::Read).unwrap_err();
-        assert!(error.contains("Available: lang, net, domains"), "{error}");
+        assert!(error.contains("Available: lang, domains"), "{error}");
     }
 
     #[test]
     fn messages_follow_the_ui_language() {
         crate::i18n::set(crate::i18n::Lang::Zh);
 
-        let error = resolve("net.githb", &domains(), Intent::Read).unwrap_err();
+        let error = resolve("lng", &domains(), Intent::Read).unwrap_err();
         assert!(error.contains("未知设置"), "{error}");
-        assert!(error.contains("是不是想输入 net.github？"), "{error}");
+        assert!(error.contains("是不是想输入 lang？"), "{error}");
 
         crate::i18n::set(crate::i18n::Lang::En);
     }
@@ -753,15 +727,14 @@ mod tests {
     #[test]
     fn leaves_are_listed_in_registry_order() {
         let paths: Vec<String> = leaves().into_iter().map(|(path, _)| path).collect();
-        assert_eq!(paths, vec!["lang", "net.github"]);
+        assert_eq!(paths, vec!["lang"]);
     }
 
     #[test]
     fn completion_walks_the_tree() {
-        assert_eq!(candidates("", &domains()), vec!["lang", "net.", "domains."]);
-        assert_eq!(candidates("net.", &domains()), vec!["net.github"]);
-        assert_eq!(candidates("net.g", &domains()), vec!["net.github"]);
-        assert!(candidates("net.github.", &domains()).is_empty());
+        assert_eq!(candidates("", &domains()), vec!["lang", "domains."]);
+        assert_eq!(candidates("lan", &domains()), vec!["lang"]);
+        assert!(candidates("lang.", &domains()).is_empty());
     }
 
     #[test]
@@ -784,21 +757,14 @@ mod tests {
 
     #[test]
     fn values_complete_only_for_choices() {
-        assert_eq!(
-            value_candidates("net.github", ""),
-            vec!["direct", "ghproxy"]
-        );
+        assert_eq!(value_candidates("lang", ""), vec!["auto", "en", "zh"]);
         assert_eq!(value_candidates("domains.proj.merge", "t"), vec!["true"]);
         assert!(value_candidates("domains.proj.path", "").is_empty());
     }
 
     #[test]
-    fn describes_groups_maps_and_leaves() {
-        assert_eq!(describe("net."), Some("How byk reaches the network"));
-        assert_eq!(
-            describe("net.github"),
-            Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
-        );
+    fn describes_maps_and_leaves() {
+        assert_eq!(describe("lang"), Some("Interface language"));
         assert_eq!(describe("command"), None);
         assert_eq!(describe("domains."), Some("Extra file domains"));
         assert_eq!(

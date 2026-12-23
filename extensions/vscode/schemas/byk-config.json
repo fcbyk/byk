@@ -15,22 +15,6 @@
       ],
       "default": "auto"
     },
-    "net": {
-      "description": "How byk reaches the network.",
-      "type": "object",
-      "properties": {
-        "github": {
-          "description": "访问 GitHub 文件时走的通道：direct 直连，ghproxy 走 gh-proxy 镜像。带凭证的地址始终直连。",
-          "type": "string",
-          "enum": [
-            "direct",
-            "ghproxy"
-          ],
-          "default": "direct"
-        }
-      },
-      "additionalProperties": true
-    },
     "domains": {
       "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 保留），值是根目录或带 path / merge 的对象。",
       "type": "object",

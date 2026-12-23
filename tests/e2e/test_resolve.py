@@ -185,8 +185,8 @@ def test_resolve_unknown_alias_fails(runner):
 
 
 def test_resolve_never_reaches_a_builtin(runner):
-    # 名字不再被内置命令占用：这里只是一个找不到的别名
-    r = runner.run("-c", "resolve", "file", "alias@r", "init")
+    # `resolve` 只查别名：即使名字是内置命令，也只按别名查找
+    r = runner.run("-c", "resolve", "check")
     assert r.returncode == 1
     assert "Alias not found" in r.stderr
 

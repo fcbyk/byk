@@ -1,7 +1,6 @@
 //! `byk -c paths`：byk 在 CLI 主目录里用的三个位置。
 //!
-//! 只回答「在哪」：不扫别名文件、不创建任何东西。单个别名文件的路径走
-//! `byk -c file <目标> path`，所以这里不接受任何名字。
+//! 只回答「在哪」：不扫别名文件、不创建任何东西。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -110,10 +109,10 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
                 extra
             ));
         }
-        // 旧的 `paths <name>` 已经去掉：取单个文件的路径交给 `file`
+        // `paths` 不接受位置参数
         return Err(trf!(
-            "`paths` takes no arguments, got {:?}\nHint: use `byk -c file <target> path` for one alias file's path",
-            "`paths` 不接受参数，多出：{:?}\n提示：取单个别名文件的路径用 `byk -c file <目标> path`",
+            "`paths` takes no arguments, got {:?}",
+            "`paths` 不接受参数，多出：{:?}",
             extra
         ));
     }
@@ -281,8 +280,8 @@ fn options() -> Vec<(String, &'static str)> {
 fn help() -> String {
     let mut output = String::from("\n");
     output.push_str(tr!(
-        "Print the directories byk uses under its CLI home.\n\nNothing is scanned and nothing is created; for one alias file's path use `byk -c file <target> path`.\n\n",
-        "打印 byk 在 CLI 主目录里使用的目录。\n\n不扫描别名文件，也不创建任何东西；取单个别名文件的路径用 `byk -c file <目标> path`。\n\n"
+        "Print the directories byk uses under its CLI home.\n\nNothing is scanned and nothing is created.\n\n",
+        "打印 byk 在 CLI 主目录里使用的目录。\n\n不扫描别名文件，也不创建任何东西。\n\n"
     ));
     output.push_str(&format!(
         "{} {}\n\n",
@@ -365,10 +364,9 @@ mod tests {
     }
 
     #[test]
-    fn positional_arguments_point_at_file_path() {
+    fn positional_arguments_are_rejected() {
         let error = run(&args(&["root"]), &layout()).unwrap_err();
         assert!(error.contains("takes no arguments"), "{error}");
-        assert!(error.contains("byk -c file <target> path"), "{error}");
     }
 
     #[test]

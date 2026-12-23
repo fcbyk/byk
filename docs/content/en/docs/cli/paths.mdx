@@ -42,12 +42,4 @@ work@hello: /Users/you/proj/hello.byk.json
 
 `--json` prints a `key → path` map: the domain's map when `DOMAIN` is given, or an object keyed by domain name when omitted. Empty domains are skipped.
 
-## One alias file's path
-
-`paths` takes no alias names. For the absolute path of one alias file, use [File](/docs/cli/file)'s `path` verb:
-
-```bash
-byk -c file alias@ops path
-```
-
 Arguments other than `alias-files [DOMAIN]`, `--json`, and `-h` are errors and exit 1.

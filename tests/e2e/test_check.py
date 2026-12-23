@@ -194,7 +194,7 @@ def test_check_reports_invalid_keys(runner, tmp_path):
 def test_check_reports_file_level_metadata_types(runner, tmp_path):
     runner.prepare_alias_file(
         "meta",
-        '{"--private":"ture","--clone":"nope","--cwd":42,"--paths":"nope","ok":"echo ok"}',
+        '{"--private":"ture","--cwd":42,"--paths":"nope","ok":"echo ok"}',
     )
 
     result = runner.run("-c", "check", cwd=str(tmp_path))
@@ -202,10 +202,6 @@ def test_check_reports_file_level_metadata_types(runner, tmp_path):
     assert result.returncode == 1
     assert (
         '--private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "ture" is treated as false'
-        in result.stdout
-    )
-    assert (
-        '--clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); "nope" is treated as true'
         in result.stdout
     )
     assert "--cwd must be a string" in result.stdout

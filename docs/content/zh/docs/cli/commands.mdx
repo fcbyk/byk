@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`file` 改别名文件、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -67,27 +67,25 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`file`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
-| `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk -c paths [alias-files [域名]] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
 | `byk -c resolve [--scope <文件>] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
-- 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
+- `-h` 在命令前后都能用：`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
-- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址，`completion ` 之后是它的命令与 shell 名）。
+- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`completion ` 之后是它的命令与 shell 名）。
 
 ### 运行内置命令 `-c`
 
-`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c file alias@ops set build --cmd "echo hi"`。
+`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c config set lang zh`。
 
 命令名可以缩写成唯一前缀——`byk -c p` 运行 `paths`，`byk -c res` 运行 `resolve`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
@@ -107,7 +105,6 @@ Commands:
   check       check alias files for problems
   config      edit byk's settings
   completion  manage shell completion
-  file        edit alias files
   list        list aliases in the merge space
   paths       print the directories byk uses
   resolve     show what an alias would run
@@ -142,7 +139,7 @@ byk --scope work@ops deploy prod   # 只查 ./ops.byk.json
 byk --scope work@ build            # 只查 ./.byk.json
 ```
 
-它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops file ...` 里的 `file` 就是那个文件里的别名。
+它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops resolve ...` 里的 `resolve` 就是那个文件里的别名。
 
 不给路径时列出文件里的全部别名（`byk --scope work@ops -h` 同义）；落到分组就列出子别名：
 
@@ -193,24 +190,6 @@ Run byk -c check for details
 
 按文件看明细用 `byk -c check`，结构化数据用 `byk -c check --json`。见 [Check](/docs/cli/check)。
 
-### 网络代理
-
-byk 自己发起的网络请求只有一处：远程 `clone` 取源文件。它调用系统 `curl`，代理只注入这个 curl 子进程；别名本身不受影响。
-
-选择顺序：
-
-1. `BYK_USE_PROXY=false`：强制直连（`0` / `no` / `off` 等价，忽略大小写）
-2. `BYK_PROXY` 环境变量
-3. 已有的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` 等环境变量，原样交给 curl，byk 不覆盖
-4. Windows 当前用户的静态系统代理
-5. 直连（沿用 curl 的默认行为）
-
-`BYK_USE_PROXY` 不存在或为其他值时视为开启代理，默认就是开启。`BYK_PROXY` 通过 curl 命令行传入，能压过 `_curlrc`；其他代理环境变量交给 curl 自己处理。`BYK_USE_PROXY=false` 会清掉继承的代理变量、跳过 Windows 系统代理，并让 curl 忽略 `_curlrc` 里的代理，用于单次绕过配错的代理。
-
-Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD）需要执行脚本或探测网络，curl 无法接手；遇到这两种设置会打印一行警告并退回直连。静态代理的例外列表会转成 curl 的 `no_proxy`，`<local>` 展开为 `localhost`、`127.0.0.1`、`::1`。其他平台不读取系统设置——用 `BYK_PROXY`、`BYK_USE_PROXY` 或代理环境变量。
-
-代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
-
 ## 保留字
 
 `byk <word>` 里的第一个词一律当别名查找，只有四个全局选项例外，别名不能同名：
@@ -222,7 +201,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `--scope` | 选项 |
 | `-c` | 选项 |
 
-除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。
+除此之外都是自由的——连 `version`、`paths`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `resolve` 的别名与 `-c resolve` 是两件事。
 
 ## 匹配顺序
 
@@ -242,8 +221,8 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 - 第一个词只补合并别名与全局选项；
 - `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
-- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c file ` 之后补地址（`work@`、`alias@`、注册域），`-c resolve ` 在 key 之前补它的选项。
+- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c resolve ` 在 key 之前补它的选项。
 
 zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"comp": "byk -c completion ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
 
-生成的脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)，`file` 的语法见 [File - 补全](/docs/cli/file#补全)。
+生成的脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)。

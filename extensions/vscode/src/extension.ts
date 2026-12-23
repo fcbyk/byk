@@ -16,7 +16,6 @@ const METADATA_KEYS = new Set([
   '--mode',
   '--desc',
   '--private',
-  '--clone',
   '--recursive',
   '--paths',
   '--var',
@@ -88,8 +87,8 @@ function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
  * Filename suffix used by editor event filters.
  *
  * This is deliberately not validation: whether a name is a usable alias
- * file is decided by `byk file <address> path`, so invalid names still
- * reach `check` and show up in the Problems panel.
+ * file is decided by `byk -c check`, so invalid names still reach `check`
+ * and show up in the Problems panel.
  */
 function hasBykFileSuffix(filename: string): boolean {
   return filename.endsWith('.byk.json');
@@ -376,7 +375,7 @@ function resolvePathCompletions(
   }
 
   // --cwd / --paths point at arbitrary directories, so this is a plain
-  // filesystem listing; alias-file enumeration comes from `file --list`.
+  // filesystem listing; alias-file enumeration comes from `byk -c paths alias-files`.
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(searchDir, { withFileTypes: true });

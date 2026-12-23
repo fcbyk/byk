@@ -18,7 +18,6 @@ const CONFIG_FILE: &str = "byk.config.json";
 
 pub struct PathLayout {
     pub root_dir: PathBuf,
-    config: Config,
     domains: Domains,
     /// `byk.config.json` 里被跳过的域条目；由 `check` 负责显示。
     domain_warnings: Vec<String>,
@@ -58,15 +57,9 @@ impl PathLayout {
         let domain_warnings = load_domains(&mut domains, &config);
         Self {
             root_dir,
-            config,
             domains,
             domain_warnings,
         }
-    }
-
-    /// 设置文档；`byk -c config` 与下载通道都从这里取，不必各自再读一遍文件。
-    pub(crate) fn config(&self) -> &Config {
-        &self.config
     }
 
     /// `byk.config.json` 里被跳过的域条目。
@@ -76,12 +69,6 @@ impl PathLayout {
 
     pub(crate) fn domains(&self) -> &Domains {
         &self.domains
-    }
-
-    /// 测试专用：往注册表里插域，验证多域下的解析。
-    #[cfg(test)]
-    pub(crate) fn domains_mut(&mut self) -> &mut Domains {
-        &mut self.domains
     }
 
     /// 默认域（CLI 别名目录）。

@@ -61,11 +61,6 @@ pub(crate) fn parse_private(raw: &serde_json::Value) -> bool {
     parse_bool(raw, false)
 }
 
-/// 解析 `--clone`：默认 `true`（可被复制）——没写或写错都保持最直观的行为。
-pub(crate) fn parse_clone(raw: &serde_json::Value) -> bool {
-    parse_bool(raw, true)
-}
-
 fn is_valid_bool(raw: &serde_json::Value) -> bool {
     match raw {
         serde_json::Value::Bool(_) => true,
@@ -80,11 +75,6 @@ fn is_valid_bool(raw: &serde_json::Value) -> bool {
 
 /// `--private` 是否是合法写法；非法值按 `false` 处理，由调用方负责告警。
 pub(crate) fn is_valid_private(raw: &serde_json::Value) -> bool {
-    is_valid_bool(raw)
-}
-
-/// `--clone` 是否是合法写法；非法值按 `true` 处理，由调用方负责告警。
-pub(crate) fn is_valid_clone(raw: &serde_json::Value) -> bool {
     is_valid_bool(raw)
 }
 
@@ -167,15 +157,7 @@ fn filter_invalid_keys_at(
 pub(crate) fn is_metadata_key(key: &str) -> bool {
     matches!(
         key,
-        "--cmd"
-            | "--cwd"
-            | "--mode"
-            | "--desc"
-            | "--paths"
-            | "--private"
-            | "--clone"
-            | "--recursive"
-            | "--var"
+        "--cmd" | "--cwd" | "--mode" | "--desc" | "--paths" | "--private" | "--recursive" | "--var"
     )
 }
 
@@ -426,22 +408,6 @@ mod tests {
         assert!(!is_valid_private(&json!(null)));
         assert!(!is_valid_private(&json!({})));
         assert!(!is_valid_private(&json!([])));
-    }
-
-    #[test]
-    fn clone_defaults_to_true_and_rejects_typos() {
-        assert!(parse_clone(&json!(true)));
-        assert!(parse_clone(&json!("yes")));
-        assert!(!parse_clone(&json!(false)));
-        assert!(!parse_clone(&json!("off")));
-        // 写错或没写都保持“可复制”，不能把内容意外锁死
-        assert!(parse_clone(&json!(null)));
-        assert!(parse_clone(&json!("ture")));
-
-        assert!(is_valid_clone(&json!(true)));
-        assert!(is_valid_clone(&json!("false")));
-        assert!(!is_valid_clone(&json!("ture")));
-        assert!(!is_valid_clone(&json!(null)));
     }
 
     #[test]

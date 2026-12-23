@@ -41,7 +41,7 @@ byk -c completion install
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk -c file alias@hello init` 建文件，`byk -c file alias@hello set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
+项目里这份手写最直接。想在任何目录都能用时，把它放进 `alias` 目录 `~/.byk/alias/` 即可。
 
 执行：
 
@@ -71,7 +71,6 @@ byk --scope work@hello hello
 
 - [概述](/docs/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
 - [Check](/docs/cli/check) —— `byk -c check`：检查别名文件，有问题就退出 1
-- [File](/docs/cli/file) —— `byk -c file <目标> <命令>`：改一个别名文件
 - [List](/docs/cli/list) —— `byk -c list [数量]`：合并空间里的全部别名
 - [Paths](/docs/cli/paths) —— `byk -c paths [alias-files] [--json]`：byk 使用的目录与扫描到的别名文件
 - [Resolve](/docs/cli/resolve) —— `byk -c resolve <键>`：别名会执行什么

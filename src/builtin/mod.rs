@@ -1,15 +1,14 @@
-//! 内置命令：`check`、`config`、`completion`、`file`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`list`、`paths`、`resolve`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
-//! `skill` 装内嵌的 agent skill；`completion` 管当前 shell 的补全集成；
-//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve`
-//! 只读地显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! 去找。`check` 检查别名文件；`config` 改 byk 设置；`skill` 装内嵌的 agent
+//! skill；`completion` 管当前 shell 的补全集成；`list` 列出合并空间的别名；
+//! `paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会执行什么。
+//! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
-pub(crate) mod file;
 pub(crate) mod list;
 pub(crate) mod paths;
 pub(crate) mod resolve;
@@ -43,13 +42,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "manage shell completion",
             zh: "管理 shell 补全",
-        },
-    ),
-    (
-        "file",
-        Text {
-            en: "edit alias files",
-            zh: "编辑别名文件",
         },
     ),
     (
@@ -132,7 +124,7 @@ pub(crate) fn ambiguous_name(name: &str) -> Option<Vec<&'static str>> {
     (matches.len() > 1).then_some(matches)
 }
 
-/// 补全说明：命令名自己（`file` → `edit byk's files`）。
+/// 补全说明：命令名自己（`config` → `edit byk's settings`）。
 pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
@@ -146,7 +138,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
-        "file" => file::describe(candidate),
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
         "resolve" => resolve::describe(candidate),
@@ -182,7 +173,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
-        "file" => file::run(args, layout).map(|()| Outcome::Done),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
@@ -213,7 +203,6 @@ mod tests {
             "check",
             "config",
             "completion",
-            "file",
             "list",
             "paths",
             "resolve",
@@ -229,7 +218,7 @@ mod tests {
     fn every_command_is_listed_whatever_the_settings_say() {
         // 名字不再被占用，也就没有「关着」这一说：清单与设置无关
         let temp = tempfile::tempdir().unwrap();
-        let _ = with_config(&temp, r#"{"net": {"github": "ghproxy"}}"#);
+        let _ = with_config(&temp, r#"{"lang": "zh"}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
@@ -238,7 +227,6 @@ mod tests {
                 "check",
                 "config",
                 "completion",
-                "file",
                 "list",
                 "paths",
                 "resolve",
@@ -272,7 +260,6 @@ mod tests {
             ("ch", "check"),
             ("con", "config"),
             ("com", "completion"),
-            ("f", "file"),
             ("l", "list"),
             ("p", "paths"),
             ("r", "resolve"),
@@ -321,7 +308,6 @@ mod tests {
     #[test]
     fn descriptions_come_from_the_same_table() {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
-        assert_eq!(describe_name("file"), Some("edit alias files"));
         assert_eq!(describe_name("config"), Some("edit byk's settings"));
         assert_eq!(
             describe_name("paths"),

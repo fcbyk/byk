@@ -15,7 +15,6 @@
   },
 
   "dev": {
-    "--mode": "interactive",
     "运行": "cargo run",
     "构建": "cargo build --release",
     "清空缓存": "hash -r",

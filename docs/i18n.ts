@@ -65,40 +65,40 @@ export const i18nSource = {
     en: 'Alias Configuration',
   },
   homeFeat2Title: {
-    zh: '一条命令搬来别人的别名',
-    en: 'Bring aliases in with one command',
+    zh: '命令解析',
+    en: 'Command Resolution',
   },
   homeFeat2DescA: {
-    zh: '从本地路径、URL 或 GitHub 复制一份别名文件，',
-    en: 'Copy an alias file from a local path, a URL, or GitHub with ',
+    zh: '把别名解析成最终命令、',
+    en: 'turns an alias into its final command,',
   },
   homeFeat2Token: {
-    zh: 'byk -c file alias@ops clone github:user/repo',
-    en: 'byk -c file alias@ops clone github:user/repo',
+    zh: 'byk -c resolve',
+    en: 'byk -c resolve',
   },
   homeFeat2DescB: {
-    zh: '。',
-    en: '.',
+    zh: '工作目录与 argv，交给编辑器插件原样执行。',
+    en: 'working directory, and argv, handed straight to editor plugins.',
   },
   homeFeat2More: {
-    zh: '克隆与合并',
-    en: 'Clone & Merge',
+    zh: '解析命令',
+    en: 'Resolve Command',
   },
   homeShowLabel: {
     zh: '命令别名',
     en: 'Command Aliases',
   },
   homeShowTitle: {
-    zh: '家目录那份，不用开编辑器',
-    en: 'The home copy, without an editor',
+    zh: '写一份 ops，敲三个短命令',
+    en: 'One ops file, three short commands',
   },
   homeShowSub: {
-    zh: '项目里的别名文件手写最直接；家目录那份 ~/.byk/alias/ 用文件命令改，不必开编辑器。',
-    en: 'In a project the file is easiest to write by hand; for ~/.byk/alias/, file commands do it without an editor.',
+    zh: '右边的 JSON 定义 clean / serve / deploy，左边用短名字调用，参数交给占位符。',
+    en: 'The JSON on the right defines clean / serve / deploy; call them by short name on the left, with arguments handed to placeholders.',
   },
   homeShowCommands: {
-    zh: '改文件不用手写 JSON',
-    en: 'edit without hand-written JSON',
+    zh: '短名字调用',
+    en: 'call by short name',
   },
   homeWhyLabel: {
     zh: '为什么选 byk',

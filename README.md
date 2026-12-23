@@ -36,15 +36,11 @@ byk deploy
 
 `{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `--mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
-To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
+To use it from any directory, put the file in `~/.byk/alias/`:
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+cp run.byk.json ~/.byk/alias/
 ```
-
-Already have one in a project? `byk -c file alias@run clone work@run` copies it over.
 
 ## Installation
 
@@ -69,7 +65,6 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 - [Overview](https://cli.fcbyk.com/docs)
 - [Command line](https://cli.fcbyk.com/docs/cli/commands)
 - [Check](https://cli.fcbyk.com/docs/cli/check)
-- [File](https://cli.fcbyk.com/docs/cli/file)
 - [List](https://cli.fcbyk.com/docs/cli/list)
 - [Paths](https://cli.fcbyk.com/docs/cli/paths)
 - [Resolve](https://cli.fcbyk.com/docs/cli/resolve)

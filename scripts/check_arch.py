@@ -2,7 +2,7 @@
 """Check the src module dependency direction.
 
 Rules:
-- model / net / utils are leaves: no crate:: imports.
+- model / utils are leaves: no crate:: imports.
 - i18n is a leaf holding the two-language selector; every layer may read the
   current language for user-facing text.
 - resolve may use model, utils, resolve.
@@ -12,9 +12,9 @@ Rules:
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `file` / `list` / `paths` / `resolve` / `skill`. It reaches output for
+  `list` / `paths` / `resolve` / `skill`. It reaches output for
   help primitives, completion for the generated scripts and candidate protocol,
-  execution for `resolve`, and net for `clone`.
+  and execution for `resolve`.
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (generated scripts / candidates) and
   `completion -> builtin` (command names/descriptions) is a known two-way edge;
@@ -53,7 +53,6 @@ ALLOWED = {
         "execution",
         "i18n",
         "model",
-        "net",
         "outcome",
         "output",
         "resolve",
@@ -65,7 +64,6 @@ ALLOWED = {
     "outcome": {"i18n", "resolve"},
     "execution": {"execution", "i18n", "model", "utils"},
     "resolve": {"i18n", "model", "resolve", "utils"},
-    "net": {"i18n"},
     "model": {"i18n"},
     "utils": {"i18n"},
     "i18n": set(),

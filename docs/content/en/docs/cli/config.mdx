@@ -5,20 +5,20 @@ description: byk -c config — byk's settings file, dotted addresses, and extra 
 
 # Config
 
-`byk -c config` edits byk's own settings file, `~/.byk/cli/byk.config.json`. It is one of byk's built-in commands, reached through `-c` only; the others are [`check`](/docs/cli/check), [`completion`](/docs/cli/completion), [`file`](/docs/cli/file), [`list`](/docs/cli/list), [`paths`](/docs/cli/paths), [`resolve`](/docs/cli/resolve), and [`skill`](/docs/cli/skill).
+`byk -c config` edits byk's own settings file, `~/.byk/cli/byk.config.json`. It is one of byk's built-in commands, reached through `-c` only; the others are [`check`](/docs/cli/check), [`completion`](/docs/cli/completion), [`list`](/docs/cli/list), [`paths`](/docs/cli/paths), [`resolve`](/docs/cli/resolve), and [`skill`](/docs/cli/skill).
 
 ```bash
-byk -c config                         # print every setting
-byk -c config get net.github          # one value, bare
-byk -c config set net.github ghproxy  # change one value
-byk -c config unset net.github        # back to the default
+byk -c config                 # print every setting
+byk -c config get lang        # one value, bare
+byk -c config set lang zh     # change one value
+byk -c config unset lang      # back to the default
 ```
 
 The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. A command name may be abbreviated to a unique prefix — `byk -c conf` reaches `config`, while `byk -c co` is ambiguous; `work@config` is an alias file named `config`, not the settings command.
 
 ## Commands
 
-Every setting shares one dotted address — `net.github`, `domains.proj.path` — and the four verbs treat them all the same. With no command it prints every setting (settings first, file domains after); `-h` prints usage help instead.
+Every setting shares one dotted address — `lang`, `domains.proj.path` — and the four verbs treat them all the same. With no command it prints every setting (settings first, file domains after); `-h` prints usage help instead.
 
 | Command | What it does |
 |---------|--------------|
@@ -29,19 +29,19 @@ Every setting shares one dotted address — `net.github`, `domains.proj.path` �
 | `edit` | Open the settings file in `$VISUAL` / `$EDITOR` |
 
 ```bash
-byk -c config                         # every setting
-byk -c config get net.github          # direct
-byk -c config set net.github ghproxy  # read GitHub files through gh-proxy
-byk -c config unset net.github        # back to the default
-byk -c config list --json             # effective values, for scripts
+byk -c config                 # every setting
+byk -c config get lang        # auto
+byk -c config set lang zh     # Chinese messages
+byk -c config unset lang      # back to the default
+byk -c config list --json     # effective values, for scripts
 ```
 
 `get` prints a bare value, safe for `$(...)`; `set` / `unset` report on stderr, so pipelines stay clean. A typo gets the nearest candidate, and using a group as a value lists what lives under it:
 
 ```text
-$ byk -c config get net.githb
-Unknown setting: "net.githb"
-Hint: did you mean net.github?
+$ byk -c config get lng
+Unknown setting: "lng"
+Hint: did you mean lang?
 ```
 
 ## Settings
@@ -49,19 +49,13 @@ Hint: did you mean net.github?
 | Address | Values | Default | Purpose |
 |---------|--------|---------|---------|
 | `lang` | `auto` / `en` / `zh` | `auto` | Language of byk's messages, help pages and settings descriptions |
-| `net.github` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
 `lang` is read once at startup; unset or unrecognized values fall back to `auto`. `auto` follows the Unix locale environment — `LC_ALL`, then `LC_MESSAGES`, then `LANG` — and uses `en` when none is set; Windows has no such variables, so `auto` is `en` there. An explicit `en` or `zh` overrides the environment.
-
-`net.github` only affects **requests that read or write GitHub files**: `clone` sources. It never rewrites the URL you wrote — the mirror is applied at request time, so the same file needs no rewriting on another machine.
-
-One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
 ## The file
 
 ```json title="~/.byk/cli/byk.config.json"
 {
-  "net": { "github": "ghproxy" },
   "domains": {
     "alias": { "path": "/Users/me/.byk/alias", "merge": true },
     "proj": { "path": "/Users/me/work/proj", "merge": true }
@@ -105,5 +99,5 @@ Hand-written entries that do not fit (a bad name, a missing `path`, a relative p
 
 - after `-c config` a tab offers the verbs (`list`, `get`, `set`, `unset`, `edit`); `-` offers `--help` / `-h`;
 - `get`, `set`, and `unset` complete setting names;
-- `set <name>` completes that key's values (`net.github` → `direct` / `ghproxy`);
+- `set <name>` completes that key's values (`lang` → `auto` / `en` / `zh`);
 - verbs that take no arguments (`list`, `edit`) offer no candidates.

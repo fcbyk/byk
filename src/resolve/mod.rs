@@ -17,10 +17,9 @@ mod vars;
 pub use crate::model::to_alias_definition;
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub(crate) use format::{
-    filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
-    is_metadata_key, is_valid_clone, is_valid_private, normalize_command_arrays, parse_clone,
-    parse_paths, parse_private, relative_sequence_paths, sequence_command_paths, to_alias_value,
-    validate_filename,
+    filter_invalid_keys, is_alias_value, is_meta_object, is_metadata_key, is_valid_private,
+    normalize_command_arrays, parse_paths, parse_private, relative_sequence_paths,
+    sequence_command_paths, to_alias_value, validate_filename,
 };
 pub(crate) use inherit::apply_inherited;
 pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_group, lookup_scoped};
@@ -35,8 +34,5 @@ pub use scope::{load_scope_file, parse_scope_value};
 #[cfg(test)]
 pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
-pub(crate) use vars::expand_with;
 pub(crate) use vars::inject_file_vars;
-pub use vars::{
-    FILE_DIR_VAR, VarTable, build_builtin_table, describe_issue, expand_document, preprocess_vars,
-};
+pub use vars::{VarTable, build_builtin_table, describe_issue, preprocess_vars};

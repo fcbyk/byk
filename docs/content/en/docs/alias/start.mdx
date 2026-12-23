@@ -52,18 +52,17 @@ byk --scope work@run dev # the only way to call it
 ### Make It Available in Your Home Directory
 
 ```bash
-byk -c file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
+cp run.byk.json ~/.byk/alias/
 byk dev
 ```
 
-A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
+Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
 
 ### Going Further
 
 - [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, file scope
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
 - [Overview](/docs/cli/commands) — `-h` / `-V` / `--scope`, alias lookup, reserved words
-- [File](/docs/cli/file) — `byk -c file <target> <command>`: edit an alias file
 - [Resolve](/docs/cli/resolve) — `byk -c resolve`: what an alias would run, without running it
 
 </Steps>

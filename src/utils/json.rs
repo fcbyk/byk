@@ -8,26 +8,6 @@ use serde_json::{Map, Value};
 
 use crate::i18n::trf;
 
-/// 读取并解析一个 JSON 文件。
-pub fn read_value(path: &Path) -> Result<Value, String> {
-    let text = fs::read_to_string(path).map_err(|e| {
-        trf!(
-            "Failed to read {}: {}",
-            "读取 {} 失败：{}",
-            path.display(),
-            e
-        )
-    })?;
-    serde_json::from_str(&text).map_err(|e| {
-        trf!(
-            "Failed to parse {}: {}",
-            "解析 {} 失败：{}",
-            path.display(),
-            e
-        )
-    })
-}
-
 /// pretty 序列化，不带结尾换行。
 pub fn pretty<T: Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string_pretty(value)
@@ -39,23 +19,6 @@ pub fn pretty_line<T: Serialize>(value: &T) -> Result<String, String> {
     let mut text = pretty(value)?;
     text.push('\n');
     Ok(text)
-}
-
-/// 原样写入文本。
-pub fn write_text(path: &Path, text: &str) -> Result<(), String> {
-    fs::write(path, text).map_err(|e| {
-        trf!(
-            "Failed to write {}: {}",
-            "写入 {} 失败：{}",
-            path.display(),
-            e
-        )
-    })
-}
-
-/// pretty 序列化并写入文件。
-pub fn write_value<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_text(path, &pretty_line(value)?)
 }
 
 /// 原子写入：先写临时文件再改名，中途失败不会留下半截 JSON。
@@ -137,29 +100,6 @@ mod tests {
         assert_eq!(text, "{\n  \"a\": 1\n}\n");
     }
 
-    #[test]
-    fn write_value_roundtrips() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("x.json");
-        let value = json!({"a": [1, 2], "b": "x"});
-
-        write_value(&path, &value).unwrap();
-
-        let raw = fs::read_to_string(&path).unwrap();
-        assert!(raw.ends_with('\n'));
-        assert_eq!(read_value(&path).unwrap(), value);
-    }
-
-    #[test]
-    fn read_value_reports_the_path_on_invalid_json() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("x.json");
-        fs::write(&path, "{not json").unwrap();
-
-        let error = read_value(&path).unwrap_err();
-        assert!(error.contains(&path.display().to_string()), "{error}");
-    }
-
     fn object(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
     }
@@ -180,12 +120,13 @@ mod tests {
         let path = temp.path().join("config.json");
         fs::write(&path, r#"{"ui":{"banner":"auto"},"future.key":"keep me"}"#).unwrap();
 
-        let mut map = object(read_value(&path).unwrap());
-        map.insert("net".into(), json!({"github": "ghproxy"}));
+        let before: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let mut map = object(before);
+        map.insert("ui".into(), json!({"theme": "dark"}));
         write_object(&path, &map).unwrap();
 
-        let after = read_value(&path).unwrap();
-        assert_eq!(after["net"]["github"], json!("ghproxy"));
+        let after: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(after["ui"]["theme"], json!("dark"));
         assert_eq!(after["future.key"], json!("keep me"));
     }
 

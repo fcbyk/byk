@@ -355,7 +355,7 @@ mod tests {
     fn command_page_lists_every_builtin() {
         const TEST_BUILTINS: &[(&str, &str)] = &[
             ("completion", "manage shell completion"),
-            ("file", "edit byk's files"),
+            ("list", "list aliases in the merge space"),
             ("print", "print what byk knows"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["completion", "file", "print"] {
+        for name in ["completion", "list", "print"] {
             assert!(
                 lines
                     .iter()
@@ -582,12 +582,12 @@ mod tests {
 
     #[test]
     fn a_builtin_name_is_just_an_alias_name_now() {
-        // 名字不再被内置命令占住：叫 `file` 的别名照常列出来
-        let merged = merged_with(&["file", "sprout"]);
+        // 名字不再被内置命令占住：叫 `list` 的别名照常列出来
+        let merged = merged_with(&["list", "sprout"]);
 
         assert_eq!(
             plain(&alias_lines(&merged)),
-            vec!["Aliases:", "  file    echo hi", "  sprout  echo hi"]
+            vec!["Aliases:", "  list    echo hi", "  sprout  echo hi"]
         );
     }
 

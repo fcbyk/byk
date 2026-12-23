@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::i18n::{tr, trf};
 use crate::model::{CommandMode, Description};
 use crate::resolve::{
-    Diagnostic, Level, is_meta_object, is_metadata_key, is_valid_clone, is_valid_private,
-    relative_sequence_paths, sequence_command_paths, to_alias_value,
+    Diagnostic, Level, is_meta_object, is_metadata_key, is_valid_private, relative_sequence_paths,
+    sequence_command_paths, to_alias_value,
 };
 
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
@@ -208,23 +208,6 @@ pub(super) fn validate_aliases(
                     "\"{}\"：--private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
                     path,
                     private
-                ),
-            );
-        }
-
-        if let Some(clone) = inner.get("--clone")
-            && !is_valid_clone(clone)
-        {
-            push_doc_diagnostic(
-                diagnostics,
-                Level::Warning,
-                owner,
-                doc,
-                trf!(
-                    "\"{}\": --clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
-                    "\"{}\"：--clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
-                    path,
-                    clone
                 ),
             );
         }

@@ -34,10 +34,6 @@ run() {
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
 run split_key 'byk --scope work@' byk --scope work @ ''
 run split_key_no_empty 'byk --scope work@' byk --scope work @
-run split_file_tokens 'byk -c file ' byk -c file ''
-run split_verbs 'byk -c file work@demo ' byk -c file work @ demo ''
-run split_verb_prefix 'byk -c file work@demo se' byk -c file work @ demo se
-run split_set_keys 'byk -c file work@demo set ' byk -c file work @ demo set ''
 run split_builtin 'byk -c config ' byk -c config ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
@@ -49,13 +45,9 @@ run split_scope_keys 'byk --scope work@demo ' byk --scope work @ demo ''
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
 run intact_key 'byk --scope work@' byk --scope 'work@'
 run intact_scope_keys 'byk --scope work@demo ' byk --scope 'work@demo' ''
-run intact_verbs 'byk -c file work@demo ' byk -c file 'work@demo' ''
-run intact_set_keys 'byk -c file work@demo set ' byk -c file 'work@demo' set ''
 run intact_group_children 'byk web ' byk 'web' ''
 run intact_domain_token 'byk --scope work' byk --scope 'work'
 """
-
-VERBS = "init destroy clear set remove json path rename clone merge"
 
 
 def run_cases(runner, tmp_path):
@@ -94,10 +86,6 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     # readline 从 @ 开始替换，候选里的 `work` / `s` 前缀要摘掉
     assert cases["split_key"] == "@demo"
     assert cases["split_key_no_empty"] == "@demo"
-    assert cases["split_file_tokens"] == "work@ alias@"
-    assert cases["split_verbs"] == VERBS
-    assert cases["split_verb_prefix"] == "set"
-    assert cases["split_set_keys"] == "build web web.deploy"
     assert cases["split_builtin"] == "list get set unset edit"
     assert cases["split_flags"] == "--version --help --scope"
     # 别名只补第一个词：结尾空词位置没有候选
@@ -114,7 +102,5 @@ def test_intact_shapes_still_work(runner, tmp_path):
 
     assert cases["intact_key"] == "work@demo"
     assert cases["intact_scope_keys"] == "build web"
-    assert cases["intact_verbs"] == VERBS
-    assert cases["intact_set_keys"] == "build web web.deploy"
     assert cases["intact_group_children"] == "deploy"
     assert cases["intact_domain_token"] == "work@"

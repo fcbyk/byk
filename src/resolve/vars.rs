@@ -349,37 +349,6 @@ pub fn preprocess_vars(root: &mut Value, builtin: &VarTable) -> Vec<VarIssue> {
     issues
 }
 
-/// 文档级展开：内置变量加 `file_dir` 与依赖地址，随后移除顶层 `--var`。
-///
-/// 文件位置由调用方按被处理文件给出。返回值是声明问题，供调用方提示。
-pub fn expand_document(
-    value: &mut Value,
-    byk_root: &Path,
-    work_dir: &Path,
-    file_path: &Path,
-) -> Vec<VarIssue> {
-    let mut vars = build_builtin_table(byk_root, work_dir);
-    inject_file_vars(&mut vars, file_path);
-    expand_with(value, &vars)
-}
-
-/// 文档级展开：只认顶层 `--var`，不注入任何内置变量。
-///
-/// `${byk_dir}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
-/// `--var` 里显式声明同名变量仍按普通声明生效。`--var` 展开后同样被移除。
-#[cfg(test)]
-fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
-    expand_with(value, &VarTable::new())
-}
-
-pub(crate) fn expand_with(value: &mut Value, vars: &VarTable) -> Vec<VarIssue> {
-    let issues = preprocess_vars(value, vars);
-    if let Some(obj) = value.as_object_mut() {
-        obj.remove("--var");
-    }
-    issues
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,23 +366,6 @@ mod tests {
     fn run(root: Value) -> (Value, Vec<VarIssue>) {
         let mut v = root;
         let issues = preprocess_vars(&mut v, &builtin());
-        (v, issues)
-    }
-
-    fn expand_doc(root: Value) -> (Value, Vec<VarIssue>) {
-        let mut v = root;
-        let issues = expand_document(
-            &mut v,
-            Path::new("/home/u/.byk"),
-            Path::new("/home/u/invoke"),
-            Path::new("/home/u/proj/conf.byk.json"),
-        );
-        (v, issues)
-    }
-
-    fn expand_doc_without_builtins(root: Value) -> (Value, Vec<VarIssue>) {
-        let mut v = root;
-        let issues = expand_document_without_builtins(&mut v);
         (v, issues)
     }
 
@@ -616,44 +568,6 @@ mod tests {
     }
 
     #[test]
-    fn expand_document_string_root_expands_without_var() {
-        let (v, issues) = expand_doc(json!("${byk_dir}/bin"));
-        assert!(issues.is_empty());
-        assert_eq!(v, json!("/home/u/.byk/bin"));
-    }
-
-    #[test]
-    fn expand_document_injects_deps_vars() {
-        let deps = Path::new("/home/u/proj")
-            .join(".byk_deps")
-            .join("conf")
-            .to_string_lossy()
-            .into_owned();
-        let venv = Path::new(&deps)
-            .join(".venv")
-            .to_string_lossy()
-            .into_owned();
-        let bin = if cfg!(windows) { "Scripts" } else { "bin" };
-        let pip = Path::new(&venv).join(bin).to_string_lossy().into_owned();
-        let python = if cfg!(windows) { "python" } else { "python3" };
-        let init = format!("{python} -m venv {}", crate::utils::quote::quote(&venv));
-
-        let (v, issues) = expand_doc(json!({
-            "deps": "${deps_dir}",
-            "pip": "${deps_pip_bin}",
-            "init": "${py_venv_init}",
-            "init_deps": "${init_deps}",
-            "stem": "${file_stem}"
-        }));
-        assert!(issues.is_empty());
-        assert_eq!(v["deps"], json!(deps));
-        assert_eq!(v["pip"], json!(pip));
-        assert_eq!(v["init"], json!(init));
-        assert_eq!(v["init_deps"], json!(deps_dir::init_deps(Path::new(&deps))));
-        assert_eq!(v["stem"], json!("conf"));
-    }
-
-    #[test]
     fn inject_file_vars_skips_non_alias_files() {
         let mut vars = build_builtin_table(Path::new("/r/.byk"), Path::new("/r/proj"));
         inject_file_vars(&mut vars, Path::new("/r/proj/run.json"));
@@ -665,55 +579,6 @@ mod tests {
         assert!(!vars.contains_key(DEPS_NPM_BIN_VAR));
         assert!(!vars.contains_key(PY_VENV_INIT_VAR));
         assert!(!vars.contains_key(INIT_DEPS_VAR));
-    }
-
-    #[test]
-    fn expand_document_without_var_expands_object() {
-        let (v, issues) = expand_doc(json!({"run": "echo ${work_dir}", "n": 1}));
-        assert!(issues.is_empty());
-        assert_eq!(v, json!({"run": "echo /home/u/invoke", "n": 1}));
-    }
-
-    #[test]
-    fn without_builtins_expands_only_user_vars() {
-        let (v, issues) = expand_doc_without_builtins(json!({
-            "--var": {"P": "X", "Q": "${P}/y"},
-            "a": "${Q}",
-            "b": "${byk_dir} ${work_dir} ${file_dir} ${nope}",
-        }));
-        assert!(issues.is_empty());
-        assert_eq!(v["a"], json!("X/y"));
-        assert_eq!(v["b"], json!("${byk_dir} ${work_dir} ${file_dir} ${nope}"));
-        assert!(v.get("--var").is_none());
-    }
-
-    #[test]
-    fn without_builtins_builtin_name_is_an_ordinary_var() {
-        let (v, issues) = expand_doc_without_builtins(json!({
-            "--var": {"byk_dir": "/custom"},
-            "a": "${byk_dir}/x"
-        }));
-        assert!(issues.is_empty());
-        assert_eq!(v["a"], json!("/custom/x"));
-    }
-
-    #[test]
-    fn without_builtins_still_reports_var_issues() {
-        let (v, issues) =
-            expand_doc_without_builtins(json!({"--var": {"A": "${A}x"}, "a": "${A}"}));
-        assert_eq!(issues, vec![VarIssue::SelfReference("A".into())]);
-        assert_eq!(v["a"], json!("${A}x"));
-    }
-
-    #[test]
-    fn expand_document_non_object_root_expands_and_preserves_scalars() {
-        let (v, issues) = expand_doc(json!("${byk_dir}/x"));
-        assert!(issues.is_empty());
-        assert_eq!(v, json!("/home/u/.byk/x"));
-
-        let (v, issues) = expand_doc(json!(42));
-        assert!(issues.is_empty());
-        assert_eq!(v, json!(42));
     }
 
     #[test]

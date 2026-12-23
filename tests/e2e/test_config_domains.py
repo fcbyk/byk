@@ -186,23 +186,23 @@ def test_a_hand_written_alias_entry_overrides_the_built_in_one(runner, tmp_path)
     assert "default domain" in listed.stdout
 
 
-def test_settings_are_addressed_by_dotted_paths(runner, tmp_path):
-    set_value = runner.run("-c", "config", "set", "net.github", "ghproxy")
+def test_a_leaf_setting_round_trips(runner):
+    set_value = runner.run("-c", "config", "set", "lang", "zh")
     assert set_value.returncode == 0, set_value.stderr
 
-    got = runner.run("-c", "config", "get", "net.github")
+    got = runner.run("-c", "config", "get", "lang")
     assert got.returncode == 0, got.stderr
-    assert got.stdout.strip() == "ghproxy"
+    assert got.stdout.strip() == "zh"
 
     listed = runner.run("-c", "config")
-    assert "net.github" in listed.stdout
-    assert "ghproxy" in listed.stdout
+    assert "lang" in listed.stdout
+    assert "zh" in listed.stdout
 
-    unset = runner.run("-c", "config", "unset", "net.github")
+    unset = runner.run("-c", "config", "unset", "lang")
     assert unset.returncode == 0, unset.stderr
 
-    back = runner.run("-c", "config", "get", "net.github")
-    assert back.stdout.strip() == "direct"
+    back = runner.run("-c", "config", "get", "lang")
+    assert back.stdout.strip() == "auto"
 
 
 def test_list_json_fills_in_defaults(runner, tmp_path):
@@ -213,7 +213,7 @@ def test_list_json_fills_in_defaults(runner, tmp_path):
     assert listed.returncode == 0, listed.stderr
 
     data = json.loads(listed.stdout)
-    assert data["net"]["github"] == "direct"
+    assert data["lang"] == "auto"
     assert "ui" not in data
     assert data["domains"]["proj"]["path"] == str(directory)
     assert data["domains"]["proj"]["merge"] is False
@@ -221,14 +221,14 @@ def test_list_json_fills_in_defaults(runner, tmp_path):
 
 
 def test_old_flat_keys_are_gone(runner, tmp_path):
-    write_config(runner, {"banner": "never", "net-github": "ghproxy"})
+    write_config(runner, {"banner": "never", "flat-key": "ignored"})
 
     listed = runner.run("-c", "config", "list", "--json")
     assert listed.returncode == 0, listed.stderr
 
     data = json.loads(listed.stdout)
     assert "ui" not in data
-    assert data["net"]["github"] == "direct"
+    assert data["lang"] == "auto"
 
 
 def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
@@ -240,7 +240,7 @@ def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
     assert listed.returncode == 0
     assert "Warning: failed to parse" in listed.stderr
 
-    refused = runner.run("-c", "config", "set", "net.github", "ghproxy")
+    refused = runner.run("-c", "config", "set", "lang", "zh")
     assert refused.returncode == 1
     assert "cannot be read as a JSON object" in refused.stderr
     # 原文件一个字节都不该被动
@@ -248,13 +248,14 @@ def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
 
 
 def test_unknown_settings_suggest_the_nearest_path(runner, tmp_path):
-    guessed = runner.run("-c", "config", "get", "net.githb")
+    guessed = runner.run("-c", "config", "get", "lng")
     assert guessed.returncode == 1
-    assert "did you mean net.github?" in guessed.stderr
+    assert "did you mean lang?" in guessed.stderr
 
-    group = runner.run("-c", "config", "get", "net")
-    assert group.returncode == 1
-    assert "net is a group" in group.stderr
+    unknown = runner.run("-c", "config", "get", "banner")
+    assert unknown.returncode == 1
+    assert "Available: lang, domains" in unknown.stderr
+
 
 def test_help_shows_how_to_register_a_domain(runner):
     """帮助页不再列 `domain@<name>` 占位行，注册写法在这里兜住"""
