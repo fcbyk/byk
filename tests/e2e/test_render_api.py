@@ -96,6 +96,7 @@ def test_api_complete_with_descriptions_flags(runner):
     assert "--scope\tRun aliases from one file only" in lines
     assert "--only-resolve\tPrint an alias's resolved JSON without running it" in lines
     assert "--list\tList aliases in the merge space" in lines
+    assert "-l\tList aliases in the merge space" in lines
 
 
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):

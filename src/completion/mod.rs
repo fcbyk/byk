@@ -115,7 +115,7 @@ fn describe_in(candidate: &str) -> Option<&'static str> {
             "Print an alias's resolved JSON without running it",
             "把别名解析成 JSON 而不执行"
         )),
-        "--list" => Some(tr!(
+        "--list" | "-l" => Some(tr!(
             "List aliases in the merge space",
             "列出合并空间里的别名"
         )),
@@ -516,6 +516,7 @@ const GLOBAL_FLAGS: &[&str] = &[
     "--scope",
     "--only-resolve",
     "--list",
+    "-l",
     "-c",
 ];
 
@@ -1322,6 +1323,7 @@ mod tests {
             get_completions("--l", &env.layout),
             vec!["--list".to_string()]
         );
+        assert_eq!(get_completions("-l", &env.layout), vec!["-l".to_string()]);
         // `--paths` / `--check` 移到了 `byk -c` 的内置命令下：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
         // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
@@ -1372,6 +1374,7 @@ mod tests {
             describe_in("--list"),
             Some("List aliases in the merge space")
         );
+        assert_eq!(describe_in("-l"), Some("List aliases in the merge space"));
     }
 
     #[test]

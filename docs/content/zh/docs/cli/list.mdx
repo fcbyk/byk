@@ -1,15 +1,16 @@
 ---
 title: List
-description: byk --list —— 列出合并空间里的别名
+description: byk --list / byk -l —— 列出合并空间里的别名
 ---
 
 # List
 
-`byk --list` 列出合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `--desc`）；叶子显示描述，没有描述时显示命令。
+`byk --list`（短选项 `byk -l`）列出合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `--desc`）；叶子显示描述，没有描述时显示命令。
 
 ```bash
 byk --list        # 全部
 byk --list 100    # 只保留前 100 条
+byk -l 100        # 同上，短选项
 ```
 
 ## 限量
@@ -28,7 +29,7 @@ Aliases in MergeSpace:
 
 扫描只读；别名文件的告警照旧走 stderr。合并空间为空时只打印 `none`，不带标题。
 
-`--list` 永远列合并空间，不能与 `-c` 或 `--scope` 同时使用。
+`--list`（或 `-l`）永远列合并空间，不能与 `-c` 或 `--scope` 同时使用。
 
 ## 与 `-h` 的分工
 

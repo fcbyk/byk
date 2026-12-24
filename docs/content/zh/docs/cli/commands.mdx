@@ -9,14 +9,14 @@ byk 的命令行只有两条路：
 
 | 路 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <TAP \| 路径>`、`--only-resolve`、`--list`、`-c <命令>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <TAP \| 路径>`、`--only-resolve`、`--list` / `-l`、`-c <命令>` |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`lang` 查看或设置界面语言、`completion` 管 shell 补全、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配；`--list` 打印合并空间的别名。
+选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`lang` 查看或设置界面语言、`completion` 管 shell 补全、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配；`--list`（短选项 `-l`）打印合并空间的别名。
 
 ## 选项
 
@@ -26,12 +26,12 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 | `-V, --version` | 版本、构建信息与安装路径 |
 | `--scope <TAP \| 路径>` | 只在单个 tap 或文件里执行 |
 | `--only-resolve` | 把别名解析成 JSON 而不执行 |
-| `--list [数量]` | 列出合并空间里的别名，可只留前 N 条 |
+| `-l, --list [数量]` | 列出合并空间里的别名，可只留前 N 条 |
 | `-c <命令>` | 运行一个内置命令 |
 
 `-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`--scope` 的值是 **tap 名**（不含 `.` 和 `/` 的裸名字）或**别名文件路径**（绝对路径、以 `./` 显式开头的相对路径或 `~/`），`.byk.json` 后缀可省略，目录取其下的匿名 `.byk.json`。`--only-resolve` 不吃固定值，后面直接跟别名路径与参数，也可以与 `--scope` 前后搭配。`byk hello --scope x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
-`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`；`--only-resolve` 与 `-c` 同样互斥（`--only-resolve and -c cannot be combined`）。`--scope` 和 `--only-resolve` 可以同时使用，顺序不限。`--list` 永远列合并空间，不能与 `-c`（`--list and -c cannot be combined`）或 `--scope`（`--list and --scope cannot be combined`）同时使用。全局选项只在开头识别。
+`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`；`--only-resolve` 与 `-c` 同样互斥（`--only-resolve and -c cannot be combined`）。`--scope` 和 `--only-resolve` 可以同时使用，顺序不限。`--list`（或 `-l`）永远列合并空间，不能与 `-c`（`--list and -c cannot be combined`）或 `--scope`（`--list and --scope cannot be combined`）同时使用。全局选项只在开头识别。
 
 `--` 是选项终止符，主 CLI 在全局选项解析时支持它；例如 `byk -- -deploy` 会把 `-deploy` 当作别名路径。`--only-resolve` 也支持用 `--` 寻址以 `-` 开头的别名：`byk --only-resolve -- -deploy`。其他 `-c` 内置命令不因此自动支持 `--`，是否支持由各命令自己的语法决定。
 
@@ -51,7 +51,7 @@ Options:
   --help, -h            Print help
   --scope <TAP | PATH>  Run aliases from one tap or file only
   --only-resolve        Print an alias's resolved JSON without running it
-  --list [COUNT]        List aliases in the merge space
+  --list, -l [COUNT]    List aliases in the merge space
   -c <COMMAND>          Run a builtin command
 
 Commands:
@@ -72,7 +72,7 @@ Relative paths must start with `./`; a bare name is a tap.
 Each command explains its own arguments: byk -c <COMMAND> -h.
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。`--list` 打印同一张表，但没有 20 条上限。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk --list` 看全量清单。没有可列的东西时这一段整段不打印，末尾仍保留三行提示。`Commands:` 段就是完整的内置命令名单；tap 列表与路径细节不再铺在帮助页上，需要时用 `byk -c tap` 查看。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。`--list` / `-l` 打印同一张表，但没有 20 条上限。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk --list` 看全量清单。没有可列的东西时这一段整段不打印，末尾仍保留三行提示。`Commands:` 段就是完整的内置命令名单；tap 列表与路径细节不再铺在帮助页上，需要时用 `byk -c tap` 查看。
 
 ```bash title="-V"
 $ byk -V
@@ -124,7 +124,7 @@ missing <COMMAND> after -c
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
 | `byk --scope <TAP \| 路径> <别名路径...> [参数...]` | 只在**这一个 tap 或文件**里按空格逐词下钻并执行 |
 | `byk --only-resolve [--scope <TAP \| 路径>] <别名路径...> [参数...]` | 只解析成 JSON，不执行——见 [Resolve](/docs/cli/resolve) |
-| `byk --list [数量]` | 列出合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
+| `byk --list [数量]` / `byk -l [数量]` | 列出合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 
 合并空间只由 **tap 过的**别名文件组成，所有 tap 地位平等。当前目录里的别名文件不会自动合并——用 `byk -c tap` 注册（见 [Tap](/docs/cli/tap)），或用 `--scope ./<名称>` 按路径调用。同名分组取并集；同一个叶子被多个 tap 定义就是冲突，`byk <key>` 会列出这些来源并拒绝执行，直到你用 `--scope` 指定其中一个。
 
@@ -203,13 +203,15 @@ banner 汇总的是 tap 的问题：按文件看明细用 `byk -c check`，结�
 
 ## 保留字
 
-`byk <word>` 里的第一个词一律当别名查找，只有四个全局选项例外，别名不能同名：
+`byk <word>` 里的第一个词一律当别名查找，只有全局选项例外，别名不能同名：
 
 | 保留 | 原因 |
 |------|------|
 | `-h` / `--help` | 选项 |
 | `-V` / `--version` | 选项 |
 | `--scope` | 选项 |
+| `--only-resolve` | 选项 |
+| `-l` / `--list` | 选项 |
 | `-c` | 选项 |
 
 除此之外都是自由的——连 `version`、`paths`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `resolve` 的别名与 `--only-resolve` 选项是两件事。

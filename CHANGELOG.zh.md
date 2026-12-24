@@ -2,7 +2,7 @@
 
 ### 破坏性变更
 
-- **`--scope` 必须带值、`-h` 末尾改为三行简提示**：裸 `byk --scope`（或 `--scope` 后直接跟选项）不再打印用法页，改为 stderr 报 `missing <TAP | PATH> after --scope`（中文 `--scope 后缺少 <TAP | 路径>`）并退出 1；中文界面的选项占位符同步本地化（`-c <命令>`、`--scope <TAP | 路径>`、`--list [数量]`）；`-h` 不再铺 `Tap:` / `路径:` 表，末尾统一为三行提示（`使用 byk -c tap 查看已注册的tap。`、``--scope选项后的相对路径必须以 `./` 开头，裸名字表示一个tap。`` 与 `每个命令自行说明参数：byk -c <命令> -h。`）
+- **`--scope` 必须带值、`-h` 末尾改为三行简提示**：裸 `byk --scope`（或 `--scope` 后直接跟选项）不再打印用法页，改为 stderr 报 `missing <TAP | PATH> after --scope`（中文 `--scope 后缺少 <TAP | 路径>`）并退出 1；中文界面的选项占位符同步本地化（`-c <命令>`、`--scope <TAP | 路径>`、`--list, -l [数量]`）；`-h` 不再铺 `Tap:` / `路径:` 表，末尾统一为三行提示（`使用 byk -c tap 查看已注册的tap。`、``--scope选项后的相对路径必须以 `./` 开头，裸名字表示一个tap。`` 与 `每个命令自行说明参数：byk -c <命令> -h。`）
 - **帮助页合并且 `-c` 必须带值**：`-h` 与裸 `byk` 合并为一页，依次展示两条对齐的用法（`byk [选项] ...` 与缩进对齐的 `byk -c [命令] ...`）、`选项:`、`命令:`（内置命令表）、`别名:` 与末尾 `byk -c <命令> -h` 提示；裸 `byk -c` 不再显示该清单，改为 stderr 报 `missing <COMMAND> after -c`（中文 `-c 后缺少 <命令>`）并退出 1（未知内置命令报错改指向 `byk -h`）
 
 - **`check` 检查范围**：裸 `byk -c check`（含 `check --json`）改为只检查已注册的 tap 别名文件，不再默认扫当前目录；传入目录路径则检查该目录下所有 `*.byk.json`（`byk -c check <目录>`、`byk -c check .`，可加 `--json`）。两种模式都不递归、只读、有问题退出 1；目录不存在或不是目录同样退出 1
@@ -17,11 +17,12 @@
 - **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
 - **`paths` 内置命令**：移除 `byk -c paths`——`CLI Home` / `Config` 位置报告、`--json` 形态与 `alias-files` 子命令一并删除；配置文件仍在 `~/.byk/cli/byk.config.json`
 - **`config` 内置命令改为 `lang`**：移除 `byk -c config`（调用报 `Unknown builtin`）；语言设置提升为顶层内置命令——裸 `byk -c lang` 打印当前取值（默认 `auto`），`byk -c lang zh|en|auto` 写入三个枚举值之一（`zh` / `en` / `auto`，默认 `auto`）
-- **`list` 内置命令改为全局选项 `--list`**：`byk -c list [数量]` → `byk --list [数量]`；`list` 内置命令随之移除（`byk -c list` 报 `Unknown builtin`），`--list` 不能与 `-c` 或 `--scope` 同时使用，`-h` 里指向全量清单的提示改为 `byk --list`
+- **`list` 内置命令改为全局选项 `--list`**：`byk -c list [数量]` → `byk --list [数量]`（短选项 `-l`）；`list` 内置命令随之移除（`byk -c list` 报 `Unknown builtin`），`--list` 不能与 `-c` 或 `--scope` 同时使用，`-h` 里指向全量清单的提示改为 `byk --list`
 - **`resolve` 改为全局选项 `--only-resolve`**：`byk -c resolve [--scope <PATH>] <键> [参数...]` → `byk --only-resolve [--scope <PATH>] <键> [参数...]`（`--scope <PATH>` 也可放在 `--only-resolve` 之前），`resolve` 内置命令随之移除，`byk -c resolve` 报 `Unknown builtin`；输出仍是同一份解析后的 JSON，`--` 仍可寻址以 `-` 开头的 key
 
 ### 新功能
 
+- **`-l` 短选项**：`--list` 新增短选项 `-l`——`byk -l [数量]` 与 `byk --list [数量]` 完全等价，`-h` 里显示为 `--list, -l [数量]`，补全带同一描述，与 `-c` / `--scope` 的互斥规则一致
 - **`tap` / `untap` 内置命令**：`byk -c tap <名称> <文件>` 把别名文件注册为 tap——名字 → 规范化绝对路径记入 `byk.config.json` 的 `taps` 字段，不复制文件，注册时要求文件存在，同名重新注册即改指向；裸调用 `byk -c tap` / `byk -c untap` 列出 tap（缺失标注），`byk -c untap <名称>` 注销——见 [Tap](/docs/cli/tap)
 - **`--scope <tap | 路径>`**：选项展示为 `--scope <TAP | PATH>`（中文界面为 `--scope <TAP | 路径>`）（"只在单个 tap 或文件里运行别名"），`--scope` 补全在目录与 `*.byk.json` 文件之外同时提供 tap 名
 - **`--scope <PATH>`**：支持从任意 `.byk.json` 文件运行别名——绝对路径、相对路径或 `~/`；`.byk.json` 后缀可省略，目录（或以 `/` 结尾）取其下的匿名 `.byk.json`；补全提供目录（带 `/`）与 `*.byk.json` 文件（zsh 支持 `~/`）；运行提示行使用别名文件绝对路径 `(/abs/path/hello.byk.json).aaa.bbb`

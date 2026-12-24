@@ -139,7 +139,7 @@ fn option_rows() -> Vec<(String, String)> {
             ),
         ),
         (
-            tr!("--list [COUNT]", "--list [数量]"),
+            tr!("--list, -l [COUNT]", "--list, -l [数量]"),
             tr!("List aliases in the merge space", "列出合并空间里的别名"),
         ),
         (

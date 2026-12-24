@@ -1,15 +1,16 @@
 ---
 title: List
-description: byk --list — every alias in the merged space
+description: byk --list / byk -l — every alias in the merged space
 ---
 
 # List
 
-`byk --list` prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `--desc`); leaves show their description, or the command when there is none.
+`byk --list` (short form `byk -l`) prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `--desc`); leaves show their description, or the command when there is none.
 
 ```bash
 byk --list        # everything
 byk --list 100    # keep the first 100 entries
+byk -l 100        # same, short option
 ```
 
 ## Limiting the output
@@ -28,7 +29,7 @@ Without a count the list is never truncated — ten thousand aliases are printed
 
 The scan is read-only; alias-file warnings still go to stderr. An empty merged space prints just `none`, with no heading.
 
-`--list` always lists the merged space: it cannot be combined with `-c` or `--scope`.
+`--list` (or `-l`) always lists the merged space: it cannot be combined with `-c` or `--scope`.
 
 ## Relation to `-h`
 

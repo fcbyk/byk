@@ -1,4 +1,4 @@
-"""E2E —— `byk --list`：合并空间别名的全量与限量输出"""
+"""E2E —— `byk --list` / `byk -l`：合并空间别名的全量与限量输出"""
 
 
 def prepare(runner):
@@ -42,6 +42,13 @@ def test_count_keeps_only_the_first_entries(runner, tmp_path):
     assert names(lines[:-1]) == ["a", "b"]
 
 
+def test_short_option_is_equivalent_to_long(runner, tmp_path):
+    prepare(runner)
+
+    assert runner.run("-l").stdout == runner.run("--list").stdout
+    assert runner.run("-l", "2").stdout == runner.run("--list", "2").stdout
+
+
 def test_count_at_or_above_the_total_is_not_truncated(runner, tmp_path):
     prepare(runner)
 
@@ -53,12 +60,13 @@ def test_count_at_or_above_the_total_is_not_truncated(runner, tmp_path):
 
 
 def test_invalid_counts_are_refused(runner, tmp_path):
-    for bad in ("0", "abc", "1.5"):
-        result = runner.run("--list", bad)
+    for flag in ("--list", "-l"):
+        for bad in ("0", "abc", "1.5"):
+            result = runner.run(flag, bad)
 
-        assert result.returncode == 1, bad
-        assert "Invalid count" in result.stderr, bad
-        assert result.stdout == "", bad
+            assert result.returncode == 1, (flag, bad)
+            assert "Invalid count" in result.stderr, (flag, bad)
+            assert result.stdout == "", (flag, bad)
 
 
 def test_negative_looks_like_an_option(runner, tmp_path):
@@ -104,12 +112,17 @@ def test_is_listed_in_the_help_page(runner):
     result = runner.run("-h")
 
     assert result.returncode == 0, result.stderr
-    assert "--list [COUNT]" in result.stdout
+    assert "--list, -l [COUNT]" in result.stdout
     assert "List aliases in the merge space" in result.stdout
 
 
 def test_conflicts_with_command_option(runner):
-    for args in (("--list", "-c", "check"), ("-c", "--list", "check")):
+    for args in (
+        ("--list", "-c", "check"),
+        ("-c", "--list", "check"),
+        ("-l", "-c", "check"),
+        ("-c", "-l", "check"),
+    ):
         result = runner.run(*args)
 
         assert result.returncode == 1
@@ -117,7 +130,12 @@ def test_conflicts_with_command_option(runner):
 
 
 def test_conflicts_with_scope(runner):
-    for args in (("--list", "--scope", "ops"), ("--scope", "ops", "--list")):
+    for args in (
+        ("--list", "--scope", "ops"),
+        ("--scope", "ops", "--list"),
+        ("-l", "--scope", "ops"),
+        ("--scope", "ops", "-l"),
+    ):
         result = runner.run(*args)
 
         assert result.returncode == 1
@@ -138,3 +156,10 @@ def test_is_completed_with_description(runner, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["--list\tList aliases in the merge space"]
+
+    short = runner.run(
+        "-c", "completion", "candidates", "--with-descriptions", "--", "-l",
+    )
+
+    assert short.returncode == 0, short.stderr
+    assert short.stdout.splitlines() == ["-l\tList aliases in the merge space"]

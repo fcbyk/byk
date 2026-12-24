@@ -3,7 +3,7 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--only-resolve`、`--list`、`-c`、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`--only-resolve`、`--list` / `-l`、`-c`、别名。
 ///
 /// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余一律是别名。
 #[derive(Debug, PartialEq, Eq)]
@@ -23,11 +23,11 @@ pub(crate) enum Route {
     },
     /// `--only-resolve --scope` 没跟文件。
     OnlyResolveMissingScopeFile,
-    /// `--list [COUNT]`：列出合并空间里的别名。
+    /// `--list [COUNT]` / `-l [COUNT]`：列出合并空间里的别名。
     List { words: Vec<String> },
-    /// `--list` 与 `-c` 互斥：前者只列别名，后者只跑内置命令。
+    /// `--list` / `-l` 与 `-c` 互斥：前者只列别名，后者只跑内置命令。
     ListConflict,
-    /// `--list` 与 `--scope` 互斥：清单永远来自合并空间。
+    /// `--list` / `-l` 与 `--scope` 互斥：清单永远来自合并空间。
     ListScopeConflict,
     /// `byk -c` 没跟命令名：`-c` 必须带一个命令名，报缺少参数。
     MissingCommand,
@@ -73,7 +73,7 @@ impl Cli {
                     Some("--only-resolve") => {
                         parse_only_resolve_tail(Some(value.clone()), &args[3..])
                     }
-                    Some("--list") => Route::ListScopeConflict,
+                    Some("--list" | "-l") => Route::ListScopeConflict,
                     Some("--") => Route::Scope {
                         file: value.clone(),
                         args: args[3..].to_vec(),
@@ -86,12 +86,12 @@ impl Cli {
                 _ => Route::MissingScope,
             },
             Some("--only-resolve") => parse_only_resolve(&args[1..]),
-            Some("--list") => parse_list(&args[1..]),
+            Some("--list" | "-l") => parse_list(&args[1..]),
             // 和 `--scope` 同一套取值规矩：以 `-` 开头的不是命令名，按没给处理。
             Some("-c") => match args.get(1).map(String::as_str) {
                 Some("--scope") => Route::Conflict,
                 Some("--only-resolve") => Route::OnlyResolveConflict,
-                Some("--list") => Route::ListConflict,
+                Some("--list" | "-l") => Route::ListConflict,
                 Some("--") => match args.get(2) {
                     Some(name) if !name.starts_with('-') => Route::Command {
                         name: name.clone(),
@@ -148,7 +148,7 @@ fn parse_only_resolve_tail(scope: Option<String>, tail: &[String]) -> Route {
     }
 }
 
-/// `--list` 之后：可选一个计数；`--` 结束选项解析，其余以 `-` 开头的词报未知选项。
+/// `--list` / `-l` 之后：可选一个计数；`--` 结束选项解析，其余以 `-` 开头的词报未知选项。
 fn parse_list(rest: &[String]) -> Route {
     match rest.first().map(String::as_str) {
         Some("--") => Route::List {
@@ -477,35 +477,58 @@ mod tests {
     }
 
     #[test]
-    fn list_keeps_json_for_its_own_message() {
+    fn short_list_is_the_same_option() {
+        assert_eq!(parse(&["-l"]), Route::List { words: vec![] });
         assert_eq!(
-            parse(&["--list", "--json"]),
+            parse(&["-l", "2"]),
             Route::List {
-                words: vec!["--json".into()],
+                words: vec!["2".into()],
             }
         );
+        assert_eq!(
+            parse(&["-l", "--", "2"]),
+            Route::List {
+                words: vec!["2".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn list_keeps_json_for_its_own_message() {
+        for flag in ["--list", "-l"] {
+            assert_eq!(
+                parse(&[flag, "--json"]),
+                Route::List {
+                    words: vec!["--json".into()],
+                }
+            );
+        }
     }
 
     #[test]
     fn list_rejects_other_leading_options() {
-        assert_eq!(
-            parse(&["--list", "--bogus"]),
-            Route::UnknownOption {
-                option: "--bogus".into()
-            }
-        );
-        assert_eq!(
-            parse(&["--list", "-1"]),
-            Route::UnknownOption {
-                option: "-1".into()
-            }
-        );
+        for flag in ["--list", "-l"] {
+            assert_eq!(
+                parse(&[flag, "--bogus"]),
+                Route::UnknownOption {
+                    option: "--bogus".into()
+                }
+            );
+            assert_eq!(
+                parse(&[flag, "-1"]),
+                Route::UnknownOption {
+                    option: "-1".into()
+                }
+            );
+        }
     }
 
     #[test]
     fn list_and_command_option_are_mutually_exclusive() {
-        assert_eq!(parse(&["--list", "-c", "check"]), Route::ListConflict);
-        assert_eq!(parse(&["-c", "--list", "check"]), Route::ListConflict);
+        for flag in ["--list", "-l"] {
+            assert_eq!(parse(&[flag, "-c", "check"]), Route::ListConflict);
+            assert_eq!(parse(&["-c", flag, "check"]), Route::ListConflict);
+        }
         // 别名参数里的 `-c` 仍归别名
         assert_eq!(
             parse(&["hello", "-c", "check"]),
@@ -517,14 +540,10 @@ mod tests {
 
     #[test]
     fn list_and_scope_are_mutually_exclusive() {
-        assert_eq!(
-            parse(&["--list", "--scope", "ops"]),
-            Route::ListScopeConflict
-        );
-        assert_eq!(
-            parse(&["--scope", "ops", "--list"]),
-            Route::ListScopeConflict
-        );
+        for flag in ["--list", "-l"] {
+            assert_eq!(parse(&[flag, "--scope", "ops"]), Route::ListScopeConflict);
+            assert_eq!(parse(&["--scope", "ops", flag]), Route::ListScopeConflict);
+        }
     }
 
     #[test]

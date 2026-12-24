@@ -27,7 +27,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk --scope <TAP \| PATH> <alias...>` | Run an alias from one tap or file only |
 | `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `lang`, `skill`, `tap`, `untap` |
 | `byk --only-resolve [--scope <TAP \| PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
-| `byk --list [COUNT]` | List aliases in the merged space, optionally the first COUNT |
+| `byk --list [COUNT]` / `byk -l [COUNT]` | List aliases in the merged space, optionally the first COUNT |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk lang` is an alias lookup, `byk -c lang` shows or sets the interface language (`zh` / `en` / `auto`, default `auto`). A unique prefix works after `-c` (`byk -c ch` → `check`); ambiguous prefixes list the matches.
 
@@ -118,7 +118,7 @@ byk --only-resolve --scope ./ops build   # look only in ./ops.byk.json (--scope 
 byk --only-resolve --scope ../ops build  # any path; suffix optional, directory uses anonymous .byk.json
 byk --only-resolve --scope ops build     # bare name: only the `ops` tap
 byk --only-resolve -- -deploy     # resolve a key starting with -
-byk --list                    # list aliases in the merged space
+byk --list                    # list aliases in the merged space (`-l` is the short form)
 byk -c tap                    # list registered taps
 byk -c tap ops ./ops.byk.json # register ./ops.byk.json as the tap `ops`
 byk -c untap ops              # unregister the tap
