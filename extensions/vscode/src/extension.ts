@@ -385,7 +385,7 @@ function resolvePathCompletions(
   }
 
   // --cwd / --paths point at arbitrary directories, so this is a plain
-  // filesystem listing; alias-file enumeration comes from `byk -c paths alias-files`.
+  // filesystem listing rather than a scan of the alias space.
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(searchDir, { withFileTypes: true });

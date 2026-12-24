@@ -2,15 +2,16 @@
 
 ### Breaking Changes
 
-- **Only taps merge**: alias files in the current directory no longer enter the merged space automatically — only files registered with `byk -c tap` do; untapped files stay reachable only through `--scope` with an explicit `./` path, while `check` and `paths alias-files` still scan the current directory
+- **Only taps merge**: alias files in the current directory no longer enter the merged space automatically — only files registered with `byk -c tap` do; untapped files stay reachable only through `--scope` with an explicit `./` path, while `check` still scans the current directory
 - **Bare `--scope` names address taps**: a bare name (no `.` or `/`) resolves against the tap registry and never falls back to a relative path — a miss reports `No tap named <name>` with a `./` hint when a same-named `.byk.json` exists locally; relative paths must start with `./`
-- **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned; `--scope` takes an alias file path (or `.` for the anonymous `.byk.json`), `work@NAME` is rejected, `paths` drops the `alias` field, `paths alias-files` keys carry no prefix, `--only-resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(<absolute alias file path>).aaa.bbb`, and the `--scope` page lists `Paths:` as `<name>`, `.`, `<dir>/`, and `/abs/path/<name>`
+- **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned; `--scope` takes an alias file path (or `.` for the anonymous `.byk.json`), `work@NAME` is rejected, `--only-resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(<absolute alias file path>).aaa.bbb`, and the `--scope` page lists `Paths:` as `<name>`, `.`, `<dir>/`, and `/abs/path/<name>`
 - **Custom file domains**: the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
 - **`file` builtin**: the entire `byk -c file` builtin is removed — `init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, and `merge` are all gone (link files and the `tap:` source prefix went with them); edit `*.byk.json` files directly, and run aliases from one file with `--scope`
 - **`--clone` attribute**: the `--clone` copy tag is removed from alias files — nothing is filtered out of copies
 - **`net` config and network requests**: the `net` module and the `byk -c config` `net` group are removed — byk no longer makes any network requests
 - **`curl` builtin**: `byk -c curl <args...>` is removed — run the system `curl` directly
 - **`hash` builtin**: `byk -c hash <args...>` is removed — the alias integrity hash lock (the lock file, the `lock` config field, and the `Hash:` line in `-h`) is gone
+- **`paths` builtin**: `byk -c paths` is removed — the `CLI Home` / `Config` location report, its `--json` form, and the `alias-files` subcommand are all gone; the config file stays at `~/.byk/cli/byk.config.json`, and `check` still scans the current directory for alias files
 
 ### Features
 

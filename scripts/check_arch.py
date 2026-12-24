@@ -13,7 +13,7 @@ Rules:
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `list` / `paths` / `skill`. It reaches output for help primitives and
+  `list` / `skill`. It reaches output for help primitives and
   completion for the generated scripts and candidate protocol.
 - completion answers shell completion; it reads the builtin registry and specs.
   `builtin -> completion` (generated scripts / candidates) and

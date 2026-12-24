@@ -64,80 +64,6 @@ def assert_blank_padded(stdout):
     return lines
 
 
-def test_paths_prints_the_cli_home_directories(runner):
-    """裸执行只输出家目录相关的两个目录"""
-    r = runner.run("-c", "paths")
-    assert r.returncode == 0, r.stderr
-    lines = assert_blank_padded(r.stdout)
-    assert lines[1:-1] == [
-        f"CLI Home: {runner.byk_dir}",
-        f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}",
-    ]
-
-
-def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
-    """别名文件清单与工作目录都不再输出"""
-    runner.prepare_alias_json("g", {"build": "echo g"})
-    (tmp_path / "l.byk.json").write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
-
-    r = runner.run("-c", "paths", cwd=str(tmp_path))
-    assert r.returncode == 0, r.stderr
-    lines = assert_blank_padded(r.stdout)
-    assert len(lines) == 4
-    assert not any("@" in line for line in lines)
-    assert str(tmp_path) not in r.stdout
-
-
-def test_api_paths_json(runner):
-    """`paths --json` 只有两个目录，不再有别名目录、工作目录与别名文件清单"""
-    r = runner.run("-c", "paths", "--json")
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == {
-        "root": str(runner.byk_dir),
-        "config": str(runner.byk_dir / "cli" / "byk.config.json"),
-    }
-
-
-def test_api_paths_does_not_create_dirs(runner):
-    """paths 只回答位置，不顺手创建目录"""
-    r = runner.run("-c", "paths", "--json")
-    assert r.returncode == 0, r.stderr
-    assert not runner.byk_dir.exists()
-
-
-def test_api_paths_rejects_positional_arguments(runner):
-    """旧的 `paths <name>` 已去掉"""
-    r = runner.run("-c", "paths", "root")
-    assert r.returncode == 1
-    assert "takes no arguments" in r.stderr
-    assert r.stdout == ""
-
-    extra = runner.run("-c", "paths", "--json", "root")
-    assert extra.returncode == 1
-    assert "only takes `--json`" in extra.stderr
-    assert extra.stdout == ""
-
-
-def test_api_paths_rejects_unknown_options(runner):
-    r = runner.run("-c", "paths", "--bogus")
-    assert r.returncode == 1
-    assert "Unknown option: --bogus" in r.stderr
-    assert r.stdout == ""
-
-
-def test_api_paths_help(runner):
-    """-h 与 --help 同页；帮助不接受参数"""
-    r = runner.run("-c", "paths", "-h")
-    assert r.returncode == 0, r.stderr
-    assert "Usage: byk -c paths [OPTIONS]" in r.stdout
-    assert "--json" in r.stdout
-    assert r.stdout == runner.run("-c", "paths", "--help").stdout
-
-    extra = runner.run("-c", "paths", "-h", "root")
-    assert extra.returncode == 1
-    assert "help takes no arguments" in extra.stderr
-
-
 def test_api_complete_lists_aliases(runner):
     """complete 输出候选，一行一个；首词只有别名，没有文件地址"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
@@ -300,10 +226,10 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "p")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "l")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "paths\tprint the directories byk uses"
+        "list\tlist aliases in the merge space"
     ]
 
 

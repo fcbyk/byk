@@ -28,7 +28,6 @@ pub(crate) use merge::load_merged_aliases_report_at;
 pub use merge::{
     LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
 };
-pub(crate) use scan::list_alias_files;
 pub use scope::{load_scope_file, resolve_scope_arg};
 pub(crate) use scope::resolve_alias_file_path;
 #[cfg(test)]

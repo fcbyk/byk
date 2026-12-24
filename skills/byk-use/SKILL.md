@@ -25,10 +25,10 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space (tap files only) |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <TAP \| PATH> <alias...>` | Run an alias from one tap or file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `skill`, `tap`, `untap` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `skill`, `tap`, `untap` |
 | `byk --only-resolve [--scope <TAP \| PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk paths` is an alias lookup, `byk -c paths` lists alias files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk config` is an alias lookup, `byk -c config` edits the settings. A unique prefix works after `-c` (`byk -c l` → `list`); ambiguous prefixes list the matches.
 
 ## Taps
 
@@ -115,7 +115,7 @@ byk --only-resolve --scope ./ops build   # look only in ./ops.byk.json (--scope 
 byk --only-resolve --scope ../ops build  # any path; suffix optional, directory uses anonymous .byk.json
 byk --only-resolve --scope ops build     # bare name: only the `ops` tap
 byk --only-resolve -- -deploy     # resolve a key starting with -
-byk -c paths alias-files      # alias files in the current directory: key and absolute path
+byk -c list                   # list aliases in the merged space
 byk -c tap                    # list registered taps
 byk -c tap ops ./ops.byk.json # register ./ops.byk.json as the tap `ops`
 byk -c untap ops              # unregister the tap

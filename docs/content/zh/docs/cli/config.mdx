@@ -5,7 +5,7 @@ description: byk -c config —— byk 的设置文件与点号地址
 
 # Config
 
-`byk -c config` 改 byk 自己的设置文件 `~/.byk/cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`list`](/docs/cli/list)、[`paths`](/docs/cli/paths) 与 [`skill`](/docs/cli/skill)；解析别名用全局选项 [`--only-resolve`](/docs/cli/resolve)。
+`byk -c config` 改 byk 自己的设置文件 `~/.byk/cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `-c`；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`list`](/docs/cli/list) 与 [`skill`](/docs/cli/skill)；解析别名用全局选项 [`--only-resolve`](/docs/cli/resolve)。
 
 ```bash
 byk -c config                 # 看全部设置
@@ -66,7 +66,6 @@ Hint: did you mean lang?
 - 内容读不懂（坏 JSON、顶层不是对象）时打一行警告并全部回退到默认值；**写入会被拒绝**，免得把读不懂的那部分覆盖掉。配置坏了不该连 `-h` 都打不开，但也不该被一次 `set` 烧掉。
 - 写入是原子的，并且保留读到的全部键——包括当前版本不认识的键（例如旧版的 `domains`）。
 - 键按字母顺序写回，手写的顺序会被规范化。
-- `byk -c paths` 的 `Config:` 一行就是这个文件的位置，`byk -c paths --json` 里对应 `config` 字段。
 
 ## 补全
 

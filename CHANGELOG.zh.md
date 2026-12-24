@@ -2,15 +2,16 @@
 
 ### 破坏性变更
 
-- **只有 tap 进合并空间**：当前目录里的别名文件不再自动合并——只有 `byk -c tap` 注册过的文件才进合并空间；未注册的文件只能用 `--scope` 显式写 `./` 路径调用，`check` 与 `paths alias-files` 仍扫当前目录
+- **只有 tap 进合并空间**：当前目录里的别名文件不再自动合并——只有 `byk -c tap` 注册过的文件才进合并空间；未注册的文件只能用 `--scope` 显式写 `./` 路径调用，`check` 仍扫当前目录
 - **`--scope` 裸名字按 tap 寻址**：不含 `.` 和 `/` 的裸名字查 tap 注册表，不回退相对路径——没有这个 tap 时报 `No tap named <名称>`，本地恰好有同名 `.byk.json` 时附带 `./` 写法提示；相对路径必须以 `./` 开头
-- **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`；`--scope` 直接写别名文件路径（或 `.` 指匿名 `.byk.json`），`work@NAME` 被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 的 key 不带前缀，`--only-resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(<别名文件绝对路径>).aaa.bbb`，`--scope` 页面用 `Paths:` 列出 `<name>`、`.`、`<dir>/` 与 `/abs/path/<name>`
+- **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`；`--scope` 直接写别名文件路径（或 `.` 指匿名 `.byk.json`），`work@NAME` 被拒绝，`--only-resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(<别名文件绝对路径>).aaa.bbb`，`--scope` 页面用 `Paths:` 列出 `<name>`、`.`、`<dir>/` 与 `/abs/path/<name>`
 - **自定义文件域**：`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
 - **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容
 - **`net` 配置与网络请求**：`net` 模块与 `byk -c config` 的 `net` 分组被移除——byk 不再发起任何网络请求
 - **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`
 - **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
+- **`paths` 内置命令**：移除 `byk -c paths`——`CLI Home` / `Config` 位置报告、`--json` 形态与 `alias-files` 子命令一并删除；配置文件仍在 `~/.byk/cli/byk.config.json`，`check` 仍会扫描当前目录的别名文件
 - **`resolve` 改为全局选项 `--only-resolve`**：`byk -c resolve [--scope <PATH>] <键> [参数...]` → `byk --only-resolve [--scope <PATH>] <键> [参数...]`（`--scope <PATH>` 也可放在 `--only-resolve` 之前），`resolve` 内置命令随之移除，`byk -c resolve` 报 `Unknown builtin`；输出仍是同一份解析后的 JSON，`--` 仍可寻址以 `-` 开头的 key
 
 ### 新功能

@@ -2,9 +2,8 @@
 
 
 def test_command_option_runs_a_builtin(runner):
-    r = runner.run("-c", "paths")
+    r = runner.run("-c", "list")
     assert r.returncode == 0, r.stderr
-    assert "CLI Home:" in r.stdout
 
 
 def test_long_command_option_is_not_an_option(runner):
@@ -36,7 +35,7 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "list", "paths", "skill"):
+    for name in ("check", "completion", "config", "list", "skill"):
         assert name in r.stdout
 
 
@@ -50,7 +49,7 @@ def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
 
 
 def test_command_option_and_scope_are_mutually_exclusive(runner):
-    r = runner.run("--scope", "ops", "-c", "paths")
+    r = runner.run("--scope", "ops", "-c", "list")
 
     assert r.returncode == 1
     assert "--scope and -c cannot be combined" in r.stderr

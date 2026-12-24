@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配。
+选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`list` 打印合并空间的别名、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配。
 
 ## 选项
 
@@ -69,7 +69,7 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`list`、`paths`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。
+`check`、`config`、`completion`、`list`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。
 
 | 命令 | 作用 |
 |------|------|
@@ -77,7 +77,6 @@ installed at /opt/homebrew/bin/byk
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
-| `byk -c paths [alias-files] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 | `byk -c tap [<名称> <文件>]` | 把别名文件注册为 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
 | `byk -c untap [<名称>]` | 注销一个 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
@@ -90,7 +89,7 @@ installed at /opt/homebrew/bin/byk
 
 `-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c list`、`byk -c config set lang zh`。
 
-命令名可以缩写成唯一前缀——`byk -c p` 运行 `paths`，`byk -c sk` 运行 `skill`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
+命令名可以缩写成唯一前缀——`byk -c l` 运行 `list`，`byk -c sk` 运行 `skill`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
 ```bash
 $ byk -c nope

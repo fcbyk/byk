@@ -136,8 +136,9 @@ pub(crate) fn load_alias_file_at(
 /// 只枚举目录里的别名文件，不读取内容。
 ///
 /// 与 [`scan_alias_files`] 的区别：这里只做文件名层面的检查，JSON 损坏、
-/// 链接目标缺失之类的文件照样返回。`paths alias-files` 与文件地址补全需要知道“文件在哪”，
-/// 内容是否可用交给 `check`。返回 `(file key, path)`，按 key 排序。
+/// 链接目标缺失之类的文件照样返回。文件是否可用交给 `check`。
+/// 返回 `(file key, path)`，按 key 排序。
+#[cfg(test)]
 pub(crate) fn list_alias_files(dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();

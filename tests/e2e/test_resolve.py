@@ -230,7 +230,7 @@ def test_only_resolve_rejects_unknown_options(runner):
 
 
 def test_only_resolve_and_command_option_are_mutually_exclusive(runner):
-    for args in (("--only-resolve", "-c", "paths"), ("-c", "--only-resolve", "paths")):
+    for args in (("--only-resolve", "-c", "list"), ("-c", "--only-resolve", "list")):
         r = runner.run(*args)
         assert r.returncode == 1
         assert "--only-resolve and -c cannot be combined" in r.stderr
