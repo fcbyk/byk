@@ -9,7 +9,7 @@ byk 的命令行只有两条路：
 
 | 路 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <tap \| 路径>`、`--only-resolve`、`--list`、`-c <命令>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <TAP \| 路径>`、`--only-resolve`、`--list`、`-c <命令>` |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
@@ -24,7 +24,7 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 |------|------|
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
 | `-V, --version` | 版本、构建信息与安装路径 |
-| `--scope <tap \| 路径>` | 只在单个 tap 或文件里执行 |
+| `--scope <TAP \| 路径>` | 只在单个 tap 或文件里执行 |
 | `--only-resolve` | 把别名解析成 JSON 而不执行 |
 | `--list [数量]` | 列出合并空间里的别名，可只留前 N 条 |
 | `-c <命令>` | 运行一个内置命令 |
@@ -35,7 +35,7 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 `--` 是选项终止符，主 CLI 在全局选项解析时支持它；例如 `byk -- -deploy` 会把 `-deploy` 当作别名路径。`--only-resolve` 也支持用 `--` 寻址以 `-` 开头的别名：`byk --only-resolve -- -deploy`。其他 `-c` 内置命令不因此自动支持 `--`，是否支持由各命令自己的语法决定。
 
-`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk --list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页：banner、两条用法（`byk` 与 `byk -c`）、选项、内置命令表、顶层别名清单（别名最多 20 条，其余见 `byk --list`）与三行末尾提示（查看 tap、相对路径规则与命令参数帮助）。`-c` 后面必须跟命令名：裸 `byk -c` 不再显示命令帮助，而是报缺少参数并退出 1。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
@@ -44,22 +44,35 @@ Docs https://cli.fcbyk.com
 -----------------------------
 
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
+       byk -c [COMMAND] [ARGS]...
 
 Options:
-  --version, -V   Print version
-  --help, -h      Print help
+  --version, -V         Print version
+  --help, -h            Print help
   --scope <TAP | PATH>  Run aliases from one tap or file only
-  --only-resolve  Print an alias's resolved JSON without running it
-  --list [COUNT]  List aliases in the merge space
-  -c <COMMAND>    Run a builtin command
+  --only-resolve        Print an alias's resolved JSON without running it
+  --list [COUNT]        List aliases in the merge space
+  -c <COMMAND>          Run a builtin command
+
+Commands:
+  check       check alias files for problems
+  completion  manage shell completion
+  lang        show or set the interface language
+  skill       install or print the agent skill
+  tap         register an alias file for the merge space
+  untap       unregister a tap
 
 Aliases:
   dev     Alias group #10
   docs    open the project docs
   git     Alias group #4
+
+Run `byk -c tap` to see registered taps.
+Relative paths must start with `./`; a bare name is a tap.
+Each command explains its own arguments: byk -c <COMMAND> -h.
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。`--list` 打印同一张表，但没有 20 条上限。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk --list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。`--list` 打印同一张表，但没有 20 条上限。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk --list` 看全量清单。没有可列的东西时这一段整段不打印，末尾仍保留三行提示。`Commands:` 段就是完整的内置命令名单；tap 列表与路径细节不再铺在帮助页上，需要时用 `byk -c tap` 查看。
 
 ```bash title="-V"
 $ byk -V
@@ -90,29 +103,18 @@ installed at /opt/homebrew/bin/byk
 
 `-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c check`、`byk -c lang zh`。
 
-命令名可以缩写成唯一前缀——`byk -c ch` 运行 `check`，`byk -c l` 运行 `lang`，`byk -c co` 命中 `completion`；有歧义的前缀如 `byk -c c` 报 `Ambiguous builtin: c (matches: check, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
+命令名可以缩写成唯一前缀——`byk -c ch` 运行 `check`，`byk -c l` 运行 `lang`，`byk -c co` 命中 `completion`；有歧义的前缀如 `byk -c c` 报 `Ambiguous builtin: c (matches: check, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin` 并指向 `-h` 的命令表：
 
-```bash
+```text
 $ byk -c nope
-Unknown builtin: nope (run `byk -c` to list them)
+Unknown builtin: nope (run `byk -h` to list them)
 ```
 
-单独 `byk -c` 列出内置命令表：
+`-c` 后面需要一个命令名。单独 `byk -c`（或后面直接跟另一个选项）报缺少参数、写 stderr 并退出 1，不再打印命令帮助；内置命令表见 `-h` / 裸 `byk` 的 `Commands:` 段：
 
-```bash
+```text
 $ byk -c
-
-Usage: byk -c [COMMAND] [ARGS]...
-
-Commands:
-  check       check alias files for problems
-  completion  manage shell completion
-  lang        show or set the interface language
-  skill       install or print the agent skill
-  tap         register an alias file for the merge space
-  untap       unregister a tap
-
-Each command explains its own arguments: byk -c <COMMAND> -h
+missing <COMMAND> after -c
 ```
 
 ## 执行别名
@@ -120,8 +122,8 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | 形式 | 说明 |
 |------|------|
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
-| `byk --scope <tap \| 路径> <别名路径...> [参数...]` | 只在**这一个 tap 或文件**里按空格逐词下钻并执行 |
-| `byk --only-resolve [--scope <tap \| 路径>] <别名路径...> [参数...]` | 只解析成 JSON，不执行——见 [Resolve](/docs/cli/resolve) |
+| `byk --scope <TAP \| 路径> <别名路径...> [参数...]` | 只在**这一个 tap 或文件**里按空格逐词下钻并执行 |
+| `byk --only-resolve [--scope <TAP \| 路径>] <别名路径...> [参数...]` | 只解析成 JSON，不执行——见 [Resolve](/docs/cli/resolve) |
 | `byk --list [数量]` | 列出合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 
 合并空间只由 **tap 过的**别名文件组成，所有 tap 地位平等。当前目录里的别名文件不会自动合并——用 `byk -c tap` 注册（见 [Tap](/docs/cli/tap)），或用 `--scope ./<名称>` 按路径调用。同名分组取并集；同一个叶子被多个 tap 定义就是冲突，`byk <key>` 会列出这些来源并拒绝执行，直到你用 `--scope` 指定其中一个。
@@ -174,32 +176,17 @@ Sub Aliases:
 
 以上都以退出码 1 结束。固定元数据名称不能作为别名路径；其他 `$` 或 `-` 开头的别名可正常使用。顶层 `-` 开头别名需要用 `--` 结束 CLI 选项解析。`--scope` 的值不合法（如 `byk --scope work@ops`）报 `Invalid scope`。
 
-### 只看用法
+### 取值说明与缺值报错
 
-`--scope` 不带值时，打印这个选项的用法：tap 寻址规则、已注册的 tap、以及它能取的路径：
+`--scope` 必须跟一个 `<TAP | 路径>`。`-h` / 裸 `byk` 的末尾有三行简提示（用 `byk -c tap` 查看已注册 tap、`--scope` 后相对路径以 `./` 开头），完整 tap 列表用 `byk -c tap` 查看；裸 `byk --scope`（或 `--scope` 后直接跟另一个选项）不再打印说明页，而是写 stderr 报错并以退出码 1 结束：
 
-```bash
+```text
 $ byk --scope
-
-Usage: byk --scope <TAP | PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
-
-Taps:
-  <name>            A registered tap: `byk -c tap <name> <file>`; bare `byk -c
-                    tap` lists them
-  demo              /home/u/shared/demo.byk.json
-
-Paths:
-  ./<name>          `<name>.byk.json` in the current directory
-  .                 The anonymous `.byk.json` in the current directory
-  <dir>/            The anonymous `.byk.json` inside the `<dir>` directory
-  /abs/path/<name>  `<name>.byk.json` at an absolute path
-
-A bare name (no `.` or `/`) is always a tap and never falls back to a relative path; relative paths must start with `./`.
-`<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.
-Aliases come from that target only; without --scope, from the merged space (tap files only).
+--scope 后缺少 <TAP | 路径>
 ```
+（英文界面报错为 `missing <TAP | PATH> after --scope`。）
 
-`./<name>` 代表当前目录的命名别名文件，`.` 代表当前目录的匿名文件，`<dir>/` 代表目录下的匿名文件，`/abs/path/<name>` 代表任意绝对路径。已注册的 tap 列在 `Taps:` 下，附绝对路径（缺失的会标注）。
+`./<name>` 代表当前目录的命名别名文件（如 `./ops` 指 `./ops.byk.json`），`.` 代表当前目录的匿名 `.byk.json`，目录路径（或带 `/`）取其下的匿名 `.byk.json`。已注册的 tap 用 `byk -c tap` 列出绝对路径（缺失的会标注）。
 
 ### 诊断
 

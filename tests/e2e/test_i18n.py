@@ -143,6 +143,29 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "用法:" in r.stdout
     assert "选项:" in r.stdout
     assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
+    assert "byk -c [命令] [参数]..." in r.stdout
+    zh_usage_idx = next(
+        i for i, line in enumerate(r.stdout.splitlines()) if line.startswith("用法:")
+    )
+    assert r.stdout.splitlines()[zh_usage_idx + 1] == "      byk -c [命令] [参数]..."
+    assert "命令:" in r.stdout
+    assert r.stdout.splitlines()[-4:] == [
+        "使用 byk -c tap 查看已注册的tap。",
+        "--scope选项后的相对路径必须以 `./` 开头，裸名字表示一个tap。",
+        "每个命令自行说明参数：byk -c <命令> -h。",
+        "",
+    ]
+
+    bare_c = runner.run("-c")
+    assert bare_c.returncode == 1
+    assert bare_c.stdout == ""
+    assert bare_c.stderr.strip() == "-c 后缺少 <命令>"
+
+    assert "路径:" not in r.stdout
+    bare_scope = runner.run("--scope")
+    assert bare_scope.returncode == 1
+    assert bare_scope.stdout == ""
+    assert bare_scope.stderr.strip() == "--scope 后缺少 <TAP | 路径>"
 
     r = runner.run("-c", "lang", "-h")
     assert r.returncode == 0, r.stderr
@@ -153,7 +176,12 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "--only-resolve" in r.stdout
     assert "把别名解析成 JSON 而不执行" in r.stdout
-    assert "--list [COUNT]" in r.stdout
+    assert "--list [数量]" in r.stdout
+    assert "--list [COUNT]" not in r.stdout
+    assert "--scope <TAP | 路径>" in r.stdout
+    assert "-c <命令>" in r.stdout
+    assert "--scope <TAP | PATH>" not in r.stdout
+    assert "-c <COMMAND>" not in r.stdout
     assert "列出合并空间里的别名" in r.stdout
 
     r = runner.run("-c", "completion")

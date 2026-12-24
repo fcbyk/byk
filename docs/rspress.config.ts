@@ -68,7 +68,7 @@ const FOR_AGENTS_EN = `
 
 - Fetch one page at a time: \`https://cli.fcbyk.com/<path>.md\` (\`text/markdown\`, no navigation chrome).
 - Fetch everything at once: \`https://cli.fcbyk.com/llms-full.txt\`.
-- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk -V\` for the version, \`byk -c\` for the builtin list, \`byk -h\` for options and aliases.
+- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk -V\` for the version, \`byk -h\` for options, the builtin list, and aliases.
 - Chinese pages live under \`/zh/\`; read one language, never both.
 `;
 

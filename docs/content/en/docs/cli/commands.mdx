@@ -35,7 +35,7 @@ Options are recognized at the start only; every other first word is an alias. Bu
 
 `--` is the option terminator, recognized by the main CLI while parsing global options; for example `byk -- -deploy` treats `-deploy` as an alias path. `--only-resolve` also supports `--` to address aliases starting with `-`: `byk --only-resolve -- -deploy`. Other `-c` built-ins do not automatically support `--`; whether they do depends on each command's own grammar.
 
-`-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk --list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
+`-h` and bare `byk` print the same page: banner, two usage lines (`byk` and `byk -c`), options, the built-in command table, top-level aliases (capped at 20; see `byk --list` for the rest), and three footer hint lines (list taps, relative-path rule, and command help). `-c` must be followed by a command name: bare `byk -c` no longer prints command help, and instead fails with a missing-value error and exit code 1. Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
 ```bash title="byk"
 -----------------------------
@@ -44,6 +44,7 @@ Docs https://cli.fcbyk.com
 -----------------------------
 
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
+       byk -c [COMMAND] [ARGS]...
 
 Options:
   --version, -V         Print version
@@ -53,13 +54,25 @@ Options:
   --list [COUNT]        List aliases in the merge space
   -c <COMMAND>          Run a builtin command
 
+Commands:
+  check       check alias files for problems
+  completion  manage shell completion
+  lang        show or set the interface language
+  skill       install or print the agent skill
+  tap         register an alias file for the merge space
+  untap       unregister a tap
+
 Aliases:
   dev     Alias group #10
   docs    open the project docs
   git     Alias group #4
+
+Run `byk -c tap` to see registered taps.
+Relative paths after --scope must start with `./`; a bare name is a tap.
+Each command explains its own arguments: byk -c <COMMAND> -h.
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. `--list` prints the same table without the 20-entry cap. Past 20 aliases the table stops and ends with a `...` row pointing at `byk --list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. `--list` prints the same table without the 20-entry cap. Past 20 aliases the table stops and ends with a `...` row pointing at `byk --list` for the full list. With nothing to list the block is not printed at all — the page still ends with the three footer hint lines. The `Commands:` section lists the complete builtin registry; tap and path tables are not spread across `-h` — run `byk -c tap` for the tap list.
 
 ```bash title="-V"
 $ byk -V
@@ -90,29 +103,18 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 `-c` takes the command name, and every word after it belongs to that command: `byk -c check`, `byk -c lang zh`.
 
-A command name may be abbreviated to a unique prefix — `byk -c ch` runs `check`, `byk -c l` runs `lang`, and `byk -c co` reaches `completion`; an ambiguous prefix such as `byk -c c` reports `Ambiguous builtin: c (matches: check, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
+A command name may be abbreviated to a unique prefix — `byk -c ch` runs `check`, `byk -c l` runs `lang`, and `byk -c co` reaches `completion`; an ambiguous prefix such as `byk -c c` reports `Ambiguous builtin: c (matches: check, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin` and points at the command table in `-h`:
 
-```bash
+```text
 $ byk -c nope
-Unknown builtin: nope (run `byk -c` to list them)
+Unknown builtin: nope (run `byk -h` to list them)
 ```
 
-Bare `byk -c` lists the built-in commands:
+`-c` takes a command name. Bare `byk -c` (or `-c` followed by another option) reports a missing value on stderr and exits 1 instead of printing command help; the built-in command table lives in the `Commands:` section of `-h` / bare `byk`:
 
-```bash
+```text
 $ byk -c
-
-Usage: byk -c [COMMAND] [ARGS]...
-
-Commands:
-  check       check alias files for problems
-  completion  manage shell completion
-  lang        show or set the interface language
-  skill       install or print the agent skill
-  tap         register an alias file for the merge space
-  untap       unregister a tap
-
-Each command explains its own arguments: byk -c <COMMAND> -h
+missing <COMMAND> after -c
 ```
 
 ## Running Aliases
@@ -174,30 +176,14 @@ Failures describe that one file and never fall back:
 
 All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. An invalid value (such as `byk --scope work@ops`) reports `Invalid scope`.
 
-With no value, `--scope` prints its own usage: the tap addressing rule, the registered taps, and the paths it accepts:
+`--scope` requires a `<TAP | PATH>` value. `-h` / bare `byk` ends with three short hints (`byk -c tap` for registered taps, `./` for relative paths); run `byk -c tap` for the full tap list. Bare `byk --scope` (or `--scope` followed by another option) no longer prints a help page; it writes to stderr and exits 1:
 
-```bash
+```text
 $ byk --scope
-
-Usage: byk --scope <TAP | PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
-
-Taps:
-  <name>            A registered tap: `byk -c tap <name> <file>`; bare `byk -c
-                    tap` lists them
-  demo              /home/u/shared/demo.byk.json
-
-Paths:
-  ./<name>          `<name>.byk.json` in the current directory
-  .                 The anonymous `.byk.json` in the current directory
-  <dir>/            The anonymous `.byk.json` inside the `<dir>` directory
-  /abs/path/<name>  `<name>.byk.json` at an absolute path
-
-A bare name (no `.` or `/`) is always a tap and never falls back to a relative path; relative paths must start with `./`.
-`<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.
-Aliases come from that target only; without --scope, from the merged space (tap files only).
+missing <TAP | PATH> after --scope
 ```
 
-`./<name>` stands for a named alias file in the current directory, `.` for the anonymous file there, `<dir>/` for the anonymous file in a directory, and `/abs/path/<name>` for any absolute path. Registered taps are listed under `Taps:` with their absolute paths (missing targets marked).
+`./<name>` stands for a named alias file in the current directory (such as `./ops` for `./ops.byk.json`), `.` for the anonymous `.byk.json` there, and a directory path (or trailing `/`) for its anonymous `.byk.json`. Run `byk -c tap` to list registered taps with absolute paths (missing targets marked).
 
 ### Diagnostics
 

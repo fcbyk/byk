@@ -23,8 +23,8 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[3] == "Docs https://cli.fcbyk.com"
     assert lines[4] == "-----------------------------"
     assert lines[6] == "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..."
-    # 域清单只在 `--scope` 的用法页里，帮助页不再列
-    assert "<name>" not in result.stdout
+    # 帮助页不铺 tap / 路径表，只在末尾给提示
+    assert "<dir>/" not in result.stdout
     assert "--scope <TAP | PATH>" in result.stdout
 
 

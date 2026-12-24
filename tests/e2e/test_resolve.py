@@ -206,7 +206,7 @@ def test_only_resolve_requires_a_key(runner):
 def test_only_resolve_requires_a_file_after_scope(runner):
     r = runner.run("--only-resolve", "--scope")
     assert r.returncode == 1
-    assert "missing <file> after --scope" in r.stderr
+    assert "missing <TAP | PATH> after --scope" in r.stderr
 
 
 def test_only_resolve_is_no_longer_a_builtin(runner):

@@ -14,15 +14,24 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         // 两个早退选项都不吃参数：多写的词报错，而不是静默忽略。
         Route::Help { extra } => match extra_args(extra, "help") {
             Some(code) => code,
-            None => output::page::run(layout),
+            None => output::page::run(layout, &builtin::all()),
         },
         Route::Version { extra } => match extra_args(extra, "version") {
             Some(code) => code,
             None => output::version::run(),
         },
 
-        // `--scope` 换掉查找的根：给了 tap 或路径就只查它，没给就报用法。
-        Route::ScopeUsage => output::page::render_scope_usage(layout),
+        // `--scope` 换掉查找的根：给了 tap 或路径就只查它，没给就报缺少参数。
+        Route::MissingScope | Route::OnlyResolveMissingScopeFile => {
+            eprintln!(
+                "{}",
+                tr!(
+                    "missing <TAP | PATH> after --scope",
+                    "--scope 后缺少 <TAP | 路径>"
+                )
+            );
+            1
+        }
         Route::Scope { file, args } => match resolve::resolve_scope_arg(layout, file) {
             Ok(_) => finish(alias::run_scoped(file, args, layout)),
             Err(message) => {
@@ -44,16 +53,6 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
                 None => None,
             };
             finish(alias::run_only_resolve(scope, words, layout))
-        }
-        Route::OnlyResolveMissingScopeFile => {
-            eprintln!(
-                "{}",
-                tr!(
-                    "missing <TAP | PATH> after --scope",
-                    "--scope 后缺少 <tap | 路径>"
-                )
-            );
-            1
         }
         Route::OnlyResolveConflict => {
             eprintln!(
@@ -89,8 +88,11 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             1
         }
 
-        // `-c` 是内置命令的唯一入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
-        Route::CommandUsage => output::page::render_command_usage(&builtin::all()),
+        // `-c` 是内置命令的唯一入口，必须跟命令名；名字不命中由 `builtin` 拒绝。
+        Route::MissingCommand => {
+            eprintln!("{}", tr!("missing <COMMAND> after -c", "-c 后缺少 <命令>"));
+            1
+        }
         Route::Command { name, args } => finish(builtin::run(name, args, layout)),
         Route::Conflict => {
             eprintln!(

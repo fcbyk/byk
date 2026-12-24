@@ -44,9 +44,11 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     lines = r.stdout.splitlines()
     idx = lines.index("Aliases:")
     # 内置命令与别名按名字混排，列宽由最长的那一列决定
-    listed = [
-        line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
-    ]
+    listed = []
+    for line in lines[idx + 1 :]:
+        if not line.strip() or not line.startswith("  "):
+            break
+        listed.append(line.strip().split("  ")[0])
     # 内置命令不在这一页：别名段就是合并空间
     assert listed == ["dev"]
     # 分组只占一行：子层一个都不单独出现

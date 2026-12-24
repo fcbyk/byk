@@ -47,10 +47,24 @@ pub(crate) fn usage_lines(text: &str, terminal_width: usize) -> Vec<String> {
     lines
 }
 
+/// 不带 `Usage:` 标签的后续用法行：缩进与首行正文对齐，超宽时同样折行对齐。
+pub(crate) fn indented_usage_lines(text: &str, terminal_width: usize) -> Vec<String> {
+    let indent_width = get_display_width(tr!("Usage:", "用法:")) + 1;
+    let available = terminal_width
+        .saturating_sub(indent_width)
+        .max(MIN_TEXT_WIDTH);
+    let indent = " ".repeat(indent_width);
+
+    crate::utils::display::wrap_to_width(text, available)
+        .into_iter()
+        .map(|line| format!("{indent}{line}"))
+        .collect()
+}
+
 /// 两列表：标签按 `label_width` 补齐，描述超宽折到描述列对齐的续行。
 ///
-/// 标签是 `名字@<name>`，域名只允许 ASCII，所以 `len()` 就是显示宽度；描述里可能有一
-/// 整条路径，单个词也会比剩余宽度长，交给 [`crate::utils::display::wrap_to_width`] 硬折。
+/// `label_width` 与各行的补齐都按显示宽度算（标签可能含中文占位符，如 `<命令>`）；
+/// 描述里可能有一整条路径，单个词也会比剩余宽度长，交给 [`crate::utils::display::wrap_to_width`] 硬折。
 pub(crate) fn two_column(
     rows: &[(String, String)],
     label_width: usize,
@@ -62,10 +76,15 @@ pub(crate) fn two_column(
 
     let mut lines = Vec::new();
     for (label, desc) in rows {
-        let padded = format!("{:width$}", label, width = label_width);
+        let pad = label_width.saturating_sub(get_display_width(label));
         let mut wrapped = crate::utils::display::wrap_to_width(desc, available).into_iter();
         let first = wrapped.next().unwrap_or_default();
-        lines.push(format!("  {}  {}", padded.cyan().bold(), first));
+        lines.push(format!(
+            "  {}{}  {}",
+            label.cyan().bold(),
+            " ".repeat(pad),
+            first
+        ));
         for rest in wrapped {
             lines.push(format!("{indent}{rest}"));
         }
@@ -115,5 +134,44 @@ mod tests {
             tokens.extend(line.split_whitespace());
         }
         assert_eq!(tokens, text.split_whitespace().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn indented_usage_lines_align_with_the_first_usage_body() {
+        let label = tr!("Usage:", "用法:");
+        let indent_width = get_display_width(label) + 1;
+        let lines: Vec<String> = indented_usage_lines("byk -c [COMMAND] [ARGS]...", 80)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
+
+        assert_eq!(
+            lines,
+            vec![format!(
+                "{}byk -c [COMMAND] [ARGS]...",
+                " ".repeat(indent_width)
+            )]
+        );
+    }
+
+    #[test]
+    fn two_column_aligns_cjk_labels_by_display_width() {
+        let rows = vec![
+            ("--scope <TAP | 路径>".to_string(), "甲".to_string()),
+            ("-c <命令>".to_string(), "乙".to_string()),
+        ];
+        let width = rows
+            .iter()
+            .map(|(label, _)| get_display_width(label))
+            .max()
+            .unwrap();
+        let lines: Vec<String> = two_column(&rows, width, 80)
+            .iter()
+            .map(|line| strip_ansi(line))
+            .collect();
+
+        let head_a = lines[0].split("  甲").next().unwrap();
+        let head_b = lines[1].split("  乙").next().unwrap();
+        assert_eq!(get_display_width(head_a), get_display_width(head_b));
     }
 }

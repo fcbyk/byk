@@ -107,15 +107,11 @@ def test_scope_rejects_work_prefix(runner):
     assert "Invalid scope: work@ops" in r.stderr
 
 
-def test_scope_alone_prints_paths(runner):
+def test_scope_alone_reports_missing_value(runner):
     r = runner.run("--scope")
     assert r.returncode == 1
-    assert "Usage: byk --scope <PATH>" in r.stdout
-    assert "Paths:" in r.stdout
-    assert "<name>" in r.stdout
-    assert "The anonymous `.byk.json` in the current directory" in r.stdout
-    assert "<dir>/" in r.stdout
-    assert "/abs/path/<name>" in r.stdout
+    assert r.stdout == ""
+    assert r.stderr.strip() == "missing <TAP | PATH> after --scope"
 
 
 def test_dotted_form_is_gone(runner):

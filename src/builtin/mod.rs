@@ -18,7 +18,7 @@ use crate::outcome::{CommandResult, Outcome};
 
 /// 全部内置命令；顺序即补全顺序。
 ///
-/// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
+/// 表而不是裸 `match`：`-h` 的 `Commands:` 清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, Text)] = &[
     (
@@ -65,7 +65,7 @@ const COMMANDS: &[(&str, Text)] = &[
     ),
 ];
 
-/// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
+/// 全部命令与一句话说明：`-h` 的命令清单与补全共用。
 pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
     COMMANDS
         .iter()
@@ -150,8 +150,8 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
                 matches.join(", ")
             )),
             None => Err(trf!(
-                "Unknown builtin: {} (run `byk -c` to list them)",
-                "未知内置命令：{}（运行 `byk -c` 查看列表）",
+                "Unknown builtin: {} (run `byk -h` to list them)",
+                "未知内置命令：{}（运行 `byk -h` 查看列表）",
                 name
             )),
         },
@@ -217,7 +217,7 @@ mod tests {
         let Err(error) = run("nope", &[], &layout) else {
             panic!("an unknown name must not run");
         };
-        assert_eq!(error, "Unknown builtin: nope (run `byk -c` to list them)");
+        assert_eq!(error, "Unknown builtin: nope (run `byk -h` to list them)");
     }
 
     #[test]

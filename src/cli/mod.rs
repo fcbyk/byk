@@ -12,8 +12,8 @@ pub(crate) enum Route {
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk --scope` 没跟值：打 tap 与路径的写法页。
-    ScopeUsage,
+    /// `byk --scope` 没跟值：`--scope` 必须带 `<TAP | PATH>`，报缺少参数。
+    MissingScope,
     /// `--scope <TAP | PATH>` 换掉查找的根，其余词交给别名。
     Scope { file: String, args: Vec<String> },
     /// `--only-resolve [--scope <file>] [--] <key> [args...]`：只解析别名并输出 JSON。
@@ -29,8 +29,8 @@ pub(crate) enum Route {
     ListConflict,
     /// `--list` 与 `--scope` 互斥：清单永远来自合并空间。
     ListScopeConflict,
-    /// `byk -c` 没跟命令名：打内置命令表与这个选项的用法。
-    CommandUsage,
+    /// `byk -c` 没跟命令名：`-c` 必须带一个命令名，报缺少参数。
+    MissingCommand,
     /// `-c <name>`：名字只在内置命令表里找，不回落到别名。
     Command { name: String, args: Vec<String> },
     /// 两个带值的全局选项同时出现：`--scope` 与 `-c` 都指定在哪运行，互斥。
@@ -83,7 +83,7 @@ impl Cli {
                         args: args[2..].to_vec(),
                     },
                 },
-                _ => Route::ScopeUsage,
+                _ => Route::MissingScope,
             },
             Some("--only-resolve") => parse_only_resolve(&args[1..]),
             Some("--list") => parse_list(&args[1..]),
@@ -97,13 +97,13 @@ impl Cli {
                         name: name.clone(),
                         args: args[3..].to_vec(),
                     },
-                    _ => Route::CommandUsage,
+                    _ => Route::MissingCommand,
                 },
                 Some(name) if !name.starts_with('-') => Route::Command {
                     name: name.to_string(),
                     args: args[2..].to_vec(),
                 },
-                _ => Route::CommandUsage,
+                _ => Route::MissingCommand,
             },
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
@@ -220,13 +220,13 @@ mod tests {
     }
 
     #[test]
-    fn scope_without_value_is_usage() {
-        assert_eq!(parse(&["--scope"]), Route::ScopeUsage);
+    fn scope_without_value_is_missing_value() {
+        assert_eq!(parse(&["--scope"]), Route::MissingScope);
     }
 
     #[test]
-    fn scope_value_that_looks_like_an_option_is_usage() {
-        assert_eq!(parse(&["--scope", "--help"]), Route::ScopeUsage);
+    fn scope_value_that_looks_like_an_option_is_missing_value() {
+        assert_eq!(parse(&["--scope", "--help"]), Route::MissingScope);
     }
 
     #[test]
@@ -320,11 +320,11 @@ mod tests {
     }
 
     #[test]
-    fn command_option_without_a_name_is_usage() {
-        assert_eq!(parse(&["-c"]), Route::CommandUsage);
+    fn command_option_without_a_name_is_missing_value() {
+        assert_eq!(parse(&["-c"]), Route::MissingCommand);
         // 值以 `-` 开头按没给处理，与 `--scope --help` 同一套规矩
-        assert_eq!(parse(&["-c", "--help"]), Route::CommandUsage);
-        assert_eq!(parse(&["-c", "-c"]), Route::CommandUsage);
+        assert_eq!(parse(&["-c", "--help"]), Route::MissingCommand);
+        assert_eq!(parse(&["-c", "-c"]), Route::MissingCommand);
     }
 
     #[test]
