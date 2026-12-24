@@ -23,10 +23,47 @@ pub(crate) fn section<S: AsRef<str>>(title: &str, entries: &[(String, S)]) -> St
     for (name, description) in entries {
         output.push_str(&format!(
             "  {}{}  {}\n",
-            name.cyan().bold(),
+            styled_label(name),
             " ".repeat(width - get_display_width(name)),
             description.as_ref()
         ));
+    }
+    output
+}
+
+/// 渲染帮助里的标签：选项名青色加粗，占位符 `<...>` / `[...]` 青色不加粗，
+/// 逗号与空白保持普通颜色。
+fn styled_label(label: &str) -> String {
+    let mut output = String::new();
+    let mut rest = label;
+    while !rest.is_empty() {
+        let first = rest.chars().next().unwrap();
+        if first == '<' || first == '[' {
+            let close = if first == '<' { '>' } else { ']' };
+            if let Some(end) = rest.find(close) {
+                let (placeholder, tail) = rest.split_at(end + close.len_utf8());
+                output.push_str(&placeholder.cyan().to_string());
+                rest = tail;
+                continue;
+            }
+        }
+        if first == ',' || first.is_whitespace() {
+            output.push(first);
+            rest = &rest[first.len_utf8()..];
+            continue;
+        }
+        let next = rest
+            .find(|c: char| c == ',' || c.is_whitespace() || c == '<' || c == '[')
+            .unwrap_or(rest.len());
+        if next == 0 {
+            // 没有闭合的 `<` / `[`：按普通词处理，逐字符前进避免死循环
+            output.push_str(&first.to_string().cyan().bold().to_string());
+            rest = &rest[first.len_utf8()..];
+        } else {
+            let (word, tail) = rest.split_at(next);
+            output.push_str(&word.cyan().bold().to_string());
+            rest = tail;
+        }
     }
     output
 }
@@ -81,7 +118,7 @@ pub(crate) fn two_column(
         let first = wrapped.next().unwrap_or_default();
         lines.push(format!(
             "  {}{}  {}",
-            label.cyan().bold(),
+            styled_label(label),
             " ".repeat(pad),
             first
         ));
