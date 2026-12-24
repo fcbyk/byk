@@ -112,7 +112,11 @@ def test_is_listed_in_the_help_page(runner):
     result = runner.run("-h")
 
     assert result.returncode == 0, result.stderr
-    assert "--list, -l [COUNT]" in result.stdout
+    assert "  -V, --version" in result.stdout
+    assert "  -h, --help" in result.stdout
+    assert "      --scope <TAP | PATH>" in result.stdout
+    assert "      --only-resolve" in result.stdout
+    assert "  -l, --list [COUNT]" in result.stdout
     assert "List aliases in the merge space" in result.stdout
 
 

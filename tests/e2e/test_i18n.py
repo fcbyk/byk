@@ -176,8 +176,8 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "--only-resolve" in r.stdout
     assert "把别名解析成 JSON 而不执行" in r.stdout
-    assert "--list, -l [数量]" in r.stdout
-    assert "--list, -l [COUNT]" not in r.stdout
+    assert "-l, --list [数量]" in r.stdout
+    assert "-l, --list [COUNT]" not in r.stdout
     assert "--scope <TAP | 路径>" in r.stdout
     assert "-c <命令>" in r.stdout
     assert "--scope <TAP | PATH>" not in r.stdout

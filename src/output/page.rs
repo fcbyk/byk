@@ -122,24 +122,24 @@ fn footer_hints() -> Vec<String> {
 
 fn option_rows() -> Vec<(String, String)> {
     [
-        ("--version, -V", tr!("Print version", "打印版本")),
-        ("--help, -h", tr!("Print help", "打印帮助")),
+        ("-V, --version", tr!("Print version", "打印版本")),
+        ("-h, --help", tr!("Print help", "打印帮助")),
         (
-            tr!("--scope <TAP | PATH>", "--scope <TAP | 路径>"),
+            tr!("    --scope <TAP | PATH>", "    --scope <TAP | 路径>"),
             tr!(
                 "Run aliases from one tap or file only",
                 "只在单个 tap 或文件里运行别名"
             ),
         ),
         (
-            "--only-resolve",
+            "    --only-resolve",
             tr!(
                 "Print an alias's resolved JSON without running it",
                 "把别名解析成 JSON 而不执行"
             ),
         ),
         (
-            tr!("--list, -l [COUNT]", "--list, -l [数量]"),
+            tr!("-l, --list [COUNT]", "-l, --list [数量]"),
             tr!("List aliases in the merge space", "列出合并空间里的别名"),
         ),
         (
