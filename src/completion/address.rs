@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 
-/// 补全 `--scope` 的路径参数：当前目录或 `~/` 下的目录（带 `/`）与 `*.byk.json` 文件。
+/// 补全 `--scope` 的路径参数：显式路径（`./`、`../`、绝对路径、`~/`）下的目录（带 `/`）
+/// 与 `*.byk.json` 文件。
 ///
+/// 裸名字是 tap 寻址，不是路径：这里不补当前目录，只有写成 `./` 才列出当前目录。
 /// 目录用于继续下钻或回退到目录下的匿名 `.byk.json`；文件只列 `.byk.json`，
 /// 并保留完整后缀，其他文件不是有效目标，不列入候选。
 pub(crate) fn complete_file_args(partial: &str, layout: &PathLayout) -> Vec<String> {
@@ -15,6 +17,15 @@ pub(crate) fn complete_file_args(partial: &str, layout: &PathLayout) -> Vec<Stri
         return vec!["~/".to_string()];
     }
     if partial.starts_with('~') && !partial.starts_with("~/") && !partial.starts_with("~\\") {
+        return Vec::new();
+    }
+    if partial == "." {
+        return vec!["./".to_string()];
+    }
+    if partial == ".." {
+        return vec!["../".to_string()];
+    }
+    if crate::resolve::is_bare_scope_arg(partial) {
         return Vec::new();
     }
 
@@ -39,9 +50,6 @@ pub(crate) fn complete_file_args(partial: &str, layout: &PathLayout) -> Vec<Stri
     };
 
     let mut candidates = Vec::new();
-    if partial.is_empty() {
-        candidates.push(".".to_string());
-    }
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else {

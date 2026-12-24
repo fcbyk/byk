@@ -93,7 +93,7 @@ installed at /opt/homebrew/bin/byk
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 | `byk -c tap [<名称> <文件>]` | 把别名文件注册为 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
-| `byk -c untap [<名称>]` | 注销一个 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
+| `byk -c untap <名称>` | 注销一个已注册的 tap（裸调用报错，Tab 补全已注册 tap）——见 [Tap](/docs/cli/tap) |
 
 - 每个内置命令都有自己的 `-h`：`byk -c lang -h` 显示取值与用法，`completion` 与 `skill` 还有动词级的帮助页；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk lang`（或 `byk config`）是一次普通的别名查找，只有 `-c lang` 才读写语言设置；叫 `lang`、`config` 或 `completion` 的别名照样能跑。

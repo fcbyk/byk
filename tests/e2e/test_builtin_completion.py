@@ -482,3 +482,26 @@ def test_completion_completes_its_own_commands(runner):
     assert complete("-c", "completion", "i") == ["install"]
     # shell 由运行环境决定，不补一个别的 shell 当参数
     assert complete("-c", "completion", "install", "") == []
+
+def test_candidates_untap_completes_registered_taps_and_bare_errors(runner):
+    path = runner.prepare_alias_json("jet", {"build": "echo b"})
+    runner.prepare_alias_json("local", {"build": "echo local"})
+    tap = runner.run("-c", "tap", "jet", str(path))
+    assert tap.returncode == 0, tap.stderr
+
+    r = completion_cmd(runner, "candidates", "--after-space", "--", "-c", "untap")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["jet"]
+
+    r = completion_cmd(runner, "candidates", "--", "-c", "untap", "j")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["jet"]
+
+    r = completion_cmd(runner, "candidates", "--", "-c", "untap", "l")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == []
+
+    bare = runner.run("-c", "untap")
+    assert bare.returncode == 1
+    assert "untap takes a tap name" in bare.stderr
+    assert "byk -c tap" in bare.stderr

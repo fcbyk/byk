@@ -23,9 +23,9 @@
 ### 新功能
 
 - **`-l` 短选项**：`--list` 新增短选项 `-l`——`byk -l [数量]` 与 `byk --list [数量]` 完全等价，`-h` 里显示为 `-l, --list [数量]`，补全带同一描述，与 `-c` / `--scope` 的互斥规则一致
-- **`tap` / `untap` 内置命令**：`byk -c tap <名称> <文件>` 把别名文件注册为 tap——名字 → 规范化绝对路径记入 `byk.config.json` 的 `taps` 字段，不复制文件，注册时要求文件存在，同名重新注册即改指向；裸调用 `byk -c tap` / `byk -c untap` 列出 tap（缺失标注），`byk -c untap <名称>` 注销——见 [Tap](/docs/cli/tap)
-- **`--scope <tap | 路径>`**：选项展示为 `--scope <TAP | PATH>`（中文界面为 `--scope <TAP | 路径>`）（"只在单个 tap 或文件里运行别名"），`--scope` 补全在目录与 `*.byk.json` 文件之外同时提供 tap 名
-- **`--scope <PATH>`**：支持从任意 `.byk.json` 文件运行别名——绝对路径、相对路径或 `~/`；`.byk.json` 后缀可省略，目录（或以 `/` 结尾）取其下的匿名 `.byk.json`；补全提供目录（带 `/`）与 `*.byk.json` 文件（zsh 支持 `~/`）；运行提示行使用别名文件绝对路径 `(/abs/path/hello.byk.json).aaa.bbb`
+- **`tap` / `untap` 内置命令**：`byk -c tap <名称> <文件>` 把别名文件注册为 tap——名字 → 规范化绝对路径记入 `byk.config.json` 的 `taps` 字段，不复制文件，注册时要求文件存在，同名重新注册即改指向；裸调用 `byk -c tap` 列出 tap（缺失标注），裸调用 `byk -c untap` 改为报错并提示接一个 tap 名（Tab 补全已注册 tap），`byk -c untap <名称>` 注销——见 [Tap](/docs/cli/tap)
+- **`--scope <tap | 路径>`**：选项展示为 `--scope <TAP | PATH>`（中文界面为 `--scope <TAP | 路径>`）（"只在单个 tap 或文件里运行别名"），`--scope` 补全在裸名字位置只提供已注册的 tap 名；显式路径（`./`、`../`、绝对路径、`~/`）才补目录与 `*.byk.json` 文件，当前目录条目只在写成 `./` 时出现
+- **`--scope <PATH>`**：支持从任意 `.byk.json` 文件运行别名——绝对路径、相对路径或 `~/`；`.byk.json` 后缀可省略，目录（或以 `/` 结尾）取其下的匿名 `.byk.json`；补全对显式路径提供目录（带 `/`）与 `*.byk.json` 文件（zsh 支持 `~/`）；运行提示行使用别名文件绝对路径 `(/abs/path/hello.byk.json).aaa.bbb`
 - **命令数组**：编号 `3` 让 `[3, alias.path, ...]` 相对当前别名所在分组按顺序执行其他别名——`dev` 里的 `[3, "lint", "test"]` 展开为 `dev.lint`、`dev.test`；严格相对、不回落文件根，`--only-resolve` 输出展开后的 `sequence` 路径
 
 ## v0.13.0 (2026-12-21)

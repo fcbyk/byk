@@ -16,7 +16,6 @@ description: 把别名文件注册进合并空间 —— byk -c tap / byk -c unt
 | `byk -c tap` | 列出已注册的 tap：名字、绝对路径，指向缺失的会标注 |
 | `byk -c tap <名称> <文件>` | 把 `<文件>` 注册为名为 `<名称>` 的 tap |
 | `byk -c untap <名称>` | 注销 tap；别名文件本身不受影响 |
-| `byk -c untap` | 与裸调用 `byk -c tap` 相同，列出 tap |
 
 ```bash
 $ byk -c tap
@@ -26,6 +25,8 @@ ghost  /home/u/old/ghost.byk.json  （缺失）
 ```
 
 指向已删除或已移动文件的 tap 会一直带着 `（缺失）` 标注列出，并在 banner 诊断里报错，直到你修复或注销它。
+
+`byk -c untap` 必须跟一个已注册的 tap 名：裸调用会报错并提示补上 tap（已有 tap 用 `byk -c tap` 查看），`byk -c untap <TAB>` 只补全已注册的 tap 名。
 
 ## 注册
 
@@ -58,7 +59,7 @@ byk --only-resolve --scope demo build
 提示：当前目录存在 hello.byk.json；相对路径需显式以 ./ 开头（写 `--scope ./hello`）
 ```
 
-其余写法都是路径寻址 —— 见[概述](/docs/cli/commands#scope-scope)。`--scope` 后补全时，tap 名与文件路径一起出现。
+其余写法都是路径寻址 —— 见[概述](/docs/cli/commands#scope-scope)。`--scope` 后补全时，裸名字位置只补已注册的 tap 名，显式路径（`./` 等）才补文件路径。
 
 ## 在合并空间里的语义
 

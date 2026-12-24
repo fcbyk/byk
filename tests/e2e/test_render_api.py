@@ -120,7 +120,9 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 
 def test_api_complete_scoped_keys(runner):
     """`--scope` 之后只补该文件的 key，一层一层来"""
-    runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
+    path = runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
+    tap = runner.run("-c", "tap", "ops", str(path))
+    assert tap.returncode == 0, tap.stderr
     r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "ops")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
@@ -136,25 +138,32 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert "_describe 'byk' items" in r.stdout
 
 
-def test_api_complete_file_paths(runner):
-    """`--scope` 的值补全当前目录的路径：目录带 `/`，文件保留 `.byk.json` 后缀"""
-    runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "--scope", "")
+def test_api_complete_scope_bare_value_lists_taps_only(runner):
+    """`--scope` 取值位只补已注册 tap；未注册文件与目录不出现"""
+    path = runner.prepare_alias_json("r", {"alpha": "echo a"})
+    runner.prepare_alias_json("local", {"beta": "echo b"})
+    (runner.workdir / "pkg").mkdir()
+    tap = runner.run("-c", "tap", "r", str(path))
+    assert tap.returncode == 0, tap.stderr
+    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope")
     assert r.returncode == 0, r.stderr
-    lines = [line for line in r.stdout.split("\n") if line]
-    assert lines == [".", "r.byk.json"]
+    assert r.stdout.splitlines() == ["r"]
+    r = runner.run("-c", "completion", "candidates", "--scope", "l")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == []
 
 
-def test_api_complete_file_paths_include_directories(runner, tmp_path):
+def test_api_complete_file_paths_require_dot_slash(runner, tmp_path):
+    """只有显式 `./` 才补当前目录路径：目录带 `/`，文件保留 `.byk.json` 后缀"""
     (tmp_path / "p.byk.json").write_text(
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     (tmp_path / "pkg").mkdir()
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "--scope", "", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "--scope", "./", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [".", "p.byk.json", "pkg/"]
+    assert r.stdout.splitlines() == ["./p.byk.json", "./pkg/"]
 
 
 def test_api_complete_local_file_path_keeps_suffix(runner, tmp_path):
@@ -162,10 +171,10 @@ def test_api_complete_local_file_path_keeps_suffix(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "--scope", "p", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "--scope", "./p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["p.byk.json"]
+    assert r.stdout.splitlines() == ["./p.byk.json"]
 
 
 def test_api_completion_script_zsh(runner):

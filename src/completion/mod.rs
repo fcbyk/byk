@@ -241,6 +241,7 @@ fn builtin_candidates(
         "lang" => Some(builtin::lang::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
+        "untap" => Some(builtin::untap::complete(args, partial, layout)),
         _ => None,
     }
 }
@@ -273,18 +274,17 @@ fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Reso
     scoped_path_completion(file_key, &prev[2..], partial, layout)
 }
 
-/// `--scope` 取值位的候选：裸名字位置补已注册的 tap 名，再叠上路径候选。
+/// `--scope` 取值位的候选：裸名字位置只补已注册的 tap 名，显式路径才补路径。
 ///
-/// 裸名字只寻址 tap、不回退相对路径，所以 tap 名必须出现在文件候选旁边。
+/// 裸名字只寻址 tap、不回退相对路径；当前目录的文件与目录只有写成 `./` 才出现。
 fn scope_value_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let mut candidates: Vec<String> = taps::load(&layout.config_path())
-        .into_keys()
-        .filter(|name| name.starts_with(partial))
-        .collect();
-    candidates.extend(address::complete_file_args(partial, layout));
-    candidates.sort();
-    candidates.dedup();
-    candidates
+    if resolve::is_bare_scope_arg(partial) {
+        return taps::load(&layout.config_path())
+            .into_keys()
+            .filter(|name| name.starts_with(partial))
+            .collect();
+    }
+    address::complete_file_args(partial, layout)
 }
 
 /// 在指定文件里按空格路径补全别名 key。
@@ -943,12 +943,13 @@ mod tests {
     }
 
     #[test]
-    fn prefix_completes_file_paths() {
+    fn prefix_completes_file_paths_only_with_explicit_path() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
-        let completions = address::complete_file_args("r", &env.layout);
-        assert_eq!(completions, vec!["release.byk.json".to_string()]);
+        let completions = address::complete_file_args("./r", &env.layout);
+        assert_eq!(completions, vec!["./release.byk.json".to_string()]);
+        assert!(address::complete_file_args("r", &env.layout).is_empty());
     }
 
     #[test]
@@ -962,16 +963,16 @@ mod tests {
         fs::create_dir(env.layout.work_dir().join("www").join("nested")).unwrap();
         fs::write(env.layout.work_dir().join("www").join("ops.byk.json"), "{}").unwrap();
         assert_eq!(
-            address::complete_file_args("", &env.layout),
+            address::complete_file_args("./", &env.layout),
             vec![
-                ".".to_string(),
-                ".byk.json".to_string(),
-                "cli/".to_string(),
-                "debug.byk.json".to_string(),
-                "release.byk.json".to_string(),
-                "www/".to_string(),
+                "./.byk.json".to_string(),
+                "./cli/".to_string(),
+                "./debug.byk.json".to_string(),
+                "./release.byk.json".to_string(),
+                "./www/".to_string(),
             ]
         );
+        assert!(address::complete_file_args("", &env.layout).is_empty());
         assert_eq!(
             address::complete_file_args("www/", &env.layout),
             vec!["www/nested/".to_string(), "www/ops.byk.json".to_string()]
@@ -981,7 +982,7 @@ mod tests {
     #[test]
     fn unknown_file_prefix_returns_empty() {
         let env = TestEnv::new();
-        assert!(address::complete_file_args("nope", &env.layout).is_empty());
+        assert!(address::complete_file_args("./nope", &env.layout).is_empty());
     }
 
     #[test]
@@ -1005,22 +1006,54 @@ mod tests {
     }
 
     #[test]
-    fn scope_value_completes_file_paths() {
+    fn scope_value_completes_registered_taps_only() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
+        env.add_alias_file("ops", &json!({"build": "echo build"}));
+        fs::write(env.layout.work_dir().join("local.byk.json"), "{}").unwrap();
+        fs::create_dir(env.layout.work_dir().join("pkg")).unwrap();
 
         assert_eq!(
             candidates(&words(&["--scope", ""]), &env.layout),
-            vec![
-                ".".to_string(),
-                "cli/".to_string(),
-                "release".to_string(),
-                "release.byk.json".to_string()
-            ]
+            vec!["ops".to_string(), "release".to_string()]
         );
         assert_eq!(
             candidates(&words(&["--scope", "r"]), &env.layout),
-            vec!["release".to_string(), "release.byk.json".to_string()]
+            vec!["release".to_string()]
+        );
+        // 未注册的本地文件与目录在裸名字位置不出现
+        assert!(candidates(&words(&["--scope", "l"]), &env.layout).is_empty());
+        assert!(candidates(&words(&["--scope", "p"]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn scope_value_completes_paths_only_with_explicit_path() {
+        let env = TestEnv::new();
+        fs::write(env.layout.work_dir().join("local.byk.json"), "{}").unwrap();
+        fs::create_dir(env.layout.work_dir().join("pkg")).unwrap();
+        fs::write(env.layout.work_dir().join("pkg").join("ops.byk.json"), "{}").unwrap();
+
+        assert_eq!(
+            candidates(&words(&["--scope", "./"]), &env.layout),
+            vec!["./local.byk.json".to_string(), "./pkg/".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--scope", "./l"]), &env.layout),
+            vec!["./local.byk.json".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--scope", "./pkg/"]), &env.layout),
+            vec!["./pkg/ops.byk.json".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["--scope", "."]), &env.layout),
+            vec!["./".to_string()]
+        );
+        // 裸名字位置不列当前目录的路径
+        assert!(candidates(&words(&["--scope", "local"]), &env.layout).is_empty());
+        assert_eq!(
+            candidates(&words(&["--scope", "pkg/"]), &env.layout),
+            vec!["pkg/ops.byk.json".to_string()]
         );
     }
 
@@ -1119,14 +1152,7 @@ mod tests {
         );
         assert_eq!(
             candidates(&words(&["--only-resolve", "--scope", ""]), &env.layout),
-            vec![
-                ".".to_string(),
-                "cli/".to_string(),
-                "other".to_string(),
-                "other.byk.json".to_string(),
-                "release".to_string(),
-                "release.byk.json".to_string(),
-            ]
+            vec!["other".to_string(), "release".to_string()]
         );
     }
 
@@ -1375,6 +1401,25 @@ mod tests {
             Some("List aliases in the merge space")
         );
         assert_eq!(describe_in("-l"), Some("List aliases in the merge space"));
+    }
+
+    #[test]
+    fn candidates_builtin_untap_completes_registered_taps() {
+        let env = TestEnv::new();
+        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
+        env.add_alias_file("ops", &json!({"build": "echo build"}));
+        fs::write(env.layout.work_dir().join("local.byk.json"), "{}").unwrap();
+
+        assert_eq!(
+            candidates(&words(&["untap", ""]), &env.layout),
+            vec!["ops".to_string(), "release".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["untap", "r"]), &env.layout),
+            vec!["release".to_string()]
+        );
+        assert!(candidates(&words(&["untap", "l"]), &env.layout).is_empty());
+        assert!(candidates(&words(&["untap", "ops", ""]), &env.layout).is_empty());
     }
 
     #[test]

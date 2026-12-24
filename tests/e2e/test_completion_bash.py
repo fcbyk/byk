@@ -9,6 +9,7 @@ import pytest
 SCRIPT = """set -u
 export HOME='__HOME__'
 cd '__CWD__'
+byk -c tap demo demo.byk.json >/dev/null 2>&1
 eval "$(byk -c completion bash)"
 
 run() {
@@ -31,6 +32,7 @@ run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
 run scope_value_prefix 'byk --scope de' byk --scope de
 run scope_value_empty 'byk --scope ' byk --scope ''
+run scope_path_prefix 'byk --scope ./de' byk --scope ./de
 run scope_keys 'byk --scope demo ' byk --scope demo ''
 """
 
@@ -74,7 +76,8 @@ def test_bash_completion_shapes(runner, tmp_path):
     assert cases["split_alias_leaf"] == ""
     # 合并空间空格寻址：组名后补子层 key
     assert cases["split_group_children"] == "deploy"
-    # `--scope` 的值补当前目录的路径：目录带 `/`，文件保留 `.byk.json` 后缀
-    assert cases["scope_value_prefix"] == "demo.byk.json"
-    assert cases["scope_value_empty"] == ". demo.byk.json"
+    # `--scope` 取值位只补已注册的 tap；显式 `./` 才补当前目录路径
+    assert cases["scope_value_prefix"] == "demo"
+    assert cases["scope_value_empty"] == "demo"
+    assert cases["scope_path_prefix"] == "./demo.byk.json"
     assert cases["scope_keys"] == "build web"

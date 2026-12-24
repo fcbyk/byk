@@ -29,7 +29,7 @@ pub use merge::{
     LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_tapped_scanned,
     scan_alias_dir,
 };
-pub(crate) use scope::resolve_alias_file_path;
+pub(crate) use scope::{is_bare_scope_arg, resolve_alias_file_path};
 pub use scope::{load_scope_file, resolve_scope_arg};
 #[cfg(test)]
 pub(crate) use summary::render_command;

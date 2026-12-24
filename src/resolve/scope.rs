@@ -39,14 +39,14 @@ pub fn resolve_scope_arg(layout: &PathLayout, arg: &str) -> Result<ScopeTarget, 
     if arg.is_empty() {
         return Err(invalid_scope_arg(arg));
     }
-    if is_bare_name(arg) {
+    if is_bare_scope_arg(arg) {
         return resolve_tap_arg(layout, arg);
     }
     resolve_scope_path(layout, arg)
 }
 
 /// 裸名字：不含路径分隔符与点号，也不以 `~` 开头——是 tap 名，不是路径。
-fn is_bare_name(arg: &str) -> bool {
+pub(crate) fn is_bare_scope_arg(arg: &str) -> bool {
     !arg.starts_with('~') && !arg.contains(['.', '/', '\\'])
 }
 

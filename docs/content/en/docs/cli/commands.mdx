@@ -93,7 +93,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
 | `byk -c tap [<name> <file>]` | Registers an alias file as a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
-| `byk -c untap [<name>]` | Unregisters a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
+| `byk -c untap <name>` | Unregisters a registered tap (bare call errors; Tab completes registered taps) — see [Tap](/docs/cli/tap) |
 
 - Every built-in command has its own `-h`: `byk -c lang -h` shows its values and usage, and `completion` and `skill` also have verb-level help pages; `check` takes only its own options.
 - Built-in commands still claim no names: `byk lang` (or `byk config`) is an ordinary alias lookup, and only `-c lang` reaches the language setting. An alias called `lang`, `config`, or `completion` still runs.

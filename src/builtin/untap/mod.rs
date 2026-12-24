@@ -1,12 +1,10 @@
 //! `byk -c untap`：注销一个 tap。
 //!
-//! 只删注册表里的名字，不动别名文件本身；裸调用列出已有的 tap。
+//! 只删注册表里的名字，不动别名文件本身；必须明确给出一个已注册的 tap 名。
 
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::model::taps;
-
-use super::tap;
 
 /// 补全说明：本命令的选项与参数位。
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
@@ -17,13 +15,23 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     }
 }
 
+/// 补全候选：只补已注册的 tap 名；已经给过名字后不再有候选。
+pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    if !args.is_empty() {
+        return Vec::new();
+    }
+    taps::load(&layout.config_path())
+        .into_keys()
+        .filter(|name| name.starts_with(partial))
+        .collect()
+}
+
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     match args {
-        [] => tap::list(layout),
         [name] => unregister(layout, name),
         _ => Err(trf!(
-            "untap takes one name\nHint: `byk -c untap <name>`; bare `byk -c untap` lists taps",
-            "untap 只接受一个名称\n提示：byk -c untap <名称>；裸调用 byk -c untap 列出已有 tap"
+            "untap takes a tap name\nHint: `byk -c untap <tap>`; registered taps are listed by `byk -c tap`",
+            "untap 需要一个 tap 名称\n提示：byk -c untap <tap>；已有 tap 用 `byk -c tap` 查看"
         )),
     }
 }
@@ -75,10 +83,13 @@ mod tests {
     }
 
     #[test]
-    fn bare_untap_lists_taps() {
+    fn bare_untap_reports_a_missing_tap_name() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
-        assert!(run(&[], &layout).is_ok());
+
+        let error = run(&[], &layout).unwrap_err();
+        assert!(error.contains("untap takes a tap name"), "{error}");
+        assert!(error.contains("byk -c tap"), "{error}");
     }
 
     #[test]
@@ -87,6 +98,21 @@ mod tests {
         let layout = layout(&temp);
 
         let error = run(&["a".to_string(), "b".to_string()], &layout).unwrap_err();
-        assert!(error.contains("untap takes one name"), "{error}");
+        assert!(error.contains("untap takes a tap name"), "{error}");
+    }
+
+    #[test]
+    fn complete_offers_registered_taps_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let file = temp.path().join("hello.byk.json");
+        std::fs::write(&file, "{}").unwrap();
+        taps::set(&layout.config_path(), "hello", &file).unwrap();
+        taps::set(&layout.config_path(), "ops", &file).unwrap();
+
+        assert_eq!(complete(&[], "", &layout), vec!["hello", "ops"]);
+        assert_eq!(complete(&[], "h", &layout), vec!["hello"]);
+        assert!(complete(&["hello".to_string()], "", &layout).is_empty());
+        assert!(complete(&[], "local", &layout).is_empty());
     }
 }

@@ -16,7 +16,6 @@ Only tapped files enter the **merged space**. Alias files sitting in the current
 | `byk -c tap` | Lists registered taps: name, absolute path, missing targets marked |
 | `byk -c tap <name> <file>` | Registers `<file>` as the tap `<name>` |
 | `byk -c untap <name>` | Unregisters the tap; the alias file itself is untouched |
-| `byk -c untap` | Same listing as bare `byk -c tap` |
 
 ```bash
 $ byk -c tap
@@ -26,6 +25,8 @@ ghost  /home/u/old/ghost.byk.json  (missing)
 ```
 
 A tap pointing at a deleted or moved file stays listed with a `(missing)` marker and reports an error in the banner diagnostics until you fix or remove it.
+
+`byk -c untap` requires a registered tap name: bare `byk -c untap` exits 1 with a hint to supply one (list registered taps with `byk -c tap`), and `byk -c untap <TAB>` completes only registered tap names.
 
 ## Registering
 
@@ -58,7 +59,7 @@ Hint: register one with `byk -c tap hello <alias file>`; registered taps are lis
 Note: hello.byk.json exists in the current directory; relative paths must start with `./` (use `--scope ./hello`)
 ```
 
-Everything else is path addressing — see [Overview](/docs/cli/commands#scope-scope). Completion offers tap names next to file paths after `--scope`.
+Everything else is path addressing — see [Overview](/docs/cli/commands#scope-scope). After `--scope`, completion offers only registered tap names at the bare-name position and completes file paths only for explicit paths such as `./`.
 
 ## Semantics inside the merge space
 

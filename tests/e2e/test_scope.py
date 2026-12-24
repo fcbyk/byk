@@ -122,21 +122,31 @@ def test_dotted_form_is_gone(runner):
 
 
 def test_scope_child_keys_are_completed(runner):
-    runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
+    path = runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
+    tap = runner.run("-c", "tap", "ops", str(path))
+    assert tap.returncode == 0, tap.stderr
     r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "ops", "dev")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "test"]
 
 
-def test_scope_value_completes_file_paths(runner):
-    runner.prepare_alias_json("ops", {"build": "echo b"})
+def test_scope_value_completes_registered_taps_only(runner):
+    path = runner.prepare_alias_json("ops", {"build": "echo b"})
+    runner.prepare_alias_json("local", {"build": "echo local"})
+    (runner.workdir / "pkg").mkdir()
+    tap = runner.run("-c", "tap", "ops", str(path))
+    assert tap.returncode == 0, tap.stderr
     r = runner.run("-c", "completion", "candidates", "--after-space", "--scope")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [".", "ops.byk.json"]
+    assert r.stdout.splitlines() == ["ops"]
 
     r = runner.run("-c", "completion", "candidates", "--scope", "o")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["ops.byk.json"]
+    assert r.stdout.splitlines() == ["ops"]
+
+    r = runner.run("-c", "completion", "candidates", "--scope", "l")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == []
 
 
 def test_scope_accepts_relative_and_absolute_paths(runner, tmp_path):
@@ -183,13 +193,13 @@ def test_scope_path_completion_lists_directories_and_suffixes(runner, tmp_path):
     (sub / "ops.byk.json").write_text("{}", encoding="utf-8")
     (sub / "notes.txt").write_text("{}", encoding="utf-8")
 
-    r = runner.run("-c", "completion", "candidates", "--scope", "pkg/", cwd=str(tmp_path))
+    r = runner.run("-c", "completion", "candidates", "--scope", "./pkg/", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["pkg/.byk.json", "pkg/ops.byk.json"]
+    assert r.stdout.splitlines() == ["./pkg/.byk.json", "./pkg/ops.byk.json"]
 
-    r = runner.run("-c", "completion", "candidates", "--scope", "pk", cwd=str(tmp_path))
+    r = runner.run("-c", "completion", "candidates", "--scope", "./pk", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["pkg/"]
+    assert r.stdout.splitlines() == ["./pkg/"]
 
 
 def test_scope_accepts_tilde_path(runner):
