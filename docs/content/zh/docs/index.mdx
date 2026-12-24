@@ -62,7 +62,7 @@ byk --scope ./hello hello        # 显式路径：当前目录的 ./hello.byk.js
 
 ## 一个命令是怎么执行的
 
-1. byk 只看第一个 token：`-h` / `-V` / `--scope` / `-c`，否则一律按别名路径查找
+1. byk 只看第一个 token：`-h` / `-V` / `--scope` / `--only-resolve` / `--list` / `-c`，否则一律按别名路径查找
 2. `--scope` 连它的值（tap 名或别名文件路径）一起吃掉，之后只在这个目标里找别名；`-c` 连命令名一起吃掉，之后归那个内置命令自己解释
 3. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 4. 替换变量（`${byk_dir}` / `${file_dir}` 与 `--var`），解析参数占位符
@@ -73,8 +73,7 @@ byk --scope ./hello hello        # 显式路径：当前目录的 ./hello.byk.js
 - [概述](/docs/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
 - [Tap](/docs/cli/tap) —— `byk -c tap` / `byk -c untap`：合并空间里的别名文件
 - [Check](/docs/cli/check) —— `byk -c check`：检查别名文件，有问题就退出 1
-- [List](/docs/cli/list) —— `byk -c list [数量]`：合并空间里的全部别名
-- [List](/docs/cli/list) —— `byk -c list [数量]`：合并空间里的全部别名
+- [List](/docs/cli/list) —— `byk --list [数量]`：合并空间里的全部别名
 - [Resolve](/docs/cli/resolve) —— `byk --only-resolve <键>`：把别名解析成 JSON
 - [Config](/docs/cli/config) —— `byk -c config`：设置项
 - [Completion](/docs/cli/completion) —— `byk -c completion`：安装补全与注册脚本

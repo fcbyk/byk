@@ -89,7 +89,7 @@ By default, use a one-line commit message with no body:
 feat(filecmd): add special@shell for shell completion
 ```
 
-- Write in English using `type(scope): subject`. Start the subject with a lowercase letter; omit the period and emoji. Put code terms in backticks, such as `byk -c list` and `--scope`.
+- Write in English using `type(scope): subject`. Start the subject with a lowercase letter; omit the period and emoji. Put code terms in backticks, such as `byk --list` and `--scope`.
 - Use the types configured in `pyproject.toml`: `feat`, `fix`, `refactor`, `docs`, `perf`, `test`, `style`, or `chore`. Use a module name for the scope, such as `filecmd`, `completion`, `aliases`, `api`, or `docs`.
 - Mark breaking changes with `!` after the type (for example, `feat(filecmd)!: ...`) and include a `BREAKING CHANGE: <description>` line in the body. Explain how to migrate using “old form → new form”:
 

@@ -1,15 +1,15 @@
 ---
 title: List
-description: byk -c list — every alias in the merged space
+description: byk --list — every alias in the merged space
 ---
 
 # List
 
-`byk -c list` prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `--desc`); leaves show their description, or the command when there is none.
+`byk --list` prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `--desc`); leaves show their description, or the command when there is none.
 
 ```bash
-byk -c list        # everything
-byk -c list 100    # keep the first 100 entries
+byk --list        # everything
+byk --list 100    # keep the first 100 entries
 ```
 
 ## Limiting the output
@@ -17,17 +17,19 @@ byk -c list 100    # keep the first 100 entries
 A positive count keeps only the first N entries; when some remain, a hint pointing at the bare call is appended:
 
 ```text
-$ byk -c list 2
+$ byk --list 2
 Aliases in MergeSpace:
   build   make build
   deploy  Alias group #2
-  ...  run `byk -c list` to see all aliases
+  ...  run `byk --list` to see all aliases
 ```
 
 Without a count the list is never truncated — ten thousand aliases are printed in full. The count must be a positive integer; `0`, a non-number, or a second argument is an error. `--json` does not apply: this is a list for humans.
 
 The scan is read-only; alias-file warnings still go to stderr. An empty merged space prints just `none`, with no heading.
 
+`--list` always lists the merged space: it cannot be combined with `-c` or `--scope`.
+
 ## Relation to `-h`
 
-The alias part of `-h` / bare `byk` stops at 20 entries and points here; this command has no cap unless you truncate it yourself with a count.
+The alias part of `-h` / bare `byk` stops at 20 entries and points here; this option has no cap unless you truncate it yourself with a count.

@@ -12,6 +12,7 @@
 - **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`
 - **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
 - **`paths` 内置命令**：移除 `byk -c paths`——`CLI Home` / `Config` 位置报告、`--json` 形态与 `alias-files` 子命令一并删除；配置文件仍在 `~/.byk/cli/byk.config.json`，`check` 仍会扫描当前目录的别名文件
+- **`list` 内置命令改为全局选项 `--list`**：`byk -c list [数量]` → `byk --list [数量]`；`list` 内置命令随之移除（`byk -c list` 报 `Unknown builtin`），`--list` 不能与 `-c` 或 `--scope` 同时使用，`-h` 里指向全量清单的提示改为 `byk --list`
 - **`resolve` 改为全局选项 `--only-resolve`**：`byk -c resolve [--scope <PATH>] <键> [参数...]` → `byk --only-resolve [--scope <PATH>] <键> [参数...]`（`--scope <PATH>` 也可放在 `--only-resolve` 之前），`resolve` 内置命令随之移除，`byk -c resolve` 报 `Unknown builtin`；输出仍是同一份解析后的 JSON，`--` 仍可寻址以 `-` 开头的 key
 
 ### 新功能

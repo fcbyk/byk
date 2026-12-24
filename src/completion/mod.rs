@@ -115,6 +115,10 @@ fn describe_in(candidate: &str) -> Option<&'static str> {
             "Print an alias's resolved JSON without running it",
             "把别名解析成 JSON 而不执行"
         )),
+        "--list" => Some(tr!(
+            "List aliases in the merge space",
+            "列出合并空间里的别名"
+        )),
         "-c" => Some(tr!("Run a builtin command", "运行内置命令")),
         _ => builtin::describe_name(candidate),
     }
@@ -235,7 +239,6 @@ fn builtin_candidates(
     match command {
         "check" => Some(builtin::check::complete(args, partial)),
         "config" => Some(builtin::config::complete(args, partial)),
-        "list" => Some(builtin::list::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
@@ -512,6 +515,7 @@ const GLOBAL_FLAGS: &[&str] = &[
     "-h",
     "--scope",
     "--only-resolve",
+    "--list",
     "-c",
 ];
 
@@ -1314,6 +1318,10 @@ mod tests {
             get_completions("--s", &env.layout),
             vec!["--scope".to_string()]
         );
+        assert_eq!(
+            get_completions("--l", &env.layout),
+            vec!["--list".to_string()]
+        );
         // `--paths` / `--check` 移到了 `byk -c` 的内置命令下：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
         // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
@@ -1356,7 +1364,10 @@ mod tests {
     #[test]
     fn builtin_command_names_carry_descriptions() {
         assert_eq!(describe_in("config"), Some("edit byk's settings"));
-        assert_eq!(describe_in("list"), Some("list aliases in the merge space"));
+        assert_eq!(
+            describe_in("--list"),
+            Some("List aliases in the merge space")
+        );
     }
 
     #[test]

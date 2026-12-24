@@ -167,6 +167,8 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "--only-resolve" in r.stdout
     assert "把别名解析成 JSON 而不执行" in r.stdout
+    assert "--list [COUNT]" in r.stdout
+    assert "列出合并空间里的别名" in r.stdout
 
     r = runner.run("-c", "completion")
     assert r.returncode == 0, r.stderr

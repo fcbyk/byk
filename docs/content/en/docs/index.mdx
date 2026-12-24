@@ -62,7 +62,7 @@ The target after `--scope` is addressed with spaces, exactly like the merged spa
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise it is always an alias path
+1. byk looks at the first token only: `-h` / `-V` / `--scope` / `--only-resolve` / `--list` / `-c`, otherwise it is always an alias path
 2. `--scope` consumes its value (a tap name or an alias file path); everything after it is looked up in that one target — `-c` consumes the command name, and what follows belongs to that built-in command
 3. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 4. Variables (`${byk_dir}` / `${file_dir}` and `--var`) are substituted, then argument placeholders are resolved
@@ -73,8 +73,7 @@ The target after `--scope` is addressed with spaces, exactly like the merged spa
 - [Overview](/docs/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
 - [Tap](/docs/cli/tap) — `byk -c tap` / `byk -c untap`: the alias files in the merged space
 - [Check](/docs/cli/check) — `byk -c check`: alias file diagnostics that exit 1 on problems
-- [List](/docs/cli/list) — `byk -c list [COUNT]`: every alias in the merged space
-- [List](/docs/cli/list) — `byk -c list [COUNT]`: every alias in the merged space
+- [List](/docs/cli/list) — `byk --list [COUNT]`: every alias in the merged space
 - [Resolve](/docs/cli/resolve) — `byk --only-resolve <key>`: resolve an alias to JSON
 - [Config](/docs/cli/config) — `byk -c config`: settings
 - [Completion](/docs/cli/completion) — `byk -c completion`: install completion and print registration scripts

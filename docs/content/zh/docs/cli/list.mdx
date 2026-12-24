@@ -1,15 +1,15 @@
 ---
 title: List
-description: byk -c list —— 列出合并空间里的别名
+description: byk --list —— 列出合并空间里的别名
 ---
 
 # List
 
-`byk -c list` 列出合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `--desc`）；叶子显示描述，没有描述时显示命令。
+`byk --list` 列出合并空间里的全部别名：与 `-h` 的别名段同一套条目，但不含内置命令，也没有条数上限。分组只占一行（`Alias group #N` 或它的 `--desc`）；叶子显示描述，没有描述时显示命令。
 
 ```bash
-byk -c list        # 全部
-byk -c list 100    # 只保留前 100 条
+byk --list        # 全部
+byk --list 100    # 只保留前 100 条
 ```
 
 ## 限量
@@ -17,17 +17,19 @@ byk -c list 100    # 只保留前 100 条
 给一个正整数只输出前 N 条；有剩余时末尾追加一行提示，指向无参调用：
 
 ```text
-$ byk -c list 2
+$ byk --list 2
 Aliases in MergeSpace:
   build   make build
   deploy  Alias group #2
-  ...  run `byk -c list` to see all aliases
+  ...  run `byk --list` to see all aliases
 ```
 
 不给数量时永远输出全量——一万条也照列。数量必须是正整数；`0`、非数字、多给一个参数都是错误。`--json` 不适用：这是给人读的清单。
 
 扫描只读；别名文件的告警照旧走 stderr。合并空间为空时只打印 `none`，不带标题。
 
+`--list` 永远列合并空间，不能与 `-c` 或 `--scope` 同时使用。
+
 ## 与 `-h` 的分工
 
-`-h` / 裸 `byk` 的别名段最多 20 条，超出部分指向这里；这个命令不做上限，除非你用数量主动截断。
+`-h` / 裸 `byk` 的别名段最多 20 条，超出部分指向这里；这个选项不做上限，除非你用数量主动截断。

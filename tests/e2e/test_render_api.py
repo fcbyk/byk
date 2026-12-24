@@ -93,6 +93,7 @@ def test_api_complete_with_descriptions_flags(runner):
     assert "--version\tPrint version" in lines
     assert "--scope\tRun aliases from one file only" in lines
     assert "--only-resolve\tPrint an alias's resolved JSON without running it" in lines
+    assert "--list\tList aliases in the merge space" in lines
 
 
 def test_api_complete_with_descriptions_alias_leaf(runner, tmp_path):
@@ -226,10 +227,10 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "l")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "sk")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "list\tlist aliases in the merge space"
+        "skill\tinstall or print the agent skill"
     ]
 
 
@@ -262,7 +263,7 @@ def test_api_complete_system_settings(runner):
 
 
 def test_list_rejects_json(runner):
-    r = runner.run("-c", "list", "--json")
+    r = runner.run("--list", "--json")
     assert r.returncode == 1
     assert "list has no JSON form" in r.stderr
     assert r.stdout == ""

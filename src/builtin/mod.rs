@@ -1,15 +1,13 @@
-//! 内置命令：`check`、`config`、`completion`、`list`、`skill`、`tap`、`untap`。
+//! 内置命令：`check`、`config`、`completion`、`skill`、`tap`、`untap`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`config` 改 byk 设置；`skill` 装内嵌的 agent
-//! skill；`completion` 管当前 shell 的补全集成；`list` 列出合并空间的别名；
-//! `tap` / `untap` 管进合并空间的别名文件。
+//! skill；`completion` 管当前 shell 的补全集成；`tap` / `untap` 管进合并空间的别名文件。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
-pub(crate) mod list;
 pub(crate) mod skill;
 pub(crate) mod tap;
 pub(crate) mod untap;
@@ -42,13 +40,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "manage shell completion",
             zh: "管理 shell 补全",
-        },
-    ),
-    (
-        "list",
-        Text {
-            en: "list aliases in the merge space",
-            zh: "列出合并空间里的别名",
         },
     ),
     (
@@ -138,7 +129,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
-        "list" => list::describe(candidate),
         "skill" => skill::describe(candidate),
         "tap" => tap::describe(candidate),
         "untap" => untap::describe(candidate),
@@ -173,7 +163,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
-        "list" => list::run(args, layout).map(|()| Outcome::Done),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         "tap" => tap::run(args, layout).map(|()| Outcome::Done),
         "untap" => untap::run(args, layout).map(|()| Outcome::Done),
@@ -199,7 +188,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["check", "config", "completion", "list", "skill"] {
+        for name in ["check", "config", "completion", "skill"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -215,15 +204,7 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec![
-                "check",
-                "config",
-                "completion",
-                "list",
-                "skill",
-                "tap",
-                "untap"
-            ]
+            vec!["check", "config", "completion", "skill", "tap", "untap"]
         );
     }
 
@@ -243,7 +224,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("list", &[], &layout).is_ok());
+        assert!(run("tap", &[], &layout).is_ok());
     }
 
     #[test]
@@ -252,7 +233,6 @@ mod tests {
             ("ch", "check"),
             ("con", "config"),
             ("com", "completion"),
-            ("l", "list"),
             ("s", "skill"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
@@ -264,7 +244,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("l", &[], &layout).is_ok());
+        assert!(run("ch", &[], &layout).is_ok());
     }
 
     #[test]

@@ -2,17 +2,93 @@
 //!
 //! 整页与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` + `#N`），
 //! 叶子显示命令；同层名字按显示宽度对齐。只出行，标题与空态由调用方负责。
+//! `byk --list [COUNT]` 也在这里：全量或截断的清单直接由本模块打印。
 
 use colored::Colorize;
 use std::collections::HashMap;
 
-use crate::i18n::tr;
-use crate::model::{Description, MergedConfig};
+use crate::i18n::{tr, trf};
+use crate::model::{Description, MergedConfig, PathLayout};
+use crate::resolve;
 use crate::resolve::{alias_display_text, count_direct_aliases};
 use crate::utils::display;
+use crate::utils::io::write_stdout;
 
 /// 条目缩进：两个消费方都是 2，所以不开放参数。
 const INDENT: usize = 2;
+
+/// `byk --list [COUNT]`：打印合并空间里的别名；给一个数字只留前 N 条。
+///
+/// 只有文本形态：这是给人读的清单，没有 JSON 形态。
+pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
+    let Some((first, rest)) = args.split_first() else {
+        return print_aliases(None, layout);
+    };
+
+    if first == "--json" {
+        return Err(tr!("list has no JSON form", "list 没有 JSON 形态").to_string());
+    }
+    if first.starts_with('-') {
+        return Err(trf!("Unknown option: {}", "未知选项：{}", first));
+    }
+    if let Some(extra) = rest.first() {
+        return Err(trf!(
+            "`--list` takes at most one count, got an extra: {}",
+            "`--list` 最多接受一个数量，多出：{}",
+            extra
+        ));
+    }
+
+    print_aliases(Some(parse_count(first)?), layout)
+}
+
+fn print_aliases(limit: Option<usize>, layout: &PathLayout) -> Result<(), String> {
+    let loaded = resolve::load_merged_aliases_report(layout);
+    let (lines, truncated) = match limit {
+        Some(limit) => render_lines_with_limit(&loaded.merged, limit),
+        None => (render_lines(&loaded.merged), false),
+    };
+
+    if lines.is_empty() {
+        return write_stdout(format!("{}\n", tr!("none", "无").dimmed()).as_bytes());
+    }
+
+    let mut output = String::from("\n");
+    output.push_str(&format!(
+        "{}\n",
+        tr!("Aliases in MergeSpace:", "合并空间里的别名:")
+            .green()
+            .bold()
+    ));
+    for line in &lines {
+        output.push_str(line);
+        output.push('\n');
+    }
+    if truncated {
+        output.push_str(&format!(
+            "  {}  {}\n",
+            "...".dimmed(),
+            tr!(
+                "run `byk --list` to see all aliases",
+                "运行 `byk --list` 查看全部别名"
+            )
+            .dimmed()
+        ));
+    }
+    output.push('\n');
+    write_stdout(output.as_bytes())
+}
+
+fn parse_count(token: &str) -> Result<usize, String> {
+    match token.parse::<usize>() {
+        Ok(count) if count > 0 => Ok(count),
+        _ => Err(trf!(
+            "Invalid count: {}\nHint: pass a positive integer, e.g. `byk --list 100`",
+            "无效数量：{}\n提示：传一个正整数，如 `byk --list 100`",
+            token
+        )),
+    }
+}
 
 pub(crate) fn render_lines(merged: &MergedConfig) -> Vec<String> {
     render_lines_with_limit(merged, usize::MAX).0
@@ -583,5 +659,38 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert!(result[0].contains("A general-purpose AI agent"));
         assert!(!result[0].contains("/path/to/project"));
+    }
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_string()).collect()
+    }
+
+    #[test]
+    fn count_must_be_a_positive_integer() {
+        assert_eq!(parse_count("100").unwrap(), 100);
+        for bad in ["0", "-1", "abc", "1.5"] {
+            assert!(parse_count(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn extra_positionals_are_refused() {
+        let layout = PathLayout::with_name("fcbyk_test_list_args");
+        let error = run(&args(&["1", "2"]), &layout).unwrap_err();
+        assert!(error.contains("takes at most one count"), "{error}");
+    }
+
+    #[test]
+    fn json_is_refused_with_its_own_message() {
+        let layout = PathLayout::with_name("fcbyk_test_list_json");
+        let error = run(&args(&["--json"]), &layout).unwrap_err();
+        assert_eq!(error, "list has no JSON form");
+    }
+
+    #[test]
+    fn unknown_options_name_the_flag() {
+        let layout = PathLayout::with_name("fcbyk_test_list_option");
+        let error = run(&args(&["--bogus"]), &layout).unwrap_err();
+        assert!(error.contains("Unknown option: --bogus"), "{error}");
     }
 }

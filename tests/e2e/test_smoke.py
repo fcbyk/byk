@@ -102,7 +102,7 @@ def test_named_file_keeps_its_sentence(runner, tmp_path):
 
 
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
-    """两个入口都只列 20 条，超出部分指向全量的 `-c list`"""
+    """两个入口都只列 20 条，超出部分指向全量的 `--list`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h")
@@ -112,8 +112,8 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     assert "a19" in dashboard.stdout
     assert "a24" not in help_page.stdout
     assert "a24" not in dashboard.stdout
-    assert "run `byk -c list` to see all aliases" in help_page.stdout
-    assert "run `byk -c list` to see all aliases" in dashboard.stdout
+    assert "run `byk --list` to see all aliases" in help_page.stdout
+    assert "run `byk --list` to see all aliases" in dashboard.stdout
 
 
 def test_without_aliases_the_block_is_absent(runner, tmp_path):

@@ -186,6 +186,10 @@ fn option_rows() -> Vec<(String, String)> {
                 "把别名解析成 JSON 而不执行"
             ),
         ),
+        (
+            "--list [COUNT]",
+            tr!("List aliases in the merge space", "列出合并空间里的别名"),
+        ),
         ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()
@@ -274,8 +278,8 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
             "  {}  {}",
             "...".dimmed(),
             tr!(
-                "run `byk -c list` to see all aliases",
-                "运行 `byk -c list` 查看全部别名"
+                "run `byk --list` to see all aliases",
+                "运行 `byk --list` 查看全部别名"
             )
             .dimmed()
         ));
@@ -411,16 +415,16 @@ mod tests {
     #[test]
     fn command_page_lists_every_builtin() {
         const TEST_BUILTINS: &[(&str, &str)] = &[
+            ("check", "check alias files for problems"),
             ("completion", "manage shell completion"),
-            ("list", "list aliases in the merge space"),
-            ("print", "print what byk knows"),
+            ("config", "edit byk's settings"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["completion", "list", "print"] {
+        for name in ["check", "completion", "config"] {
             assert!(
                 lines
                     .iter()
@@ -576,7 +580,7 @@ mod tests {
             lines
                 .last()
                 .unwrap()
-                .contains("run `byk -c list` to see all aliases")
+                .contains("run `byk --list` to see all aliases")
         );
     }
 
@@ -590,7 +594,7 @@ mod tests {
 
         // 标题 + 20 条别名
         assert_eq!(lines.len(), 21);
-        assert!(!lines.iter().any(|line| line.contains("byk -c list")));
+        assert!(!lines.iter().any(|line| line.contains("byk --list")));
     }
 
     #[test]

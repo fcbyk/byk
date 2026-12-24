@@ -12,6 +12,7 @@
 - **`curl` builtin**: `byk -c curl <args...>` is removed — run the system `curl` directly
 - **`hash` builtin**: `byk -c hash <args...>` is removed — the alias integrity hash lock (the lock file, the `lock` config field, and the `Hash:` line in `-h`) is gone
 - **`paths` builtin**: `byk -c paths` is removed — the `CLI Home` / `Config` location report, its `--json` form, and the `alias-files` subcommand are all gone; the config file stays at `~/.byk/cli/byk.config.json`, and `check` still scans the current directory for alias files
+- **`list` builtin → `--list` option**: `byk -c list [COUNT]` → `byk --list [COUNT]`; the `list` builtin is removed (`byk -c list` reports `Unknown builtin`), `--list` cannot be combined with `-c` or `--scope`, and the `-h` pointer to the full list now reads `byk --list`
 
 ### Features
 

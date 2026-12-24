@@ -66,6 +66,29 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             1
         }
 
+        // `--list`：列出合并空间里的别名；可带一个可选计数。
+        Route::List { words } => finish(output::list::run(words, layout).map(|()| Outcome::Done)),
+        Route::ListConflict => {
+            eprintln!(
+                "{}",
+                tr!(
+                    "--list and -c cannot be combined",
+                    "--list 与 -c 不能同时使用"
+                )
+            );
+            1
+        }
+        Route::ListScopeConflict => {
+            eprintln!(
+                "{}",
+                tr!(
+                    "--list and --scope cannot be combined",
+                    "--list 与 --scope 不能同时使用"
+                )
+            );
+            1
+        }
+
         // `-c` 是内置命令的唯一入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
         Route::CommandUsage => output::page::render_command_usage(&builtin::all()),
         Route::Command { name, args } => finish(builtin::run(name, args, layout)),
