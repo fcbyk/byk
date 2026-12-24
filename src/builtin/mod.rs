@@ -1,9 +1,10 @@
-//! 内置命令：`check`、`config`、`completion`、`list`、`paths`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`list`、`paths`、`skill`、`tap`、`untap`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`config` 改 byk 设置；`skill` 装内嵌的 agent
 //! skill；`completion` 管当前 shell 的补全集成；`list` 列出合并空间的别名；
-//! `paths` 打印 CLI 主目录里的位置。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! `paths` 打印 CLI 主目录里的位置；`tap` / `untap` 管进合并空间的别名文件。
+//! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -11,6 +12,8 @@ pub(crate) mod config;
 pub(crate) mod list;
 pub(crate) mod paths;
 pub(crate) mod skill;
+pub(crate) mod tap;
+pub(crate) mod untap;
 
 use crate::i18n::{Text, trf};
 use crate::model::PathLayout;
@@ -61,6 +64,20 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "install or print the agent skill",
             zh: "安装或打印 agent skill",
+        },
+    ),
+    (
+        "tap",
+        Text {
+            en: "register an alias file for the merge space",
+            zh: "把别名文件注册进合并空间",
+        },
+    ),
+    (
+        "untap",
+        Text {
+            en: "unregister a tap",
+            zh: "注销一个 tap",
         },
     ),
 ];
@@ -132,6 +149,8 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
         "skill" => skill::describe(candidate),
+        "tap" => tap::describe(candidate),
+        "untap" => untap::describe(candidate),
         _ => None,
     }
 }
@@ -166,6 +185,8 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
+        "tap" => tap::run(args, layout).map(|()| Outcome::Done),
+        "untap" => untap::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -204,7 +225,16 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec!["check", "config", "completion", "list", "paths", "skill"]
+            vec![
+                "check",
+                "config",
+                "completion",
+                "list",
+                "paths",
+                "skill",
+                "tap",
+                "untap"
+            ]
         );
     }
 

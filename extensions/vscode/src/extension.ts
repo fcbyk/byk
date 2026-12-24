@@ -120,6 +120,16 @@ function addressText(address: AliasAddress): string {
 }
 
 /**
+ * The `--scope` CLI argument for a file key.
+ *
+ * A bare name addresses a tap in the CLI, so local files must be passed as
+ * explicit relative paths: `run` → `./run`, while `.` stays `.`.
+ */
+function scopeArg(scope: string): string {
+  return scope === '.' ? scope : `./${scope}`;
+}
+
+/**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips reserved metadata fields (--cmd, --cwd, etc.).
  * @param scope  The file key for `--scope`, e.g. "run" or "."
@@ -1040,7 +1050,7 @@ function runAliasTask(address: AliasAddress, cwd: string) {
     cwd,
     env: { [pathEnvKey()]: buildPath() },
   };
-  const command = ['byk', '--scope', address.scope, ...address.words].join(' ');
+  const command = ['byk', '--scope', scopeArg(address.scope), ...address.words].join(' ');
 
   // PowerShell treats @ as the splat operator — escape every @ with a backtick.
   // cmd.exe, bash, zsh don't need this, and backtick would be literal there.
@@ -1109,9 +1119,9 @@ function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   const resolveWords =
     address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
   const argSets: string[][] = [
-    ['--only-resolve', '--scope', address.scope, ...resolveWords],
-    ['-c', 'resolve', '--scope', address.scope, ...resolveWords],
-    ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
+    ['--only-resolve', '--scope', scopeArg(address.scope), ...resolveWords],
+    ['-c', 'resolve', '--scope', scopeArg(address.scope), ...resolveWords],
+    ['-c', 'print', 'resolve', '--json', '--scope', scopeArg(address.scope), ...address.words],
   ];
   for (const args of argSets) {
     let stdout: string;

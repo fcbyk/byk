@@ -9,14 +9,14 @@ byk 的命令行只有两条路：
 
 | 路 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <PATH>`、`--only-resolve`、`-c <命令>` |
+| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <tap \| 路径>`、`--only-resolve`、`-c <命令>` |
 | **别名** | 其余任何一个词，在合并空间里查找 |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配。
+选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配。
 
 ## 选项
 
@@ -24,11 +24,11 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 |------|------|
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
 | `-V, --version` | 版本、构建信息与安装路径 |
-| `--scope <PATH>` | 只在一个别名文件里执行 |
+| `--scope <tap \| 路径>` | 只在单个 tap 或文件里执行 |
 | `--only-resolve` | 把别名解析成 JSON 而不执行 |
 | `-c <命令>` | 运行一个内置命令 |
 
-`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`--scope` 的值是别名文件路径：绝对路径、相对当前目录的路径或 `~/` 均可，`.byk.json` 后缀可省略，目录取其下的匿名 `.byk.json`。`--only-resolve` 不吃固定值，后面直接跟别名路径与参数，也可以与 `--scope` 前后搭配。`byk hello --scope x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
+`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`--scope` 的值是 **tap 名**（不含 `.` 和 `/` 的裸名字）或**别名文件路径**（绝对路径、以 `./` 显式开头的相对路径或 `~/`），`.byk.json` 后缀可省略，目录取其下的匿名 `.byk.json`。`--only-resolve` 不吃固定值，后面直接跟别名路径与参数，也可以与 `--scope` 前后搭配。`byk hello --scope x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
 
 `--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`；`--only-resolve` 与 `-c` 同样互斥（`--only-resolve and -c cannot be combined`）。`--scope` 和 `--only-resolve` 可以同时使用，顺序不限。全局选项只在开头识别。
 
@@ -47,7 +47,7 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 Options:
   --version, -V   Print version
   --help, -h      Print help
-  --scope <PATH>  Run aliases from one file only
+  --scope <TAP | PATH>  Run aliases from one tap or file only
   --only-resolve  Print an alias's resolved JSON without running it
   -c <COMMAND>    Run a builtin command
 
@@ -79,6 +79,8 @@ installed at /opt/homebrew/bin/byk
 | `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk -c paths [alias-files] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
+| `byk -c tap [<名称> <文件>]` | 把别名文件注册为 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
+| `byk -c untap [<名称>]` | 注销一个 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
 
 - `-h` 在命令前后都能用：`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion` 的分层一样；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
@@ -109,6 +111,8 @@ Commands:
   list        list aliases in the merge space
   paths       print the directories byk uses
   skill       install or print the agent skill
+  tap         register an alias file for the merge space
+  untap       unregister a tap
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```
@@ -118,39 +122,44 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | 形式 | 说明 |
 |------|------|
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
-| `byk --scope <PATH> <别名路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
-| `byk --only-resolve [--scope <PATH>] <别名路径...> [参数...]` | 只解析成 JSON，不执行——见 [Resolve](/docs/cli/resolve) |
+| `byk --scope <tap \| 路径> <别名路径...> [参数...]` | 只在**这一个 tap 或文件**里按空格逐词下钻并执行 |
+| `byk --only-resolve [--scope <tap \| 路径>] <别名路径...> [参数...]` | 只解析成 JSON，不执行——见 [Resolve](/docs/cli/resolve) |
 
-合并空间只由当前目录里的别名文件组成，所有文件地位平等；没有全局别名目录。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `--scope` 指定其中一份。
+合并空间只由 **tap 过的**别名文件组成，所有 tap 地位平等。当前目录里的别名文件不会自动合并——用 `byk -c tap` 注册（见 [Tap](/docs/cli/tap)），或用 `--scope ./<名称>` 按路径调用。同名分组取并集；同一个叶子被多个 tap 定义就是冲突，`byk <key>` 会列出这些来源并拒绝执行，直到你用 `--scope` 指定其中一个。
 
 ```bash
 byk dev build                        # 合并空间路径
-byk --scope run build                # ./run.byk.json 的 build
+byk --scope demo build               # `demo` 这个 tap 的 build
+byk --scope ./run build              # ./run.byk.json 的 build
 ```
 
 两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `--cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
 
-### 文件作用域 `--scope`
+### 作用域 `--scope`
 
-`--scope` 的值是**别名文件路径**：绝对路径、相对当前目录的路径或 `~/` 均可，文件后缀 `.byk.json` 可以省略；如果路径是目录（或带结尾 `/`），就取该目录下的匿名 `.byk.json`。`.` 指当前目录的匿名文件。没有域名前缀，`work@ops` 这类写法报 `Invalid scope`。
+`--scope` 的值是 **tap 名**或**别名文件路径**，判断规则只有一条：裸名字 —— 不含 `.` 和 `/` —— 永远是 tap；其余都是路径。
+
+- tap 寻址：`byk --scope demo build` 跑 `demo` 这个 tap。裸名字不回退相对路径。没有这个 tap 时报 `No tap named demo`；当前目录恰好有同名 `.byk.json` 时，错误信息会提醒你相对路径必须以 `./` 开头。
+- 路径寻址：`./run` 指当前目录的 `run.byk.json`，`.` 指匿名 `.byk.json`，绝对路径与 `~/` 照写；`.byk.json` 后缀可省略，目录（或带结尾 `/`）取其匿名 `.byk.json`。相对路径必须以 `./` 开头——`byk --scope ../shared/ops build`、`byk --scope ./pkg/ build`。
 
 ```bash
-byk --scope ops deploy prod         # 当前目录 ./ops.byk.json
+byk --scope demo deploy prod        # `demo` 这个 tap
+byk --scope ./ops deploy prod       # 当前目录 ./ops.byk.json
 byk --scope . build                 # 当前目录匿名 ./.byk.json
 byk --scope ../shared/ops build     # 相对路径
 byk --scope /abs/path/ops build     # 绝对路径（后缀可省略）
-byk --scope pkg/ build              # 目录 pkg/ 下的匿名 .byk.json
+byk --scope ./pkg/ build            # 目录 pkg/ 下的匿名 .byk.json
 ```
 
-它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope ops resolve ...` 里的 `resolve` 就是那个文件里的别名。`--only-resolve` 与 `--scope` 搭配时同样只查那一个文件：`byk --only-resolve --scope ops build`（或 `byk --scope ops --only-resolve build`）。
+它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope ./ops resolve ...` 里的 `resolve` 就是那个文件里的别名。`--only-resolve` 与 `--scope` 搭配时同样只查那一个文件：`byk --only-resolve --scope ./ops build`（或 `byk --scope ./ops --only-resolve build`）。
 
 执行提示行里的别名身份使用别名文件的绝对路径，形如 `(/abs/path/ops.byk.json).deploy.prod`；顺序执行子进程也用该绝对路径调用 `--scope`。
 
-不给路径时列出文件里的全部别名（`byk --scope ops -h` 同义）；落到分组就列出子别名：
+不给路径时列出文件里的全部别名（`byk --scope ./ops -h` 同义）；落到分组就列出子别名：
 
 ```bash
-$ byk --scope ops
-Usage: byk --scope ops [SUB_ALIAS]... [ARGS]...
+$ byk --scope ./ops
+Usage: byk --scope ./ops [SUB_ALIAS]... [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -162,30 +171,36 @@ Sub Aliases:
 - 文件不存在 → `Alias file not found: run`（回显你写的路径值）
 - 文件存在但无法加载 → `Alias file cannot be loaded: run`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in run: deploy prd`，并列出同层可替换的 key
-- 固定元数据名称不能作为别名路径段：`--scope run --cmd`；其他以 `-` 开头的 key 可寻址
+- 固定元数据名称不能作为别名路径段：`--scope ./run --cmd`；其他以 `-` 开头的 key 可寻址
 
 以上都以退出码 1 结束。固定元数据名称不能作为别名路径；其他 `$` 或 `-` 开头的别名可正常使用。顶层 `-` 开头别名需要用 `--` 结束 CLI 选项解析。`--scope` 的值不合法（如 `byk --scope work@ops`）报 `Invalid scope`。
 
 ### 只看用法
 
-`--scope` 不带路径时，打印这个选项的用法和它能取的路径：
+`--scope` 不带值时，打印这个选项的用法：tap 寻址规则、已注册的 tap、以及它能取的路径：
 
 ```bash
 $ byk --scope
 
-Usage: byk --scope <PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk --scope <TAP | PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
+
+Taps:
+  <name>            A registered tap: `byk -c tap <name> <file>`; bare `byk -c
+                    tap` lists them
+  demo              /home/u/shared/demo.byk.json
 
 Paths:
-  <name>              `<name>.byk.json` in the current directory
-  .                   The anonymous `.byk.json` in the current directory
-  <dir>/              The anonymous `.byk.json` inside the `<dir>` directory
-  /abs/path/<name>    `<name>.byk.json` at an absolute path
+  ./<name>          `<name>.byk.json` in the current directory
+  .                 The anonymous `.byk.json` in the current directory
+  <dir>/            The anonymous `.byk.json` inside the `<dir>` directory
+  /abs/path/<name>  `<name>.byk.json` at an absolute path
 
+A bare name (no `.` or `/`) is always a tap and never falls back to a relative path; relative paths must start with `./`.
 `<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.
-Aliases come from that file only; without --scope, from the merged space.
+Aliases come from that target only; without --scope, from the merged space (tap files only).
 ```
 
-`<name>` 代表当前目录的命名别名文件，`.` 代表当前目录的匿名文件，`<dir>/` 代表目录下的匿名文件，`/abs/path/<name>` 代表任意绝对路径。
+`./<name>` 代表当前目录的命名别名文件，`.` 代表当前目录的匿名文件，`<dir>/` 代表目录下的匿名文件，`/abs/path/<name>` 代表任意绝对路径。已注册的 tap 列在 `Taps:` 下，附绝对路径（缺失的会标注）。
 
 ### 诊断
 
@@ -229,8 +244,8 @@ Run byk -c check for details
 补全跟着这两条路走：
 
 - 第一个词只补合并别名与全局选项；
-- `--scope ` 之后补路径：目录候选带 `/`，`*.byk.json` 文件保留完整后缀，支持相对路径、绝对路径与 `~/`；选定文件后只补那个文件里的 key；
-- `--only-resolve` 之后按别名路径补全，与直接调用一致；`--only-resolve --scope <PATH> ` 只补那个文件里的 key。
+- `--scope ` 之后补 tap 名与路径：已注册的 tap 名与带 `/` 的目录候选、保留完整后缀的 `*.byk.json` 文件一起出现，支持相对路径、绝对路径与 `~/`；选定目标后只补那个目标里的 key；
+- `--only-resolve` 之后按别名路径补全，与直接调用一致；`--only-resolve --scope <目标> ` 只补那个目标里的 key。
 
 zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"comp": "byk -c completion ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
 

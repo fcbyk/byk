@@ -70,37 +70,45 @@ fn page_with(loaded: &resolve::LoadedAliases) -> Vec<String> {
     lines
 }
 
-/// `byk --scope` 没跟文件：这个选项的用法，加上它能取的值。
+/// `byk --scope` 没跟值：这个选项的用法，加上 tap 与路径两种取值。
 ///
-/// 文件清单只在这里出现：`-h` 里没有它，文件已经只是 `--scope` 的取值。
-pub(crate) fn render_scope_usage() -> i32 {
-    for line in scope_page() {
+/// tap 清单只在这里出现：`-h` 里没有它，注册表跟着这个选项一起出现。
+pub(crate) fn render_scope_usage(layout: &PathLayout) -> i32 {
+    for line in scope_page(layout) {
         println!("{line}");
     }
     1
 }
 
-fn scope_page() -> Vec<String> {
-    let files = path_rows();
-    let label_width = files
-        .iter()
-        .map(|(label, _)| label.len())
-        .max()
-        .unwrap_or(0);
+fn scope_page(layout: &PathLayout) -> Vec<String> {
+    let taps = tap_rows(layout);
+    let paths = path_rows();
+    let rows: Vec<&(String, String)> = taps.iter().chain(paths.iter()).collect();
+    let label_width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
     let terminal_width = display::get_terminal_width() as usize;
 
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
         tr!(
-            "byk --scope <PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...",
-            "byk --scope <路径> [别名 [子别名]...] [参数]..."
+            "byk --scope <TAP | PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+            "byk --scope <tap | 路径> [别名 [子别名]...] [参数]..."
         ),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push(tr!("Paths:", "路径:").green().bold().to_string());
-    lines.extend(table::two_column(&files, label_width, terminal_width));
+    lines.push(tr!("Taps:", "Tap:").green().bold().to_string());
+    lines.extend(table::two_column(&taps, label_width, terminal_width));
     lines.push(String::new());
+    lines.push(tr!("Paths:", "路径:").green().bold().to_string());
+    lines.extend(table::two_column(&paths, label_width, terminal_width));
+    lines.push(String::new());
+    lines.push(
+        tr!(
+            "A bare name (no `.` or `/`) is always a tap and never falls back to a relative path; relative paths must start with `./`.",
+            "裸名字（不含 `.` 和 `/`）永远是 tap，不回退相对路径；相对路径必须以 `./` 开头。"
+        )
+        .into(),
+    );
     lines.push(
         tr!(
             "`<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.",
@@ -110,8 +118,8 @@ fn scope_page() -> Vec<String> {
     );
     lines.push(
         tr!(
-            "Aliases come from that file only; without --scope, from the merged space.",
-            "别名只来自该文件；不带 --scope 时来自合并空间。"
+            "Aliases come from that target only; without --scope, from the merged space (tap files only).",
+            "别名只来自该目标；不带 --scope 时来自合并空间（只有 tap 文件）。"
         )
         .into(),
     );
@@ -165,8 +173,11 @@ fn option_rows() -> Vec<(String, String)> {
         ("--version, -V", tr!("Print version", "打印版本")),
         ("--help, -h", tr!("Print help", "打印帮助")),
         (
-            "--scope <PATH>",
-            tr!("Run aliases from one file only", "只在一个文件里运行别名"),
+            "--scope <TAP | PATH>",
+            tr!(
+                "Run aliases from one tap or file only",
+                "只在单个 tap 或文件里运行别名"
+            ),
         ),
         (
             "--only-resolve",
@@ -182,11 +193,34 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Paths:` 的每一行：命名文件、当前目录匿名文件、目录下的匿名文件与绝对路径。
+/// `Taps:` 的行：第一行是注册写法，随后是已注册的 tap（指向缺失的标注出来）。
+fn tap_rows(layout: &PathLayout) -> Vec<(String, String)> {
+    let mut rows = vec![(
+        "<name>".to_string(),
+        tr!(
+            "A registered tap: `byk -c tap <name> <file>`; bare `byk -c tap` lists them",
+            "已注册的 tap：byk -c tap <名称> <文件> 注册；裸调用 byk -c tap 列出"
+        )
+        .to_string(),
+    )];
+
+    let missing = tr!("(missing)", "（缺失）");
+    for (name, path) in crate::model::taps::load(&layout.config_path()) {
+        let marker = if path.is_file() {
+            String::new()
+        } else {
+            format!(" {missing}")
+        };
+        rows.push((name, format!("{}{}", path.display(), marker)));
+    }
+    rows
+}
+
+/// `Paths:` 的每一行：当前目录文件、当前目录匿名文件、目录下的匿名文件与绝对路径。
 fn path_rows() -> Vec<(String, String)> {
     vec![
         (
-            "<name>".to_string(),
+            "./<name>".to_string(),
             tr!(
                 "`<name>.byk.json` in the current directory",
                 "当前目录下的 `<name>.byk.json`"
@@ -278,6 +312,7 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::taps;
     use std::path::Path;
 
     fn strip_ansi(s: &str) -> String {
@@ -322,7 +357,10 @@ mod tests {
     fn page_orders_usage_options_aliases() {
         let tmp = tempfile::tempdir().unwrap();
         let layout = layout_at(tmp.path());
-        std::fs::write(tmp.path().join("demo.byk.json"), r#"{"hello": "echo hi"}"#).unwrap();
+        let demo = tmp.path().join("demo.byk.json");
+        std::fs::write(&demo, r#"{"hello": "echo hi"}"#).unwrap();
+        // 合并空间只装 tap：帮助页要展示的别名来自注册表
+        taps::set(&layout.config_path(), "demo", &demo).unwrap();
 
         let lines = plain(&page_at(&layout, tmp.path()));
 
@@ -346,12 +384,21 @@ mod tests {
     }
 
     #[test]
-    fn scope_page_lists_the_paths_it_accepts() {
-        let lines = plain(&scope_page());
+    fn scope_page_lists_taps_and_the_paths_it_accepts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = layout_at(tmp.path());
+        let demo = tmp.path().join("demo.byk.json");
+        std::fs::write(&demo, "{}").unwrap();
+        taps::set(&layout.config_path(), "demo", &demo).unwrap();
 
-        assert!(lines[1].starts_with("Usage: byk --scope <PATH>"));
-        assert!(position(&lines, "Paths:") > 1);
+        let lines = plain(&scope_page(&layout));
+
+        assert!(lines[1].starts_with("Usage: byk --scope <TAP | PATH>"));
+        assert!(position(&lines, "Taps:") > 1);
+        assert!(position(&lines, "Paths:") > position(&lines, "Taps:"));
         assert!(lines.iter().any(|line| line.starts_with("  <name>")));
+        assert!(lines.iter().any(|line| line.starts_with("  demo ")));
+        assert!(lines.iter().any(|line| line.starts_with("  ./<name>")));
         assert!(lines.iter().any(|line| line.starts_with("  .  ")));
         assert!(lines.iter().any(|line| line.starts_with("  <dir>/")));
         assert!(
@@ -398,7 +445,7 @@ mod tests {
         let rows = path_rows();
         let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
 
-        assert_eq!(labels, ["<name>", ".", "<dir>/", "/abs/path/<name>"]);
+        assert_eq!(labels, ["./<name>", ".", "<dir>/", "/abs/path/<name>"]);
         assert_eq!(rows[0].1, "`<name>.byk.json` in the current directory");
         assert_eq!(
             rows[1].1,
@@ -475,7 +522,7 @@ mod tests {
         };
         assert_eq!(
             column("Print version"),
-            column("Run aliases from one file only")
+            column("Run aliases from one tap or file only")
         );
     }
 

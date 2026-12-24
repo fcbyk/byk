@@ -3,6 +3,7 @@
 pub(crate) mod config;
 mod keys;
 mod paths;
+pub(crate) mod taps;
 mod types;
 
 pub(crate) use config::Config;

@@ -1,0 +1,65 @@
+---
+title: Tap
+description: Register alias files for the merged space — byk -c tap / byk -c untap
+---
+
+# Tap
+
+A **tap** is a registered alias file: a name plus an absolute path, recorded in `~/.byk/cli/byk.config.json` under the `taps` field. The file is not copied or moved — the tap points at it where it lives.
+
+Only tapped files enter the **merged space**. Alias files sitting in the current directory are not merged automatically; they are reachable only through `--scope` with an explicit `./` path. This makes the merged space explicit: what `byk <key>` can run is exactly what you registered.
+
+## Commands
+
+| Form | What it does |
+|------|--------------|
+| `byk -c tap` | Lists registered taps: name, absolute path, missing targets marked |
+| `byk -c tap <name> <file>` | Registers `<file>` as the tap `<name>` |
+| `byk -c untap <name>` | Unregisters the tap; the alias file itself is untouched |
+| `byk -c untap` | Same listing as bare `byk -c tap` |
+
+```bash
+$ byk -c tap
+demo   /home/u/shared/demo.byk.json
+ops    /home/u/work/ops.byk.json
+ghost  /home/u/old/ghost.byk.json  (missing)
+```
+
+A tap pointing at a deleted or moved file stays listed with a `(missing)` marker and reports an error in the banner diagnostics until you fix or remove it.
+
+## Registering
+
+```bash
+byk -c tap demo ./demo.byk.json   # current directory
+byk -c tap shared ~/shared.byk.json
+byk -c tap ops ./ops/             # a directory uses its anonymous .byk.json
+```
+
+- The file must exist at registration time; the recorded path is canonicalized to an absolute one, so `.` / `..` and symlinks are resolved once, at registration.
+- The file-argument grammar matches `--scope` path addressing: the `.byk.json` suffix may be omitted, and a directory (or trailing `/`) uses its anonymous `.byk.json`.
+- Tap names follow the alias file-name rules: letters, digits, `-`, `_`, and CJK ideographs — never `.` or `/`. Invalid names are rejected.
+- Re-registering an existing name updates where it points; nothing else changes.
+- Registration writes only the `taps` field; other settings in `byk.config.json` are preserved. If the config file cannot be read as JSON, writes are refused until it is fixed.
+
+## Tap addressing in `--scope`
+
+A bare `--scope` value — no `.` and no `/` — addresses a tap:
+
+```bash
+byk --scope demo build            # the `demo` tap
+byk --only-resolve --scope demo build
+```
+
+A bare name never falls back to a relative path. A miss reports `No tap named <name>`; when a same-named `.byk.json` exists in the current directory, the message reminds you that relative paths must start with `./`:
+
+```text
+No tap named hello
+Hint: register one with `byk -c tap hello <alias file>`; registered taps are listed by `byk -c tap`
+Note: hello.byk.json exists in the current directory; relative paths must start with `./` (use `--scope ./hello`)
+```
+
+Everything else is path addressing — see [Overview](/docs/cli/commands#scope-scope). Completion offers tap names next to file paths after `--scope`.
+
+## Semantics inside the merge space
+
+Tapped files merge like any other source: groups union, a leaf defined by two taps is a conflict, and `--private: true` keeps a subtree out of the merged space while `--scope <tap>` still reaches it. The tap's name is the file key shown in diagnostics, suggestions, and `--only-resolve` output.

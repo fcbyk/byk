@@ -32,17 +32,18 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
-        List<String> onlyResolveArgs = new ArrayList<>(List.of("--only-resolve", "--scope", address.scope()));
+        String scope = BykAliases.scopeArg(address.scope());
+        List<String> onlyResolveArgs = new ArrayList<>(List.of("--only-resolve", "--scope", scope));
         if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
             onlyResolveArgs.add("--");
         }
         onlyResolveArgs.addAll(address.words());
-        List<String> resolveArgs = new ArrayList<>(List.of("-c", "resolve", "--scope", address.scope()));
+        List<String> resolveArgs = new ArrayList<>(List.of("-c", "resolve", "--scope", scope));
         if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
             resolveArgs.add("--");
         }
         resolveArgs.addAll(address.words());
-        List<String> legacyArgs = new ArrayList<>(List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
+        List<String> legacyArgs = new ArrayList<>(List.of("-c", "print", "resolve", "--json", "--scope", scope));
         legacyArgs.addAll(address.words());
         List<List<String>> argSets = List.of(onlyResolveArgs, resolveArgs, legacyArgs);
         for (List<String> prefix : argSets) {

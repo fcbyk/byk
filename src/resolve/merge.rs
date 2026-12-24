@@ -3,13 +3,17 @@
 //! 文件之间没有优先级：叶子被重复定义时记为冲突，分组子节点取并集。
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use super::scan::scan_alias_files;
+use super::scan::{parse_alias_file_as, scan_alias_files};
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
+use crate::model::taps;
 use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
 use crate::resolve::{
-    DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
+    Diagnostic, DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
     parse_private, to_alias_definition, to_alias_value,
 };
 use crate::utils::path::canonical;
@@ -218,6 +222,9 @@ pub fn load_merged(layout: &PathLayout) -> MergedConfig {
 }
 
 /// 同 [`load_merged`]，但保留扫描诊断供 banner 与 `check` 使用。
+///
+/// 合并空间只装 tap 注册表里的文件；当前目录下的别名文件不再自动进入，
+/// 只能经 `--scope` 用相对路径显式执行。
 pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
     load_report_at(layout, layout.work_dir())
 }
@@ -229,6 +236,8 @@ pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> 
 }
 
 /// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
+///
+/// `check` 仍扫当前目录：tap 管合并空间，本地文件的体检不分家。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     scan_at(layout, layout.work_dir())
 }
@@ -239,12 +248,12 @@ pub(crate) fn load_merged_aliases_at(
     layout: &PathLayout,
     cwd: &Path,
 ) -> (MergedConfig, Vec<AliasFile>) {
-    let scanned = scan_at(layout, cwd);
+    let scanned = scan_taps(layout, cwd);
     let merged = merge_at(&scanned.files);
     (merged, scanned.files)
 }
 
-/// 只扫当前目录。
+/// 只扫当前目录（`check` 用）。
 fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
@@ -267,8 +276,64 @@ fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     }
 }
 
+/// 加载 tap 注册表里的文件；key 用 tap 名，与文件名无关。
+fn scan_taps(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
+    let vars = build_builtin_table(&layout.root_dir, cwd);
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    let mut files: Vec<AliasFile> = Vec::new();
+    let mut seen = 0usize;
+
+    for (name, path) in taps::load(&layout.config_path()) {
+        seen += 1;
+        match fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => {}
+            Ok(_) => diagnostics.push(Diagnostic::error(
+                &path,
+                tr!("tap target is not a regular file", "tap 指向的不是普通文件"),
+            )),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => diagnostics.push(Diagnostic::error(
+                &path,
+                trf!(
+                    "tap {} points to a missing file: {}",
+                    "tap {} 指向的文件不存在：{}",
+                    name,
+                    path.display()
+                ),
+            )),
+            Err(e) => diagnostics.push(Diagnostic::error(
+                &path,
+                trf!(
+                    "cannot inspect tap {}: {}",
+                    "无法检查 tap {}：{}",
+                    name,
+                    e
+                ),
+            )),
+        }
+        if let Some(file) = parse_alias_file_as(&path, &name, &vars, &mut diagnostics) {
+            files.push(file);
+        }
+    }
+
+    diagnostics.sort_by(|a, b| {
+        a.path
+            .cmp(&b.path)
+            .then(a.level.cmp(&b.level))
+            .then(a.message.cmp(&b.message))
+    });
+    files.sort_by(|a, b| a.key.cmp(&b.key));
+
+    ScannedAliases {
+        files,
+        report: DiagnosticReport {
+            scanned: seen,
+            items: diagnostics,
+        },
+    }
+}
+
 fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
-    let scanned = scan_at(layout, cwd);
+    let scanned = scan_taps(layout, cwd);
     LoadedAliases {
         merged: merge_at(&scanned.files),
         report: scanned.report,
@@ -411,7 +476,7 @@ pub fn resolve_merged_group<'a>(
 mod tests {
     use super::*;
     use crate::model::{AliasValue, MergedNode};
-    use crate::resolve::render_command;
+    use crate::resolve::{Level, render_command};
     use std::fs;
 
     /// 构造一个 CLI 根 + 工作目录布局，返回 (临时目录, 布局, 工作目录)
@@ -421,6 +486,13 @@ mod tests {
         fs::create_dir_all(&cwd).unwrap();
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), cwd.clone());
         (tmp, layout, cwd)
+    }
+
+    /// 写一个别名文件并注册为同名 tap；合并空间只装 tap。
+    fn tapped(layout: &PathLayout, cwd: &Path, stem: &str, content: &str) {
+        let path = cwd.join(format!("{stem}.byk.json"));
+        fs::write(&path, content).unwrap();
+        taps::set(&layout.config_path(), stem, &path).unwrap();
     }
 
     fn make_alias(cmd: &str) -> ResolvedAlias {
@@ -691,15 +763,16 @@ mod tests {
     #[test]
     fn group_paths_override_file_level_without_merging() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "--paths": ["./file"],
                 "top": "echo top",
                 "g": { "--paths": ["./group"], "a": "echo a" }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(resolved(&merged, &["top"]).unwrap().paths, vec!["./file"]);
@@ -712,8 +785,10 @@ mod tests {
     #[test]
     fn alias_paths_override_group_without_merging() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "--paths": ["./file"],
                 "g": {
@@ -722,8 +797,7 @@ mod tests {
                     "inherit": "echo inherit"
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -739,8 +813,10 @@ mod tests {
     #[test]
     fn empty_alias_paths_clears_inherited() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "--paths": ["./file"],
                 "g": {
@@ -748,8 +824,7 @@ mod tests {
                     "system": { "--cmd": "python", "--paths": [] }
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
@@ -763,14 +838,15 @@ mod tests {
     #[test]
     fn invalid_group_paths_fall_back_to_inherited() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "--paths": ["./file"],
                 "g": { "--paths": "./typo", "a": "echo a" }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -782,16 +858,17 @@ mod tests {
     #[test]
     fn invalid_alias_paths_fall_back_to_group() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "g": {
                     "--paths": ["./group"],
                     "a": { "--cmd": "echo a", "--paths": 42 }
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -803,8 +880,10 @@ mod tests {
     #[test]
     fn group_alias_paths_apply_to_its_children() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "g": {
                     "--cmd": "echo g",
@@ -812,8 +891,7 @@ mod tests {
                     "c": "echo c"
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         // 叶子互斥：--cmd 与子节点并存 → --cmd 被忽略，g 降级为纯分组。
@@ -824,16 +902,17 @@ mod tests {
     #[test]
     fn group_description_is_retained_on_the_group_node() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "win": {
                     "--desc": "创建软链接，需要管理员权限",
                     "创建目录": "cmd /c mkdir"
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("win").unwrap();
@@ -848,8 +927,8 @@ mod tests {
     #[test]
     fn the_same_leaf_from_two_files_is_a_conflict() {
         let (_tmp, layout, cwd) = project();
-        fs::write(cwd.join("g.byk.json"), r#"{"dev": "echo alias"}"#).unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+        tapped(&layout, &cwd, "g", r#"{"dev": "echo alias"}"#);
+        tapped(&layout, &cwd, "p", r#"{"dev": "echo local"}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
@@ -860,12 +939,13 @@ mod tests {
     #[test]
     fn a_conflict_stops_before_later_tokens() {
         let (_tmp, layout, cwd) = project();
-        fs::write(cwd.join("g.byk.json"), r#"{"aaa": {"bbb": "echo alias"}}"#).unwrap();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(&layout, &cwd, "g", r#"{"aaa": {"bbb": "echo alias"}}"#);
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"aaa": {"bbb": "echo local", "ccc": "echo ccc"}}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) =
@@ -877,12 +957,8 @@ mod tests {
     #[test]
     fn a_leaf_and_a_group_at_the_same_path_conflict() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+        tapped(&layout, &cwd, "g", r#"{"dev": {"build": "echo build"}}"#);
+        tapped(&layout, &cwd, "p", r#"{"dev": "echo local"}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("dev").unwrap();
@@ -896,12 +972,13 @@ mod tests {
     #[test]
     fn group_description_is_dropped_when_multiple_files_contribute() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "g",
             r#"{"dev": {"--desc": "别名组", "build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+        );
+        tapped(&layout, &cwd, "p", r#"{"dev": {"test": "echo test"}}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let node = merged.get("dev").unwrap();
@@ -914,12 +991,13 @@ mod tests {
     #[test]
     fn a_metadata_only_group_does_not_count_as_a_merge() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "g",
             r#"{"dev": {"--desc": "别名组", "build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"--cwd": "."}}"#).unwrap();
+        );
+        tapped(&layout, &cwd, "p", r#"{"dev": {"--cwd": "."}}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert_eq!(
@@ -936,12 +1014,13 @@ mod tests {
     #[test]
     fn private_file_skips_merge_but_stays_scannable() {
         let (_tmp, layout, cwd) = project();
-        fs::write(cwd.join("g.byk.json"), r#"{"dev": "echo alias"}"#).unwrap();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(&layout, &cwd, "g", r#"{"dev": "echo alias"}"#);
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"--private": true, "dev": "echo local"}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolved(&merged, &["dev"]).unwrap();
@@ -952,8 +1031,10 @@ mod tests {
     #[test]
     fn private_group_hides_subtree_and_child_can_reexpose() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{
                 "open": "echo open",
                 "group": {
@@ -962,8 +1043,7 @@ mod tests {
                     "shown": { "--private": false, "deep": "echo deep" }
                 }
             }"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["open"]).is_some());
@@ -974,11 +1054,12 @@ mod tests {
     #[test]
     fn private_alias_hides_only_itself() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"hidden": { "--cmd": "echo hidden", "--private": true }, "open": "echo open"}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["hidden"]).is_none());
@@ -989,11 +1070,12 @@ mod tests {
     #[test]
     fn fully_private_file_leaves_no_merged_nodes() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"--private": true, "hidden": "echo hidden", "group": {"deep": "echo deep"}}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         assert!(merged.is_empty(), "整份 private 文件的合并树应为空");
@@ -1003,12 +1085,8 @@ mod tests {
     #[test]
     fn top_level_groups_merge_children_from_every_file() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"test": "echo test"}}"#).unwrap();
+        tapped(&layout, &cwd, "g", r#"{"dev": {"build": "echo build"}}"#);
+        tapped(&layout, &cwd, "p", r#"{"dev": {"test": "echo test"}}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["dev", "test"]).is_some());
@@ -1021,12 +1099,8 @@ mod tests {
     #[test]
     fn a_metadata_only_top_level_key_does_not_shadow() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(cwd.join("p.byk.json"), r#"{"dev": {"--cwd": "."}}"#).unwrap();
+        tapped(&layout, &cwd, "g", r#"{"dev": {"build": "echo build"}}"#);
+        tapped(&layout, &cwd, "p", r#"{"dev": {"--cwd": "."}}"#);
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
@@ -1038,16 +1112,13 @@ mod tests {
     #[test]
     fn a_private_top_level_key_does_not_shadow() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(&layout, &cwd, "g", r#"{"dev": {"build": "echo build"}}"#);
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"dev": {"--private": true, "test": "echo test"}}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(
@@ -1059,16 +1130,13 @@ mod tests {
     #[test]
     fn a_reexposed_subtree_merges_with_other_files() {
         let (_tmp, layout, cwd) = project();
-        fs::write(
-            cwd.join("g.byk.json"),
-            r#"{"dev": {"build": "echo build"}}"#,
-        )
-        .unwrap();
-        fs::write(
-            cwd.join("p.byk.json"),
+        tapped(&layout, &cwd, "g", r#"{"dev": {"build": "echo build"}}"#);
+        tapped(
+            &layout,
+            &cwd,
+            "p",
             r#"{"dev": {"--private": true, "shown": {"--private": false, "test": "echo test"}}}"#,
-        )
-        .unwrap();
+        );
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         assert!(resolved(&merged, &["dev", "shown", "test"]).is_some());
@@ -1076,5 +1144,28 @@ mod tests {
             resolved(&merged, &["dev", "build"]).is_some(),
             "重新暴露的部分与其他文件的子节点取并集"
         );
+    }
+
+    #[test]
+    fn local_files_do_not_merge_without_a_tap() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(cwd.join("p.byk.json"), r#"{"dev": "echo local"}"#).unwrap();
+
+        let (merged, files) = load_merged_aliases_at(&layout, &cwd);
+        assert!(merged.is_empty(), "未 tap 的本地文件不进合并空间");
+        assert!(files.is_empty());
+    }
+
+    #[test]
+    fn a_missing_tap_file_is_reported_but_does_not_block_others() {
+        let (_tmp, layout, cwd) = project();
+        taps::set(&layout.config_path(), "ghost", &cwd.join("ghost.byk.json")).unwrap();
+        tapped(&layout, &cwd, "p", r#"{"dev": "echo local"}"#);
+
+        let loaded = load_merged_aliases_report_at(&layout, &cwd);
+        assert!(resolved(&loaded.merged, &["dev"]).is_some());
+        assert!(loaded.report.items.iter().any(|diagnostic| {
+            diagnostic.level == Level::Error && diagnostic.message.contains("ghost")
+        }));
     }
 }

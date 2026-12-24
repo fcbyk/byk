@@ -23,38 +23,44 @@ Create `run.byk.json` in your project root:
 }
 ```
 
-### Run It Directly
+### Register It as a Tap
+
+The merged space only contains **taps** — alias files registered with `byk -c tap`. Current-directory files are not merged automatically.
 
 ```bash
+byk -c tap run ./run.byk.json    # register: name + file (recorded in ~/.byk/cli/byk.config.json)
+byk -c tap                       # list registered taps
 byk build
 byk test
 byk deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default. So short names work the moment you enter the directory; if a name exists in more than one file, it is a conflict and `byk <key>` asks you to pick a file.
+If a name exists in more than one tap, it is a conflict and `byk <key>` asks you to pick a source.
 
 ### Keep It Out of the Directory
 
-Some files belong to a single script and shouldn't show up under a merged-space path. Add `--private: true`:
+Some files belong to a single script and shouldn't show up under a merged-space path. Just don't tap them — address the file directly with `--scope ./run`:
 
 ```json title="run.byk.json"
 {
-  "--private": true,
   "dev": "go run ./cmd/api"
 }
 ```
 
 ```bash
-byk dev                  # not found
-byk --scope run dev       # the only way to call it
+byk dev                       # not found
+byk --scope ./run dev         # path addressing: explicit ./ required
 ```
 
-### Current Directory Only
+`--private: true` still works for subtaps you don't want merged even after tapping.
 
-Alias files are read from the current directory only; there is no global directory. To reuse a file, place it in the directory of the project that needs it.
+### Taps Are Global, Files Are Local
+
+Alias files are read from the current directory only; there is no per-project scan of subdirectories. A tap records an absolute path, so once registered it works from any directory. Re-registering a name points it at a new file.
 
 ### Going Further
 
+- [Taps](/docs/cli/tap) — `byk -c tap` / `byk -c untap`, tap addressing in `--scope`
 - [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, file scope
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
 - [Overview](/docs/cli/commands) — `-h` / `-V` / `--scope`, alias lookup, reserved words

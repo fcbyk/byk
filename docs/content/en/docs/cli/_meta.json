@@ -38,5 +38,10 @@
     "type": "file",
     "name": "skill",
     "label": "Skill"
+  },
+  {
+    "type": "file",
+    "name": "tap",
+    "label": "Tap"
   }
 ]

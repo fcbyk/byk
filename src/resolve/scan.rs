@@ -219,6 +219,16 @@ fn parse_alias_file(
         return None;
     }
 
+    parse_alias_file_as(path, &build_file_key(stem), vars, diagnostics)
+}
+
+/// 按指定文件 key 解析；tap 文件用 tap 名当 key，与文件名无关。
+pub(crate) fn parse_alias_file_as(
+    path: &Path,
+    key: &str,
+    vars: &VarTable,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<AliasFile> {
     let (mut data, source_path) = match load_document(path, vars, path, diagnostics) {
         Ok(loaded) => loaded,
         Err(reason) => {
@@ -324,7 +334,7 @@ fn parse_alias_file(
         },
     };
 
-    let file_key = build_file_key(stem);
+    let file_key = key.to_string();
     let display = display_identity(&file_key, "");
     validate_aliases(obj, &display, doc, owner, diagnostics);
     normalize_command_arrays(obj);

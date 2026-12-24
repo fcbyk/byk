@@ -30,6 +30,7 @@ pub use merge::{
 };
 pub(crate) use scan::list_alias_files;
 pub use scope::{load_scope_file, resolve_scope_arg};
+pub(crate) use scope::resolve_alias_file_path;
 #[cfg(test)]
 pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};

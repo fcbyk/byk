@@ -49,20 +49,21 @@ byk -c completion install
 byk hello
 ```
 
-byk 只扫描当前目录里的 `*.byk.json`，没有全局别名目录；`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定文件。
+byk 的合并空间里只有 **tap** —— 用 `byk -c tap <名称> <文件>` 注册过的别名文件（记录在 `~/.byk/cli/byk.config.json`）。当前目录的文件不会自动合并；想用短名字调用的，注册进来就好。同名分组跨 tap 取并集；同一个叶子被两个 tap 定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `--scope` 指定其中一个。
 
-只在一个文件里找别名时，加 `--scope <PATH>`：
+只在单个 tap 或文件里找别名时，加 `--scope <tap | 路径>`：
 
 ```bash
-byk --scope hello hello
+byk --scope demo hello           # 裸名字：`demo` 这个 tap
+byk --scope ./hello hello        # 显式路径：当前目录的 ./hello.byk.json
 ```
 
-`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。`--scope` 的值是别名文件路径：绝对路径、相对当前目录的路径或 `~/` 均可，`.byk.json` 后缀可省略；目录取其下的匿名 `.byk.json`，`.` 指当前目录匿名文件。`byk --scope` 不带路径则列出用法与路径写法。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
+`--scope` 之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个目标。裸名字——不含 `.` 和 `/`——永远是 tap，不回退相对路径。其余写法是文件路径：绝对路径、以 `./` 显式开头的相对路径或 `~/`，`.byk.json` 后缀可省略；目录取其下的匿名 `.byk.json`，`.` 指当前目录匿名文件。`byk --scope` 不带值则列出用法、已注册的 tap 与路径写法。如果某段别名只想被 `--scope` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
 
 ## 一个命令是怎么执行的
 
 1. byk 只看第一个 token：`-h` / `-V` / `--scope` / `-c`，否则一律按别名路径查找
-2. `--scope` 连它的值（别名文件路径）一起吃掉，之后只在这个文件里找别名；`-c` 连命令名一起吃掉，之后归那个内置命令自己解释
+2. `--scope` 连它的值（tap 名或别名文件路径）一起吃掉，之后只在这个目标里找别名；`-c` 连命令名一起吃掉，之后归那个内置命令自己解释
 3. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 4. 替换变量（`${byk_dir}` / `${file_dir}` 与 `--var`），解析参数占位符
 5. 在 `--cwd` 下执行命令；未命中则列出候选并退出 1
@@ -70,6 +71,7 @@ byk --scope hello hello
 ## 接下来的阅读顺序
 
 - [概述](/docs/cli/commands) —— 选项、别名查找、`--scope`、内置命令与匹配顺序
+- [Tap](/docs/cli/tap) —— `byk -c tap` / `byk -c untap`：合并空间里的别名文件
 - [Check](/docs/cli/check) —— `byk -c check`：检查别名文件，有问题就退出 1
 - [List](/docs/cli/list) —— `byk -c list [数量]`：合并空间里的全部别名
 - [Paths](/docs/cli/paths) —— `byk -c paths [alias-files] [--json]`：byk 使用的目录与扫描到的别名文件

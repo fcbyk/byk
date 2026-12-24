@@ -1,4 +1,8 @@
-//! 文件作用域执行：`--scope <PATH>` 只在一个别名文件里找别名。
+//! 文件作用域执行：`--scope <目标>` 只在一个别名文件里找别名。
+//!
+//! 寻址分两类：裸名字（不含 `.` 和 `/`）是 tap 寻址，直接写名字就是执行
+//! 那个 tap 的别名，不回退到相对路径；其余写法（`./hello`、`.`、`<dir>/`、
+//! 绝对路径、`~/`）都是路径寻址。
 
 use std::ffi::OsString;
 use std::fs;
@@ -9,6 +13,7 @@ use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file_at;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
+use crate::model::taps;
 use crate::model::{AliasFile, MergedConfig, ResolvedAlias};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 use crate::utils::path::expand_home;
@@ -24,12 +29,71 @@ pub struct ScopeTarget {
     pub label: String,
 }
 
-/// 解析 `--scope <PATH>`：
+/// 解析 `--scope <目标>`：
 ///
+/// - 裸名字（不含 `.` 和 `/`）→ tap 寻址，查注册表，不回退相对路径；
 /// - 路径是目录（或带结尾分隔符）→ 该目录下的 `.byk.json`；
 /// - 否则视为文件名，省略 `.byk.json` 时自动补上；
 /// - 支持绝对路径、相对当前目录的路径与 `~/`。
 pub fn resolve_scope_arg(layout: &PathLayout, arg: &str) -> Result<ScopeTarget, String> {
+    if arg.is_empty() {
+        return Err(invalid_scope_arg(arg));
+    }
+    if is_bare_name(arg) {
+        return resolve_tap_arg(layout, arg);
+    }
+    resolve_scope_path(layout, arg)
+}
+
+/// 裸名字：不含路径分隔符与点号，也不以 `~` 开头——是 tap 名，不是路径。
+fn is_bare_name(arg: &str) -> bool {
+    !arg.starts_with('~') && !arg.contains(['.', '/', '\\'])
+}
+
+/// tap 寻址：只认注册表里的名字；找不到不回退，路径必须显式写 `./`。
+fn resolve_tap_arg(layout: &PathLayout, name: &str) -> Result<ScopeTarget, String> {
+    let registry = taps::load(&layout.config_path());
+    if let Some(path) = registry.get(name) {
+        return Ok(ScopeTarget {
+            path: path.clone(),
+            label: name.to_string(),
+        });
+    }
+    Err(missing_tap(layout, name))
+}
+
+/// tap 不存在的报错；本地恰好有同名别名文件时加一条 `./` 引导。
+fn missing_tap(layout: &PathLayout, name: &str) -> String {
+    let mut message = trf!(
+        "No tap named {}\nHint: register one with `byk -c tap {} <alias file>`; registered taps are listed by `byk -c tap`",
+        "没有名为 {} 的 tap\n提示：用 `byk -c tap {} <别名文件>` 注册；已有 tap 用 `byk -c tap` 查看",
+        name,
+        name
+    );
+
+    let work_dir = layout.work_dir();
+    if work_dir.join(format!("{name}.byk.json")).is_file() {
+        message.push_str(&trf!(
+            "\nNote: {}.byk.json exists in the current directory; relative paths must start with `./` (use `--scope ./{}`)",
+            "\n提示：当前目录存在 {}.byk.json；相对路径需显式以 ./ 开头（写 `--scope ./{}`）",
+            name,
+            name
+        ));
+    } else if work_dir.join(name).join(".byk.json").is_file() {
+        message.push_str(&trf!(
+            "\nNote: {}/.byk.json exists in the current directory; relative paths must start with `./` (use `--scope ./{}/`)",
+            "\n提示：当前目录存在 {}/.byk.json；相对路径需显式以 ./ 开头（写 `--scope ./{}/`）",
+            name,
+            name
+        ));
+    }
+    message
+}
+
+/// 路径寻址：`--scope` 的值是一个明确的路径，不查 tap 注册表。
+///
+/// 供 `--scope` 的路径写法与 `-c tap` 注册目标共用。
+pub(crate) fn resolve_scope_path(layout: &PathLayout, arg: &str) -> Result<ScopeTarget, String> {
     if arg.is_empty() {
         return Err(invalid_scope_arg(arg));
     }
@@ -74,6 +138,11 @@ pub fn resolve_scope_arg(layout: &PathLayout, arg: &str) -> Result<ScopeTarget, 
         path,
         label: arg.to_string(),
     })
+}
+
+/// 把一个写法解析为别名文件路径，供 `-c tap` 注册目标使用；不查 tap 注册表。
+pub(crate) fn resolve_alias_file_path(layout: &PathLayout, arg: &str) -> Result<PathBuf, String> {
+    resolve_scope_path(layout, arg).map(|target| target.path)
 }
 
 fn invalid_scope_arg(arg: &str) -> String {
@@ -121,7 +190,7 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按 `--scope <PATH>` 加载目标文件。
+/// 按 `--scope <TAP | PATH>` 加载目标文件。
 pub fn load_scope_file(layout: &PathLayout, arg: &str) -> Result<AliasFile, LoadFailure> {
     let target = resolve_scope_arg(layout, arg).map_err(LoadFailure::Failed)?;
     let path = target.path;
@@ -290,10 +359,68 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let target = resolve_scope_arg(&layout, "hello").unwrap();
+        let target = resolve_scope_arg(&layout, "./hello").unwrap();
 
         assert_eq!(target.path, temp.path().join("hello.byk.json"));
+        assert_eq!(target.label, "./hello");
+    }
+
+    #[test]
+    fn a_bare_name_addresses_a_tap_not_a_local_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        // 本地有 hello.byk.json 也不该被裸名字命中：裸名字只查 tap
+        fs::write(temp.path().join("hello.byk.json"), "{}").unwrap();
+        taps::set(
+            &layout.config_path(),
+            "hello",
+            &temp.path().join("elsewhere").join("real.byk.json"),
+        )
+        .unwrap();
+
+        let target = resolve_scope_arg(&layout, "hello").unwrap();
+
+        assert_eq!(
+            target.path,
+            temp.path().join("elsewhere").join("real.byk.json")
+        );
         assert_eq!(target.label, "hello");
+    }
+
+    #[test]
+    fn a_missing_tap_never_falls_back_to_a_relative_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let error = resolve_scope_arg(&layout, "hello").unwrap_err();
+
+        assert!(error.contains("No tap named hello"), "{error}");
+        assert!(!error.contains("./hello"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_tap_points_at_a_local_file_with_a_dotslash_hint() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fs::write(temp.path().join("hello.byk.json"), "{}").unwrap();
+
+        let error = resolve_scope_arg(&layout, "hello").unwrap_err();
+
+        assert!(error.contains("No tap named hello"), "{error}");
+        assert!(error.contains("./hello"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_tap_points_at_a_local_directory_file_with_a_dotslash_hint() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fs::create_dir_all(temp.path().join("ops")).unwrap();
+        fs::write(temp.path().join("ops").join(".byk.json"), "{}").unwrap();
+
+        let error = resolve_scope_arg(&layout, "ops").unwrap_err();
+
+        assert!(error.contains("No tap named ops"), "{error}");
+        assert!(error.contains("./ops/"), "{error}");
     }
 
     #[test]
@@ -322,11 +449,12 @@ mod tests {
         let layout = layout(&temp);
         fs::create_dir(temp.path().join("www")).unwrap();
 
+        // 裸名字现在是 tap 寻址：目录也要显式写 `./` 或带结尾分隔符
         let with_slash = resolve_scope_arg(&layout, "www/").unwrap();
-        let bare_dir = resolve_scope_arg(&layout, "www").unwrap();
+        let dotted = resolve_scope_arg(&layout, "./www").unwrap();
 
         assert_eq!(with_slash.path, temp.path().join("www").join(".byk.json"));
-        assert_eq!(bare_dir.path, temp.path().join("www").join(".byk.json"));
+        assert_eq!(dotted.path, temp.path().join("www").join(".byk.json"));
     }
 
     #[test]
@@ -369,23 +497,25 @@ mod tests {
         )
         .unwrap();
 
-        match resolve_scoped(&layout, "hello", &["dev".into()]) {
+        match resolve_scoped(&layout, "./hello", &["dev".into()]) {
             ScopedLookup::Found { resolved, .. } => {
                 assert_eq!(resolved.source, "hello");
             }
             _ => panic!("expected a hit"),
         }
-        match resolve_scoped(&layout, "hello", &["missing".into()]) {
+        match resolve_scoped(&layout, "./hello", &["missing".into()]) {
             ScopedLookup::NotFound {
                 path, suggestions, ..
             } => {
                 assert_eq!(path, "missing");
-                assert!(suggestions.is_empty() || suggestions[0].starts_with("--scope hello "));
+                assert!(
+                    suggestions.is_empty() || suggestions[0].starts_with("--scope ./hello ")
+                );
             }
             _ => panic!("expected a miss"),
         }
         assert!(matches!(
-            resolve_scoped(&layout, "nope", &[]),
+            resolve_scoped(&layout, "./nope", &[]),
             ScopedLookup::FileNotFound
         ));
     }

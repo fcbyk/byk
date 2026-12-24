@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use crate::builtin;
 use crate::i18n::{tr, trf};
+use crate::model::taps;
 use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::resolve_working_dir;
@@ -107,8 +108,8 @@ fn describe_in(candidate: &str) -> Option<&'static str> {
         "--help" | "-h" => Some(tr!("Print help", "打印帮助")),
         "--version" | "-V" => Some(tr!("Print version", "打印版本")),
         "--scope" => Some(tr!(
-            "Run aliases from one file only",
-            "只在一个文件里运行别名"
+            "Run aliases from one tap or file only",
+            "只在单个 tap 或文件里运行别名"
         )),
         "--only-resolve" => Some(tr!(
             "Print an alias's resolved JSON without running it",
@@ -259,15 +260,29 @@ fn merged_path_completion(
     Some(collect_node_completion(current, partial))
 }
 
-/// `--scope` 的补全：先是路径，之后只补这个文件里的 key。
+/// `--scope` 的补全：取值位补 tap 名与路径，之后只补这个目标里的 key。
 fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let Some(file_key) = prev.get(1) else {
         return ResolvedCompletion {
-            candidates: address::complete_file_args(partial, layout),
+            candidates: scope_value_candidates(partial, layout),
             descriptions: HashMap::new(),
         };
     };
     scoped_path_completion(file_key, &prev[2..], partial, layout)
+}
+
+/// `--scope` 取值位的候选：裸名字位置补已注册的 tap 名，再叠上路径候选。
+///
+/// 裸名字只寻址 tap、不回退相对路径，所以 tap 名必须出现在文件候选旁边。
+fn scope_value_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
+    let mut candidates: Vec<String> = taps::load(&layout.config_path())
+        .into_keys()
+        .filter(|name| name.starts_with(partial))
+        .collect();
+    candidates.extend(address::complete_file_args(partial, layout));
+    candidates.sort();
+    candidates.dedup();
+    candidates
 }
 
 /// 在指定文件里按空格路径补全别名 key。
@@ -313,7 +328,7 @@ fn only_resolve_completion(
         Some("--scope") => {
             let Some(file_key) = rest.get(1) else {
                 return ResolvedCompletion {
-                    candidates: address::complete_file_args(partial, layout),
+                    candidates: scope_value_candidates(partial, layout),
                     descriptions: HashMap::new(),
                 };
             };
@@ -758,6 +773,7 @@ fn print_powershell() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::taps;
     use serde_json::json;
     use std::fs;
 
@@ -782,10 +798,15 @@ mod tests {
             }
         }
 
-        /// 在当前目录中创建一个 .byk.json 文件。
+        /// 在当前目录中创建一个 .byk.json 文件并注册为同名 tap。
+        ///
+        /// 合并空间只装 tap：写入的文件自动进注册表，空 stem（匿名文件）除外。
         fn add_alias_file(&self, stem: &str, content: &serde_json::Value) {
             let path = self.layout.work_dir().join(format!("{}.byk.json", stem));
             fs::write(&path, serde_json::to_string_pretty(content).unwrap()).unwrap();
+            if !stem.is_empty() {
+                taps::set(&self.layout.config_path(), stem, &path).unwrap();
+            }
         }
     }
 
@@ -851,7 +872,7 @@ mod tests {
         assert_eq!(resolved.candidates, vec!["--scope".to_string()]);
         assert_eq!(
             describe_in("--scope"),
-            Some("Run aliases from one file only")
+            Some("Run aliases from one tap or file only")
         );
     }
 
@@ -941,6 +962,7 @@ mod tests {
             vec![
                 ".".to_string(),
                 ".byk.json".to_string(),
+                "cli/".to_string(),
                 "debug.byk.json".to_string(),
                 "release.byk.json".to_string(),
                 "www/".to_string(),
@@ -985,11 +1007,16 @@ mod tests {
 
         assert_eq!(
             candidates(&words(&["--scope", ""]), &env.layout),
-            vec![".".to_string(), "release.byk.json".to_string()]
+            vec![
+                ".".to_string(),
+                "cli/".to_string(),
+                "release".to_string(),
+                "release.byk.json".to_string()
+            ]
         );
         assert_eq!(
             candidates(&words(&["--scope", "r"]), &env.layout),
-            vec!["release.byk.json".to_string()]
+            vec!["release".to_string(), "release.byk.json".to_string()]
         );
     }
 
@@ -1090,7 +1117,10 @@ mod tests {
             candidates(&words(&["--only-resolve", "--scope", ""]), &env.layout),
             vec![
                 ".".to_string(),
+                "cli/".to_string(),
+                "other".to_string(),
                 "other.byk.json".to_string(),
+                "release".to_string(),
                 "release.byk.json".to_string(),
             ]
         );
@@ -1371,7 +1401,7 @@ mod tests {
         assert_eq!(format_candidate("init", true, None), "init");
         assert_eq!(
             format_candidate("--scope", true, None),
-            "--scope\tRun aliases from one file only"
+            "--scope\tRun aliases from one tap or file only"
         );
         assert_eq!(
             format_candidate("release", true, Some("release.byk.json")),

@@ -145,7 +145,7 @@ final class BykRunner {
     }
 
     private static void runBykInConsole(Project project, BykAliases.Address address, Path fileDir, Path binary) {
-        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "--scope", address.scope());
+        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "--scope", BykAliases.scopeArg(address.scope()));
         for (String word : address.words()) {
             commandLine.addParameter(word);
         }
@@ -248,7 +248,7 @@ final class BykRunner {
                     // fall back to POSIX quoting
                 }
             }
-            String command = BykShell.command(shellPath, binary.toString(), address.scope(), address.words());
+            String command = BykShell.command(shellPath, binary.toString(), BykAliases.scopeArg(address.scope()), address.words());
             widget.sendCommandToExecute(command);
         } catch (Exception e) {
             BykNotifications.error(project, "无法在终端中运行：" + e.getMessage());

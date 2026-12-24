@@ -25,6 +25,16 @@ final class BykAliases {
         }
     }
 
+    /**
+     * The {@code --scope} CLI argument for a file key.
+     *
+     * A bare name addresses a tap in the CLI, so local files must be passed as
+     * explicit relative paths: {@code run} → {@code ./run}, while {@code .} stays {@code .}.
+     */
+    static String scopeArg(String scope) {
+        return ".".equals(scope) ? scope : "./" + scope;
+    }
+
     record Hit(Address address, JsonValue value) {}
 
     record Item(String label, String description, Address address) {}

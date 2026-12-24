@@ -9,11 +9,11 @@ byk 只有两件事：
 - `byk <别名...>` —— 执行别名
 - `byk -c <内置命令>` —— 运行内置命令；内置命令只能经 `-c` 进入，不占用别名名字
 
-选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
+选项：`-h` 帮助，`-V` 版本，`--scope <tap | 路径>` 只用一个 tap 或别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
 
 ## 快速开始
 
-byk 读取**当前目录**下的所有 `*.byk.json`，文件里的每个 key 都能直接当命令敲。
+合并空间里放的是 **tap** —— 用 `byk -c tap <名称> <文件>` 注册过的别名文件。当前目录的文件不会自动合并；想用短名字调用的注册进来，或者用 `--scope ./<名称>` 直接按路径调。
 
 项目里写一个 `run.byk.json`：
 
@@ -29,6 +29,7 @@ byk 读取**当前目录**下的所有 `*.byk.json`，文件里的每个 key 都
 ```
 
 ```bash
+byk -c tap run ./run.byk.json   # 把文件注册为 tap `run`
 byk build
 byk test
 byk deploy
@@ -36,7 +37,7 @@ byk deploy
 
 `{env}` 是占位符——`byk deploy` 会先问你要填什么，再拼进命令；`--mode: "interactive"` 表示先确认再执行；命令在你运行 byk 的目录里执行。其余字段见 [别名配置](https://cli.fcbyk.com/zh/docs/alias/config)。
 
-没有全局别名目录：把文件放进要使用它的目录即可。
+没有全局别名扫描：tap 记录的是绝对路径，注册过的文件在哪个目录都能用；没注册的文件只在其所在目录通过 `--scope ./<名称>` 调用。
 
 ## 安装
 
@@ -60,6 +61,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [概述](https://cli.fcbyk.com/zh/docs)
 - [命令行](https://cli.fcbyk.com/zh/docs/cli/commands)
+- [Tap](https://cli.fcbyk.com/zh/docs/cli/tap)
 - [检查](https://cli.fcbyk.com/zh/docs/cli/check)
 - [列表](https://cli.fcbyk.com/zh/docs/cli/list)
 - [目录](https://cli.fcbyk.com/zh/docs/cli/paths)

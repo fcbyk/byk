@@ -2,6 +2,8 @@
 
 ### Breaking Changes
 
+- **Only taps merge**: alias files in the current directory no longer enter the merged space automatically — only files registered with `byk -c tap` do; untapped files stay reachable only through `--scope` with an explicit `./` path, while `check` and `paths alias-files` still scan the current directory
+- **Bare `--scope` names address taps**: a bare name (no `.` or `/`) resolves against the tap registry and never falls back to a relative path — a miss reports `No tap named <name>` with a `./` hint when a same-named `.byk.json` exists locally; relative paths must start with `./`
 - **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned; `--scope` takes an alias file path (or `.` for the anonymous `.byk.json`), `work@NAME` is rejected, `paths` drops the `alias` field, `paths alias-files` keys carry no prefix, `--only-resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(<absolute alias file path>).aaa.bbb`, and the `--scope` page lists `Paths:` as `<name>`, `.`, `<dir>/`, and `/abs/path/<name>`
 - **Custom file domains**: the `domains` setting and `config set --new` are removed, `config list --json` prints only `lang`, and a legacy `domains` key is ignored while kept verbatim; `check --json` drops `configWarnings`
 - **`file` builtin**: the entire `byk -c file` builtin is removed — `init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, and `merge` are all gone (link files and the `tap:` source prefix went with them); edit `*.byk.json` files directly, and run aliases from one file with `--scope`
@@ -12,6 +14,8 @@
 
 ### Features
 
+- **`tap` / `untap` builtins**: `byk -c tap <name> <file>` registers an alias file as a tap — name → canonicalized absolute path recorded in `byk.config.json`'s `taps` field, the file is not copied, registration requires the file to exist, and re-registering a name updates it; bare `byk -c tap` / `byk -c untap` list taps with missing targets marked, and `byk -c untap <name>` unregisters — see [Tap](/docs/cli/tap)
+- **`--scope <TAP | PATH>`**: bare `byk --scope` prints the tap addressing rule, the registered taps, and the accepted path forms; the option reads `--scope <TAP | PATH>` ("Run aliases from one tap or file only"), and `--scope` completion offers tap names next to directories and `*.byk.json` files
 - **`--scope <PATH>`**: runs aliases from any `.byk.json` file — absolute, relative, or `~/` paths; the `.byk.json` suffix may be omitted, directories (or a trailing `/`) use their anonymous `.byk.json`, and completion offers directories with `/` and `*.byk.json` files (including `~/` in zsh); the run banner identifies the alias by the file's absolute path, `(/abs/path/hello.byk.json).aaa.bbb`
 - **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `--only-resolve` emits the expanded `sequence` paths
 

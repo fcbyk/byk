@@ -23,38 +23,44 @@ import { Steps } from '@rspress/core/theme';
 }
 ```
 
-### 直接执行
+### 注册为 tap
+
+合并空间里只有 **tap** —— 用 `byk -c tap` 注册过的别名文件。当前目录的文件不会自动合并。
 
 ```bash
+byk -c tap run ./run.byk.json    # 注册：名字 + 文件（记录在 ~/.byk/cli/byk.config.json）
+byk -c tap                       # 列出已注册的 tap
 byk build
 byk test
 byk deploy            # 交互：先问 env，确认后再执行
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并。所以进目录就能用短名字调用；同名时冲突，`byk <key>` 会让你指定文件。
+如果多个 tap 定义了同一个名字，就是冲突，`byk <key>` 会让你指定来源。
 
 ### 不想让它在目录里生效
 
-有些文件只属于某个脚本，不该出现在合并空间路径里。写一行 `--private: true`：
+有些文件只属于某个脚本，不该出现在合并空间路径里。不注册 tap 就好，用 `--scope ./run` 按路径直接调：
 
 ```json title="run.byk.json"
 {
-  "--private": true,
   "dev": "go run ./cmd/api"
 }
 ```
 
 ```bash
-byk dev                          # 找不到
-byk --scope run dev              # 只能这样用
+byk dev                       # 找不到
+byk --scope ./run dev         # 路径寻址：必须显式写 ./
 ```
 
-### 只扫当前目录
+注册成 tap 之后仍可用 `--private: true` 把某个子树挡在合并空间外。
 
-别名文件只从当前目录读取，没有全局目录；要复用一份文件，把它放进对应项目的目录里。
+### tap 全局，文件本地
+
+别名文件只从当前目录读取，子目录不会被扫描。tap 记录的是绝对路径，注册一次之后在任何目录都能用；同名重新注册即改指向。
 
 ### 进阶
 
+- [Tap](/docs/cli/tap) — `byk -c tap` / `byk -c untap`，`--scope` 的 tap 寻址
 - [别名配置](./config.mdx) — 字段、继承、冲突、文件作用域
 - [参数处理](./placeholders.mdx) — 占位符与参数消耗规则
 - [概述](/docs/cli/commands) — `-h` / `-V` / `--scope`、别名查找与保留字

@@ -188,6 +188,11 @@ impl Config {
         &self.object
     }
 
+    /// 文档的可变引用；写盘由调用方负责。tap 注册表等动态键走这里。
+    pub(crate) fn object_mut(&mut self) -> &mut Map<String, Value> {
+        &mut self.object
+    }
+
     /// 文件里所有读不懂的值，各配一行警告。
     pub(crate) fn value_warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();

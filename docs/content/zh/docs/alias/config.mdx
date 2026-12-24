@@ -628,7 +628,7 @@ byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 }
 ```
 
-`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope run scratch deploy`。
+`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope ./run scratch deploy`。
 
 整个文件都不进合并空间时，把 `--private` 写在文件根：
 
@@ -647,11 +647,14 @@ byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 
 | 语法 | 说明 |
 |------|------|
-| `byk --scope release build` | 当前目录 `release.byk.json` 的 `build` |
+| `byk --scope demo build` | `demo` 这个 tap 的 `build` |
+| `byk --scope ./release build` | 当前目录 `release.byk.json` 的 `build` |
 | `byk --scope . build` | 当前目录匿名文件 `.byk.json` 的 `build` |
 | `byk --scope ../shared/release build` | 相对路径下的 `release.byk.json` |
 | `byk --scope /abs/path/release build` | 绝对路径（`.byk.json` 后缀可省略） |
 | `byk --scope pkg/ build` | 目录 `pkg/` 下的匿名 `.byk.json` |
+
+裸名字（不含 `.` 和 `/`）永远是 tap；相对路径必须以 `./` 开头。把文件注册进合并空间见 [Tap](/docs/cli/tap)。
 
 `--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 

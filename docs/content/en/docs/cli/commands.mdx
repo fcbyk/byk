@@ -9,14 +9,14 @@ byk's command line has two paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <PATH>`, `--only-resolve`, `-c <COMMAND>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <TAP \| PATH>`, `--only-resolve`, `-c <COMMAND>` |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized at the start only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `list` prints the merged aliases, `paths` prints byk's directories, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup. `--only-resolve` resolves an alias to JSON without running it and pairs with `--scope`.
+Options are recognized at the start only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `list` prints the merged aliases, `paths` prints byk's directories, `skill` installs the agent skill, `tap` / `untap` manage the alias files in the merged space) are reached only through `-c`, so they claim no name and take no part in alias lookup. `--only-resolve` resolves an alias to JSON without running it and pairs with `--scope`.
 
 ## Options
 
@@ -24,11 +24,11 @@ Options are recognized at the start only; every other first word is an alias. Bu
 |--------|-------------|
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
-| `--scope <PATH>` | Run aliases from one file only |
+| `--scope <TAP \| PATH>` | Run aliases from one tap or file only |
 | `--only-resolve` | Print an alias's resolved JSON without running it |
 | `-c <COMMAND>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. The `--scope` value is an alias file path: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted, and a directory uses its anonymous `.byk.json`. `--only-resolve` takes no fixed value: alias paths and arguments follow directly, and it may be paired with `--scope` in either order. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. The `--scope` value is a **tap name** (a bare name without `.` or `/`) or an **alias file path** (absolute, relative to the current directory with an explicit `./`, or `~/`); the `.byk.json` suffix may be omitted, and a directory uses its anonymous `.byk.json`. `--only-resolve` takes no fixed value: alias paths and arguments follow directly, and it may be paired with `--scope` in either order. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
 
 `--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`; `--only-resolve` and `-c` are likewise exclusive (`--only-resolve and -c cannot be combined`). `--scope` and `--only-resolve` work together in either order. Global options are recognized at the start only.
 
@@ -45,11 +45,11 @@ Docs https://cli.fcbyk.com
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V   Print version
-  --help, -h      Print help
-  --scope <PATH>  Run aliases from one file only
-  --only-resolve  Print an alias's resolved JSON without running it
-  -c <COMMAND>    Run a builtin command
+  --version, -V         Print version
+  --help, -h            Print help
+  --scope <TAP | PATH>  Run aliases from one tap or file only
+  --only-resolve        Print an alias's resolved JSON without running it
+  -c <COMMAND>          Run a builtin command
 
 Aliases:
   dev     Alias group #10
@@ -69,7 +69,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`check`, `config`, `completion`, `list`, `paths`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
+`check`, `config`, `completion`, `list`, `paths`, `skill`, `tap`, and `untap` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
 
 | Command | What it does |
 |---------|--------------|
@@ -79,6 +79,8 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
 | `byk -c paths [alias-files] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
+| `byk -c tap [<name> <file>]` | Registers an alias file as a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
+| `byk -c untap [<name>]` | Unregisters a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
 
 - `-h` works before or after a command: `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` layers the same way; `check` takes only its own options.
 - Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `completion` still runs.
@@ -109,6 +111,8 @@ Commands:
   list        list aliases in the merge space
   paths       print the directories byk uses
   skill       install or print the agent skill
+  tap         register an alias file for the merge space
+  untap       unregister a tap
 
 Each command explains its own arguments: byk -c <COMMAND> -h
 ```
@@ -118,39 +122,44 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | Form | Description |
 |------|-------------|
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
-| `byk --scope <PATH> <path...> [args...]` | Walk **one file only** by space-separated words |
-| `byk --only-resolve [--scope <PATH>] <path...> [args...]` | Resolve to JSON without running — see [Resolve](/docs/cli/resolve) |
+| `byk --scope <TAP \| PATH> <path...> [args...]` | Walk **one tap or file only** by space-separated words |
+| `byk --only-resolve [--scope <TAP \| PATH>] <path...> [args...]` | Resolve to JSON without running — see [Resolve](/docs/cli/resolve) |
 
-The merged space consists of the alias files in the current directory only; every file has equal standing, and there is no global alias directory. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
+The merged space consists of the **tapped** alias files only; every tap has equal standing. Alias files in the current directory are not merged automatically — register them with `byk -c tap` (see [Tap](/docs/cli/tap)) or address them with `--scope ./<name>`. Groups are unioned; a leaf defined by more than one tap is a conflict — `byk <key>` lists the sources and refuses to run until you pick one with `--scope`.
 
 ```bash
 byk dev build                        # merged-space path
-byk --scope run build                # build from ./run.byk.json
+byk --scope demo build               # build from the `demo` tap
+byk --scope ./run build              # build from ./run.byk.json
 ```
 
 Both forms share one addressing rule: **descend by spaces, longest prefix wins, stop at a leaf, and the remaining words are arguments**. A node is either a leaf or a group, never both (see [Alias Configuration](/docs/alias/config)), so there is no ambiguity about where the path ends — no argument ever gets swallowed as a path segment.
 
-### File scope `--scope`
+### Scope `--scope`
 
-The value is an **alias file path**: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted. If the path is a directory (or ends with `/`), its anonymous `.byk.json` is used. `.` means the anonymous file in the current directory. There is no domain prefix — `work@ops` reports `Invalid scope`.
+The value is a **tap name** or an **alias file path**, decided by one rule: a bare name — no `.` and no `/` — is always a tap; anything else is a path.
+
+- Tap addressing: `byk --scope demo build` runs the `demo` tap. A bare name never falls back to a relative path. A miss reports `No tap named demo`; when a same-named `.byk.json` exists in the current directory, the message reminds you that relative paths must start with `./`.
+- Path addressing: `./run` for `run.byk.json` in the current directory, `.` for the anonymous `.byk.json`, absolute or `~/` paths as-is; the `.byk.json` suffix may be omitted, and a directory (or trailing `/`) uses its anonymous `.byk.json`. Relative paths must start with `./` — `byk --scope ../shared/ops build`, `byk --scope ./pkg/ build`.
 
 ```bash
-byk --scope ops deploy prod         # ./ops.byk.json in the current directory
+byk --scope demo deploy prod        # the `demo` tap
+byk --scope ./ops deploy prod       # ./ops.byk.json in the current directory
 byk --scope . build                 # anonymous ./.byk.json
 byk --scope ../shared/ops build     # relative path
 byk --scope /abs/path/ops build     # absolute path (suffix optional)
-byk --scope pkg/ build              # anonymous .byk.json inside pkg/
+byk --scope ./pkg/ build            # anonymous .byk.json inside pkg/
 ```
 
-It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ops resolve ...` the `resolve` is looked up as an alias in that file. With `--only-resolve`, `--scope` likewise limits the lookup to that one file: `byk --only-resolve --scope ops build` (or `byk --scope ops --only-resolve build`).
+It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ./ops resolve ...` the `resolve` is looked up as an alias in that file. With `--only-resolve`, `--scope` likewise limits the lookup to that one file: `byk --only-resolve --scope ops build` (or `byk --scope ops --only-resolve build`).
 
 The execution hint line identifies the alias by the file's absolute path, e.g. `(/abs/path/ops.byk.json).deploy.prod`; sequence children also pass that absolute path to `--scope`.
 
-With no path it lists every alias in the file (`byk --scope ops -h` is the same); landing on a group lists its sub-aliases:
+With no path it lists every alias in the file (`byk --scope ./ops -h` is the same); landing on a group lists its sub-aliases:
 
 ```bash
-$ byk --scope ops
-Usage: byk --scope ops [SUB_ALIAS]... [ARGS]...
+$ byk --scope ./ops
+Usage: byk --scope ./ops [SUB_ALIAS]... [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -162,30 +171,34 @@ Failures describe that one file and never fall back:
 - missing file → `Alias file not found: run`
 - file exists but cannot be loaded → `Alias file cannot be loaded: run`, with the reason and a `byk -c check` hint
 - missing path → `Alias not found in run: deploy prd`, plus the keys that could replace the last segment
-- Fixed metadata names cannot be an alias path segment: `--scope run --cmd`; other keys starting with `-` can be addressed
+- Fixed metadata names cannot be an alias path segment: `--scope ./run --cmd`; other keys starting with `-` can be addressed
 
 All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. An invalid value (such as `byk --scope work@ops`) reports `Invalid scope`.
 
-### Usage on its own
-
-Without a path, `--scope` prints its own usage and the paths it accepts:
+With no value, `--scope` prints its own usage: the tap addressing rule, the registered taps, and the paths it accepts:
 
 ```bash
 $ byk --scope
 
-Usage: byk --scope <PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk --scope <TAP | PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
+
+Taps:
+  <name>            A registered tap: `byk -c tap <name> <file>`; bare `byk -c
+                    tap` lists them
+  demo              /home/u/shared/demo.byk.json
 
 Paths:
-  <name>              `<name>.byk.json` in the current directory
-  .                   The anonymous `.byk.json` in the current directory
-  <dir>/              The anonymous `.byk.json` inside the `<dir>` directory
-  /abs/path/<name>    `<name>.byk.json` at an absolute path
+  ./<name>          `<name>.byk.json` in the current directory
+  .                 The anonymous `.byk.json` in the current directory
+  <dir>/            The anonymous `.byk.json` inside the `<dir>` directory
+  /abs/path/<name>  `<name>.byk.json` at an absolute path
 
+A bare name (no `.` or `/`) is always a tap and never falls back to a relative path; relative paths must start with `./`.
 `<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.
-Aliases come from that file only; without --scope, from the merged space.
+Aliases come from that target only; without --scope, from the merged space (tap files only).
 ```
 
-`<name>` stands for a named alias file in the current directory, `.` for the anonymous file there, `<dir>/` for the anonymous file in a directory, and `/abs/path/<name>` for any absolute path.
+`./<name>` stands for a named alias file in the current directory, `.` for the anonymous file there, `<dir>/` for the anonymous file in a directory, and `/abs/path/<name>` for any absolute path. Registered taps are listed under `Taps:` with their absolute paths (missing targets marked).
 
 ### Diagnostics
 
@@ -229,7 +242,7 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
-- after `--scope` it completes paths: directories with `/`, `*.byk.json` files keeping the full suffix, supporting relative paths, absolute paths, and `~/`; once a file is chosen it completes only that file's keys;
+- after `--scope` it completes tap names and paths: registered taps appear alongside directories with `/` and `*.byk.json` files keeping the full suffix, supporting relative paths, absolute paths, and `~/`; once a target is chosen it completes only that target's keys;
 - after `--only-resolve` it completes alias paths like a direct call; `--only-resolve --scope <PATH> ` completes only that file's keys.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.

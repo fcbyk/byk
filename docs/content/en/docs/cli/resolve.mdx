@@ -9,14 +9,15 @@ description: byk --only-resolve — resolve an alias to JSON, without running it
 
 ```bash
 byk --only-resolve dev build --env staging
-byk --only-resolve --scope run build --env staging
-byk --scope run --only-resolve build --env staging
+byk --only-resolve --scope ./run build --env staging
+byk --scope ./run --only-resolve build --env staging
+byk --only-resolve --scope demo build --env staging
 byk --only-resolve -- -deploy
 ```
 
-Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <PATH>` it looks in that file only (the path accepts absolute, relative, or `~/` forms, the `.byk.json` suffix is optional, and a directory uses its anonymous `.byk.json`); without it, in the merged space. `--scope` may come before or after `--only-resolve`. Dotted addressing like `aaa.bbb.ccc` is no longer supported — alias paths are always space-separated (`byk --only-resolve --scope run dev build`).
+Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <TAP | PATH>` it looks in that target only: a bare name (no `.` or `/`) addresses a tap, anything else is a file path (absolute, relative with an explicit `./`, or `~/`; the `.byk.json` suffix is optional, and a directory uses its anonymous `.byk.json`); without it, in the merged space. `--scope` may come before or after `--only-resolve`. Dotted addressing like `aaa.bbb.ccc` is no longer supported — alias paths are always space-separated (`byk --only-resolve --scope ./run dev build`).
 
-Aliases starting with `-` can be addressed; use `--` in the option position to end option parsing, e.g. `byk --only-resolve -- -deploy` or `byk --only-resolve --scope run -- -deploy`. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
+Aliases starting with `-` can be addressed; use `--` in the option position to end option parsing, e.g. `byk --only-resolve -- -deploy` or `byk --only-resolve --scope ./run -- -deploy`. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
 
 The result is always JSON, with the fields listed below.
 

@@ -2,6 +2,8 @@
 
 ### 破坏性变更
 
+- **只有 tap 进合并空间**：当前目录里的别名文件不再自动合并——只有 `byk -c tap` 注册过的文件才进合并空间；未注册的文件只能用 `--scope` 显式写 `./` 路径调用，`check` 与 `paths alias-files` 仍扫当前目录
+- **`--scope` 裸名字按 tap 寻址**：不含 `.` 和 `/` 的裸名字查 tap 注册表，不回退相对路径——没有这个 tap 时报 `No tap named <名称>`，本地恰好有同名 `.byk.json` 时附带 `./` 写法提示；相对路径必须以 `./` 开头
 - **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`；`--scope` 直接写别名文件路径（或 `.` 指匿名 `.byk.json`），`work@NAME` 被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 的 key 不带前缀，`--only-resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(<别名文件绝对路径>).aaa.bbb`，`--scope` 页面用 `Paths:` 列出 `<name>`、`.`、`<dir>/` 与 `/abs/path/<name>`
 - **自定义文件域**：`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
@@ -13,6 +15,8 @@
 
 ### 新功能
 
+- **`tap` / `untap` 内置命令**：`byk -c tap <名称> <文件>` 把别名文件注册为 tap——名字 → 规范化绝对路径记入 `byk.config.json` 的 `taps` 字段，不复制文件，注册时要求文件存在，同名重新注册即改指向；裸调用 `byk -c tap` / `byk -c untap` 列出 tap（缺失标注），`byk -c untap <名称>` 注销——见 [Tap](/docs/cli/tap)
+- **`--scope <tap | 路径>`**：裸 `byk --scope` 打印 tap 寻址规则、已注册的 tap 与路径写法；选项展示为 `--scope <TAP | PATH>`（"只在单个 tap 或文件里运行别名"），`--scope` 补全在目录与 `*.byk.json` 文件之外同时提供 tap 名
 - **`--scope <PATH>`**：支持从任意 `.byk.json` 文件运行别名——绝对路径、相对路径或 `~/`；`.byk.json` 后缀可省略，目录（或以 `/` 结尾）取其下的匿名 `.byk.json`；补全提供目录（带 `/`）与 `*.byk.json` 文件（zsh 支持 `~/`）；运行提示行使用别名文件绝对路径 `(/abs/path/hello.byk.json).aaa.bbb`
 - **命令数组**：编号 `3` 让 `[3, alias.path, ...]` 相对当前别名所在分组按顺序执行其他别名——`dev` 里的 `[3, "lint", "test"]` 展开为 `dev.lint`、`dev.test`；严格相对、不回落文件根，`--only-resolve` 输出展开后的 `sequence` 路径
 

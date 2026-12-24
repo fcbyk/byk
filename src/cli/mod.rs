@@ -12,9 +12,9 @@ pub(crate) enum Route {
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk --scope` 没跟文件：打文件清单与这个选项的用法。
+    /// `byk --scope` 没跟值：打 tap 与路径的写法页。
     ScopeUsage,
-    /// `--scope <file>` 换掉查找的根，其余词交给别名。
+    /// `--scope <TAP | PATH>` 换掉查找的根，其余词交给别名。
     Scope { file: String, args: Vec<String> },
     /// `--only-resolve [--scope <file>] [--] <key> [args...]`：只解析别名并输出 JSON。
     OnlyResolve {

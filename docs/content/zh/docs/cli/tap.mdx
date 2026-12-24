@@ -1,0 +1,65 @@
+---
+title: Tap
+description: 把别名文件注册进合并空间 —— byk -c tap / byk -c untap
+---
+
+# Tap
+
+**tap** 是一个已注册的别名文件：名字 + 绝对路径，记录在 `~/.byk/cli/byk.config.json` 的 `taps` 字段里。文件不会被复制或移动 —— tap 只是指向它。
+
+只有 tap 过的文件才进**合并空间**。当前目录里的别名文件不会自动合并，只能通过 `--scope` 显式写 `./` 路径执行。这让合并空间完全显式：`byk <key>` 能跑什么，就是你注册过什么。
+
+## 命令
+
+| 写法 | 作用 |
+|------|------|
+| `byk -c tap` | 列出已注册的 tap：名字、绝对路径，指向缺失的会标注 |
+| `byk -c tap <名称> <文件>` | 把 `<文件>` 注册为名为 `<名称>` 的 tap |
+| `byk -c untap <名称>` | 注销 tap；别名文件本身不受影响 |
+| `byk -c untap` | 与裸调用 `byk -c tap` 相同，列出 tap |
+
+```bash
+$ byk -c tap
+demo   /home/u/shared/demo.byk.json
+ops    /home/u/work/ops.byk.json
+ghost  /home/u/old/ghost.byk.json  （缺失）
+```
+
+指向已删除或已移动文件的 tap 会一直带着 `（缺失）` 标注列出，并在 banner 诊断里报错，直到你修复或注销它。
+
+## 注册
+
+```bash
+byk -c tap demo ./demo.byk.json   # 当前目录
+byk -c tap shared ~/shared.byk.json
+byk -c tap ops ./ops/             # 目录取其下的匿名 .byk.json
+```
+
+- 注册时要求文件存在；记录的是规范化后的绝对路径，`./`、`..` 与符号链接在注册时一次性消解。
+- 文件参数的写法与 `--scope` 路径寻址一致：`.byk.json` 后缀可省略，目录（或带结尾 `/`）取其匿名 `.byk.json`。
+- tap 名沿用别名文件名规则：字母、数字、`-`、`_`、中日韩汉字 —— 不能含 `.` 或 `/`，非法名字直接拒绝。
+- 同名重新注册即改指向，其余不变。
+- 注册只写 `taps` 字段，`byk.config.json` 里的其他设置原样保留；配置文件读不成 JSON 时拒绝写回，先修好再注册。
+
+## `--scope` 里的 tap 寻址
+
+裸的 `--scope` 值 —— 不含 `.` 和 `/` —— 一律按 tap 寻址：
+
+```bash
+byk --scope demo build            # `demo` 这个 tap
+byk --only-resolve --scope demo build
+```
+
+裸名字不回退相对路径。没有这个 tap 时报 `No tap named <名称>`；如果当前目录恰好有同名 `.byk.json`，错误信息会提醒你相对路径要以 `./` 开头：
+
+```text
+没有名为 hello 的 tap
+提示：用 `byk -c tap hello <别名文件>` 注册；已有 tap 用 `byk -c tap` 查看
+提示：当前目录存在 hello.byk.json；相对路径需显式以 ./ 开头（写 `--scope ./hello`）
+```
+
+其余写法都是路径寻址 —— 见[概述](/docs/cli/commands#scope-scope)。`--scope` 后补全时，tap 名与文件路径一起出现。
+
+## 在合并空间里的语义
+
+tap 文件与其他来源一样参与合并：分组取并集，两个 tap 定义同一个叶子即冲突，`--private: true` 把子树挡在合并空间外而 `--scope <tap>` 仍可达。诊断、建议与 `--only-resolve` 输出里的文件 key 就是 tap 名。

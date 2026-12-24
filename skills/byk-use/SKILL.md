@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, --scope, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, taps (`byk -c tap` / `byk -c untap`), --scope <TAP | PATH>, the `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -22,20 +22,28 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 
 | Form | Meaning |
 |---|---|
-| `byk <alias...> [args]` | Run an alias from the merged space |
+| `byk <alias...> [args]` | Run an alias from the merged space (tap files only) |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
-| `byk --scope <PATH> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `skill` |
-| `byk --only-resolve [--scope <PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
+| `byk --scope <TAP \| PATH> <alias...>` | Run an alias from one tap or file only |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `skill`, `tap`, `untap` |
+| `byk --only-resolve [--scope <TAP \| PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk paths` is an alias lookup, `byk -c paths` lists alias files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
+## Taps
+
+A tap is a registered alias file: `byk -c tap <name> <file>` records `name → absolute path` in `~/.byk/cli/byk.config.json` (`byk.config.json`'s `taps` field). The file is not copied or moved. Bare `byk -c tap` lists taps (missing targets marked), `byk -c untap <name>` unregisters, re-registering the same name updates it.
+
+- Only tapped files enter the merged space. Alias files in the current directory are NOT merged; they are reachable only through `--scope` with an explicit `./` path.
+- Tap names follow file-name rules: letters, digits, `-`, `_`, CJK — never `.` or `/`.
+
 ## Running
 
-The merged space is the current directory only, scanned non-recursively. Every file has equal standing.
-
-- `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk --scope run build` — one file only: `run` for `run.byk.json` in the current directory, `.` for the anonymous `.byk.json`. `--scope` takes any path (absolute, relative, or `~/`); the `.byk.json` suffix may be omitted, and a directory (or trailing `/`) uses its anonymous `.byk.json` — e.g. `byk --scope ../shared/ops build`, `byk --scope pkg/ build`.
+- `byk dev build` — descend the merged space by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
+- `byk --scope <TAP \| PATH> ...`:
+  - Bare name (no `.` or `/`) = tap addressing: `byk --scope demo build` runs the `demo` tap. It never falls back to a relative path.
+  - Anything else is a path: `./run` for `run.byk.json` in the current directory, `.` for the anonymous `.byk.json`. Paths take absolute, relative, or `~/` forms; the `.byk.json` suffix may be omitted, and a directory (or trailing `/`) uses its anonymous `.byk.json` — e.g. `byk --scope ./../shared/ops build`, `byk --scope ./pkg/ build`.
+  - A bare name with no matching tap reports the miss; when a same-named `.byk.json` exists in the current directory, the error reminds you to write `./`.
 
 ## Alias files
 
@@ -101,12 +109,16 @@ Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip
 Edit the JSON directly; byk validates it on load:
 
 ```bash
-byk -c check                  # exit 1 when there are problems
+byk -c check                  # exit 1 when there are problems (scans the current directory)
 byk --only-resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
-byk --only-resolve --scope ops build   # look only in ./ops.byk.json (--scope may also come first)
+byk --only-resolve --scope ./ops build   # look only in ./ops.byk.json (--scope may also come first)
 byk --only-resolve --scope ../ops build  # any path; suffix optional, directory uses anonymous .byk.json
+byk --only-resolve --scope ops build     # bare name: only the `ops` tap
 byk --only-resolve -- -deploy     # resolve a key starting with -
-byk -c paths alias-files      # every scanned alias file: key and absolute path
+byk -c paths alias-files      # alias files in the current directory: key and absolute path
+byk -c tap                    # list registered taps
+byk -c tap ops ./ops.byk.json # register ./ops.byk.json as the tap `ops`
+byk -c untap ops              # unregister the tap
 ```
 
 `--only-resolve` always prints JSON; use `--` before a key starting with `-`. Structural edits by hand are fine, then run `byk -c check`.
@@ -114,6 +126,7 @@ byk -c paths alias-files      # every scanned alias file: key and absolute path
 ## Pitfalls
 
 1. Scans are non-recursive: running inside a subdirectory does not see the project root's `*.byk.json`.
+2. Current-directory files do not merge until tapped: register with `byk -c tap <name> <file>` or address them with `--scope ./<name>`.
 2. An illegally named file (`aaa.bbb.byk.json`) is skipped without any error.
 3. A leaf and a group at the same path block the whole subtree, including tokens below it.
 4. A missing placeholder value silently disappears — no error.

@@ -633,7 +633,7 @@ Like `--cwd` and `--mode`, it has three levels of inheritance: file → group �
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope run scratch deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope ./run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `--private` at the file root:
 
@@ -652,11 +652,14 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 
 | Syntax | Description |
 |--------|-------------|
-| `byk --scope release build` | `build` from `release.byk.json` in the current directory |
+| `byk --scope demo build` | `build` from the `demo` tap |
+| `byk --scope ./release build` | `build` from `release.byk.json` in the current directory |
 | `byk --scope . build` | `build` from the anonymous `.byk.json` in the current directory |
 | `byk --scope ../shared/release build` | `release.byk.json` at a relative path |
 | `byk --scope /abs/path/release build` | `release.byk.json` at an absolute path (suffix optional) |
 | `byk --scope pkg/ build` | the anonymous `.byk.json` inside `pkg/` |
+
+A bare name (no `.` or `/`) is always a tap; relative paths must start with `./`. See [Tap](/docs/cli/tap) for registering files into the merged space.
 
 `--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 

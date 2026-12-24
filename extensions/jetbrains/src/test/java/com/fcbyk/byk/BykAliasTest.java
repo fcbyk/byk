@@ -324,7 +324,7 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals("'it''s'", BykShell.quote("it's", "powershell.exe"));
         assertEquals("'it''s'", BykShell.quote("it's", "C:\\Program Files\\PowerShell\\7\\pwsh.exe"));
         assertEquals("\"a b\"", BykShell.quote("a b", "C:\\Windows\\System32\\cmd.exe"));
-        assertEquals("'/opt/byk' --scope 'run' 'dev' 'build'",
+        assertEquals("'/opt/byk' --scope './run' 'dev' 'build'",
                 BykShell.command("/bin/zsh", "/opt/byk", "run", List.of("dev", "build")));
     }
 

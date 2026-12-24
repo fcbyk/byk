@@ -21,8 +21,8 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             None => output::version::run(),
         },
 
-        // `--scope` 换掉查找的根：给了路径就只查它，没给就报用法。
-        Route::ScopeUsage => output::page::render_scope_usage(),
+        // `--scope` 换掉查找的根：给了 tap 或路径就只查它，没给就报用法。
+        Route::ScopeUsage => output::page::render_scope_usage(layout),
         Route::Scope { file, args } => match resolve::resolve_scope_arg(layout, file) {
             Ok(_) => finish(alias::run_scoped(file, args, layout)),
             Err(message) => {
@@ -48,7 +48,10 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         Route::OnlyResolveMissingScopeFile => {
             eprintln!(
                 "{}",
-                tr!("missing <file> after --scope", "--scope 后缺少 <file>")
+                tr!(
+                    "missing <TAP | PATH> after --scope",
+                    "--scope 后缺少 <tap | 路径>"
+                )
             );
             1
         }
