@@ -417,14 +417,14 @@ mod tests {
         const TEST_BUILTINS: &[(&str, &str)] = &[
             ("check", "check alias files for problems"),
             ("completion", "manage shell completion"),
-            ("config", "edit byk's settings"),
+            ("lang", "show or set the interface language"),
         ];
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
         assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["check", "completion", "config"] {
+        for name in ["check", "completion", "lang"] {
             assert!(
                 lines
                     .iter()

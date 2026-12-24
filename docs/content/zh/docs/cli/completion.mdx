@@ -5,7 +5,7 @@ description: byk -c completion —— 查看、安装或摘掉 shell 补全，�
 
 # Completion
 
-`byk -c completion` 管理 shell 补全：查看当前 shell 的状态、把补全装进它的启动文件或摘掉，或者输出任意受支持 shell 的注册脚本。`install` / `uninstall` 是唯一会改**别人的文件**的内置动作，所以写入规矩比 `config` 更严。
+`byk -c completion` 管理 shell 补全：查看当前 shell 的状态、把补全装进它的启动文件或摘掉，或者输出任意受支持 shell 的注册脚本。`install` / `uninstall` 是唯一会改**别人的文件**的内置动作，所以写入规矩比改设置文件（`byk -c lang`）更严。
 
 ```bash
 byk -c completion                 # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏

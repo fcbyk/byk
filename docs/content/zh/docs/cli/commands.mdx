@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配；`--list` 打印合并空间的别名。
+选项只在开头识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`lang` 查看或设置界面语言、`completion` 管 shell 补全、`skill` 装 agent skill、`tap` / `untap` 管合并空间里的别名文件）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。`--only-resolve` 把别名解析成 JSON 而不执行，可与 `--scope` 搭配；`--list` 打印合并空间的别名。
 
 ## 选项
 
@@ -71,26 +71,26 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`skill`、`tap`、`untap` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。
+`check`、`completion`、`lang`、`skill`、`tap`、`untap` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
-| `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
+| `byk -c lang [<值>]` | 查看或设置界面语言（`auto` / `en` / `zh`，默认 `auto`）——见 [Lang](/docs/cli/lang) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 | `byk -c tap [<名称> <文件>]` | 把别名文件注册为 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
 | `byk -c untap [<名称>]` | 注销一个 tap；裸调用列出 tap——见 [Tap](/docs/cli/tap) |
 
-- `-h` 在命令前后都能用：`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion` 的分层一样；`check` 只有自己的选项。
-- 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
+- 每个内置命令都有自己的 `-h`：`byk -c lang -h` 显示取值与用法，`completion` 与 `skill` 还有动词级的帮助页；`check` 只有自己的选项。
+- 内置命令仍然不占名字：`byk lang`（或 `byk config`）是一次普通的别名查找，只有 `-c lang` 才读写语言设置；叫 `lang`、`config` 或 `completion` 的别名照样能跑。
 - 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`completion ` 之后是它的命令与 shell 名）。
 
 ### 运行内置命令 `-c`
 
-`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c check`、`byk -c config set lang zh`。
+`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c check`、`byk -c lang zh`。
 
-命令名可以缩写成唯一前缀——`byk -c ch` 运行 `check`，`byk -c sk` 运行 `skill`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
+命令名可以缩写成唯一前缀——`byk -c ch` 运行 `check`，`byk -c l` 运行 `lang`，`byk -c co` 命中 `completion`；有歧义的前缀如 `byk -c c` 报 `Ambiguous builtin: c (matches: check, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
 ```bash
 $ byk -c nope
@@ -106,8 +106,8 @@ Usage: byk -c [COMMAND] [ARGS]...
 
 Commands:
   check       check alias files for problems
-  config      edit byk's settings
   completion  manage shell completion
+  lang        show or set the interface language
   skill       install or print the agent skill
   tap         register an alias file for the merge space
   untap       unregister a tap

@@ -16,7 +16,7 @@ byk's command line has two paths:
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized at the start only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `skill` installs the agent skill, `tap` / `untap` manage the alias files in the merged space) are reached only through `-c`, so they claim no name and take no part in alias lookup. `--only-resolve` resolves an alias to JSON without running it and pairs with `--scope`; `--list` prints the merged aliases.
+Options are recognized at the start only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `lang` shows or sets the interface language, `completion` manages shell completion, `skill` installs the agent skill, `tap` / `untap` manage the alias files in the merged space) are reached only through `-c`, so they claim no name and take no part in alias lookup. `--only-resolve` resolves an alias to JSON without running it and pairs with `--scope`; `--list` prints the merged aliases.
 
 ## Options
 
@@ -71,26 +71,26 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`check`, `config`, `completion`, `skill`, `tap`, and `untap` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
+`check`, `completion`, `lang`, `skill`, `tap`, and `untap` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar.
 
 | Command | What it does |
 |---------|--------------|
 | `byk -c check [--json]` | Checks alias files and exits 1 on problems — see [Check](/docs/cli/check) |
-| `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
+| `byk -c lang [<value>]` | Show or set the interface language (`auto` / `en` / `zh`, default `auto`) — see [Lang](/docs/cli/lang) |
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
 | `byk -c tap [<name> <file>]` | Registers an alias file as a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
 | `byk -c untap [<name>]` | Unregisters a tap, or lists taps when bare — see [Tap](/docs/cli/tap) |
 
-- `-h` works before or after a command: `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` layers the same way; `check` takes only its own options.
-- Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `completion` still runs.
+- Every built-in command has its own `-h`: `byk -c lang -h` shows its values and usage, and `completion` and `skill` also have verb-level help pages; `check` takes only its own options.
+- Built-in commands still claim no names: `byk lang` (or `byk config`) is an ordinary alias lookup, and only `-c lang` reaches the language setting. An alias called `lang`, `config`, or `completion` still runs.
 - completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`completion ` offers its commands and shell names).
 
 ### Running a builtin with `-c`
 
-`-c` takes the command name, and every word after it belongs to that command: `byk -c check`, `byk -c config set lang zh`.
+`-c` takes the command name, and every word after it belongs to that command: `byk -c check`, `byk -c lang zh`.
 
-A command name may be abbreviated to a unique prefix — `byk -c ch` runs `check`, `byk -c sk` runs `skill`; an ambiguous prefix such as `byk -c co` reports `Ambiguous builtin: co (matches: config, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
+A command name may be abbreviated to a unique prefix — `byk -c ch` runs `check`, `byk -c l` runs `lang`, and `byk -c co` reaches `completion`; an ambiguous prefix such as `byk -c c` reports `Ambiguous builtin: c (matches: check, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
 
 ```bash
 $ byk -c nope
@@ -106,8 +106,8 @@ Usage: byk -c [COMMAND] [ARGS]...
 
 Commands:
   check       check alias files for problems
-  config      edit byk's settings
   completion  manage shell completion
+  lang        show or set the interface language
   skill       install or print the agent skill
   tap         register an alias file for the merge space
   untap       unregister a tap

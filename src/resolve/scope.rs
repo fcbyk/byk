@@ -508,9 +508,7 @@ mod tests {
                 path, suggestions, ..
             } => {
                 assert_eq!(path, "missing");
-                assert!(
-                    suggestions.is_empty() || suggestions[0].starts_with("--scope ./hello ")
-                );
+                assert!(suggestions.is_empty() || suggestions[0].starts_with("--scope ./hello "));
             }
             _ => panic!("expected a miss"),
         }

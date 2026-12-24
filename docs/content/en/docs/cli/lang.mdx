@@ -1,0 +1,53 @@
+---
+title: Lang
+description: byk -c lang — show or set the interface language
+---
+
+# Lang
+
+`byk -c lang` shows or sets byk's interface language, stored in the `lang` field of `~/.byk/cli/byk.config.json`. It is a built-in command reached only through `-c`; the `config` builtin has been removed (`byk -c config` reports `Unknown builtin`), and bare `byk lang` remains an ordinary alias lookup.
+
+```bash
+byk -c lang        # print the effective value: auto / en / zh
+byk -c lang zh     # Chinese messages
+byk -c lang en     # English messages
+byk -c lang auto   # follow the system locale (default)
+```
+
+The only values are the three enum strings `auto`, `en`, and `zh`, defaulting to `auto`. Bare `byk -c lang` prints the bare value on one line, safe for `$(...)`; `byk -c lang <value>` writes the file and reports `lang = <value>` on stderr. An invalid value (such as `byk -c lang fr`) is rejected with the expected values listed and leaves the file untouched:
+
+```text
+$ byk -c lang fr
+Invalid value for lang: "fr"
+Expected: auto, en, zh
+```
+
+## How `auto` picks a language
+
+`lang` is read once at startup and decides the language of help pages, prompts, and error messages:
+
+- `en` / `zh`: forces English or Chinese, overriding environment variables.
+- `auto`: takes the first non-empty of `LC_ALL`, `LC_MESSAGES`, `LANG` (gettext order) and matches its language prefix; when none is set or recognized it uses `en` (Windows has no such variables, so `auto` is `en` there).
+
+If the file contains an invalid value by hand (such as `"fr"`), `byk -c lang` prints a warning on stderr, still prints `auto` on stdout, and the current run behaves as `auto`.
+
+## The file
+
+```json title="~/.byk/cli/byk.config.json"
+{
+  "lang": "zh"
+}
+```
+
+- A missing file is normal and equals `lang = auto`, with no error.
+- Unreadable content (broken JSON, a non-object top level) prints one warning and falls back to defaults; **writes are refused**, so unreadable content is never overwritten.
+- Writes are atomic and preserve every other key in the file (such as the `taps` registry and keys this version does not know).
+- You can edit `byk.config.json` directly by hand; the field is covered by the VS Code JSON schema.
+
+## Completion
+
+`byk -c lang` completes its own arguments:
+
+- the value position offers `auto` / `en` / `zh` with descriptions (`auto` marked as default); a leading `-` offers `--help` / `-h`;
+- once a value has been given there are no further candidates;
+- the command name accepts unique-prefix abbreviation: `byk -c l` is the same as `byk -c lang`.

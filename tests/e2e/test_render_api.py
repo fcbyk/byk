@@ -193,15 +193,13 @@ def test_api_completion_rejects_unknown_shell(runner):
 def test_api_complete_after_space_flag(runner):
     """`--after-space` 等价于末尾空词：5.1 传不了空参数，由调用方声明光标位置"""
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "--after-space", "-c", "config"
+        "-c", "completion", "candidates", "--with-descriptions", "--after-space", "-c", "lang"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "list\tShow every setting",
-        "get\tPrint one value",
-        "set\tChange one value",
-        "unset\tReset one value to its default",
-        "edit\tOpen the settings file in $VISUAL / $EDITOR",
+        "auto\tFollow the system locale (default)",
+        "en\tEnglish",
+        "zh\tChinese",
     ]
 
     # 别名只补第一个词：空词位置本来就没有候选
@@ -211,18 +209,16 @@ def test_api_complete_after_space_flag(runner):
     assert r.stdout == ""
 
 
-def test_api_complete_builtin_verbs(runner):
-    """`-c config` 补动词，说明由命令自己提供"""
+def test_api_complete_lang_values(runner):
+    """`-c lang` 补三个语言取值，说明由命令自己提供"""
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "config", ""
+        "-c", "completion", "candidates", "--with-descriptions", "-c", "lang", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "list\tShow every setting",
-        "get\tPrint one value",
-        "set\tChange one value",
-        "unset\tReset one value to its default",
-        "edit\tOpen the settings file in $VISUAL / $EDITOR",
+        "auto\tFollow the system locale (default)",
+        "en\tEnglish",
+        "zh\tChinese",
     ]
 
 
@@ -233,10 +229,16 @@ def test_api_complete_builtin_names_have_descriptions(runner):
         "skill\tinstall or print the agent skill"
     ]
 
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "la")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        "lang\tshow or set the interface language"
+    ]
+
 
 def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
     """帮助开关在文件 token 后与动词后都是开关"""
-    r = runner.run("-c", "completion", "candidates", "-c", "config", "-")
+    r = runner.run("-c", "completion", "candidates", "-c", "lang", "-")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["--help", "-h"]
 
@@ -246,20 +248,24 @@ def test_api_complete_system_flags_work_before_and_after_a_verb(runner):
 
 
 def test_api_complete_system_settings(runner):
-    """get / set / unset 按点号地址补，set 之后补该地址的候选值"""
+    """`-c lang` 后面直接补取值，给过值就不再补"""
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "config", "set", ""
-    )
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
-        "lang\tInterface language",
-    ]
-
-    r = runner.run(
-        "-c", "completion", "candidates", "-c", "config", "set", "lang", ""
+        "-c", "completion", "candidates", "-c", "lang", ""
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["auto", "en", "zh"]
+
+    r = runner.run(
+        "-c", "completion", "candidates", "-c", "lang", "e"
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["en"]
+
+    r = runner.run(
+        "-c", "completion", "candidates", "-c", "lang", "zh", ""
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == []
 
 
 def test_list_rejects_json(runner):

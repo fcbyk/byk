@@ -94,11 +94,9 @@ def test_descriptions_land_in_tooltips(runner):
     assert complete(runner, "byk --h", field="ToolTip") == ["Print help"]
 
 
-def test_completes_builtin_command_verbs_after_the_name(runner):
-    assert complete(runner, "byk -c config ") == [
-        "list",
-        "get",
-        "set",
-        "unset",
-        "edit",
+def test_completes_lang_values_after_the_name(runner):
+    assert complete(runner, "byk -c lang ") == [
+        "auto",
+        "en",
+        "zh",
     ]

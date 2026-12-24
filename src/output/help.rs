@@ -81,8 +81,8 @@ mod tests {
             usage: Text::new("<setting>", "<设置项>"),
         };
         assert_eq!(
-            info.usage_line("byk -c config"),
-            "byk -c config get [OPTIONS] <setting>"
+            info.usage_line("byk -c skill"),
+            "byk -c skill get [OPTIONS] <setting>"
         );
 
         let bare = VerbInfo {
@@ -94,8 +94,8 @@ mod tests {
             usage: Text::new("", ""),
         };
         assert_eq!(
-            bare.usage_line("byk -c config"),
-            "byk -c config list [OPTIONS]"
+            bare.usage_line("byk -c skill"),
+            "byk -c skill list [OPTIONS]"
         );
     }
 
@@ -109,8 +109,8 @@ mod tests {
 
         crate::i18n::set(crate::i18n::Lang::Zh);
         assert_eq!(
-            info.usage_line("byk -c config"),
-            "byk -c config get [选项] <设置项>"
+            info.usage_line("byk -c skill"),
+            "byk -c skill get [选项] <设置项>"
         );
         crate::i18n::set(crate::i18n::Lang::En);
     }

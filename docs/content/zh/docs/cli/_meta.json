@@ -26,8 +26,8 @@
   },
   {
     "type": "file",
-    "name": "config",
-    "label": "Config"
+    "name": "lang",
+    "label": "Lang"
   },
   {
     "type": "file",

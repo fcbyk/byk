@@ -5,7 +5,7 @@ description: byk -c completion — inspect, install, or remove shell completion;
 
 # Completion
 
-`byk -c completion` manages shell completion: inspect the current shell, install completion into its startup file or remove it, or print the registration script for any supported shell. `install` / `uninstall` are the only built-in actions that edit **someone else's file**, so they follow stricter write rules than `config`.
+`byk -c completion` manages shell completion: inspect the current shell, install completion into its startup file or remove it, or print the registration script for any supported shell. `install` / `uninstall` are the only built-in actions that edit **someone else's file**, so they follow stricter write rules than changing settings (`byk -c lang`).
 
 ```bash
 byk -c completion                 # same as -h: shell, file, state, and usage in one screen

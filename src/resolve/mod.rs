@@ -28,8 +28,8 @@ pub(crate) use merge::load_merged_aliases_report_at;
 pub use merge::{
     LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
 };
-pub use scope::{load_scope_file, resolve_scope_arg};
 pub(crate) use scope::resolve_alias_file_path;
+pub use scope::{load_scope_file, resolve_scope_arg};
 #[cfg(test)]
 pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};

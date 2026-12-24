@@ -15,8 +15,8 @@ def test_long_command_option_is_not_an_option(runner):
 
 
 def test_command_option_passes_arguments_through(runner):
-    r = runner.run("-c", "config", "get", "lang")
-    plain = runner.run("-c", "config", "get", "lang")
+    r = runner.run("-c", "lang")
+    plain = runner.run("-c", "lang")
 
     assert r.returncode == plain.returncode
     assert r.stdout == plain.stdout
@@ -28,8 +28,9 @@ def test_bare_command_option_lists_the_builtins(runner):
     assert r.returncode == 0, r.stderr
     assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
     assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "skill"):
+    for name in ("check", "completion", "lang", "skill"):
         assert name in r.stdout
+    assert "  config " not in r.stdout
     assert "  list " not in r.stdout
 
 

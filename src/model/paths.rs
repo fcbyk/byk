@@ -44,11 +44,11 @@ impl PathLayout {
     /// 指定 CLI 根与工作目录；测试与需要自定义布局的调用方使用。
     ///
     /// 顺手读 `<root>/cli/byk.config.json` 定界面语言；缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`byk -c config`）。
+    /// （`byk -c lang`）。
     pub(crate) fn from_dirs(root_dir: PathBuf, work_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
         // 语言先定，后面文案才是对的语言。
-        i18n::set(Lang::from_setting(config.text("lang").as_deref()));
+        i18n::set(Lang::from_setting(config.stored_lang()));
         Self { root_dir, work_dir }
     }
 
@@ -57,7 +57,7 @@ impl PathLayout {
         &self.work_dir
     }
 
-    /// `byk -c config` 的目标文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
+    /// `byk -c lang` 的目标文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
     ///
     /// 由 `root_dir` 推导而不是单独存一个字段，省得两处各写一遍、
     /// 将来改了目录却只改到一半。

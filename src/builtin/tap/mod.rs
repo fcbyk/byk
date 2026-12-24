@@ -24,7 +24,10 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     match candidate {
         "-h" | "--help" => Some(tr!("Show this help", "显示此帮助")),
         "<name>" => Some(tr!("Tap name", "tap 名称")),
-        "<file>" => Some(tr!("Alias file (dir, ./path, or absolute)", "别名文件（目录、./ 相对路径或绝对路径）")),
+        "<file>" => Some(tr!(
+            "Alias file (dir, ./path, or absolute)",
+            "别名文件（目录、./ 相对路径或绝对路径）"
+        )),
         _ => None,
     }
 }

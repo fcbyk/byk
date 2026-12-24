@@ -13,8 +13,8 @@ use crate::model::PathLayout;
 use crate::model::taps;
 use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
 use crate::resolve::{
-    Diagnostic, DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
-    parse_private, to_alias_definition, to_alias_value,
+    Diagnostic, DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value,
+    parse_paths, parse_private, to_alias_definition, to_alias_value,
 };
 use crate::utils::path::canonical;
 
@@ -302,12 +302,7 @@ fn scan_taps(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
             )),
             Err(e) => diagnostics.push(Diagnostic::error(
                 &path,
-                trf!(
-                    "cannot inspect tap {}: {}",
-                    "无法检查 tap {}：{}",
-                    name,
-                    e
-                ),
+                trf!("cannot inspect tap {}: {}", "无法检查 tap {}：{}", name, e),
             )),
         }
         if let Some(file) = parse_alias_file_as(&path, &name, &vars, &mut diagnostics) {

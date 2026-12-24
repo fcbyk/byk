@@ -1,34 +1,27 @@
-//! `byk.config.json` 的文档层：按点号地址读写，坏文件拒绝覆盖。
+//! `byk.config.json` 的文档层：读写 `lang` 与 `taps` 共用的 JSON 对象。
 //!
-//! 地址树与取值类型在 [`schema`]；这里只管在 JSON 上落键、剪掉空对象，以及在文件读不懂
-//! 时不让写回把用户剩下的内容抹掉。
-
-pub(crate) mod schema;
+//! 文件读不懂时给默认值并拒绝写回：拿空对象覆盖会把用户剩下的键抹掉。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use crate::i18n::trf;
-use schema::Target;
 
-/// 一个设置项的当前值。
-#[derive(Debug)]
-pub(crate) struct Shown {
-    /// 直接打印给人的形式。
-    pub(crate) value: String,
-    /// 规范化 JSON，`--json` 用。
-    pub(crate) json: Value,
-    /// 值来自默认值，而不是文件。
-    pub(crate) is_default: bool,
-    /// 文件里的值读不懂时的那行警告。
+/// `lang` 的可选取值，顺序即报错与补全的展示顺序。
+pub(crate) const LANG_VALUES: &[&str] = &["auto", "en", "zh"];
+pub(crate) const DEFAULT_LANG: &str = "auto";
+
+/// `lang` 的生效值；文件里的值读不懂时附带一行警告。
+pub(crate) struct ShownLang {
+    pub(crate) value: &'static str,
     pub(crate) warning: Option<String>,
 }
 
 /// `~/.byk/cli/byk.config.json`。
 pub(crate) struct Config {
-    path: std::path::PathBuf,
+    path: PathBuf,
     object: Map<String, Value>,
     warning: Option<String>,
     /// 文件存在却读不懂：读给默认值，写要拒绝。
@@ -86,92 +79,57 @@ impl Config {
         }
     }
 
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// 读取时的一行警告（文件读不懂、不是对象）。
     pub(crate) fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
     }
 
-    /// 一个地址的当前值；组不是值，会报错并列出子项。
-    pub(crate) fn shown(&self, target: &Target) -> Result<Shown, String> {
-        match target {
-            Target::Leaf { segments, leaf, .. } => Ok(self.shown_leaf(target, segments, leaf)),
-            Target::Group { children, .. } => {
-                let names: Vec<String> = children
-                    .iter()
-                    .map(|(name, _)| format!("{}.{name}", target.path()))
-                    .collect();
-                Err(trf!(
-                    "{} is a group, not a value\nAvailable: {}",
-                    "{} 是分组，不是单个值\n可选：{}",
-                    target.path(),
-                    names.join(", ")
-                ))
-            }
+    /// 文件里合法的 `lang` 原始值；缺键或值不合法返回 `None`（走 `auto` 的 locale）。
+    pub(crate) fn stored_lang(&self) -> Option<&'static str> {
+        parse_lang(self.object.get("lang")?.as_str()?)
+    }
+
+    /// `lang` 的生效值：缺键或非法值回落到默认 `auto`。
+    pub(crate) fn shown_lang(&self) -> ShownLang {
+        match self.stored_lang() {
+            Some(value) => ShownLang {
+                value,
+                warning: None,
+            },
+            None => match self.object.get("lang") {
+                None => ShownLang {
+                    value: DEFAULT_LANG,
+                    warning: None,
+                },
+                Some(stored) => ShownLang {
+                    value: DEFAULT_LANG,
+                    warning: Some(trf!(
+                        "Warning: invalid value for lang: {}; using default ({})",
+                        "警告：lang 的值无效：{}；改用默认值（{}）",
+                        stored,
+                        DEFAULT_LANG
+                    )),
+                },
+            },
         }
     }
 
-    /// 校验并写入；返回规范化后的展示形式。
-    pub(crate) fn set(&mut self, target: &Target, raw: &str) -> Result<String, String> {
+    /// 校验并写入 `lang`；坏文件拒绝改动。
+    pub(crate) fn set_lang(&mut self, raw: &str) -> Result<(), String> {
         if !self.usable {
             return Err(self.cannot_write());
         }
-        match target {
-            Target::Leaf { segments, leaf } => {
-                let value = leaf
-                    .kind
-                    .parse(raw)
-                    .map_err(|expected| invalid_value(target, raw, &expected))?;
-                self.insert(segments, value.clone())?;
-                Ok(leaf.kind.render(&value))
-            }
-            Target::Group { children, .. } => {
-                let names: Vec<String> = children
-                    .iter()
-                    .map(|(name, _)| format!("{}.{name}", target.path()))
-                    .collect();
-                Err(trf!(
-                    "{} is a group, not a value\nAvailable: {}",
-                    "{} 是分组，不是单个值\n可选：{}",
-                    target.path(),
-                    names.join(", ")
-                ))
-            }
-        }
-    }
-
-    /// 删掉一个键，回到默认值；返回可直接打印的一行结果。
-    pub(crate) fn unset(&mut self, target: &Target) -> Result<String, String> {
-        if !self.usable {
-            return Err(self.cannot_write());
-        }
-        match target {
-            Target::Leaf { segments, leaf } => {
-                self.remove(segments);
-                let default = leaf.kind.default_value(leaf.default);
-                Ok(trf!(
-                    "{} = {} (default)",
-                    "{} = {}（默认）",
-                    target.path(),
-                    leaf.kind.render(&default)
-                ))
-            }
-            Target::Group { children, .. } => {
-                let names: Vec<String> = children
-                    .iter()
-                    .map(|(name, _)| format!("{}.{name}", target.path()))
-                    .collect();
-                Err(trf!(
-                    "{} is a group, not a value\nAvailable: {}",
-                    "{} 是分组，不是单个值\n可选：{}",
-                    target.path(),
-                    names.join(", ")
-                ))
-            }
-        }
+        let value = parse_lang(raw).ok_or_else(|| {
+            trf!(
+                "Invalid value for lang: {:?}\nExpected: {}",
+                "lang 的值无效：{:?}\n应为：{}",
+                raw,
+                LANG_VALUES.join(", ")
+            )
+        })?;
+        self.object
+            .insert("lang".to_string(), Value::String(value.to_string()));
+        Ok(())
     }
 
     /// 读不懂的文件不能写回：拿空对象覆盖等于把用户剩下的键烧掉。
@@ -193,97 +151,6 @@ impl Config {
         &mut self.object
     }
 
-    /// 文件里所有读不懂的值，各配一行警告。
-    pub(crate) fn value_warnings(&self) -> Vec<String> {
-        let mut warnings = Vec::new();
-        for (_, target) in schema::leaves() {
-            if let Ok(shown) = self.shown(&target)
-                && let Some(warning) = shown.warning
-            {
-                warnings.push(warning);
-            }
-        }
-        warnings
-    }
-
-    fn shown_leaf(
-        &self,
-        target: &Target,
-        segments: &[String],
-        leaf: &'static schema::Leaf,
-    ) -> Shown {
-        let default = leaf.kind.default_value(leaf.default);
-        let Some(stored) = lookup(&self.object, segments) else {
-            return Shown {
-                value: leaf.kind.render(&default),
-                json: default,
-                is_default: true,
-                warning: None,
-            };
-        };
-
-        match leaf.kind.read(stored) {
-            Ok(value) => Shown {
-                value: leaf.kind.render(&value),
-                json: value,
-                is_default: false,
-                warning: None,
-            },
-            Err(_) => Shown {
-                value: leaf.kind.render(&default),
-                json: default.clone(),
-                is_default: true,
-                warning: Some(trf!(
-                    "Warning: invalid value for {}: {}; using default ({})",
-                    "警告：{} 的值无效：{}；改用默认值（{}）",
-                    target.path(),
-                    stored,
-                    leaf.kind.render(&default)
-                )),
-            },
-        }
-    }
-
-    /// 一次只改一个键，其余字段原样留着。
-    fn insert(&mut self, segments: &[String], value: Value) -> Result<(), String> {
-        let mut current = &mut self.object;
-        for (index, segment) in segments.iter().enumerate() {
-            if index + 1 == segments.len() {
-                current.insert(segment.clone(), value);
-                return Ok(());
-            }
-
-            let entry = current
-                .entry(segment.clone())
-                .or_insert_with(|| Value::Object(Map::new()));
-
-            current = entry.as_object_mut().ok_or_else(|| {
-                trf!(
-                    "{:?} must be a JSON object in the settings file; fix it first",
-                    "{:?} 在设置文件里必须是 JSON 对象；请先修好它",
-                    segments[..=index].join(".")
-                )
-            })?;
-        }
-        Ok(())
-    }
-
-    /// 删除一个键，并自底向上剪掉空对象。
-    fn remove(&mut self, segments: &[String]) -> bool {
-        remove_in(&mut self.object, segments)
-    }
-
-    pub(crate) fn text(&self, path: &str) -> Option<String> {
-        let leaf = schema::static_leaf(path)?;
-        let segments: Vec<String> = path.split('.').map(str::to_string).collect();
-        let stored = lookup(&self.object, &segments)?;
-        leaf.kind
-            .read(stored)
-            .ok()
-            .map(|value| leaf.kind.render(&value))
-    }
-
-    /// 静态叶子的有效值：缺键、手写的值读不懂，都给默认值。
     fn cannot_write(&self) -> String {
         trf!(
             "{} cannot be read as a JSON object\nHint: fix or delete it before changing settings",
@@ -293,60 +160,15 @@ impl Config {
     }
 }
 
-fn lookup<'a>(object: &'a Map<String, Value>, segments: &[String]) -> Option<&'a Value> {
-    let (first, rest) = segments.split_first()?;
-    let mut current = object.get(first)?;
-    for segment in rest {
-        current = current.as_object()?.get(segment)?;
-    }
-    Some(current)
-}
-
-fn remove_in(object: &mut Map<String, Value>, segments: &[String]) -> bool {
-    let (first, rest) = match segments.split_first() {
-        Some(parts) => parts,
-        None => return false,
-    };
-    if rest.is_empty() {
-        return object.remove(first).is_some();
-    }
-
-    let empty = {
-        let Some(child) = object.get_mut(first).and_then(Value::as_object_mut) else {
-            return false;
-        };
-        if !remove_in(child, rest) {
-            return false;
-        }
-        child.is_empty()
-    };
-    if empty {
-        object.remove(first);
-    }
-    true
-}
-
-fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
-    trf!(
-        "Invalid value for {}: {:?}\n{}",
-        "{} 的值无效：{:?}\n{}",
-        target.path(),
-        raw,
-        expected
-    )
+fn parse_lang(value: &str) -> Option<&'static str> {
+    LANG_VALUES.iter().copied().find(|choice| *choice == value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::PathLayout;
-    use super::schema::resolve;
     use super::*;
     use serde_json::json;
-    use std::path::PathBuf;
-
-    fn layout(root: &Path) -> PathLayout {
-        PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
-    }
 
     fn fixture() -> (tempfile::TempDir, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
@@ -354,24 +176,6 @@ mod tests {
         fs::create_dir_all(root.join("alias")).unwrap();
         fs::create_dir_all(root.join("cli")).unwrap();
         (temp, root)
-    }
-
-    fn set(root: &Path, path: &str, value: &str) -> Result<String, String> {
-        let layout = layout(root);
-        let target = resolve(path)?;
-        let mut config = Config::load(&layout.config_path());
-        let rendered = config.set(&target, value)?;
-        persist(&config, root);
-        Ok(rendered)
-    }
-
-    fn unset(root: &Path, path: &str) -> Result<String, String> {
-        let layout = layout(root);
-        let target = resolve(path)?;
-        let mut config = Config::load(&layout.config_path());
-        let note = config.unset(&target)?;
-        persist(&config, root);
-        Ok(note)
     }
 
     fn config_file(root: &Path) -> PathBuf {
@@ -390,46 +194,50 @@ mod tests {
     }
 
     #[test]
-    fn set_writes_a_value_and_get_reads_it_back() {
+    fn set_lang_writes_a_value_and_reads_it_back() {
         let (_temp, root) = fixture();
+        let path = config_file(&root);
 
-        assert_eq!(set(&root, "lang", "en").unwrap(), "en");
+        let mut config = Config::load(&path);
+        config.set_lang("en").unwrap();
+        persist(&config, &root);
         assert_eq!(read(&root), json!({"lang": "en"}));
 
-        let layout = layout(&root);
-        let config = Config::load(&layout.config_path());
-        let target = resolve("lang").unwrap();
-        let shown = config.shown(&target).unwrap();
-        assert_eq!(shown.value, "en");
-        assert!(!shown.is_default);
+        let loaded = Config::load(&path);
+        assert_eq!(loaded.stored_lang(), Some("en"));
+        assert_eq!(loaded.shown_lang().value, "en");
+        assert!(loaded.shown_lang().warning.is_none());
     }
 
     #[test]
-    fn missing_values_fall_back_to_the_default() {
+    fn missing_lang_falls_back_to_auto() {
         let (_temp, root) = fixture();
-        let layout = layout(&root);
-        let config = Config::load(&layout.config_path());
+        let config = Config::load(&config_file(&root));
 
-        let target = resolve("lang").unwrap();
-        let shown = config.shown(&target).unwrap();
+        assert_eq!(config.stored_lang(), None);
+        let shown = config.shown_lang();
         assert_eq!(shown.value, "auto");
-        assert!(shown.is_default);
+        assert!(shown.warning.is_none());
     }
 
     #[test]
-    fn unset_restores_the_default() {
+    fn invalid_lang_reads_as_auto_with_a_warning() {
         let (_temp, root) = fixture();
+        fs::write(config_file(&root), r#"{"lang": "fr"}"#).unwrap();
 
-        set(&root, "lang", "en").unwrap();
-        assert_eq!(unset(&root, "lang").unwrap(), "lang = auto (default)");
-        assert_eq!(read(&root), json!({}));
+        let config = Config::load(&config_file(&root));
+        assert_eq!(config.stored_lang(), None);
+        let shown = config.shown_lang();
+        assert_eq!(shown.value, "auto");
+        assert!(shown.warning.unwrap().contains("invalid value for lang"));
     }
 
     #[test]
     fn invalid_values_never_reach_the_file() {
         let (_temp, root) = fixture();
+        let mut config = Config::load(&config_file(&root));
 
-        let error = set(&root, "lang", "fr").unwrap_err();
+        let error = config.set_lang("fr").unwrap_err();
         assert_eq!(
             error,
             "Invalid value for lang: \"fr\"\nExpected: auto, en, zh"
@@ -442,40 +250,35 @@ mod tests {
         let (_temp, root) = fixture();
         fs::write(config_file(&root), "{not json").unwrap();
 
-        let error = set(&root, "lang", "en").unwrap_err();
+        let mut config = Config::load(&config_file(&root));
+        assert!(config.warning().is_some());
+        assert_eq!(config.shown_lang().value, "auto");
+        let error = config.set_lang("en").unwrap_err();
         assert!(error.contains("cannot be read as a JSON object"), "{error}");
-
-        // 原文件一个字节都不该被动
         assert_eq!(fs::read_to_string(config_file(&root)).unwrap(), "{not json");
     }
 
     #[test]
-    fn domains_are_not_configurable() {
-        let (_temp, root) = fixture();
-        let _ = layout(&root);
-        for path in ["domains", "domains.proj.path", "domains.alias.path"] {
-            let error = resolve(path).unwrap_err();
-            assert!(error.contains("Unknown setting"), "{path}: {error}");
-        }
-    }
-
-    #[test]
-    fn unknown_keys_survive_every_write() {
+    fn unknown_keys_survive_a_lang_write() {
         let (_temp, root) = fixture();
         fs::write(
             config_file(&root),
             json!({
                 "future": {"key": 1},
-                "domains": {"proj": {"path": "/tmp", "extra": true}}
+                "domains": {"proj": {"path": "/tmp"}}
             })
             .to_string(),
         )
         .unwrap();
 
-        set(&root, "lang", "zh").unwrap();
+        let layout = PathLayout::from_dirs(root.clone(), root.join("alias"));
+        let mut config = Config::load(&layout.config_path());
+        config.set_lang("zh").unwrap();
+        persist(&config, &root);
 
         let after = read(&root);
+        assert_eq!(after["lang"], json!("zh"));
         assert_eq!(after["future"]["key"], json!(1));
-        assert_eq!(after["domains"]["proj"]["extra"], json!(true));
+        assert_eq!(after["domains"]["proj"]["path"], json!("/tmp"));
     }
 }

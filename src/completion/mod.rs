@@ -84,8 +84,8 @@ struct ResolvedCompletion {
 
 /// 动态描述：内置命令的候选给各自的说明。
 ///
-/// 说明只能按「问的是哪个目标」来查：`config` 与 `ops` 都有 `set`，
-/// 前者改设置、后者改别名。命令只在 `-c` 之后出现，所以上下文从那里往后数。
+/// 说明只能按「问的是哪个内置命令」来查：不同命令的候选词各不相同。
+/// 命令只在 `-c` 之后出现，所以上下文从那里往后数。
 fn dynamic_descriptions(args: &[String], candidates: &[String]) -> HashMap<String, String> {
     let mut descriptions = HashMap::new();
 
@@ -238,7 +238,7 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "check" => Some(builtin::check::complete(args, partial)),
-        "config" => Some(builtin::config::complete(args, partial)),
+        "lang" => Some(builtin::lang::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
@@ -1363,7 +1363,11 @@ mod tests {
 
     #[test]
     fn builtin_command_names_carry_descriptions() {
-        assert_eq!(describe_in("config"), Some("edit byk's settings"));
+        assert_eq!(
+            describe_in("lang"),
+            Some("show or set the interface language")
+        );
+        assert_eq!(describe_in("config"), None);
         assert_eq!(
             describe_in("--list"),
             Some("List aliases in the merge space")
@@ -1371,36 +1375,31 @@ mod tests {
     }
 
     #[test]
-    fn candidates_builtin_command_verbs() {
+    fn candidates_builtin_lang_values() {
         let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["config", ""]), &env.layout),
-            vec![
-                "list".to_string(),
-                "get".to_string(),
-                "set".to_string(),
-                "unset".to_string(),
-                "edit".to_string()
-            ]
+            candidates(&words(&["lang", ""]), &env.layout),
+            vec!["auto".to_string(), "en".to_string(), "zh".to_string()]
+        );
+        assert_eq!(
+            candidates(&words(&["lang", "e"]), &env.layout),
+            vec!["en".to_string()]
         );
     }
 
     #[test]
     fn builtin_descriptions_follow_the_addressed_command() {
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]));
+        let lang = dynamic_descriptions(&words(&["lang", ""]), &["auto".to_string()]);
         assert_eq!(
-            config.get("list").map(String::as_str),
-            Some("Show every setting")
+            lang.get("auto").map(String::as_str),
+            Some("Follow the system locale (default)")
         );
     }
 
     #[test]
-    fn builtin_descriptions_cover_setting_paths() {
-        let map = dynamic_descriptions(&words(&["config", "set", ""]), &words(&["lang"]));
-        assert_eq!(
-            map.get("lang").map(String::as_str),
-            Some("Interface language")
-        );
+    fn builtin_descriptions_cover_lang_values() {
+        let map = dynamic_descriptions(&words(&["lang", ""]), &["zh".to_string()]);
+        assert_eq!(map.get("zh").map(String::as_str), Some("Chinese"));
     }
 
     #[test]

@@ -25,7 +25,7 @@ run() {
     printf '%s=%s\\n' "$id" "${COMPREPLY[*]-}"
 }
 
-run split_builtin 'byk -c config ' byk -c config ''
+run split_builtin 'byk -c lang ' byk -c lang ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
@@ -68,7 +68,7 @@ def run_cases(runner, tmp_path):
 def test_bash_completion_shapes(runner, tmp_path):
     cases = run_cases(runner, tmp_path)
 
-    assert cases["split_builtin"] == "list get set unset edit"
+    assert cases["split_builtin"] == "auto en zh"
     assert cases["split_flags"] == "--version --help --scope --only-resolve --list"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""

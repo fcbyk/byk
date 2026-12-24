@@ -1,13 +1,13 @@
-//! 内置命令：`check`、`config`、`completion`、`skill`、`tap`、`untap`。
+//! 内置命令：`check`、`completion`、`lang`、`skill`、`tap`、`untap`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`check` 检查别名文件；`config` 改 byk 设置；`skill` 装内嵌的 agent
+//! 去找。`check` 检查别名文件；`lang` 查看或设置界面语言；`skill` 装内嵌的 agent
 //! skill；`completion` 管当前 shell 的补全集成；`tap` / `untap` 管进合并空间的别名文件。
 //! 名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
-pub(crate) mod config;
+pub(crate) mod lang;
 pub(crate) mod skill;
 pub(crate) mod tap;
 pub(crate) mod untap;
@@ -29,17 +29,17 @@ const COMMANDS: &[(&str, Text)] = &[
         },
     ),
     (
-        "config",
-        Text {
-            en: "edit byk's settings",
-            zh: "编辑 byk 的设置",
-        },
-    ),
-    (
         "completion",
         Text {
             en: "manage shell completion",
             zh: "管理 shell 补全",
+        },
+    ),
+    (
+        "lang",
+        Text {
+            en: "show or set the interface language",
+            zh: "查看或设置界面语言",
         },
     ),
     (
@@ -115,7 +115,7 @@ pub(crate) fn ambiguous_name(name: &str) -> Option<Vec<&'static str>> {
     (matches.len() > 1).then_some(matches)
 }
 
-/// 补全说明：命令名自己（`config` → `edit byk's settings`）。
+/// 补全说明：命令名自己（`lang` → `show or set the interface language`）。
 pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
@@ -128,7 +128,7 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     match command {
         "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
-        "config" => config::describe(candidate),
+        "lang" => lang::describe(candidate),
         "skill" => skill::describe(candidate),
         "tap" => tap::describe(candidate),
         "untap" => untap::describe(candidate),
@@ -162,7 +162,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
     match command {
         "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
-        "config" => config::run(args, layout).map(|()| Outcome::Done),
+        "lang" => lang::run(args, layout).map(|()| Outcome::Done),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         "tap" => tap::run(args, layout).map(|()| Outcome::Done),
         "untap" => untap::run(args, layout).map(|()| Outcome::Done),
@@ -188,11 +188,12 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["check", "config", "completion", "skill"] {
+        for name in ["check", "completion", "lang", "skill"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
         assert_eq!(parse_name("sprout"), None);
+        assert_eq!(parse_name("config"), None);
     }
 
     #[test]
@@ -204,7 +205,7 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec!["check", "config", "completion", "skill", "tap", "untap"]
+            vec!["check", "completion", "lang", "skill", "tap", "untap"]
         );
     }
 
@@ -231,7 +232,8 @@ mod tests {
     fn unique_prefixes_resolve_to_their_command() {
         for (typed, command) in [
             ("ch", "check"),
-            ("con", "config"),
+            ("l", "lang"),
+            ("co", "completion"),
             ("com", "completion"),
             ("s", "skill"),
         ] {
@@ -250,12 +252,10 @@ mod tests {
     #[test]
     fn ambiguous_prefix_reports_the_candidates() {
         assert_eq!(resolve_name("c"), None);
-        assert_eq!(
-            ambiguous_name("c"),
-            Some(vec!["check", "config", "completion"])
-        );
-        assert_eq!(resolve_name("co"), None);
-        assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
+        assert_eq!(ambiguous_name("c"), Some(vec!["check", "completion"]));
+        assert_eq!(resolve_name("co"), Some("completion"));
+        assert_eq!(ambiguous_name("co"), None);
+        assert_eq!(ambiguous_name("config"), None);
         // 全名与唯一前缀都不是歧义
         assert_eq!(ambiguous_name("check"), None);
         assert_eq!(ambiguous_name("com"), None);
@@ -266,19 +266,23 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let Err(error) = run("co", &[], &layout) else {
+        let Err(error) = run("c", &[], &layout) else {
             panic!("an ambiguous name must not run");
         };
         assert_eq!(
             error,
-            "Ambiguous builtin: co (matches: config, completion)\nHint: write the full name"
+            "Ambiguous builtin: c (matches: check, completion)\nHint: write the full name"
         );
     }
 
     #[test]
     fn descriptions_come_from_the_same_table() {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
-        assert_eq!(describe_name("config"), Some("edit byk's settings"));
+        assert_eq!(
+            describe_name("lang"),
+            Some("show or set the interface language")
+        );
+        assert_eq!(describe_name("config"), None);
         assert_eq!(describe_name("sprout"), None);
     }
 }

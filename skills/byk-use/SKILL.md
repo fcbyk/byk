@@ -25,11 +25,11 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space (tap files only) |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk --scope <TAP \| PATH> <alias...>` | Run an alias from one tap or file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `skill`, `tap`, `untap` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `lang`, `skill`, `tap`, `untap` |
 | `byk --only-resolve [--scope <TAP \| PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
 | `byk --list [COUNT]` | List aliases in the merged space, optionally the first COUNT |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk config` is an alias lookup, `byk -c config` edits the settings. A unique prefix works after `-c` (`byk -c ch` → `check`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk lang` is an alias lookup, `byk -c lang` shows or sets the interface language (`zh` / `en` / `auto`, default `auto`). A unique prefix works after `-c` (`byk -c ch` → `check`); ambiguous prefixes list the matches.
 
 ## Taps
 

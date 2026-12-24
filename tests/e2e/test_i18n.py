@@ -4,34 +4,29 @@ import json
 
 
 def test_default_is_auto(runner):
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("-c", "lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
 
-    r = runner.run("-c", "config", "get", "lng")
-    assert r.returncode == 1
-    assert 'Unknown setting: "lng"' in r.stderr
-
 
 def test_auto_follows_lang(runner):
-    r = runner.run("-c", "config", "get", "lng", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("-c", "lang", "fr", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
-    assert "是不是想输入 lang？" in r.stderr
+    assert "lang 的值无效" in r.stderr
+    assert "应为：auto, en, zh" in r.stderr
 
 
 def test_auto_falls_back_to_english_without_locale(runner):
-    r = runner.run("-c", "config", "get", "lng", env={"LANG": ""})
+    r = runner.run("-c", "lang", "fr", env={"LANG": ""})
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Invalid value for lang" in r.stderr
 
 
 def test_locale_precedence_follows_gettext(runner):
     r = runner.run(
         "-c",
-        "config",
-        "get",
-        "lng",
+        "lang",
+        "fr",
         env={
             "LC_ALL": "en_US.UTF-8",
             "LC_MESSAGES": "zh_CN.UTF-8",
@@ -39,84 +34,71 @@ def test_locale_precedence_follows_gettext(runner):
         },
     )
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Invalid value for lang" in r.stderr
 
     r = runner.run(
         "-c",
-        "config",
-        "get",
-        "lng",
+        "lang",
+        "fr",
         env={"LC_MESSAGES": "zh_CN.UTF-8", "LANG": "en_US.UTF-8"},
     )
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "lang 的值无效" in r.stderr
 
 
 def test_explicit_lang_overrides_locale(runner):
     runner.set_config({"lang": "en"})
-    r = runner.run("-c", "config", "get", "lng", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("-c", "lang", "fr", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Invalid value for lang" in r.stderr
 
     runner.set_config({"lang": "zh"})
-    r = runner.run("-c", "config", "get", "lng", env={"LANG": "en_US.UTF-8"})
+    r = runner.run("-c", "lang", "fr", env={"LANG": "en_US.UTF-8"})
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "lang 的值无效" in r.stderr
 
 
-def test_zh_switches_messages(runner):
-    runner.set_config({"lang": "zh"})
-
-    r = runner.run("-c", "config", "get", "lng")
-    assert r.returncode == 1
-    assert "未知设置" in r.stderr
-    assert "是不是想输入 lang？" in r.stderr
-
-
-def test_set_lang_then_list_is_chinese(runner):
-    r = runner.run("-c", "config", "set", "lang", "zh")
+def test_set_lang_zh_switches_messages_and_reads_back(runner):
+    r = runner.run("-c", "lang", "zh")
     assert r.returncode == 0, r.stderr
     assert r.stderr.strip() == "lang = zh"
 
-    r = runner.run("-c", "config")
+    r = runner.run("-c", "lang")
     assert r.returncode == 0, r.stderr
-    assert "文件路径: " in r.stdout
-    assert "界面语言" in r.stdout
+    assert r.stdout.strip() == "zh"
+
+    r = runner.run("-c", "lang", "fr")
+    assert r.returncode == 1
+    assert "lang 的值无效" in r.stderr
 
 
-def test_set_lang_auto(runner):
-    r = runner.run("-c", "config", "set", "lang", "auto")
+def test_set_lang_auto_restores_locale(runner):
+    runner.set_config({"lang": "zh"})
+
+    r = runner.run("-c", "lang", "auto")
     assert r.returncode == 0, r.stderr
     assert r.stderr.strip() == "lang = auto"
 
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("-c", "lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
 
-
-def test_unset_lang_returns_to_auto(runner):
-    runner.set_config({"lang": "zh"})
-
-    r = runner.run("-c", "config", "unset", "lang")
-    assert r.returncode == 0, r.stderr
-    assert r.stderr.strip() == "lang = auto（默认）"
-
-    r = runner.run("-c", "config", "get", "lng")
+    r = runner.run("-c", "lang", "fr", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "lang 的值无效" in r.stderr
 
 
 def test_invalid_lang_falls_back_to_auto(runner):
     runner.set_config({"lang": "fr"})
 
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("-c", "lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
     assert "invalid value for lang" in r.stderr
 
-    r = runner.run("-c", "config", "get", "lng", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("-c", "lang", "fr", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "lang 的值无效" in r.stderr
 
 
 def test_alias_desc_follows_lang(runner, tmp_path):
@@ -127,6 +109,8 @@ def test_alias_desc_follows_lang(runner, tmp_path):
             "dev": {"--desc": {"zh": "开发", "en": "Development"}, "run": "echo run"},
         },
     )
+    alias_file = runner.workdir / "i18n.byk.json"
+    runner.run("-c", "tap", "i18n", str(alias_file))
 
     r = runner.run()
     assert r.returncode == 0, r.stderr
@@ -138,7 +122,8 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
-    runner.set_config({"lang": "zh"})
+    switched = runner.run("-c", "lang", "zh")
+    assert switched.returncode == 0, switched.stderr
     r = runner.run()
     assert r.returncode == 0, r.stderr
     assert "构建" in r.stdout
@@ -159,9 +144,10 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "选项:" in r.stdout
     assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
 
-    r = runner.run("-c", "config", "get", "-h")
+    r = runner.run("-c", "lang", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c config get [选项] <设置项>" in r.stdout
+    assert "用法: byk -c lang [选项] [zh | en | auto]" in r.stdout
+    assert "取值:" in r.stdout
 
     r = runner.run("-h")
     assert r.returncode == 0, r.stderr
