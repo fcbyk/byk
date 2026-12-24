@@ -208,7 +208,7 @@ def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
             "good": [1, PY, "-c", "print('good')"],
         },
     )
-    r = runner.run("-c", "check")
+    r = runner.run("-c", "check", ".")
     assert r.returncode == 1
     assert "unsupported mode 4 (only 0, 1, 2 and 3 are supported)" in r.stdout
     assert "needs a program after mode 1" in r.stdout

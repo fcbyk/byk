@@ -4,11 +4,13 @@
 //! `--json` 不会把问题变成成功。stdout 只放报告，设置文件的告警走 stderr。
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use colored::Colorize;
 use serde::Serialize;
 
+use crate::completion::address;
 use crate::i18n::{Text, tr, trf};
 use crate::model::PathLayout;
 use crate::output::table;
@@ -16,8 +18,9 @@ use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, ScannedAliases};
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
+use crate::utils::path::{canonical, expand_home};
 
-const USAGE: Text = Text::new("byk -c check [OPTIONS]", "byk -c check [选项]");
+const USAGE: Text = Text::new("byk -c check [DIR] [OPTIONS]", "byk -c check [目录] [选项]");
 
 /// `check --json` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
 ///
@@ -46,42 +49,57 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     }
 }
 
-/// 补全候选：没有位置参数，只补自己的开关。
-pub(crate) fn complete(_args: &[String], partial: &str) -> Vec<String> {
-    if !partial.starts_with('-') {
+/// 补全候选：选项旗标，或尚未给出的目录参数。
+pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
+    if partial.starts_with('-') {
+        return ["--json", "--help", "-h"]
+            .into_iter()
+            .filter(|flag| flag.starts_with(partial))
+            .map(str::to_string)
+            .collect();
+    }
+    if args.iter().any(|arg| !arg.starts_with('-')) {
         return Vec::new();
     }
-    ["--json", "--help", "-h"]
-        .into_iter()
-        .filter(|flag| flag.starts_with(partial))
-        .map(str::to_string)
-        .collect()
+    address::complete_dir_args(partial, layout)
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     let json = args.iter().any(|arg| arg.as_str() == "--json");
-    let mut rest = args.iter().filter(|arg| arg.as_str() != "--json");
+    let rest: Vec<&String> = args.iter().filter(|arg| arg.as_str() != "--json").collect();
 
-    if let Some(first) = rest.next() {
+    if let Some(first) = rest.first() {
         if is_help_flag(first) {
-            if rest.next().is_some() {
+            if rest.len() > 1 {
                 return Err(tr!("help takes no arguments", "help 不接受参数").to_string());
             }
             write_stdout(help().as_bytes())?;
             return Ok(0);
         }
-        return Err(if first.starts_with('-') {
-            trf!(
+        if let Some(option) = rest.iter().find(|arg| arg.starts_with('-')) {
+            return Err(trf!(
                 "Unknown option: {}\nHint: run `byk -c check -h`",
                 "未知选项：{}\n提示：运行 `byk -c check -h`",
-                first
-            )
-        } else {
-            tr!("takes no arguments", "不接受参数").to_string()
-        });
+                option
+            ));
+        }
     }
 
-    let scanned = resolve::load_scanned_aliases(layout);
+    if rest.len() > 1 {
+        return Err(tr!(
+            "check takes at most one directory\nHint: `byk -c check [dir] [--json]`",
+            "check 最多接受一个目录参数\n提示：`byk -c check [目录] [--json]`"
+        )
+        .to_string());
+    }
+
+    let scanned = match rest.first() {
+        Some(dir) => {
+            let dir = resolve_check_dir(layout, dir)?;
+            resolve::scan_alias_dir(layout, &dir)
+        }
+        None => resolve::load_tapped_scanned(layout),
+    };
     // 两种形态都是 CI 的判决：有问题就退 1，`--json` 不是例外
     let code = if scanned.report.is_clean() { 0 } else { 1 };
 
@@ -112,6 +130,27 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     Ok(code)
 }
 
+/// 目录参数解析成干净的绝对路径：支持相对 cwd、`~` 与 `.`；不存在或不是目录直接报错。
+fn resolve_check_dir(layout: &PathLayout, raw: &str) -> Result<PathBuf, String> {
+    let expanded = expand_home(raw);
+    let dir = if expanded.is_absolute() {
+        expanded
+    } else {
+        layout.work_dir().join(expanded)
+    };
+
+    match fs::metadata(&dir) {
+        Ok(metadata) if metadata.is_dir() => Ok(canonical(&dir)),
+        Ok(_) => Err(trf!("Not a directory: {}", "不是目录：{}", dir.display())),
+        Err(e) => Err(trf!(
+            "Cannot access directory {}: {}",
+            "无法访问目录 {}：{}",
+            dir.display(),
+            e
+        )),
+    }
+}
+
 fn is_help_flag(token: &str) -> bool {
     matches!(token, "-h" | "--help")
 }
@@ -119,14 +158,19 @@ fn is_help_flag(token: &str) -> bool {
 fn help() -> String {
     let mut output = String::from("\n");
     output.push_str(tr!(
-        "Check alias files for problems. Exits 1 when there are problems, with or without --json.\n\n",
-        "检查别名文件的问题。不论是否加 --json，有问题都退出 1。\n\n"
+        "Check alias files for problems. Without DIR only registered tap alias files are checked; with DIR all *.byk.json files in that directory are checked (not recursive). Exits 1 when there are problems, with or without --json.\n\n",
+        "检查别名文件的问题。不带目录时只检查已注册的 tap 别名文件；指定目录（如 . 或某个路径）时检查该目录下的所有 *.byk.json 文件（不递归）。不论是否加 --json，有问题都退出 1。\n\n"
     ));
     output.push_str(&format!(
         "{} {}\n\n",
         tr!("Usage:", "用法:").green().bold(),
         USAGE.get()
     ));
+    output.push_str(&table::section(
+        tr!("Arguments:", "参数:"),
+        &[(dir_label(), dir_description())],
+    ));
+    output.push('\n');
     output.push_str(&table::section(
         tr!("Options:", "选项:"),
         &[
@@ -147,6 +191,17 @@ fn json_description() -> &'static str {
 
 fn help_description() -> &'static str {
     tr!("Show this help", "显示此帮助")
+}
+
+fn dir_label() -> String {
+    tr!("DIR", "目录").to_string()
+}
+
+fn dir_description() -> &'static str {
+    tr!(
+        "Check all *.byk.json files in this directory instead of taps",
+        "检查该目录下所有 *.byk.json 文件，而不是 tap 文件"
+    )
 }
 
 fn format_report(loaded: &ScannedAliases) -> String {
@@ -332,9 +387,42 @@ mod tests {
     }
 
     #[test]
-    fn positional_arguments_are_refused() {
-        let error = run(&["extra".to_string()], &layout()).unwrap_err();
-        assert_eq!(error, "takes no arguments");
+    fn multiple_directories_are_refused() {
+        for args in [
+            vec!["a".to_string(), "b".to_string()],
+            vec!["--json".to_string(), "a".to_string(), "b".to_string()],
+        ] {
+            let error = run(&args, &layout()).unwrap_err();
+            assert!(error.contains("at most one directory"), "{error}");
+        }
+    }
+
+    #[test]
+    fn missing_or_non_directory_argument_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), tmp.path().to_path_buf());
+
+        let missing = run(&["nope".to_string(), "--json".to_string()], &layout).unwrap_err();
+        assert!(missing.contains("Cannot access directory"), "{missing}");
+
+        let file = tmp.path().join("a.byk.json");
+        fs::write(&file, "{}").unwrap();
+        let not_dir = run(&[file.to_string_lossy().into_owned()], &layout).unwrap_err();
+        assert!(not_dir.contains("Not a directory"), "{not_dir}");
+    }
+
+    #[test]
+    fn resolve_check_dir_supports_dot_and_relative_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(work.join("sub")).unwrap();
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), work.clone());
+
+        assert_eq!(resolve_check_dir(&layout, ".").unwrap(), canonical(&work));
+        assert_eq!(
+            resolve_check_dir(&layout, "sub").unwrap(),
+            canonical(&work.join("sub"))
+        );
     }
 
     #[test]
@@ -342,6 +430,9 @@ mod tests {
         let error = run(&["--bogus".to_string()], &layout()).unwrap_err();
         assert!(error.contains("Unknown option: --bogus"), "{error}");
         assert!(error.contains("byk -c check -h"), "{error}");
+        // 位置参数之后再写未知选项也同样拦截
+        let error = run(&[".".to_string(), "--bogus".to_string()], &layout()).unwrap_err();
+        assert!(error.contains("Unknown option: --bogus"), "{error}");
     }
 
     #[test]
@@ -360,17 +451,35 @@ mod tests {
     }
 
     #[test]
-    fn help_page_states_the_exit_rule() {
+    fn help_page_states_scope_and_exit_rule() {
         let text = strip_ansi(&help());
-        assert!(text.contains("Usage: byk -c check [OPTIONS]"), "{text}");
+        assert!(
+            text.contains("Usage: byk -c check [DIR] [OPTIONS]"),
+            "{text}"
+        );
+        assert!(text.contains("tap alias files"), "{text}");
         assert!(text.contains("Exits 1 when there are problems"), "{text}");
         assert!(text.contains("--json"), "{text}");
     }
 
     #[test]
-    fn completion_covers_own_flags_only() {
-        assert_eq!(complete(&[], "-"), vec!["--json", "--help", "-h"]);
-        assert_eq!(complete(&[], "--j"), vec!["--json"]);
-        assert!(complete(&[], "x").is_empty());
+    fn completion_covers_flags_and_one_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(work.join("ops")).unwrap();
+        fs::write(work.join("ops.byk.json"), "{}").unwrap();
+        let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), work);
+
+        assert_eq!(complete(&[], "-", &layout), vec!["--json", "--help", "-h"]);
+        assert_eq!(complete(&[], "--j", &layout), vec!["--json"]);
+        assert_eq!(complete(&[], "", &layout), vec![".", "ops/"]);
+        assert_eq!(complete(&[], "op", &layout), vec!["ops/"]);
+        // 已经给过一个目录就不再补第二个
+        assert!(complete(&["ops".to_string()], "", &layout).is_empty());
+        // 但选项仍可补
+        assert_eq!(
+            complete(&["ops".to_string()], "-", &layout),
+            vec!["--json", "--help", "-h"]
+        );
     }
 }

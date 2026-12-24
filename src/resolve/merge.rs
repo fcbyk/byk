@@ -221,7 +221,7 @@ pub fn load_merged(layout: &PathLayout) -> MergedConfig {
     load_merged_aliases_report(layout).merged
 }
 
-/// 同 [`load_merged`]，但保留扫描诊断供 banner 与 `check` 使用。
+/// 同 [`load_merged`]，但保留扫描诊断供 banner 使用。
 ///
 /// 合并空间只装 tap 注册表里的文件；当前目录下的别名文件不再自动进入，
 /// 只能经 `--scope` 用相对路径显式执行。
@@ -235,11 +235,16 @@ pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> 
     load_report_at(layout, cwd)
 }
 
-/// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
+/// 只扫 tap 注册表里的别名文件：`byk -c check` 不带目录参数时用。
+pub fn load_tapped_scanned(layout: &PathLayout) -> ScannedAliases {
+    scan_taps(layout, layout.work_dir())
+}
+
+/// 扫指定目录下的别名文件：`byk -c check <目录>` 用。
 ///
-/// `check` 仍扫当前目录：tap 管合并空间，本地文件的体检不分家。
-pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
-    scan_at(layout, layout.work_dir())
+/// 只扫这一层目录，不查 tap 注册表，也不合并。
+pub fn scan_alias_dir(layout: &PathLayout, dir: &Path) -> ScannedAliases {
+    scan_at(layout, dir)
 }
 
 /// 指定工作目录加载（测试与需要显式 cwd 的调用方使用）。
@@ -253,11 +258,11 @@ pub(crate) fn load_merged_aliases_at(
     (merged, scanned.files)
 }
 
-/// 只扫当前目录（`check` 用）。
-fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
-    // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
-    let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scan = scan_alias_files(cwd, &vars);
+/// 只扫指定目录（`check <目录>` 用）。
+fn scan_at(layout: &PathLayout, dir: &Path) -> ScannedAliases {
+    // 内置变量在扫描期展开：work_dir 仍是调用 byk 的目录，file_dir 由扫描阶段逐文件注入
+    let vars = build_builtin_table(&layout.root_dir, layout.work_dir());
+    let mut scan = scan_alias_files(dir, &vars);
     scan.diagnostics.sort_by(|a, b| {
         a.path
             .cmp(&b.path)

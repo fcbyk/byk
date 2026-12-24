@@ -2,7 +2,8 @@
 
 ### Breaking Changes
 
-- **Only taps merge**: alias files in the current directory no longer enter the merged space automatically — only files registered with `byk -c tap` do; untapped files stay reachable only through `--scope` with an explicit `./` path, while `check` still scans the current directory
+- **`check` scope**: bare `byk -c check` (and `check --json`) now checks only registered tap alias files instead of the working directory; pass a directory to check all `*.byk.json` files there (`byk -c check <dir>`, `byk -c check .`, optionally with `--json`). Both modes are non-recursive, read-only, and exit 1 on problems; non-existent or non-directory arguments also exit 1
+- **Only taps merge**: alias files in the current directory no longer enter the merged space automatically — only files registered with `byk -c tap` do; untapped files stay reachable only through `--scope` with an explicit `./` path
 - **Bare `--scope` names address taps**: a bare name (no `.` or `/`) resolves against the tap registry and never falls back to a relative path — a miss reports `No tap named <name>` with a `./` hint when a same-named `.byk.json` exists locally; relative paths must start with `./`
 - **Single current-directory alias space**: the `alias` domain, the global `~/.byk/alias` directory, and the `work@` prefix are gone — only `*.byk.json` files in the current directory are scanned; `--scope` takes an alias file path (or `.` for the anonymous `.byk.json`), `work@NAME` is rejected, `--only-resolve` no longer splits dotted addresses (`aaa.bbb.ccc`), the run banner shows `(<absolute alias file path>).aaa.bbb`, and the `--scope` page lists `Paths:` as `<name>`, `.`, `<dir>/`, and `/abs/path/<name>`
 - **Custom file domains**: the `domains` setting is gone and a legacy `domains` key is ignored while kept verbatim in `byk.config.json`; `check --json` drops `configWarnings`
@@ -11,7 +12,7 @@
 - **`net` config and network requests**: the `net` module and the `byk -c config` `net` group are removed — byk no longer makes any network requests
 - **`curl` builtin**: `byk -c curl <args...>` is removed — run the system `curl` directly
 - **`hash` builtin**: `byk -c hash <args...>` is removed — the alias integrity hash lock (the lock file, the `lock` config field, and the `Hash:` line in `-h`) is gone
-- **`paths` builtin**: `byk -c paths` is removed — the `CLI Home` / `Config` location report, its `--json` form, and the `alias-files` subcommand are all gone; the config file stays at `~/.byk/cli/byk.config.json`, and `check` still scans the current directory for alias files
+- **`paths` builtin**: `byk -c paths` is removed — the `CLI Home` / `Config` location report, its `--json` form, and the `alias-files` subcommand are all gone; the config file stays at `~/.byk/cli/byk.config.json`
 - **`config` builtin → `lang`**: `byk -c config` is removed (it now reports `Unknown builtin`); language moves to a top-level builtin — bare `byk -c lang` prints the current value (`auto` by default), and `byk -c lang zh|en|auto` sets one of the three values (`zh` / `en` / `auto`, default `auto`)
 - **`list` builtin → `--list` option**: `byk -c list [COUNT]` → `byk --list [COUNT]`; the `list` builtin is removed (`byk -c list` reports `Unknown builtin`), `--list` cannot be combined with `-c` or `--scope`, and the `-h` pointer to the full list now reads `byk --list`
 

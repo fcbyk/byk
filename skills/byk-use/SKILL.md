@@ -110,7 +110,9 @@ Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip
 Edit the JSON directly; byk validates it on load:
 
 ```bash
-byk -c check                  # exit 1 when there are problems (scans the current directory)
+byk -c check                  # exit 1 when there are problems (checks registered taps only)
+byk -c check .                # check all *.byk.json in the current directory (or pass a dir path)
+byk -c check <dir> --json     # JSON report for a directory (bare check --json is for taps)
 byk --only-resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk --only-resolve --scope ./ops build   # look only in ./ops.byk.json (--scope may also come first)
 byk --only-resolve --scope ../ops build  # any path; suffix optional, directory uses anonymous .byk.json

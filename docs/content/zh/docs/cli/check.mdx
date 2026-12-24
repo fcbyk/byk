@@ -1,34 +1,40 @@
 ---
 title: Check
-description: byk -c check —— 检查别名文件的问题，有问题就退出 1
+description: byk -c check —— 检查 tap 或指定目录下的别名文件，有问题就退出 1
 ---
 
 # Check
 
-`byk -c check` 扫描当前工作目录——和正常执行读的是同一位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk -c check` 不带参数时只检查**已注册的 tap 别名文件**（和正常执行读取的合并空间、顶部问题横幅一致）；给定一个目录路径时，检查**该目录下所有 `*.byk.json`** 文件。它只读：不执行别名，也不写磁盘。
 
 ```bash
-byk -c check          # 文本报告
-byk -c check --json   # 同一份数据的结构化形态
+byk -c check                # 只检查 tap 别名文件（文本报告）
+byk -c check --json         # tap 检查的结构化 JSON
+byk -c check <目录>          # 检查指定目录下所有 *.byk.json（如 ../ops、/abs/path）
+byk -c check .              # 检查当前目录下所有 *.byk.json
+byk -c check <目录> --json   # 目录检查的结构化 JSON（--json 放在目录前后均可）
 ```
 
 ## 退出码
 
-**有没有问题决定退出码，与输出形态无关**：没有问题返回 0，否则返回 1。`--json` 让调用方读 `items`，但不会把判决改成成功，所以两种形态都能直接进 CI。用法错误（多余参数、未知选项）同样返回 1。
+**有没有问题决定退出码，与输出形态无关**：没有问题返回 0，否则返回 1。`--json` 让调用方读 `items`，但不会把判决改成成功，所以两种形态都能直接进 CI。用法错误同样返回 1，包括多余位置参数（最多一个目录）、未知选项，以及目录不存在或指向的不是目录；目录错误把原因写到 stderr，stdout 为空。
 
 没有问题时的文本报告是 `Scanned N alias files; no problems.`。
 
 ## 文本形态
 
 ```text
-$ byk -c check
+$ byk -c check .
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/proj/gone.byk.json
   error: root must be a JSON object
 ```
 
-`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
+- **tap 模式**（不带目录）：`Scanned` 统计注册表里的 tap 数量；指向缺失文件或目录的 tap、内容损坏或字段非法的 tap 文件都会报出问题。
+- **目录模式**（带目录）：`Scanned` 统计该目录下遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接，不管有没有 tap 过；子目录里的文件不扫。
+
+两种模式覆盖的检查项相同：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、`--mode`、`--var` 等。它只查配置本身，不带别名参数。
 
 ## JSON 形态
 
@@ -54,13 +60,12 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 | 字段 | 含义 |
 |------|------|
-| `scanned` | 遇到的候选 `*.byk.json` 目录项数量，包括非法文件名与断链符号链接 |
+| `scanned` | tap 模式下是注册表里的 tap 数；目录模式下是候选 `*.byk.json` 目录项数量（含非法文件名与断链符号链接） |
 | `errors` / `warnings` | 条目数量，调用方不必遍历列表就能出徽标 |
 | `items[].level` | `error`（文件或别名不可用）或 `warning`（仍可用但可疑） |
 | `items[].path` | 问题所属文件的绝对路径 |
 | `items[].message` | 与人读报告里完全相同的文本 |
 
-
 ## 扫描范围
 
-扫描和正常执行一样不递归：只覆盖进程工作目录，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+两种模式都不递归，只看目标位置的一层文件。目录参数支持绝对路径、相对调用目录的路径与 `~/`，`.` 代表当前目录；`${work_dir}` 等内置变量仍按调用 `byk` 时的目录取值，不随目录参数改变。编辑器插件想覆盖哪些本地目录，可以按目录各发一次 `byk -c check <目录> --json`。

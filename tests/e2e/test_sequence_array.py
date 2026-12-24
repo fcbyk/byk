@@ -91,7 +91,7 @@ def test_sequence_rejects_nesting_and_bad_targets(runner):
         },
     )
 
-    r = runner.run("-c", "check")
+    r = runner.run("-c", "check", ".")
     assert r.returncode == 1
     for expected in (
         "cannot be another sequence alias",
@@ -243,7 +243,7 @@ def test_relative_sequence_is_strict_and_reports_bad_targets(runner):
         },
     )
 
-    r = runner.run("-c", "check")
+    r = runner.run("-c", "check", ".")
     assert r.returncode == 1
     for expected in (
         'sequence target "dev.rootOnly" was not found in this file',

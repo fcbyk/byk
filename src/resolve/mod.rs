@@ -26,7 +26,8 @@ pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_group, lo
 #[cfg(test)]
 pub(crate) use merge::load_merged_aliases_report_at;
 pub use merge::{
-    LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
+    LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_tapped_scanned,
+    scan_alias_dir,
 };
 pub(crate) use scope::resolve_alias_file_path;
 pub use scope::{load_scope_file, resolve_scope_arg};

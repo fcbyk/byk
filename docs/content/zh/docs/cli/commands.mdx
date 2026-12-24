@@ -75,7 +75,7 @@ installed at /opt/homebrew/bin/byk
 
 | 命令 | 作用 |
 |------|------|
-| `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
+| `byk -c check [目录] [--json]` | 检查 tap 别名文件（不带目录时）或该目录下所有 `*.byk.json`，有问题退出 1——见 [Check](/docs/cli/check) |
 | `byk -c lang [<值>]` | 查看或设置界面语言（`auto` / `en` / `zh`，默认 `auto`）——见 [Lang](/docs/cli/lang) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
@@ -212,7 +212,7 @@ Run byk -c check for details
 -----------------------------
 ```
 
-按文件看明细用 `byk -c check`，结构化数据用 `byk -c check --json`。见 [Check](/docs/cli/check)。
+banner 汇总的是 tap 的问题：按文件看明细用 `byk -c check`，结构化数据用 `byk -c check --json`；查某个本地目录则用 `byk -c check <目录>`。见 [Check](/docs/cli/check)。
 
 ## 保留字
 

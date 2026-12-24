@@ -75,7 +75,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 | Command | What it does |
 |---------|--------------|
-| `byk -c check [--json]` | Checks alias files and exits 1 on problems — see [Check](/docs/cli/check) |
+| `byk -c check [DIR] [--json]` | Checks tap alias files (no DIR) or every `*.byk.json` in DIR, exiting 1 on problems — see [Check](/docs/cli/check) |
 | `byk -c lang [<value>]` | Show or set the interface language (`auto` / `en` / `zh`, default `auto`) — see [Lang](/docs/cli/lang) |
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
@@ -210,7 +210,7 @@ Run byk -c check for details
 -----------------------------
 ```
 
-Use `byk -c check` for a per-file report, or `byk -c check --json` for a structured one. See [Check](/docs/cli/check).
+The banner counts problems in taps: use `byk -c check` for a per-file tap report, or `byk -c check --json` for a structured one. For a local directory use `byk -c check <dir>`. See [Check](/docs/cli/check).
 
 ## Reserved Words
 

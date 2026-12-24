@@ -237,7 +237,7 @@ fn builtin_candidates(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match command {
-        "check" => Some(builtin::check::complete(args, partial)),
+        "check" => Some(builtin::check::complete(args, partial, layout)),
         "lang" => Some(builtin::lang::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),

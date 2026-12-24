@@ -903,11 +903,10 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk -c check --json` scans the working directory
-// dir — the same two places the CLI reads — and returns scan problems
-// as JSON. The scan is not recursive, so results are kept per directory
-// and merged by file: two directories that both scan the alias dir
-// report the same items.
+// `byk -c check <dir> --json` scans `<dir>` (bare `byk -c check` only checks
+// registered taps) and returns scan problems as JSON. The scan is not
+// recursive, so results are kept per directory and merged by file: two
+// directories that both scan the alias dir report the same items.
 
 interface CheckItem {
   level: 'error' | 'warning';
@@ -932,7 +931,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk -c check --json` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk -c check <root> --json` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -944,7 +943,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['-c', 'check', '--json'], {
+      child = spawn('byk', ['-c', 'check', root, '--json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -957,13 +956,13 @@ function callCheck(root: string): Promise<CheckResponse | null> {
     let stdout = '';
     const timer = setTimeout(() => child.kill(), 15000);
     child.stdout?.on('data', (chunk) => { stdout += chunk; });
-    // A CLI without the `check` request exits 1 with a message on stderr;
-    // this feature is absent, not broken, so stay silent.
     child.stderr?.resume();
     child.on('error', () => { clearTimeout(timer); finish(null); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code !== 0) {
+      // `check` exits 1 on problems too; JSON on stdout is the verdict in both
+      // cases. A CLI without `check <dir> --json` exits non-zero with no JSON.
+      if (code !== 0 && code !== 1) {
         finish(null);
         return;
       }
