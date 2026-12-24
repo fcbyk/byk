@@ -6,6 +6,6 @@ mod paths;
 mod types;
 
 pub(crate) use config::Config;
-pub(crate) use keys::{build_file_key, display_identity, stem_of_key};
+pub(crate) use keys::{build_file_key, display_alias_identity, display_identity};
 pub use paths::PathLayout;
 pub use types::*;

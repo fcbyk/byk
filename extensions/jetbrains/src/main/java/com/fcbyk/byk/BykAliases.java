@@ -44,7 +44,7 @@ final class BykAliases {
         return name != null && METADATA_KEYS.contains(name);
     }
 
-    /** The {@code --scope} file key for a filename, or null when the name is not a usable alias file. */
+    /** The {@code --scope} path for a filename, or null when the name is not a usable alias file. */
     static String fileKey(String fileName) {
         if (fileName == null || !fileName.endsWith(SUFFIX)) {
             return null;
@@ -53,7 +53,7 @@ final class BykAliases {
         if (!validateStem(stem)) {
             return null;
         }
-        return stem.isEmpty() ? "work@" : "work@" + stem;
+        return stem.isEmpty() ? "." : stem;
     }
 
     /** Mirror of the CLI's filename rule: empty, or letters/digits/'-'/'_'/CJK only. */

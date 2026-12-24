@@ -1100,7 +1100,7 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
 }
 
 /**
- * Call `byk --only-resolve --scope <file> <key>` (JSON is the only output) and parse it.
+ * Call `byk --only-resolve --scope <PATH> <key>` (JSON is the only output) and parse it.
  *
  * Falls back to `-c resolve` for 0.13.0 binaries and to the older
  * `-c print resolve --json` spelling so a bundled 0.12.0 binary keeps working.

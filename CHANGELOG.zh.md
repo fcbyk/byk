@@ -2,17 +2,18 @@
 
 ### 破坏性变更
 
-- **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`，`--scope` 直接写文件名（`hello`）或 `.`（匿名 `.byk.json`）；`work@NAME` 被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 的 key 不带前缀，`--only-resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(hello).aaa.bbb` / `().aaa.bbb`，`--scope` 页面用 `Files:` 列出 `<name>` 与 `.`
+- **只保留当前目录一个别名空间**：移除 `alias` 域、全局 `~/.byk/alias` 目录与 `work@` 前缀——只扫描当前目录的 `*.byk.json`；`--scope` 直接写别名文件路径（或 `.` 指匿名 `.byk.json`），`work@NAME` 被拒绝，`paths` 去掉 `alias` 字段，`paths alias-files` 的 key 不带前缀，`--only-resolve` 不再拆分点号地址（`aaa.bbb.ccc`），运行提示行显示 `(<别名文件绝对路径>).aaa.bbb`，`--scope` 页面用 `Paths:` 列出 `<name>`、`.`、`<dir>/` 与 `/abs/path/<name>`
 - **自定义文件域**：`domains` 设置与 `config set --new` 移除，`config list --json` 只输出 `lang`，旧配置里的 `domains` 键被忽略但原样保留；`check --json` 移除 `configWarnings`
 - **`file` 内置命令**：整个 `byk -c file` 内置命令被移除——`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge` 全部删除（链接文件与 `tap:` 来源前缀随之消失）；别名文件直接手写或用编辑器维护，单文件调用用 `--scope`
 - **`--clone` 属性**：别名文件的 `--clone` 复制标记被移除——复制时不再过滤任何内容
 - **`net` 配置与网络请求**：`net` 模块与 `byk -c config` 的 `net` 分组被移除——byk 不再发起任何网络请求
 - **`curl` 内置命令**：移除 `byk -c curl <参数...>`——直接运行系统 `curl`
 - **`hash` 内置命令**：移除 `byk -c hash <参数...>`——别名完整性哈希锁（锁文件、`lock` 配置字段与 `-h` 里的 `Hash:` 行）一并删除
-- **`resolve` 改为全局选项 `--only-resolve`**：`byk -c resolve [--scope <文件>] <键> [参数...]` → `byk --only-resolve [--scope <文件>] <键> [参数...]`（`--scope <文件>` 也可放在 `--only-resolve` 之前），`resolve` 内置命令随之移除，`byk -c resolve` 报 `Unknown builtin`；输出仍是同一份解析后的 JSON，`--` 仍可寻址以 `-` 开头的 key
+- **`resolve` 改为全局选项 `--only-resolve`**：`byk -c resolve [--scope <PATH>] <键> [参数...]` → `byk --only-resolve [--scope <PATH>] <键> [参数...]`（`--scope <PATH>` 也可放在 `--only-resolve` 之前），`resolve` 内置命令随之移除，`byk -c resolve` 报 `Unknown builtin`；输出仍是同一份解析后的 JSON，`--` 仍可寻址以 `-` 开头的 key
 
 ### 新功能
 
+- **`--scope <PATH>`**：支持从任意 `.byk.json` 文件运行别名——绝对路径、相对路径或 `~/`；`.byk.json` 后缀可省略，目录（或以 `/` 结尾）取其下的匿名 `.byk.json`；补全提供目录（带 `/`）与 `*.byk.json` 文件（zsh 支持 `~/`）；运行提示行使用别名文件绝对路径 `(/abs/path/hello.byk.json).aaa.bbb`
 - **命令数组**：编号 `3` 让 `[3, alias.path, ...]` 相对当前别名所在分组按顺序执行其他别名——`dev` 里的 `[3, "lint", "test"]` 展开为 `dev.lint`、`dev.test`；严格相对、不回落文件根，`--only-resolve` 输出展开后的 `sequence` 路径
 
 ## v0.13.0 (2026-12-21)

@@ -80,23 +80,25 @@ def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
     assert "-c <COMMAND>" in r.stdout
 
 
-def test_scope_page_lists_the_files(runner, tmp_path):
-    """文件清单跟着 `--scope` 出现，帮助页里没有"""
+def test_scope_page_lists_the_paths(runner, tmp_path):
+    """路径清单跟着 `--scope` 出现，帮助页里没有"""
     page = runner.run()
-    assert "Files:" not in page.stdout
+    assert "Paths:" not in page.stdout
 
     r = runner.run("--scope")
     assert r.returncode == 1
-    assert "Usage: byk --scope <FILE>" in r.stdout
+    assert "Usage: byk --scope <PATH>" in r.stdout
     assert "<name>" in r.stdout
-    assert "The anonymous .byk.json in the current directory" in r.stdout
+    assert "The anonymous `.byk.json` in the current directory" in r.stdout
+    assert "<dir>/" in r.stdout
+    assert "/abs/path/<name>" in r.stdout
 
 
 def test_named_file_keeps_its_sentence(runner, tmp_path):
     r = runner.run("--scope")
 
     row = next(line for line in r.stdout.splitlines() if "<name>" in line)
-    assert row.endswith("Alias files in the current directory")
+    assert row.endswith("`<name>.byk.json` in the current directory")
 
 
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):

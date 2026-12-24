@@ -9,7 +9,7 @@ byk's command line has two paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <FILE>`, `--only-resolve`, `-c <COMMAND>` |
+| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <PATH>`, `--only-resolve`, `-c <COMMAND>` |
 | **Aliases** | Every other word, looked up in the merged space |
 
 ```
@@ -24,11 +24,11 @@ Options are recognized at the start only; every other first word is an alias. Bu
 |--------|-------------|
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
-| `--scope <FILE>` | Run aliases from one file only |
+| `--scope <PATH>` | Run aliases from one file only |
 | `--only-resolve` | Print an alias's resolved JSON without running it |
 | `-c <COMMAND>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. `--only-resolve` takes no fixed value: alias paths and arguments follow directly, and it may be paired with `--scope` in either order. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. The `--scope` value is an alias file path: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted, and a directory uses its anonymous `.byk.json`. `--only-resolve` takes no fixed value: alias paths and arguments follow directly, and it may be paired with `--scope` in either order. In `byk hello --scope x`, the `--scope` is not an option — it is just an argument to `hello`.
 
 `--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`; `--only-resolve` and `-c` are likewise exclusive (`--only-resolve and -c cannot be combined`). `--scope` and `--only-resolve` work together in either order. Global options are recognized at the start only.
 
@@ -47,7 +47,7 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 Options:
   --version, -V   Print version
   --help, -h      Print help
-  --scope <FILE>  Run aliases from one file only
+  --scope <PATH>  Run aliases from one file only
   --only-resolve  Print an alias's resolved JSON without running it
   -c <COMMAND>    Run a builtin command
 
@@ -118,8 +118,8 @@ Each command explains its own arguments: byk -c <COMMAND> -h
 | Form | Description |
 |------|-------------|
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
-| `byk --scope <file> <path...> [args...]` | Walk **one file only** by space-separated words |
-| `byk --only-resolve [--scope <file>] <path...> [args...]` | Resolve to JSON without running — see [Resolve](/docs/cli/resolve) |
+| `byk --scope <PATH> <path...> [args...]` | Walk **one file only** by space-separated words |
+| `byk --only-resolve [--scope <PATH>] <path...> [args...]` | Resolve to JSON without running — see [Resolve](/docs/cli/resolve) |
 
 The merged space consists of the alias files in the current directory only; every file has equal standing, and there is no global alias directory. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
 
@@ -132,14 +132,19 @@ Both forms share one addressing rule: **descend by spaces, longest prefix wins, 
 
 ### File scope `--scope`
 
-The value is a **file name** in the current directory: `ops` means `./ops.byk.json`, and `.` means the anonymous `./.byk.json`. There is no domain prefix — `work@ops` reports `Invalid scope`.
+The value is an **alias file path**: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted. If the path is a directory (or ends with `/`), its anonymous `.byk.json` is used. `.` means the anonymous file in the current directory. There is no domain prefix — `work@ops` reports `Invalid scope`.
 
 ```bash
-byk --scope ops deploy prod   # only ./ops.byk.json
-byk --scope . build           # only ./.byk.json
+byk --scope ops deploy prod         # ./ops.byk.json in the current directory
+byk --scope . build                 # anonymous ./.byk.json
+byk --scope ../shared/ops build     # relative path
+byk --scope /abs/path/ops build     # absolute path (suffix optional)
+byk --scope pkg/ build              # anonymous .byk.json inside pkg/
 ```
 
 It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope ops resolve ...` the `resolve` is looked up as an alias in that file. With `--only-resolve`, `--scope` likewise limits the lookup to that one file: `byk --only-resolve --scope ops build` (or `byk --scope ops --only-resolve build`).
+
+The execution hint line identifies the alias by the file's absolute path, e.g. `(/abs/path/ops.byk.json).deploy.prod`; sequence children also pass that absolute path to `--scope`.
 
 With no path it lists every alias in the file (`byk --scope ops -h` is the same); landing on a group lists its sub-aliases:
 
@@ -163,19 +168,24 @@ All of them exit with code 1. Fixed metadata names cannot be alias paths; other 
 
 ### Usage on its own
 
-Without a file, `--scope` prints its own usage and the files it accepts:
+Without a path, `--scope` prints its own usage and the paths it accepts:
 
 ```bash
 $ byk --scope
 
-Usage: byk --scope <FILE> [ALIAS [SUB_ALIAS]...] [ARGS]...
+Usage: byk --scope <PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...
 
-Files:
-  <name>  Alias files in the current directory
-  .       The anonymous .byk.json in the current directory
+Paths:
+  <name>              `<name>.byk.json` in the current directory
+  .                   The anonymous `.byk.json` in the current directory
+  <dir>/              The anonymous `.byk.json` inside the `<dir>` directory
+  /abs/path/<name>    `<name>.byk.json` at an absolute path
+
+`<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.
+Aliases come from that file only; without --scope, from the merged space.
 ```
 
-`<name>` stands for a named alias file in the current directory, and `.` for the anonymous file.
+`<name>` stands for a named alias file in the current directory, `.` for the anonymous file there, `<dir>/` for the anonymous file in a directory, and `/abs/path/<name>` for any absolute path.
 
 ### Diagnostics
 
@@ -219,8 +229,8 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 Completion follows the same two paths:
 
 - a bare first word offers the merged aliases and the global options;
-- after `--scope` it offers the current directory's alias file keys (`ops` / `.`), then only that file's keys;
-- after `--only-resolve` it completes alias paths like a direct call; `--only-resolve --scope <file> ` completes only that file's keys.
+- after `--scope` it completes paths: directories with `/`, `*.byk.json` files keeping the full suffix, supporting relative paths, absolute paths, and `~/`; once a file is chosen it completes only that file's keys;
+- after `--only-resolve` it completes alias paths like a direct call; `--only-resolve --scope <PATH> ` completes only that file's keys.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 

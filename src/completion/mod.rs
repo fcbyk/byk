@@ -8,7 +8,7 @@ use crate::builtin;
 use crate::i18n::{tr, trf};
 use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
-use crate::utils::path::{display_path, resolve_working_dir};
+use crate::utils::path::resolve_working_dir;
 
 pub fn generate(shell: &str) -> Result<(), String> {
     match shell {
@@ -56,7 +56,7 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     }
 
     let descriptions = if with_descriptions {
-        let mut descriptions = dynamic_descriptions(&args, &resolved.candidates, layout);
+        let mut descriptions = dynamic_descriptions(&args, &resolved.candidates);
         descriptions.extend(resolved.descriptions);
         descriptions
     } else {
@@ -81,21 +81,12 @@ struct ResolvedCompletion {
     descriptions: HashMap<String, String>,
 }
 
-/// 动态描述：文件 key 给别名文件路径，内置命令的候选给各自的说明。
+/// 动态描述：内置命令的候选给各自的说明。
 ///
 /// 说明只能按「问的是哪个目标」来查：`config` 与 `ops` 都有 `set`，
 /// 前者改设置、后者改别名。命令只在 `-c` 之后出现，所以上下文从那里往后数。
-fn dynamic_descriptions(
-    args: &[String],
-    candidates: &[String],
-    layout: &PathLayout,
-) -> HashMap<String, String> {
-    // `--scope` 的值就是文件 key，候选附带文件路径；其他位置候选是别名，描述由下方补
-    let mut descriptions = if completing_scope_file_key(args) {
-        file_key_descriptions(candidates, layout)
-    } else {
-        HashMap::new()
-    };
+fn dynamic_descriptions(args: &[String], candidates: &[String]) -> HashMap<String, String> {
+    let mut descriptions = HashMap::new();
 
     if let Some(words) = command_words(args)
         && let Some(command) = words.first().and_then(|token| builtin::resolve_name(token))
@@ -108,23 +99,6 @@ fn dynamic_descriptions(
     }
 
     descriptions
-}
-
-/// 文件 key → 展示用别名文件路径。
-fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<String, String> {
-    let files: HashMap<String, String> = resolve::list_alias_files(layout.work_dir())
-        .into_iter()
-        .map(|(key, path)| (key, display_path(&path)))
-        .collect();
-
-    candidates
-        .iter()
-        .filter_map(|candidate| {
-            files
-                .get(candidate)
-                .map(|path| (candidate.clone(), path.clone()))
-        })
-        .collect()
 }
 
 /// 内置选项的静态描述；动态候选不在这里。
@@ -285,11 +259,11 @@ fn merged_path_completion(
     Some(collect_node_completion(current, partial))
 }
 
-/// `--scope` 的补全：先是文件 key（`hello` / `.`），之后只补这个文件里的 key。
+/// `--scope` 的补全：先是路径，之后只补这个文件里的 key。
 fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let Some(file_key) = prev.get(1) else {
         return ResolvedCompletion {
-            candidates: address::complete_file_keys(partial, layout),
+            candidates: address::complete_file_args(partial, layout),
             descriptions: HashMap::new(),
         };
     };
@@ -339,7 +313,7 @@ fn only_resolve_completion(
         Some("--scope") => {
             let Some(file_key) = rest.get(1) else {
                 return ResolvedCompletion {
-                    candidates: address::complete_file_keys(partial, layout),
+                    candidates: address::complete_file_args(partial, layout),
                     descriptions: HashMap::new(),
                 };
             };
@@ -377,13 +351,6 @@ fn merged_completion(path: &[String], partial: &str, layout: &PathLayout) -> Res
         },
         None => empty(),
     }
-}
-
-/// 当前是不是在补 `--scope` 的文件 key（`--scope <partial>` 或
-/// `--only-resolve --scope <partial>`）。
-fn completing_scope_file_key(args: &[String]) -> bool {
-    matches!(args, [scope, _] if scope == "--scope")
-        || matches!(args, [only, scope, _] if only == "--only-resolve" && scope == "--scope")
 }
 
 /// 候选摘要：分组看 `--desc`，叶子看 `--cmd`；都没有就不给描述。
@@ -612,8 +579,8 @@ fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> 
 
 /// zsh 脚本。单独放常量，免得 `print!` 的格式串把每个 `{}` 都当占位符。
 const ZSH: &str = r##"_byk() {
-    local -a lines target items
-    local line value desc tab=$'\t'
+    local -a lines target items tilde_items
+    local line value desc quoted tab=$'\t'
 
     lines=( ${(f)"$(byk -c completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
@@ -633,6 +600,13 @@ const ZSH: &str = r##"_byk() {
     for line in "${lines[@]}"; do
         [[ -z ${line} ]] && continue
         value=${line%%${tab}*}
+        if [[ ${value} == '~/'* ]]; then
+            # compadd 会把开头的 `~` 转义成 `\~`；这里自行转义其余字符，保留 `~/`
+            quoted=${(q)value}
+            quoted="~${quoted:2}"
+            tilde_items+=("${quoted}")
+            continue
+        fi
         if [[ ${line} == *${tab}* ]]; then
             desc=${line#*${tab}}
             items+=("${value//:/\\:}:${desc}")
@@ -641,8 +615,13 @@ const ZSH: &str = r##"_byk() {
         fi
     done
 
-    if (( ${#items} )); then
-        _describe 'byk' items
+    if (( ${#items} || ${#tilde_items} )); then
+        if (( ${#items} )); then
+            _describe 'byk' items
+        fi
+        if (( ${#tilde_items} )); then
+            compadd -Q -- "${tilde_items[@]}"
+        fi
     else
         # 没有候选就是没有：不置这个标记，comp 会接着拿当前目录的文件来补
         _comp_mesg=yes
@@ -939,44 +918,78 @@ mod tests {
     }
 
     #[test]
-    fn prefix_completes_file_keys() {
+    fn prefix_completes_file_paths() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
-        let completions = address::complete_file_keys("r", &env.layout);
-        assert_eq!(completions, vec!["release".to_string()]);
+        let completions = address::complete_file_args("r", &env.layout);
+        assert_eq!(completions, vec!["release.byk.json".to_string()]);
     }
 
     #[test]
-    fn file_keys_are_sorted_and_include_anonymous() {
+    fn file_paths_are_sorted_and_include_anonymous_and_directories() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         env.add_alias_file("debug", &json!({"build": "echo build"}));
         env.add_alias_file("", &json!({"anon": "echo anon"}));
+        fs::write(env.layout.work_dir().join("notes.txt"), "not an alias file").unwrap();
+        fs::create_dir(env.layout.work_dir().join("www")).unwrap();
+        fs::create_dir(env.layout.work_dir().join("www").join("nested")).unwrap();
+        fs::write(env.layout.work_dir().join("www").join("ops.byk.json"), "{}").unwrap();
         assert_eq!(
-            address::complete_file_keys("", &env.layout),
-            vec![".".to_string(), "debug".to_string(), "release".to_string()]
+            address::complete_file_args("", &env.layout),
+            vec![
+                ".".to_string(),
+                ".byk.json".to_string(),
+                "debug.byk.json".to_string(),
+                "release.byk.json".to_string(),
+                "www/".to_string(),
+            ]
+        );
+        assert_eq!(
+            address::complete_file_args("www/", &env.layout),
+            vec!["www/nested/".to_string(), "www/ops.byk.json".to_string()]
         );
     }
 
     #[test]
     fn unknown_file_prefix_returns_empty() {
         let env = TestEnv::new();
-        assert!(address::complete_file_keys("nope", &env.layout).is_empty());
+        assert!(address::complete_file_args("nope", &env.layout).is_empty());
     }
 
     #[test]
-    fn scope_value_completes_file_keys() {
+    fn tilde_completes_home_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir(home.join("repo")).unwrap();
+        fs::write(home.join("demo.byk.json"), "{}").unwrap();
+        let layout = PathLayout::from_dirs(home.join(".byk"), home.clone());
+
+        assert_eq!(address::complete_file_args("~", &layout), vec!["~/"]);
+        assert_eq!(
+            address::complete_file_args("~/", &layout),
+            vec!["~/demo.byk.json".to_string(), "~/repo/".to_string()]
+        );
+        assert_eq!(
+            address::complete_file_args("~/r", &layout),
+            vec!["~/repo/".to_string()]
+        );
+    }
+
+    #[test]
+    fn scope_value_completes_file_paths() {
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
 
         assert_eq!(
             candidates(&words(&["--scope", ""]), &env.layout),
-            vec!["release".to_string()]
+            vec![".".to_string(), "release.byk.json".to_string()]
         );
         assert_eq!(
             candidates(&words(&["--scope", "r"]), &env.layout),
-            vec!["release".to_string()]
+            vec!["release.byk.json".to_string()]
         );
     }
 
@@ -1075,7 +1088,11 @@ mod tests {
         );
         assert_eq!(
             candidates(&words(&["--only-resolve", "--scope", ""]), &env.layout),
-            vec!["other".to_string(), "release".to_string()]
+            vec![
+                ".".to_string(),
+                "other.byk.json".to_string(),
+                "release.byk.json".to_string(),
+            ]
         );
     }
 
@@ -1330,8 +1347,7 @@ mod tests {
 
     #[test]
     fn builtin_descriptions_follow_the_addressed_command() {
-        let env = TestEnv::new();
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
+        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]));
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
@@ -1340,12 +1356,7 @@ mod tests {
 
     #[test]
     fn builtin_descriptions_cover_setting_paths() {
-        let env = TestEnv::new();
-        let map = dynamic_descriptions(
-            &words(&["config", "set", ""]),
-            &words(&["lang"]),
-            &env.layout,
-        );
+        let map = dynamic_descriptions(&words(&["config", "set", ""]), &words(&["lang"]));
         assert_eq!(
             map.get("lang").map(String::as_str),
             Some("Interface language")
@@ -1370,24 +1381,6 @@ mod tests {
             format_candidate("release", false, Some("ignored")),
             "release"
         );
-    }
-
-    #[test]
-    fn file_key_descriptions_use_display_path() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        let descriptions = file_key_descriptions(&["release".to_string()], &env.layout);
-        let path = descriptions.get("release").expect("path for release");
-        assert!(path.ends_with("release.byk.json"));
-        assert!(!path.contains('\\'));
-    }
-
-    #[test]
-    fn file_key_descriptions_skip_unrelated_candidates() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        assert!(file_key_descriptions(&["build".to_string()], &env.layout).is_empty());
-        assert!(file_key_descriptions(&["release.deploy".to_string()], &env.layout).is_empty());
     }
 
     #[test]
@@ -1548,6 +1541,12 @@ mod tests {
         assert!(ZSH.contains("--delegate"));
         assert!(ZSH.contains("_normal"));
         assert!(ZSH.contains("\\x01"));
+    }
+
+    #[test]
+    fn zsh_script_keeps_tilde_unquoted() {
+        assert!(ZSH.contains("tilde_items"));
+        assert!(ZSH.contains("compadd -Q -- \"${tilde_items[@]}\""));
     }
 
     #[test]

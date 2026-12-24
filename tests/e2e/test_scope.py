@@ -107,13 +107,15 @@ def test_scope_rejects_work_prefix(runner):
     assert "Invalid scope: work@ops" in r.stderr
 
 
-def test_scope_alone_prints_files(runner):
+def test_scope_alone_prints_paths(runner):
     r = runner.run("--scope")
     assert r.returncode == 1
-    assert "Usage: byk --scope <FILE>" in r.stdout
-    assert "Files:" in r.stdout
+    assert "Usage: byk --scope <PATH>" in r.stdout
+    assert "Paths:" in r.stdout
     assert "<name>" in r.stdout
-    assert "The anonymous .byk.json in the current directory" in r.stdout
+    assert "The anonymous `.byk.json` in the current directory" in r.stdout
+    assert "<dir>/" in r.stdout
+    assert "/abs/path/<name>" in r.stdout
 
 
 def test_dotted_form_is_gone(runner):
@@ -130,12 +132,83 @@ def test_scope_child_keys_are_completed(runner):
     assert r.stdout.splitlines() == ["build", "test"]
 
 
-def test_scope_value_completes_file_keys(runner):
+def test_scope_value_completes_file_paths(runner):
     runner.prepare_alias_json("ops", {"build": "echo b"})
     r = runner.run("-c", "completion", "candidates", "--after-space", "--scope")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["ops"]
+    assert r.stdout.splitlines() == [".", "ops.byk.json"]
 
     r = runner.run("-c", "completion", "candidates", "--scope", "o")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["ops"]
+    assert r.stdout.splitlines() == ["ops.byk.json"]
+
+
+def test_scope_accepts_relative_and_absolute_paths(runner, tmp_path):
+    sub = tmp_path / "conf"
+    sub.mkdir()
+    (sub / "ops.byk.json").write_text('{"build": "echo build"}', encoding="utf-8")
+    (tmp_path / "work").mkdir()
+
+    relative = runner.run("--scope", "../conf/ops", "build", cwd=str(tmp_path / "work"))
+    assert relative.returncode == 0, relative.stderr
+    assert relative.stdout.strip() == "build"
+
+    explicit = runner.run("--scope", "conf/ops.byk.json", "build", cwd=str(tmp_path))
+    assert explicit.returncode == 0, explicit.stderr
+    assert explicit.stdout.strip() == "build"
+
+    absolute = runner.run("--scope", str(sub / "ops"), "build", cwd=str(runner.workdir))
+    assert absolute.returncode == 0, absolute.stderr
+    assert absolute.stdout.strip() == "build"
+
+
+def test_scope_directory_uses_anonymous_file(runner, tmp_path):
+    sub = tmp_path / "pkg"
+    sub.mkdir()
+    (sub / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
+
+    bare = runner.run("--scope", "pkg", "build", cwd=str(tmp_path))
+    assert bare.returncode == 0, bare.stderr
+    assert bare.stdout.strip() == "anon"
+
+    slash = runner.run("--scope", "pkg/", "build", cwd=str(tmp_path))
+    assert slash.returncode == 0, slash.stderr
+    assert slash.stdout.strip() == "anon"
+
+    absolute = runner.run("--scope", str(sub) + "/", "build", cwd=str(runner.workdir))
+    assert absolute.returncode == 0, absolute.stderr
+    assert absolute.stdout.strip() == "anon"
+
+
+def test_scope_path_completion_lists_directories_and_suffixes(runner, tmp_path):
+    sub = tmp_path / "pkg"
+    sub.mkdir()
+    (sub / ".byk.json").write_text("{}", encoding="utf-8")
+    (sub / "ops.byk.json").write_text("{}", encoding="utf-8")
+    (sub / "notes.txt").write_text("{}", encoding="utf-8")
+
+    r = runner.run("-c", "completion", "candidates", "--scope", "pkg/", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["pkg/.byk.json", "pkg/ops.byk.json"]
+
+    r = runner.run("-c", "completion", "candidates", "--scope", "pk", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["pkg/"]
+
+
+def test_scope_accepts_tilde_path(runner):
+    conf = runner.home / "conf"
+    conf.mkdir()
+    (conf / "ops.byk.json").write_text('{"build": "echo home"}', encoding="utf-8")
+
+    r = runner.run("--scope", "~/conf/ops", "build")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "home"
+
+
+def test_scope_banner_uses_absolute_file_path(runner):
+    runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
+    r = runner.run("--scope", "ops", "dev", "build", tty_stderr=True)
+    assert r.returncode == 0, r.stderr
+    path = runner.workdir.resolve() / "ops.byk.json"
+    assert f"> ({path}).dev.build" in r.stderr

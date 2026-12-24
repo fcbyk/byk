@@ -6,7 +6,7 @@ use super::merge::{
 use super::scope::{ScopedLookup, resolve_scoped};
 use crate::i18n::trf;
 use crate::model::PathLayout;
-use crate::model::{MergedConfig, ResolvedAlias, display_identity};
+use crate::model::{MergedConfig, ResolvedAlias, display_alias_identity, display_identity};
 
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
@@ -132,7 +132,10 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     match resolve_merged_path(&merged, tokens) {
         MergedResolution::Hit(hit) => {
             let key = hit.consumed.join(".");
-            let display_source = display_identity(&hit.resolved.source, &key);
+            let display_source = match hit.resolved.source_path.as_deref() {
+                Some(path) => display_alias_identity(path, &key),
+                None => display_identity(&hit.resolved.source, &key),
+            };
             Ok(LookupMatch {
                 resolved: hit.resolved.clone(),
                 key,

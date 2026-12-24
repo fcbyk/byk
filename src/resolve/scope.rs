@@ -1,24 +1,87 @@
-//! 文件作用域执行：`--scope <file>` 只在一个别名文件里找别名。
+//! 文件作用域执行：`--scope <PATH>` 只在一个别名文件里找别名。
 
+use std::ffi::OsString;
+use std::fs;
 use std::io;
+use std::path::{Path, PathBuf};
 
 use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
-use super::scan::load_alias_file;
+use super::scan::load_alias_file_at;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, stem_of_key};
+use crate::model::{AliasFile, MergedConfig, ResolvedAlias};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
+use crate::utils::path::expand_home;
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
-/// `--scope` 的值 → 文件 key：`hello` 指当前目录的 `hello.byk.json`，
-/// `.` 指当前目录的匿名 `.byk.json`。
-pub fn parse_scope_value(value: &str) -> Option<String> {
-    if value == "." {
-        return Some(".".to_string());
+/// `--scope` 解析后的目标文件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeTarget {
+    pub path: PathBuf,
+    /// 用户写的原值，用于错误提示与补全建议。
+    pub label: String,
+}
+
+/// 解析 `--scope <PATH>`：
+///
+/// - 路径是目录（或带结尾分隔符）→ 该目录下的 `.byk.json`；
+/// - 否则视为文件名，省略 `.byk.json` 时自动补上；
+/// - 支持绝对路径、相对当前目录的路径与 `~/`。
+pub fn resolve_scope_arg(layout: &PathLayout, arg: &str) -> Result<ScopeTarget, String> {
+    if arg.is_empty() {
+        return Err(invalid_scope_arg(arg));
     }
-    (!value.is_empty() && validate_filename(value)).then(|| value.to_string())
+
+    let expanded = expand_home(arg);
+    let raw = if expanded.is_absolute() {
+        expanded
+    } else if expanded == Path::new(".") {
+        layout.work_dir().to_path_buf()
+    } else {
+        layout.work_dir().join(expanded)
+    };
+
+    let is_dir = fs::metadata(&raw)
+        .map(|meta| meta.is_dir())
+        .unwrap_or(false)
+        || arg.ends_with('/')
+        || (cfg!(windows) && arg.ends_with('\\'));
+    let path = if is_dir {
+        raw.join(".byk.json")
+    } else if raw
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".byk.json"))
+    {
+        raw
+    } else {
+        let mut name: OsString = raw.as_os_str().to_os_string();
+        name.push(".byk.json");
+        PathBuf::from(name)
+    };
+
+    let stem = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".byk.json"));
+    if !stem.is_some_and(validate_filename) {
+        return Err(invalid_scope_arg(arg));
+    }
+
+    Ok(ScopeTarget {
+        path,
+        label: arg.to_string(),
+    })
+}
+
+fn invalid_scope_arg(arg: &str) -> String {
+    trf!(
+        "Invalid scope: {}\nHint: use `<name>`, `.`, `<dir>/`, or an absolute path; names may contain only letters, digits, `-`, `_`, or CJK ideographs",
+        "无效作用域：{}\n提示：写法为 `<名称>`、`.`、`<目录>/` 或绝对路径；名称只能包含字母、数字、`-`、`_` 或中日韩汉字",
+        arg
+    )
 }
 
 /// 文件作用域查找结果。
@@ -58,19 +121,12 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按文件 key（`ops` 或 `.`）加载当前目录下的目标文件。
-///
-/// 文件名不合法时视作不存在，避免路径穿越。
-pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
-    let stem = stem_of_key(file_key);
-    if !validate_filename(stem) {
-        return Err(LoadFailure::NotFound);
-    }
+/// 按 `--scope <PATH>` 加载目标文件。
+pub fn load_scope_file(layout: &PathLayout, arg: &str) -> Result<AliasFile, LoadFailure> {
+    let target = resolve_scope_arg(layout, arg).map_err(LoadFailure::Failed)?;
+    let path = target.path;
 
-    let dir = layout.work_dir().to_path_buf();
-    let path = dir.join(format!("{}.byk.json", stem));
-
-    let metadata = match std::fs::symlink_metadata(&path) {
+    let metadata = match fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(LoadFailure::NotFound),
         Err(e) => {
@@ -84,7 +140,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
     };
 
     if metadata.file_type().is_symlink() {
-        match std::fs::metadata(&path) {
+        match fs::metadata(&path) {
             Ok(target) if target.is_file() => {}
             Ok(_) => {
                 return Err(LoadFailure::Failed(trf!(
@@ -94,7 +150,7 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
                 )));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let target = std::fs::read_link(&path)
+                let target = fs::read_link(&path)
                     .map(|target| target.display().to_string())
                     .unwrap_or_else(|_| "unknown".to_string());
                 return Err(LoadFailure::Failed(trf!(
@@ -121,15 +177,15 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
 
     let vars = build_builtin_table(&layout.root_dir, layout.work_dir());
     let mut diagnostics = Vec::new();
-    match load_alias_file(&dir, stem, &vars, &mut diagnostics) {
+    match load_alias_file_at(&path, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
         None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
     }
 }
 
 /// 在单个文件里按空格段查找别名；空 `tokens` 落在文件根分组。
-pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) -> ScopedLookup {
-    let file = match load_scope_file(layout, file_key) {
+pub fn resolve_scoped(layout: &PathLayout, arg: &str, tokens: &[String]) -> ScopedLookup {
+    let file = match load_scope_file(layout, arg) {
         Ok(file) => file,
         Err(LoadFailure::NotFound) => return ScopedLookup::FileNotFound,
         Err(LoadFailure::Failed(reason)) => return ScopedLookup::FileUnavailable { reason },
@@ -148,11 +204,11 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
             remaining,
         },
         Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {
-            path: usage_path(file_key, &path),
+            path: usage_path(arg, &path),
             children,
         },
         Err(FilePathError::NotFound { path, siblings }) => ScopedLookup::NotFound {
-            suggestions: suggestions(file_key, &path, siblings),
+            suggestions: suggestions(arg, &path, siblings),
             path: path.join(" "),
         },
         Err(FilePathError::Reserved { path }) => ScopedLookup::Reserved {
@@ -166,16 +222,16 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
 }
 
 /// 分组页的用法行：`--scope ops deploy`；空路径时只剩文件本身。
-fn usage_path(file_key: &str, segments: &[String]) -> String {
+fn usage_path(arg: &str, segments: &[String]) -> String {
     if segments.is_empty() {
-        format!("--scope {}", file_key)
+        format!("--scope {}", arg)
     } else {
-        format!("--scope {} {}", file_key, segments.join(" "))
+        format!("--scope {} {}", arg, segments.join(" "))
     }
 }
 
 /// 同一层里能替换最后一段的 key，按共同前缀排序，一个字符都不共的丢掉。
-fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
+fn suggestions(arg: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
     let missing = path.last().map(String::as_str).unwrap_or_default();
     let parent = &path[..path.len().saturating_sub(1)];
 
@@ -192,7 +248,7 @@ fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<St
         .map(|(_, sibling)| {
             let mut segments = parent.to_vec();
             segments.push(sibling);
-            format!("--scope {} {}", file_key, segments.join(" "))
+            format!("--scope {} {}", arg, segments.join(" "))
         })
         .collect()
 }
@@ -218,5 +274,136 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
         tr!("cannot load alias file", "无法加载别名文件").to_string()
     } else {
         messages.join("; ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout(temp: &tempfile::TempDir) -> PathLayout {
+        PathLayout::from_dirs(temp.path().join(".byk"), temp.path().to_path_buf())
+    }
+
+    #[test]
+    fn scope_arg_appends_suffix_when_missing() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let target = resolve_scope_arg(&layout, "hello").unwrap();
+
+        assert_eq!(target.path, temp.path().join("hello.byk.json"));
+        assert_eq!(target.label, "hello");
+    }
+
+    #[test]
+    fn scope_arg_keeps_an_explicit_suffix() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let target = resolve_scope_arg(&layout, "hello.byk.json").unwrap();
+
+        assert_eq!(target.path, temp.path().join("hello.byk.json"));
+    }
+
+    #[test]
+    fn dot_points_at_the_anonymous_file_in_cwd() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let target = resolve_scope_arg(&layout, ".").unwrap();
+
+        assert_eq!(target.path, temp.path().join(".byk.json"));
+    }
+
+    #[test]
+    fn directory_argument_uses_its_anonymous_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fs::create_dir(temp.path().join("www")).unwrap();
+
+        let with_slash = resolve_scope_arg(&layout, "www/").unwrap();
+        let bare_dir = resolve_scope_arg(&layout, "www").unwrap();
+
+        assert_eq!(with_slash.path, temp.path().join("www").join(".byk.json"));
+        assert_eq!(bare_dir.path, temp.path().join("www").join(".byk.json"));
+    }
+
+    #[test]
+    fn trailing_slash_forces_a_missing_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let target = resolve_scope_arg(&layout, "missing/").unwrap();
+
+        assert_eq!(target.path, temp.path().join("missing").join(".byk.json"));
+    }
+
+    #[test]
+    fn absolute_path_is_used_as_is() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let abs = temp.path().join("ops.byk.json");
+
+        let target = resolve_scope_arg(&layout, abs.to_str().unwrap()).unwrap();
+
+        assert_eq!(target.path, abs);
+    }
+
+    #[test]
+    fn invalid_scope_names_are_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        let error = resolve_scope_arg(&layout, "bad.name").unwrap_err();
+        assert!(error.contains("Invalid scope"), "{error}");
+    }
+
+    #[test]
+    fn loads_and_looks_up_aliases_in_one_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fs::write(
+            temp.path().join("hello.byk.json"),
+            r#"{"dev": "echo dev", "group": {"sub": "echo sub"}}"#,
+        )
+        .unwrap();
+
+        match resolve_scoped(&layout, "hello", &["dev".into()]) {
+            ScopedLookup::Found { resolved, .. } => {
+                assert_eq!(resolved.source, "hello");
+            }
+            _ => panic!("expected a hit"),
+        }
+        match resolve_scoped(&layout, "hello", &["missing".into()]) {
+            ScopedLookup::NotFound {
+                path, suggestions, ..
+            } => {
+                assert_eq!(path, "missing");
+                assert!(suggestions.is_empty() || suggestions[0].starts_with("--scope hello "));
+            }
+            _ => panic!("expected a miss"),
+        }
+        assert!(matches!(
+            resolve_scoped(&layout, "nope", &[]),
+            ScopedLookup::FileNotFound
+        ));
+    }
+
+    #[test]
+    fn directory_anonymous_file_is_addressable() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        fs::create_dir(temp.path().join("www")).unwrap();
+        fs::write(
+            temp.path().join("www").join(".byk.json"),
+            r#"{"x": "echo x"}"#,
+        )
+        .unwrap();
+
+        match resolve_scoped(&layout, "www/", &["x".into()]) {
+            ScopedLookup::Found { resolved, .. } => assert_eq!(resolved.source, "."),
+            _ => panic!("expected a hit"),
+        }
     }
 }

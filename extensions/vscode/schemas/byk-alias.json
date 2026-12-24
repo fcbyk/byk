@@ -14,7 +14,7 @@
           "type": "string"
         },
         "--private": {
-          "description": "为 true 时不进入合并空间，只能通过 `byk --scope 文件名 key` 精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
+          "description": "为 true 时不进入合并空间，只能通过 `byk --scope 路径 key` 精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
         "--cwd": {

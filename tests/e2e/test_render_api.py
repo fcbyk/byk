@@ -206,25 +206,28 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert "_describe 'byk' items" in r.stdout
 
 
-def test_api_complete_file_keys(runner):
-    """`--scope` 的值只返回当前目录的别名文件 key"""
+def test_api_complete_file_paths(runner):
+    """`--scope` 的值补全当前目录的路径：目录带 `/`，文件保留 `.byk.json` 后缀"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
     r = runner.run("-c", "completion", "candidates", "--scope", "")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
-    assert lines == ["r"]
+    assert lines == [".", "r.byk.json"]
 
 
-def test_api_complete_file_keys_include_source_path(runner):
-    """文件作用域候选附带别名文件路径，家目录显示为 ~"""
-    runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "--scope", "")
+def test_api_complete_file_paths_include_directories(runner, tmp_path):
+    (tmp_path / "p.byk.json").write_text(
+        json.dumps({"build": "echo hi"}), encoding="utf-8"
+    )
+    (tmp_path / "pkg").mkdir()
+    r = runner.run(
+        "-c", "completion", "candidates", "--with-descriptions", "--scope", "", cwd=str(tmp_path)
+    )
     assert r.returncode == 0, r.stderr
-    assert f"ops\t{runner.workdir.resolve()}/ops.byk.json" in r.stdout.splitlines()
+    assert r.stdout.splitlines() == [".", "p.byk.json", "pkg/"]
 
 
-def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
-    """当前目录的文件 key 附带绝对路径"""
+def test_api_complete_local_file_path_keeps_suffix(runner, tmp_path):
     (tmp_path / "p.byk.json").write_text(
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
@@ -232,7 +235,7 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         "-c", "completion", "candidates", "--with-descriptions", "--scope", "p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
-    assert f"p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
+    assert r.stdout.splitlines() == ["p.byk.json"]
 
 
 def test_api_completion_script_zsh(runner):

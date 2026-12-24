@@ -74,7 +74,7 @@ def test_bash_completion_shapes(runner, tmp_path):
     assert cases["split_alias_leaf"] == ""
     # 合并空间空格寻址：组名后补子层 key
     assert cases["split_group_children"] == "deploy"
-    # `--scope` 的值补当前目录的别名文件 key
-    assert cases["scope_value_prefix"] == "demo"
-    assert cases["scope_value_empty"] == "demo"
+    # `--scope` 的值补当前目录的路径：目录带 `/`，文件保留 `.byk.json` 后缀
+    assert cases["scope_value_prefix"] == "demo.byk.json"
+    assert cases["scope_value_empty"] == ". demo.byk.json"
     assert cases["scope_keys"] == "build web"

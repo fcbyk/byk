@@ -19,7 +19,7 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[6] == "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..."
     # 域清单只在 `--scope` 的用法页里，帮助页不再列
     assert "<name>" not in result.stdout
-    assert "--scope <FILE>" in result.stdout
+    assert "--scope <PATH>" in result.stdout
 
 
 def test_dashboard_banner_counts_problem_files(runner, tmp_path):

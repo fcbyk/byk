@@ -51,18 +51,18 @@ byk hello
 
 byk scans only the `*.byk.json` files in the current directory — there is no global alias directory; `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
 
-To look aliases up in one file only, add `--scope <file>`:
+To look aliases up in one file only, add `--scope <PATH>`:
 
 ```bash
 byk --scope hello hello
 ```
 
-The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. `--scope hello` addresses `hello.byk.json` in the current directory, `.` addresses the anonymous `.byk.json`, and `byk --scope` without a file lists the available files. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
+The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. The value is an alias file path: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted, a directory uses its anonymous `.byk.json`, and `.` addresses the anonymous file in the current directory. `byk --scope` without a path prints its usage and the accepted path forms. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
 
 ## How a Command Runs
 
 1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise it is always an alias path
-2. `--scope` consumes its value (a file name or `.`); everything after it is looked up in that one file — `-c` consumes the command name, and what follows belongs to that built-in command
+2. `--scope` consumes its value (an alias file path); everything after it is looked up in that one file — `-c` consumes the command name, and what follows belongs to that built-in command
 3. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 4. Variables (`${byk_dir}` / `${file_dir}` and `--var`) are substituted, then argument placeholders are resolved
 5. The command executes under `--cwd`; on a miss, candidates are listed and byk exits 1

@@ -156,9 +156,9 @@ On Tab the registration script calls `byk -c completion candidates -- <words...>
 
 Hand it the words already typed on the command line and it returns candidates, one per line. This is what the generated completion scripts call; options are parsed only up to the first payload word or `--`, and everything after `--` is a candidate word even when it starts with `-`, so the scripts always put the words after `--`.
 
-An empty word lists merged aliases and built-in commands only — a file key is never a first word, it only follows `--scope`. A merged-space group prefix completes its children as separate space-separated words; after `--scope <file>` only that file's keys are completed. After `--only-resolve`, alias paths complete just like a direct call (with `--scope <file>`, only that file's keys); `byk -c completion` has its own grammar and completes command names and shell names.
+An empty word lists merged aliases and built-in commands only — a file path is never a first word, it only follows `--scope`. A merged-space group prefix completes its children as separate space-separated words; after `--scope` it completes paths first: directories with `/`, `*.byk.json` files keeping the full suffix, supporting relative paths, absolute paths, and `~/`; once a file is chosen only that file's keys are completed. After `--only-resolve`, alias paths complete just like a direct call (with `--scope <PATH>`, only that file's keys); `byk -c completion` has its own grammar and completes command names and shell names.
 
-With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+With `--with-descriptions`, built-in options and command verbs carry a tab-separated description.
 
 ```bash
 $ byk -c completion candidates -- grp ''
@@ -193,7 +193,7 @@ if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion powershel
 # End of byk cli completions
 ```
 
-In PowerShell the completion covers the global options and byk's own arguments — merged aliases, file keys, built-in commands, and the verbs, options and keys behind them. Arguments meant for the target command are left alone, as in the other shells.
+In PowerShell the completion covers the global options and byk's own arguments — merged aliases, file paths, built-in commands, and the verbs, options and keys behind them. Arguments meant for the target command are left alone, as in the other shells.
 
 :::note Windows PowerShell 5.1 and single-dash words
 5.1 hands a word to the completer only when it starts with `--`: `byk --p<TAB>` works, while `byk -` or `byk -h` fall into its own parameter completion and produce nothing. Alias completion is unaffected.

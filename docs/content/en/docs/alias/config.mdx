@@ -151,7 +151,7 @@ byk commit msg "fix bug" -a --amend
 
 #### Sequence arrays
 
-When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk --scope <this file> <target>` call.
+When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk --scope <file path> <target>` call.
 
 ```json title="dev.byk.json"
 {
@@ -273,7 +273,7 @@ A file-level `--cwd` is inherited by every child alias. If one alias needs to re
 | `interactive` | Print the hint lines, ask for each placeholder, then confirm with a single y/n key |
 | `silent` | Say nothing even on a terminal (a pipe already gets nothing) |
 
-Before running, byk prints two lines to **stderr**: the matched alias as `(<file>).<alias path>` — `().<alias path>` for the anonymous file — plus the working directory, then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
+Before running, byk prints two lines to **stderr**: the matched alias as `(<absolute alias file path>).<alias path>`, plus the working directory, then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
 
 - `byk build > log.txt` and `byk build | grep error` receive only the command's own output;
 - when stderr is not a terminal (redirected with `2>`, CI, editor tasks) the two lines are skipped entirely;
@@ -281,7 +281,7 @@ Before running, byk prints two lines to **stderr**: the matched alias as `(<file
 
 ```bash
 byk build
-# > ().build /project
+# > (/project/.byk.json).build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -364,10 +364,10 @@ Interactive and silent are the two extremes of one axis: interactive has to show
 
 `--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
 
-byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `(<file>).<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
+byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `(<absolute alias file path>).<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
 
 ```text
-Error: alias recursion detected: (dev).build -> (dev).release -> (dev).build
+Error: alias recursion detected: (/project/dev.byk.json).build -> (/project/dev.byk.json).release -> (/project/dev.byk.json).build
 ```
 
 The **whole chain** is printed, not just the endpoints — which level looped back is the thing worth locating. Chains deeper than 32 levels are stopped as well: that backstop exists for wrappers that scrub the environment (`env -i byk build`), where the trail cannot survive and depth is all that is left.
@@ -609,7 +609,7 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 All merged files share a single key space and have equal standing — no file overrides another.
 
 - **Groups are unioned.** Children of the same group from different files all appear.
-- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk --scope <file address> <key>`.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk --scope <file path> <key>`.
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
@@ -619,7 +619,7 @@ Files are pruned before merging: private nodes and empty nodes with no runnable 
 
 ### Visibility
 
-`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
+`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file path>`.
 
 Like `--cwd` and `--mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -654,13 +654,17 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 |--------|-------------|
 | `byk --scope release build` | `build` from `release.byk.json` in the current directory |
 | `byk --scope . build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk --scope ../shared/release build` | `release.byk.json` at a relative path |
+| `byk --scope /abs/path/release build` | `release.byk.json` at an absolute path (suffix optional) |
+| `byk --scope pkg/ build` | the anonymous `.byk.json` inside `pkg/` |
 
 `--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
 - Pure file routing, no fallback
-- The value is a file name in the current directory (`release` means `release.byk.json`); `.` is the anonymous file. There is no domain prefix — `work@...` reports `Invalid scope`
+- The value is an alias file path: absolute, relative to the current directory, or `~/`; the `.byk.json` suffix may be omitted, a directory uses its anonymous `.byk.json`, and `.` means the anonymous file. There is no domain prefix — `work@...` reports `Invalid scope`
+- The execution hint line identifies the alias by the file's absolute path, e.g. `(/abs/path/release.byk.json).deploy.prod`
 - File not found → `Alias file not found: release`
 - File exists but cannot be loaded → `Alias file cannot be loaded: release`, with the reason and a `byk -c check` hint
 - Missing path → `Alias not found in release: deploy prd`, plus the keys that could replace the last segment

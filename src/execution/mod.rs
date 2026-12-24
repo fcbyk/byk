@@ -8,7 +8,7 @@ use std::process::exit;
 
 use crate::i18n::trf;
 use crate::model::{Command, Mode, ResolvedAlias};
-use crate::utils::path::resolve_working_dir;
+use crate::utils::path::{absolute_path, resolve_working_dir};
 use crate::utils::quote;
 
 mod chain;
@@ -114,7 +114,15 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
             }
         }
         Command::Sequence(paths) => {
-            run_sequence(&paths, &resolved.source, &alias_stack);
+            let source_ref = resolved
+                .source_path
+                .as_deref()
+                .map(|path| absolute_path(path).to_string_lossy().into_owned());
+            run_sequence(
+                &paths,
+                source_ref.as_deref().unwrap_or(&resolved.source),
+                &alias_stack,
+            );
         }
     }
 }

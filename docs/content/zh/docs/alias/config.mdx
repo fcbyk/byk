@@ -138,7 +138,7 @@ byk commit msg "fix bug" -a --amend
 
 #### 顺序执行数组
 
-数组第一个元素是解析方式编号 `2` 时，其余元素是**本文件内的别名路径**，按顺序逐个执行；每个目标都会启动一个独立的 byk 子进程，等价于一次普通的 `byk --scope <本文件> <目标>` 调用。
+数组第一个元素是解析方式编号 `2` 时，其余元素是**本文件内的别名路径**，按顺序逐个执行；每个目标都会启动一个独立的 byk 子进程，等价于一次普通的 `byk --scope <文件路径> <目标>` 调用。
 
 ```json title="dev.byk.json"
 {
@@ -260,7 +260,7 @@ byk commit msg "fix bug" -a --amend
 | `interactive` | 打印提示行，逐项询问占位符，按 y 执行、按 n 取消 |
 | `silent` | 连终端上也不打提示（管道场景本来就不打） |
 
-执行前 byk 会往 **stderr** 打两行提示：命中的别名以 `(<文件>).<别名路径>` 的形式给出（匿名文件是 `().<别名路径>`），后面跟着落地目录，然后是解析后的最终命令；第一行不带参数。
+执行前 byk 会往 **stderr** 打两行提示：命中的别名以 `(<别名文件绝对路径>).<别名路径>` 的形式给出，后面跟着落地目录，然后是解析后的最终命令；第一行不带参数。
 走 stderr 而不是 stdout，是因为这两行是给人看的旁白，不该混进可以被管道消费的数据：
 
 - `byk build > log.txt`、`byk build | grep error` 拿到的只有命令自己的输出；
@@ -269,7 +269,7 @@ byk commit msg "fix bug" -a --amend
 
 ```bash
 byk build
-# > ().build /project
+# > (/project/.byk.json).build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -355,11 +355,11 @@ byk deploy
 `byk add`，每一层都会再展开同一个别名；每层都是独立进程，没有栈溢出这种天然上限，
 只有进程数一路往上涨，直到机器吃不下为止。
 
-byk 为此给调用链留了标记：执行别名前把命中的别名以 `(<文件>).<别名路径>` 的形式压进环境变量 `BYK_ALIAS_STACK`
+byk 为此给调用链留了标记：执行别名前把命中的别名以 `(<别名文件绝对路径>).<别名路径>` 的形式压进环境变量 `BYK_ALIAS_STACK`
 （逗号分隔）交给子进程。下一层发现自己已经在链路上，就报错退出：
 
 ```text
-Error: alias recursion detected: (dev).build -> (dev).release -> (dev).build
+Error: alias recursion detected: (/project/dev.byk.json).build -> (/project/dev.byk.json).release -> (/project/dev.byk.json).build
 ```
 
 报的是**完整链路**而不只是首尾两个名字，因为「谁绕回来的」才是要定位的东西。
@@ -604,7 +604,7 @@ byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 所有参与合并的文件共享一个 key 空间，地位完全平等，不存在谁覆盖谁。
 
 - **分组取并集。** 同名分组在不同文件里的子节点都会出现。
-- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk --scope 文件地址 <key>`。
+- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk --scope <文件路径> <key>`。
 - **同一路径既是叶子又是分组也是冲突。** 整条路径都不可用，包括它下面的 token。
 - 冲突节点会阻断其下所有内容；报错只指向遍历到的第一个冲突节点，比如 `byk aaa bbb ccc` 会报 `aaa.bbb`，不再看 `ccc`。
 
@@ -614,7 +614,7 @@ byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 
 ### 可见性
 
-`--private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件地址>` 指定文件后调用。
+`--private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件路径>` 指定文件后调用。
 
 它和 `--cwd` / `--mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
@@ -649,13 +649,17 @@ byk 只读取**当前工作目录**，不递归；没有全局别名目录。
 |------|------|
 | `byk --scope release build` | 当前目录 `release.byk.json` 的 `build` |
 | `byk --scope . build` | 当前目录匿名文件 `.byk.json` 的 `build` |
+| `byk --scope ../shared/release build` | 相对路径下的 `release.byk.json` |
+| `byk --scope /abs/path/release build` | 绝对路径（`.byk.json` 后缀可省略） |
+| `byk --scope pkg/ build` | 目录 `pkg/` 下的匿名 `.byk.json` |
 
 `--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 
 约定：
 
 - 只做文件路由，不做 fallback
-- 值就是当前目录的文件名（`release` 指 `release.byk.json`），匿名文件写 `.`；没有域名前缀，`work@…` 报 `Invalid scope`
+- 值是别名文件路径：绝对路径、相对当前目录的路径或 `~/`；`.byk.json` 后缀可以省略，目录取其下的匿名 `.byk.json`，匿名文件也可写 `.`；没有域名前缀，`work@…` 报 `Invalid scope`
+- 执行提示行里的别名身份是别名文件的绝对路径，形如 `(/abs/path/release.byk.json).deploy.prod`
 - 文件不存在 → `Alias file not found: release`
 - 文件存在但无法加载 → `Alias file cannot be loaded: release`，附原因并提示 `byk -c check`
 - 路径不存在 → `Alias not found in release: deploy prd`，并列出同层可替换的 key

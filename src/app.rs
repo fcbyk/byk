@@ -21,23 +21,29 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             None => output::version::run(),
         },
 
-        // `--scope` 换掉查找的根：给了文件就只查它，没给就报用法。
+        // `--scope` 换掉查找的根：给了路径就只查它，没给就报用法。
         Route::ScopeUsage => output::page::render_scope_usage(),
-        Route::Scope { file, args } => match resolve::parse_scope_value(file) {
-            Some(file_key) => finish(alias::run_scoped(&file_key, args, layout)),
-            None => invalid_scope(file),
+        Route::Scope { file, args } => match resolve::resolve_scope_arg(layout, file) {
+            Ok(_) => finish(alias::run_scoped(file, args, layout)),
+            Err(message) => {
+                eprintln!("{message}");
+                1
+            }
         },
 
         // `--only-resolve`：只解析并打印 JSON，不执行；可与 `--scope` 搭配。
         Route::OnlyResolve { scope, words } => {
             let scope = match scope {
-                Some(file) => match resolve::parse_scope_value(file) {
-                    Some(file_key) => Some(file_key),
-                    None => return invalid_scope(file),
+                Some(file) => match resolve::resolve_scope_arg(layout, file) {
+                    Ok(_) => Some(file.as_str()),
+                    Err(message) => {
+                        eprintln!("{message}");
+                        return 1;
+                    }
                 },
                 None => None,
             };
-            finish(alias::run_only_resolve(scope.as_deref(), words, layout))
+            finish(alias::run_only_resolve(scope, words, layout))
         }
         Route::OnlyResolveMissingScopeFile => {
             eprintln!(
@@ -94,19 +100,6 @@ fn finish(result: CommandResult) -> i32 {
             1
         }
     }
-}
-
-/// `--scope` 的值不合法：打印统一报错并返回退出码。
-fn invalid_scope(file: &str) -> i32 {
-    eprintln!(
-        "{}",
-        trf!(
-            "Invalid scope: {} (expected NAME or ., e.g. hello)",
-            "无效作用域：{}（应为 NAME 或 .，例如 hello）",
-            file
-        )
-    );
-    1
 }
 
 /// 早退选项后面多写的词：报错并给出退出码，而不是静默忽略。

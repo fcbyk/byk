@@ -24,23 +24,23 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 |---|---|
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
-| `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
+| `byk --scope <PATH> <alias...>` | Run an alias from one file only |
 | `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `list`, `paths`, `skill` |
-| `byk --only-resolve [--scope <file>] <key> [args...]` | Print the resolved alias as JSON without running it |
+| `byk --only-resolve [--scope <PATH>] <key> [args...]` | Print the resolved alias as JSON without running it |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk paths` is an alias lookup, `byk -c paths` lists alias files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
 ## Running
 
-The merged space is the current directory only (the only domain is `work`), scanned non-recursively. Every file has equal standing.
+The merged space is the current directory only, scanned non-recursively. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk --scope run build` — one file only: `run` for `run.byk.json` in the current directory, `.` for the anonymous `.byk.json`.
+- `byk --scope run build` — one file only: `run` for `run.byk.json` in the current directory, `.` for the anonymous `.byk.json`. `--scope` takes any path (absolute, relative, or `~/`); the `.byk.json` suffix may be omitted, and a directory (or trailing `/`) uses its anonymous `.byk.json` — e.g. `byk --scope ../shared/ops build`, `byk --scope pkg/ build`.
 
 ## Alias files
 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
-- `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
+- `run.byk.json` has file key `run`; `.byk.json` is the anonymous form. The file key is used in `--only-resolve` output and suggestions; `--scope` accepts a path to the file.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`).
 - Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
@@ -104,6 +104,7 @@ Edit the JSON directly; byk validates it on load:
 byk -c check                  # exit 1 when there are problems
 byk --only-resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk --only-resolve --scope ops build   # look only in ./ops.byk.json (--scope may also come first)
+byk --only-resolve --scope ../ops build  # any path; suffix optional, directory uses anonymous .byk.json
 byk --only-resolve -- -deploy     # resolve a key starting with -
 byk -c paths alias-files      # every scanned alias file: key and absolute path
 ```

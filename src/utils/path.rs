@@ -13,6 +13,20 @@ pub fn expand_home(raw: &str) -> PathBuf {
     }
 }
 
+/// 绝对路径：相对路径按当前目录补全，已存在的路径规范化掉 `.` / `..`。
+///
+/// 用于执行提示行里的别名文件身份，以及顺序执行时传给子进程的 `--scope`。
+pub fn absolute_path(path: &Path) -> PathBuf {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    canonical(&absolute)
+}
+
 /// 规范化路径：消除 `..`、解符号链接，并剥掉 Windows 的 `\\?\` 前缀。
 ///
 /// 失败时原样返回——路径不存在时调用方通常紧接着会读文件，让读取去报错更准确。

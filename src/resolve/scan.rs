@@ -120,19 +120,17 @@ pub(crate) fn scan_alias_files(dir: &Path, vars: &VarTable) -> ScanResult {
     result
 }
 
-/// 直接加载单个文件（按文件名 stem），不扫描目录。
+/// 直接加载单个文件路径，不扫描目录。
 ///
 /// 单文件精确加载只需要目标文件，跳过其余文件的读取、解析与合并。
 /// 解析仍走 [`parse_alias_file`]，链接文件、`--var` / `${file_dir}`、继承的
 /// `--cwd` / `--mode` / `--paths` 都与扫描路径一致。
-pub(crate) fn load_alias_file(
-    dir: &Path,
-    stem: &str,
+pub(crate) fn load_alias_file_at(
+    path: &Path,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<AliasFile> {
-    let path = dir.join(format!("{}.byk.json", stem));
-    parse_alias_file(&path, vars, diagnostics)
+    parse_alias_file(path, vars, diagnostics)
 }
 
 /// 只枚举目录里的别名文件，不读取内容。

@@ -40,9 +40,9 @@ Scan problems land in the **Problems** panel and refresh when a `*.byk.json` is 
 | `release.byk.json` | `byk --scope release publish` |
 | `.byk.json`        | `byk --scope . build`          |
 
-The `--scope <file>` form (`run`, or `.` for the anonymous `.byk.json`) calls the alias in that exact file. Project files also join bare lookups now, so `--scope` pins the run to the file you are editing instead of hitting a merged-space conflict when several files define the same name.
+The `--scope <PATH>` form (`run`, or `.` for the anonymous `.byk.json`) calls the alias in that exact file. The path may be absolute, relative, or `~/`; the `.byk.json` suffix is optional, and a directory uses its anonymous `.byk.json`. Project files also join bare lookups now, so `--scope` pins the run to the file you are editing instead of hitting a merged-space conflict when several files define the same name.
 
-The file key is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk -c check --json` in the Problems panel.
+The scope path is derived from the filename, exactly as the CLI does it, so no byk process is spawned to address a file — Run Direct works with no byk installed at all. An invalid name is reported by `byk -c check --json` in the Problems panel.
 
 ## Settings
 
@@ -151,9 +151,9 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 | `release.byk.json` | `byk --scope release publish` |
 | `.byk.json`        | `byk --scope . build`          |
 
-`--scope <文件>` 形式（`run`，匿名文件写 `.`）只调用该文件里的别名。项目内的文件现在也会参与裸调用，所以 `--scope` 用于把运行固定在正在编辑的这份文件上，而不是在多个文件定义了同名别名时撞上合并冲突。
+`--scope <PATH>` 形式（`run`，匿名文件写 `.`）只调用该文件里的别名。路径可以是绝对路径、相对路径或 `~/`；`.byk.json` 后缀可以省略，目录取其下的匿名 `.byk.json`。项目内的文件现在也会参与裸调用，所以 `--scope` 用于把运行固定在正在编辑的这份文件上，而不是在多个文件定义了同名别名时撞上合并冲突。
 
-文件 key 由文件名推导（规则与 CLI 一致），无需启动 byk 进程，所以「独立运行别名」在不安装 byk 时也能用。文件名非法时由 `byk -c check --json` 在问题面板中报告。
+作用域路径由文件名推导（规则与 CLI 一致），无需启动 byk 进程，所以「独立运行别名」在不安装 byk 时也能用。文件名非法时由 `byk -c check --json` 在问题面板中报告。
 
 ## 设置
 

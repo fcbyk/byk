@@ -81,7 +81,7 @@ pub(crate) fn render_scope_usage() -> i32 {
 }
 
 fn scope_page() -> Vec<String> {
-    let files = file_rows();
+    let files = path_rows();
     let label_width = files
         .iter()
         .map(|(label, _)| label.len())
@@ -92,15 +92,22 @@ fn scope_page() -> Vec<String> {
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
         tr!(
-            "byk --scope <FILE> [ALIAS [SUB_ALIAS]...] [ARGS]...",
-            "byk --scope <文件> [别名 [子别名]...] [参数]..."
+            "byk --scope <PATH> [ALIAS [SUB_ALIAS]...] [ARGS]...",
+            "byk --scope <路径> [别名 [子别名]...] [参数]..."
         ),
         terminal_width,
     ));
     lines.push(String::new());
-    lines.push(tr!("Files:", "文件:").green().bold().to_string());
+    lines.push(tr!("Paths:", "路径:").green().bold().to_string());
     lines.extend(table::two_column(&files, label_width, terminal_width));
     lines.push(String::new());
+    lines.push(
+        tr!(
+            "`<PATH>` omits the `.byk.json` suffix; directories use their anonymous `.byk.json`.",
+            "`<路径>` 无需写 `.byk.json` 后缀；目录取其下的匿名 `.byk.json`。"
+        )
+        .into(),
+    );
     lines.push(
         tr!(
             "Aliases come from that file only; without --scope, from the merged space.",
@@ -158,7 +165,7 @@ fn option_rows() -> Vec<(String, String)> {
         ("--version, -V", tr!("Print version", "打印版本")),
         ("--help, -h", tr!("Print help", "打印帮助")),
         (
-            "--scope <FILE>",
+            "--scope <PATH>",
             tr!("Run aliases from one file only", "只在一个文件里运行别名"),
         ),
         (
@@ -175,22 +182,38 @@ fn option_rows() -> Vec<(String, String)> {
     .collect()
 }
 
-/// `Files:` 的每一行：命名文件写 `<name>`，匿名文件写 `.`。
-fn file_rows() -> Vec<(String, String)> {
+/// `Paths:` 的每一行：命名文件、当前目录匿名文件、目录下的匿名文件与绝对路径。
+fn path_rows() -> Vec<(String, String)> {
     vec![
         (
             "<name>".to_string(),
             tr!(
-                "Alias files in the current directory",
-                "当前目录下的别名文件"
+                "`<name>.byk.json` in the current directory",
+                "当前目录下的 `<name>.byk.json`"
             )
             .to_string(),
         ),
         (
             ".".to_string(),
             tr!(
-                "The anonymous .byk.json in the current directory",
-                "当前目录下的匿名 .byk.json"
+                "The anonymous `.byk.json` in the current directory",
+                "当前目录下的匿名 `.byk.json`"
+            )
+            .to_string(),
+        ),
+        (
+            "<dir>/".to_string(),
+            tr!(
+                "The anonymous `.byk.json` inside the `<dir>` directory",
+                "`<dir>` 目录下的匿名 `.byk.json`"
+            )
+            .to_string(),
+        ),
+        (
+            "/abs/path/<name>".to_string(),
+            tr!(
+                "`<name>.byk.json` at an absolute path",
+                "绝对路径下的 `<name>.byk.json`"
             )
             .to_string(),
         ),
@@ -323,13 +346,19 @@ mod tests {
     }
 
     #[test]
-    fn scope_page_lists_the_files_it_accepts() {
+    fn scope_page_lists_the_paths_it_accepts() {
         let lines = plain(&scope_page());
 
-        assert!(lines[1].starts_with("Usage: byk --scope <FILE>"));
-        assert!(position(&lines, "Files:") > 1);
+        assert!(lines[1].starts_with("Usage: byk --scope <PATH>"));
+        assert!(position(&lines, "Paths:") > 1);
         assert!(lines.iter().any(|line| line.starts_with("  <name>")));
         assert!(lines.iter().any(|line| line.starts_with("  .  ")));
+        assert!(lines.iter().any(|line| line.starts_with("  <dir>/")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with("  /abs/path/<name>"))
+        );
     }
 
     #[test]
@@ -365,16 +394,21 @@ mod tests {
     }
 
     #[test]
-    fn file_rows_list_named_and_anonymous_files() {
-        let rows = file_rows();
+    fn path_rows_list_named_anonymous_directory_and_absolute_paths() {
+        let rows = path_rows();
         let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
 
-        assert_eq!(labels, ["<name>", "."]);
-        assert_eq!(rows[0].1, "Alias files in the current directory");
+        assert_eq!(labels, ["<name>", ".", "<dir>/", "/abs/path/<name>"]);
+        assert_eq!(rows[0].1, "`<name>.byk.json` in the current directory");
         assert_eq!(
             rows[1].1,
-            "The anonymous .byk.json in the current directory"
+            "The anonymous `.byk.json` in the current directory"
         );
+        assert_eq!(
+            rows[2].1,
+            "The anonymous `.byk.json` inside the `<dir>` directory"
+        );
+        assert_eq!(rows[3].1, "`<name>.byk.json` at an absolute path");
     }
 
     #[test]
