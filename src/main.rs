@@ -8,6 +8,7 @@ mod i18n;
 mod integrity;
 mod model;
 mod net;
+mod object;
 mod outcome;
 mod output;
 mod resolve;

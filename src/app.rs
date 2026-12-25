@@ -6,6 +6,7 @@ use crate::cli::{Cli, Route};
 use crate::i18n::{tr, trf};
 use crate::integrity;
 use crate::model::{PathLayout, build_file_key};
+use crate::object;
 use crate::outcome::{CommandResult, Outcome};
 use crate::output;
 use crate::resolve;
@@ -66,6 +67,9 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             eprintln!("{}", trf!("Unknown option: {}", "未知选项：{}", option));
             1
         }
+
+        // `cli.<object>...`：对象路由不碰别名查找，也不做别名完整性检查。
+        Route::Object { segments, args } => finish(object::run(segments, args, layout)),
 
         Route::Alias { words } => {
             let check = integrity::check_full(layout);

@@ -24,6 +24,12 @@ pub(crate) enum Route {
     Conflict,
     /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
     UnknownOption { option: String },
+    /// `cli.<object>...`：第一个 token 按点拆成路径，交给对象树下钻；
+    /// 其余词原样作为方法参数。与别名查找、引用体系无关。
+    Object {
+        segments: Vec<String>,
+        args: Vec<String>,
+    },
     /// 默认路由：合并空间按空格寻址。
     Alias { words: Vec<String> },
 }
@@ -84,6 +90,11 @@ impl Cli {
             },
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
+            },
+            // 只认第一个 token：含点就进对象路由，按点拆分（空段保留为一级）。
+            Some(word) if word.contains('.') => Route::Object {
+                segments: word.split('.').map(str::to_string).collect(),
+                args: args[1..].to_vec(),
             },
             Some(_) => Route::Alias {
                 words: args.to_vec(),
@@ -286,6 +297,70 @@ mod tests {
             parse(&["-Vh"]),
             Route::UnknownOption {
                 option: "-Vh".into()
+            }
+        );
+    }
+
+    #[test]
+    fn dotted_first_token_enters_the_object_route() {
+        assert_eq!(
+            parse(&["cli.help"]),
+            Route::Object {
+                segments: vec!["cli".into(), "help".into()],
+                args: vec![],
+            }
+        );
+        assert_eq!(
+            parse(&["cli.lang", "zh"]),
+            Route::Object {
+                segments: vec!["cli".into(), "lang".into()],
+                args: vec!["zh".into()],
+            }
+        );
+    }
+
+    #[test]
+    fn object_segments_keep_empty_parts() {
+        assert_eq!(
+            parse(&["cli..x"]),
+            Route::Object {
+                segments: vec!["cli".into(), "".into(), "x".into()],
+                args: vec![],
+            }
+        );
+        assert_eq!(
+            parse(&["cli."]),
+            Route::Object {
+                segments: vec!["cli".into(), "".into()],
+                args: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn only_the_first_token_is_split_by_dots() {
+        assert_eq!(
+            parse(&["cli.lang", "a.b"]),
+            Route::Object {
+                segments: vec!["cli".into(), "lang".into()],
+                args: vec!["a.b".into()],
+            }
+        );
+        // 不带点的第一词仍是普通别名
+        assert_eq!(
+            parse(&["cli", "x"]),
+            Route::Alias {
+                words: vec!["cli".into(), "x".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn double_dash_still_forces_alias_lookup() {
+        assert_eq!(
+            parse(&["--", "cli.help"]),
+            Route::Alias {
+                words: vec!["cli.help".into()]
             }
         );
     }
