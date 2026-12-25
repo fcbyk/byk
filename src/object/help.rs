@@ -2,8 +2,6 @@
 //!
 //! 参数写在括号里，带括号的是函数，不带括号的是对象；不写返回类型。
 
-use colored::Colorize;
-
 use super::{CLI, Node};
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
@@ -22,6 +20,27 @@ pub(super) fn run(args: &[String], _layout: &PathLayout) -> CommandResult {
     Ok(Outcome::Done)
 }
 
+/// VS Code 默认暗色主题的 TS 高亮色。
+const PROPERTY: (u8, u8, u8) = (0x9c, 0xdc, 0xfe);
+const FUNCTION: (u8, u8, u8) = (0xc5, 0x86, 0xc0);
+const TYPE: (u8, u8, u8) = (0x4e, 0xc9, 0xb0);
+
+fn paint(text: &str, (r, g, b): (u8, u8, u8)) -> String {
+    if colored::control::SHOULD_COLORIZE.should_colorize() {
+        format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m")
+    } else {
+        text.to_string()
+    }
+}
+
+fn dim(text: &str) -> String {
+    if colored::control::SHOULD_COLORIZE.should_colorize() {
+        format!("\x1b[2m{text}\x1b[0m")
+    } else {
+        text.to_string()
+    }
+}
+
 /// `cli.help` 的输出：顶部先说明对象模式的调用约定，再接 `cli` 的直接成员。
 fn render_cli() -> String {
     let intro = tr!(
@@ -30,7 +49,7 @@ fn render_cli() -> String {
     );
     let mut output = String::new();
     for line in intro.lines() {
-        output.push_str(&format!("{}\n", format!("# {line}").dimmed()));
+        output.push_str(&format!("{}\n", dim(&format!("# {line}"))));
     }
     output.push('\n');
     output.push_str(&render(&CLI));
@@ -39,6 +58,7 @@ fn render_cli() -> String {
 
 /// 渲染一个对象的直接成员：`#` 注释在上，调用签名在下，条目之间空一行。
 /// 路径从对象自己的名字开始（`cli.help()`、`completion.help()`）。
+/// 属性（含根对象前缀）浅蓝，函数名紫色，类型与枚举青绿，标点保持默认色。
 pub(crate) fn render(object: &'static Node) -> String {
     let mut output = String::new();
     for node in object.children {
@@ -46,14 +66,67 @@ pub(crate) fn render(object: &'static Node) -> String {
             output.push('\n');
         }
         for line in node.description.get().lines() {
-            output.push_str(&format!("{}\n", format!("# {line}").dimmed()));
+            output.push_str(&format!("{}\n", dim(&format!("# {line}"))));
         }
-        let path = format!("{}.{}", object.name, node.name);
+        let prefix = paint(&format!("{}.", object.name), PROPERTY);
         match &node.call {
             Some(callable) => {
-                output.push_str(&format!("{path}({})\n", callable.params.get()));
+                output.push_str(&format!(
+                    "{prefix}{}{}\n",
+                    paint(node.name, FUNCTION),
+                    render_params(callable.params.get())
+                ));
             }
-            None => output.push_str(&format!("{path}\n")),
+            None => {
+                output.push_str(&format!("{prefix}{}\n", paint(node.name, PROPERTY)));
+            }
+        }
+    }
+    output
+}
+
+fn render_params(params: &str) -> String {
+    format!("({})", render_param_list(params))
+}
+
+fn render_param_list(params: &str) -> String {
+    let mut output = String::new();
+    let mut chars = params.chars().peekable();
+    let mut in_type = false;
+
+    while let Some(&c) = chars.peek() {
+        if c == ',' {
+            chars.next();
+            in_type = false;
+            output.push(',');
+        } else if c == ':' {
+            chars.next();
+            in_type = true;
+            output.push(':');
+        } else if c == '?' {
+            chars.next();
+            output.push('?');
+        } else if c.is_whitespace() {
+            chars.next();
+            output.push(c);
+        } else if c.is_alphanumeric() || c == '_' {
+            let mut ident = String::new();
+            while let Some(&next) = chars.peek() {
+                if next.is_alphanumeric() || next == '_' {
+                    ident.push(next);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if in_type {
+                output.push_str(&paint(&ident, TYPE));
+            } else {
+                output.push_str(&paint(&ident, PROPERTY));
+            }
+        } else {
+            chars.next();
+            output.push(c);
         }
     }
     output
