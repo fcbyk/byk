@@ -104,9 +104,19 @@ fn status_block() -> Result<String, String> {
     }
 }
 
+/// 状态三行（无前导空行），供对象路由 `cli.completion.status` 复用。
+pub(crate) fn status_text() -> Result<String, String> {
+    Ok(status_block()?.trim_start_matches('\n').to_string())
+}
+
 /// 一次 `install`：把当前 shell 的补全块写进启动文件；已有的旧块原地更新。
 fn install(args: &[String]) -> Result<(), String> {
     expect_no_args("install", args)?;
+    install_current()
+}
+
+/// 不带旧 `-c` 参数检查的安装流程；对象路由与命令行共用。
+pub(crate) fn install_current() -> Result<(), String> {
     let (path, shell) = current_target()?;
     let current = rc::read(&path)?;
     let text = current.as_deref().unwrap_or_default();
@@ -169,6 +179,11 @@ fn install(args: &[String]) -> Result<(), String> {
 /// 一次 `uninstall`：摘掉当前 shell 启动文件里的补全块，其余内容原样保留。
 fn uninstall(args: &[String]) -> Result<(), String> {
     expect_no_args("uninstall", args)?;
+    uninstall_current()
+}
+
+/// 不带旧 `-c` 参数检查的卸载流程；对象路由与命令行共用。
+pub(crate) fn uninstall_current() -> Result<(), String> {
     let (path, shell) = current_target()?;
     let Some(current) = rc::read(&path)? else {
         report_not_installed(&path);
@@ -207,7 +222,7 @@ fn report_not_installed(path: &Path) {
 /// 补全脚本内部协议：输出候选，一行一个。
 ///
 /// 选项只解析到第一个载荷词或 `--` 为止；`--` 之后即使以 `-` 开头也是候选词。
-fn candidates(args: &[String], layout: &PathLayout) -> Result<(), String> {
+pub(crate) fn candidates(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let mut with_descriptions = false;
     let mut after_space = false;
     let mut delegate = false;

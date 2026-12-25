@@ -48,11 +48,11 @@ def test_resolve_accepts_the_legacy_dotted_file_key(runner):
     assert payload["command"] == "echo nested"
 
 
-def test_resolve_accepts_a_legacy_dotted_key_after_scope(runner):
+def test_resolve_rejects_a_legacy_dotted_key_after_scope(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
     r = runner.run("-c", "resolve", "--scope", "alias@r", "dev.build")
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["key"] == "dev.build"
+    assert r.returncode == 1
+    assert "Alias not found in alias@r: dev.build" in r.stderr
 
 
 def test_resolve_scoped_key(runner):

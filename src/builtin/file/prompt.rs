@@ -23,23 +23,35 @@ pub(crate) enum Confirmation {
 
 /// 非终端下拒绝执行需要确认的操作。
 pub(crate) fn require_tty(path: &Path, verb: &str) -> Result<(), String> {
+    require_tty_with_hint(path, verb, ("pass --yes", "请加 --yes"))
+}
+
+/// 同 [`require_tty`]，但“跳过确认”的提示由调用面决定（如 `--yes` 或对象模式的 `true`）。
+pub(crate) fn require_tty_with_hint(
+    path: &Path,
+    verb: &str,
+    hint: (&str, &str),
+) -> Result<(), String> {
+    let skip = tr!(hint.0, hint.1);
     #[cfg(test)]
     if test_support::is_non_tty() {
         return Err(trf!(
-            "Refusing to {} {} without confirmation; pass --yes",
-            "未确认，拒绝 {} {}；请加 --yes",
+            "Refusing to {} {} without confirmation; {}",
+            "未确认，拒绝 {} {}；{}",
             verb,
-            path.display()
+            path.display(),
+            skip
         ));
     }
     if io::stderr().is_terminal() {
         Ok(())
     } else {
         Err(trf!(
-            "Refusing to {} {} without confirmation; pass --yes",
-            "未确认，拒绝 {} {}；请加 --yes",
+            "Refusing to {} {} without confirmation; {}",
+            "未确认，拒绝 {} {}；{}",
             verb,
-            path.display()
+            path.display(),
+            skip
         ))
     }
 }
