@@ -44,8 +44,8 @@ fn dim(text: &str) -> String {
 /// `cli.help` 的输出：顶部先说明对象模式的调用约定，再接 `cli` 的直接成员。
 fn render_cli() -> String {
     let intro = tr!(
-        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments (name = value) are not supported",
-        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n暂不支持命名参数（如 name=value）"
+        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments (name = value) are not supported\nEvery object has a help function; call it to see the object's help",
+        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n暂不支持命名参数（如 name=value）\n每个对象都有 help 函数，调用它查看该对象的帮助"
     );
     let mut output = String::new();
     for line in intro.lines() {
@@ -159,7 +159,7 @@ mod tests {
         let text = strip_ansi(&render_cli());
         assert_eq!(
             text,
-            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Shell completion object; see cli.completion.help for its functions\ncli.completion\n"
+            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n"
         );
     }
 
