@@ -29,6 +29,7 @@ pub(super) fn resolve_legacy(parsed: &Parsed, layout: &PathLayout) -> CommandRes
 }
 
 fn resolve_text(args: &[String], layout: &PathLayout) -> Result<String, String> {
+    let args = super::strip_main_prefix(args);
     let cli = Cli::parse_from(args);
     match &cli.route {
         Route::Alias { words } => alias_result(layout, None, words),
@@ -223,6 +224,34 @@ mod tests {
         assert_eq!(
             resolve_legacy_text(&args(&["nope@ops.dev"]), &layout).err(),
             Some("invalid scope: nope@ops (expected DOMAIN@NAME)".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_strips_leading_cli_main_before_parsing() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+        let direct = resolve_text(&args(&["dev", "build"]), &layout).unwrap();
+
+        for prefix in [
+            &["cli.main"][..],
+            &["cli.main", "cli.main"][..],
+            &["c.ma"][..],
+            &["cli.m"][..],
+        ] {
+            let mut values: Vec<&str> = prefix.to_vec();
+            values.extend(["dev", "build"]);
+            assert_eq!(
+                resolve_text(&args(&values), &layout).unwrap(),
+                direct,
+                "{values:?}"
+            );
+        }
+
+        // 只有 cli.main：剥完为空 → 主函数裸调用 → 不是别名。
+        assert_eq!(
+            resolve_text(&args(&["cli.main"]), &layout).unwrap(),
+            "\"not an alias\"\n"
         );
     }
 

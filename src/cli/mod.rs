@@ -39,11 +39,6 @@ pub(crate) struct Cli {
 }
 
 impl Cli {
-    pub fn parse() -> Self {
-        let args: Vec<String> = std::env::args().skip(1).collect();
-        Self::parse_from(&args)
-    }
-
     pub(crate) fn parse_from(args: &[String]) -> Self {
         let route = match args.first().map(String::as_str) {
             None => Route::Help { extra: Vec::new() },

@@ -37,7 +37,9 @@ fn main() {
 
     let layout = PathLayout::new();
 
-    let cli = Cli::parse();
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let args = object::strip_main_prefix(&raw);
+    let cli = Cli::parse_from(args);
     let code = app::run(&cli, &layout);
     if code != 0 {
         exit(code);

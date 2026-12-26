@@ -11,6 +11,7 @@ pub(crate) mod domain;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
+pub(crate) mod main;
 pub(crate) mod params;
 pub(crate) mod paths;
 pub(crate) mod proxy;
@@ -43,6 +44,19 @@ static HELP: Node = Node {
     call: Some(Callable {
         params: params::NO_PARAMS,
         run: help::run,
+    }),
+    children: &[],
+};
+
+static MAIN: Node = Node {
+    name: "main",
+    description: Text::new(
+        "Run the CLI with the given arguments; same as byk <args>",
+        "运行 byk 命令行；等价于 byk <args>",
+    ),
+    call: Some(Callable {
+        params: main::PARAMS,
+        run: main::run,
     }),
     children: &[],
 };
@@ -467,6 +481,7 @@ pub(crate) static CLI: Node = Node {
     call: None,
     children: &[
         &HELP,
+        &MAIN,
         &RESOLVE,
         &RESOLVE_LEGACY,
         &LANG,
@@ -520,6 +535,51 @@ pub(crate) fn parse_bool(token: &str) -> Option<bool> {
         "false" => Some(false),
         other => other.parse::<i64>().ok().map(|number| number != 0),
     }
+}
+
+/// 两个对象路径是否指向同一个节点：两边都按逐段解析（全名优先、唯一前缀）取规范路径，
+/// 都能唯一命中且规范路径相同才算相等；歧义、未知、空段、无点都算不相等。
+pub(crate) fn same_object(left: &str, right: &str) -> bool {
+    match (canonical_path(left), canonical_path(right)) {
+        (Some(left), Some(right)) => left == right,
+        _ => false,
+    }
+}
+
+/// 对象路径的规范全名；解析不了返回 `None`。
+fn canonical_path(input: &str) -> Option<String> {
+    let segments: Vec<&str> = input.split('.').collect();
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return None;
+    }
+    let mut current = match match_node(ROOTS, segments[0]) {
+        Match::One(node) => node,
+        _ => return None,
+    };
+    let mut path = vec![current.name];
+    for segment in &segments[1..] {
+        match match_node(current.children, segment) {
+            Match::One(child) => {
+                current = child;
+                path.push(child.name);
+            }
+            _ => return None,
+        }
+    }
+    Some(path.join("."))
+}
+
+/// 剥掉 argv 开头连续的 `cli.main`（含 `c.ma` 等前缀写法）；遇到第一个不匹配就停。
+pub(crate) fn strip_main_prefix(args: &[String]) -> &[String] {
+    let mut rest = args;
+    while let Some(first) = rest.first() {
+        if same_object(first, "cli.main") {
+            rest = &rest[1..];
+        } else {
+            break;
+        }
+    }
+    rest
 }
 
 /// 按点拆分后的路径下钻并执行；`segments` 至少有一段。
@@ -801,7 +861,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                "Unknown property: nope (on cli)\nAvailable properties: help, main, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
                     .to_string()
             )
         );
@@ -813,7 +873,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                    "Missing property name after cli.\nAvailable properties: help, main, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
                         .to_string()
                 ),
                 "{parts:?}"
@@ -944,6 +1004,40 @@ mod tests {
         assert_eq!(parse_bool("-2"), Some(true));
         assert_eq!(parse_bool("yes"), None);
         assert_eq!(parse_bool("1.5"), None);
+    }
+
+    #[test]
+    fn same_object_resolves_exact_and_prefix_paths() {
+        assert!(same_object("cli.main", "cli.main"));
+        assert!(same_object("c.ma", "cli.main"));
+        assert!(same_object("cli.m", "c.main"));
+        assert!(!same_object("cli.r", "cli.resolve"));
+        assert!(!same_object("main", "cli.main"));
+        assert!(!same_object("cli.nope", "cli.main"));
+        assert!(!same_object("cli..main", "cli.main"));
+        assert!(!same_object("", "cli.main"));
+    }
+
+    #[test]
+    fn strip_main_prefix_removes_only_leading_main_tokens() {
+        let owned = |values: &[&str]| -> Vec<String> {
+            values.iter().map(|value| value.to_string()).collect()
+        };
+        let stripped = |values: &[&str]| -> Vec<String> {
+            strip_main_prefix(&owned(values)).to_vec()
+        };
+
+        assert_eq!(stripped(&["cli.main", "aaa"]), owned(&["aaa"]));
+        assert_eq!(stripped(&["cli.main", "c.ma", "aaa"]), owned(&["aaa"]));
+        assert_eq!(stripped(&["cli.main", "cli.main"]), owned(&[]));
+        assert_eq!(
+            stripped(&["echo", "cli.main"]),
+            owned(&["echo", "cli.main"])
+        );
+        assert_eq!(
+            stripped(&["--", "cli.main", "aaa"]),
+            owned(&["--", "cli.main", "aaa"])
+        );
     }
 
     #[test]
