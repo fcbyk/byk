@@ -47,6 +47,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("alias.list(limit?: number)"), "{text}");
+        assert!(
+            text.contains("alias.paths(domain?: string, format: text | json = text)"),
+            "{text}"
+        );
         assert!(text.contains("alias.domain"), "{text}");
         assert!(
             text.contains("# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"),

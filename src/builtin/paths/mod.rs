@@ -210,7 +210,12 @@ fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
     groups
 }
 
-fn report_alias_files(json: bool, domain: Option<&str>, layout: &PathLayout) -> Result<(), String> {
+/// 输出扫描到的别名文件路径（文本或 JSON）；对象模式 `cli.alias.paths` 复用这一份实现。
+pub(crate) fn report_alias_files(
+    json: bool,
+    domain: Option<&str>,
+    layout: &PathLayout,
+) -> Result<(), String> {
     let groups = alias_file_groups(layout);
 
     // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。

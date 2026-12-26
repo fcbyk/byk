@@ -5,6 +5,7 @@
 //! 所以不区分对象节点和方法节点。对象树与别名查找、引用体系互不相干。
 
 pub(crate) mod alias;
+pub(crate) mod alias_paths;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
@@ -98,6 +99,19 @@ static ALIAS_LIST: Node = Node {
     call: Some(Callable {
         params: list::PARAMS,
         run: list::run,
+    }),
+    children: &[],
+};
+
+static ALIAS_PATHS: Node = Node {
+    name: "paths",
+    description: Text::new(
+        "Print paths of scanned alias files, optionally limited to one domain\ndomain: only print alias files in this domain\nformat: text prints text, json prints JSON",
+        "打印扫描到的别名文件路径，可限定某个域\ndomain：只打印这个域的别名文件路径\nformat：text 输出文本，json 输出 JSON",
+    ),
+    call: Some(Callable {
+        params: alias_paths::PARAMS,
+        run: alias_paths::run,
     }),
     children: &[],
 };
@@ -500,6 +514,7 @@ pub(crate) static ALIAS: Node = Node {
         &RESOLVE,
         &RESOLVE_LEGACY,
         &ALIAS_LIST,
+        &ALIAS_PATHS,
         &DOMAIN,
     ],
 };
