@@ -38,8 +38,8 @@ fn dim(text: &str) -> String {
 /// `cli.help` 的输出：顶部先说明对象模式的调用约定，再接 `cli` 的直接成员。
 fn render_cli() -> String {
     let intro = tr!(
-        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments: name=value (functions with rest parameters are positional only)\nEvery object has a help function; call it to see the object's help",
-        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n支持命名参数：name=value；带剩余参数的函数只按位置传值\n每个对象都有 help 函数，调用它查看该对象的帮助"
+        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments: name=value (functions with rest parameters are positional only)\nEvery object has a help function; call it to see the object's help\nTop-level objects: alias (same as cli.alias)",
+        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n支持命名参数：name=value；带剩余参数的函数只按位置传值\n每个对象都有 help 函数，调用它查看该对象的帮助\n顶层对象：alias（与 cli.alias 相同）"
     );
     render_with_note(&CLI, intro)
 }
@@ -172,7 +172,7 @@ mod tests {
         let text = strip_ansi(&render_cli());
         assert_eq!(
             text,
-            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments: name=value (functions with rest parameters are positional only)\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Run the CLI with the given arguments; same as byk <args>\ncli.main(...args: string[])\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Print paths of CLI-related directories and files\ncli.paths(format: text | json = text)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n\n# Network proxy settings\ncli.proxy\n\n# Integrity hash lock object\ncli.hash\n\n# Manage aliases\ncli.alias\n"
+            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments: name=value (functions with rest parameters are positional only)\n# Every object has a help function; call it to see the object's help\n# Top-level objects: alias (same as cli.alias)\n\n# Print this help\ncli.help()\n\n# Run the CLI with the given arguments; same as byk <args>\ncli.main(...args: string[])\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Print paths of CLI-related directories and files\ncli.paths(format: text | json = text)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n\n# Network proxy settings\ncli.proxy\n\n# Integrity hash lock object\ncli.hash\n\n# Manage aliases\ncli.alias\n"
         );
     }
 

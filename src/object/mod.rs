@@ -579,7 +579,7 @@ pub(crate) static CLI: Node = Node {
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
-static ROOTS: &[&Node] = &[&CLI];
+static ROOTS: &[&Node] = &[&CLI, &ALIAS];
 
 /// 一段名字的匹配结果：精确或唯一前缀命中、多个前缀候选、完全没命中。
 enum Match {
@@ -619,17 +619,17 @@ pub(crate) fn parse_bool(token: &str) -> Option<bool> {
     }
 }
 
-/// 两个对象路径是否指向同一个节点：两边都按逐段解析（全名优先、唯一前缀）取规范路径，
-/// 都能唯一命中且规范路径相同才算相等；歧义、未知、空段、无点都算不相等。
+/// 两个对象路径是否指向同一个节点：两边都按逐段解析（全名优先、唯一前缀）找到节点，
+/// 节点相同才算相等（`alias.check` 与 `cli.alias.check` 是同一节点）；歧义、未知、空段都算不相等。
 pub(crate) fn same_object(left: &str, right: &str) -> bool {
-    match (canonical_path(left), canonical_path(right)) {
-        (Some(left), Some(right)) => left == right,
+    match (resolve_node(left), resolve_node(right)) {
+        (Some(left), Some(right)) => std::ptr::eq(left, right),
         _ => false,
     }
 }
 
-/// 对象路径的规范全名；解析不了返回 `None`。
-fn canonical_path(input: &str) -> Option<String> {
+/// 按对象路径找到节点；解析不了返回 `None`。
+fn resolve_node(input: &str) -> Option<&'static Node> {
     let segments: Vec<&str> = input.split('.').collect();
     if segments.iter().any(|segment| segment.is_empty()) {
         return None;
@@ -638,17 +638,13 @@ fn canonical_path(input: &str) -> Option<String> {
         Match::One(node) => node,
         _ => return None,
     };
-    let mut path = vec![current.name];
     for segment in &segments[1..] {
         match match_node(current.children, segment) {
-            Match::One(child) => {
-                current = child;
-                path.push(child.name);
-            }
+            Match::One(child) => current = child,
             _ => return None,
         }
     }
-    Some(path.join("."))
+    Some(current)
 }
 
 /// 剥掉 argv 开头连续的 `cli.main`（含 `c.ma` 等前缀写法）；遇到第一个不匹配就停。
@@ -934,7 +930,21 @@ mod tests {
     fn unknown_root_object_lists_global_objects() {
         assert_eq!(
             run(&segments(&["dev", "lint"]), &[], &layout()).err(),
-            Some("Unknown object: dev\nAvailable objects: cli".to_string())
+            Some("Unknown object: dev\nAvailable objects: cli, alias".to_string())
+        );
+    }
+
+    #[test]
+    fn alias_is_also_a_top_level_object() {
+        // 同一节点两处挂载：`alias.*` 与 `cli.alias.*` 等价。
+        assert!(run(&segments(&["alias", "help"]), &[], &layout()).is_ok());
+        assert!(run(&segments(&["a", "help"]), &[], &layout()).is_ok());
+        assert_eq!(
+            run(&segments(&["alias", "nope"]), &[], &layout()).err(),
+            Some(
+                "Unknown property: nope (on alias)\nAvailable properties: help, check, resolve, legacyResolve, list, paths, file, run, domain"
+                    .to_string()
+            )
         );
     }
 
@@ -967,7 +977,7 @@ mod tests {
     fn empty_first_segment_is_a_missing_object_name() {
         assert_eq!(
             run(&segments(&["", "foo"]), &[], &layout()).err(),
-            Some("Missing object name before .\nAvailable objects: cli".to_string())
+            Some("Missing object name before .\nAvailable objects: cli, alias".to_string())
         );
     }
 
@@ -1095,6 +1105,9 @@ mod tests {
         assert!(same_object("cli.m", "c.main"));
         assert!(same_object("cli.alias.check", "cli.alias.check"));
         assert!(same_object("c.a.c", "cli.alias.check"));
+        assert!(same_object("alias.check", "cli.alias.check"));
+        assert!(same_object("a.check", "alias.check"));
+        assert!(!same_object("alias.main", "cli.main"));
         assert!(same_object("c.a.d", "cli.alias.domain"));
         assert!(same_object("c.a.le", "cli.alias.legacyResolve"));
         assert!(same_object("c.a.li", "cli.alias.list"));
