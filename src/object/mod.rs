@@ -6,6 +6,7 @@
 
 pub(crate) mod alias;
 pub(crate) mod alias_paths;
+pub(crate) mod alias_run;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
@@ -126,6 +127,19 @@ static ALIAS_FILE: Node = Node {
     call: Some(Callable {
         params: file::PARAMS,
         run: file::run,
+    }),
+    children: &[],
+};
+
+static ALIAS_RUN: Node = Node {
+    name: "run",
+    description: Text::new(
+        "Run an alias from one alias file\nscope: alias file key as DOMAIN@NAME, e.g. work@ops",
+        "在一个别名文件里运行别名\nscope：DOMAIN@NAME 形式的别名文件 key，如 work@ops",
+    ),
+    call: Some(Callable {
+        params: alias_run::PARAMS,
+        run: alias_run::run,
     }),
     children: &[],
 };
@@ -530,6 +544,7 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_LIST,
         &ALIAS_PATHS,
         &ALIAS_FILE,
+        &ALIAS_RUN,
         &DOMAIN,
     ],
 };
@@ -1084,7 +1099,9 @@ mod tests {
         assert!(same_object("c.a.le", "cli.alias.legacyResolve"));
         assert!(same_object("c.a.li", "cli.alias.list"));
         assert!(same_object("c.a.f", "cli.alias.file"));
-        assert!(same_object("cli.alias.r", "cli.alias.resolve"));
+        assert!(same_object("cli.alias.res", "cli.alias.resolve"));
+        assert!(same_object("c.a.ru", "cli.alias.run"));
+        assert!(!same_object("cli.alias.r", "cli.alias.resolve"));
         assert!(!same_object("cli.alias.l", "cli.alias.list"));
         assert!(!same_object("cli.r", "cli.alias.resolve"));
         assert!(!same_object("main", "cli.main"));

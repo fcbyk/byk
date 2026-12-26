@@ -52,6 +52,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("alias.file(...args: string[])"), "{text}");
+        assert!(
+            text.contains("alias.run(scope: string, ...args: string[])"),
+            "{text}"
+        );
         assert!(text.contains("alias.domain"), "{text}");
         assert!(
             text.contains("# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"),
