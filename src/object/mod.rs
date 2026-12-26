@@ -12,6 +12,7 @@ pub(crate) mod domain;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
+pub(crate) mod list;
 pub(crate) mod main;
 pub(crate) mod params;
 pub(crate) mod paths;
@@ -84,6 +85,19 @@ static RESOLVE_LEGACY: Node = Node {
     call: Some(Callable {
         params: resolve::PARAMS,
         run: resolve::legacy_resolve,
+    }),
+    children: &[],
+};
+
+static ALIAS_LIST: Node = Node {
+    name: "list",
+    description: Text::new(
+        "List aliases in the merge space\nlimit: keep only the first limit entries",
+        "列出合并空间里的别名\nlimit：只保留前 limit 个条目",
+    ),
+    call: Some(Callable {
+        params: list::PARAMS,
+        run: list::run,
     }),
     children: &[],
 };
@@ -485,6 +499,7 @@ pub(crate) static ALIAS: Node = Node {
         &CHECK,
         &RESOLVE,
         &RESOLVE_LEGACY,
+        &ALIAS_LIST,
         &DOMAIN,
     ],
 };
@@ -1036,8 +1051,10 @@ mod tests {
         assert!(same_object("cli.alias.check", "cli.alias.check"));
         assert!(same_object("c.a.c", "cli.alias.check"));
         assert!(same_object("c.a.d", "cli.alias.domain"));
-        assert!(same_object("c.a.l", "cli.alias.legacyResolve"));
+        assert!(same_object("c.a.le", "cli.alias.legacyResolve"));
+        assert!(same_object("c.a.li", "cli.alias.list"));
         assert!(same_object("cli.alias.r", "cli.alias.resolve"));
+        assert!(!same_object("cli.alias.l", "cli.alias.list"));
         assert!(!same_object("cli.r", "cli.alias.resolve"));
         assert!(!same_object("main", "cli.main"));
         assert!(!same_object("cli.nope", "cli.main"));

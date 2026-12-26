@@ -31,7 +31,7 @@ pub(crate) fn complete(_args: &[String], partial: &str) -> Vec<String> {
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((first, rest)) = args.split_first() else {
-        return print_aliases(None, layout);
+        return report(None, layout, "byk -c list");
     };
 
     if matches!(first.as_str(), "-h" | "--help") {
@@ -59,10 +59,15 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         ));
     }
 
-    print_aliases(Some(parse_count(first)?), layout)
+    report(Some(parse_count(first)?), layout, "byk -c list")
 }
 
-fn print_aliases(limit: Option<usize>, layout: &PathLayout) -> Result<(), String> {
+/// 输出合并空间的别名清单；`command` 决定截断提示里指向哪个入口（`-c list` 或 `cli.alias.list`）。
+pub(crate) fn report(
+    limit: Option<usize>,
+    layout: &PathLayout,
+    command: &str,
+) -> Result<(), String> {
     let loaded = resolve::load_merged_aliases_report(layout);
     let (lines, truncated) = match limit {
         Some(limit) => list::render_lines_with_limit(&loaded.merged, limit),
@@ -88,9 +93,10 @@ fn print_aliases(limit: Option<usize>, layout: &PathLayout) -> Result<(), String
         output.push_str(&format!(
             "  {}  {}\n",
             "...".dimmed(),
-            tr!(
-                "run `byk -c list` to see all aliases",
-                "运行 `byk -c list` 查看全部别名"
+            trf!(
+                "run `{}` to see all aliases",
+                "运行 `{}` 查看全部别名",
+                command
             )
             .dimmed()
         ));
