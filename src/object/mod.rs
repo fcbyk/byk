@@ -10,6 +10,7 @@ pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
 pub(crate) mod domain;
+pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
@@ -112,6 +113,19 @@ static ALIAS_PATHS: Node = Node {
     call: Some(Callable {
         params: alias_paths::PARAMS,
         run: alias_paths::run,
+    }),
+    children: &[],
+};
+
+static ALIAS_FILE: Node = Node {
+    name: "file",
+    description: Text::new(
+        "Edit alias files (create, update, remove, clone, merge, etc.)\nTakes the same arguments as byk -c file; use --help to see the command-line arguments",
+        "编辑别名文件（创建、修改、删除、复制、合并等）\n参数与原 byk -c file 相同；使用 --help 选项查看命令行参数",
+    ),
+    call: Some(Callable {
+        params: file::PARAMS,
+        run: file::run,
     }),
     children: &[],
 };
@@ -515,6 +529,7 @@ pub(crate) static ALIAS: Node = Node {
         &RESOLVE_LEGACY,
         &ALIAS_LIST,
         &ALIAS_PATHS,
+        &ALIAS_FILE,
         &DOMAIN,
     ],
 };
@@ -1068,6 +1083,7 @@ mod tests {
         assert!(same_object("c.a.d", "cli.alias.domain"));
         assert!(same_object("c.a.le", "cli.alias.legacyResolve"));
         assert!(same_object("c.a.li", "cli.alias.list"));
+        assert!(same_object("c.a.f", "cli.alias.file"));
         assert!(same_object("cli.alias.r", "cli.alias.resolve"));
         assert!(!same_object("cli.alias.l", "cli.alias.list"));
         assert!(!same_object("cli.r", "cli.alias.resolve"));
