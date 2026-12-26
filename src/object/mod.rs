@@ -4,6 +4,7 @@
 //! 节点统一为「属性表 + 可选的可调用行为」：函数本身也可以是对象（带子属性），
 //! 所以不区分对象节点和方法节点。对象树与别名查找、引用体系互不相干。
 
+pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
 pub(crate) mod help;
@@ -48,6 +49,19 @@ static LANG: Node = Node {
     call: Some(Callable {
         params: Text::new("code?: zh | en | auto", "code?: zh | en | auto"),
         run: lang::run,
+    }),
+    children: &[],
+};
+
+static CHECK: Node = Node {
+    name: "check",
+    description: Text::new(
+        "Check alias files for problems; exits 1 when there are problems\nformat: text prints the text report, json prints JSON (default text)",
+        "检查别名文件的问题；有问题时退出 1\nformat：text 输出文本报告，json 输出 JSON 报告（默认 text）",
+    ),
+    call: Some(Callable {
+        params: Text::new("format?: text | json", "format?: text | json"),
+        run: check::run,
     }),
     children: &[],
 };
@@ -231,7 +245,7 @@ pub(crate) static CLI: Node = Node {
     name: "cli",
     description: Text::new("byk's built-in objects", "byk 的内置对象"),
     call: None,
-    children: &[&HELP, &LANG, &COMPLETION, &SKILL, &COMMAND],
+    children: &[&HELP, &LANG, &CHECK, &COMPLETION, &SKILL, &COMMAND],
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
@@ -541,7 +555,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, completion, skill, command"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command"
                     .to_string()
             )
         );
@@ -553,7 +567,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, completion, skill, command"
+                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command"
                         .to_string()
                 ),
                 "{parts:?}"
@@ -632,7 +646,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "c"]), &[], &layout()).err(),
             Some(
-                "Ambiguous property: c (on cli)\nMatches: completion, command\nHint: write the full name"
+                "Ambiguous property: c (on cli)\nMatches: check, completion, command\nHint: write the full name"
                     .to_string()
             )
         );

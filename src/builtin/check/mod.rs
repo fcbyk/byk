@@ -84,6 +84,12 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         });
     }
 
+    report(json, layout)
+}
+
+/// 扫描并输出报告；`json` 为真输出 JSON，否则文本。
+/// 两种形态都按有没有问题决定退出码（干净 0，有问题 1），`--json` 不是例外。
+pub(crate) fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
     let warnings = layout.domain_warnings();
     let scanned = resolve::load_scanned_aliases(layout);
     // 两种形态都是 CI 的判决：有问题就退 1，`--json` 不是例外
