@@ -27,7 +27,7 @@ pub(super) fn write(setting: &str, layout: &PathLayout, value: &str) -> Result<S
     Ok(value)
 }
 
-fn save(config: &Config, path: &Path) -> Result<(), String> {
+pub(super) fn save(config: &Config, path: &Path) -> Result<(), String> {
     config.check_writable()?;
     crate::utils::json::write_object(path, config.object())
 }

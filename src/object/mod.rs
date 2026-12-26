@@ -7,6 +7,7 @@
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
+pub(crate) mod domain;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
@@ -359,6 +360,79 @@ static HASH_VERIFY: Node = Node {
     children: &[],
 };
 
+/// `cli.domain`：文件域注册表对象。自身不可调用，只有函数属性。
+pub(crate) static DOMAIN: Node = Node {
+    name: "domain",
+    description: Text::new("File domains", "文件域"),
+    call: None,
+    children: &[
+        &DOMAIN_HELP,
+        &DOMAIN_LIST,
+        &DOMAIN_ADD,
+        &DOMAIN_REMOVE,
+        &DOMAIN_SET,
+    ],
+};
+
+static DOMAIN_HELP: Node = Node {
+    name: "help",
+    description: Text::new("Print the current help", "打印当前的帮助"),
+    call: Some(Callable {
+        params: params::NO_PARAMS,
+        run: domain::help,
+    }),
+    children: &[],
+};
+
+static DOMAIN_LIST: Node = Node {
+    name: "list",
+    description: Text::new(
+        "List all file domains\nformat: text prints text, json prints JSON",
+        "列出全部文件域\nformat：text 输出文本，json 输出 JSON",
+    ),
+    call: Some(Callable {
+        params: domain::LIST_PARAMS,
+        run: domain::list,
+    }),
+    children: &[],
+};
+
+static DOMAIN_ADD: Node = Node {
+    name: "add",
+    description: Text::new(
+        "Register a new file domain\npath: root directory; must already exist\nmerge: join bare lookups",
+        "登记一个新文件域\npath：根目录，必须已经存在\nmerge：是否参与裸调用（合并进查找空间）",
+    ),
+    call: Some(Callable {
+        params: domain::ADD_PARAMS,
+        run: domain::add,
+    }),
+    children: &[],
+};
+
+static DOMAIN_REMOVE: Node = Node {
+    name: "remove",
+    description: Text::new("Unregister a file domain", "注销一个文件域"),
+    call: Some(Callable {
+        params: domain::REMOVE_PARAMS,
+        run: domain::remove,
+    }),
+    children: &[],
+};
+
+static DOMAIN_SET: Node = Node {
+    name: "set",
+    description: Text::new(
+        "Change a registered file domain\nAt least one of path or merge is required",
+        "修改已登记的文件域\n至少给出 path 或 merge 之一",
+    ),
+    call: Some(Callable {
+        params: domain::SET_PARAMS,
+        run: domain::set,
+    }),
+    children: &[],
+};
+
 /// `cli` 对象；唯一的根对象。它自身不可调用，只有属性。
 pub(crate) static CLI: Node = Node {
     name: "cli",
@@ -374,6 +448,7 @@ pub(crate) static CLI: Node = Node {
         &COMMAND,
         &PROXY,
         &HASH,
+        &DOMAIN,
     ],
 };
 
@@ -697,7 +772,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash, domain"
                     .to_string()
             )
         );
@@ -709,7 +784,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash"
+                    "Missing property name after cli.\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash, domain"
                         .to_string()
                 ),
                 "{parts:?}"
