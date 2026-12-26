@@ -1,29 +1,22 @@
 //! `cli.check`：检查别名文件的问题，参数校验后转发到内置 check 实现。
 
+use super::params::{Param, Parsed};
 use crate::builtin::check as imp;
 use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 
-/// `format?`：`text`（默认）输出文本报告，`json` 输出 JSON 报告；退出码透传 check。
-pub(super) fn run(args: &[String], layout: &PathLayout) -> CommandResult {
-    let json = parse_format(args)?;
+pub(super) const PARAMS: &[Param] = &[Param::with_default("format", "text | json", "text")];
+
+/// `format`：`text`（默认）输出文本报告，`json` 输出 JSON 报告；退出码透传 check。
+pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let json = parse_format(parsed.value("format"))?;
     let code = imp::report(json, layout)?;
     Ok(Outcome::from_code(code))
 }
 
-fn parse_format(args: &[String]) -> Result<bool, String> {
-    let Some((format, rest)) = args.split_first() else {
-        return Ok(false);
-    };
-    if let Some(extra) = rest.first() {
-        return Err(trf!(
-            "check takes at most one argument (format), got extra {:?}",
-            "check 最多接受一个参数（format），多出 {:?}",
-            extra
-        ));
-    }
-    match format.as_str() {
+fn parse_format(format: &str) -> Result<bool, String> {
+    match format {
         "text" => Ok(false),
         "json" => Ok(true),
         other => Err(trf!(
@@ -42,33 +35,39 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
-    fn layout() -> PathLayout {
-        PathLayout::from_dirs(
-            std::env::temp_dir().join("byk-object-check-test"),
-            std::env::temp_dir().join("byk-object-check-alias"),
-        )
+    fn call(values: &[&str], layout: &PathLayout) -> CommandResult {
+        let parsed = crate::object::params::parse("cli.check", PARAMS, &args(values))?;
+        run(&parsed, layout)
     }
 
     #[test]
     fn format_defaults_to_text_and_accepts_only_text_or_json() {
-        assert!(!parse_format(&[]).unwrap());
-        assert!(!parse_format(&args(&["text"])).unwrap());
-        assert!(parse_format(&args(&["json"])).unwrap());
+        let parsed = crate::object::params::parse("cli.check", PARAMS, &args(&[])).unwrap();
+        assert_eq!(parsed.value("format"), "text");
+        let parsed =
+            crate::object::params::parse("cli.check", PARAMS, &args(&["format=json"])).unwrap();
+        assert_eq!(parsed.value("format"), "json");
+
+        assert!(!parse_format("text").unwrap());
+        assert!(parse_format("json").unwrap());
         assert_eq!(
-            parse_format(&args(&["yaml"])).unwrap_err(),
+            parse_format("yaml").unwrap_err(),
             "check takes text or json for format, got \"yaml\""
         );
         assert_eq!(
-            parse_format(&args(&["-h"])).unwrap_err(),
+            parse_format("-h").unwrap_err(),
             "check takes text or json for format, got \"-h\""
         );
     }
 
     #[test]
     fn extra_arguments_are_rejected() {
+        let error = crate::object::params::parse("cli.check", PARAMS, &args(&["json", "x"]))
+            .err()
+            .unwrap();
         assert_eq!(
-            parse_format(&args(&["json", "x"])).unwrap_err(),
-            "check takes at most one argument (format), got extra \"x\""
+            error,
+            "cli.check takes at most 1 argument (format), got extra \"x\""
         );
     }
 
@@ -77,7 +76,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
 
-        assert!(matches!(run(&[], &layout), Ok(Outcome::Done)));
-        assert!(matches!(run(&args(&["json"]), &layout), Ok(Outcome::Done)));
+        assert!(matches!(call(&[], &layout), Ok(Outcome::Done)));
+        assert!(matches!(call(&["json"], &layout), Ok(Outcome::Done)));
+        assert!(matches!(call(&["format=json"], &layout), Ok(Outcome::Done)));
     }
 }

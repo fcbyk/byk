@@ -1,41 +1,30 @@
 //! `cli.proxy` 对象的函数：`proxy.github` 读写配置的 `net.github` 项，行为同 `cli.lang`。
 
+use super::params::{Param, Parsed};
 use super::{PROXY, help};
-use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
 const SETTING: &str = "net.github";
 
-pub(super) fn help(args: &[String], _layout: &PathLayout) -> CommandResult {
-    if let Some(extra) = args.first() {
-        return Err(trf!(
-            "`proxy.help` takes no arguments, got {:?}",
-            "`proxy.help` 不接受参数，多出 {:?}",
-            extra
-        ));
-    }
+pub(super) const GITHUB_PARAMS: &[Param] = &[Param::optional("mode", "direct | ghproxy")];
+
+pub(super) fn help(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     write_stdout(help::render(&PROXY).as_bytes())?;
     Ok(Outcome::Done)
 }
 
 /// 无参数打印当前值；带一个参数写入配置并打印确认行。
-pub(super) fn github(args: &[String], layout: &PathLayout) -> CommandResult {
-    match args {
-        [] => {
+pub(super) fn github(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    match parsed.get("mode") {
+        None => {
             let value = super::setting::read(SETTING, layout)?;
             write_stdout(format!("{value}\n").as_bytes())?;
         }
-        [mode] => {
+        Some(mode) => {
             let value = super::setting::write(SETTING, layout, mode)?;
             eprintln!("{SETTING} = {value}");
-        }
-        _ => {
-            return Err(trf!(
-                "proxy.github takes at most one argument",
-                "proxy.github 最多接受一个参数"
-            ));
         }
     }
     Ok(Outcome::Done)
@@ -53,6 +42,12 @@ mod tests {
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn call(values: &[&str], layout: &PathLayout) -> CommandResult {
+        let parsed =
+            crate::object::params::parse("cli.proxy.github", GITHUB_PARAMS, &args(values))?;
+        github(&parsed, layout)
     }
 
     fn strip_ansi(text: &str) -> String {
@@ -77,7 +72,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert_eq!(super::super::setting::read(SETTING, &layout).unwrap(), "direct");
+        assert_eq!(
+            super::super::setting::read(SETTING, &layout).unwrap(),
+            "direct"
+        );
     }
 
     #[test]
@@ -85,11 +83,26 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(github(&args(&["ghproxy"]), &layout).is_ok());
+        assert!(call(&["ghproxy"], &layout).is_ok());
         let saved: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
         assert_eq!(saved["net"]["github"], serde_json::json!("ghproxy"));
-        assert_eq!(super::super::setting::read(SETTING, &layout).unwrap(), "ghproxy");
+        assert_eq!(
+            super::super::setting::read(SETTING, &layout).unwrap(),
+            "ghproxy"
+        );
+    }
+
+    #[test]
+    fn named_mode_argument_writes_the_same_field() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert!(call(&["mode=ghproxy"], &layout).is_ok());
+        assert_eq!(
+            super::super::setting::read(SETTING, &layout).unwrap(),
+            "ghproxy"
+        );
     }
 
     #[test]
@@ -97,7 +110,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let error = github(&args(&["gh-proxy"]), &layout).err().unwrap();
+        let error = call(&["gh-proxy"], &layout).err().unwrap();
         assert!(error.contains("Invalid value for net.github"), "{error}");
         assert!(error.contains("Expected: direct, ghproxy"), "{error}");
         assert!(!layout.config_path().exists());
@@ -108,7 +121,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let error = github(&args(&["-h"]), &layout).err().unwrap();
+        let error = call(&["-h"], &layout).err().unwrap();
         assert!(error.contains("Expected: direct, ghproxy"), "{error}");
     }
 
@@ -118,8 +131,11 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            github(&args(&["direct", "ghproxy"]), &layout).err(),
-            Some("proxy.github takes at most one argument".to_string())
+            call(&["direct", "ghproxy"], &layout).err(),
+            Some(
+                "cli.proxy.github takes at most 1 argument (mode), got extra \"ghproxy\""
+                    .to_string()
+            )
         );
     }
 
@@ -128,7 +144,10 @@ mod tests {
         let text = strip_ansi(&help::render(&PROXY));
 
         assert!(text.contains("proxy.help()"), "{text}");
-        assert!(text.contains("proxy.github(mode?: direct | ghproxy)"), "{text}");
+        assert!(
+            text.contains("proxy.github(mode?: direct | ghproxy)"),
+            "{text}"
+        );
         assert!(
             text.contains("# mode: direct connects directly, ghproxy goes through the gh-proxy mirror (usable in mainland China)"),
             "{text}"
@@ -137,10 +156,9 @@ mod tests {
 
     #[test]
     fn proxy_help_rejects_arguments() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-
-        let error = help(&args(&["extra"]), &layout).err().unwrap();
-        assert_eq!(error, "`proxy.help` takes no arguments, got \"extra\"");
+        let error = crate::object::params::parse("cli.proxy.help", &[], &args(&["extra"]))
+            .err()
+            .unwrap();
+        assert_eq!(error, "cli.proxy.help takes no arguments, got \"extra\"");
     }
 }

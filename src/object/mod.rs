@@ -10,6 +10,7 @@ pub(crate) mod completion;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
+pub(crate) mod params;
 pub(crate) mod paths;
 pub(crate) mod proxy;
 pub(crate) mod setting;
@@ -18,12 +19,12 @@ pub(crate) mod skill;
 use crate::i18n::{Text, tr, trf};
 use crate::model::PathLayout;
 use crate::outcome::CommandResult;
+use params::{Param, Parsed};
 
-/// 可调用行为：括号内的参数片段与执行函数。
+/// 可调用行为：参数表与执行函数。帮助签名与参数解析共用同一份参数声明。
 pub(crate) struct Callable {
-    /// 参数片段，如 `code?: zh | en | auto`；空串表示不接受参数，渲染成 `()`。
-    pub(crate) params: Text,
-    pub(crate) run: fn(&[String], &PathLayout) -> CommandResult,
+    pub(crate) params: &'static [Param],
+    pub(crate) run: fn(&Parsed, &PathLayout) -> CommandResult,
 }
 
 /// 一个全局对象节点：名字、说明、可选的调用行为、属性表。
@@ -38,7 +39,7 @@ static HELP: Node = Node {
     name: "help",
     description: Text::new("Print this help", "打印当前帮助信息"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: help::run,
     }),
     children: &[],
@@ -51,7 +52,7 @@ static LANG: Node = Node {
         "查看和设置当前显示语言\n无参数时，打印当前值",
     ),
     call: Some(Callable {
-        params: Text::new("code?: zh | en | auto", "code?: zh | en | auto"),
+        params: lang::PARAMS,
         run: lang::run,
     }),
     children: &[],
@@ -64,7 +65,7 @@ static CHECK: Node = Node {
         "检查别名文件的问题；有问题时退出 1\nformat：text 输出文本报告，json 输出 JSON",
     ),
     call: Some(Callable {
-        params: Text::new("format: text | json = text", "format: text | json = text"),
+        params: check::PARAMS,
         run: check::run,
     }),
     children: &[],
@@ -77,7 +78,7 @@ static PATHS: Node = Node {
         "打印 CLI 相关的目录和文件路径",
     ),
     call: Some(Callable {
-        params: Text::new("format: text | json = text", "format: text | json = text"),
+        params: paths::PARAMS,
         run: paths::run,
     }),
     children: &[],
@@ -105,7 +106,7 @@ static COMPLETION_HELP: Node = Node {
     name: "help",
     description: Text::new("Print the current help", "打印当前的帮助"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: completion::help,
     }),
     children: &[],
@@ -115,7 +116,7 @@ static COMPLETION_STATUS: Node = Node {
     name: "status",
     description: Text::new("Show the current completion status", "查看当前补全状态"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: completion::status,
     }),
     children: &[],
@@ -128,7 +129,7 @@ static COMPLETION_INSTALL: Node = Node {
         "把 shell 补全装进当前 shell 的启动文件",
     ),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: completion::install,
     }),
     children: &[],
@@ -141,7 +142,7 @@ static COMPLETION_UNINSTALL: Node = Node {
         "从当前 shell 的启动文件移除 shell 补全",
     ),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: completion::uninstall,
     }),
     children: &[],
@@ -150,11 +151,11 @@ static COMPLETION_UNINSTALL: Node = Node {
 static COMPLETION_CANDIDATES: Node = Node {
     name: "candidates",
     description: Text::new(
-        "Print completion candidates for the generated scripts\nCommand function: takes raw command-line words and parses its own options\nUse --help to see the command-line arguments",
-        "为生成的补全脚本输出候选\n命令行函数：接收原始命令行词，自己解释选项\n使用 --help 选项查看命令行参数",
+        "Print completion candidates for the generated scripts\nUse --help to see the command-line arguments",
+        "为生成的补全脚本输出候选\n使用 --help 选项查看命令行参数",
     ),
     call: Some(Callable {
-        params: Text::new("args: string[]", "args: string[]"),
+        params: completion::CANDIDATES_PARAMS,
         run: completion::candidates,
     }),
     children: &[],
@@ -167,10 +168,7 @@ static COMPLETION_SCRIPT: Node = Node {
         "输出 shell 脚本",
     ),
     call: Some(Callable {
-        params: Text::new(
-            "shell: zsh | bash | fish | powershell | pwsh",
-            "shell: zsh | bash | fish | powershell | pwsh",
-        ),
+        params: completion::SCRIPT_PARAMS,
         run: completion::script,
     }),
     children: &[],
@@ -191,7 +189,7 @@ static SKILL_HELP: Node = Node {
     name: "help",
     description: Text::new("Print the current help", "打印当前的帮助"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: skill::help,
     }),
     children: &[],
@@ -204,10 +202,7 @@ static SKILL_INSTALL: Node = Node {
         "把内嵌的 byk-use skill 装进指定目录\npath：目标目录，如 ~/.claude/skills\nforce：覆盖不是 byk 生成的文件，或跟随符号链接",
     ),
     call: Some(Callable {
-        params: Text::new(
-            "path: string, force: boolean = false",
-            "path: string, force: boolean = false",
-        ),
+        params: skill::INSTALL_PARAMS,
         run: skill::install,
     }),
     children: &[],
@@ -220,7 +215,7 @@ static SKILL_PRINT: Node = Node {
         "把内嵌的 byk-use skill 打印到 stdout",
     ),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: skill::print,
     }),
     children: &[],
@@ -238,7 +233,7 @@ static COMMAND_HELP: Node = Node {
     name: "help",
     description: Text::new("Print the current help", "打印当前的帮助"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: command::help,
     }),
     children: &[],
@@ -251,7 +246,7 @@ static COMMAND_CURL: Node = Node {
         "按 byk 的代理设置运行 curl",
     ),
     call: Some(Callable {
-        params: Text::new("args: string[]", "args: string[]"),
+        params: command::CURL_PARAMS,
         run: command::curl,
     }),
     children: &[],
@@ -269,7 +264,7 @@ static PROXY_HELP: Node = Node {
     name: "help",
     description: Text::new("Print the current help", "打印当前的帮助"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: proxy::help,
     }),
     children: &[],
@@ -282,10 +277,7 @@ static PROXY_GITHUB: Node = Node {
         "查看或设置 byk 获取 GitHub 文件的方式\n无参数时，打印当前值\nmode：direct 直连，ghproxy 走 gh-proxy 镜像（中国大陆可用）",
     ),
     call: Some(Callable {
-        params: Text::new(
-            "mode?: direct | ghproxy",
-            "mode?: direct | ghproxy",
-        ),
+        params: proxy::GITHUB_PARAMS,
         run: proxy::github,
     }),
     children: &[],
@@ -309,7 +301,7 @@ static HASH_HELP: Node = Node {
     name: "help",
     description: Text::new("Print the current help", "打印当前的帮助"),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: hash::help,
     }),
     children: &[],
@@ -322,7 +314,7 @@ static HASH_STATUS: Node = Node {
         "查看当前哈希锁状态",
     ),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: hash::status,
     }),
     children: &[],
@@ -335,10 +327,7 @@ static HASH_LOCK: Node = Node {
         "开启哈希锁，沿用现有锁文件\nmode：reuse 沿用现有锁文件，rebuild 按当前文件重建\nyes：跳过确认",
     ),
     call: Some(Callable {
-        params: Text::new(
-            "mode: reuse | rebuild = reuse, yes: boolean = false",
-            "mode: reuse | rebuild = reuse, yes: boolean = false",
-        ),
+        params: hash::LOCK_PARAMS,
         run: hash::lock,
     }),
     children: &[],
@@ -351,10 +340,7 @@ static HASH_UNLOCK: Node = Node {
         "关闭哈希锁\nmode：keep 保留锁文件，remove 同时删除锁文件\nyes：跳过确认",
     ),
     call: Some(Callable {
-        params: Text::new(
-            "mode: keep | remove = keep, yes: boolean = false",
-            "mode: keep | remove = keep, yes: boolean = false",
-        ),
+        params: hash::UNLOCK_PARAMS,
         run: hash::unlock,
     }),
     children: &[],
@@ -367,7 +353,7 @@ static HASH_VERIFY: Node = Node {
         "校验文件并打印锁详情",
     ),
     call: Some(Callable {
-        params: Text::new("", ""),
+        params: params::NO_PARAMS,
         run: hash::verify,
     }),
     children: &[],
@@ -492,7 +478,11 @@ fn dispatch(
     }
 
     match &current.call {
-        Some(callable) => (callable.run)(args, layout),
+        Some(callable) => {
+            let full_path = path.join(".");
+            let parsed = params::parse(&full_path, callable.params, args)?;
+            (callable.run)(&parsed, layout)
+        }
         None => Err(not_a_function(&path.join("."), current.children)),
     }
 }
@@ -611,7 +601,7 @@ mod tests {
         )
     }
 
-    fn noop(_: &[String], _: &PathLayout) -> CommandResult {
+    fn noop(_: &Parsed, _: &PathLayout) -> CommandResult {
         Ok(Outcome::Done)
     }
 
@@ -619,7 +609,7 @@ mod tests {
         name: "run",
         description: Text::new("Do nothing", "什么也不做"),
         call: Some(Callable {
-            params: Text::new("", ""),
+            params: params::NO_PARAMS,
             run: noop,
         }),
         children: &[],
@@ -634,7 +624,7 @@ mod tests {
         name: "hello",
         description: Text::new("Callable with properties", "带属性的函数"),
         call: Some(Callable {
-            params: Text::new("", ""),
+            params: params::NO_PARAMS,
             run: noop,
         }),
         children: &[&NOOP],
@@ -646,7 +636,7 @@ mod tests {
         children: &[&GROUP, &HELLO],
     }];
 
-    fn fail(_: &[String], _: &PathLayout) -> CommandResult {
+    fn fail(_: &Parsed, _: &PathLayout) -> CommandResult {
         Err("runner".to_string())
     }
 
@@ -654,7 +644,7 @@ mod tests {
         name: "run",
         description: Text::new("Do nothing", "什么也不做"),
         call: Some(Callable {
-            params: Text::new("", ""),
+            params: params::NO_PARAMS,
             run: noop,
         }),
         children: &[],
@@ -663,7 +653,7 @@ mod tests {
         name: "runner",
         description: Text::new("Fail", "失败"),
         call: Some(Callable {
-            params: Text::new("", ""),
+            params: params::NO_PARAMS,
             run: fail,
         }),
         children: &[],
@@ -837,8 +827,19 @@ mod tests {
     fn arguments_after_the_path_are_not_prefix_matched() {
         assert_eq!(
             run(&segments(&["cli", "he"]), &segments(&["h"]), &layout()).err(),
-            Some("help takes no arguments, got \"h\"".to_string())
+            Some("cli.help takes no arguments, got \"h\"".to_string())
         );
+    }
+
+    #[test]
+    fn parse_bool_accepts_literals_and_numbers() {
+        assert_eq!(parse_bool("true"), Some(true));
+        assert_eq!(parse_bool("false"), Some(false));
+        assert_eq!(parse_bool("0"), Some(false));
+        assert_eq!(parse_bool("1"), Some(true));
+        assert_eq!(parse_bool("-2"), Some(true));
+        assert_eq!(parse_bool("yes"), None);
+        assert_eq!(parse_bool("1.5"), None);
     }
 
     #[test]

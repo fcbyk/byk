@@ -1,5 +1,6 @@
 //! `cli.hash` 对象的函数：参数校验后转发到内置 hash 实现，旧 `-c hash` 行为不变。
 
+use super::params::{Param, Parsed};
 use super::{HASH, help, parse_bool};
 use crate::builtin::hash as imp;
 use crate::i18n::trf;
@@ -8,46 +9,32 @@ use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
-pub(super) fn help(args: &[String], _layout: &PathLayout) -> CommandResult {
-    no_args("help", args)?;
+pub(super) const LOCK_PARAMS: &[Param] = &[
+    Param::with_default("mode", "reuse | rebuild", "reuse"),
+    Param::with_default("yes", "boolean", "false"),
+];
+pub(super) const UNLOCK_PARAMS: &[Param] = &[
+    Param::with_default("mode", "keep | remove", "keep"),
+    Param::with_default("yes", "boolean", "false"),
+];
+
+pub(super) fn help(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     write_stdout(help::render(&HASH).as_bytes())?;
     Ok(Outcome::Done)
 }
 
 /// 只打印当前锁状态一行；判断有没有问题用 `hash.verify`。
-pub(super) fn status(args: &[String], layout: &PathLayout) -> CommandResult {
-    no_args("status", args)?;
+pub(super) fn status(_parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     write_stdout(format!("{}\n", report::hash_line(layout)).as_bytes())?;
     Ok(Outcome::Done)
 }
 
 /// `mode [yes]`：`reuse`（默认）沿用现有锁文件，`rebuild` 按当前文件重建。
-pub(super) fn lock(args: &[String], layout: &PathLayout) -> CommandResult {
-    let (rebuild, yes) = parse_lock(args)?;
-    imp::lock(rebuild, yes, imp::Style::Object, layout)?;
-    Ok(Outcome::Done)
-}
-
-/// `mode [yes]`：`keep`（默认）保留锁文件，`remove` 同时删除锁文件。
-pub(super) fn unlock(args: &[String], layout: &PathLayout) -> CommandResult {
-    let (remove, yes) = parse_unlock(args)?;
-    imp::unlock(remove, yes, imp::Style::Object, layout)?;
-    Ok(Outcome::Done)
-}
-
-pub(super) fn verify(args: &[String], layout: &PathLayout) -> CommandResult {
-    no_args("verify", args)?;
-    let (text, code) = imp::verify(layout);
-    write_stdout(text.as_bytes())?;
-    Ok(Outcome::from_code(code))
-}
-
-fn parse_lock(args: &[String]) -> Result<(bool, bool), String> {
-    let (mode, yes) = split_args("lock", args)?;
-    let rebuild = match mode {
-        None | Some("reuse") => false,
-        Some("rebuild") => true,
-        Some(other) => {
+pub(super) fn lock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let rebuild = match parsed.value("mode") {
+        "reuse" => false,
+        "rebuild" => true,
+        other => {
             return Err(trf!(
                 "hash.lock takes reuse or rebuild for mode, got {:?}",
                 "hash.lock 的 mode 只接受 reuse 或 rebuild，得到 {:?}",
@@ -55,15 +42,17 @@ fn parse_lock(args: &[String]) -> Result<(bool, bool), String> {
             ));
         }
     };
-    Ok((rebuild, yes))
+    let yes = parse_yes("lock", parsed.value("yes"))?;
+    imp::lock(rebuild, yes, imp::Style::Object, layout)?;
+    Ok(Outcome::Done)
 }
 
-fn parse_unlock(args: &[String]) -> Result<(bool, bool), String> {
-    let (mode, yes) = split_args("unlock", args)?;
-    let remove = match mode {
-        None | Some("keep") => false,
-        Some("remove") => true,
-        Some(other) => {
+/// `mode [yes]`：`keep`（默认）保留锁文件，`remove` 同时删除锁文件。
+pub(super) fn unlock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let remove = match parsed.value("mode") {
+        "keep" => false,
+        "remove" => true,
+        other => {
             return Err(trf!(
                 "hash.unlock takes keep or remove for mode, got {:?}",
                 "hash.unlock 的 mode 只接受 keep 或 remove，得到 {:?}",
@@ -71,49 +60,26 @@ fn parse_unlock(args: &[String]) -> Result<(bool, bool), String> {
             ));
         }
     };
-    Ok((remove, yes))
+    let yes = parse_yes("unlock", parsed.value("yes"))?;
+    imp::unlock(remove, yes, imp::Style::Object, layout)?;
+    Ok(Outcome::Done)
 }
 
-/// 前两个位置参数是 `mode`、`yes`；多余参数优先报错。
-fn split_args<'a>(name: &str, args: &'a [String]) -> Result<(Option<&'a str>, bool), String> {
-    let (mode, rest): (Option<&str>, &[String]) = match args.split_first() {
-        Some((mode, rest)) => (Some(mode.as_str()), rest),
-        None => (None, &[]),
-    };
-    if let Some(extra) = rest.get(1) {
-        return Err(trf!(
-            "hash.{} takes at most two arguments (mode, yes), got extra {:?}",
-            "hash.{} 最多接受两个参数（mode、yes），多出 {:?}",
-            name,
-            extra
-        ));
-    }
-    let yes = match rest.first() {
-        None => false,
-        Some(token) => match parse_bool(token) {
-            Some(value) => value,
-            None => {
-                return Err(trf!(
-                    "hash.{} takes true, false, or a number for yes, got {:?}",
-                    "hash.{} 的 yes 只接受 true、false 或数字，得到 {:?}",
-                    name,
-                    token
-                ));
-            }
-        },
-    };
-    Ok((mode, yes))
+pub(super) fn verify(_parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let (text, code) = imp::verify(layout);
+    write_stdout(text.as_bytes())?;
+    Ok(Outcome::from_code(code))
 }
 
-fn no_args(name: &str, args: &[String]) -> Result<(), String> {
-    match args.first() {
-        Some(extra) => Err(trf!(
-            "`hash.{}` takes no arguments, got {:?}",
-            "`hash.{}` 不接受参数，多出 {:?}",
-            name,
-            extra
+fn parse_yes(function: &str, token: &str) -> Result<bool, String> {
+    match parse_bool(token) {
+        Some(value) => Ok(value),
+        None => Err(trf!(
+            "hash.{} takes true, false, or a number for yes, got {:?}",
+            "hash.{} 的 yes 只接受 true、false 或数字，得到 {:?}",
+            function,
+            token
         )),
-        None => Ok(()),
     }
 }
 
@@ -135,6 +101,18 @@ mod tests {
         (temp, layout)
     }
 
+    fn call_lock(values: &[&str], layout: &PathLayout) -> CommandResult {
+        let parsed =
+            crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &args(values))?;
+        lock(&parsed, layout)
+    }
+
+    fn call_unlock(values: &[&str], layout: &PathLayout) -> CommandResult {
+        let parsed =
+            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &args(values))?;
+        unlock(&parsed, layout)
+    }
+
     fn strip_ansi(text: &str) -> String {
         let mut output = String::new();
         let mut chars = text.chars();
@@ -154,56 +132,54 @@ mod tests {
 
     #[test]
     fn zero_argument_functions_refuse_arguments() {
-        let (_temp, layout) = fixture();
-        for (name, run) in [
-            ("help", help as fn(&[String], &PathLayout) -> CommandResult),
-            ("status", status),
-            ("verify", verify),
-        ] {
-            let error = run(&args(&["extra"]), &layout).err().unwrap();
-            assert_eq!(
-                error,
-                format!("`hash.{name}` takes no arguments, got \"extra\"")
-            );
+        for path in ["cli.hash.help", "cli.hash.status", "cli.hash.verify"] {
+            let error = crate::object::params::parse(path, &[], &args(&["extra"]))
+                .err()
+                .unwrap();
+            assert_eq!(error, format!("{path} takes no arguments, got \"extra\""));
         }
     }
 
     #[test]
     fn lock_mode_defaults_to_reuse_and_accepts_rebuild() {
-        assert_eq!(parse_lock(&[]).unwrap(), (false, false));
-        assert_eq!(parse_lock(&args(&["reuse"])).unwrap(), (false, false));
-        assert_eq!(parse_lock(&args(&["rebuild"])).unwrap(), (true, false));
-        assert_eq!(parse_lock(&args(&["rebuild", "true"])).unwrap(), (true, true));
-        assert_eq!(parse_lock(&args(&["reuse", "0"])).unwrap(), (false, false));
+        let parsed = crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &[]).unwrap();
+        assert_eq!(parsed.value("mode"), "reuse");
+        assert_eq!(parsed.value("yes"), "false");
+
+        let (_temp, layout) = fixture();
+        assert!(call_lock(&["reuse"], &layout).is_ok());
+        assert!(call_lock(&["mode=rebuild", "yes=true"], &layout).is_ok());
         assert_eq!(
-            parse_lock(&args(&["--new"])).unwrap_err(),
+            call_lock(&["--new"], &layout).err().unwrap(),
             "hash.lock takes reuse or rebuild for mode, got \"--new\""
         );
     }
 
     #[test]
     fn unlock_mode_defaults_to_keep_and_accepts_remove() {
-        assert_eq!(parse_unlock(&[]).unwrap(), (false, false));
-        assert_eq!(parse_unlock(&args(&["keep"])).unwrap(), (false, false));
-        assert_eq!(parse_unlock(&args(&["remove"])).unwrap(), (true, false));
+        let parsed =
+            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &[]).unwrap();
+        assert_eq!(parsed.value("mode"), "keep");
+        assert_eq!(parsed.value("yes"), "false");
+
+        let (_temp, layout) = fixture();
+        assert!(call_unlock(&["mode=keep", "yes=true"], &layout).is_ok());
+        assert!(call_unlock(&["remove", "1"], &layout).is_ok());
         assert_eq!(
-            parse_unlock(&args(&["remove", "1"])).unwrap(),
-            (true, true)
-        );
-        assert_eq!(
-            parse_unlock(&args(&["--rm"])).unwrap_err(),
+            call_unlock(&["--rm"], &layout).err().unwrap(),
             "hash.unlock takes keep or remove for mode, got \"--rm\""
         );
     }
 
     #[test]
     fn yes_only_accepts_boolean_or_number_values() {
+        let (_temp, layout) = fixture();
         assert_eq!(
-            parse_lock(&args(&["rebuild", "maybe"])).unwrap_err(),
+            call_lock(&["rebuild", "maybe"], &layout).err().unwrap(),
             "hash.lock takes true, false, or a number for yes, got \"maybe\""
         );
         assert_eq!(
-            parse_unlock(&args(&["remove", "--yes"])).unwrap_err(),
+            call_unlock(&["remove", "--yes"], &layout).err().unwrap(),
             "hash.unlock takes true, false, or a number for yes, got \"--yes\""
         );
     }
@@ -211,12 +187,24 @@ mod tests {
     #[test]
     fn extra_arguments_are_rejected() {
         assert_eq!(
-            parse_lock(&args(&["reuse", "true", "more"])).unwrap_err(),
-            "hash.lock takes at most two arguments (mode, yes), got extra \"more\""
+            crate::object::params::parse(
+                "cli.hash.lock",
+                LOCK_PARAMS,
+                &args(&["reuse", "true", "more"])
+            )
+            .err()
+            .unwrap(),
+            "cli.hash.lock takes at most 2 arguments (mode, yes), got extra \"more\""
         );
         assert_eq!(
-            parse_unlock(&args(&["keep", "true", "more"])).unwrap_err(),
-            "hash.unlock takes at most two arguments (mode, yes), got extra \"more\""
+            crate::object::params::parse(
+                "cli.hash.unlock",
+                UNLOCK_PARAMS,
+                &args(&["keep", "true", "more"])
+            )
+            .err()
+            .unwrap(),
+            "cli.hash.unlock takes at most 2 arguments (mode, yes), got extra \"more\""
         );
     }
 
@@ -242,8 +230,9 @@ mod tests {
     #[test]
     fn status_prints_the_current_lock_state_line() {
         let (_temp, layout) = fixture();
+        let parsed = crate::object::params::parse("cli.hash.status", &[], &[]).unwrap();
 
-        assert!(matches!(status(&[], &layout), Ok(Outcome::Done)));
+        assert!(matches!(status(&parsed, &layout), Ok(Outcome::Done)));
         assert_eq!(
             strip_ansi(&report::hash_line(&layout)),
             "Hash: unlocked"
@@ -254,20 +243,22 @@ mod tests {
     fn lock_and_unlock_round_trip() {
         let (_temp, layout) = fixture();
 
-        assert!(matches!(lock(&[], &layout), Ok(Outcome::Done)));
+        assert!(matches!(call_lock(&[], &layout), Ok(Outcome::Done)));
         assert!(Config::load(&layout.config_path()).lock_enabled());
         assert!(layout.lock_path().exists());
-        assert!(matches!(verify(&[], &layout), Ok(Outcome::Done)));
+
+        let parsed = crate::object::params::parse("cli.hash.verify", &[], &[]).unwrap();
+        assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
 
         assert!(matches!(
-            unlock(&args(&["keep", "true"]), &layout),
+            call_unlock(&["keep", "true"], &layout),
             Ok(Outcome::Done)
         ));
         assert!(!Config::load(&layout.config_path()).lock_enabled());
         assert!(layout.lock_path().exists());
 
         assert!(matches!(
-            unlock(&args(&["remove", "true"]), &layout),
+            call_unlock(&["remove", "true"], &layout),
             Ok(Outcome::Done)
         ));
         assert!(!layout.lock_path().exists());
@@ -276,10 +267,10 @@ mod tests {
     #[test]
     fn non_tty_unlock_hint_uses_object_arguments() {
         let (_temp, layout) = fixture();
-        lock(&args(&["rebuild", "true"]), &layout).unwrap();
+        call_lock(&["rebuild", "true"], &layout).unwrap();
 
         let error = crate::builtin::file::prompt::test_support::with_non_tty(|| {
-            unlock(&[], &layout).err().unwrap()
+            call_unlock(&[], &layout).err().unwrap()
         });
         assert!(
             error.contains("without confirmation; pass true for yes"),

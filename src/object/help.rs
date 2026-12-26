@@ -2,20 +2,14 @@
 //!
 //! 参数写在括号里，带括号的是函数，不带括号的是对象；不写返回类型。
 
+use super::params::{Param, Parsed};
 use super::{CLI, Node};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
-pub(super) fn run(args: &[String], _layout: &PathLayout) -> CommandResult {
-    if let Some(extra) = args.first() {
-        return Err(trf!(
-            "help takes no arguments, got {:?}",
-            "help 不接受参数，多出 {:?}",
-            extra
-        ));
-    }
+pub(super) fn run(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     write_stdout(render_cli().as_bytes())?;
     Ok(Outcome::Done)
 }
@@ -44,8 +38,8 @@ fn dim(text: &str) -> String {
 /// `cli.help` 的输出：顶部先说明对象模式的调用约定，再接 `cli` 的直接成员。
 fn render_cli() -> String {
     let intro = tr!(
-        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments (name = value) are not supported\nEvery object has a help function; call it to see the object's help",
-        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n暂不支持命名参数（如 name=value）\n每个对象都有 help 函数，调用它查看该对象的帮助"
+        "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments: name=value (functions with rest parameters are positional only)\nEvery object has a help function; call it to see the object's help",
+        "对象模式：调用函数无需括号，参数按顺序用空格分隔\n支持命名参数：name=value；带剩余参数的函数只按位置传值\n每个对象都有 help 函数，调用它查看该对象的帮助"
     );
     render_with_note(&CLI, intro)
 }
@@ -80,7 +74,7 @@ pub(crate) fn render(object: &'static Node) -> String {
                 output.push_str(&format!(
                     "{prefix}{}{}\n",
                     paint(node.name, FUNCTION),
-                    render_params(callable.params.get())
+                    render_params(callable.params)
                 ));
             }
             None => {
@@ -91,8 +85,21 @@ pub(crate) fn render(object: &'static Node) -> String {
     output
 }
 
-fn render_params(params: &str) -> String {
-    format!("({})", render_param_list(params))
+fn render_params(params: &[Param]) -> String {
+    let parts: Vec<String> = params.iter().map(render_one_param).collect();
+    format!("({})", render_param_list(&parts.join(", ")))
+}
+
+fn render_one_param(param: &Param) -> String {
+    if param.rest {
+        format!("...{}: {}", param.name, param.ty)
+    } else if let Some(default) = param.default {
+        format!("{}: {} = {}", param.name, param.ty, default)
+    } else if param.optional {
+        format!("{}?: {}", param.name, param.ty)
+    } else {
+        format!("{}: {}", param.name, param.ty)
+    }
 }
 
 fn render_param_list(params: &str) -> String {
@@ -165,7 +172,7 @@ mod tests {
         let text = strip_ansi(&render_cli());
         assert_eq!(
             text,
-            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Check alias files for problems; exits 1 when there are problems\n# format: text prints the text report, json prints JSON\ncli.check(format: text | json = text)\n\n# Print paths of CLI-related directories and files\ncli.paths(format: text | json = text)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n\n# Network proxy settings\ncli.proxy\n\n# Integrity hash lock object\ncli.hash\n"
+            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments: name=value (functions with rest parameters are positional only)\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Check alias files for problems; exits 1 when there are problems\n# format: text prints the text report, json prints JSON\ncli.check(format: text | json = text)\n\n# Print paths of CLI-related directories and files\ncli.paths(format: text | json = text)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n\n# Network proxy settings\ncli.proxy\n\n# Integrity hash lock object\ncli.hash\n"
         );
     }
 
@@ -174,19 +181,19 @@ mod tests {
         let text = strip_ansi(&render(&COMPLETION));
         assert_eq!(
             text,
-            "# Print the current help\ncompletion.help()\n\n# Show the current completion status\ncompletion.status()\n\n# Install shell completion into the current shell's startup file\ncompletion.install()\n\n# Remove shell completion from the current shell's startup file\ncompletion.uninstall()\n\n# Print completion candidates for the generated scripts\n# Command function: takes raw command-line words and parses its own options\n# Use --help to see the command-line arguments\ncompletion.candidates(args: string[])\n\n# Print the registration script for a shell\ncompletion.script(shell: zsh | bash | fish | powershell | pwsh)\n"
+            "# Print the current help\ncompletion.help()\n\n# Show the current completion status\ncompletion.status()\n\n# Install shell completion into the current shell's startup file\ncompletion.install()\n\n# Remove shell completion from the current shell's startup file\ncompletion.uninstall()\n\n# Print completion candidates for the generated scripts\n# Use --help to see the command-line arguments\ncompletion.candidates(...args: string[])\n\n# Print the registration script for a shell\ncompletion.script(shell: zsh | bash | fish | powershell | pwsh)\n"
         );
     }
 
     #[test]
     fn help_rejects_arguments() {
-        let layout = crate::model::PathLayout::from_dirs(
-            std::env::temp_dir().join("byk-object-help-test"),
-            std::env::temp_dir().join("byk-object-help-alias"),
-        );
         for args in [&["-h"][..], &["zh"][..]] {
             let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-            assert!(run(&owned, &layout).is_err(), "{args:?}");
+            let error = crate::object::params::parse("cli.help", &[], &owned).err();
+            assert_eq!(
+                error,
+                Some(format!("cli.help takes no arguments, got {:?}", args[0]))
+            );
         }
     }
 }

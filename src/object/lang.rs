@@ -2,27 +2,24 @@
 //!
 //! 无参数打印当前存的值；带一个参数写入配置并像 `config set` 那样打印确认行。
 
-use crate::i18n::tr;
+use super::params::{Param, Parsed};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
 const SETTING: &str = "lang";
 
-pub(super) fn run(args: &[String], layout: &PathLayout) -> CommandResult {
-    match args {
-        [] => {
+pub(super) const PARAMS: &[Param] = &[Param::optional("code", "zh | en | auto")];
+
+pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    match parsed.get("code") {
+        None => {
             let value = read_value(layout)?;
             write_stdout(format!("{value}\n").as_bytes())?;
         }
-        [code] => {
+        Some(code) => {
             let value = write_value(layout, code)?;
             eprintln!("{SETTING} = {value}");
-        }
-        _ => {
-            return Err(
-                tr!("lang takes at most one argument", "lang 最多接受一个参数").to_string(),
-            );
         }
     }
     Ok(Outcome::Done)
@@ -48,8 +45,10 @@ mod tests {
         PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
     }
 
-    fn args(values: &[&str]) -> Vec<String> {
-        values.iter().map(|s| s.to_string()).collect()
+    fn call(layout: &PathLayout, values: &[&str]) -> CommandResult {
+        let owned: Vec<String> = values.iter().map(|s| s.to_string()).collect();
+        let parsed = crate::object::params::parse("cli.lang", PARAMS, &owned)?;
+        run(&parsed, layout)
     }
 
     #[test]
@@ -89,8 +88,8 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            run(&args(&["zh", "en"]), &layout).err(),
-            Some("lang takes at most one argument".to_string())
+            call(&layout, &["zh", "en"]).err(),
+            Some("cli.lang takes at most 1 argument (code), got extra \"en\"".to_string())
         );
     }
 
@@ -99,7 +98,16 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let error = run(&args(&["-h"]), &layout).err().unwrap();
+        let error = call(&layout, &["-h"]).err().unwrap();
         assert!(error.contains("Expected: auto, en, zh"), "{error}");
+    }
+
+    #[test]
+    fn named_code_argument_sets_the_language() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = layout(&temp);
+
+        assert!(call(&layout, &["code=zh"]).is_ok());
+        assert_eq!(read_value(&layout).unwrap(), "zh");
     }
 }
