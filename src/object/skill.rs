@@ -40,17 +40,15 @@ fn parse_install(args: &[String]) -> Result<(&str, bool), String> {
             extra
         ));
     }
-    let force = match rest.first().map(String::as_str) {
-        None | Some("false") => false,
-        Some("true") => true,
-        Some(other) => match other.parse::<i64>() {
-            Ok(0) => false,
-            Ok(_) => true,
-            Err(_) => {
+    let force = match rest.first() {
+        None => false,
+        Some(token) => match super::parse_bool(token) {
+            Some(value) => value,
+            None => {
                 return Err(trf!(
                     "skill.install takes true, false, or a number for force, got {:?}",
                     "skill.install 的 force 只接受 true、false 或数字，得到 {:?}",
-                    other
+                    token
                 ));
             }
         },

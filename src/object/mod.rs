@@ -7,6 +7,7 @@
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
+pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
 pub(crate) mod proxy;
@@ -276,12 +277,103 @@ static PROXY_GITHUB: Node = Node {
     children: &[],
 };
 
+/// `cli.hash`：完整性哈希锁对象。自身不可调用，只有函数属性。
+pub(crate) static HASH: Node = Node {
+    name: "hash",
+    description: Text::new("Integrity hash lock object", "完整性哈希锁对象"),
+    call: None,
+    children: &[
+        &HASH_HELP,
+        &HASH_STATUS,
+        &HASH_LOCK,
+        &HASH_UNLOCK,
+        &HASH_VERIFY,
+    ],
+};
+
+static HASH_HELP: Node = Node {
+    name: "help",
+    description: Text::new("Print the current help", "打印当前的帮助"),
+    call: Some(Callable {
+        params: Text::new("", ""),
+        run: hash::help,
+    }),
+    children: &[],
+};
+
+static HASH_STATUS: Node = Node {
+    name: "status",
+    description: Text::new(
+        "Show the current hash lock status",
+        "查看当前哈希锁状态",
+    ),
+    call: Some(Callable {
+        params: Text::new("", ""),
+        run: hash::status,
+    }),
+    children: &[],
+};
+
+static HASH_LOCK: Node = Node {
+    name: "lock",
+    description: Text::new(
+        "Enable the hash lock, reusing the existing lock file\nmode: reuse keeps the existing lock file, rebuild regenerates it from current files\nyes: skip confirmation",
+        "开启哈希锁，沿用现有锁文件\nmode：reuse 沿用现有锁文件，rebuild 按当前文件重建\nyes：跳过确认",
+    ),
+    call: Some(Callable {
+        params: Text::new(
+            "mode: reuse | rebuild = reuse, yes: boolean = false",
+            "mode: reuse | rebuild = reuse, yes: boolean = false",
+        ),
+        run: hash::lock,
+    }),
+    children: &[],
+};
+
+static HASH_UNLOCK: Node = Node {
+    name: "unlock",
+    description: Text::new(
+        "Disable the hash lock\nmode: keep keeps the lock file, remove deletes it\nyes: skip confirmation",
+        "关闭哈希锁\nmode：keep 保留锁文件，remove 同时删除锁文件\nyes：跳过确认",
+    ),
+    call: Some(Callable {
+        params: Text::new(
+            "mode: keep | remove = keep, yes: boolean = false",
+            "mode: keep | remove = keep, yes: boolean = false",
+        ),
+        run: hash::unlock,
+    }),
+    children: &[],
+};
+
+static HASH_VERIFY: Node = Node {
+    name: "verify",
+    description: Text::new(
+        "Verify files and print lock details",
+        "校验文件并打印锁详情",
+    ),
+    call: Some(Callable {
+        params: Text::new("", ""),
+        run: hash::verify,
+    }),
+    children: &[],
+};
+
 /// `cli` 对象；唯一的根对象。它自身不可调用，只有属性。
 pub(crate) static CLI: Node = Node {
     name: "cli",
     description: Text::new("byk's built-in objects", "byk 的内置对象"),
     call: None,
-    children: &[&HELP, &LANG, &CHECK, &COMPLETION, &SKILL, &COMMAND, &PROXY],
+    children: &[
+        &HELP,
+        &LANG,
+        &CHECK,
+        &COMPLETION,
+        &SKILL,
+        &COMMAND,
+        &PROXY,
+        &HASH,
+    ],
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
@@ -313,6 +405,15 @@ fn match_node(nodes: &[&'static Node], segment: &str) -> Match {
                 .collect(),
         ),
         _ => Match::None,
+    }
+}
+
+/// 对象参数的布尔解析：`true` / `false` 或整数（`0` 为 false，非零为 true）。
+pub(crate) fn parse_bool(token: &str) -> Option<bool> {
+    match token {
+        "true" => Some(true),
+        "false" => Some(false),
+        other => other.parse::<i64>().ok().map(|number| number != 0),
     }
 }
 
@@ -591,7 +692,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command, proxy"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command, proxy, hash"
                     .to_string()
             )
         );
@@ -603,7 +704,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command, proxy"
+                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command, proxy, hash"
                         .to_string()
                 ),
                 "{parts:?}"
@@ -720,7 +821,7 @@ mod tests {
     #[test]
     fn arguments_after_the_path_are_not_prefix_matched() {
         assert_eq!(
-            run(&segments(&["cli", "h"]), &segments(&["h"]), &layout()).err(),
+            run(&segments(&["cli", "he"]), &segments(&["h"]), &layout()).err(),
             Some("help takes no arguments, got \"h\"".to_string())
         );
     }

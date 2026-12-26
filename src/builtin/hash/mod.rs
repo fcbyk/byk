@@ -120,7 +120,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         "unlock" => unlock_command(rest, layout),
         "verify" => {
             expect_no_args(rest, "verify")?;
-            let (text, code) = report::verify_report(&integrity::check_full(layout));
+            let (text, code) = verify(layout);
             write_stdout(text.as_bytes())?;
             Ok(code)
         }
@@ -130,6 +130,59 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             other
         )),
     }
+}
+
+/// 提示文案按调用面切换：旧 `-c hash` 用 `--new` / `--yes` / `-c hash ...`，
+/// 对象模式用函数参数与对象路径。
+#[derive(Clone, Copy)]
+pub(crate) enum Style {
+    Builtin,
+    Object,
+}
+
+impl Style {
+    fn rebuild_command(self) -> &'static str {
+        match self {
+            Self::Builtin => "byk -c hash lock --new",
+            Self::Object => "byk cli.hash.lock rebuild",
+        }
+    }
+
+    fn skip_hint(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Builtin => ("pass --yes", "请加 --yes"),
+            Self::Object => ("pass true for yes", "yes 传 true"),
+        }
+    }
+}
+
+/// 共享实现：开启哈希锁；`new` 为真时按当前文件重建。
+pub(crate) fn lock(
+    new: bool,
+    yes: bool,
+    style: Style,
+    layout: &PathLayout,
+) -> Result<(), String> {
+    if new {
+        rebuild_and_enable(layout, yes, style)
+    } else {
+        enable(layout, yes, style)
+    }
+}
+
+/// 共享实现：关闭哈希锁；`remove` 为真时同时删除锁文件。
+pub(crate) fn unlock(
+    remove: bool,
+    yes: bool,
+    style: Style,
+    layout: &PathLayout,
+) -> Result<(), String> {
+    disable(layout, yes, remove, style)
+}
+
+/// 共享实现：校验并返回报告文本与退出码。
+pub(crate) fn verify(layout: &PathLayout) -> (String, i32) {
+    report::verify_report(&integrity::check_full(layout))
 }
 
 fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
@@ -144,15 +197,16 @@ fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
     }
 }
 
-/// 交互确认：只有终端里接受确认词才继续；非终端须显式带 --yes。
+/// 交互确认：只有终端里接受确认词才继续；非终端须显式跳过确认。
 fn confirm_action(
     path: &Path,
     tty_verb: &str,
     token: &str,
     title: &str,
     note: &str,
+    style: Style,
 ) -> Result<bool, String> {
-    prompt::require_tty(path, tty_verb)?;
+    prompt::require_tty_with_hint(path, tty_verb, style.skip_hint())?;
     match prompt::confirm_word(path, token, title, Some(note))? {
         Confirmation::Confirmed => Ok(true),
         Confirmation::Cancelled => {
@@ -256,9 +310,9 @@ fn lock_command(args: &[String], layout: &PathLayout) -> Result<i32, String> {
     }
 
     if new {
-        rebuild_and_enable(layout, yes)?;
+        rebuild_and_enable(layout, yes, Style::Builtin)?;
     } else {
-        enable(layout, yes)?;
+        enable(layout, yes, Style::Builtin)?;
     }
     Ok(0)
 }
@@ -280,14 +334,14 @@ fn unlock_command(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         }
     }
 
-    disable(layout, yes, remove)?;
+    disable(layout, yes, remove, Style::Builtin)?;
     Ok(0)
 }
 
 /// 开锁：没有锁文件就按当前文件生成，有就沿用；已是开锁状态则不重新签名。
 ///
 /// 沿用的旧锁文件必须先过合法性检查；已与当前文件冲突时，只有 `-y` 才照样锁上。
-fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
+fn enable(layout: &PathLayout, yes: bool, style: Style) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
     if config.lock_enabled() {
@@ -299,19 +353,27 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     let mut conflicted = false;
     let bytes = match integrity::inspect_lock_file(layout).map_err(|reason| {
         trf!(
-            "Invalid lock file: {}\nHint: run `byk -c hash lock --new` to rebuild it.",
-            "锁文件无效：{}\n提示：运行 `byk -c hash lock --new` 重建它。",
-            reason
+            "Invalid lock file: {}\nHint: run `{}` to rebuild it.",
+            "锁文件无效：{}\n提示：运行 `{}` 重建它。",
+            reason,
+            style.rebuild_command()
         )
     })? {
         Some(verified) => {
             if !verified.consistent {
                 if !yes {
-                    return Err(tr!(
-                        "The existing lock file already conflicts with the current alias files.\nHint: run `byk -c hash lock --new` to regenerate it, or add `--yes` to enable it anyway.",
-                        "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk -c hash lock --new` 重新生成，或加 `--yes` 仍要开启。"
-                    )
-                    .to_string());
+                    return Err(match style {
+                        Style::Builtin => tr!(
+                            "The existing lock file already conflicts with the current alias files.\nHint: run `byk -c hash lock --new` to regenerate it, or add `--yes` to enable it anyway.",
+                            "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk -c hash lock --new` 重新生成，或加 `--yes` 仍要开启。"
+                        )
+                        .to_string(),
+                        Style::Object => tr!(
+                            "The existing lock file already conflicts with the current alias files.\nHint: run `byk cli.hash.lock rebuild` to regenerate it, or pass true for yes to enable it anyway.",
+                            "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk cli.hash.lock rebuild` 重新生成，或 yes 传 true 仍要开启。"
+                        )
+                        .to_string(),
+                    });
                 }
                 conflicted = true;
             }
@@ -346,17 +408,23 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     if conflicted {
         eprintln!(
             "{}",
-            tr!(
-                "Warning: the current alias files conflict with the adopted lock file; run `byk -c hash lock --new` to accept them.",
-                "警告：当前别名文件与沿用的锁文件冲突；运行 `byk -c hash lock --new` 接受当前文件。"
-            )
+            match style {
+                Style::Builtin => tr!(
+                    "Warning: the current alias files conflict with the adopted lock file; run `byk -c hash lock --new` to accept them.",
+                    "警告：当前别名文件与沿用的锁文件冲突；运行 `byk -c hash lock --new` 接受当前文件。"
+                ),
+                Style::Object => tr!(
+                    "Warning: the current alias files conflict with the adopted lock file; run `byk cli.hash.lock rebuild` to accept them.",
+                    "警告：当前别名文件与沿用的锁文件冲突；运行 `byk cli.hash.lock rebuild` 接受当前文件。"
+                ),
+            }
         );
     }
     Ok(())
 }
 
 /// `lock --new`：按当前文件重建锁文件并开锁；旧锁文件（哪怕已损坏）会被覆盖。
-fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
+fn rebuild_and_enable(layout: &PathLayout, yes: bool, style: Style) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
 
@@ -377,6 +445,7 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
                 "从当前文件重建锁文件并开启哈希锁？"
             ),
             note,
+            style,
         )? {
             return Ok(());
         }
@@ -401,7 +470,7 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
 }
 
 /// 关锁；`remove` 同时删掉锁文件。已关锁时 `--remove` 仍可用来单独删文件。
-fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
+fn disable(layout: &PathLayout, yes: bool, remove: bool, style: Style) -> Result<(), String> {
     let mut config = Config::load(&layout.config_path());
     config.check_writable()?;
 
@@ -431,7 +500,7 @@ fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
                 )
             };
             let tty_verb = if remove { "remove" } else { "unlock" };
-            if !confirm_action(&lock_path, tty_verb, token, title, note)? {
+            if !confirm_action(&lock_path, tty_verb, token, title, note, style)? {
                 return Ok(());
             }
         }
@@ -449,6 +518,7 @@ fn disable(layout: &PathLayout, yes: bool, remove: bool) -> Result<(), String> {
             "remove",
             tr!("Remove the lock file?", "删除锁文件？"),
             tr!("(the lock is already disabled)", "（哈希锁已经关闭）"),
+            style,
         )?
     {
         return Ok(());
