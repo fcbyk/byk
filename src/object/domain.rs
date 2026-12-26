@@ -1,4 +1,4 @@
-//! `cli.domain`：文件域注册表，读写配置里的 `domains.*`。
+//! `cli.alias.domain`：文件域注册表，读写配置里的 `domains.*`。
 //!
 //! 只做参数校验、对象面的提示与转发；域名规则、路径校验、落盘仍走配置 schema 与 `Config`。
 
@@ -363,7 +363,7 @@ mod tests {
         let raw = proj.to_string_lossy().into_owned();
         let layout = layout(&temp);
 
-        call("cli.domain.add", ADD_PARAMS, &["proj", &raw], &layout).unwrap();
+        call("cli.alias.domain.add", ADD_PARAMS, &["proj", &raw], &layout).unwrap();
 
         let value: Value =
             serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
@@ -380,7 +380,7 @@ mod tests {
         let other = temp.path().join("other");
         fs::create_dir_all(&other).unwrap();
         call(
-            "cli.domain.add",
+            "cli.alias.domain.add",
             ADD_PARAMS,
             &["other", &other.to_string_lossy(), "merge=true"],
             &layout,
@@ -399,20 +399,20 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            call("cli.domain.add", ADD_PARAMS, &["alias", &raw], &layout).err(),
+            call("cli.alias.domain.add", ADD_PARAMS, &["alias", &raw], &layout).err(),
             Some(
                 "Domain \"alias\" is already registered\nHint: use domain.set to change it"
                     .to_string()
             )
         );
         assert_eq!(
-            call("cli.domain.add", ADD_PARAMS, &["work", &raw], &layout).err(),
+            call("cli.alias.domain.add", ADD_PARAMS, &["work", &raw], &layout).err(),
             Some(
                 "Domain name \"work\" is reserved\nHint: `work@` is built in".to_string()
             )
         );
         assert_eq!(
-            call("cli.domain.add", ADD_PARAMS, &["Bad", &raw], &layout).err(),
+            call("cli.alias.domain.add", ADD_PARAMS, &["Bad", &raw], &layout).err(),
             Some(
                 "Invalid domain name: \"Bad\"\nHint: a lowercase letter first, then letters, digits, `-` or `_`"
                     .to_string()
@@ -420,7 +420,7 @@ mod tests {
         );
         let missing = temp.path().join("missing");
         let error = call(
-            "cli.domain.add",
+            "cli.alias.domain.add",
             ADD_PARAMS,
             &["proj", &missing.to_string_lossy()],
             &layout,
@@ -439,7 +439,7 @@ mod tests {
 
         assert_eq!(
             call(
-                "cli.domain.add",
+                "cli.alias.domain.add",
                 ADD_PARAMS,
                 &["proj", &proj.to_string_lossy(), "yes"],
                 &layout
@@ -449,7 +449,7 @@ mod tests {
         );
         // 数字按布尔转换
         call(
-            "cli.domain.add",
+            "cli.alias.domain.add",
             ADD_PARAMS,
             &["proj", &proj.to_string_lossy(), "1"],
             &layout,
@@ -467,7 +467,7 @@ mod tests {
         fs::create_dir_all(&moved).unwrap();
         let layout = layout(&temp);
         call(
-            "cli.domain.add",
+            "cli.alias.domain.add",
             ADD_PARAMS,
             &["proj", &proj.to_string_lossy()],
             &layout,
@@ -477,16 +477,16 @@ mod tests {
         let layout = reload(&temp);
 
         assert_eq!(
-            call("cli.domain.set", SET_PARAMS, &["proj"], &layout).err(),
+            call("cli.alias.domain.set", SET_PARAMS, &["proj"], &layout).err(),
             Some("domain.set needs path or merge".to_string())
         );
 
-        call("cli.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).unwrap();
+        call("cli.alias.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).unwrap();
         assert!(reload(&temp).domains().get("proj").unwrap().merge);
 
         let moved_raw = moved.to_string_lossy().into_owned();
         call(
-            "cli.domain.set",
+            "cli.alias.domain.set",
             SET_PARAMS,
             &["proj", &format!("path={moved_raw}"), "merge=false"],
             &layout,
@@ -504,13 +504,13 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            call("cli.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).err(),
+            call("cli.alias.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).err(),
             Some(
                 "Unknown domain: \"proj\"\nHint: use domain.add to register it".to_string()
             )
         );
 
-        let error = call("cli.domain.set", SET_PARAMS, &["alias", "merge=false"], &layout)
+        let error = call("cli.alias.domain.set", SET_PARAMS, &["alias", "merge=false"], &layout)
             .err()
             .unwrap();
         assert!(error.contains("always joins bare lookups"), "{error}");
@@ -523,7 +523,7 @@ mod tests {
         fs::create_dir_all(&proj).unwrap();
         let layout = layout(&temp);
         call(
-            "cli.domain.add",
+            "cli.alias.domain.add",
             ADD_PARAMS,
             &["proj", &proj.to_string_lossy()],
             &layout,
@@ -531,24 +531,24 @@ mod tests {
         .unwrap();
         let layout = reload(&temp);
 
-        call("cli.domain.remove", REMOVE_PARAMS, &["proj"], &layout).unwrap();
+        call("cli.alias.domain.remove", REMOVE_PARAMS, &["proj"], &layout).unwrap();
         assert!(reload(&temp).domains().get("proj").is_none());
 
         assert_eq!(
-            call("cli.domain.remove", REMOVE_PARAMS, &["nope"], &layout).err(),
+            call("cli.alias.domain.remove", REMOVE_PARAMS, &["nope"], &layout).err(),
             Some(
                 "Unknown domain: \"nope\"\nHint: use domain.list to see what is registered"
                     .to_string()
             )
         );
         assert_eq!(
-            call("cli.domain.remove", REMOVE_PARAMS, &["work"], &layout).err(),
+            call("cli.alias.domain.remove", REMOVE_PARAMS, &["work"], &layout).err(),
             Some(
                 "Domain name \"work\" is reserved\nHint: `work@` is built in".to_string()
             )
         );
         // alias 永远算已登记；未覆盖时提示未配置
-        call("cli.domain.remove", REMOVE_PARAMS, &["alias"], &layout).unwrap();
+        call("cli.alias.domain.remove", REMOVE_PARAMS, &["alias"], &layout).unwrap();
     }
 
     #[test]
@@ -578,9 +578,9 @@ mod tests {
 
     #[test]
     fn domain_help_rejects_arguments() {
-        let error = crate::object::params::parse("cli.domain.help", &[], &args(&["extra"]))
+        let error = crate::object::params::parse("cli.alias.domain.help", &[], &args(&["extra"]))
             .err()
             .unwrap();
-        assert_eq!(error, "cli.domain.help takes no arguments, got \"extra\"");
+        assert_eq!(error, "cli.alias.domain.help takes no arguments, got \"extra\"");
     }
 }

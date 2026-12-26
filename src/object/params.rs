@@ -95,7 +95,7 @@ impl Parsed {
     }
 }
 
-/// 按参数表解析 `args`；`path` 是规范全名（如 `cli.domain.add`），只用于报错。
+/// 按参数表解析 `args`；`path` 是规范全名（如 `cli.alias.domain.add`），只用于报错。
 pub(crate) fn parse(
     path: &str,
     params: &'static [Param],

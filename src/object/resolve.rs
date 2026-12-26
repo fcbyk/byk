@@ -1,6 +1,6 @@
-//! `cli.resolve` / `cli.resolveLegacy`：只解析不执行，结果以 JSON 输出。
+//! `cli.alias.resolve` / `cli.alias.legacyResolve`：只解析不执行，结果以 JSON 输出。
 //!
-//! `cli.resolve` 的参数与 `byk <args>` 相同（走主语法）；`cli.resolveLegacy` 只处理
+//! `cli.alias.resolve` 的参数与 `byk <args>` 相同（走主语法）；`cli.alias.legacyResolve` 只处理
 //! 旧式点号文件寻址 `DOMAIN@NAME.alias.path`。命中别名时输出与 `-c resolve` 相同的
 //! 详细 JSON，其余情况输出单个 JSON 字符串。
 
@@ -22,8 +22,8 @@ pub(super) fn resolve(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
 }
 
 /// 只解析旧式点号文件寻址：首词形如 `work@other.dev.build`，其余词是别名参数。
-pub(super) fn resolve_legacy(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
-    let text = resolve_legacy_text(parsed.rest(), layout)?;
+pub(super) fn legacy_resolve(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let text = legacy_resolve_text(parsed.rest(), layout)?;
     write_stdout(text.as_bytes())?;
     Ok(Outcome::Done)
 }
@@ -48,7 +48,7 @@ fn resolve_text(args: &[String], layout: &PathLayout) -> Result<String, String> 
     }
 }
 
-fn resolve_legacy_text(args: &[String], layout: &PathLayout) -> Result<String, String> {
+fn legacy_resolve_text(args: &[String], layout: &PathLayout) -> Result<String, String> {
     let Some(first) = args.first() else {
         return Err(tr!("missing <key>", "缺少 <键>").to_string());
     };
@@ -185,7 +185,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        let text = resolve_legacy_text(&args(&["alias@hello.dev.build"]), &layout).unwrap();
+        let text = legacy_resolve_text(&args(&["alias@hello.dev.build"]), &layout).unwrap();
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["key"], "dev.build");
         assert_eq!(value["source"], "alias@hello");
@@ -198,7 +198,7 @@ mod tests {
         let layout = layout(&temp);
 
         let text =
-            resolve_legacy_text(&args(&["alias@hello.dev.nope"]), &layout).unwrap();
+            legacy_resolve_text(&args(&["alias@hello.dev.nope"]), &layout).unwrap();
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         let message = value.as_str().expect("a JSON string");
         assert!(message.contains("Alias not found in alias@hello"), "{message}");
@@ -210,19 +210,19 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            resolve_legacy_text(&args(&[]), &layout).err(),
+            legacy_resolve_text(&args(&[]), &layout).err(),
             Some("missing <key>".to_string())
         );
         assert_eq!(
-            resolve_legacy_text(&args(&["alias@hello"]), &layout).err(),
+            legacy_resolve_text(&args(&["alias@hello"]), &layout).err(),
             Some("invalid legacy key: alias@hello (expected DOMAIN@NAME.path)".to_string())
         );
         assert_eq!(
-            resolve_legacy_text(&args(&["dev.build"]), &layout).err(),
+            legacy_resolve_text(&args(&["dev.build"]), &layout).err(),
             Some("invalid scope: dev (expected DOMAIN@NAME)".to_string())
         );
         assert_eq!(
-            resolve_legacy_text(&args(&["nope@ops.dev"]), &layout).err(),
+            legacy_resolve_text(&args(&["nope@ops.dev"]), &layout).err(),
             Some("invalid scope: nope@ops (expected DOMAIN@NAME)".to_string())
         );
     }
@@ -256,11 +256,11 @@ mod tests {
     }
 
     #[test]
-    fn resolve_help_is_rendered_from_the_cli_tree() {
-        let text = strip_ansi(&super::super::help::render(&super::super::CLI));
-        assert!(text.contains("cli.resolve(...args: string[])"), "{text}");
+    fn resolve_help_is_rendered_under_the_alias_object() {
+        let text = strip_ansi(&super::super::help::render(&super::super::ALIAS));
+        assert!(text.contains("alias.resolve(...args: string[])"), "{text}");
         assert!(
-            text.contains("cli.resolveLegacy(...args: string[])"),
+            text.contains("alias.legacyResolve(...args: string[])"),
             "{text}"
         );
         assert!(

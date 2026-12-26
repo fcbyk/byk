@@ -4,6 +4,7 @@
 //! 节点统一为「属性表 + 可选的可调用行为」：函数本身也可以是对象（带子属性），
 //! 所以不区分对象节点和方法节点。对象树与别名查找、引用体系互不相干。
 
+pub(crate) mod alias;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
@@ -75,14 +76,14 @@ static RESOLVE: Node = Node {
 };
 
 static RESOLVE_LEGACY: Node = Node {
-    name: "resolveLegacy",
+    name: "legacyResolve",
     description: Text::new(
         "Resolve an alias with the legacy dotted file key\nKey form: DOMAIN@NAME.alias.path; prints the resolution result when it matches",
         "用旧式点号文件 key 解析别名\n键格式：DOMAIN@NAME.alias.path；命中时输出解析结果",
     ),
     call: Some(Callable {
         params: resolve::PARAMS,
-        run: resolve::resolve_legacy,
+        run: resolve::legacy_resolve,
     }),
     children: &[],
 };
@@ -401,7 +402,7 @@ static HASH_VERIFY: Node = Node {
     children: &[],
 };
 
-/// `cli.domain`：文件域注册表对象。自身不可调用，只有函数属性。
+/// `cli.alias.domain`：文件域注册表对象。自身不可调用，只有函数属性。
 pub(crate) static DOMAIN: Node = Node {
     name: "domain",
     description: Text::new("File domains", "文件域"),
@@ -474,6 +475,30 @@ static DOMAIN_SET: Node = Node {
     children: &[],
 };
 
+/// `cli.alias`：别名相关操作对象。自身不可调用，只有函数与 `domain` 对象属性。
+pub(crate) static ALIAS: Node = Node {
+    name: "alias",
+    description: Text::new("Manage aliases", "管理别名"),
+    call: None,
+    children: &[
+        &ALIAS_HELP,
+        &CHECK,
+        &RESOLVE,
+        &RESOLVE_LEGACY,
+        &DOMAIN,
+    ],
+};
+
+static ALIAS_HELP: Node = Node {
+    name: "help",
+    description: Text::new("Print the current help", "打印当前的帮助"),
+    call: Some(Callable {
+        params: params::NO_PARAMS,
+        run: alias::help,
+    }),
+    children: &[],
+};
+
 /// `cli` 对象；唯一的根对象。它自身不可调用，只有属性。
 pub(crate) static CLI: Node = Node {
     name: "cli",
@@ -482,17 +507,14 @@ pub(crate) static CLI: Node = Node {
     children: &[
         &HELP,
         &MAIN,
-        &RESOLVE,
-        &RESOLVE_LEGACY,
         &LANG,
-        &CHECK,
         &PATHS,
         &COMPLETION,
         &SKILL,
         &COMMAND,
         &PROXY,
         &HASH,
-        &DOMAIN,
+        &ALIAS,
     ],
 };
 
@@ -861,7 +883,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, main, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                "Unknown property: nope (on cli)\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, hash, alias"
                     .to_string()
             )
         );
@@ -873,7 +895,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, main, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                    "Missing property name after cli.\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, hash, alias"
                         .to_string()
                 ),
                 "{parts:?}"
@@ -952,7 +974,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "c"]), &[], &layout()).err(),
             Some(
-                "Ambiguous property: c (on cli)\nMatches: check, completion, command\nHint: write the full name"
+                "Ambiguous property: c (on cli)\nMatches: completion, command\nHint: write the full name"
                     .to_string()
             )
         );
@@ -1011,7 +1033,12 @@ mod tests {
         assert!(same_object("cli.main", "cli.main"));
         assert!(same_object("c.ma", "cli.main"));
         assert!(same_object("cli.m", "c.main"));
-        assert!(!same_object("cli.r", "cli.resolve"));
+        assert!(same_object("cli.alias.check", "cli.alias.check"));
+        assert!(same_object("c.a.c", "cli.alias.check"));
+        assert!(same_object("c.a.d", "cli.alias.domain"));
+        assert!(same_object("c.a.l", "cli.alias.legacyResolve"));
+        assert!(same_object("cli.alias.r", "cli.alias.resolve"));
+        assert!(!same_object("cli.r", "cli.alias.resolve"));
         assert!(!same_object("main", "cli.main"));
         assert!(!same_object("cli.nope", "cli.main"));
         assert!(!same_object("cli..main", "cli.main"));

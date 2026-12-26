@@ -1,4 +1,4 @@
-//! `cli.check`：检查别名文件的问题，参数校验后转发到内置 check 实现。
+//! `cli.alias.check`：检查别名文件的问题，参数校验后转发到内置 check 实现。
 
 use super::params::{Param, Parsed};
 use crate::builtin::check as imp;
@@ -36,16 +36,16 @@ mod tests {
     }
 
     fn call(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed = crate::object::params::parse("cli.check", PARAMS, &args(values))?;
+        let parsed = crate::object::params::parse("cli.alias.check", PARAMS, &args(values))?;
         run(&parsed, layout)
     }
 
     #[test]
     fn format_defaults_to_text_and_accepts_only_text_or_json() {
-        let parsed = crate::object::params::parse("cli.check", PARAMS, &args(&[])).unwrap();
+        let parsed = crate::object::params::parse("cli.alias.check", PARAMS, &args(&[])).unwrap();
         assert_eq!(parsed.value("format"), "text");
         let parsed =
-            crate::object::params::parse("cli.check", PARAMS, &args(&["format=json"])).unwrap();
+            crate::object::params::parse("cli.alias.check", PARAMS, &args(&["format=json"])).unwrap();
         assert_eq!(parsed.value("format"), "json");
 
         assert!(!parse_format("text").unwrap());
@@ -62,12 +62,12 @@ mod tests {
 
     #[test]
     fn extra_arguments_are_rejected() {
-        let error = crate::object::params::parse("cli.check", PARAMS, &args(&["json", "x"]))
+        let error = crate::object::params::parse("cli.alias.check", PARAMS, &args(&["json", "x"]))
             .err()
             .unwrap();
         assert_eq!(
             error,
-            "cli.check takes at most 1 argument (format), got extra \"x\""
+            "cli.alias.check takes at most 1 argument (format), got extra \"x\""
         );
     }
 
