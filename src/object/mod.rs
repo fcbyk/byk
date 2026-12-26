@@ -9,6 +9,8 @@ pub(crate) mod command;
 pub(crate) mod completion;
 pub(crate) mod help;
 pub(crate) mod lang;
+pub(crate) mod proxy;
+pub(crate) mod setting;
 pub(crate) mod skill;
 
 use crate::i18n::{Text, tr, trf};
@@ -240,12 +242,46 @@ static COMMAND_CURL: Node = Node {
     children: &[],
 };
 
+/// `cli.proxy`：网络代理设置对象。自身不可调用，只有函数属性。
+pub(crate) static PROXY: Node = Node {
+    name: "proxy",
+    description: Text::new("Network proxy settings", "网络代理设置"),
+    call: None,
+    children: &[&PROXY_HELP, &PROXY_GITHUB],
+};
+
+static PROXY_HELP: Node = Node {
+    name: "help",
+    description: Text::new("Print the current help", "打印当前的帮助"),
+    call: Some(Callable {
+        params: Text::new("", ""),
+        run: proxy::help,
+    }),
+    children: &[],
+};
+
+static PROXY_GITHUB: Node = Node {
+    name: "github",
+    description: Text::new(
+        "Show or set how byk reaches GitHub files\nWith no argument, prints the current value\nmode: direct connects directly, ghproxy goes through the gh-proxy mirror (usable in mainland China)",
+        "查看或设置 byk 获取 GitHub 文件的方式\n无参数时，打印当前值\nmode：direct 直连，ghproxy 走 gh-proxy 镜像（中国大陆可用）",
+    ),
+    call: Some(Callable {
+        params: Text::new(
+            "mode?: direct | ghproxy",
+            "mode?: direct | ghproxy",
+        ),
+        run: proxy::github,
+    }),
+    children: &[],
+};
+
 /// `cli` 对象；唯一的根对象。它自身不可调用，只有属性。
 pub(crate) static CLI: Node = Node {
     name: "cli",
     description: Text::new("byk's built-in objects", "byk 的内置对象"),
     call: None,
-    children: &[&HELP, &LANG, &CHECK, &COMPLETION, &SKILL, &COMMAND],
+    children: &[&HELP, &LANG, &CHECK, &COMPLETION, &SKILL, &COMMAND, &PROXY],
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
@@ -555,7 +591,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command, proxy"
                     .to_string()
             )
         );
@@ -567,7 +603,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command"
+                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command, proxy"
                         .to_string()
                 ),
                 "{parts:?}"

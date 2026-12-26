@@ -2,11 +2,8 @@
 //!
 //! 无参数打印当前存的值；带一个参数写入配置并像 `config set` 那样打印确认行。
 
-use std::path::Path;
-
 use crate::i18n::tr;
-use crate::model::config::schema::{Intent, resolve};
-use crate::model::{Config, PathLayout};
+use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
@@ -33,33 +30,12 @@ pub(super) fn run(args: &[String], layout: &PathLayout) -> CommandResult {
 
 /// 配置里存的裸值：`auto` / `zh` / `en`。
 pub(super) fn read_value(layout: &PathLayout) -> Result<String, String> {
-    let target = resolve(SETTING, layout.domains(), Intent::Read)?;
-    let config = Config::load(&layout.config_path());
-    print_warning(config.warning());
-    let shown = config.shown(&target, layout.domains())?;
-    print_warning(shown.warning.as_deref());
-    Ok(shown.value)
+    super::setting::read(SETTING, layout)
 }
 
 /// 写入配置，返回规范化后的值；非法值由配置 schema 报错并列出可选项。
 pub(super) fn write_value(layout: &PathLayout, code: &str) -> Result<String, String> {
-    let target = resolve(SETTING, layout.domains(), Intent::Write { create: false })?;
-    let mut config = Config::load(&layout.config_path());
-    print_warning(config.warning());
-    let value = config.set(&target, code, layout.domains())?;
-    save(&config, &layout.config_path())?;
-    Ok(value)
-}
-
-fn save(config: &Config, path: &Path) -> Result<(), String> {
-    config.check_writable()?;
-    crate::utils::json::write_object(path, config.object())
-}
-
-fn print_warning(warning: Option<&str>) {
-    if let Some(warning) = warning {
-        eprintln!("{warning}");
-    }
+    super::setting::write(SETTING, layout, code)
 }
 
 #[cfg(test)]
