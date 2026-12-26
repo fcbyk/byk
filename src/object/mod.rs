@@ -4,6 +4,7 @@
 //! 节点统一为「属性表 + 可选的可调用行为」：函数本身也可以是对象（带子属性），
 //! 所以不区分对象节点和方法节点。对象树与别名查找、引用体系互不相干。
 
+pub(crate) mod command;
 pub(crate) mod completion;
 pub(crate) mod help;
 pub(crate) mod lang;
@@ -194,12 +195,43 @@ static SKILL_PRINT: Node = Node {
     children: &[],
 };
 
+/// `cli.command`：命令行函数对象。自身不可调用；除 `help` 外子属性都是命令行函数。
+pub(crate) static COMMAND: Node = Node {
+    name: "command",
+    description: Text::new("Command-line command wrappers", "命令行命令封装"),
+    call: None,
+    children: &[&COMMAND_HELP, &COMMAND_CURL],
+};
+
+static COMMAND_HELP: Node = Node {
+    name: "help",
+    description: Text::new("Print the current help", "打印当前的帮助"),
+    call: Some(Callable {
+        params: Text::new("", ""),
+        run: command::help,
+    }),
+    children: &[],
+};
+
+static COMMAND_CURL: Node = Node {
+    name: "curl",
+    description: Text::new(
+        "Run curl with byk's proxy settings",
+        "按 byk 的代理设置运行 curl",
+    ),
+    call: Some(Callable {
+        params: Text::new("args: string[]", "args: string[]"),
+        run: command::curl,
+    }),
+    children: &[],
+};
+
 /// `cli` 对象；唯一的根对象。它自身不可调用，只有属性。
 pub(crate) static CLI: Node = Node {
     name: "cli",
     description: Text::new("byk's built-in objects", "byk 的内置对象"),
     call: None,
-    children: &[&HELP, &LANG, &COMPLETION, &SKILL],
+    children: &[&HELP, &LANG, &COMPLETION, &SKILL, &COMMAND],
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
@@ -411,7 +443,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, completion, skill"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, completion, skill, command"
                     .to_string()
             )
         );
@@ -423,7 +455,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, completion, skill"
+                    "Missing property name after cli.\nAvailable properties: help, lang, completion, skill, command"
                         .to_string()
                 ),
                 "{parts:?}"

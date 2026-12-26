@@ -47,12 +47,18 @@ fn render_cli() -> String {
         "Object mode: call functions without parentheses; pass arguments in order, separated by spaces\nNamed arguments (name = value) are not supported\nEvery object has a help function; call it to see the object's help",
         "对象模式：调用函数无需括号，参数按顺序用空格分隔\n暂不支持命名参数（如 name=value）\n每个对象都有 help 函数，调用它查看该对象的帮助"
     );
+    render_with_note(&CLI, intro)
+}
+
+/// 对象级说明（`#` 注释，整行 dimmed）+ 空行 + 直接成员列表；`cli.help` 与
+/// `command.help` 共用。
+pub(crate) fn render_with_note(object: &'static Node, note: &str) -> String {
     let mut output = String::new();
-    for line in intro.lines() {
+    for line in note.lines() {
         output.push_str(&format!("{}\n", dim(&format!("# {line}"))));
     }
     output.push('\n');
-    output.push_str(&render(&CLI));
+    output.push_str(&render(object));
     output
 }
 
@@ -159,7 +165,7 @@ mod tests {
         let text = strip_ansi(&render_cli());
         assert_eq!(
             text,
-            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n"
+            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n"
         );
     }
 
