@@ -56,11 +56,11 @@ static LANG: Node = Node {
 static CHECK: Node = Node {
     name: "check",
     description: Text::new(
-        "Check alias files for problems; exits 1 when there are problems\nformat: text prints the text report, json prints JSON (default text)",
-        "检查别名文件的问题；有问题时退出 1\nformat：text 输出文本报告，json 输出 JSON 报告（默认 text）",
+        "Check alias files for problems; exits 1 when there are problems\nformat: text prints the text report, json prints JSON",
+        "检查别名文件的问题；有问题时退出 1\nformat：text 输出文本报告，json 输出 JSON",
     ),
     call: Some(Callable {
-        params: Text::new("format?: text | json", "format?: text | json"),
+        params: Text::new("format: text | json = text", "format: text | json = text"),
         run: check::run,
     }),
     children: &[],
@@ -188,8 +188,8 @@ static SKILL_INSTALL: Node = Node {
     ),
     call: Some(Callable {
         params: Text::new(
-            "path: string, force?: boolean",
-            "path: string, force?: boolean",
+            "path: string, force: boolean = false",
+            "path: string, force: boolean = false",
         ),
         run: skill::install,
     }),

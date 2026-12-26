@@ -224,7 +224,7 @@ mod tests {
 
         assert!(stripped.contains("skill.help()"), "{stripped}");
         assert!(
-            stripped.contains("skill.install(path: string, force?: boolean)"),
+            stripped.contains("skill.install(path: string, force: boolean = false)"),
             "{stripped}"
         );
         assert!(stripped.contains("skill.print()"), "{stripped}");

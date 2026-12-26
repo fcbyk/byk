@@ -165,7 +165,7 @@ mod tests {
         let text = strip_ansi(&render_cli());
         assert_eq!(
             text,
-            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Check alias files for problems; exits 1 when there are problems\n# format: text prints the text report, json prints JSON (default text)\ncli.check(format?: text | json)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n"
+            "# Object mode: call functions without parentheses; pass arguments in order, separated by spaces\n# Named arguments (name = value) are not supported\n# Every object has a help function; call it to see the object's help\n\n# Print this help\ncli.help()\n\n# Show or set the display language\n# With no argument, prints the current value\ncli.lang(code?: zh | en | auto)\n\n# Check alias files for problems; exits 1 when there are problems\n# format: text prints the text report, json prints JSON\ncli.check(format: text | json = text)\n\n# Shell completion object\ncli.completion\n\n# Agent skill object (byk-use)\ncli.skill\n\n# Command-line command wrappers\ncli.command\n"
         );
     }
 
