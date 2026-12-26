@@ -128,6 +128,11 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         Err(failure) => return Err(failure.message()),
     };
 
+    write_stdout(response_json(&hit)?.as_bytes())
+}
+
+/// 把一次命中的解析结果渲染成 JSON；`-c resolve` 与 `cli.resolve*` 共用同一份契约。
+pub(crate) fn response_json(hit: &resolve::LookupMatch) -> Result<String, String> {
     let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
 
     let response = ResolveResponse {
@@ -144,7 +149,7 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         description: rc.description,
     };
 
-    write_stdout(json::pretty_line(&response)?.as_bytes())
+    json::pretty_line(&response)
 }
 
 /// 解析本命令的寻址写法，返回 `(scope, words, end_of_options)`：

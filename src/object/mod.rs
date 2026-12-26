@@ -14,6 +14,7 @@ pub(crate) mod lang;
 pub(crate) mod params;
 pub(crate) mod paths;
 pub(crate) mod proxy;
+pub(crate) mod resolve;
 pub(crate) mod setting;
 pub(crate) mod skill;
 
@@ -42,6 +43,32 @@ static HELP: Node = Node {
     call: Some(Callable {
         params: params::NO_PARAMS,
         run: help::run,
+    }),
+    children: &[],
+};
+
+static RESOLVE: Node = Node {
+    name: "resolve",
+    description: Text::new(
+        "Resolve command-line arguments without running them\nTakes the same arguments as byk <args>; prints the resolution result when an alias matches",
+        "解析命令行参数但不执行\n参数与 byk <args> 相同；命中别名时输出解析结果",
+    ),
+    call: Some(Callable {
+        params: resolve::PARAMS,
+        run: resolve::resolve,
+    }),
+    children: &[],
+};
+
+static RESOLVE_LEGACY: Node = Node {
+    name: "resolveLegacy",
+    description: Text::new(
+        "Resolve an alias with the legacy dotted file key\nKey form: DOMAIN@NAME.alias.path; prints the resolution result when it matches",
+        "用旧式点号文件 key 解析别名\n键格式：DOMAIN@NAME.alias.path；命中时输出解析结果",
+    ),
+    call: Some(Callable {
+        params: resolve::PARAMS,
+        run: resolve::resolve_legacy,
     }),
     children: &[],
 };
@@ -440,6 +467,8 @@ pub(crate) static CLI: Node = Node {
     call: None,
     children: &[
         &HELP,
+        &RESOLVE,
+        &RESOLVE_LEGACY,
         &LANG,
         &CHECK,
         &PATHS,
@@ -772,7 +801,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                "Unknown property: nope (on cli)\nAvailable properties: help, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
                     .to_string()
             )
         );
@@ -784,7 +813,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash, domain"
+                    "Missing property name after cli.\nAvailable properties: help, resolve, resolveLegacy, lang, check, paths, completion, skill, command, proxy, hash, domain"
                         .to_string()
                 ),
                 "{parts:?}"

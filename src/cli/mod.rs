@@ -44,7 +44,7 @@ impl Cli {
         Self::parse_from(&args)
     }
 
-    fn parse_from(args: &[String]) -> Self {
+    pub(crate) fn parse_from(args: &[String]) -> Self {
         let route = match args.first().map(String::as_str) {
             None => Route::Help { extra: Vec::new() },
             Some("--") => Route::Alias {
