@@ -121,7 +121,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     report(json, layout)
 }
 
-fn report(json: bool, layout: &PathLayout) -> Result<(), String> {
+/// 输出三个 CLI 位置（文本或 JSON）；对象模式 `cli.paths` 复用这一份实现。
+pub(crate) fn report(json: bool, layout: &PathLayout) -> Result<(), String> {
     let response = response(layout);
     if json {
         return write_stdout(json::pretty_line(&response)?.as_bytes());

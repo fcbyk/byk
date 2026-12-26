@@ -10,6 +10,7 @@ pub(crate) mod completion;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod lang;
+pub(crate) mod paths;
 pub(crate) mod proxy;
 pub(crate) mod setting;
 pub(crate) mod skill;
@@ -65,6 +66,19 @@ static CHECK: Node = Node {
     call: Some(Callable {
         params: Text::new("format: text | json = text", "format: text | json = text"),
         run: check::run,
+    }),
+    children: &[],
+};
+
+static PATHS: Node = Node {
+    name: "paths",
+    description: Text::new(
+        "Print paths of CLI-related directories and files",
+        "打印 CLI 相关的目录和文件路径",
+    ),
+    call: Some(Callable {
+        params: Text::new("format: text | json = text", "format: text | json = text"),
+        run: paths::run,
     }),
     children: &[],
 };
@@ -368,6 +382,7 @@ pub(crate) static CLI: Node = Node {
         &HELP,
         &LANG,
         &CHECK,
+        &PATHS,
         &COMPLETION,
         &SKILL,
         &COMMAND,
@@ -692,7 +707,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, completion, skill, command, proxy, hash"
+                "Unknown property: nope (on cli)\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash"
                     .to_string()
             )
         );
@@ -704,7 +719,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, lang, check, completion, skill, command, proxy, hash"
+                    "Missing property name after cli.\nAvailable properties: help, lang, check, paths, completion, skill, command, proxy, hash"
                         .to_string()
                 ),
                 "{parts:?}"
