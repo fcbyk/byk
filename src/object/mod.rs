@@ -237,6 +237,35 @@ pub(crate) static CLI: Node = Node {
 /// 全局对象表；顺序即错误提示里的可选列表。
 static ROOTS: &[&Node] = &[&CLI];
 
+/// 一段名字的匹配结果：精确或唯一前缀命中、多个前缀候选、完全没命中。
+enum Match {
+    One(&'static Node),
+    Many(Vec<&'static str>),
+    None,
+}
+
+/// 每层的命名解析：全名精确优先，没命中再按最小唯一前缀。
+///
+/// 与 `-c` 的 `resolve_name` 同一套规矩：写了全名就命中自己；前缀只有唯一
+/// 候选才命中，多个候选报歧义，零个候选报未知。
+fn match_node(nodes: &[&'static Node], segment: &str) -> Match {
+    if let Some(node) = nodes.iter().copied().find(|node| node.name == segment) {
+        return Match::One(node);
+    }
+    let mut hits = nodes.iter().filter(|node| node.name.starts_with(segment));
+    match (hits.next(), hits.next()) {
+        (Some(first), None) => Match::One(*first),
+        (Some(_), Some(_)) => Match::Many(
+            nodes
+                .iter()
+                .filter(|node| node.name.starts_with(segment))
+                .map(|node| node.name)
+                .collect(),
+        ),
+        _ => Match::None,
+    }
+}
+
 /// 按点拆分后的路径下钻并执行；`segments` 至少有一段。
 pub(crate) fn run(segments: &[String], args: &[String], layout: &PathLayout) -> CommandResult {
     dispatch(ROOTS, segments, args, layout)
@@ -258,31 +287,37 @@ fn dispatch(
             available(roots)
         ));
     }
-    let Some(mut current) = roots.iter().copied().find(|node| node.name == first) else {
-        return Err(trf!(
-            "Unknown object: {}\nAvailable objects: {}",
-            "未知对象：{}\n可用对象：{}",
-            first,
-            available(roots)
-        ));
-    };
-
-    for (index, segment) in segments.iter().enumerate().skip(1) {
-        let parent = segments[..index].join(".");
-        if segment.is_empty() {
-            return Err(missing_property_name(&parent, current.children));
+    let mut current = match match_node(roots, first) {
+        Match::One(node) => node,
+        Match::Many(matches) => return Err(ambiguous_object(first, &matches)),
+        Match::None => {
+            return Err(trf!(
+                "Unknown object: {}\nAvailable objects: {}",
+                "未知对象：{}\n可用对象：{}",
+                first,
+                available(roots)
+            ));
         }
-        match current
-            .children
-            .iter()
-            .copied()
-            .find(|child| child.name == segment)
-        {
-            Some(child) => current = child,
-            None => {
+    };
+    // 规范路径：报错与提示一律用解析后的全名，不把用户敲的缩写带进文案。
+    let mut path: Vec<&'static str> = vec![current.name];
+
+    for segment in segments.iter().skip(1) {
+        if segment.is_empty() {
+            return Err(missing_property_name(&path.join("."), current.children));
+        }
+        match match_node(current.children, segment) {
+            Match::One(child) => {
+                current = child;
+                path.push(child.name);
+            }
+            Match::Many(matches) => {
+                return Err(ambiguous_property(segment, &path.join("."), &matches));
+            }
+            Match::None => {
                 return Err(unknown_property(
                     segment,
-                    &parent,
+                    &path.join("."),
                     current.children,
                     current.call.is_some(),
                 ));
@@ -292,7 +327,7 @@ fn dispatch(
 
     match &current.call {
         Some(callable) => (callable.run)(args, layout),
-        None => Err(not_a_function(&segments.join("."), current.children)),
+        None => Err(not_a_function(&path.join("."), current.children)),
     }
 }
 
@@ -317,6 +352,25 @@ fn missing_property_name(parent: &str, children: &[&Node]) -> String {
             available(children)
         )
     }
+}
+
+fn ambiguous_object(name: &str, matches: &[&str]) -> String {
+    trf!(
+        "Ambiguous object: {}\nMatches: {}\nHint: write the full name",
+        "对象有歧义：{}\n匹配：{}\n提示：写出完整名称",
+        name,
+        matches.join(", ")
+    )
+}
+
+fn ambiguous_property(name: &str, parent: &str, matches: &[&str]) -> String {
+    trf!(
+        "Ambiguous property: {} (on {})\nMatches: {}\nHint: write the full name",
+        "属性有歧义：{}（在 {} 上）\n匹配：{}\n提示：写出完整名称",
+        name,
+        parent,
+        matches.join(", ")
+    )
 }
 
 fn unknown_property(name: &str, parent: &str, children: &[&Node], callable: bool) -> String {
@@ -426,6 +480,50 @@ mod tests {
         children: &[&GROUP, &HELLO],
     }];
 
+    fn fail(_: &[String], _: &PathLayout) -> CommandResult {
+        Err("runner".to_string())
+    }
+
+    static RUN: Node = Node {
+        name: "run",
+        description: Text::new("Do nothing", "什么也不做"),
+        call: Some(Callable {
+            params: Text::new("", ""),
+            run: noop,
+        }),
+        children: &[],
+    };
+    static RUNNER: Node = Node {
+        name: "runner",
+        description: Text::new("Fail", "失败"),
+        call: Some(Callable {
+            params: Text::new("", ""),
+            run: fail,
+        }),
+        children: &[],
+    };
+    static EXACT_GROUP: Node = Node {
+        name: "exact",
+        description: Text::new("Group with an exact name and a longer prefix", "带精确名与更长前缀的组"),
+        call: None,
+        children: &[&RUN, &RUNNER],
+    };
+    static EXACT_ROOTS: &[&Node] = &[&EXACT_GROUP];
+
+    static WORK: Node = Node {
+        name: "work",
+        description: Text::new("Work", "work"),
+        call: None,
+        children: &[],
+    };
+    static WINDOW: Node = Node {
+        name: "window",
+        description: Text::new("Window", "window"),
+        call: None,
+        children: &[],
+    };
+    static TWO_ROOTS: &[&Node] = &[&WORK, &WINDOW];
+
     fn segments(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
     }
@@ -501,6 +599,79 @@ mod tests {
                 "cli.completion is an object, not a function\nUse completion.help to see the available properties"
                     .to_string()
             )
+        );
+    }
+
+    #[test]
+    fn unique_prefixes_resolve_at_every_level() {
+        assert!(
+            dispatch(SAMPLE_ROOTS, &segments(&["c", "g", "r"]), &[], &layout()).is_ok()
+        );
+        assert!(
+            dispatch(SAMPLE_ROOTS, &segments(&["cl", "he", "r"]), &[], &layout()).is_ok()
+        );
+    }
+
+    #[test]
+    fn an_exact_name_wins_over_longer_prefixes() {
+        // `run` 精确命中 `run`，不会因为 `runner` 也以 run 开头而歧义。
+        assert!(
+            dispatch(EXACT_ROOTS, &segments(&["exact", "run"]), &[], &layout()).is_ok()
+        );
+        assert_eq!(
+            dispatch(EXACT_ROOTS, &segments(&["exact", "ru"]), &[], &layout()).err(),
+            Some(
+                "Ambiguous property: ru (on exact)\nMatches: run, runner\nHint: write the full name"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn ambiguous_property_lists_the_candidates() {
+        assert_eq!(
+            run(&segments(&["cli", "c"]), &[], &layout()).err(),
+            Some(
+                "Ambiguous property: c (on cli)\nMatches: completion, command\nHint: write the full name"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn ambiguous_object_lists_the_candidates() {
+        assert_eq!(
+            dispatch(TWO_ROOTS, &segments(&["w"]), &[], &layout()).err(),
+            Some(
+                "Ambiguous object: w\nMatches: work, window\nHint: write the full name"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn error_paths_use_the_canonical_full_name() {
+        assert_eq!(
+            run(&segments(&["cli", "s", "nope"]), &[], &layout()).err(),
+            Some(
+                "Unknown property: nope (on cli.skill)\nAvailable properties: help, install, print"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            run(&segments(&["c", "s", "h", "x"]), &[], &layout()).err(),
+            Some(
+                "Unknown property: x (on cli.skill.help)\nHint: cli.skill.help has no properties; write arguments after a space"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn arguments_after_the_path_are_not_prefix_matched() {
+        assert_eq!(
+            run(&segments(&["cli", "h"]), &segments(&["h"]), &layout()).err(),
+            Some("help takes no arguments, got \"h\"".to_string())
         );
     }
 
