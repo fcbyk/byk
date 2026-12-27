@@ -40,10 +40,10 @@ def test_link_file_dir_is_target_dir(runner):
 
 
 def test_link_scoped_call_uses_link_key(runner):
-    """身份留在链接文件上：`--scope alias@ops` 可以调用"""
+    """身份留在链接文件上：`alias.run alias@ops` 可以调用"""
     bundle(runner, "proj/web/run.byk.json", {"hi": "echo scoped-ok"})
     runner.prepare_alias_file("ops", '"../../proj/web/run.byk.json"')
-    r = runner.run("--scope", "alias@ops", "hi")
+    r = runner.run("alias.run", "alias@ops", "hi")
     assert r.returncode == 0, r.stderr
     assert "scoped-ok" in r.stdout
 
@@ -54,7 +54,7 @@ def test_link_local_file(runner):
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "lib.byk.json").write_text('{"hi": "echo local-bundle"}', encoding="utf-8")
     (proj / "p.byk.json").write_text('"lib.byk.json"', encoding="utf-8")
-    r = runner.run("--scope", "work@p", "hi", cwd=str(proj))
+    r = runner.run("alias.run", "work@p", "hi", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert "local-bundle" in r.stdout
 
@@ -105,7 +105,7 @@ def test_link_array_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 1
     assert "not an array" in check.stdout
 
@@ -120,7 +120,7 @@ def test_link_empty_array_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 1
     assert "not an array" in check.stdout
 
@@ -141,7 +141,7 @@ def test_link_chain_is_rejected(runner):
     assert linked.returncode == 0, linked.stderr
     assert "from-bundle" in linked.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 1
     assert "limited to one level" in check.stdout
 
@@ -156,7 +156,7 @@ def test_link_missing_target_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 1
     assert "cannot load link target" in check.stdout
 
@@ -172,6 +172,6 @@ def test_link_target_private_honored(runner):
     merged = runner.run("priv")
     assert merged.returncode == 1
     assert "Alias not found" in merged.stderr
-    scoped = runner.run("--scope", "alias@ops", "priv")
+    scoped = runner.run("alias.run", "alias@ops", "priv")
     assert scoped.returncode == 0, scoped.stderr
     assert "private-ok" in scoped.stdout

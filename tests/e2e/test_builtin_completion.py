@@ -1,7 +1,7 @@
-"""`-c completion`：当前 shell 的补全集成。
+"""`cli.completion.*`：当前 shell 的补全集成。
 
 这里验证的是几件容易出错的事：
-- 状态页与 `-h` 同屏，脚本输出与 candidates 协议不依赖当前 shell；
+- 状态页与帮助页分开，脚本输出与 candidates 协议不依赖当前 shell；
 - `install` / `uninstall` 只增删标记块，文件其余字节原样保留（含 CRLF）；
 - 块内容过期时 `install` 原地更新；无标记的旧行不再当作 byk 的内容；
 - 符号链接写的是目标，链接本身不能变成普通文件；
@@ -15,29 +15,39 @@ import pytest
 BASH_PROFILE = "export PATH=/usr/local/bin:$PATH\n"
 
 BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell} 2>/dev/null); fi
+if command -v byk >/dev/null 2>&1; then source <(byk cli.completion.script {shell} 2>/dev/null); fi
 # End of byk cli completions
 """
 
 PWSH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh 2>$null | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk cli.completion.script pwsh 2>$null | Out-String | Invoke-Expression }
 # End of byk cli completions
 """
 
-WINDOWS_POWERSHELL_BLOCK = PWSH_BLOCK.replace("completion pwsh", "completion powershell")
+WINDOWS_POWERSHELL_BLOCK = PWSH_BLOCK.replace("script pwsh", "script powershell")
 
 FISH_BLOCK = """# The following lines have been added by byk to enable byk cli completions.
 if command -v byk >/dev/null 2>&1
-    byk -c completion fish 2>/dev/null | source
+    byk cli.completion.script fish 2>/dev/null | source
 end
 # End of byk cli completions
 """
 
 
 def completion_cmd(runner, *args, env=None, shell="/bin/zsh"):
-    """跑一条 `-c completion` 命令，环境固定当前 shell 为 zsh。"""
+    """跑一条 `cli.completion.*` 命令，环境固定当前 shell 为 zsh。"""
+    if not args:
+        command = ("cli.completion.status",)
+    elif args[0] in ("install", "uninstall", "status"):
+        command = (f"cli.completion.{args[0]}", *args[1:])
+    elif args[0] == "candidates":
+        command = ("cli.completion.candidates", *args[1:])
+    elif args[0] == "-h":
+        command = ("cli.completion.help",)
+    else:
+        command = ("cli.completion.script", *args)
     return runner.run(
-        "-c", "completion", *args, env={"SHELL": shell, "ZDOTDIR": "", **(env or {})}
+        *command, env={"SHELL": shell, "ZDOTDIR": "", **(env or {})}
     )
 
 
@@ -54,23 +64,18 @@ def test_status_points_at_the_startup_file(runner):
     assert f"FilePath: {runner.home / '.zshrc'}" in result.stdout
     assert "Shell: zsh (from $SHELL)" in result.stdout
     assert "Completion: not installed" in result.stdout
-    # 同屏的 Commands 就是「怎么装」
-    assert "  install " in result.stdout
-    assert "  add " not in result.stdout
 
 
-def test_bare_call_is_the_help_page(runner):
-    # 不带参数不该另开一屏：状态与用法同屏，两个入口必须是同一份输出
-    bare = completion_cmd(runner)
+def test_status_is_not_the_help_page(runner):
+    status = completion_cmd(runner)
     help_page = completion_cmd(runner, "-h")
 
-    assert bare.returncode == 0
-    assert bare.stdout == help_page.stdout
-    # 状态在前，用法定在后
-    assert bare.stdout.index("Completion:") < bare.stdout.index("Usage:")
-    assert "Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]" in bare.stdout
-    assert "zsh, bash, fish, powershell" in bare.stdout
-    assert "--json" not in bare.stdout
+    assert status.returncode == 0
+    assert help_page.returncode == 0
+    assert "Completion: not installed" in status.stdout
+    assert "Usage:" not in status.stdout
+    assert "completion.install()" in help_page.stdout
+    assert "completion.script(shell: zsh | bash | fish | powershell | pwsh)" in help_page.stdout
 
 
 def test_the_block_reads_like_prose(runner):
@@ -317,8 +322,7 @@ def test_install_rejects_a_shell_argument_and_says_where_to_run_it(runner):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "`install` takes no arguments" in result.stderr
-    assert "Hint: run `byk -c completion install` from bash" in result.stderr
+    assert 'cli.completion.install takes no arguments, got "bash"' in result.stderr
     # 一句都不落盘：参数这一层就挡住了
     assert not (runner.home / ".bash_profile").exists()
     assert not (runner.home / ".zshrc").exists()
@@ -328,7 +332,7 @@ def test_install_rejects_unknown_extra_arguments(runner):
     result = completion_cmd(runner, "install", "extra")
 
     assert result.returncode == 1
-    assert 'Hint: drop "extra"' in result.stderr
+    assert 'cli.completion.install takes no arguments, got "extra"' in result.stderr
     assert not (runner.home / ".zshrc").exists()
 
 
@@ -336,15 +340,21 @@ def test_uninstall_rejects_arguments(runner):
     result = completion_cmd(runner, "uninstall", "bash")
 
     assert result.returncode == 1
-    assert "`uninstall` takes no arguments" in result.stderr
+    assert 'cli.completion.uninstall takes no arguments, got "bash"' in result.stderr
 
 
-def test_install_help_is_the_same_status_page(runner):
-    bare = completion_cmd(runner)
-    help_page = completion_cmd(runner, "install", "-h")
+def test_help_lists_all_functions_without_writing_files(runner):
+    help_page = completion_cmd(runner, "-h")
 
     assert help_page.returncode == 0
-    assert help_page.stdout == bare.stdout
+    for line in (
+        "completion.status()",
+        "completion.install()",
+        "completion.uninstall()",
+        "completion.candidates(...args: string[])",
+        "completion.script(shell: zsh | bash | fish | powershell | pwsh)",
+    ):
+        assert line in help_page.stdout
     assert not (runner.home / ".zshrc").exists()
 
 
@@ -353,27 +363,27 @@ def test_script_rejects_extra_arguments(runner):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "takes one shell" in result.stderr
+    assert 'cli.completion.script takes at most 1 argument (shell), got extra "extra"' in result.stderr
 
 
 def test_script_output_for_each_shell(runner):
     zsh = completion_cmd(runner, "zsh")
     assert zsh.returncode == 0, zsh.stderr
     assert zsh.stdout.startswith("_byk() {")
-    assert "byk -c completion candidates --delegate --with-descriptions --" in zsh.stdout
+    assert "byk cli.completion.candidates --delegate --with-descriptions --" in zsh.stdout
 
     bash = completion_cmd(runner, "bash")
     assert bash.returncode == 0, bash.stderr
-    assert "byk -c completion candidates --" in bash.stdout
+    assert "byk cli.completion.candidates --" in bash.stdout
 
     fish = completion_cmd(runner, "fish")
     assert fish.returncode == 0, fish.stderr
-    assert "byk -c completion candidates --" in fish.stdout
+    assert "byk cli.completion.candidates --" in fish.stdout
 
     powershell = completion_cmd(runner, "powershell")
     assert powershell.returncode == 0, powershell.stderr
     assert "Register-ArgumentCompleter" in powershell.stdout
-    assert "'-c', 'completion', 'candidates', '--with-descriptions'" in powershell.stdout
+    assert "'cli.completion.candidates', '--with-descriptions'" in powershell.stdout
     assert "$arguments += '--'" in powershell.stdout
     assert powershell.stdout.isascii()
 
@@ -400,7 +410,7 @@ def test_script_output_does_not_need_a_supported_current_shell(runner):
     assert "_byk() {" in result.stdout
 
 
-def test_no_startup_file_still_lists_commands(runner):
+def test_no_startup_file_still_reports_status(runner):
     # 父进程是 pytest 的 python，认不出就交给 $SHELL；$SHELL 写着 sh 是有意义的
     status = completion_cmd(runner, shell="/bin/sh")
 
@@ -409,18 +419,14 @@ def test_no_startup_file_still_lists_commands(runner):
     assert "Shell: sh (from $SHELL)" in status.stdout
     assert "Completion: not available" in status.stdout
     assert "Only zsh, bash, fish and PowerShell have a startup file byk can edit" in status.stdout
-    # script 与 candidates 不依赖当前 shell，用法和命令表照列
-    assert "Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]" in status.stdout
-    assert "zsh, bash, fish, powershell" in status.stdout
     assert not (runner.home / ".zshrc").exists()
 
 
-def test_help_without_a_startup_file_matches_the_bare_form(runner):
-    bare = completion_cmd(runner, shell="/bin/sh")
+def test_help_without_a_startup_file_works(runner):
     help_page = completion_cmd(runner, "-h", shell="/bin/sh")
 
-    assert bare.stdout == help_page.stdout
-    assert "Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]" in help_page.stdout
+    assert help_page.returncode == 0
+    assert "completion.script(shell: zsh | bash | fish | powershell | pwsh)" in help_page.stdout
 
 
 def test_modifying_without_a_startup_file_fails(runner):
@@ -440,11 +446,13 @@ def test_modifying_without_a_startup_file_fails(runner):
 
 def test_candidates_protocol_via_double_dash(runner):
     result = completion_cmd(
-        runner, "candidates", "--with-descriptions", "--", "-c", "comp"
+        runner, "candidates", "--with-descriptions", "--", "cli.hash.lo"
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["completion\tmanage shell completion"]
+    assert result.stdout.splitlines() == [
+        "cli.hash.lock\tEnable the hash lock, reusing the existing lock file"
+    ]
 
 
 def test_candidates_double_dash_protects_a_help_like_word(runner):
@@ -459,7 +467,7 @@ def test_candidates_help_is_available(runner):
     result = completion_cmd(runner, "candidates", "-h")
 
     assert result.returncode == 0, result.stderr
-    assert "Usage: byk -c completion candidates [OPTIONS] -- <words...>" in result.stdout
+    assert "Usage: byk cli.completion.candidates [OPTIONS] -- <words...>" in result.stdout
     assert "--with-descriptions" in result.stdout
     assert "--after-space" in result.stdout
     assert "--delegate" in result.stdout
@@ -471,14 +479,13 @@ def test_completion_completes_its_own_commands(runner):
         assert result.returncode == 0, result.stderr
         return result.stdout.split()
 
-    assert complete("-c", "completion", "") == [
-        "install",
-        "uninstall",
-        "zsh",
-        "bash",
-        "fish",
-        "powershell",
+    assert complete("cli.completion.") == [
+        "cli.completion.candidates",
+        "cli.completion.help",
+        "cli.completion.install",
+        "cli.completion.script",
+        "cli.completion.status",
+        "cli.completion.uninstall",
     ]
-    assert complete("-c", "completion", "i") == ["install"]
-    # shell 由运行环境决定，不补一个别的 shell 当参数
-    assert complete("-c", "completion", "install", "") == []
+    assert complete("cli.completion.i") == ["cli.completion.install"]
+    assert complete("cli.completion.script", "z") == ["zsh"]

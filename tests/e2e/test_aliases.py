@@ -30,7 +30,7 @@ def test_file_dir_independent_of_cwd(runner):
         '{"w": {"--cmd": "echo ${file_dir}", "--cwd": "%s"}}' % build,
         encoding="utf-8",
     )
-    r = runner.run("--scope", "work@p", "w", cwd=str(proj))
+    r = runner.run("alias.run", "work@p", "w", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert str(proj) in r.stdout
     assert str(build) not in r.stdout
@@ -151,7 +151,7 @@ def test_invalid_var_name_warns(runner):
     assert r.stderr == ""
     assert "ok" in r.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 1
     assert "9bad" in check.stdout
 
@@ -188,15 +188,15 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     r = runner.run("hello", cwd=str(work))
     assert r.returncode != 0
     assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "byk --scope alias@g hello" in r.stderr
-    assert "byk --scope work@p hello" in r.stderr
+    assert "byk alias.run alias@g hello" in r.stderr
+    assert "byk alias.run work@p hello" in r.stderr
 
-    # 各取所需：用 --scope 指定文件
-    local = runner.run("--scope", "work@p", "hello", cwd=str(work))
+    # 各取所需：用 alias.run 指定文件
+    local = runner.run("alias.run", "work@p", "hello", cwd=str(work))
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("--scope", "alias@g", "hello", cwd=str(work))
+    global_one = runner.run("alias.run", "alias@g", "hello", cwd=str(work))
     assert global_one.returncode == 0, global_one.stderr
     assert "alias-hi" in global_one.stdout
 
@@ -243,8 +243,8 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
         result = runner.run(*args, cwd=str(work))
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "byk --scope alias@g dev" in result.stderr
-        assert "byk --scope work@p dev" in result.stderr
+        assert "byk alias.run alias@g dev" in result.stderr
+        assert "byk alias.run work@p dev" in result.stderr
 
     dashboard = runner.run(cwd=str(work))
     assert dashboard.returncode == 0, dashboard.stderr
@@ -253,7 +253,7 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
 
 
 def test_private_file_needs_scope(runner):
-    """--private: true 的文件不参与合并，只能用 --scope 指定它"""
+    """--private: true 的文件不参与合并，只能用 alias.run 指定它"""
     work = runner.home / "proj3"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text(
@@ -263,7 +263,7 @@ def test_private_file_needs_scope(runner):
     r = runner.run("hidden", cwd=str(work))
     assert r.returncode != 0
 
-    r2 = runner.run("--scope", "work@p", "hidden", cwd=str(work))
+    r2 = runner.run("alias.run", "work@p", "hidden", cwd=str(work))
     assert r2.returncode == 0, r2.stderr
     assert "hidden" in r2.stdout
 
@@ -276,7 +276,7 @@ def test_retired_builtin_names_are_not_checked(runner):
     assert r.returncode == 0, r.stderr
     assert "/x" in r.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run("alias.check")
     assert check.returncode == 0
     assert "no longer a built-in" not in check.stdout
 
@@ -361,11 +361,11 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
         "stem": "tool",
     }
     for key, value in expected.items():
-        r = runner.run("--scope", "work@tool", key, cwd=str(proj))
+        r = runner.run("alias.run", "work@tool", key, cwd=str(proj))
         assert r.returncode == 0, r.stderr
         assert r.stdout.strip() == value
 
-    r = runner.run("--scope", "work@tool", "venv", cwd=str(proj))
+    r = runner.run("alias.run", "work@tool", "venv", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     out = r.stdout.strip()
     assert out.startswith(f"{python} -m venv ")
@@ -382,7 +382,7 @@ def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
         json.dumps({"init": "${init_deps}"}), encoding="utf-8"
     )
 
-    r = runner.run("--scope", "work@tool", "init", cwd=str(proj))
+    r = runner.run("alias.run", "work@tool", "init", cwd=str(proj))
     assert r.returncode == 0, r.stderr
 
     deps = proj / ".byk_deps" / "tool"
@@ -392,6 +392,6 @@ def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
 
     # 目录已存在时仍要写 .gitignore（Windows 上 if 的 & 链不能被条件吞掉）
     gitignore.unlink()
-    r = runner.run("--scope", "work@tool", "init", cwd=str(proj))
+    r = runner.run("alias.run", "work@tool", "init", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert gitignore.read_text(encoding="utf-8").strip() == "*"

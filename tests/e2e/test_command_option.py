@@ -1,56 +1,34 @@
-"""E2E —— 全局选项 `-c` 显式运行内置命令"""
+"""E2E —— 旧 `-c` 全局入口已移除，首词只认对象路径与别名"""
 
 
-def test_command_option_runs_a_builtin(runner):
+def test_legacy_command_option_is_an_unknown_option(runner):
     r = runner.run("-c", "paths")
-    assert r.returncode == 0, r.stderr
-    assert "CLI Home:" in r.stdout
+
+    assert r.returncode == 1
+    assert "Unknown option: -c" in r.stderr
+    assert r.stdout == ""
 
 
-def test_long_command_option_is_not_an_option(runner):
-    # 只剩 `-c`：`--command` 回到普通词，不再有第二种形态
+def test_long_command_option_is_an_unknown_option(runner):
     r = runner.run("--command", "paths")
 
     assert r.returncode == 1
     assert "Unknown option: --command" in r.stderr
+    assert r.stdout == ""
 
 
-def test_command_option_passes_arguments_through(runner):
-    r = runner.run("-c", "list")
-    plain = runner.run("-c", "list")
-
-    assert r.returncode == plain.returncode
-    assert r.stdout == plain.stdout
-
-
-def test_list_says_none_when_the_space_is_empty(runner):
-    r = runner.run("-c", "list", cwd=str(runner.home))
-
-    assert r.returncode == 0, r.stderr
-    assert r.stdout == "none\n"
-
-
-def test_bare_command_option_lists_the_builtins(runner):
-    r = runner.run("-c")
-
-    assert r.returncode == 0, r.stderr
-    assert "Usage: byk -c [COMMAND] [ARGS]..." in r.stdout
-    assert "Commands:" in r.stdout
-    for name in ("check", "completion", "config", "file", "list", "paths", "resolve"):
-        assert name in r.stdout
-
-
-def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
-    # 有同名别名也不影响：`-c` 只在内置命令表里找
+def test_unknown_option_does_not_fall_back_to_an_alias(runner):
     runner.prepare_alias_json("tools", {"nope": "echo nope"})
     r = runner.run("-c", "nope")
 
     assert r.returncode == 1
-    assert "Unknown builtin: nope" in r.stderr
+    assert "Unknown option: -c" in r.stderr
+    assert r.stdout == ""
 
 
-def test_command_option_and_scope_are_mutually_exclusive(runner):
-    r = runner.run("--scope", "alias@ops", "-c", "resolve")
+def test_command_option_after_double_dash_is_an_alias_word(runner):
+    # `--` 结束全局选项：`-c` 回到普通词，按别名查找失败
+    r = runner.run("--", "-c", "list")
 
     assert r.returncode == 1
-    assert "--scope and -c cannot be combined" in r.stderr
+    assert "Alias not found" in r.stderr
