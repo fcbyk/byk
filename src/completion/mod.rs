@@ -1,10 +1,11 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
 mod detect;
+mod object;
 pub(crate) mod ops;
 mod rc;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::i18n::{tr, trf};
 use crate::model::{Command, MergedNode, Mode, PathLayout};
@@ -41,6 +42,7 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
 
     // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
     if resolved.candidates.is_empty()
+        && !object::is_object_mode(&args)
         && let Some(target) = delegation_target(&args, layout)
     {
         if let Some(inner) = byk_target_words(&target, &args) {
@@ -64,21 +66,25 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     };
 
     for candidate in &resolved.candidates {
-        println!(
-            "{}",
-            format_candidate(
-                candidate,
-                with_descriptions,
-                descriptions.get(candidate).map(String::as_str),
-            )
+        let line = format_candidate(
+            candidate,
+            with_descriptions,
+            descriptions.get(candidate).map(String::as_str),
         );
+        // `\x02` 前缀告诉 shell：补完这个候选不要追加空格（对象节点，等用户自己敲 `.`）。
+        if resolved.no_space.contains(candidate) {
+            println!("\x02{}", line);
+        } else {
+            println!("{}", line);
+        }
     }
 }
 
-/// 补全结果：候选列表 + 别名候选的摘要描述。
+/// 补全结果：候选列表、别名候选的摘要描述、补完不加空格的候选。
 struct ResolvedCompletion {
     candidates: Vec<String>,
     descriptions: HashMap<String, String>,
+    no_space: HashSet<String>,
 }
 
 /// 动态描述：文件 key 给别名文件路径。
@@ -159,6 +165,9 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     };
 
     if prev.is_empty() {
+        if partial.contains('.') {
+            return object::complete(args);
+        }
         return top_level_completion(partial, layout);
     }
 
@@ -167,15 +176,22 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return merged_top_level_completion(partial, layout);
     }
 
+    // 第一词含点即对象模式；与别名合并空间无关。
+    if object::is_object_mode(args) {
+        return object::complete(args);
+    }
+
     if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
         return ResolvedCompletion {
             candidates,
             descriptions,
+            no_space: HashSet::new(),
         };
     }
     ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+        no_space: HashSet::new(),
     }
 }
 
@@ -306,6 +322,7 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
                 .map(|f| f.to_string())
                 .collect(),
             descriptions: HashMap::new(),
+            no_space: HashSet::new(),
         };
     }
 
@@ -320,6 +337,7 @@ fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCo
     let mut result = ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+        no_space: HashSet::new(),
     };
     collect_node_completion_into(&merged, partial, &mut result);
     result
@@ -332,6 +350,7 @@ fn collect_node_completion(
     let mut result = ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+        no_space: HashSet::new(),
     };
     collect_node_completion_into(nodes, partial, &mut result);
     (result.candidates, result.descriptions)
@@ -372,8 +391,8 @@ fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> 
 
 /// zsh 脚本。单独放常量，免得 `print!` 的格式串把每个 `{}` 都当占位符。
 const ZSH: &str = r##"_byk() {
-    local -a lines target items
-    local line value desc tab=$'\t'
+    local -a lines target items nospace
+    local line value desc item nospace_flag=0 tab=$'\t'
 
     lines=( ${(f)"$(byk cli.completion.candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
@@ -392,16 +411,31 @@ const ZSH: &str = r##"_byk() {
 
     for line in "${lines[@]}"; do
         [[ -z ${line} ]] && continue
+        nospace_flag=0
+        if [[ ${line} == $'\x02'* ]]; then
+            nospace_flag=1
+            line=${line#$'\x02'}
+        fi
         value=${line%%${tab}*}
         if [[ ${line} == *${tab}* ]]; then
             desc=${line#*${tab}}
-            items+=("${value//:/\\:}:${desc}")
+            item="${value//:/\\:}:${desc}"
         else
-            items+=("${value}")
+            item="${value}"
+        fi
+        # 对象节点（如 cli.skill）补完不加空格，等用户自己敲 `.` 接着下钻
+        if (( nospace_flag )); then
+            nospace+=("${item}")
+        else
+            items+=("${item}")
         fi
     done
 
-    if (( ${#items} )); then
+    if (( ${#nospace} && ${#items} )); then
+        _describe 'byk' items -- nospace -S ''
+    elif (( ${#nospace} )); then
+        _describe 'byk' nospace -S ''
+    elif (( ${#items} )); then
         _describe 'byk' items
     else
         # 没有候选就是没有：不置这个标记，comp 会接着拿当前目录的文件来补
@@ -425,8 +459,8 @@ fn print_zsh() {
 fn print_bash() {
     print!(
         r##"_byk_completion() {{
-    local i cur="" w glue=0
-    local -a words
+    local i cur="" w glue=0 line flag
+    local -a words flags
     # Git Bash 的 COMP_WORDBREAKS 含 @：`work@demo` 在 COMP_WORDS 里被切成
     # local / @ / demo。纯分隔符拼回前一个词，紧跟其后的部分也接着拼
     for ((i = 1; i <= COMP_CWORD; i++)); do
@@ -458,7 +492,19 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk cli.completion.candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=()
+    while IFS= read -r line; do
+        [[ -z $line ]] && continue
+        flag=0
+        if [[ $line == $'\x02'* ]]; then
+            flag=1
+            line=${{line#$'\x02'}}
+        fi
+        if [[ $line == "$cur"* ]]; then
+            COMPREPLY+=("$line")
+            flags+=("$flag")
+        fi
+    done < <(byk cli.completion.candidates -- "${{words[@]}}" 2>/dev/null)
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -470,6 +516,10 @@ fn print_bash() {
         for i in "${{!COMPREPLY[@]}}"; do
             [[ ${{COMPREPLY[i]}} == "$prefix"* ]] && COMPREPLY[i]="${{COMPREPLY[i]#"$prefix"}}"
         done
+    fi
+    # 对象节点候选补完不能加空格，等用户自己敲 `.`；bash 3.2 没有 compopt
+    if [[ ${{#COMPREPLY[@]}} -eq 1 && ${{flags[0]:-0}} -eq 1 ]] && type compopt >/dev/null 2>&1; then
+        compopt -o nospace
     fi
 }}
 
@@ -483,7 +533,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk cli.completion.candidates -- "$words" 2>/dev/null
+    byk cli.completion.candidates -- "$words" 2>/dev/null | string replace -r '^\x02' ''
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -524,6 +574,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         }
         foreach ($line in $lines) {
             if (-not $line) { continue }
+            if ($line[0] -eq [char]2) { $line = $line.Substring(1) }
             $pair = $line -split "`t", 2
             $tooltip = if ($pair.Count -gt 1) { $pair[1] } else { $pair[0] }
             [System.Management.Automation.CompletionResult]::new($pair[0], $pair[0], 'ParameterValue', $tooltip)
@@ -1035,6 +1086,190 @@ mod tests {
 
         assert_eq!(delegation_target(&words(&["grp", ""]), &env.layout), None);
         assert_eq!(delegation_target(&words(&["nope", ""]), &env.layout), None);
+    }
+
+    #[test]
+    fn object_path_lists_direct_children_without_dots() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli."]), &env.layout);
+        assert_eq!(
+            resolved.candidates,
+            vec![
+                "cli.alias",
+                "cli.command",
+                "cli.completion",
+                "cli.hash",
+                "cli.help",
+                "cli.lang",
+                "cli.main",
+                "cli.paths",
+                "cli.proxy",
+                "cli.skill",
+            ]
+        );
+        // 对象节点补完不加空格（用户自己敲点），可调用叶子正常加空格
+        assert!(resolved.no_space.contains("cli.alias"));
+        assert!(resolved.no_space.contains("cli.hash"));
+        assert!(!resolved.no_space.contains("cli.help"));
+        assert!(!resolved.no_space.contains("cli.lang"));
+    }
+
+    #[test]
+    fn object_path_descends_and_filters_by_prefix() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["cli.skill."]), &env.layout),
+            vec!["cli.skill.help", "cli.skill.install", "cli.skill.print"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.c"]), &env.layout),
+            vec!["cli.command", "cli.completion"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.sk"]), &env.layout),
+            vec!["cli.skill"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.skill.in"]), &env.layout),
+            vec!["cli.skill.install"]
+        );
+
+        let alias = candidates(&words(&["alias."]), &env.layout);
+        assert!(alias.contains(&"alias.domain".to_string()));
+        assert!(alias.contains(&"alias.help".to_string()));
+        let nested = candidates(&words(&["cli.alias."]), &env.layout);
+        assert!(nested.contains(&"cli.alias.domain".to_string()));
+        assert!(nested.contains(&"cli.alias.legacyResolve".to_string()));
+    }
+
+    #[test]
+    fn object_path_keeps_abbreviated_parent_in_candidates() {
+        let env = TestEnv::new();
+        assert_eq!(candidates(&words(&["c.sk"]), &env.layout), vec!["c.skill"]);
+        let root = candidates(&words(&["c."]), &env.layout);
+        assert!(root.contains(&"c.hash".to_string()));
+        assert!(root.contains(&"c.help".to_string()));
+        // shell 按当前词前缀过滤，候选必须保留用户已敲的缩写父路径
+        assert!(root.iter().all(|candidate| candidate.starts_with("c.")));
+        let nested = candidates(&words(&["cli.sk."]), &env.layout);
+        assert_eq!(
+            nested,
+            vec!["cli.sk.help", "cli.sk.install", "cli.sk.print"]
+        );
+        assert!(
+            nested
+                .iter()
+                .all(|candidate| candidate.starts_with("cli.sk."))
+        );
+        assert!(candidates(&words(&["nope."]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.nope."]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.."]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn object_path_candidates_carry_description() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli.skill."]), &env.layout);
+        let description = resolved
+            .descriptions
+            .get("cli.skill.install")
+            .expect("description for cli.skill.install");
+        assert!(!description.is_empty());
+        assert!(!description.contains('\n'));
+    }
+
+    #[test]
+    fn enum_values_complete_for_fixed_signature_functions() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["cli.lang", ""]), &env.layout),
+            vec!["zh", "en", "auto"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.lang", "z"]), &env.layout),
+            vec!["zh"]
+        );
+        // 参数名不补：`c` 不是枚举值前缀，就没有候选
+        assert!(candidates(&words(&["cli.lang", "c"]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.lang", "zh", ""]), &env.layout).is_empty());
+        assert_eq!(
+            candidates(&words(&["alias.check", "j"]), &env.layout),
+            vec!["json"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", ""]), &env.layout),
+            vec!["reuse", "rebuild"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "reuse", ""]), &env.layout),
+            vec!["true", "false"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "reuse", "t"]), &env.layout),
+            vec!["true"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.proxy.github", ""]), &env.layout),
+            vec!["direct", "ghproxy"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.completion.script", ""]), &env.layout),
+            vec!["zsh", "bash", "fish", "powershell", "pwsh"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.list", ""]), &env.layout),
+            vec!["text", "json"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.domain.add", "proj", "~/p", ""]),
+                &env.layout
+            ),
+            vec!["true", "false"]
+        );
+    }
+
+    #[test]
+    fn named_parameter_value_completion_keeps_full_token_and_respects_slots() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["cli.lang", "code=z"]), &env.layout),
+            vec!["code=zh"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.lang", "code="]), &env.layout),
+            vec!["code=zh", "code=en", "code=auto"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.check", "format=j"]), &env.layout),
+            vec!["format=json"]
+        );
+        // 命名参数先占槽，位置 token 只填剩余槽位
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "yes=true", ""]), &env.layout),
+            vec!["reuse", "rebuild"]
+        );
+        assert!(candidates(&words(&["cli.hash.lock", "yes=true", "yes="]), &env.layout).is_empty());
+        assert!(
+            candidates(&words(&["cli.hash.lock", "reuse", "true", ""]), &env.layout).is_empty()
+        );
+    }
+
+    #[test]
+    fn object_mode_has_no_candidates_for_rest_or_object_or_unknown() {
+        let env = TestEnv::new();
+        assert!(candidates(&words(&["alias.file", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["alias.run", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.skill", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.help", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["nope.x", ""]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn shell_scripts_handle_no_space_marker() {
+        assert!(ZSH.contains("\\x02"));
+        assert!(ZSH.contains("-S ''"));
+        assert!(POWERSHELL.contains("[char]2"));
     }
 
     #[test]

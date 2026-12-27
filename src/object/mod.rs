@@ -579,10 +579,10 @@ pub(crate) static CLI: Node = Node {
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
-static ROOTS: &[&Node] = &[&CLI, &ALIAS];
+pub(crate) static ROOTS: &[&Node] = &[&CLI, &ALIAS];
 
 /// 一段名字的匹配结果：精确或唯一前缀命中、多个前缀候选、完全没命中。
-enum Match {
+pub(crate) enum Match {
     One(&'static Node),
     Many(Vec<&'static str>),
     None,
@@ -592,7 +592,7 @@ enum Match {
 ///
 /// 与 `-c` 的 `resolve_name` 同一套规矩：写了全名就命中自己；前缀只有唯一
 /// 候选才命中，多个候选报歧义，零个候选报未知。
-fn match_node(nodes: &[&'static Node], segment: &str) -> Match {
+pub(crate) fn match_node(nodes: &[&'static Node], segment: &str) -> Match {
     if let Some(node) = nodes.iter().copied().find(|node| node.name == segment) {
         return Match::One(node);
     }
@@ -629,7 +629,7 @@ pub(crate) fn same_object(left: &str, right: &str) -> bool {
 }
 
 /// 按对象路径找到节点；解析不了返回 `None`。
-fn resolve_node(input: &str) -> Option<&'static Node> {
+pub(crate) fn resolve_node(input: &str) -> Option<&'static Node> {
     let segments: Vec<&str> = input.split('.').collect();
     if segments.iter().any(|segment| segment.is_empty()) {
         return None;

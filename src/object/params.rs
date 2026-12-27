@@ -191,7 +191,7 @@ fn finish(path: &str, named: &[Param], values: &mut [Option<String>]) -> Result<
 }
 
 /// `name=value` 形态：按第一个 `=` 拆，左边必须是标识符。
-fn split_named(token: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_named(token: &str) -> Option<(&str, &str)> {
     let (key, value) = token.split_once('=')?;
     is_identifier(key).then_some((key, value))
 }
