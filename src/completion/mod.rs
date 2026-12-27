@@ -255,11 +255,7 @@ fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> Re
 
     match builtin::resolve_name(name).and_then(|command| {
         let args = &words[1..];
-        if command == "resolve" && args.iter().any(|arg| arg == "--") {
-            Some(merged_top_level_completion(partial, layout).candidates)
-        } else {
-            builtin_candidates(command, args, partial, layout)
-        }
+        builtin_candidates(command, args, partial, layout)
     }) {
         Some(candidates) => ResolvedCompletion {
             candidates,
@@ -281,7 +277,6 @@ fn builtin_candidates(
         "file" => builtin::file::complete::complete(args, partial, layout),
         "hash" => Some(builtin::hash::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
-        "resolve" => Some(builtin::resolve::complete(args, partial)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
     }

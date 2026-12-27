@@ -1,7 +1,7 @@
 //! `cli.alias.resolve` / `cli.alias.legacyResolve`：只解析不执行，结果以 JSON 输出。
 //!
 //! `cli.alias.resolve` 的参数与 `byk <args>` 相同（走主语法）；`cli.alias.legacyResolve` 只处理
-//! 旧式点号文件寻址 `DOMAIN@NAME.alias.path`。命中别名时输出与 `-c resolve` 相同的
+//! 旧式点号文件寻址 `DOMAIN@NAME.alias.path`。命中别名时输出与 `alias.resolve` 相同的
 //! 详细 JSON，其余情况输出单个 JSON 字符串。
 
 use super::params::{Param, Parsed};
@@ -121,7 +121,7 @@ mod tests {
             &[][..],
             &["-h"][..],
             &["-V"][..],
-            &["-c", "check"][..],
+            &["--nope"][..],
             &["cli.help"][..],
         ] {
             let text = resolve_text(&args(values), &layout).unwrap();
