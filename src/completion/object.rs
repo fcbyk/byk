@@ -319,7 +319,8 @@ fn value_completion(params: &'static [Param], words: &[String]) -> ResolvedCompl
         };
     }
 
-    // 当前词是位置值：先填掉已有位置 token，再取下一个未占用槽位的枚举值。
+    // 当前词是位置值：先填掉已有位置 token，再取下一个未占用槽位的枚举值，
+    // 以及所有未占用参数的 `name=` 命名写法（带 `=` 与值区分，且补完不加空格）。
     let mut filled = named_used;
     for _ in positional_tokens {
         let Some(index) = filled.iter().position(|used| !used) else {
@@ -327,19 +328,23 @@ fn value_completion(params: &'static [Param], words: &[String]) -> ResolvedCompl
         };
         filled[index] = true;
     }
-    let Some(next) = filled.iter().position(|used| !used) else {
-        return empty();
-    };
-    let candidates = static_values(&params[next])
-        .into_iter()
-        .filter(|value| value.starts_with(current.as_str()))
-        .map(str::to_string)
-        .collect();
-    ResolvedCompletion {
-        candidates,
-        descriptions: HashMap::new(),
-        no_space: HashSet::new(),
+    let mut result = empty();
+    if let Some(next) = filled.iter().position(|used| !used) {
+        result.candidates = static_values(&params[next])
+            .into_iter()
+            .filter(|value| value.starts_with(current.as_str()))
+            .map(str::to_string)
+            .collect();
     }
+    for (index, param) in params.iter().enumerate() {
+        if filled[index] || !param.name.starts_with(current.as_str()) {
+            continue;
+        }
+        let candidate = format!("{}=", param.name);
+        result.no_space.insert(candidate.clone());
+        result.candidates.push(candidate);
+    }
+    result
 }
 
 /// 参数类型的静态取值：`a | b` 拆枚举，`boolean` 给 true/false，其余类型不补。

@@ -1188,14 +1188,16 @@ mod tests {
         let env = TestEnv::new();
         assert_eq!(
             candidates(&words(&["cli.lang", ""]), &env.layout),
-            vec!["zh", "en", "auto"]
+            vec!["zh", "en", "auto", "code="]
         );
         assert_eq!(
             candidates(&words(&["cli.lang", "z"]), &env.layout),
             vec!["zh"]
         );
-        // 参数名不补：`c` 不是枚举值前缀，就没有候选
-        assert!(candidates(&words(&["cli.lang", "c"]), &env.layout).is_empty());
+        assert_eq!(
+            candidates(&words(&["cli.lang", "c"]), &env.layout),
+            vec!["code="]
+        );
         assert!(candidates(&words(&["cli.lang", "zh", ""]), &env.layout).is_empty());
         assert_eq!(
             candidates(&words(&["alias.check", "j"]), &env.layout),
@@ -1203,11 +1205,11 @@ mod tests {
         );
         assert_eq!(
             candidates(&words(&["cli.hash.lock", ""]), &env.layout),
-            vec!["reuse", "rebuild"]
+            vec!["reuse", "rebuild", "mode=", "yes="]
         );
         assert_eq!(
             candidates(&words(&["cli.hash.lock", "reuse", ""]), &env.layout),
-            vec!["true", "false"]
+            vec!["true", "false", "yes="]
         );
         assert_eq!(
             candidates(&words(&["cli.hash.lock", "reuse", "t"]), &env.layout),
@@ -1215,22 +1217,22 @@ mod tests {
         );
         assert_eq!(
             candidates(&words(&["cli.proxy.github", ""]), &env.layout),
-            vec!["direct", "ghproxy"]
+            vec!["direct", "ghproxy", "mode="]
         );
         assert_eq!(
             candidates(&words(&["cli.completion.script", ""]), &env.layout),
-            vec!["zsh", "bash", "fish", "powershell", "pwsh"]
+            vec!["zsh", "bash", "fish", "powershell", "pwsh", "shell="]
         );
         assert_eq!(
             candidates(&words(&["alias.domain.list", ""]), &env.layout),
-            vec!["text", "json"]
+            vec!["text", "json", "format="]
         );
         assert_eq!(
             candidates(
                 &words(&["alias.domain.add", "proj", "~/p", ""]),
                 &env.layout
             ),
-            vec!["true", "false"]
+            vec!["true", "false", "merge="]
         );
     }
 
@@ -1252,11 +1254,47 @@ mod tests {
         // 命名参数先占槽，位置 token 只填剩余槽位
         assert_eq!(
             candidates(&words(&["cli.hash.lock", "yes=true", ""]), &env.layout),
-            vec!["reuse", "rebuild"]
+            vec!["reuse", "rebuild", "mode="]
         );
         assert!(candidates(&words(&["cli.hash.lock", "yes=true", "yes="]), &env.layout).is_empty());
         assert!(
             candidates(&words(&["cli.hash.lock", "reuse", "true", ""]), &env.layout).is_empty()
+        );
+    }
+
+    #[test]
+    fn named_parameter_names_are_completed_and_marked_no_space() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["alias.paths", ""]), &env.layout);
+        assert_eq!(resolved.candidates, vec!["domain=", "format="]);
+        assert!(resolved.no_space.contains("domain="));
+        assert!(resolved.no_space.contains("format="));
+
+        assert_eq!(
+            candidates(&words(&["alias.paths", "d"]), &env.layout),
+            vec!["domain="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "f"]), &env.layout),
+            vec!["format="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "format="]), &env.layout),
+            vec!["format=text", "format=json"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.add", ""]), &env.layout),
+            vec!["name=", "path=", "merge="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.add", "proj", ""]), &env.layout),
+            vec!["path=", "merge="]
+        );
+        // 含剩余参数的函数不补 name=
+        assert!(
+            !candidates(&words(&["alias.file", ""]), &env.layout)
+                .iter()
+                .any(|candidate| candidate.ends_with('='))
         );
     }
 
