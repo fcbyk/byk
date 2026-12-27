@@ -31,27 +31,16 @@ mod tests {
     #[test]
     fn arguments_are_forwarded_verbatim() {
         let values = args(&[
-            "work@ops",
-            "set",
-            "build",
-            "--cmd",
-            "echo hi",
-            "--mode",
-            "silent",
+            "work@ops", "set", "build", "--cmd", "echo hi", "--mode", "silent",
         ]);
-        let parsed =
-            crate::object::params::parse("cli.alias.file", PARAMS, &values).unwrap();
+        let parsed = crate::object::params::parse("cli.alias.file", PARAMS, &values).unwrap();
         assert_eq!(parsed.rest(), &values);
     }
 
     #[test]
     fn invalid_invocation_propagates_the_file_error() {
-        let parsed = crate::object::params::parse(
-            "cli.alias.file",
-            PARAMS,
-            &args(&["--bogus"]),
-        )
-        .unwrap();
+        let parsed =
+            crate::object::params::parse("cli.alias.file", PARAMS, &args(&["--bogus"])).unwrap();
         assert!(run(&parsed, &layout()).is_err());
     }
 }

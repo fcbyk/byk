@@ -145,10 +145,10 @@ pub(crate) fn parse(
     // 位置 token 按声明顺序填入尚未被命名指定的普通参数。
     let mut positional_iter = positional.into_iter();
     for slot in values.iter_mut() {
-        if slot.is_none() {
-            if let Some(token) = positional_iter.next() {
-                *slot = Some(token.to_string());
-            }
+        if slot.is_none()
+            && let Some(token) = positional_iter.next()
+        {
+            *slot = Some(token.to_string());
         }
     }
     let leftover: Vec<String> = positional_iter.map(str::to_string).collect();
@@ -181,10 +181,10 @@ fn finish(path: &str, named: &[Param], values: &mut [Option<String>]) -> Result<
         return Err(missing_parameters(path, &missing));
     }
     for (index, param) in named.iter().enumerate() {
-        if values[index].is_none() {
-            if let Some(default) = param.default {
-                values[index] = Some(default.to_string());
-            }
+        if values[index].is_none()
+            && let Some(default) = param.default
+        {
+            values[index] = Some(default.to_string());
         }
     }
     Ok(())
@@ -355,7 +355,10 @@ mod tests {
     #[test]
     fn rest_parameters_capture_everything_verbatim() {
         let parsed = parse_ok(REST_PARAMS, &["--proxy=http://x", "-h", "a=b", "--"]);
-        assert_eq!(parsed.rest(), &args(&["--proxy=http://x", "-h", "a=b", "--"]));
+        assert_eq!(
+            parsed.rest(),
+            &args(&["--proxy=http://x", "-h", "a=b", "--"])
+        );
         let parsed = parse_ok(REST_PARAMS, &["--", "--help"]);
         assert_eq!(parsed.rest(), &args(&["--", "--help"]));
     }
@@ -383,7 +386,9 @@ mod tests {
     #[test]
     fn unknown_identifier_equals_is_an_error_without_rest() {
         assert_eq!(
-            parse("cli.test", PARAMS, &args(&["nmae=proj"])).err().unwrap(),
+            parse("cli.test", PARAMS, &args(&["nmae=proj"]))
+                .err()
+                .unwrap(),
             "Unknown parameter: nmae (on cli.test)\nAvailable parameters: name, path, merge"
         );
         assert_eq!(
@@ -397,7 +402,9 @@ mod tests {
     #[test]
     fn duplicate_named_parameters_are_rejected() {
         assert_eq!(
-            parse("cli.test", PARAMS, &args(&["name=a", "name=b"])).err().unwrap(),
+            parse("cli.test", PARAMS, &args(&["name=a", "name=b"]))
+                .err()
+                .unwrap(),
             "Parameter name given twice (on cli.test)"
         );
     }
@@ -409,11 +416,15 @@ mod tests {
             "cli.test is missing required parameters: name"
         );
         assert_eq!(
-            parse("cli.test", PARAMS, &args(&["a", "b", "true", "x", "y"])).err().unwrap(),
+            parse("cli.test", PARAMS, &args(&["a", "b", "true", "x", "y"]))
+                .err()
+                .unwrap(),
             "cli.test takes at most 3 arguments (name, path, merge), got extra \"x\", \"y\""
         );
         assert_eq!(
-            parse("cli.test", NO_REST, &args(&["a", "b"])).err().unwrap(),
+            parse("cli.test", NO_REST, &args(&["a", "b"]))
+                .err()
+                .unwrap(),
             "cli.test takes at most 1 argument (first), got extra \"b\""
         );
     }
@@ -425,11 +436,15 @@ mod tests {
             "cli.help takes no arguments, got \"-h\""
         );
         assert_eq!(
-            parse("cli.help", NO_PARAMS, &args(&["foo=bar"])).err().unwrap(),
+            parse("cli.help", NO_PARAMS, &args(&["foo=bar"]))
+                .err()
+                .unwrap(),
             "cli.help takes no arguments, got \"foo=bar\""
         );
         assert_eq!(
-            parse("cli.help", NO_PARAMS, &args(&["a", "b"])).err().unwrap(),
+            parse("cli.help", NO_PARAMS, &args(&["a", "b"]))
+                .err()
+                .unwrap(),
             "cli.help takes no arguments, got \"a\", \"b\""
         );
         assert_eq!(

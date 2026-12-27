@@ -372,15 +372,12 @@ fn param_values(node: &'static Node, param: &Param, layout: &PathLayout) -> Vec<
 /// 动态值来源：域名参数列已有域；`domain.remove` 排除默认域，`domain.set` 与
 /// `alias.paths domain` 包含默认域。
 fn dynamic_values(node: &'static Node, param: &str, layout: &PathLayout) -> Vec<String> {
-    let include_default = if std::ptr::eq(node, &ALIAS_PATHS) && param == "domain" {
-        true
-    } else if std::ptr::eq(node, &DOMAIN_SET) && param == "name" {
-        true
-    } else if std::ptr::eq(node, &DOMAIN_REMOVE) && param == "name" {
-        false
-    } else {
+    let include_default = (std::ptr::eq(node, &ALIAS_PATHS) && param == "domain")
+        || (std::ptr::eq(node, &DOMAIN_SET) && param == "name");
+    let exclude_default = std::ptr::eq(node, &DOMAIN_REMOVE) && param == "name";
+    if !include_default && !exclude_default {
         return Vec::new();
-    };
+    }
     layout
         .domains()
         .names()

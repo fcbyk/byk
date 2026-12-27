@@ -232,11 +232,7 @@ fn resolve_field(
     layout: &PathLayout,
     intent: Intent,
 ) -> Result<schema::Target, String> {
-    schema::resolve(
-        &format!("domains.{name}.{field}"),
-        layout.domains(),
-        intent,
-    )
+    schema::resolve(&format!("domains.{name}.{field}"), layout.domains(), intent)
 }
 
 fn already_registered(name: &str) -> String {
@@ -287,7 +283,12 @@ mod tests {
         PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"))
     }
 
-    fn call(path: &str, params: &'static [Param], values: &[&str], layout: &PathLayout) -> CommandResult {
+    fn call(
+        path: &str,
+        params: &'static [Param],
+        values: &[&str],
+        layout: &PathLayout,
+    ) -> CommandResult {
         let parsed = crate::object::params::parse(path, params, &args(values))?;
         let name = path.rsplit('.').next().unwrap();
         match name {
@@ -367,10 +368,7 @@ mod tests {
 
         let value: Value =
             serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
-        assert_eq!(
-            value["domains"]["proj"]["path"],
-            serde_json::json!(raw)
-        );
+        assert_eq!(value["domains"]["proj"]["path"], serde_json::json!(raw));
         assert!(value["domains"]["proj"].get("merge").is_none());
 
         let reloaded = reload(&temp);
@@ -399,7 +397,13 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            call("cli.alias.domain.add", ADD_PARAMS, &["alias", &raw], &layout).err(),
+            call(
+                "cli.alias.domain.add",
+                ADD_PARAMS,
+                &["alias", &raw],
+                &layout
+            )
+            .err(),
             Some(
                 "Domain \"alias\" is already registered\nHint: use domain.set to change it"
                     .to_string()
@@ -407,9 +411,7 @@ mod tests {
         );
         assert_eq!(
             call("cli.alias.domain.add", ADD_PARAMS, &["work", &raw], &layout).err(),
-            Some(
-                "Domain name \"work\" is reserved\nHint: `work@` is built in".to_string()
-            )
+            Some("Domain name \"work\" is reserved\nHint: `work@` is built in".to_string())
         );
         assert_eq!(
             call("cli.alias.domain.add", ADD_PARAMS, &["Bad", &raw], &layout).err(),
@@ -481,7 +483,13 @@ mod tests {
             Some("domain.set needs path or merge".to_string())
         );
 
-        call("cli.alias.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).unwrap();
+        call(
+            "cli.alias.domain.set",
+            SET_PARAMS,
+            &["proj", "merge=true"],
+            &layout,
+        )
+        .unwrap();
         assert!(reload(&temp).domains().get("proj").unwrap().merge);
 
         let moved_raw = moved.to_string_lossy().into_owned();
@@ -504,15 +512,24 @@ mod tests {
         let layout = layout(&temp);
 
         assert_eq!(
-            call("cli.alias.domain.set", SET_PARAMS, &["proj", "merge=true"], &layout).err(),
-            Some(
-                "Unknown domain: \"proj\"\nHint: use domain.add to register it".to_string()
+            call(
+                "cli.alias.domain.set",
+                SET_PARAMS,
+                &["proj", "merge=true"],
+                &layout
             )
+            .err(),
+            Some("Unknown domain: \"proj\"\nHint: use domain.add to register it".to_string())
         );
 
-        let error = call("cli.alias.domain.set", SET_PARAMS, &["alias", "merge=false"], &layout)
-            .err()
-            .unwrap();
+        let error = call(
+            "cli.alias.domain.set",
+            SET_PARAMS,
+            &["alias", "merge=false"],
+            &layout,
+        )
+        .err()
+        .unwrap();
         assert!(error.contains("always joins bare lookups"), "{error}");
     }
 
@@ -543,12 +560,16 @@ mod tests {
         );
         assert_eq!(
             call("cli.alias.domain.remove", REMOVE_PARAMS, &["work"], &layout).err(),
-            Some(
-                "Domain name \"work\" is reserved\nHint: `work@` is built in".to_string()
-            )
+            Some("Domain name \"work\" is reserved\nHint: `work@` is built in".to_string())
         );
         // alias 永远算已登记；未覆盖时提示未配置
-        call("cli.alias.domain.remove", REMOVE_PARAMS, &["alias"], &layout).unwrap();
+        call(
+            "cli.alias.domain.remove",
+            REMOVE_PARAMS,
+            &["alias"],
+            &layout,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -581,6 +602,9 @@ mod tests {
         let error = crate::object::params::parse("cli.alias.domain.help", &[], &args(&["extra"]))
             .err()
             .unwrap();
-        assert_eq!(error, "cli.alias.domain.help takes no arguments, got \"extra\"");
+        assert_eq!(
+            error,
+            "cli.alias.domain.help takes no arguments, got \"extra\""
+        );
     }
 }

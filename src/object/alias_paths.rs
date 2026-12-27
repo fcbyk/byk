@@ -45,17 +45,13 @@ mod tests {
 
     #[test]
     fn params_default_to_all_domains_and_text() {
-        let parsed =
-            crate::object::params::parse("cli.alias.paths", PARAMS, &args(&[])).unwrap();
+        let parsed = crate::object::params::parse("cli.alias.paths", PARAMS, &args(&[])).unwrap();
         assert_eq!(parsed.get("domain"), None);
         assert_eq!(parsed.value("format"), "text");
 
-        let parsed = crate::object::params::parse(
-            "cli.alias.paths",
-            PARAMS,
-            &args(&["work", "json"]),
-        )
-        .unwrap();
+        let parsed =
+            crate::object::params::parse("cli.alias.paths", PARAMS, &args(&["work", "json"]))
+                .unwrap();
         assert_eq!(parsed.get("domain"), Some("work"));
         assert_eq!(parsed.value("format"), "json");
 
@@ -83,12 +79,8 @@ mod tests {
     fn invalid_format_fails_before_printing() {
         let temp = tempfile::tempdir().unwrap();
         let error = run(
-            &crate::object::params::parse(
-                "cli.alias.paths",
-                PARAMS,
-                &args(&["format=yaml"]),
-            )
-            .unwrap(),
+            &crate::object::params::parse("cli.alias.paths", PARAMS, &args(&["format=yaml"]))
+                .unwrap(),
             &layout(&temp),
         )
         .err()

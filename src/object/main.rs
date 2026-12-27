@@ -32,7 +32,10 @@ mod tests {
     fn easter_egg_mentions_the_entry_and_issue_url() {
         let text = text();
         assert!(text.contains("cli.main"), "{text}");
-        assert!(text.contains("https://github.com/fcbyk/byk/issues"), "{text}");
+        assert!(
+            text.contains("https://github.com/fcbyk/byk/issues"),
+            "{text}"
+        );
     }
 
     #[test]

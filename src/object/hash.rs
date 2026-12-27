@@ -102,14 +102,12 @@ mod tests {
     }
 
     fn call_lock(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed =
-            crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &args(values))?;
+        let parsed = crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &args(values))?;
         lock(&parsed, layout)
     }
 
     fn call_unlock(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed =
-            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &args(values))?;
+        let parsed = crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &args(values))?;
         unlock(&parsed, layout)
     }
 
@@ -157,8 +155,7 @@ mod tests {
 
     #[test]
     fn unlock_mode_defaults_to_keep_and_accepts_remove() {
-        let parsed =
-            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &[]).unwrap();
+        let parsed = crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &[]).unwrap();
         assert_eq!(parsed.value("mode"), "keep");
         assert_eq!(parsed.value("yes"), "false");
 
@@ -233,10 +230,7 @@ mod tests {
         let parsed = crate::object::params::parse("cli.hash.status", &[], &[]).unwrap();
 
         assert!(matches!(status(&parsed, &layout), Ok(Outcome::Done)));
-        assert_eq!(
-            strip_ansi(&report::hash_line(&layout)),
-            "Hash: unlocked"
-        );
+        assert_eq!(strip_ansi(&report::hash_line(&layout)), "Hash: unlocked");
     }
 
     #[test]

@@ -186,10 +186,7 @@ static PATHS: Node = Node {
 /// `cli.completion`：shell 补全对象。自身不可调用，只有函数属性。
 pub(crate) static COMPLETION: Node = Node {
     name: "completion",
-    description: Text::new(
-        "Shell completion object",
-        "shell 补全对象",
-    ),
+    description: Text::new("Shell completion object", "shell 补全对象"),
     call: None,
     children: &[
         &COMPLETION_HELP,
@@ -408,10 +405,7 @@ static HASH_HELP: Node = Node {
 
 static HASH_STATUS: Node = Node {
     name: "status",
-    description: Text::new(
-        "Show the current hash lock status",
-        "查看当前哈希锁状态",
-    ),
+    description: Text::new("Show the current hash lock status", "查看当前哈希锁状态"),
     call: Some(Callable {
         params: params::NO_PARAMS,
         run: hash::status,
@@ -598,7 +592,7 @@ pub(crate) fn match_node(nodes: &[&'static Node], segment: &str) -> Match {
     }
     let mut hits = nodes.iter().filter(|node| node.name.starts_with(segment));
     match (hits.next(), hits.next()) {
-        (Some(first), None) => Match::One(*first),
+        (Some(first), None) => Match::One(first),
         (Some(_), Some(_)) => Match::Many(
             nodes
                 .iter()
@@ -902,7 +896,10 @@ mod tests {
     };
     static EXACT_GROUP: Node = Node {
         name: "exact",
-        description: Text::new("Group with an exact name and a longer prefix", "带精确名与更长前缀的组"),
+        description: Text::new(
+            "Group with an exact name and a longer prefix",
+            "带精确名与更长前缀的组",
+        ),
         call: None,
         children: &[&RUN, &RUNNER],
     };
@@ -1016,20 +1013,14 @@ mod tests {
 
     #[test]
     fn unique_prefixes_resolve_at_every_level() {
-        assert!(
-            dispatch(SAMPLE_ROOTS, &segments(&["c", "g", "r"]), &[], &layout()).is_ok()
-        );
-        assert!(
-            dispatch(SAMPLE_ROOTS, &segments(&["cl", "he", "r"]), &[], &layout()).is_ok()
-        );
+        assert!(dispatch(SAMPLE_ROOTS, &segments(&["c", "g", "r"]), &[], &layout()).is_ok());
+        assert!(dispatch(SAMPLE_ROOTS, &segments(&["cl", "he", "r"]), &[], &layout()).is_ok());
     }
 
     #[test]
     fn an_exact_name_wins_over_longer_prefixes() {
         // `run` 精确命中 `run`，不会因为 `runner` 也以 run 开头而歧义。
-        assert!(
-            dispatch(EXACT_ROOTS, &segments(&["exact", "run"]), &[], &layout()).is_ok()
-        );
+        assert!(dispatch(EXACT_ROOTS, &segments(&["exact", "run"]), &[], &layout()).is_ok());
         assert_eq!(
             dispatch(EXACT_ROOTS, &segments(&["exact", "ru"]), &[], &layout()).err(),
             Some(
@@ -1055,8 +1046,7 @@ mod tests {
         assert_eq!(
             dispatch(TWO_ROOTS, &segments(&["w"]), &[], &layout()).err(),
             Some(
-                "Ambiguous object: w\nMatches: work, window\nHint: write the full name"
-                    .to_string()
+                "Ambiguous object: w\nMatches: work, window\nHint: write the full name".to_string()
             )
         );
     }
@@ -1128,9 +1118,8 @@ mod tests {
         let owned = |values: &[&str]| -> Vec<String> {
             values.iter().map(|value| value.to_string()).collect()
         };
-        let stripped = |values: &[&str]| -> Vec<String> {
-            strip_main_prefix(&owned(values)).to_vec()
-        };
+        let stripped =
+            |values: &[&str]| -> Vec<String> { strip_main_prefix(&owned(values)).to_vec() };
 
         assert_eq!(stripped(&["cli.main", "aaa"]), owned(&["aaa"]));
         assert_eq!(stripped(&["cli.main", "c.ma", "aaa"]), owned(&["aaa"]));
