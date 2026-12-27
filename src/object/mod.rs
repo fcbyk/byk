@@ -53,7 +53,7 @@ static HELP: Node = Node {
     children: &[],
 };
 
-static MAIN: Node = Node {
+pub(crate) static MAIN: Node = Node {
     name: "main",
     description: Text::new(
         "Run the CLI with the given arguments; same as byk <args>",
@@ -66,7 +66,7 @@ static MAIN: Node = Node {
     children: &[],
 };
 
-static RESOLVE: Node = Node {
+pub(crate) static RESOLVE: Node = Node {
     name: "resolve",
     description: Text::new(
         "Resolve command-line arguments without running them\nTakes the same arguments as byk <args>; prints the resolution result when an alias matches",
@@ -79,7 +79,7 @@ static RESOLVE: Node = Node {
     children: &[],
 };
 
-static RESOLVE_LEGACY: Node = Node {
+pub(crate) static RESOLVE_LEGACY: Node = Node {
     name: "legacyResolve",
     description: Text::new(
         "Resolve an alias with the legacy dotted file key\nKey form: DOMAIN@NAME.alias.path; prints the resolution result when it matches",
@@ -118,7 +118,7 @@ static ALIAS_PATHS: Node = Node {
     children: &[],
 };
 
-static ALIAS_FILE: Node = Node {
+pub(crate) static ALIAS_FILE: Node = Node {
     name: "file",
     description: Text::new(
         "Edit alias files (create, update, remove, clone, merge, etc.)\nUse --help to see the command-line arguments",
@@ -131,7 +131,7 @@ static ALIAS_FILE: Node = Node {
     children: &[],
 };
 
-static ALIAS_RUN: Node = Node {
+pub(crate) static ALIAS_RUN: Node = Node {
     name: "run",
     description: Text::new(
         "Run an alias from one alias file\nscope: alias file key as DOMAIN@NAME, e.g. work@ops",
@@ -338,7 +338,7 @@ static COMMAND_HELP: Node = Node {
     children: &[],
 };
 
-static COMMAND_CURL: Node = Node {
+pub(crate) static COMMAND_CURL: Node = Node {
     name: "curl",
     description: Text::new(
         "Run curl with byk's proxy settings",

@@ -1,5 +1,6 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
+pub(crate) mod address;
 mod detect;
 mod object;
 pub(crate) mod ops;
@@ -41,19 +42,23 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     let mut resolved = resolve_completion(&args, layout);
 
     // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
-    if resolved.candidates.is_empty()
-        && !object::is_object_mode(&args)
-        && let Some(target) = delegation_target(&args, layout)
-    {
-        if let Some(inner) = byk_target_words(&target, &args) {
-            args = inner;
-            resolved = resolve_completion(&args, layout);
-        } else if delegate {
-            println!("\x01delegate");
-            for word in &target {
-                println!("{}", word);
+    if resolved.candidates.is_empty() {
+        let target = if object::is_object_mode(&args) {
+            object::delegation_target(&args)
+        } else {
+            delegation_target(&args, layout)
+        };
+        if let Some(target) = target {
+            if let Some(inner) = byk_target_words(&target, &args) {
+                args = inner;
+                resolved = resolve_completion(&args, layout);
+            } else if delegate {
+                println!("\x01delegate");
+                for word in &target {
+                    println!("{}", word);
+                }
+                return;
             }
-            return;
         }
     }
 
@@ -166,7 +171,7 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
 
     if prev.is_empty() {
         if partial.contains('.') {
-            return object::complete(args);
+            return object::complete(args, layout);
         }
         return top_level_completion(partial, layout);
     }
@@ -178,7 +183,7 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
 
     // 第一词含点即对象模式；与别名合并空间无关。
     if object::is_object_mode(args) {
-        return object::complete(args);
+        return object::complete(args, layout);
     }
 
     if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
@@ -1256,13 +1261,143 @@ mod tests {
     }
 
     #[test]
-    fn object_mode_has_no_candidates_for_rest_or_object_or_unknown() {
+    fn object_mode_has_no_candidates_for_object_or_unknown() {
         let env = TestEnv::new();
-        assert!(candidates(&words(&["alias.file", ""]), &env.layout).is_empty());
-        assert!(candidates(&words(&["alias.run", ""]), &env.layout).is_empty());
         assert!(candidates(&words(&["cli.skill", ""]), &env.layout).is_empty());
         assert!(candidates(&words(&["cli.help", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.completion.candidates", ""]), &env.layout).is_empty());
         assert!(candidates(&words(&["nope.x", ""]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn file_function_reuses_file_completion() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["alias.file", ""]), &env.layout),
+            vec!["work@", "alias@"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.file", "alias@ops", "i"]), &env.layout),
+            vec!["init"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["cli.alias.file", "alias@ops", "json", "--n"]),
+                &env.layout
+            ),
+            vec!["--no-check"]
+        );
+        let resolved = resolve_completion(&words(&["alias.file", "alias@ops", "i"]), &env.layout);
+        assert!(resolved.descriptions.get("init").is_some());
+    }
+
+    #[test]
+    fn run_function_completes_scope_and_scoped_keys() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({
+                "build": "echo build",
+                "deploy": {"--desc": "发布", "prod": "echo prod", "dev": "echo dev"}
+            }),
+        );
+
+        assert_eq!(
+            candidates(&words(&["alias.run", ""]), &env.layout),
+            vec!["work@", "alias@"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.run", "alias@release", ""]), &env.layout),
+            vec!["build", "deploy"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.run", "alias@release", "deploy", ""]),
+                &env.layout
+            ),
+            vec!["dev", "prod"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.run", "alias@release", "deploy", "p"]),
+                &env.layout
+            ),
+            vec!["prod"]
+        );
+        assert!(
+            candidates(
+                &words(&["alias.run", "alias@release", "build", ""]),
+                &env.layout
+            )
+            .is_empty()
+        );
+        let resolved = resolve_completion(&words(&["alias.run", "alias@release", ""]), &env.layout);
+        assert_eq!(
+            resolved.descriptions.get("deploy").map(String::as_str),
+            Some("发布")
+        );
+    }
+
+    #[test]
+    fn legacy_resolve_completes_legacy_key() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({"build": "echo build", "deploy": {"prod": "echo prod"}}),
+        );
+
+        let resolved = resolve_completion(&words(&["alias.legacyResolve", ""]), &env.layout);
+        assert_eq!(resolved.candidates, vec!["work@", "alias@"]);
+        assert!(resolved.no_space.contains("alias@"));
+        assert_eq!(
+            candidates(
+                &words(&["alias.legacyResolve", "alias@release."]),
+                &env.layout
+            ),
+            vec!["alias@release.build", "alias@release.deploy"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.legacyResolve", "alias@release.deploy."]),
+                &env.layout
+            ),
+            vec!["alias@release.deploy.prod"]
+        );
+    }
+
+    #[test]
+    fn main_and_resolve_delegate_to_top_level_completion() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"hello": "echo hi"}));
+
+        assert!(
+            candidates(&words(&["cli.main", "he"]), &env.layout).contains(&"hello".to_string())
+        );
+        assert!(
+            candidates(&words(&["alias.resolve", "he"]), &env.layout)
+                .contains(&"hello".to_string())
+        );
+        assert_eq!(
+            candidates(&words(&["cli.main", "--v"]), &env.layout),
+            vec!["--version"]
+        );
+        assert!(
+            candidates(&words(&["cli.main", "cli.la"]), &env.layout)
+                .contains(&"cli.lang".to_string())
+        );
+    }
+
+    #[test]
+    fn curl_function_delegates_to_curl_for_zsh() {
+        assert_eq!(
+            object::delegation_target(&words(&["cli.command.curl", "--"])),
+            Some(words(&["curl"]))
+        );
+        assert_eq!(
+            object::delegation_target(&words(&["cli.command.curl", "-I", ""])),
+            Some(words(&["curl", "-I"]))
+        );
+        assert!(object::delegation_target(&words(&["alias.file", ""])).is_none());
     }
 
     #[test]

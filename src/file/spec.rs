@@ -437,11 +437,23 @@ pub(crate) fn parse(
 }
 
 /// 动词的说明；帮助与测试按名字查同一份注册表。
-#[cfg(test)]
 pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()
         .find(|info| info.name == name)
+        .map(|info| info.description.get())
+}
+
+/// 选项的开关名（`syntax` 的第一个词，去掉 `<value>` 占位）。
+pub(crate) fn option_flag(info: &OptionInfo) -> &'static str {
+    info.syntax.split_whitespace().next().unwrap_or(info.syntax)
+}
+
+/// 选项的说明；按开关名查。
+pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
+    OPTIONS
+        .iter()
+        .find(|info| option_flag(info) == flag)
         .map(|info| info.description.get())
 }
 

@@ -1,14 +1,22 @@
-//! 对象模式补全：`cli.*` / `alias.*` 的点路径，以及固定签名函数的枚举值。
+//! 对象模式补全：`cli.*` / `alias.*` 的点路径、固定签名函数的枚举值，以及命令行函数的参数。
 //!
 //! 第一词含 `.` 即进入对象模式（与 `Cli::parse_from` 的判定一致）。点路径只补当前节点
 //! 的直接 children，不跨层；对象节点只补到名字本身（不加尾点、也不加空格），用户自己敲
-//! `.` 再触发下一层补全。参数只补枚举/布尔值，不补 `name=`（命名参数留给后续按使用体验再加）。
+//! `.` 再触发下一层补全。固定签名函数只补枚举/布尔值，不补 `name=`（命名参数留给后续按
+//! 使用体验再加）。含 `...args` 的命令行函数各自复用旧 `-c` / `--scope` 的补全行为。
 
 use std::collections::{HashMap, HashSet};
 
+use serde_json::Value;
+
 use super::ResolvedCompletion;
+use super::address::complete_address;
+use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
-use crate::object::{Match, ROOTS, match_node, resolve_node};
+use crate::object::{
+    ALIAS_FILE, ALIAS_RUN, COMMAND_CURL, MAIN, Match, RESOLVE, RESOLVE_LEGACY, ROOTS, match_node,
+    resolve_node,
+};
 
 /// 第一词是否走对象模式。
 pub(super) fn is_object_mode(args: &[String]) -> bool {
@@ -16,7 +24,7 @@ pub(super) fn is_object_mode(args: &[String]) -> bool {
 }
 
 /// 对象模式的补全入口：`args` 是 byk 之后的全部词，最后一个是当前词（可能为空）。
-pub(super) fn complete(args: &[String]) -> ResolvedCompletion {
+pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some(first) = args.first() else {
         return empty();
     };
@@ -24,14 +32,43 @@ pub(super) fn complete(args: &[String]) -> ResolvedCompletion {
         return path_completion(first);
     }
 
-    // 第一词已经敲完：按对象路径找到函数，再补它的参数。
+    // 第一词已经敲完：按对象路径找到函数，再按它的参数形态补全。
     let Some(node) = resolve_node(first) else {
         return empty();
     };
+    let words = &args[1..];
+    if std::ptr::eq(node, &ALIAS_FILE) {
+        return file_completion(words, layout);
+    }
+    if std::ptr::eq(node, &ALIAS_RUN) {
+        return run_completion(words, layout);
+    }
+    if std::ptr::eq(node, &RESOLVE_LEGACY) {
+        return legacy_completion(words, layout);
+    }
+    if std::ptr::eq(node, &RESOLVE) || std::ptr::eq(node, &MAIN) {
+        // 参数与 `byk <args>` 相同：直接把补全交给主语法。
+        return super::resolve_completion(words, layout);
+    }
     let Some(callable) = &node.call else {
         return empty();
     };
-    value_completion(callable.params, &args[1..])
+    value_completion(callable.params, words)
+}
+
+/// `cli.command.curl` 的透传目标：`curl` 加已敲的参数（不含当前词）。
+///
+/// 只在没有候选且调用方要求委派（zsh）时使用，与别名末尾透传走同一套协议。
+pub(super) fn delegation_target(args: &[String]) -> Option<Vec<String>> {
+    let first = args.first()?;
+    let node = resolve_node(first)?;
+    if !std::ptr::eq(node, &COMMAND_CURL) {
+        return None;
+    }
+    let (_, typed) = args[1..].split_last()?;
+    let mut target = vec!["curl".to_string()];
+    target.extend_from_slice(typed);
+    Some(target)
 }
 
 fn empty() -> ResolvedCompletion {
@@ -89,6 +126,143 @@ fn path_completion(current: &str) -> ResolvedCompletion {
     }
     result.candidates.sort();
     result
+}
+
+fn split_current(words: &[String]) -> Option<(&str, &[String])> {
+    let (current, previous) = words.split_last()?;
+    Some((current.as_str(), previous))
+}
+
+/// `alias.file(...args)`：复用旧 `-c file` 的目标/动词/选项/来源/已有 key 补全。
+fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+    let Some((partial, previous)) = split_current(words) else {
+        return empty();
+    };
+    let Some(candidates) = crate::file::complete::complete(previous, partial, layout) else {
+        return empty();
+    };
+    let mut result = empty();
+    for candidate in candidates {
+        if let Some(description) = crate::file::complete::describe(&candidate) {
+            result
+                .descriptions
+                .insert(candidate.clone(), description.to_string());
+        }
+        result.candidates.push(candidate);
+    }
+    result
+}
+
+/// `alias.run(scope, ...args)`：先补文件地址，之后只补该文件里的别名 key。
+fn run_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+    let Some((partial, previous)) = split_current(words) else {
+        return empty();
+    };
+    if previous.is_empty() {
+        return ResolvedCompletion {
+            candidates: complete_address(partial, layout),
+            descriptions: HashMap::new(),
+            no_space: HashSet::new(),
+        };
+    }
+
+    let Ok(file) = crate::resolve::load_scope_file(layout, &previous[0]) else {
+        return empty();
+    };
+    let mut current = &file.aliases;
+    for part in &previous[1..] {
+        match current.get(part) {
+            Some(Value::Object(inner)) => current = inner,
+            _ => return empty(),
+        }
+    }
+    scope_keys_completion(current, partial, "")
+}
+
+/// `alias.legacyResolve(...args)`：首词补旧式点号文件 key `DOMAIN@NAME.path`。
+fn legacy_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+    let Some((partial, previous)) = split_current(words) else {
+        return empty();
+    };
+    if !previous.is_empty() {
+        return empty();
+    }
+
+    let Some((head, path_part)) = partial.split_once('.') else {
+        // 还没敲点：补文件地址（`work@` / `alias@` / `alias@release`），不加空格让用户接着敲点。
+        let candidates = complete_address(partial, layout);
+        let no_space = candidates.iter().cloned().collect();
+        return ResolvedCompletion {
+            candidates,
+            descriptions: HashMap::new(),
+            no_space,
+        };
+    };
+    if !head.contains('@') {
+        return empty();
+    }
+    let Ok(file) = crate::resolve::load_scope_file(layout, head) else {
+        return empty();
+    };
+    let segments: Vec<&str> = path_part.split('.').collect();
+    let Some((current_partial, parents)) = segments.split_last() else {
+        return empty();
+    };
+    let mut current = &file.aliases;
+    for part in parents {
+        match current.get(*part) {
+            Some(Value::Object(inner)) => current = inner,
+            _ => return empty(),
+        }
+    }
+    let prefix = if parents.is_empty() {
+        format!("{head}.")
+    } else {
+        format!("{head}.{}.", parents.join("."))
+    };
+    scope_keys_completion(current, current_partial, &prefix)
+}
+
+/// 某个别名对象下的 key 候选；`prefix` 是候选前面固定的部分（legacyResolve 的点号路径）。
+fn scope_keys_completion(
+    current: &serde_json::Map<String, Value>,
+    partial: &str,
+    prefix: &str,
+) -> ResolvedCompletion {
+    let mut result = empty();
+    for (key, value) in current {
+        if crate::resolve::is_metadata_key(key) || !key.starts_with(partial) {
+            continue;
+        }
+        let candidate = format!("{prefix}{key}");
+        if let Some(description) = alias_summary(value) {
+            result.descriptions.insert(candidate.clone(), description);
+        }
+        result.candidates.push(candidate);
+    }
+    result.candidates.sort();
+    result
+}
+
+/// 候选摘要：分组看 `--desc`，叶子看 `--cmd`；都没有就不给描述。
+fn alias_summary(value: &Value) -> Option<String> {
+    if let Some(description) = value
+        .as_object()
+        .and_then(|object| object.get("--desc"))
+        .and_then(Description::from_json)
+        .and_then(|description| description.text().map(str::to_string))
+    {
+        return Some(description);
+    }
+
+    match value {
+        Value::String(command) => Some(command.clone()),
+        Value::Object(object) => object
+            .get("--cmd")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        _ => None,
+    }
 }
 
 /// 固定签名函数的参数值补全：只补静态枚举与布尔，不补参数名。
