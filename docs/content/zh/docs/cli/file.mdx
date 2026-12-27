@@ -1,24 +1,24 @@
 ---
 title: File
-description: byk -c file —— 创建、修改、克隆、合并、链接与查看一个别名文件
+description: byk alias.file —— 创建、修改、克隆、合并、链接与查看一个别名文件
 ---
 
 # File
 
-`byk -c file` 管一个别名文件：建它、改它、复制它、查看它。它不执行别名——执行别名用 `byk --scope 文件地址 <key>`，或走合并空间：
+`byk alias.file` 管一个别名文件：建它、改它、复制它、查看它。它不执行别名——执行别名用 `byk alias.run 文件地址 <key>`，或走合并空间：
 
 ```bash
-byk -c file work@文件 命令 [参数...]  # 当前目录
-byk -c file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
+byk alias.file work@文件 命令 [参数...]  # 当前目录
+byk alias.file alias@文件 命令 [参数...] # alias 目录 ~/.byk/alias/
 ```
 
-`file` 是 byk 的内置命令之一，只从 `-c` 进，命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、完整性哈希锁与 shell 补全各自是一个命令：[Config](/docs/cli/config)、[Hash](/docs/cli/hash) 与 [Completion](/docs/cli/completion)。
+`alias.file` 是 byk 的对象函数之一（写成 `alias.file` 或 `cli.alias.file` 均可），命令由它自己解释。它后面第一个词是目标——永远是别名文件——第二个才是命令。设置、完整性哈希锁与 shell 补全各自是独立的对象：[Config](/docs/cli/config)、[Hash](/docs/cli/hash) 与 [Completion](/docs/cli/completion)。
 
 ```bash
-byk -c file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" # 写入 build 别名
-byk -c file alias@ops json                         # 查看文件内容
-byk -c file alias@ops -h                           # 列出全部命令
+byk alias.file alias@ops init                         # 创建 ~/.byk/alias/ops.byk.json
+byk alias.file alias@ops set build --cmd "go build -o bin/api ./cmd/api" # 写入 build 别名
+byk alias.file alias@ops json                         # 查看文件内容
+byk alias.file alias@ops -h                           # 列出全部命令
 ```
 
 ## 寻址
@@ -32,8 +32,8 @@ byk -c file alias@ops -h                           # 列出全部命令
 
 - `work@` 与 `alias@` 是两个内置文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；注册域用自己的名字。`config`、`tap` 与 `completion` 同样不是域——它们根本不是目标，各自是一个命令。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持 ASCII 字母、数字、`-`、`_` 与中日韩表意文字。
-- 不是文件地址的写法——`byk -c file ops`、`byk -c file alias@ops.build`——一律报 `Unknown target`。
-- 省略命令、或写 `-h` / `--help`，都会显示该文件的命令帮助；`byk -c file` 不带目标时列出地址写法与命令清单。
+- 不是文件地址的写法——`byk alias.file ops`、`byk alias.file alias@ops.build`——一律报 `Unknown target`。
+- 省略命令、或写 `-h` / `--help`，都会显示该文件的命令帮助；`byk alias.file` 不带目标时列出地址写法与命令清单。
 - 改写类命令只写被寻址的这个文件；`clone`、`merge`、`link`、`init --link` 的来源只读。
 - `set` 与 `remove` 拒绝改写链接文件（JSON 字符串）；要改内容请直接编辑链接目标。`clear` 清空的是链接文件自身。
 - 需要文件存在的命令在目标缺失时，如果另一侧（当前目录 / `alias` 目录）有同名文件，会提示换用 `work@` 或 `alias@`；`path` 不要求文件存在。
@@ -60,8 +60,8 @@ byk -c file alias@ops -h                           # 列出全部命令
 ### `init`
 
 ```bash
-byk -c file alias@ops init                   # 创建空文件 {}
-byk -c file work@ops init --link work@shared # 创建指向 ./shared.byk.json 的链接
+byk alias.file alias@ops init                   # 创建空文件 {}
+byk alias.file work@ops init --link work@shared # 创建指向 ./shared.byk.json 的链接
 ```
 
 - 内容固定为 `{}` 加一个结尾换行；不会覆盖已存在的文件。
@@ -73,8 +73,8 @@ byk -c file work@ops init --link work@shared # 创建指向 ./shared.byk.json �
 ### `destroy`
 
 ```bash
-byk -c file alias@ops destroy       # 交互确认
-byk -c file alias@ops destroy --yes # 跳过确认
+byk alias.file alias@ops destroy       # 交互确认
+byk alias.file alias@ops destroy --yes # 跳过确认
 ```
 
 - 删除被寻址的文件。交互确认要求输入文件名；非 TTY 环境必须带 `--yes`。
@@ -83,7 +83,7 @@ byk -c file alias@ops destroy --yes # 跳过确认
 ### `clear`
 
 ```bash
-byk -c file alias@ops clear --yes
+byk alias.file alias@ops clear --yes
 ```
 
 - 把文件重置为 `{}`。已经为空时只提示 `Already empty`，不写盘。
@@ -96,16 +96,16 @@ byk -c file alias@ops clear --yes
 ### `set`
 
 ```bash
-byk -c file alias@ops set <key> [选项...] # 编辑某个别名
-byk -c file alias@ops set [选项...]       # 编辑文件级元数据
+byk alias.file alias@ops set <key> [选项...] # 编辑某个别名
+byk alias.file alias@ops set [选项...]       # 编辑文件级元数据
 ```
 
 第一个参数可以是别名 key；带点号表示分组路径，不存在的中间分组会自动创建。以 `-` 开头的 key 可直接写在 `set` 的 key 位置；固定元数据名称仍保留给元数据选项。
 
 ```bash
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api"
-byk -c file alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
-byk -c file alias@ops set build --unset mode
+byk alias.file alias@ops set build --cmd "go build -o bin/api ./cmd/api"
+byk alias.file alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
+byk alias.file alias@ops set build --unset mode
 ```
 
 别名级选项：
@@ -131,7 +131,7 @@ byk -c file alias@ops set build --unset mode
 | `--unset <fields>` | 删除元数据，可组合 `paths,cwd,mode` |
 
 ```bash
-byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
+byk alias.file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ```
 
 - 给字符串或数组别名加元数据时，会转成 `{ "--cmd": ... }` 对象形式；删掉多余的元数据后会自动折叠回原来的字符串或数组。
@@ -141,8 +141,8 @@ byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ### `remove`
 
 ```bash
-byk -c file alias@ops remove build
-byk -c file alias@ops remove web.deploy
+byk alias.file alias@ops remove build
+byk alias.file alias@ops remove web.deploy
 ```
 
 - 按点号路径删除别名或整个子树。
@@ -155,9 +155,9 @@ byk -c file alias@ops remove web.deploy
 ### `json`
 
 ```bash
-byk -c file alias@ops json            # 校验后原样输出
-byk -c file alias@ops json --no-check # 不校验，原样输出
-byk -c file alias@ops json --expand   # 展开变量并格式化
+byk alias.file alias@ops json            # 校验后原样输出
+byk alias.file alias@ops json --no-check # 不校验，原样输出
+byk alias.file alias@ops json --expand   # 展开变量并格式化
 ```
 
 - 默认只校验 JSON，输出**精确的原始字节**：不重排、不补换行。
@@ -169,7 +169,7 @@ byk -c file alias@ops json --expand   # 展开变量并格式化
 ### `path`
 
 ```bash
-byk -c file alias@ops path
+byk alias.file alias@ops path
 # /Users/me/.byk/alias/ops.byk.json
 ```
 
@@ -178,7 +178,7 @@ byk -c file alias@ops path
 ### `rename`
 
 ```bash
-byk -c file alias@ops rename tools
+byk alias.file alias@ops rename tools
 ```
 
 - 在同一个域内改名（`work@` 只改当前目录，`alias@` 只改 `alias` 目录）。
@@ -188,9 +188,9 @@ byk -c file alias@ops rename tools
 ### `--help` / `-h`
 
 ```bash
-byk -c file alias@ops -h           # 命令列表
-byk -c file alias@ops set -h       # set 的用法与选项
-byk -c file alias@ops set build -h # 同样是 set 的帮助
+byk alias.file alias@ops -h           # 命令列表
+byk alias.file alias@ops set -h       # set 的用法与选项
+byk alias.file alias@ops set build -h # 同样是 set 的帮助
 ```
 
 命令列表会先说明这是工作目录还是 `alias` 域的别名文件，并提示用 `<command> -h` 查看单个命令；随后是 `FilePath`（绝对路径，未创建时标注 `(not created yet)`，符号链接目标缺失时标注 `(broken symlink)`，链接文件标注 `(link)`）、Usage、Options、Commands。单个命令的帮助依次给出描述、`FilePath`、Usage 与 Options。未知命令会列出全部可用命令。
@@ -200,19 +200,19 @@ byk -c file alias@ops set build -h # 同样是 set 的帮助
 ### `clone <source>`
 
 ```bash
-byk -c file alias@ops clone work@shared
-byk -c file alias@ops clone ~/src/tool.byk.json
-byk -c file alias@ops clone ~/src/tool      # 自动补成 tool.byk.json
-byk -c file alias@ops clone ./tools/release # 子目录里的 release.byk.json
-byk -c file alias@ops clone ./tools/        # tools/.byk.json
-byk -c file alias@ops clone .               # 当前目录的 .byk.json
-byk -c file alias@ops clone https://example.com/tool.byk.json
-byk -c file alias@ops clone github:user/repo                     # 仓库根的 .byk.json
-byk -c file alias@ops clone github:user/repo@main/tools/release.byk.json
-byk -c file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
-byk -c file alias@ops clone gitee:user/repo       # 从 Gitee 读取
-byk -c file alias@ops clone tap:user/repo/build # 从 byk.tap.json 解析 `build`
-byk -c file alias@ops clone tap:user/repo@v1/build
+byk alias.file alias@ops clone work@shared
+byk alias.file alias@ops clone ~/src/tool.byk.json
+byk alias.file alias@ops clone ~/src/tool      # 自动补成 tool.byk.json
+byk alias.file alias@ops clone ./tools/release # 子目录里的 release.byk.json
+byk alias.file alias@ops clone ./tools/        # tools/.byk.json
+byk alias.file alias@ops clone .               # 当前目录的 .byk.json
+byk alias.file alias@ops clone https://example.com/tool.byk.json
+byk alias.file alias@ops clone github:user/repo                     # 仓库根的 .byk.json
+byk alias.file alias@ops clone github:user/repo@main/tools/release.byk.json
+byk alias.file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
+byk alias.file alias@ops clone gitee:user/repo       # 从 Gitee 读取
+byk alias.file alias@ops clone tap:user/repo/build # 从 byk.tap.json 解析 `build`
+byk alias.file alias@ops clone tap:user/repo@v1/build
 ```
 
 来源可以是：
@@ -233,7 +233,7 @@ byk -c file alias@ops clone tap:user/repo@v1/build
 | `github:` | `raw.githubusercontent.com` |
 | `gitee:` | `gitee.com/<user>/<repo>/raw/…` |
 
-- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk -c config set net.github ghproxy`。它作用于 `clone` 与 `tap:`；`gitee:` 和其它 host 不受影响，详见 [Config](/docs/cli/config)。
+- **通道不在语法里。** 要经镜像访问 GitHub，配一次就够：`byk cli.proxy.github ghproxy`。它作用于 `clone` 与 `tap:`；`gitee:` 和其它 host 不受影响，详见 [Config](/docs/cli/config)。
 - 带凭证的地址（`?token=…` 或 `user:pass@host`）永远直连：镜像看不到它。
 - 认不出的前缀会直接失败并列出可选值：`Unknown source prefix: fastgit:`。名字里带冒号的本地文件用 `./` 开头即可（`./notes:2024`）。
 - 前缀已是「一个位置参数」，所以没有 `-gh` / `-ge` / `--tap` 这类来源选项。
@@ -290,8 +290,8 @@ byk -c file alias@ops clone tap:user/repo@v1/build
 一个仓库可以发布很多别名文件，而不必全放在根目录：`tap:` 读取仓库根目录的 `byk.tap.json`，它是一张路由表。`clone tap:` 把其中一个条目复制成一个新文件。
 
 ```bash
-byk -c file alias@ops clone tap:user/repo/build
-byk -c file alias@ops clone tap:user/repo@v1/build
+byk alias.file alias@ops clone tap:user/repo/build
+byk alias.file alias@ops clone tap:user/repo@v1/build
 ```
 
 索引是一个扁平 JSON 对象。非 `$` 值要么是指针字符串，要么是内联的别名文件对象；以 `$` 开头或使用固定元数据名称（如 `--cmd`）的键是保留元数据，永远不参与匹配：
@@ -322,9 +322,9 @@ byk -c file alias@ops clone tap:user/repo@v1/build
 ### `merge <source>`
 
 ```bash
-byk -c file alias@ops merge work@shared
-byk -c file alias@ops merge ./tools/release
-byk -c file alias@ops merge tap:user/repo/build
+byk alias.file alias@ops merge work@shared
+byk alias.file alias@ops merge ./tools/release
+byk alias.file alias@ops merge tap:user/repo/build
 ```
 
 - 把来源的**顶层别名**并入被寻址的文件。这是文件层面的合并，与运行时的「合并空间」无关。目标必须已存在且是对象别名文件：缺失时提示 `init`，链接文件直接拒绝。
@@ -339,7 +339,7 @@ byk -c file alias@ops merge tap:user/repo/build
 ### `link <target>`
 
 ```bash
-byk -c file alias@ops link work@shared
+byk alias.file alias@ops link work@shared
 ```
 
 - 把被寻址的文件改写为链接字符串，指向目标文件的规范化绝对路径。
@@ -351,7 +351,7 @@ byk -c file alias@ops link work@shared
 
 ## 补全
 
-`byk -c file` 的补全覆盖：
+`byk alias.file` 的补全覆盖：
 
 - `work@` / `alias@` 后的文件名；敲完文件地址和空格后补命令；
 - 命令后的选项（如 `set --`），以及 `--help` / `-h`；

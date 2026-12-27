@@ -1,5 +1,29 @@
 {
   "--private": true,
+
+  "dev": {
+    "运行": "cargo run",
+    "构建": "cargo build --release",
+    "test": "cargo test --all-targets",
+    "lint": "cargo clippy --all-targets -- -D warnings",
+    "cov": "cargo llvm-cov",
+    "fmt-check": "cargo fmt --all --check",
+    "fmt": "cargo fmt --all",
+    "e2e": "pytest -q",
+    "test-arch": "python3 scripts/check_arch.py",
+    "check": [3, "test", "e2e","fmt-check", "lint", "test-arch"]
+  },
+
+  "git": {
+    "查看本地标签": "git tag",
+    "查看远程库标签": "git ls-remote --tags origin",
+    "推送标签到远程库": "git push origin --tags",
+    "撤销上一次提交": "git reset --soft HEAD~1",
+    "修改最后一次提交": "git commit --amend --no-edit"
+  },
+
+  "发布": "python3 scripts/release.py",
+
   "mac":{
     "创建软链接": "ln -sf \"$(pwd)/target/debug/byk\" /opt/homebrew/bin/byk",
     "移除软链接": "rm -f /opt/homebrew/bin/byk",
@@ -12,41 +36,5 @@
     "创建软链接": "cmd /c scripts\\symlink-win.cmd",
     "移除软链接": "cmd /c if exist %USERPROFILE%\\.byk\\bin\\byk.exe del %USERPROFILE%\\.byk\\bin\\byk.exe",
     "查看软链接": "cmd /c dir /AL %USERPROFILE%\\.byk\\bin"
-  },
-
-  "dev": {
-    "--mode": "interactive",
-    "运行": "cargo run",
-    "构建": "cargo build --release",
-    "清空缓存": "hash -r",
-    "test": "cargo test",
-    "lint": "cargo clippy",
-    "cov": "cargo llvm-cov",
-    "fmt-check": "cargo fmt --check",
-    "fmt": "cargo fmt",
-    "e2e": "pytest",
-    "test-arch":"python3 scripts/check_arch.py",
-    "all-test":[3,"lint","fmt-check","test","e2e","test-arch"]
-  },
-
-  "git": {
-    "查看本地标签": "git tag",
-    "查看远程库标签": "git ls-remote --tags origin",
-    "推送标签到远程库": "git push origin --tags",
-    "撤销上一次提交": "git reset --soft HEAD~1"
-  },
-
-  "发布": {
-    "--mode": "silent",
-    "更新版本号":"python3 scripts/release.py",
-    "生成变更日志": "cz changelog --incremental",
-    "maturin": {
-      "打包arm": "maturin build --release --out dist",
-      "打包x86": "maturin build --release --out dist --target x86_64-apple-darwin",
-      "源码包": "maturin sdist --out dist"
-    },
-    "检查上传的文件": "twine check dist/*",
-    "上传到PyPI": "twine upload dist/*",
-    "推送标签到远程库": "git push origin --tags"
   }
 }

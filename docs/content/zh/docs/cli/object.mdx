@@ -1,0 +1,128 @@
+---
+title: 对象模式
+description: byk 的对象命令行——cli.* / alias.* 点路径、函数调用、命名参数、帮助与补全
+---
+
+# 对象模式
+
+除了别名与两个全局选项，byk 把自己的命令组织成一棵对象树，用点路径进入。第一个词含 `.` 就进入对象模式：
+
+```bash
+byk cli.help
+byk cli.lang zh
+byk alias.check format=json
+byk alias.run work@ops build
+```
+
+根对象有两个：`cli` 与 `alias`。`alias` 就是 `cli.alias`，每个别名函数两边都能到达（`alias.check` 与 `cli.alias.check` 是同一个函数）。对象和函数不占别名名字：`byk cli` 是一次普通的别名查找，`byk cli.` 才进入对象模式。
+
+## 路径与缩写
+
+路径用 `.` 分段（`cli.skill.install`）。每一段先按全名匹配，再按唯一前缀匹配：
+
+```bash
+byk c.la zh                          # cli.lang
+byk cli.sk.install ~/.claude/skills  # cli.skill.install
+```
+
+一段有歧义时列出匹配的名字；完全没命中时报 `Unknown property` 并列出可用属性。第一段必须是 `cli` 或 `alias`。不带点的词永远不当作对象路径。
+
+## 调用函数
+
+函数调用把路径放在最前，参数按空格跟在后面——没有括号：
+
+```bash
+byk cli.lang                  # 读当前值
+byk cli.lang zh               # 设置
+byk alias.check json          # 位置参数
+byk alias.check format=json   # 命名参数
+byk cli.hash.lock mode=rebuild yes=true
+```
+
+- **位置参数**按声明顺序填入参数槽。可选参数可以省略，用默认值。
+- **命名参数**写成 `name=value`，顺序任意，占用对应参数的槽；位置 token 按顺序填入剩下的槽。命名参数只支持固定签名的函数。
+- **取值**：枚举直接写（`text` / `json`、`zh` / `en` / `auto`、`reuse` / `rebuild`……），布尔写 `true` / `false`，数字写十进制整数。
+- **剩余参数**（`...args`）只能按位置传：函数把路径之后的每个词交给自己原有的命令行解析器。`alias.file`、`alias.run`、`alias.legacyResolve`、`alias.resolve`、`cli.main`、`cli.command.curl` 都属于这一类，语法见各自页面。
+
+取值不合法时报错会指出参数名与可接受的值：
+
+```text
+$ byk cli.lang fr
+Invalid value for lang: "fr"
+Expected: auto, en, zh
+```
+
+## 帮助
+
+每个对象和函数都有一个 `help` 子节点；`byk <路径>.help` 打印这棵子树：
+
+```bash
+byk cli.help          # cli 顶层对象
+byk alias.help        # alias 函数（等价于 cli.alias.help）
+byk cli.hash.help     # hash 的函数与签名
+byk alias.domain.help # domain 的函数
+```
+
+帮助页列出每个函数的签名、说明与参数备注。`-h` / `--help` 不是对象选项：固定签名函数会把它当成值校验并报错（`byk cli.hash.lock -h` 是错误用法）。剩余参数函数保留自己的 `-h`，因为这些词交给它们自己的解析器（`byk alias.file -h` 可用）。
+
+带子节点的对象本身不可调用：`byk cli.skill` 报 `cli.skill is an object, not a function`；调用子节点或 `.help`。
+
+## 对象树
+
+| 路径 | 函数 | 页面 |
+|---|---|---|
+| `cli` | `help()`、`main(...args)`、`lang(code?)`、`paths(format?)` | 本页 |
+| `cli.completion` | `status()`、`install()`、`uninstall()`、`script(shell)`、`candidates(...args)`、`help()` | [Completion](/docs/cli/completion) |
+| `cli.skill` | `install(path, force?)`、`print()`、`help()` | [Skill](/docs/cli/skill) |
+| `cli.command` | `curl(...args)`、`help()` | [Curl](/docs/cli/curl) |
+| `cli.proxy` | `github(mode?)`、`help()` | [Config](/docs/cli/config) |
+| `cli.hash` | `status()`、`lock(mode?, yes?)`、`unlock(mode?, yes?)`、`verify()`、`help()` | [Hash](/docs/cli/hash) |
+| `alias`（= `cli.alias`） | `help()`、`check(format?)`、`list(limit?)`、`paths(domain?, format?)`、`resolve(...args)`、`legacyResolve(...args)`、`file(...args)`、`run(scope, ...args)` | [Check](/docs/cli/check)、[List](/docs/cli/list)、[Paths](/docs/cli/paths)、[Resolve](/docs/cli/resolve)、[File](/docs/cli/file) |
+| `alias.domain` | `list(format?)`、`add(name, path, merge?)`、`remove(name)`、`set(name, path?, merge?)`、`help()` | [Config](/docs/cli/config) |
+
+权威签名以 `byk cli.help` 与 `byk alias.help` 为准，这张表只是索引。
+
+## 补全
+
+对象模式在受支持的 shell 里都有补全：
+
+- **路径**：`byk cli.` 或 `byk cli.hash.` 之后只补当前节点的直接子节点（`cli.alias`、`cli.hash`……）。候选不带尾点；对象节点标记为不加空格，选中 `cli.hash` 后光标停在词尾，自己敲 `.` 再按 Tab 就进入下一层。已敲的缩写父路径会保留（`byk c.hash.` → `c.hash.lock`）。
+- **取值**：函数路径之后，枚举与布尔参数补值（`byk cli.lang ` → `zh`、`en`、`auto`、`code=`）；命名参数名补成 `name=`（补完不加空格）；`byk cli.lang code=` 补完整 token `code=zh`、`code=en`、`code=auto`；`byk cli.lang code=z` → `code=zh`。
+- **域名值**：`alias.paths domain`、`alias.domain.remove name`、`alias.domain.set name` 补已登记的域（remove 排除默认域 `alias`，其余包含）。
+- **路径值**：`cli.skill.install`、`alias.domain.add`、`alias.domain.set` 的 path 参数交给 shell 原生文件补全；命名形式 `path=...` 不委派。
+- **剩余参数函数**：`alias.file` 补自己的目标/动词/选项/来源语法；`alias.run` 先补文件地址再补该文件的 key；`alias.legacyResolve` 补点号形式 `DOMAIN@NAME.key`；`alias.resolve` 与 `cli.main` 交给顶层补全；`cli.command.curl` 在 zsh 里委派给 curl 的补全。
+
+`byk <TAB>` 本身仍只补合并别名；`byk -<TAB>` 补全局选项。对象路径只在已经敲出点之后才出现。
+
+## 从 `-c` / `--scope` 迁移
+
+旧的 `-c <命令>` 与全局 `--scope` 入口已移除；`byk -c ...` 与 `byk --scope ...` 现在报 `Unknown option: -c` / `Unknown option: --scope`。对应关系如下：
+
+| 旧写法 | 新写法 |
+|---|---|
+| `byk -c check [--json]` | `byk alias.check [format=json]` |
+| `byk -c list [数量]` | `byk alias.list [limit]` |
+| `byk -c file <目标> <命令>` | `byk alias.file <目标> <命令>` |
+| `byk -c paths [--json]` | `byk cli.paths [format=json]` |
+| `byk -c paths alias-files [域名] [--json]` | `byk alias.paths [domain] [format=json]` |
+| `byk -c resolve <键> [参数...]` | `byk alias.resolve <键> [参数...]` |
+| `byk -c resolve --scope <文件> <键>` | 执行用 `byk alias.run <文件> <键>`，只解析用 `byk alias.legacyResolve <文件>.<键>` |
+| `byk --scope <文件> <路径...> [参数...]` | `byk alias.run <文件> <路径...> [参数...]` |
+| `byk -c hash lock [--new] [--yes\|-y]` | `byk cli.hash.lock [mode=reuse\|rebuild] [yes=true]` |
+| `byk -c hash unlock [--remove] [--yes\|-y]` | `byk cli.hash.unlock [mode=keep\|remove] [yes=true]` |
+| `byk -c hash verify` | `byk cli.hash.verify` |
+| `byk -c completion [status\|install\|uninstall]` | `byk cli.completion.status` / `.install` / `.uninstall` |
+| `byk -c completion <shell>` | `byk cli.completion.script <shell>` |
+| `byk -c completion candidates ...` | `byk cli.completion.candidates ...` |
+| `byk -c curl <参数...>` | `byk cli.command.curl <参数...>` |
+| `byk -c skill install <目录> [--force]` | `byk cli.skill.install <目录> [force=true]` |
+| `byk -c skill stdout` | `byk cli.skill.print` |
+| `byk -c config get/set/unset lang ...` | `byk cli.lang [code]` |
+| `byk -c config get/set/unset net.github ...` | `byk cli.proxy.github [mode]` |
+| `byk -c config set --new domains.<名字>.path <路径>` | `byk alias.domain.add <名字> <路径>` |
+| `byk -c config set domains.<名字>.merge <布尔>` | `byk alias.domain.set <名字> merge=<布尔>` |
+| `byk -c config set domains.<名字>.path <路径>` | `byk alias.domain.set <名字> path=<路径>` |
+| `byk -c config unset domains.<名字>` | `byk alias.domain.remove <名字>` |
+| `byk -c config list` | `byk alias.domain.list`，加上 `byk cli.lang` / `byk cli.proxy.github` |
+
+`byk -c config` 的通用动词 `list / get / set / unset / edit` 已移除：设置保存在 `~/.byk/cli/byk.config.json`（路径见 `byk cli.paths`），可以直接编辑文件；命令行常用的设置已由上面的对象函数覆盖。

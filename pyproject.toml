@@ -8,36 +8,3 @@ bindings = "bin"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
-
-[tool.commitizen]
-name = "cz_customize"
-tag_format = "v$version"
-bump_message = "release: v$new_version"
-
-[tool.commitizen.customize]
-commit_parser = '^(?P<change_type>feat|fix|refactor|docs|perf|test|style|chore)(?:\((?P<scope>[^\)]+)\))?:\s*(?P<message>.+)$'
-changelog_pattern = '^(feat|fix|refactor|docs|perf|test|style|chore)'
-change_type_order = [
-    "feat",
-    "refactor",
-    "fix",
-    "docs",
-    "style",
-    "perf",
-    "test",
-    "chore"
-]
-
-message_template = """
-{{ change_type }}{% if scope %}({{ scope }}){% endif %}: {{ message }}
-"""
-
-[tool.commitizen.customize.change_type_map]
-feat = "Features"
-fix = "Bug Fixes"
-refactor = "Refactor"
-docs = "Documentation"
-style = "Styles"
-perf = "Performance"
-test = "Tests"
-chore = "Chores"

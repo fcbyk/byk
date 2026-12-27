@@ -1,27 +1,29 @@
 ---
 title: Check
-description: byk -c check — alias file diagnostics that exit 1 on problems
+description: byk alias.check — alias file diagnostics that exit 1 on problems
 ---
 
 # Check
 
-`byk -c check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk alias.check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
-byk -c check          # text report
-byk -c check --json   # the same data, structured
+byk alias.check                # text report
+byk alias.check format=json    # the same data, structured
 ```
+
+`format` is `text` by default and accepts `text` or `json`; the positional form `byk alias.check json` is equivalent.
 
 ## Exit code
 
-**Problems decide the exit code, not the output shape**: 0 when there are none, 1 otherwise. `--json` gives callers `items`, but it does not turn the verdict into success, so both forms work directly in CI. Usage errors (an extra argument, an unknown option) exit 1 too.
+**Problems decide the exit code, not the output shape**: 0 when there are none, 1 otherwise. `format=json` gives callers `items`, but it does not turn the verdict into success, so both forms work directly in CI. Usage errors (an extra argument, an invalid `format` value) exit 1 too.
 
 With no problems the text report is `Scanned N alias files; no problems.`; if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.`
 
 ## Text form
 
 ```text
-$ byk -c check
+$ byk alias.check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
@@ -32,7 +34,7 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## JSON form
 
-```json title="byk -c check --json"
+```json title="byk alias.check format=json"
 {
   "scanned": 2,
   "errors": 1,
@@ -62,7 +64,7 @@ Scanned 2 alias files; 1 has problems (1 error).
 | `items[].path` | Absolute path of the file the problem belongs to |
 | `items[].message` | Same text the human-readable report prints |
 
-`configWarnings` entries count toward the exit code too, so a `--json` 0 is the same verdict as a text 0.
+`configWarnings` entries count toward the exit code too, so a `format=json` 0 is the same verdict as a text 0.
 
 ## Scan scope
 

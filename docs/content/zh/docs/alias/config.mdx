@@ -60,10 +60,10 @@ type AliasFileJSON =
 
 ### Key 命名规则
 
-- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
+- key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk alias.check` 会报告
 - 普通 key 可以以 `-` 开头；固定元数据名称（如 `--cmd`、`--cwd`）保留为元数据字段，不能作为别名 key
 - 支持中文 key 名
-- 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
+- 嵌套分组（object）用空格访问（`byk dev build`）；`byk alias.file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
 
 ### 系统字段
 
@@ -74,7 +74,7 @@ type AliasFileJSON =
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
 | `--recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
-| `--private` | boolean | 不进入合并空间，只能用 `--scope` 调用（可继承），默认 `false`，见[可见性](#可见性) |
+| `--private` | boolean | 不进入合并空间，只能用 `alias.run` 调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `--clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
 
 :::note
@@ -123,7 +123,7 @@ type AliasFileJSON =
 - 占位符解析为空时渲染成空字符串，元素保留（显式写 `""` 也保留为空参数）；没有占位符时和 shell 别名一样不接收参数，多写的参数直接丢弃
 - 程序名按系统规则查找，`--paths` 前置的 `PATH` 生效。Windows 上裸名字只补 `.exe`，`npm` / `pnpm` 等 `.cmd` / `.bat` shim 需显式写扩展名（如 `npm.cmd`），cmd 内建命令（`echo`、`dir`、`cd` 等）只能走 shell 字符串写法
 - `--mode: interactive` 同样可用：逐项提示占位符（含 `${args}` / `${...args}`），确认解析后的 argv 再执行
-- `byk -c resolve` 输出解析后的 `argv` 数组；`command` 字段同时保留按 shell 规则引用的展示文本
+- `byk alias.resolve` 输出解析后的 `argv` 数组；`command` 字段同时保留按 shell 规则引用的展示文本
 
 **`@` 展开**：元素严格等于 `@` 加**单个**占位符时按数组展开，把数组元素逐个作为独立 argv 项插入，空数组时整个元素消失；其他情况（有别的字符、多个占位符、未知 `${name}`）`@` 当字面量，占位符照常替换。
 
@@ -143,7 +143,7 @@ byk commit msg "fix bug" -a --amend
 
 #### 顺序执行数组
 
-数组第一个元素是解析方式编号 `2` 时，其余元素是**本文件内的别名路径**，按顺序逐个执行；每个目标都会启动一个独立的 byk 子进程，等价于一次普通的 `byk --scope <本文件> <目标>` 调用。
+数组第一个元素是解析方式编号 `2` 时，其余元素是**本文件内的别名路径**，按顺序逐个执行；每个目标都会启动一个独立的 byk 子进程，等价于一次普通的 `byk alias.run <本文件> <目标>` 调用。
 
 ```json title="dev.byk.json"
 {
@@ -157,7 +157,7 @@ byk commit msg "fix bug" -a --amend
 }
 ```
 
-- 路径从**文件根**开始写完整路径，用 `.` 分隔，和 `byk -c resolve` 的 `key` 一致；根级别名直接写 `"lint"`
+- 路径从**文件根**开始写完整路径，用 `.` 分隔，和 `byk alias.resolve` 的 `key` 一致；根级别名直接写 `"lint"`
 - 只在本文件自己的别名树里查找，不跨文件，不受合并空间同名冲突影响；同文件的 `--private` 别名也可以引用
 - 目标必须是可执行叶子，不能是分组，**不能是另一个顺序执行别名**（不支持嵌套，自引用也会被拒绝）
 - 每个目标按普通调用执行：自己的 `--cwd`、`--paths`、`--mode` 和占位符规则都生效，不接收额外参数
@@ -166,7 +166,7 @@ byk commit msg "fix bug" -a --amend
 - 子进程继承当前终端：交互别名照常提示，交互取消（退出 `0`）后继续下一个目标；Ctrl+C 会同时终止父进程与当前子进程，整个序列退出
 - 每一步都是独立的 byk 调用，序列执行期间文件被修改时，后面的步骤会看到新内容
 - 空数组、编号 `2` 后没有路径、路径为空、目标不存在、目标是分组、目标也是编号 `2` 都会报错并忽略该别名
-- `byk -c resolve` 对顺序执行别名输出 `sequence` 数组（不带编号），不输出 `command` / `argv`；编辑器插件看到 `sequence` 时不能直接执行，应交给 byk 执行
+- `byk alias.resolve` 对顺序执行别名输出 `sequence` 数组（不带编号），不输出 `command` / `argv`；编辑器插件看到 `sequence` 时不能直接执行，应交给 byk 执行
 
 #### 相对当前分组顺序执行数组
 
@@ -575,7 +575,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`config set --new domains.<名字>.path`](/docs/cli/config#文件域) 登记，读法完全相同。
+byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.byk/alias/`），都不递归。额外的域用 [`alias.domain.add`](/docs/cli/config#文件域) 登记，读法完全相同。
 
 ### 文件命名规范
 
@@ -632,7 +632,7 @@ byk 读取**当前工作目录**和**每个文件域的根**（默认域是 `~/.
 
 ```bash
 byk build           # 在 ~/proj/web 里执行 node build.js
-byk --scope alias@ops build # 走链接的 key
+byk alias.run alias@ops build # 走链接的 key
 ```
 
 | 规则 | 说明 |
@@ -641,7 +641,7 @@ byk --scope alias@ops build # 走链接的 key
 | 目标格式 | 必须是 `*.byk.json`，文件名合法（字母、数字、`-`、`_` 或中日韩汉字），否则 `link` 直接拒绝、扫描时跳过 |
 | 只允许一层 | 目标文件本身不能也是字符串，否则报错并跳过该文件 |
 | 身份 | key、`work@`/`alias@` 前缀来自链接；其余全部来自目标 |
-| `--private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `--scope` 调得到 |
+| `--private` | 照常生效：目标写 `true` 会让链接一起退出合并命名空间，只剩 `alias.run` 调得到 |
 
 :::note
 目标缺失、JSON 损坏时，只跳过该文件，其他别名照常可用。
@@ -652,7 +652,7 @@ byk --scope alias@ops build # 走链接的 key
 所有参与合并的文件共享一个 key 空间，地位完全平等，不存在谁覆盖谁。
 
 - **分组取并集。** 同名分组在不同文件里的子节点都会出现。
-- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk --scope 文件地址 <key>`。
+- **叶子被重复定义就是冲突。** 路径照常显示为 `multiple sources #clash`，但 `byk <key>` 拒绝执行并列出所有定义它的文件；要运行某一份，用 `byk alias.run 文件地址 <key>`。
 - **同一路径既是叶子又是分组也是冲突。** 整条路径都不可用，包括它下面的 token。
 - 冲突节点会阻断其下所有内容；报错只指向遍历到的第一个冲突节点，比如 `byk aaa bbb ccc` 会报 `aaa.bbb`，不再看 `ccc`。
 
@@ -661,12 +661,12 @@ byk --scope alias@ops build # 走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`--scope work@f` 与 `--scope alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
+当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`byk alias.run work@f` 与 `byk alias.run alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
 :::
 
 ### 可见性
 
-`--private: true` 让一段别名**不进入合并空间**，只能用 `--scope <文件地址>` 指定文件后调用。
+`--private: true` 让一段别名**不进入合并空间**，只能用 `byk alias.run <文件地址>` 指定文件后调用。
 
 它和 `--cwd` / `--mode` 一样支持三级继承：文件级 → 分组级 → 别名级，越靠近别名优先级越高；子级写 `false` 可以重新暴露。
 
@@ -680,7 +680,7 @@ byk --scope alias@ops build # 走链接的 key
 }
 ```
 
-`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk --scope work@run scratch deploy`。
+`byk shared` 照常可用；`byk scratch deploy` 找不到，只能 `byk alias.run work@run scratch deploy`。
 
 整个文件都不进合并空间时，把 `--private` 写在文件根：
 
@@ -692,7 +692,7 @@ byk --scope alias@ops build # 走链接的 key
 ```
 
 :::note
-`--private` 只影响合并空间；`--scope` 始终能调到，包括 private 分组里的别名。
+`--private` 只影响合并空间；`alias.run` 始终能调到，包括 private 分组里的别名。
 :::
 
 ### 克隆
@@ -721,21 +721,21 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 
 | 语法 | 说明 |
 |------|------|
-| `byk --scope work@release build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk --scope alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
-| `byk --scope work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
-| `byk --scope alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
+| `byk alias.run work@release build` | 当前目录 `release.byk.json` 的 `build` |
+| `byk alias.run alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
+| `byk alias.run work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
+| `byk alias.run alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
 
-`--scope` 只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
+`alias.run` 的第一个参数是文件地址；它只换查找的根，寻址规则与合并空间完全相同：空格下钻、最长前缀、遇叶子即停，剩下的词作参数。
 
 约定：
 
 - 只做文件路由，不做 fallback
 - 域可缩写成唯一前缀：`work@` 写 `w@` / `wo@` / `wor@`，`alias@` 写 `a@`；文件名与 key 永远不缩写
 - 文件不存在 → `Alias file not found: work@release`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk -c check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@release`，附原因并提示 `byk alias.check`
 - 路径不存在 → `Alias not found in work@release: deploy prd`，并列出同层可替换的 key
 - 固定元数据名称（如 `--cwd`）不能作为路径段；其他以 `-` 开头的 key 可以寻址，顶层调用时用 `--` 结束 CLI 选项解析
 - 以上都以退出码 1 结束
 - 不给路径时列出文件里的全部别名；落到分组列出子别名而不是执行
-- `--scope` 只改查找范围，不改执行环境：`--cwd` 仍相对别名文件解析
+- `alias.run` 只改查找范围，不改执行环境：`--cwd` 仍相对别名文件解析

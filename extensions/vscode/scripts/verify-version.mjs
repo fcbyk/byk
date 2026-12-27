@@ -119,8 +119,8 @@ function previousBinaryVersion(pkgPath, current) {
  * The CLI version declared in the repository's Cargo.toml, or null when the
  * file is absent (packaging a bare `extensions/vscode` copy).
  *
- * Cargo.toml is the single source of truth for CLI releases — commitizen bumps
- * it via `version_files`.
+ * Cargo.toml is the single source of truth for CLI releases — scripts/release.py
+ * bumps it.
  */
 function cargoVersion(pkgPath) {
   let text;

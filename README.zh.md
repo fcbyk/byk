@@ -7,9 +7,9 @@
 byk 只有两件事：
 
 - `byk <别名...>` —— 执行别名
-- `byk -c <内置命令>` —— 运行内置命令；内置命令只能经 `-c` 进入，不占用别名名字
+- `byk cli.*` / `byk alias.*` —— 用对象函数运行 byk 自己的命令，例如 `byk cli.help`；它们不占用别名名字
 
-选项：`-h` 帮助，`-V` 版本，`--scope` 只用一个别名文件，`-c` 只跑一个内置命令。一个二进制，一套配置格式。
+选项：`-h` 帮助，`-V` 版本。第一个词含 `.` 时是对象路径，其余一律是别名。一个二进制，一套配置格式。
 
 ## 快速开始
 
@@ -39,12 +39,12 @@ byk deploy
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+byk alias.file alias@ops init
+byk alias.file alias@ops set clean --cmd "go clean -cache"
+byk alias.file alias@ops json
 ```
 
-项目里已经有现成的，`byk -c file alias@run clone work@run` 可以直接复制过去。
+项目里已经有现成的，`byk alias.file alias@run clone work@run` 可以直接复制过去。
 
 ## 安装
 
@@ -68,6 +68,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [概述](https://cli.fcbyk.com/zh/docs)
 - [命令行](https://cli.fcbyk.com/zh/docs/cli/commands)
+- [对象模式](https://cli.fcbyk.com/zh/docs/cli/object)
 - [检查](https://cli.fcbyk.com/zh/docs/cli/check)
 - [文件](https://cli.fcbyk.com/zh/docs/cli/file)
 - [列表](https://cli.fcbyk.com/zh/docs/cli/list)

@@ -14,9 +14,10 @@ else
 fi
 
 # Remove PATH and completion entries from shell configs
-# Completion block markers live in src/builtin/completion/rc.rs: the two comment
-# lines carry "byk cli completions", the body line carries "byk -c completion".
-COMPLETION_RE='byk (cli completions|-c completion)'
+# Completion block markers live in src/completion/rc.rs: the two comment lines
+# carry "byk cli completions", the body line carries "byk cli.completion.script".
+# Legacy "-c completion" blocks are still matched so old installs clean up too.
+COMPLETION_RE='byk (cli completions|-c completion|cli\.completion\.script)'
 
 for RC in "${HOME}/.zshrc" "${HOME}/.bashrc"; do
   if [[ -f "$RC" ]]; then

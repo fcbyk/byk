@@ -1,23 +1,34 @@
 ---
 title: Resolve
-description: byk -c resolve — what an alias would run, without running it
+description: byk alias.resolve / alias.legacyResolve — what an alias would run, without running it
 ---
 
 # Resolve
 
-`byk -c resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
+`byk alias.resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
 
 ```bash
-byk -c resolve dev build --env staging
-byk -c resolve --scope work@run build --env staging
-byk -c resolve -- -deploy
+byk alias.resolve dev build --env staging
+byk alias.legacyResolve work@run.build --env staging
+byk alias.resolve -- -deploy
 ```
 
-Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. With `--scope <file address>` it looks in that file only; without it, in the merged space. The old dotted spelling is still accepted: the first `.` separates the file key from the alias path, so `byk -c resolve work@run.build` and `--scope work@run build` reach the same alias.
+`alias.resolve(...args)` takes the same arguments as `byk <args>`: addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments — and looks in the merged space. Global options (`-h`, `-V`), object paths, and other non-alias routes are not resolved: they print the JSON string `"not an alias"`.
 
-Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk -c resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
+`alias.legacyResolve(...args)` resolves a single file through the old dotted key: the first word is `DOMAIN@NAME.alias.path` (the first `.` separates the file key from the alias path), and any further words are alias arguments. To **run** an alias from one file use [`alias.run`](/docs/cli/commands); to resolve from one file, `alias.legacyResolve` is the only spelling:
 
-The result is always JSON, with the fields listed below.
+```bash
+byk alias.legacyResolve work@run.build    # resolve ./run.byk.json's build
+byk alias.legacyResolve alias@ops.dev.build
+```
+
+`alias.resolve work@run.build` does **not** resolve that key: its first word contains a dot, so it is an object path, not an alias, and the result is `"not an alias"`.
+
+Aliases starting with `-` can be addressed; use `--` to end option parsing, e.g. `byk alias.resolve -- -deploy`. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases.
+
+## Result
+
+A hit is always JSON, with the fields listed below. A miss, a non-alias route, or landing on a group prints a **JSON string** with the reason instead (for example `"Alias not found: nope"` or `"not an alias"`) and still exits 0; only malformed `legacyResolve` usage (missing key, key without a `.`, invalid scope) exits 1.
 
 | Field | Meaning |
 |-------|---------|
@@ -40,7 +51,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk -c resolve --scope work@i int"
+```json title="byk alias.legacyResolve work@i.int"
 {
   "key": "int",
   "source": "work@i",
@@ -59,4 +70,4 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 Fields may be added over time. When integrating:
 
 - tolerate unknown fields when parsing the JSON; fields only get added
-- check `byk -V` first — a version without `resolve` fails with exit code 1
+- check `byk -V` first — a version without these functions fails with exit code 1
