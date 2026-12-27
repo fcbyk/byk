@@ -1,13 +1,13 @@
-//! 内置命令：`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`。
+//! 内置命令：`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
-//! `hash` 管完整性哈希锁；`completion` 管当前 shell 的补全集成；`curl` 按
-//! byk 的代理设置运行系统 curl；`list` 列出合并空间的别名；`paths` 打印
-//! CLI 主目录里的位置；`resolve` 只读地显示别名会执行什么。名字之后有
-//! 什么、`-h` 算什么，归各自的模块定。
+//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
+//! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统
+//! curl；`list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；
+//! `resolve` 只读地显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自
+//! 的模块定。
 //!
-//! `skill` 子模块只剩 `cli.skill` 复用的共享核心，不再是 `-c` 命令。
+//! `check`、`skill` 子模块只剩对象模式复用的共享核心，不再是 `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -29,13 +29,6 @@ use crate::outcome::{CommandResult, Outcome};
 /// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, Text)] = &[
-    (
-        "check",
-        Text {
-            en: "check alias files for problems",
-            zh: "检查别名文件的问题",
-        },
-    ),
     (
         "config",
         Text {
@@ -155,7 +148,6 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 /// 补全说明：命令名之后的候选（目标、动词、选项）。
 pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     match command {
-        "check" => check::describe(candidate),
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "curl" => curl::describe(candidate),
@@ -192,7 +184,6 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
 
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
-        "check" => check::run(args, layout).map(Outcome::from_code),
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "curl" => curl::run(args),
@@ -224,7 +215,6 @@ mod tests {
     #[test]
     fn names_only_resolve_through_the_table() {
         for name in [
-            "check",
             "config",
             "completion",
             "curl",
@@ -250,7 +240,6 @@ mod tests {
         assert_eq!(
             names,
             vec![
-                "check",
                 "config",
                 "completion",
                 "curl",
@@ -285,7 +274,6 @@ mod tests {
     #[test]
     fn unique_prefixes_resolve_to_their_command() {
         for (typed, command) in [
-            ("ch", "check"),
             ("con", "config"),
             ("com", "completion"),
             ("cu", "curl"),
@@ -312,7 +300,7 @@ mod tests {
         assert_eq!(resolve_name("c"), None);
         assert_eq!(
             ambiguous_name("c"),
-            Some(vec!["check", "config", "completion", "curl"])
+            Some(vec!["config", "completion", "curl"])
         );
         assert_eq!(resolve_name("co"), None);
         assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));

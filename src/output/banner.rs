@@ -42,14 +42,18 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} 个别名文件有问题", problem_files),
-                tr!("Run byk -c check for details", "运行 byk -c check 查看详情").to_string(),
+                tr!(
+                    "Run byk alias.check for details",
+                    "运行 byk alias.check 查看详情"
+                )
+                .to_string(),
             ],
             vec![
                 format!("{} 个别名文件{}", problem_files, "有问题".yellow().bold()),
                 trf!(
                     "Run {} for details",
                     "运行 {} 查看详情",
-                    "byk -c check".cyan().bold()
+                    "byk alias.check".cyan().bold()
                 ),
             ],
         )
@@ -59,7 +63,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
         (
             vec![
                 format!("{} alias file{} {} problems", problem_files, plural, has),
-                "Run byk -c check for details".to_string(),
+                "Run byk alias.check for details".to_string(),
             ],
             vec![
                 format!(
@@ -69,7 +73,7 @@ pub(super) fn lines(problem_files: usize) -> Vec<String> {
                     has,
                     "problems".yellow().bold()
                 ),
-                format!("Run {} for details", "byk -c check".cyan().bold()),
+                format!("Run {} for details", "byk alias.check".cyan().bold()),
             ],
         )
     };
@@ -141,7 +145,7 @@ mod tests {
 
         let plain: Vec<String> = lines.iter().map(|l| strip_ansi(l)).collect();
         assert_eq!(plain[1], "4 alias files have problems");
-        assert_eq!(plain[2], "Run byk -c check for details");
+        assert_eq!(plain[2], "Run byk alias.check for details");
         assert!(!plain.iter().any(|line| line.contains("BYK")));
         assert!(!plain.iter().any(|line| line.contains("Docs")));
     }

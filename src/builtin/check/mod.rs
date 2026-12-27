@@ -1,7 +1,8 @@
-//! `byk -c check`：扫描别名文件，按文件汇总问题。
+//! 扫描别名文件并按文件汇总问题，供 `cli.alias.check` 输出文本或 JSON 报告。
 //!
-//! 文本与 `--json` 是同一份数据的两种形态：两者都按有没有问题决定退出码，
-//! `--json` 不会把问题变成成功。stdout 只放报告，设置文件的告警走 stderr。
+//! 文本与 JSON 是同一份数据的两种形态：两者都按有没有问题决定退出码，
+//! JSON 不会把问题变成成功。stdout 只放报告，设置文件的告警走 stderr。
+//! 参数解析与帮助在对象层，这里只管报告本身。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -9,17 +10,14 @@ use std::path::Path;
 use colored::Colorize;
 use serde::Serialize;
 
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::output::table;
 use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, ScannedAliases};
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-const USAGE: Text = Text::new("byk -c check [OPTIONS]", "byk -c check [选项]");
-
-/// `check --json` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
+/// `check format=json` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
 ///
 /// 发现问题不影响这一份载荷的完整性：调用方读 `items` 与退出码，不必把
 /// “有问题”与“请求失败”两种非零混在一起。
@@ -41,58 +39,12 @@ struct CheckItem {
     message: String,
 }
 
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "--json" => Some(json_description()),
-        "--help" | "-h" => Some(help_description()),
-        _ => None,
-    }
-}
-
-/// 补全候选：没有位置参数，只补自己的开关。
-pub(crate) fn complete(_args: &[String], partial: &str) -> Vec<String> {
-    if !partial.starts_with('-') {
-        return Vec::new();
-    }
-    ["--json", "--help", "-h"]
-        .into_iter()
-        .filter(|flag| flag.starts_with(partial))
-        .map(str::to_string)
-        .collect()
-}
-
-pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
-    let json = args.iter().any(|arg| arg.as_str() == "--json");
-    let mut rest = args.iter().filter(|arg| arg.as_str() != "--json");
-
-    if let Some(first) = rest.next() {
-        if is_help_flag(first) {
-            if rest.next().is_some() {
-                return Err(tr!("help takes no arguments", "help 不接受参数").to_string());
-            }
-            write_stdout(help().as_bytes())?;
-            return Ok(0);
-        }
-        return Err(if first.starts_with('-') {
-            trf!(
-                "Unknown option: {}\nHint: run `byk -c check -h`",
-                "未知选项：{}\n提示：运行 `byk -c check -h`",
-                first
-            )
-        } else {
-            tr!("takes no arguments", "不接受参数").to_string()
-        });
-    }
-
-    report(json, layout)
-}
-
 /// 扫描并输出报告；`json` 为真输出 JSON，否则文本。
-/// 两种形态都按有没有问题决定退出码（干净 0，有问题 1），`--json` 不是例外。
+/// 两种形态都按有没有问题决定退出码（干净 0，有问题 1），`json` 不是例外。
 pub(crate) fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
     let warnings = layout.domain_warnings();
     let scanned = resolve::load_scanned_aliases(layout);
-    // 两种形态都是 CI 的判决：有问题就退 1，`--json` 不是例外
+    // 两种形态都是 CI 的判决：有问题就退 1，`json` 不是例外
     let code = if scanned.report.is_clean() && warnings.is_empty() {
         0
     } else {
@@ -130,43 +82,6 @@ pub(crate) fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
 
     write_stdout(format_report(&scanned, !warnings.is_empty()).as_bytes())?;
     Ok(code)
-}
-
-fn is_help_flag(token: &str) -> bool {
-    matches!(token, "-h" | "--help")
-}
-
-fn help() -> String {
-    let mut output = String::from("\n");
-    output.push_str(tr!(
-        "Check alias files for problems. Exits 1 when there are problems, with or without --json.\n\n",
-        "检查别名文件的问题。不论是否加 --json，有问题都退出 1。\n\n"
-    ));
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        USAGE.get()
-    ));
-    output.push_str(&table::section(
-        tr!("Options:", "选项:"),
-        &[
-            ("--json".to_string(), json_description()),
-            ("--help, -h".to_string(), help_description()),
-        ],
-    ));
-    output.push('\n');
-    output
-}
-
-fn json_description() -> &'static str {
-    tr!(
-        "Print the same data as JSON instead of text",
-        "以 JSON 打印同样的数据，而不是文本"
-    )
-}
-
-fn help_description() -> &'static str {
-    tr!("Show this help", "显示此帮助")
 }
 
 /// `config_dirty` 为真时把「没问题」限定到别名文件——设置文件的告警在 stderr，
@@ -281,10 +196,6 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    fn layout() -> PathLayout {
-        PathLayout::with_name("fcbyk_test_check")
-    }
-
     fn loaded(scanned: usize, items: Vec<Diagnostic>) -> ScannedAliases {
         ScannedAliases {
             files: Vec::new(),
@@ -372,45 +283,9 @@ mod tests {
     }
 
     #[test]
-    fn positional_arguments_are_refused() {
-        let error = run(&["extra".to_string()], &layout()).unwrap_err();
-        assert_eq!(error, "takes no arguments");
-    }
-
-    #[test]
-    fn unknown_options_name_the_flag() {
-        let error = run(&["--bogus".to_string()], &layout()).unwrap_err();
-        assert!(error.contains("Unknown option: --bogus"), "{error}");
-        assert!(error.contains("byk -c check -h"), "{error}");
-    }
-
-    #[test]
-    fn help_takes_no_arguments() {
-        let error = run(&["-h".to_string(), "extra".to_string()], &layout()).unwrap_err();
-        assert_eq!(error, "help takes no arguments");
-    }
-
-    #[test]
-    fn help_runs_with_or_without_json() {
-        assert_eq!(run(&["-h".to_string()], &layout()).unwrap(), 0);
-        assert_eq!(
-            run(&["--json".to_string(), "-h".to_string()], &layout()).unwrap(),
-            0
-        );
-    }
-
-    #[test]
-    fn help_page_states_the_exit_rule() {
-        let text = strip_ansi(&help());
-        assert!(text.contains("Usage: byk -c check [OPTIONS]"), "{text}");
-        assert!(text.contains("Exits 1 when there are problems"), "{text}");
-        assert!(text.contains("--json"), "{text}");
-    }
-
-    #[test]
-    fn completion_covers_own_flags_only() {
-        assert_eq!(complete(&[], "-"), vec!["--json", "--help", "-h"]);
-        assert_eq!(complete(&[], "--j"), vec!["--json"]);
-        assert!(complete(&[], "x").is_empty());
+    fn report_returns_exit_code_for_clean_layout() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        assert_eq!(report(false, &layout).unwrap(), 0);
     }
 }

@@ -1,4 +1,4 @@
-//! `cli.alias.check`：检查别名文件的问题，参数校验后转发到内置 check 实现。
+//! `cli.alias.check`：检查别名文件的问题，参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
 use crate::builtin::check as imp;
@@ -20,8 +20,8 @@ fn parse_format(format: &str) -> Result<bool, String> {
         "text" => Ok(false),
         "json" => Ok(true),
         other => Err(trf!(
-            "check takes text or json for format, got {:?}",
-            "check 的 format 只接受 text 或 json，得到 {:?}",
+            "alias.check takes text or json for format, got {:?}",
+            "alias.check 的 format 只接受 text 或 json，得到 {:?}",
             other
         )),
     }
@@ -52,11 +52,11 @@ mod tests {
         assert!(parse_format("json").unwrap());
         assert_eq!(
             parse_format("yaml").unwrap_err(),
-            "check takes text or json for format, got \"yaml\""
+            "alias.check takes text or json for format, got \"yaml\""
         );
         assert_eq!(
             parse_format("-h").unwrap_err(),
-            "check takes text or json for format, got \"-h\""
+            "alias.check takes text or json for format, got \"-h\""
         );
     }
 
