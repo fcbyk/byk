@@ -42,7 +42,7 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     let mut resolved = resolve_completion(&args, layout);
 
     // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
-    if resolved.candidates.is_empty() {
+    if resolved.candidates.is_empty() && !resolved.files_fallback {
         let target = if object::is_object_mode(&args) {
             object::delegation_target(&args)
         } else {
@@ -60,6 +60,10 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
                 return;
             }
         }
+    }
+
+    if resolved.files_fallback {
+        println!("\x01files");
     }
 
     let descriptions = if with_descriptions {
@@ -90,6 +94,8 @@ struct ResolvedCompletion {
     candidates: Vec<String>,
     descriptions: HashMap<String, String>,
     no_space: HashSet<String>,
+    /// 让 shell 追加原生文件路径补全（路径参数的当前位置没有后端候选）。
+    files_fallback: bool,
 }
 
 /// 动态描述：文件 key 给别名文件路径。
@@ -191,12 +197,14 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
             candidates,
             descriptions,
             no_space: HashSet::new(),
+            files_fallback: false,
         };
     }
     ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
         no_space: HashSet::new(),
+        files_fallback: false,
     }
 }
 
@@ -328,6 +336,7 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
                 .collect(),
             descriptions: HashMap::new(),
             no_space: HashSet::new(),
+            files_fallback: false,
         };
     }
 
@@ -343,6 +352,7 @@ fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCo
         candidates: Vec::new(),
         descriptions: HashMap::new(),
         no_space: HashSet::new(),
+        files_fallback: false,
     };
     collect_node_completion_into(&merged, partial, &mut result);
     result
@@ -356,6 +366,7 @@ fn collect_node_completion(
         candidates: Vec::new(),
         descriptions: HashMap::new(),
         no_space: HashSet::new(),
+        files_fallback: false,
     };
     collect_node_completion_into(nodes, partial, &mut result);
     (result.candidates, result.descriptions)
@@ -397,7 +408,7 @@ fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> 
 /// zsh 脚本。单独放常量，免得 `print!` 的格式串把每个 `{}` 都当占位符。
 const ZSH: &str = r##"_byk() {
     local -a lines target items nospace
-    local line value desc item nospace_flag=0 tab=$'\t'
+    local line value desc item nospace_flag=0 files=0 tab=$'\t'
 
     lines=( ${(f)"$(byk cli.completion.candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
@@ -412,6 +423,11 @@ const ZSH: &str = r##"_byk() {
         (( CURRENT = ${#target} + 1 ))
         _normal
         return
+    fi
+
+    if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'files ]]; then
+        files=1
+        lines=( "${(@)lines[2,-1]}" )
     fi
 
     for line in "${lines[@]}"; do
@@ -442,9 +458,12 @@ const ZSH: &str = r##"_byk() {
         _describe 'byk' nospace -S ''
     elif (( ${#items} )); then
         _describe 'byk' items
-    else
+    elif (( ! files )); then
         # 没有候选就是没有：不置这个标记，comp 会接着拿当前目录的文件来补
         _comp_mesg=yes
+    fi
+    if (( files )); then
+        _files
     fi
 }
 
@@ -464,7 +483,7 @@ fn print_zsh() {
 fn print_bash() {
     print!(
         r##"_byk_completion() {{
-    local i cur="" w glue=0 line flag
+    local i cur="" w glue=0 line flag files=0
     local -a words flags
     # Git Bash 的 COMP_WORDBREAKS 含 @：`work@demo` 在 COMP_WORDS 里被切成
     # local / @ / demo。纯分隔符拼回前一个词，紧跟其后的部分也接着拼
@@ -500,6 +519,10 @@ fn print_bash() {
     COMPREPLY=()
     while IFS= read -r line; do
         [[ -z $line ]] && continue
+        if [[ $line == $'\x01'files ]]; then
+            files=1
+            continue
+        fi
         flag=0
         if [[ $line == $'\x02'* ]]; then
             flag=1
@@ -522,6 +545,14 @@ fn print_bash() {
             [[ ${{COMPREPLY[i]}} == "$prefix"* ]] && COMPREPLY[i]="${{COMPREPLY[i]#"$prefix"}}"
         done
     fi
+    if (( files )); then
+        if [[ ${{#COMPREPLY[@]}} -eq 0 ]] && type compopt >/dev/null 2>&1; then
+            compopt -o default
+            return
+        fi
+        COMPREPLY+=($(compgen -f -- "$cur"))
+        return
+    fi
     # 对象节点候选补完不能加空格，等用户自己敲 `.`；bash 3.2 没有 compopt
     if [[ ${{#COMPREPLY[@]}} -eq 1 && ${{flags[0]:-0}} -eq 1 ]] && type compopt >/dev/null 2>&1; then
         compopt -o nospace
@@ -538,7 +569,23 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk cli.completion.candidates -- "$words" 2>/dev/null | string replace -r '^\x02' ''
+    set -l lines (byk cli.completion.candidates -- "$words" 2>/dev/null | string replace -r '^\x02' '')
+    if test (count $lines) -gt 0
+        if string match -q -r '^\x01files$' -- "$lines[1]"
+            set -e lines[1]
+            set -l token $words[-1]
+            for candidate in $token*
+                if test -d "$candidate"
+                    echo "$candidate/"
+                else
+                    echo "$candidate"
+                end
+            end
+        end
+    end
+    for line in $lines
+        echo "$line"
+    end
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -577,12 +624,20 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         } finally {
             if ($switched) { try { [Console]::OutputEncoding = $previous } catch {} }
         }
+        $files = $false
+        if ($lines.Count -gt 0 -and $lines[0] -eq "$([char]1)files") {
+            $files = $true
+            $lines = @($lines | Select-Object -Skip 1)
+        }
         foreach ($line in $lines) {
             if (-not $line) { continue }
             if ($line[0] -eq [char]2) { $line = $line.Substring(1) }
             $pair = $line -split "`t", 2
             $tooltip = if ($pair.Count -gt 1) { $pair[1] } else { $pair[0] }
             [System.Management.Automation.CompletionResult]::new($pair[0], $pair[0], 'ParameterValue', $tooltip)
+        }
+        if ($files) {
+            [System.Management.Automation.CompletionCompleters]::CompleteFilename($wordToComplete)
         }
     }
 }
@@ -1266,9 +1321,13 @@ mod tests {
     fn named_parameter_names_are_completed_and_marked_no_space() {
         let env = TestEnv::new();
         let resolved = resolve_completion(&words(&["alias.paths", ""]), &env.layout);
-        assert_eq!(resolved.candidates, vec!["domain=", "format="]);
+        assert_eq!(resolved.candidates, vec!["alias", "domain=", "format="]);
         assert!(resolved.no_space.contains("domain="));
         assert!(resolved.no_space.contains("format="));
+        assert_eq!(
+            candidates(&words(&["alias.paths", "a"]), &env.layout),
+            vec!["alias"]
+        );
 
         assert_eq!(
             candidates(&words(&["alias.paths", "d"]), &env.layout),
@@ -1296,6 +1355,73 @@ mod tests {
                 .iter()
                 .any(|candidate| candidate.ends_with('='))
         );
+    }
+
+    #[test]
+    fn domain_parameter_values_complete_existing_domains() {
+        let mut env = TestEnv::new();
+        env.layout
+            .domains_mut()
+            .insert("ops", std::path::PathBuf::from("/tmp/ops"), true);
+        env.layout
+            .domains_mut()
+            .insert("proj", std::path::PathBuf::from("/tmp/proj"), false);
+
+        assert_eq!(
+            candidates(&words(&["alias.paths", ""]), &env.layout),
+            vec!["alias", "ops", "proj", "domain=", "format="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "o"]), &env.layout),
+            vec!["ops"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "domain=o"]), &env.layout),
+            vec!["domain=ops"]
+        );
+        // domain.remove 排除默认域 alias
+        assert_eq!(
+            candidates(&words(&["alias.domain.remove", ""]), &env.layout),
+            vec!["ops", "proj", "name="]
+        );
+        // domain.set 包含默认域 alias
+        assert_eq!(
+            candidates(&words(&["alias.domain.set", ""]), &env.layout),
+            vec!["alias", "ops", "proj", "name=", "path=", "merge="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.set", "name=o"]), &env.layout),
+            vec!["name=ops"]
+        );
+    }
+
+    #[test]
+    fn path_parameters_request_shell_file_fallback() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli.skill.install", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "force="]);
+
+        let resolved = resolve_completion(&words(&["cli.skill.install", "~/D"]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
+
+        let resolved = resolve_completion(&words(&["cli.skill.install", "dir", ""]), &env.layout);
+        assert!(!resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["true", "false", "force="]);
+
+        let resolved = resolve_completion(&words(&["alias.domain.add", "proj", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
+
+        let resolved = resolve_completion(&words(&["alias.domain.set", "proj", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
+
+        // 命名形式 `path=...` 暂不委派给 shell 文件补全
+        let resolved = resolve_completion(&words(&["cli.skill.install", "path=x"]), &env.layout);
+        assert!(!resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
     }
 
     #[test]
