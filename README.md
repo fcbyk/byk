@@ -7,9 +7,9 @@
 byk has two things and nothing else:
 
 - `byk <alias...>` — runs an alias
-- `byk -c <builtin>` — runs a built-in command; built-ins are reached only through `-c` and do not occupy alias names
+- `byk cli.*` / `byk alias.*` — runs byk's own commands as object functions, e.g. `byk cli.help`; they do not occupy alias names
 
-Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
+Options: `-h` help, `-V` version. A first word containing `.` is an object path; everything else is an alias. One binary, one config format.
 
 ## Quick Start
 
@@ -39,12 +39,12 @@ byk deploy
 To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+byk alias.file alias@ops init
+byk alias.file alias@ops set clean --cmd "go clean -cache"
+byk alias.file alias@ops json
 ```
 
-Already have one in a project? `byk -c file alias@run clone work@run` copies it over.
+Already have one in a project? `byk alias.file alias@run clone work@run` copies it over.
 
 ## Installation
 
@@ -68,6 +68,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [Overview](https://cli.fcbyk.com/docs)
 - [Command line](https://cli.fcbyk.com/docs/cli/commands)
+- [Object mode](https://cli.fcbyk.com/docs/cli/object)
 - [Check](https://cli.fcbyk.com/docs/cli/check)
 - [File](https://cli.fcbyk.com/docs/cli/file)
 - [List](https://cli.fcbyk.com/docs/cli/list)
