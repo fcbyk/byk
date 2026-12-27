@@ -97,9 +97,9 @@ function hasBykFileSuffix(filename: string): boolean {
 
 // ── Alias lookup ───────────────────────────────────────────────────
 
-/** An alias addressed by a `--scope` file key plus space-separated words. */
+/** An alias addressed by a file key plus space-separated words. */
 interface AliasAddress {
-  /** The file key for `--scope`, e.g. `work@run` or `work@` for `.byk.json`. */
+  /** The file key, e.g. `work@run` or `work@` for `.byk.json`. */
   scope: string;
   /** The alias path inside that file, one word per nested group. */
   words: string[];
@@ -123,7 +123,7 @@ function addressText(address: AliasAddress): string {
 /**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips reserved metadata fields (--cmd, --cwd, etc.).
- * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
+ * @param scope  The file key, e.g. "work@run" or "work@"
  */
 function flattenAliases(
   obj: Record<string, unknown>,
@@ -894,7 +894,7 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk -c check --json` scans the working directory and the alias
+// `byk alias.check format=json` scans the working directory and the alias
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
 // and merged by file: two directories that both scan the alias dir
@@ -923,7 +923,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk -c check --json` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk alias.check format=json` in `root` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -935,7 +935,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['-c', 'check', '--json'], {
+      child = spawn('byk', ['alias.check', 'format=json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -948,8 +948,8 @@ function callCheck(root: string): Promise<CheckResponse | null> {
     let stdout = '';
     const timer = setTimeout(() => child.kill(), 15000);
     child.stdout?.on('data', (chunk) => { stdout += chunk; });
-    // A CLI without the `check` request exits 1 with a message on stderr;
-    // this feature is absent, not broken, so stay silent.
+    // An older CLI that cannot run `alias.check` exits 1 with a message on
+    // stderr; this feature is absent, not broken, so stay silent.
     child.stderr?.resume();
     child.on('error', () => { clearTimeout(timer); finish(null); });
     child.on('close', (code) => {
@@ -1041,7 +1041,7 @@ function runAliasTask(address: AliasAddress, cwd: string) {
     cwd,
     env: { [pathEnvKey()]: buildPath() },
   };
-  const command = ['byk', '--scope', address.scope, ...address.words].join(' ');
+  const command = ['byk', 'alias.run', address.scope, ...address.words].join(' ');
 
   // PowerShell treats @ as the splat operator — escape every @ with a backtick.
   // cmd.exe, bash, zsh don't need this, and backtick would be literal there.
@@ -1101,43 +1101,36 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
 }
 
 /**
- * Call `byk -c resolve --scope <file> <key>` (JSON is the only output) and parse it.
+ * Call `byk alias.legacyResolve <scope>.<key>` (JSON is the only output) and parse it.
  *
- * Falls back to the older `-c print resolve --json` spelling so a bundled
- * 0.12.0 binary — where `resolve` still lives under the `print` builtin —
- * keeps working. The bare `byk print resolve` form used before was removed in
- * 0.12.0, when builtins became reachable only through `-c`.
+ * The legacy dotted key is the only spelling that resolves a file-scoped alias
+ * without running it: `alias.resolve` walks the merged space only, and
+ * `alias.run` executes.
  */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
-  const resolveWords =
-    address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
-  const argSets: string[][] = [
-    ['-c', 'resolve', '--scope', address.scope, ...resolveWords],
-    ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
-  ];
-  for (const args of argSets) {
-    let stdout: string;
-    try {
-      const result = spawnSync('byk', args, {
-        cwd,
-        env: { ...process.env, [pathEnvKey()]: buildPath() },
-        encoding: 'utf-8',
-        timeout: 15000,
-        windowsHide: true,
-      });
-      if (result.error || result.status !== 0) continue;
-      stdout = result.stdout;
-    } catch {
-      continue;
-    }
-
-    try {
-      return JSON.parse(stdout) as ResolveResult;
-    } catch {
-      // not JSON — try the next spelling
-    }
+  const key = `${address.scope}.${address.words.join('.')}`;
+  let stdout: string;
+  try {
+    const result = spawnSync('byk', ['alias.legacyResolve', key], {
+      cwd,
+      env: { ...process.env, [pathEnvKey()]: buildPath() },
+      encoding: 'utf-8',
+      timeout: 15000,
+      windowsHide: true,
+    });
+    if (result.error || result.status !== 0) return null;
+    stdout = result.stdout;
+  } catch {
+    return null;
   }
-  return null;
+
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return parsed as ResolveResult;
+  } catch {
+    return null;
+  }
 }
 
 /** CJK ideograph blocks — mirrors `CJK_IDEOGRAPH_RANGES` in Rust. */
@@ -1184,7 +1177,7 @@ function validateStem(stem: string): boolean {
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
- * names through `-c check --json`. Here the same rule only decides whether the
+ * names through `alias.check format=json`. Here the same rule only decides whether the
  * editor can address the file at all.
  */
 function aliasFileKey(uri: vscode.Uri): string | null {
@@ -1309,13 +1302,13 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk -c resolve` (read-only, exits immediately) to get the
+ * Calls `byk alias.legacyResolve` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.
  *
- * Interactive aliases fall back to `byk --scope work@file key`; when the byk
- * binary predates the resolve request — or is missing entirely — it falls back
+ * Interactive aliases fall back to `byk alias.run work@file key`; when
+ * resolution fails — or the byk binary is missing entirely — it falls back
  * to running the raw config value. Nothing about this path waits on a byk
  * process.
  */
@@ -1360,7 +1353,7 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
   if (!raw) {
     vscode.window.showErrorMessage(
       hasBinary
-        ? `无法解析别名 "${addressText(address)}"，且 byk 不支持 resolve`
+        ? `无法解析别名 "${addressText(address)}"，且 byk 未能解析它`
         : `无法解析别名 "${addressText(address)}"：未找到 byk 二进制`,
     );
     return;
@@ -1388,7 +1381,7 @@ function runAliasDirect(address: AliasAddress, rawValue: unknown, configDir: str
 
   vscode.window.showWarningMessage(
     hasBinary
-      ? 'byk resolve 不可用，直接运行原始命令（未做变量/占位符解析）'
+      ? 'byk 解析不可用，直接运行原始命令（未做变量/占位符解析）'
       : '未找到 byk 二进制，直接运行原始命令（未做变量/占位符解析）',
   );
   const rawCwd = raw.cwd ? path.resolve(configDir, resolveTilde(raw.cwd)) : configDir;
@@ -1566,7 +1559,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- Commands ---
 
-  // Right-click: precisely run the alias under the cursor (byk --scope work@file key)
+  // Right-click: precisely run the alias under the cursor (byk alias.run work@file key)
   context.subscriptions.push(
     vscode.commands.registerCommand('byk.runAtCursor', () => {
       const editor = vscode.window.activeTextEditor;

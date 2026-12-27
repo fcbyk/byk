@@ -119,7 +119,7 @@ final class BykRunner {
 
         if (raw == null) {
             BykNotifications.error(project, binary != null
-                    ? "无法解析别名 \"" + address.label() + "\"，且 byk 不支持 resolve"
+                    ? "无法解析别名 \"" + address.label() + "\"，且 byk 未能解析它"
                     : "无法解析别名 \"" + address.label() + "\"：未找到 byk 二进制");
             return;
         }
@@ -134,7 +134,7 @@ final class BykRunner {
         }
 
         BykNotifications.warning(project, binary != null
-                ? "byk resolve 不可用，直接运行原始命令（未做变量/占位符解析）"
+                ? "byk 解析不可用，直接运行原始命令（未做变量/占位符解析）"
                 : "未找到 byk 二进制，直接运行原始命令（未做变量/占位符解析）");
         Path cwd = raw.cwd() == null ? fileDir : resolveCwd(raw.cwd(), fileDir);
         if (raw.argv() != null) {
@@ -145,13 +145,13 @@ final class BykRunner {
     }
 
     private static void runBykInConsole(Project project, BykAliases.Address address, Path fileDir, Path binary) {
-        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "--scope", address.scope());
+        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "alias.run", address.scope());
         for (String word : address.words()) {
             commandLine.addParameter(word);
         }
         commandLine.withWorkDirectory(fileDir.toFile());
         commandLine.withEnvironment(shellEnvironment());
-        runInConsole(project, address.label(), "byk --scope " + address.label(), commandLine, null);
+        runInConsole(project, address.label(), "byk alias.run " + address.label(), commandLine, null);
     }
 
     private static void runDirectInConsole(Project project, String command, Path cwd, List<String> paths,
