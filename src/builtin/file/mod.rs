@@ -1,6 +1,6 @@
 //! `byk alias.file`：改一个别名文件。
 //!
-//! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名仍按 `--scope`
+//! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名按 `alias.run`
 //! 执行；这里只管文件本身。
 
 pub(crate) mod io;

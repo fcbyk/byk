@@ -3,7 +3,7 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、别名。
 ///
 /// 第一个词没有命令这一档：除全局选项与 `cli.<object>...` 外一律是别名。
 #[derive(Debug, PartialEq, Eq)]
@@ -12,10 +12,6 @@ pub(crate) enum Route {
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk --scope` 没跟文件：打域清单与这个选项的用法。
-    ScopeUsage,
-    /// `--scope <file>` 换掉查找的根，其余词交给别名。
-    Scope { file: String, args: Vec<String> },
     /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
     UnknownOption { option: String },
     /// `cli.<object>...`：第一个 token 按点拆成路径，交给对象树下钻；
@@ -44,22 +40,6 @@ impl Cli {
             },
             Some("-h" | "--help") => Route::Help {
                 extra: args[1..].to_vec(),
-            },
-            // 带值的全局选项：值以 `-` 开头不是文件名，按没给值处理，
-            // 免得 `byk --scope --help` 变成一条查文件的错误。
-            Some("--scope") => match args.get(1) {
-                Some(value) if !value.starts_with('-') => {
-                    let rest = if args.get(2).map(String::as_str) == Some("--") {
-                        &args[3..]
-                    } else {
-                        &args[2..]
-                    };
-                    Route::Scope {
-                        file: value.clone(),
-                        args: rest.to_vec(),
-                    }
-                }
-                _ => Route::ScopeUsage,
             },
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
@@ -115,27 +95,6 @@ mod tests {
                 extra: vec!["bbb".into()]
             }
         );
-    }
-
-    #[test]
-    fn scope_takes_one_value_and_leaves_the_rest() {
-        assert_eq!(
-            parse(&["--scope", "work@hello", "aaa", "bbb"]),
-            Route::Scope {
-                file: "work@hello".into(),
-                args: vec!["aaa".into(), "bbb".into()],
-            }
-        );
-    }
-
-    #[test]
-    fn scope_without_value_is_usage() {
-        assert_eq!(parse(&["--scope"]), Route::ScopeUsage);
-    }
-
-    #[test]
-    fn scope_value_that_looks_like_an_option_is_usage() {
-        assert_eq!(parse(&["--scope", "--help"]), Route::ScopeUsage);
     }
 
     #[test]
@@ -209,6 +168,13 @@ mod tests {
             parse(&["-c", "file"]),
             Route::UnknownOption {
                 option: "-c".into()
+            }
+        );
+        // 全局 `--scope` 路由已撤：改用 `alias.run`
+        assert_eq!(
+            parse(&["--scope", "work@ops", "build"]),
+            Route::UnknownOption {
+                option: "--scope".into()
             }
         );
     }

@@ -232,7 +232,7 @@ pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> 
 /// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
 ///
 /// 这里连不参与合并的域一起扫——`check` 要能发现那些文件写错了，
-/// 哪怕它们只能通过 `--scope work@file key` 调用。
+/// 哪怕它们只能通过 `alias.run work@file key` 调用。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     scan_at(layout, &cwd, true)
@@ -340,7 +340,7 @@ fn dedupe_by_source(files: &[AliasFile]) -> Vec<AliasFile> {
         .iter()
         .filter(|file| {
             let source = canonical(&file.path);
-            // 同源的 work 身份已占位：这个别名只留给 `--scope`，不参与合并。
+            // 同源的 work 身份已占位：这个别名只留给按文件调用，不参与合并。
             if !matches!(file.scope, Scope::Work) && work_sources.contains(&source) {
                 return false;
             }
@@ -1168,7 +1168,7 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：work@f 与 alias@f 都能通过 `--scope work@file key` 调用同一个文件
+        // 两个身份都保留：work@f 与 alias@f 都能通过 `alias.run work@file key` 调用同一个文件
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "work@f"));
         assert!(files.iter().any(|f| f.key == "alias@f"));
@@ -1192,7 +1192,7 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
 
-        // 两个身份都在，`--scope alias@sprout sprout` 依然可达
+        // 两个身份都在，`alias.run alias@sprout sprout` 依然可达
         assert_eq!(files.len(), 2);
         assert!(files.iter().any(|f| f.key == "alias@sprout"));
         assert!(files.iter().any(|f| f.key == "work@"));

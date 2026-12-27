@@ -7,7 +7,7 @@
 use super::params::{Param, Parsed};
 use crate::cli::{Cli, Route};
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, build_file_key};
+use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 use crate::utils::json;
@@ -33,17 +33,6 @@ fn resolve_text(args: &[String], layout: &PathLayout) -> Result<String, String> 
     let cli = Cli::parse_from(args);
     match &cli.route {
         Route::Alias { words } => alias_result(layout, None, words),
-        Route::Scope { file, args } => {
-            let Some((scope, stem)) = crate::resolve::parse_scope(layout, file) else {
-                return Err(trf!(
-                    "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
-                    "无效作用域：{}（应为 DOMAIN@NAME，例如 work@hello）",
-                    file
-                ));
-            };
-            let file_key = build_file_key(&stem, &scope);
-            alias_result(layout, Some(&file_key), args)
-        }
         _ => json_string("not an alias"),
     }
 }
@@ -142,18 +131,6 @@ mod tests {
     }
 
     #[test]
-    fn scope_alias_hit_prints_the_resolve_json() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-
-        let text =
-            resolve_text(&args(&["--scope", "alias@hello", "dev", "build"]), &layout).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value["key"], "dev.build");
-        assert_eq!(value["source"], "alias@hello");
-    }
-
-    #[test]
     fn alias_miss_is_a_json_string() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
@@ -163,21 +140,10 @@ mod tests {
         let message = value.as_str().expect("a JSON string");
         assert!(message.contains("Alias not found"), "{message}");
 
-        // `--scope` 之后不再展开点号：`dev.build` 是一个词，按找不到别名处理。
+        // 全局 `--scope` 已撤：首词 `--scope` 不再是作用域路由。
         let text =
-            resolve_text(&args(&["--scope", "alias@hello", "dev.build"]), &layout).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let message = value.as_str().expect("a JSON string");
-        assert!(message.contains("Alias not found"), "{message}");
-    }
-
-    #[test]
-    fn invalid_scope_value_is_an_error() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-
-        let error = resolve_text(&args(&["--scope", "nope@ops", "hello"]), &layout).err().unwrap();
-        assert!(error.contains("Invalid scope"), "{error}");
+            resolve_text(&args(&["--scope", "alias@hello", "dev", "build"]), &layout).unwrap();
+        assert_eq!(text, "\"not an alias\"\n");
     }
 
     #[test]

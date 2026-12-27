@@ -285,7 +285,7 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
     }
 }
 
-/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
+/// 文件作用域路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
 pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,

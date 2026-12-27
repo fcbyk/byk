@@ -1,4 +1,4 @@
-//! 别名调用：合并空间按空格查找；`--scope` 时只在一个文件里查找。
+//! 别名调用：合并空间按空格查找；文件作用域只在一个文件里查找。
 
 use crate::execution;
 use crate::model::PathLayout;
