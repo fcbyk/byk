@@ -1,4 +1,4 @@
-//! `cli.hash` 对象的函数：参数校验后转发到内置 hash 实现，旧 `-c hash` 行为不变。
+//! `cli.hash` 对象的函数：参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
 use super::{HASH, help, parse_bool};
@@ -43,7 +43,7 @@ pub(super) fn lock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
     };
     let yes = parse_yes("lock", parsed.value("yes"))?;
-    imp::lock(rebuild, yes, imp::Style::Object, layout)?;
+    imp::lock(rebuild, yes, layout)?;
     Ok(Outcome::Done)
 }
 
@@ -61,7 +61,7 @@ pub(super) fn unlock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
     };
     let yes = parse_yes("unlock", parsed.value("yes"))?;
-    imp::unlock(remove, yes, imp::Style::Object, layout)?;
+    imp::unlock(remove, yes, layout)?;
     Ok(Outcome::Done)
 }
 

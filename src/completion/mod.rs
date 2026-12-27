@@ -275,7 +275,6 @@ fn builtin_candidates(
     match command {
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
-        "hash" => Some(builtin::hash::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,

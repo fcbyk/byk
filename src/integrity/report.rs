@@ -80,8 +80,8 @@ fn lock_failure_text(failure: &LockFileFailure) -> String {
     }
     lines.push(
         tr!(
-            "Hint: run `byk -c hash lock --new` to rebuild it, or `byk -c hash unlock`.",
-            "提示：运行 `byk -c hash lock --new` 重建锁文件，或运行 `byk -c hash unlock` 解锁。"
+            "Hint: run `byk cli.hash.lock rebuild` to rebuild it, or `byk cli.hash.unlock`.",
+            "提示：运行 `byk cli.hash.lock rebuild` 重建锁文件，或运行 `byk cli.hash.unlock` 解锁。"
         )
         .to_string(),
     );
@@ -190,8 +190,8 @@ fn verified_conflict(verified: &Verified) -> String {
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(tr!(
-        "Hint: run `byk -c hash lock --new` to accept the current files, or `byk -c hash unlock` (confirmation required) to disable the lock.\n",
-        "提示：运行 `byk -c hash lock --new` 接受当前文件，或运行 `byk -c hash unlock`（需要确认）关闭哈希锁。\n"
+        "Hint: run `byk cli.hash.lock rebuild` to accept the current files, or `byk cli.hash.unlock` (confirmation required) to disable the lock.\n",
+        "提示：运行 `byk cli.hash.lock rebuild` 接受当前文件，或运行 `byk cli.hash.unlock`（需要确认）关闭哈希锁。\n"
     ));
     output
 }
@@ -222,15 +222,15 @@ fn diff_summary(diff: &Diff) -> String {
 
 fn verify_hint() -> &'static str {
     tr!(
-        "Run `byk -c hash verify` for details.",
-        "运行 `byk -c hash verify` 查看详情。"
+        "Run `byk cli.hash.verify` for details.",
+        "运行 `byk cli.hash.verify` 查看详情。"
     )
 }
 
 fn disable_hint() -> &'static str {
     tr!(
-        "To disable the lock, run `byk -c hash unlock`.",
-        "要关闭哈希锁，运行 `byk -c hash unlock`。"
+        "To disable the lock, run `byk cli.hash.unlock`.",
+        "要关闭哈希锁，运行 `byk cli.hash.unlock`。"
     )
 }
 
@@ -255,13 +255,13 @@ fn lock_file_failure_block() -> String {
             "它可能缺失、无效，或被其他程序改动过。"
         ),
         tr!(
-            "If the lock file or the lock setting was changed legitimately, run `byk -c hash lock --new`.",
-            "如果锁文件或锁设置的变更是合法的，运行 `byk -c hash lock --new`。"
+            "If the lock file or the lock setting was changed legitimately, run `byk cli.hash.lock rebuild`.",
+            "如果锁文件或锁设置的变更是合法的，运行 `byk cli.hash.lock rebuild`。"
         ),
     )
 }
 
-/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk -c hash verify`。
+/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
 pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
     match result {
         CheckResult::Off => None,
@@ -278,14 +278,14 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
                 "它们可能被修改，或被其他程序篡改。"
             ),
             tr!(
-                "If the changes are legitimate, run `byk -c hash lock --new`.",
-                "如果这些变更是合法的，运行 `byk -c hash lock --new`。"
+                "If the changes are legitimate, run `byk cli.hash.lock rebuild`.",
+                "如果这些变更是合法的，运行 `byk cli.hash.lock rebuild`。"
             ),
         )),
     }
 }
 
-/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk -c hash verify`。
+/// `--scope` 非 `work` 路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
 pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
@@ -318,8 +318,8 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
                     detail
                 ),
                 tr!(
-                    "If this file is legitimate, run `byk -c hash lock --new`.",
-                    "如果这个文件是合法的，运行 `byk -c hash lock --new`。"
+                    "If this file is legitimate, run `byk cli.hash.lock rebuild`.",
+                    "如果这个文件是合法的，运行 `byk cli.hash.lock rebuild`。"
                 ),
             ))
         }
@@ -338,8 +338,8 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
                 )
             ),
             tr!(
-                "If the file was deleted intentionally, run `byk -c hash lock --new`.",
-                "如果这个文件是有意删除的，运行 `byk -c hash lock --new`。"
+                "If the file was deleted intentionally, run `byk cli.hash.lock rebuild`.",
+                "如果这个文件是有意删除的，运行 `byk cli.hash.lock rebuild`。"
             ),
         )),
         ScopeCheck::Mismatch { label, reason } => {
@@ -365,15 +365,15 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
                 ),
                 detail,
                 tr!(
-                    "If the change is legitimate, run `byk -c hash lock --new`.",
-                    "如果变更是合法的，运行 `byk -c hash lock --new`。"
+                    "If the change is legitimate, run `byk cli.hash.lock rebuild`.",
+                    "如果变更是合法的，运行 `byk cli.hash.lock rebuild`。"
                 ),
             ))
         }
     }
 }
 
-/// `byk -c hash verify` 的输出与退出码。
+/// `byk cli.hash.verify` 的输出与退出码。
 pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
     match result {
         CheckResult::Off => (tr!("Hash: unlocked\n", "哈希: 未锁定\n").to_string(), 0),

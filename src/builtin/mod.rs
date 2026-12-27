@@ -1,12 +1,12 @@
-//! 内置命令：`config`、`completion`、`file`、`hash`、`paths`。
+//! 内置命令：`config`、`completion`、`file`、`paths`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
-//! `completion` 管当前 shell 的补全集成；`paths` 打印 CLI 主目录里的位置。
-//! 名字之后有什么、`-h` 算什么，归各自的模块定。
+//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`completion` 管当前
+//! shell 的补全集成；`paths` 打印 CLI 主目录里的位置。名字之后有什么、
+//! `-h` 算什么，归各自的模块定。
 //!
-//! `check`、`curl`、`list`、`resolve`、`skill` 子模块只剩对象模式复用的共享
-//! 核心，不再是 `-c` 命令。
+//! `check`、`curl`、`hash`、`list`、`resolve`、`skill` 子模块只剩对象模式
+//! 复用的共享核心，不再是 `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -47,13 +47,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "edit alias files",
             zh: "编辑别名文件",
-        },
-    ),
-    (
-        "hash",
-        Text {
-            en: "manage the alias integrity hash lock",
-            zh: "管理别名完整性哈希锁",
         },
     ),
     (
@@ -129,7 +122,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "file" => file::describe(candidate),
-        "hash" => hash::describe(candidate),
         "paths" => paths::describe(candidate),
         _ => None,
     }
@@ -162,7 +154,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
-        "hash" => hash::run(args, layout).map(Outcome::from_code),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
@@ -186,7 +177,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "completion", "file", "hash", "paths"] {
+        for name in ["config", "completion", "file", "paths"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -200,7 +191,7 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["config", "completion", "file", "hash", "paths"]);
+        assert_eq!(names, vec!["config", "completion", "file", "paths"]);
     }
 
     #[test]
@@ -228,7 +219,6 @@ mod tests {
             ("con", "config"),
             ("com", "completion"),
             ("f", "file"),
-            ("h", "hash"),
             ("p", "paths"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
