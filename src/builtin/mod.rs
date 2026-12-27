@@ -1,11 +1,13 @@
-//! 内置命令：`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
-//! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
-//! shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；`list` 列出合并
-//! 空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会
-//! 执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! `hash` 管完整性哈希锁；`completion` 管当前 shell 的补全集成；`curl` 按
+//! byk 的代理设置运行系统 curl；`list` 列出合并空间的别名；`paths` 打印
+//! CLI 主目录里的位置；`resolve` 只读地显示别名会执行什么。名字之后有
+//! 什么、`-h` 算什么，归各自的模块定。
+//!
+//! `skill` 子模块只剩 `cli.skill` 复用的共享核心，不再是 `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -90,13 +92,6 @@ const COMMANDS: &[(&str, Text)] = &[
             zh: "显示别名会执行什么",
         },
     ),
-    (
-        "skill",
-        Text {
-            en: "install or print the agent skill",
-            zh: "安装或打印 agent skill",
-        },
-    ),
 ];
 
 /// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
@@ -169,7 +164,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
         "resolve" => resolve::describe(candidate),
-        "skill" => skill::describe(candidate),
         _ => None,
     }
 }
@@ -207,7 +201,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
-        "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -240,7 +233,6 @@ mod tests {
             "list",
             "paths",
             "resolve",
-            "skill",
         ] {
             assert_eq!(parse_name(name), Some(name));
         }
@@ -266,8 +258,7 @@ mod tests {
                 "hash",
                 "list",
                 "paths",
-                "resolve",
-                "skill"
+                "resolve"
             ]
         );
     }
@@ -303,7 +294,6 @@ mod tests {
             ("l", "list"),
             ("p", "paths"),
             ("r", "resolve"),
-            ("s", "skill"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
         }

@@ -1,20 +1,13 @@
-//! `byk -c skill`：把内嵌的 agent skill 写到磁盘，或原样打印。
+//! 内嵌 agent skill 的共享核心：把 `byk-use/SKILL.md` 写到磁盘，或取原样正文。
 //!
-//! skill 正文编进二进制，与 CLI 同版本发布；`install` 只写一个文件
+//! 入口是 `cli.skill.*` 对象；这里只管文件系统与模板渲染，参数校验在对象层。
+//! skill 正文编进二进制，与 CLI 同版本发布；`install_into` 只写一个文件
 //! `<root>/byk-use/SKILL.md`，不碰别的东西。
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use colored::Colorize;
-
-use crate::i18n::{Text, tr, trf};
-use crate::model::PathLayout;
-use crate::output::help::{
-    VerbInfo, help_flag_candidates, help_options, requested_verb_help, verb_candidates,
-};
-use crate::output::table;
-use crate::utils::io::write_stdout;
+use crate::i18n::trf;
 use crate::utils::path::{canonical, display_path, expand_home};
 
 /// 内嵌的 skill 模板：仓库里那一份是唯一来源，版本与构建信息在输出时填入。
@@ -26,107 +19,8 @@ const MANAGED_PREFIX: &str = "<!-- managed by byk";
 const SKILL_DIR: &str = "byk-use";
 const SKILL_FILE: &str = "SKILL.md";
 
-const BASE: &str = "byk -c skill";
-
-const USAGE: Text = Text::new(
-    "byk -c skill [OPTIONS] [COMMAND]",
-    "byk -c skill [选项] [命令]",
-);
-
-/// 已注册的动词；顺序即帮助与补全顺序。
-pub(crate) const VERBS: &[VerbInfo] = &[
-    VerbInfo {
-        name: "install",
-        description: Text {
-            en: "Install the byk-use skill into a directory",
-            zh: "把 byk-use skill 装进指定目录",
-        },
-        usage: Text::new("<dir>", "<目录>"),
-    },
-    VerbInfo {
-        name: "stdout",
-        description: Text {
-            en: "Print the embedded skill to stdout",
-            zh: "把内嵌的 skill 打印到 stdout",
-        },
-        usage: Text::new("", ""),
-    },
-];
-
-/// 补全说明：本命令的动词或 `--force`。
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "--force" => Some(tr!(
-            "Overwrite a file byk did not generate",
-            "覆盖不是 byk 生成的文件"
-        )),
-        _ => VERBS
-            .iter()
-            .find(|info| info.name == candidate)
-            .map(|info| info.description.get()),
-    }
-}
-
-/// 补全候选：动词，以及动词之后的开关。目标路径交给用户自己写。
-pub(crate) fn complete(args: &[String], partial: &str, _layout: &PathLayout) -> Vec<String> {
-    let Some(verb) = args.first().map(String::as_str) else {
-        return if partial.starts_with('-') {
-            help_flag_candidates(partial)
-        } else {
-            verb_candidates(VERBS, partial)
-        };
-    };
-
-    if !partial.starts_with('-') {
-        return Vec::new();
-    }
-    let flags: &[&str] = match verb {
-        "install" => &["--force", "--help", "-h"],
-        "stdout" => &["--help", "-h"],
-        _ => return Vec::new(),
-    };
-    flags
-        .iter()
-        .filter(|flag| flag.starts_with(partial))
-        .map(|flag| (*flag).to_string())
-        .collect()
-}
-
-pub(crate) fn run(args: &[String], _layout: &PathLayout) -> Result<(), String> {
-    if let Some(info) = requested_verb_help(VERBS, args) {
-        return write_stdout(verb_help(info).as_bytes());
-    }
-
-    let Some((verb, rest)) = args.split_first() else {
-        return write_stdout(help().as_bytes());
-    };
-
-    match verb.as_str() {
-        "-h" | "--help" => write_stdout(help().as_bytes()),
-        "install" => install(rest),
-        "stdout" => {
-            expect_no_args(rest, "stdout")?;
-            write_stdout(skill_text().as_bytes())
-        }
-        other => Err(unknown_command(other)),
-    }
-}
-
-/// force 提示的文案风格：旧 `-c skill` 用 `--force`，对象模式用位置布尔参数。
-#[derive(Clone, Copy)]
-pub(crate) enum ForceHint {
-    Flag,
-    Boolean,
-}
-
-/// 写一次 `<root>/byk-use/SKILL.md`；已存在时按 managed 标记决定是否覆盖。
-fn install(args: &[String]) -> Result<(), String> {
-    let (raw, force) = parse_install(args)?;
-    install_into(&raw, force, ForceHint::Flag)
-}
-
 /// 把内嵌 skill 装进 `raw` 指定的目录；路径展开与所有校验都在这里，调用面只传参。
-pub(crate) fn install_into(raw: &str, force: bool, hint: ForceHint) -> Result<(), String> {
+pub(crate) fn install_into(raw: &str, force: bool) -> Result<(), String> {
     let root = resolve_root(raw)?;
 
     if root.exists() && !root.is_dir() {
@@ -154,18 +48,11 @@ pub(crate) fn install_into(raw: &str, force: bool, hint: ForceHint) -> Result<()
     // 只有用户知道，所以默认拒绝。
     let linked = is_symlink(&dir) || is_symlink(&target);
     if linked && !force {
-        return Err(match hint {
-            ForceHint::Flag => trf!(
-                "Refusing to write through a symlink: {}\nHint: pass --force to follow it",
-                "拒绝透过符号链接写入：{}\n提示：加 --force 才会跟随",
-                display_path(&target)
-            ),
-            ForceHint::Boolean => trf!(
-                "Refusing to write through a symlink: {}\nHint: pass true for force to follow it",
-                "拒绝透过符号链接写入：{}\n提示：force 传 true 才会跟随",
-                display_path(&target)
-            ),
-        });
+        return Err(trf!(
+            "Refusing to write through a symlink: {}\nHint: pass true for force to follow it",
+            "拒绝透过符号链接写入：{}\n提示：force 传 true 才会跟随",
+            display_path(&target)
+        ));
     }
 
     let existing = match fs::read(&target) {
@@ -191,18 +78,11 @@ pub(crate) fn install_into(raw: &str, force: bool, hint: ForceHint) -> Result<()
             return Ok(());
         }
         if !force && !is_managed(bytes) {
-            return Err(match hint {
-                ForceHint::Flag => trf!(
-                    "Refusing to overwrite {}: not generated by byk\nHint: pass --force to overwrite it, or remove the file",
-                    "拒绝覆盖 {}：不是 byk 生成的文件\n提示：加 --force 覆盖，或先删掉它",
-                    display_path(&target)
-                ),
-                ForceHint::Boolean => trf!(
-                    "Refusing to overwrite {}: not generated by byk\nHint: pass true for force to overwrite it, or remove the file",
-                    "拒绝覆盖 {}：不是 byk 生成的文件\n提示：force 传 true 覆盖，或先删掉它",
-                    display_path(&target)
-                ),
-            });
+            return Err(trf!(
+                "Refusing to overwrite {}: not generated by byk\nHint: pass true for force to overwrite it, or remove the file",
+                "拒绝覆盖 {}：不是 byk 生成的文件\n提示：force 传 true 覆盖，或先删掉它",
+                display_path(&target)
+            ));
         }
     }
 
@@ -240,42 +120,6 @@ pub(crate) fn install_into(raw: &str, force: bool, hint: ForceHint) -> Result<()
         );
     }
     Ok(())
-}
-
-/// `[--force] <root>`，开关与目标都不限顺序。
-fn parse_install(args: &[String]) -> Result<(String, bool), String> {
-    let mut root = None;
-    let mut force = false;
-
-    for arg in args {
-        match arg.as_str() {
-            "--force" => force = true,
-            other if other.starts_with('-') => {
-                return Err(trf!(
-                    "Unknown option: {}\nHint: run `byk -c skill install -h`",
-                    "未知选项：{}\n提示：运行 `byk -c skill install -h`",
-                    other
-                ));
-            }
-            other => {
-                if root.replace(other.to_string()).is_some() {
-                    return Err(trf!(
-                        "`install` takes one target, got an extra: {}",
-                        "`install` 只接受一个目标，多出：{}",
-                        other
-                    ));
-                }
-            }
-        }
-    }
-
-    let Some(root) = root else {
-        return Err(trf!(
-            "Missing target\nUsage: byk -c skill install [OPTIONS] <dir>\nHint: pass a directory such as ~/.claude/skills",
-            "缺少目标\n用法: byk -c skill install [选项] <目录>\n提示：传一个目录，如 ~/.claude/skills"
-        ));
-    };
-    Ok((root, force))
 }
 
 /// `~` 展开、相对路径按当前目录变绝对，并去掉 `.` 之类的冗余段。
@@ -316,118 +160,9 @@ fn provenance(commit: &str, date: &str) -> String {
     }
 }
 
-fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
-    match args.first() {
-        None => Ok(()),
-        Some(extra) => Err(trf!(
-            "skill {} takes no arguments, got {:?}",
-            "skill {} 不接受参数，多出 {:?}",
-            verb,
-            extra
-        )),
-    }
-}
-
-fn unknown_command(command: &str) -> String {
-    trf!(
-        "Unknown skill command: {:?}\nHint: run `byk -c skill -h`",
-        "未知 skill 命令：{:?}\n提示：运行 `byk -c skill -h`",
-        command
-    )
-}
-
-fn help() -> String {
-    let commands: Vec<(String, &'static str)> = VERBS
-        .iter()
-        .map(|info| (info.name.to_string(), info.description.get()))
-        .collect();
-
-    let mut output = format!(
-        "\n{}\n\n",
-        trf!(
-            "Skill: byk-use {} (embedded)",
-            "Skill：byk-use {}（内嵌）",
-            env!("CARGO_PKG_VERSION")
-        )
-    );
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        USAGE.get()
-    ));
-    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
-    output.push('\n');
-    output
-}
-
-/// 单个动词的帮助页；`install` 多一个 `--force`。
-fn verb_help(info: &VerbInfo) -> String {
-    let options = if info.name == "install" {
-        let mut options = vec![(
-            "--force".to_string(),
-            tr!(
-                "Overwrite a file byk did not generate",
-                "覆盖不是 byk 生成的文件"
-            ),
-        )];
-        options.extend(help_options());
-        options
-    } else {
-        help_options()
-    };
-
-    let context = if info.name == "install" {
-        trf!(
-            "Writes <dir>/byk-use/SKILL.md; missing directories are created.\n\n",
-            "写入 <目录>/byk-use/SKILL.md；缺失目录会自动创建。\n\n"
-        )
-    } else {
-        String::new()
-    };
-
-    let mut output = format!("\n{}\n\n{}", info.description.get(), context);
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        info.usage_line(BASE)
-    ));
-    output.push_str(&table::section(tr!("Options:", "选项:"), &options));
-    output.push('\n');
-    output
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn strip_ansi(text: &str) -> String {
-        let mut result = String::new();
-        let mut chars = text.chars().peekable();
-        while let Some(&c) = chars.peek() {
-            if c == '\x1b' {
-                chars.next();
-                if chars.peek() == Some(&'[') {
-                    chars.next();
-                    while let Some(&inner) = chars.peek() {
-                        chars.next();
-                        if inner.is_alphabetic() {
-                            break;
-                        }
-                    }
-                }
-            } else {
-                result.push(c);
-                chars.next();
-            }
-        }
-        result
-    }
-
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_string()).collect()
-    }
 
     #[test]
     fn the_template_carries_the_build_placeholders() {
@@ -459,7 +194,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("nested").join("skills");
 
-        install(&[root.to_string_lossy().into_owned()]).unwrap();
+        install_into(&root.to_string_lossy(), false).unwrap();
 
         let written = root.join("byk-use").join("SKILL.md");
         assert_eq!(fs::read_to_string(&written).unwrap(), skill_text());
@@ -469,11 +204,12 @@ mod tests {
     fn install_reports_up_to_date_without_rewriting() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("skills");
-        install(&[root.to_string_lossy().into_owned()]).unwrap();
+        let raw = root.to_string_lossy().into_owned();
+        install_into(&raw, false).unwrap();
 
         let written = root.join("byk-use").join("SKILL.md");
         let before = fs::metadata(&written).unwrap().modified().unwrap();
-        install(&[root.to_string_lossy().into_owned()]).unwrap();
+        install_into(&raw, false).unwrap();
         let after = fs::metadata(&written).unwrap().modified().unwrap();
 
         assert_eq!(before, after);
@@ -488,8 +224,12 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("SKILL.md"), "mine\n").unwrap();
 
-        let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
+        let error = install_into(&root.to_string_lossy(), false).unwrap_err();
         assert!(error.contains("not generated by byk"), "{error}");
+        assert!(
+            error.contains("pass true for force to overwrite it"),
+            "{error}"
+        );
         assert_eq!(fs::read_to_string(dir.join("SKILL.md")).unwrap(), "mine\n");
     }
 
@@ -501,7 +241,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("SKILL.md"), "mine\n").unwrap();
 
-        install(&[root.to_string_lossy().into_owned(), "--force".into()]).unwrap();
+        install_into(&root.to_string_lossy(), true).unwrap();
 
         assert_eq!(
             fs::read_to_string(dir.join("SKILL.md")).unwrap(),
@@ -521,7 +261,7 @@ mod tests {
         )
         .unwrap();
 
-        install(&[root.to_string_lossy().into_owned()]).unwrap();
+        install_into(&root.to_string_lossy(), false).unwrap();
 
         assert_eq!(
             fs::read_to_string(dir.join("SKILL.md")).unwrap(),
@@ -536,7 +276,7 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("SKILL.md"), "---\nname: byk-use\n---\n").unwrap();
 
-        let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
+        let error = install_into(&root.to_string_lossy(), false).unwrap_err();
 
         assert!(error.contains("already contains SKILL.md"), "{error}");
         assert!(error.contains("pass its parent"), "{error}");
@@ -547,7 +287,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("byk-use");
 
-        install(&[root.to_string_lossy().into_owned()]).unwrap();
+        install_into(&root.to_string_lossy(), false).unwrap();
 
         assert!(root.join("byk-use").join("SKILL.md").is_file());
     }
@@ -558,7 +298,7 @@ mod tests {
         let root = temp.path().join("skills");
         fs::write(&root, "not a directory").unwrap();
 
-        let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
+        let error = install_into(&root.to_string_lossy(), false).unwrap_err();
         assert!(error.contains("Not a directory"), "{error}");
     }
 
@@ -571,14 +311,19 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(&real).unwrap();
         std::os::unix::fs::symlink(&real, root.join("byk-use")).unwrap();
+        let raw = root.to_string_lossy().into_owned();
 
-        let error = install(&[root.to_string_lossy().into_owned()]).unwrap_err();
+        let error = install_into(&raw, false).unwrap_err();
         assert!(
             error.contains("Refusing to write through a symlink"),
             "{error}"
         );
+        assert!(
+            error.contains("pass true for force to follow it"),
+            "{error}"
+        );
 
-        install(&[root.to_string_lossy().into_owned(), "--force".into()]).unwrap();
+        install_into(&raw, true).unwrap();
         assert_eq!(
             fs::read_to_string(real.join("SKILL.md")).unwrap(),
             skill_text()
@@ -586,92 +331,9 @@ mod tests {
     }
 
     #[test]
-    fn install_requires_a_target() {
-        assert!(install(&[]).unwrap_err().contains("Missing target"));
-        assert!(
-            install(&args(&["--force"]))
-                .unwrap_err()
-                .contains("Missing target")
-        );
-    }
-
-    #[test]
-    fn install_takes_one_target_only() {
-        let error = install(&args(&["a", "b"])).unwrap_err();
-        assert!(error.contains("takes one target"), "{error}");
-    }
-
-    #[test]
-    fn install_rejects_unknown_options() {
-        let error = install(&args(&["--bogus"])).unwrap_err();
-        assert!(error.contains("Unknown option: --bogus"), "{error}");
-    }
-
-    #[test]
     fn a_relative_root_is_resolved_against_the_working_directory() {
         let resolved = resolve_root("skills").unwrap();
         assert!(resolved.is_absolute());
         assert!(resolved.ends_with("skills"));
-    }
-
-    #[test]
-    fn stdout_rejects_arguments() {
-        let layout = PathLayout::from_dirs(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-        let error = run(&args(&["stdout", "extra"]), &layout).unwrap_err();
-        assert!(error.contains("takes no arguments"), "{error}");
-    }
-
-    #[test]
-    fn help_lists_both_verbs_and_the_version() {
-        let text = strip_ansi(&help());
-
-        assert!(text.starts_with("\nSkill: byk-use "), "{text}");
-        assert!(text.contains("(embedded)"), "{text}");
-        assert!(
-            text.contains("Usage: byk -c skill [OPTIONS] [COMMAND]"),
-            "{text}"
-        );
-        assert!(text.contains("  install  "), "{text}");
-        assert!(text.contains("  stdout   "), "{text}");
-    }
-
-    #[test]
-    fn install_help_lists_force() {
-        let info = VERBS.iter().find(|info| info.name == "install").unwrap();
-        let text = strip_ansi(&verb_help(info));
-
-        assert!(
-            text.contains("Usage: byk -c skill install [OPTIONS] <dir>"),
-            "{text}"
-        );
-        assert!(text.contains("Writes <dir>/byk-use/SKILL.md"), "{text}");
-        assert!(text.contains("--force"), "{text}");
-    }
-
-    #[test]
-    fn complete_offers_verbs_and_install_flags() {
-        let layout = PathLayout::from_dirs(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-
-        assert_eq!(complete(&[], "", &layout), vec!["install", "stdout"]);
-        assert_eq!(
-            complete(&args(&["install"]), "-", &layout),
-            vec!["--force", "--help", "-h"]
-        );
-        // 目标路径不补：目录候选没有先例，也不该凭空扫盘
-        assert!(complete(&args(&["install"]), "~/", &layout).is_empty());
-        assert!(complete(&args(&["bogus"]), "-", &layout).is_empty());
-    }
-
-    #[test]
-    fn describe_explains_force_before_verbs() {
-        assert_eq!(
-            describe("install"),
-            Some("Install the byk-use skill into a directory")
-        );
-        assert_eq!(
-            describe("--force"),
-            Some("Overwrite a file byk did not generate")
-        );
-        assert_eq!(describe("nope"), None);
     }
 }

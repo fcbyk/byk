@@ -285,7 +285,6 @@ fn builtin_candidates(
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "resolve" => Some(builtin::resolve::complete(args, partial)),
-        "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
     }

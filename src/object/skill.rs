@@ -1,4 +1,4 @@
-//! `cli.skill` 对象的函数：只做寻址后的参数校验与转发，旧 `-c skill` 行为不变。
+//! `cli.skill` 对象的函数：只做寻址后的参数校验，文件系统操作转发给共享核心。
 
 use super::params::{Param, Parsed};
 use super::{SKILL, help, parse_bool};
@@ -35,7 +35,7 @@ pub(super) fn install(parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
             ));
         }
     };
-    imp::install_into(parsed.value("path"), force, imp::ForceHint::Boolean)?;
+    imp::install_into(parsed.value("path"), force)?;
     Ok(Outcome::Done)
 }
 
