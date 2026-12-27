@@ -1,10 +1,16 @@
 //! `cli.alias.list`：列出合并空间里的别名，可只保留前 `limit` 条。
+//!
+//! 只有文本形态：这是给人读的清单，没有 JSON 形态。
+
+use colored::Colorize;
 
 use super::params::{Param, Parsed};
-use crate::builtin::list as imp;
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
+use crate::output::list;
+use crate::resolve;
+use crate::utils::io::write_stdout;
 
 pub(super) const PARAMS: &[Param] = &[Param::optional("limit", "number")];
 
@@ -14,7 +20,7 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         Some(raw) => Some(parse_limit(raw)?),
         None => None,
     };
-    imp::report(limit, layout)?;
+    report(limit, layout)?;
     Ok(Outcome::Done)
 }
 
@@ -27,6 +33,44 @@ fn parse_limit(raw: &str) -> Result<usize, String> {
             raw
         )),
     }
+}
+
+/// 输出合并空间的别名清单；`limit` 为 `Some` 时只保留前 N 条。
+fn report(limit: Option<usize>, layout: &PathLayout) -> Result<(), String> {
+    let loaded = resolve::load_merged_aliases_report(layout);
+    let (lines, truncated) = match limit {
+        Some(limit) => list::render_lines_with_limit(&loaded.merged, limit),
+        None => (list::render_lines(&loaded.merged), false),
+    };
+
+    if lines.is_empty() {
+        return write_stdout(format!("{}\n", tr!("none", "无").dimmed()).as_bytes());
+    }
+
+    let mut output = String::from("\n");
+    output.push_str(&format!(
+        "{}\n",
+        tr!("Aliases in MergeSpace:", "合并空间里的别名:")
+            .green()
+            .bold()
+    ));
+    for line in &lines {
+        output.push_str(line);
+        output.push('\n');
+    }
+    if truncated {
+        output.push_str(&format!(
+            "  {}  {}\n",
+            "...".dimmed(),
+            tr!(
+                "run `byk alias.list` to see all aliases",
+                "运行 `byk alias.list` 查看全部别名"
+            )
+            .dimmed()
+        ));
+    }
+    output.push('\n');
+    write_stdout(output.as_bytes())
 }
 
 #[cfg(test)]
@@ -60,16 +104,11 @@ mod tests {
         let parsed = crate::object::params::parse("cli.alias.list", PARAMS, &args(&[])).unwrap();
         assert_eq!(parsed.get("limit"), None);
 
-        let parsed =
-            crate::object::params::parse("cli.alias.list", PARAMS, &args(&["5"])).unwrap();
+        let parsed = crate::object::params::parse("cli.alias.list", PARAMS, &args(&["5"])).unwrap();
         assert_eq!(parsed.get("limit"), Some("5"));
 
-        let parsed = crate::object::params::parse(
-            "cli.alias.list",
-            PARAMS,
-            &args(&["limit=5"]),
-        )
-        .unwrap();
+        let parsed =
+            crate::object::params::parse("cli.alias.list", PARAMS, &args(&["limit=5"])).unwrap();
         assert_eq!(parsed.get("limit"), Some("5"));
     }
 

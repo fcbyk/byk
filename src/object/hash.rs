@@ -2,8 +2,8 @@
 
 use super::params::{Param, Parsed};
 use super::{HASH, help, parse_bool};
-use crate::builtin::hash as imp;
 use crate::i18n::trf;
+use crate::integrity::lock as imp;
 use crate::integrity::report;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
@@ -269,9 +269,8 @@ mod tests {
         let (_temp, layout) = fixture();
         call_lock(&["rebuild", "true"], &layout).unwrap();
 
-        let error = crate::builtin::file::prompt::test_support::with_non_tty(|| {
-            call_unlock(&[], &layout).err().unwrap()
-        });
+        let error =
+            crate::prompt::test_support::with_non_tty(|| call_unlock(&[], &layout).err().unwrap());
         assert!(
             error.contains("without confirmation; pass true for yes"),
             "{error}"

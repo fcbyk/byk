@@ -3,6 +3,7 @@
 //! 锁文件原始字节的哈希记在 `byk.config.json` 的 `lock` 字段里，必须先过这一关
 //! 才解析锁文件；文件集合只覆盖已登记的非 `work` 域。
 
+pub(crate) mod lock;
 pub(crate) mod report;
 
 use std::collections::{BTreeMap, BTreeSet};

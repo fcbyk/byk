@@ -2,9 +2,9 @@
 
 use super::params::{Param, Parsed};
 use super::{COMMAND, help};
-use crate::builtin::curl as imp;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
+use crate::net;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
@@ -24,9 +24,30 @@ fn render() -> String {
     help::render_with_note(&COMMAND, note)
 }
 
-/// 命令行函数：参数原样转发给 `builtin::curl`，`-h`、`--help` 与退出码都透传。
+/// 命令行函数：参数原样转发给系统 curl，`-h`、`--help` 与退出码都透传。
+///
+/// 代理参数由 [`crate::net::curl`] 加在用户参数之前：curl 对重复的代理选项
+/// 以最后一个为准，所以用户自己写的 `-x` / `--proxy` 自然覆盖。
 pub(super) fn curl(parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
-    imp::run(parsed.rest())
+    let status = net::curl()
+        .args(parsed.rest())
+        .status()
+        .map_err(|error| trf!("Failed to run curl: {}", "运行 curl 失败：{}", error))?;
+    match status.code() {
+        Some(code) => Ok(Outcome::from_code(code)),
+        None => Ok(Outcome::Exit(signal_exit_code(&status))),
+    }
+}
+
+#[cfg(unix)]
+fn signal_exit_code(status: &std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal().map_or(1, |signal| 128 + signal)
+}
+
+#[cfg(not(unix))]
+fn signal_exit_code(_status: &std::process::ExitStatus) -> i32 {
+    1
 }
 
 #[cfg(test)]

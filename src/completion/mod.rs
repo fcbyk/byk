@@ -1,5 +1,9 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
+mod detect;
+pub(crate) mod ops;
+mod rc;
+
 use std::collections::HashMap;
 
 use crate::i18n::{tr, trf};

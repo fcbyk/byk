@@ -2,7 +2,7 @@
 
 use super::params::{Param, Parsed};
 use super::{COMPLETION, help};
-use crate::builtin::completion as imp;
+use crate::completion::ops as imp;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;

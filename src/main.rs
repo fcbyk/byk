@@ -1,9 +1,9 @@
 mod alias;
 mod app;
-mod builtin;
 mod cli;
 mod completion;
 mod execution;
+mod file;
 mod i18n;
 mod integrity;
 mod model;
@@ -11,6 +11,7 @@ mod net;
 mod object;
 mod outcome;
 mod output;
+mod prompt;
 mod resolve;
 mod utils;
 

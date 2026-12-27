@@ -1,10 +1,10 @@
 //! `cli.alias.paths`：打印扫描到的别名文件路径，可限定一个域。
 
 use super::params::{Param, Parsed};
-use crate::builtin::paths as imp;
 use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
+use crate::output::paths as imp;
 
 pub(super) const PARAMS: &[Param] = &[
     Param::optional("domain", "string"),
