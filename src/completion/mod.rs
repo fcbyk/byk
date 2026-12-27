@@ -552,7 +552,7 @@ const ZSH: &str = r##"_byk() {
     local -a lines target items
     local line value desc tab=$'\t'
 
-    lines=( ${(f)"$(byk -c completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
+    lines=( ${(f)"$(byk cli.completion.candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
     if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
         target=( "${(@)lines[2,-1]}" )
@@ -635,7 +635,7 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk -c completion candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=($(compgen -W "$(byk cli.completion.candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -660,7 +660,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk -c completion candidates -- "$words" 2>/dev/null
+    byk cli.completion.candidates -- "$words" 2>/dev/null
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -685,7 +685,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('-c', 'completion', 'candidates', '--with-descriptions')
+            $arguments = @('cli.completion.candidates', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }
@@ -1693,6 +1693,14 @@ mod tests {
             ),
             Some(words(&["git", "branch"]))
         );
+    }
+
+    #[test]
+    fn generated_scripts_call_the_object_protocol() {
+        for script in [ZSH, POWERSHELL] {
+            assert!(script.contains("cli.completion.candidates"));
+            assert!(!script.contains("-c completion"));
+        }
     }
 
     #[test]
