@@ -3,6 +3,7 @@
 //! 锁文件原始字节的哈希记在 `byk.config.json` 的 `lock` 字段里，必须先过这一关
 //! 才解析锁文件；文件集合只覆盖已登记的非 `work` 域。
 
+pub(crate) mod lock;
 pub(crate) mod report;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,7 +81,7 @@ pub(crate) enum CheckResult {
     Verified(Verified),
 }
 
-/// 非 `work` 的 `--scope` 路由校验结果；只比对目标文件自身（链接含目标）。
+/// 非 `work` 的文件作用域校验结果；只比对目标文件自身（链接含目标）。
 pub(crate) enum ScopeCheck {
     Allowed,
     LockFileFailed,
@@ -576,9 +577,9 @@ fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout)
     }
 }
 
-/// 路由层 `--scope` 校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
+/// 路由层文件作用域校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
 ///
-/// `work@` 完全不进入校验；`--scope` 在加载/解析目标别名文件之前调用这里。
+/// `work@` 完全不进入校验；`alias.run` 在加载/解析目标别名文件之前调用这里。
 pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> ScopeCheck {
     if matches!(scope, Scope::Work) || !layout.config().lock_enabled() {
         return ScopeCheck::Allowed;

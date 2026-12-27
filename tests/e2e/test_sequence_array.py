@@ -63,7 +63,7 @@ def test_sequence_resolve_emits_sequence_without_command(runner):
             }
         },
     )
-    r = runner.run("-c", "resolve", "dev", "all")
+    r = runner.run("alias.resolve", "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.test"]
@@ -91,7 +91,7 @@ def test_sequence_rejects_nesting_and_bad_targets(runner):
         },
     )
 
-    r = runner.run("-c", "check")
+    r = runner.run("alias.check")
     assert r.returncode == 1
     for expected in (
         "cannot be another sequence alias",
@@ -149,7 +149,7 @@ def test_sequence_works_in_private_file(runner):
     r = runner.run("all")
     assert r.returncode == 1
 
-    r = runner.run("--scope", "alias@seqpriv", "all")
+    r = runner.run("alias.run", "alias@seqpriv", "all")
     assert r.returncode == 0, r.stderr
     assert r.stdout == "private-lint\n"
 
@@ -243,7 +243,7 @@ def test_relative_sequence_is_strict_and_reports_bad_targets(runner):
         },
     )
 
-    r = runner.run("-c", "check")
+    r = runner.run("alias.check")
     assert r.returncode == 1
     for expected in (
         'sequence target "dev.rootOnly" was not found in this file',
@@ -280,7 +280,7 @@ def test_relative_sequence_resolve_emits_expanded_full_paths(runner):
         },
     )
 
-    r = runner.run("-c", "resolve", "dev", "all")
+    r = runner.run("alias.resolve", "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.nested.unit"]

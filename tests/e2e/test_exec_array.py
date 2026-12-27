@@ -77,7 +77,7 @@ def test_exec_array_resolve_reports_resolved_argv(runner):
     runner.prepare_alias_json(
         "execres", {"run": [1, "cargo", "run", "{name}", "@${...args}"]}
     )
-    r = runner.run("-c", "resolve", "run", "name", "app", "--release")
+    r = runner.run("alias.resolve", "run", "name", "app", "--release")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["argv"] == ["cargo", "run", "app", "--release"]
@@ -208,7 +208,7 @@ def test_exec_array_invalid_modes_are_reported_and_ignored(runner):
             "good": [1, PY, "-c", "print('good')"],
         },
     )
-    r = runner.run("-c", "check")
+    r = runner.run("alias.check")
     assert r.returncode == 1
     assert "unsupported mode 4 (only 0, 1, 2 and 3 are supported)" in r.stdout
     assert "needs a program after mode 1" in r.stdout

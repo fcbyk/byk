@@ -104,7 +104,7 @@ fn exec_error_message(program: &str, error: &std::io::Error) -> String {
 
 /// 顺序执行：每个目标启动一个 byk 子进程，等它结束后再跑下一个。
 ///
-/// 子进程继承当前工作目录与终端，`--scope` 仍指向父别名所在的文件；退出码按位或累计，
+/// 子进程继承当前工作目录与终端，`alias.run` 仍指向父别名所在的文件；退出码按位或累计，
 /// 任一步失败都不阻断后续步骤。Ctrl+C 由终端同时发给父子进程，父进程随 `SIGINT` 终止。
 pub(super) fn run_sequence(paths: &[String], source: &str, alias_stack: &str) -> ! {
     let exe = match std::env::current_exe() {
@@ -126,9 +126,8 @@ pub(super) fn run_sequence(paths: &[String], source: &str, alias_stack: &str) ->
     for path in paths {
         let mut command = Command::new(&exe);
         command
-            .arg("--scope")
+            .arg("alias.run")
             .arg(source)
-            .arg("--")
             .stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())

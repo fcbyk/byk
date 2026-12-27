@@ -1,15 +1,17 @@
-//! `cli.completion` 对象的函数：转发到现有补全实现，旧 `-c completion` 行为不变。
+//! `cli.completion` 对象的函数：参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
 use super::{COMPLETION, help};
-use crate::builtin::completion as imp;
+use crate::completion::ops as imp;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
 pub(super) const CANDIDATES_PARAMS: &[Param] = &[Param::rest("args", "string[]")];
-pub(super) const SCRIPT_PARAMS: &[Param] =
-    &[Param::required("shell", "zsh | bash | fish | powershell | pwsh")];
+pub(super) const SCRIPT_PARAMS: &[Param] = &[Param::required(
+    "shell",
+    "zsh | bash | fish | powershell | pwsh",
+)];
 
 pub(super) fn help(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     write_stdout(help::render(&COMPLETION).as_bytes())?;
@@ -98,12 +100,9 @@ mod tests {
 
     #[test]
     fn script_rejects_unknown_shells_like_the_generator() {
-        let parsed = crate::object::params::parse(
-            "cli.completion.script",
-            SCRIPT_PARAMS,
-            &args(&["nope"]),
-        )
-        .unwrap();
+        let parsed =
+            crate::object::params::parse("cli.completion.script", SCRIPT_PARAMS, &args(&["nope"]))
+                .unwrap();
         let error = script(&parsed, &layout()).err().unwrap();
         assert!(error.contains("Unsupported shell: nope"), "{error}");
     }

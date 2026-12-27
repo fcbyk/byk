@@ -51,8 +51,8 @@ impl PathLayout {
 
     /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
     ///
-    /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报
-    /// （`byk -c config`），这里只拿它派生域名。
+    /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报，
+    /// 这里只拿它派生域名。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
         // 语言先定，后面域解析拼出来的警告才是对的语言。
@@ -67,7 +67,7 @@ impl PathLayout {
         }
     }
 
-    /// 设置文档；`byk -c config` 与下载通道都从这里取，不必各自再读一遍文件。
+    /// 设置文档；对象模式的设置函数与下载通道都从这里取，不必各自再读一遍文件。
     pub(crate) fn config(&self) -> &Config {
         &self.config
     }
@@ -107,7 +107,7 @@ impl PathLayout {
         }
     }
 
-    /// `byk -c config` 的目标文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
+    /// 设置文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
     ///
     /// 由 `root_dir` 推导而不是单独存一个字段，省得两处各写一遍、
     /// 将来改了目录却只改到一半。

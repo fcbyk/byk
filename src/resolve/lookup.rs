@@ -1,4 +1,4 @@
-//! 统一别名查找：合并空间按空格下钻；`--scope` 时只在一个文件里下钻。
+//! 统一别名查找：合并空间按空格下钻；文件作用域查找只在一个文件里下钻。
 
 use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
@@ -66,8 +66,8 @@ impl LookupFailure {
                 trf!("Alias file not found: {}", "找不到别名文件：{}", file_key)
             }
             LookupFailure::FileUnavailable { file_key, reason } => trf!(
-                "Alias file cannot be loaded: {}\n  {}\nRun `byk -c check` for details.",
-                "无法加载别名文件：{}\n  {}\n详情运行 `byk -c check`。",
+                "Alias file cannot be loaded: {}\n  {}\nRun `byk alias.check` for details.",
+                "无法加载别名文件：{}\n  {}\n详情运行 `byk alias.check`。",
                 file_key,
                 reason
             ),
@@ -101,7 +101,7 @@ impl LookupFailure {
                     path
                 );
                 for source in sources {
-                    message.push_str(&format!("\n  byk --scope {} {}", source, path));
+                    message.push_str(&format!("\n  byk alias.run {} {}", source, path));
                 }
                 message
             }
@@ -292,6 +292,6 @@ mod tests {
             path: "deploy".into(),
             sources: vec!["alias@work".into(), "work@run".into()],
         };
-        assert!(failure.message().contains("byk --scope work@run deploy"));
+        assert!(failure.message().contains("byk alias.run work@run deploy"));
     }
 }

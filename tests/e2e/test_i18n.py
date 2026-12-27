@@ -4,34 +4,26 @@ import json
 
 
 def test_default_is_auto(runner):
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("cli.lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
 
-    r = runner.run("-c", "config", "get", "net.githb")
-    assert r.returncode == 1
-    assert 'Unknown setting: "net.githb"' in r.stderr
-
 
 def test_auto_follows_lang(runner):
-    r = runner.run("-c", "config", "get", "net.githb", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("missing", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
-    assert "是不是想输入 net.github？" in r.stderr
+    assert "找不到别名：missing" in r.stderr
 
 
 def test_auto_falls_back_to_english_without_locale(runner):
-    r = runner.run("-c", "config", "get", "net.githb", env={"LANG": ""})
+    r = runner.run("missing", env={"LANG": ""})
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Alias not found: missing" in r.stderr
 
 
 def test_locale_precedence_follows_gettext(runner):
     r = runner.run(
-        "-c",
-        "config",
-        "get",
-        "net.githb",
+        "missing",
         env={
             "LC_ALL": "en_US.UTF-8",
             "LC_MESSAGES": "zh_CN.UTF-8",
@@ -39,86 +31,88 @@ def test_locale_precedence_follows_gettext(runner):
         },
     )
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Alias not found" in r.stderr
 
     r = runner.run(
-        "-c",
-        "config",
-        "get",
-        "net.githb",
+        "missing",
         env={"LC_MESSAGES": "zh_CN.UTF-8", "LANG": "en_US.UTF-8"},
     )
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "找不到别名" in r.stderr
 
 
 def test_explicit_lang_overrides_locale(runner):
     runner.set_config({"lang": "en"})
-    r = runner.run("-c", "config", "get", "net.githb", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("missing", env={"LANG": "zh_CN.UTF-8"})
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Alias not found" in r.stderr
 
     runner.set_config({"lang": "zh"})
-    r = runner.run("-c", "config", "get", "net.githb", env={"LANG": "en_US.UTF-8"})
+    r = runner.run("missing", env={"LANG": "en_US.UTF-8"})
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "找不到别名" in r.stderr
 
 
 def test_zh_switches_messages(runner):
     runner.set_config({"lang": "zh"})
 
-    r = runner.run("-c", "config", "get", "net.githb")
+    r = runner.run("missing")
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
-    assert "是不是想输入 net.github？" in r.stderr
+    assert "找不到别名：missing" in r.stderr
 
 
-def test_set_lang_then_list_is_chinese(runner):
-    r = runner.run("-c", "config", "set", "lang", "zh")
+def test_set_lang_then_help_is_chinese(runner):
+    r = runner.run("cli.lang", "zh")
     assert r.returncode == 0, r.stderr
     assert r.stderr.strip() == "lang = zh"
 
-    r = runner.run("-c", "config")
+    r = runner.run("cli.lang")
     assert r.returncode == 0, r.stderr
-    assert "文件路径: " in r.stdout
-    assert "界面语言" in r.stdout
-    assert "（默认）" in r.stdout
-    assert "获取 GitHub 文件的方式" in r.stdout
+    assert r.stdout.strip() == "zh"
+
+    r = runner.run("-h")
+    assert r.returncode == 0, r.stderr
+    assert "用法:" in r.stdout
+    assert "选项:" in r.stdout
+
+    r = runner.run("cli.paths")
+    assert r.returncode == 0, r.stderr
+    assert "CLI 主目录: " in r.stdout
 
 
 def test_set_lang_auto(runner):
-    r = runner.run("-c", "config", "set", "lang", "auto")
+    r = runner.run("cli.lang", "auto")
     assert r.returncode == 0, r.stderr
     assert r.stderr.strip() == "lang = auto"
 
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("cli.lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
 
 
-def test_unset_lang_returns_to_auto(runner):
+def test_set_lang_auto_returns_to_auto(runner):
     runner.set_config({"lang": "zh"})
 
-    r = runner.run("-c", "config", "unset", "lang")
+    r = runner.run("cli.lang", "auto")
     assert r.returncode == 0, r.stderr
-    assert r.stderr.strip() == "lang = auto（默认）"
+    assert r.stderr.strip() == "lang = auto"
 
-    r = runner.run("-c", "config", "get", "net.githb")
+    r = runner.run("missing")
     assert r.returncode == 1
-    assert "Unknown setting" in r.stderr
+    assert "Alias not found" in r.stderr
 
 
 def test_invalid_lang_falls_back_to_auto(runner):
     runner.set_config({"lang": "fr"})
 
-    r = runner.run("-c", "config", "get", "lang")
+    r = runner.run("cli.lang")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "auto"
     assert "invalid value for lang" in r.stderr
 
-    r = runner.run("-c", "config", "get", "net.githb", env={"LANG": "zh_CN.UTF-8"})
+    r = runner.run("cli.lang", "fr")
     assert r.returncode == 1
-    assert "未知设置" in r.stderr
+    assert "lang" in r.stderr
 
 
 def test_alias_desc_follows_lang(runner, tmp_path):
@@ -136,7 +130,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
+    r = runner.run("alias.resolve", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -147,7 +141,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
+    r = runner.run("alias.resolve", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
@@ -161,34 +155,30 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "选项:" in r.stdout
     assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
 
-    r = runner.run("-c", "file")
+    r = runner.run("alias.file")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c file <目标> [选项] [命令] [参数]..." in r.stdout
+    assert "用法: byk alias.file <目标> [选项] [命令] [参数]..." in r.stdout
 
-    r = runner.run("-c", "file", "alias@ops", "set", "-h")
+    r = runner.run("alias.file", "alias@ops", "set", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c file alias@ops set [选项] [键]" in r.stdout
+    assert "用法: byk alias.file alias@ops set [选项] [键]" in r.stdout
 
-    r = runner.run("-c", "config", "get", "-h")
+    r = runner.run("alias.help")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c config get [选项] <设置项>" in r.stdout
+    assert "alias.resolve(...args: string[])" in r.stdout
+    assert "解析命令行参数但不执行" in r.stdout
 
-    r = runner.run("-c", "resolve", "-h")
+    r = runner.run("cli.hash.help")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c resolve [选项] <键> [参数...]" in r.stdout
+    assert "hash.lock(mode: reuse | rebuild = reuse, yes: boolean = false)" in r.stdout
+    assert "查看当前哈希锁状态" in r.stdout
 
-    r = runner.run("-c", "hash", "-h")
-    assert r.returncode == 0, r.stderr
-    assert "哈希:" in r.stdout
-    assert "按完整性哈希锁校验别名文件。" in r.stdout
-    assert "用法: byk -c hash [命令 [选项]]" in r.stdout
-
-    r = runner.run("-c", "completion")
+    r = runner.run("cli.completion.status")
     assert r.returncode == 0, r.stderr
     assert "补全:" in r.stdout
-    assert "用法: byk -c completion [选项] [命令 | <shell>]" in r.stdout
+    assert "文件路径:" in r.stdout
 
-    r = runner.run("-c", "file", "nope@x", "bogus")
+    r = runner.run("alias.file", "nope@x", "bogus")
     assert r.returncode == 1
     assert "未知域：" in r.stderr
 
@@ -196,7 +186,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 1
     assert "找不到别名：missing" in r.stderr
 
-    r = runner.run("-c", "check")
+    r = runner.run("alias.check")
     assert r.returncode == 0, r.stderr
     assert "已扫描" in r.stdout
     assert "没有问题。" in r.stdout

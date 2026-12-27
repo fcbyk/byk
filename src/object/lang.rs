@@ -1,6 +1,6 @@
 //! `cli.lang`：查看或设置界面语言，读写的就是配置里的 `lang` 项。
 //!
-//! 无参数打印当前存的值；带一个参数写入配置并像 `config set` 那样打印确认行。
+//! 无参数打印当前存的值；带一个参数写入配置并打印确认行。
 
 use super::params::{Param, Parsed};
 use crate::model::PathLayout;

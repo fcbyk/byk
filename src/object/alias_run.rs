@@ -1,7 +1,7 @@
-//! `cli.alias.run`：在一个别名文件里运行别名，等价于旧 `byk --scope <scope> <args...>`。
+//! `cli.alias.run`：在一个别名文件里运行别名。
 //!
 //! `scope` 是 `DOMAIN@NAME` 形式的文件 key，后面的词是别名路径与参数（原样交给 scoped 查找）；
-//! 运行前做与旧 `--scope` 相同的完整性检查。
+//! 运行前做文件作用域的完整性检查。
 
 use super::params::{Param, Parsed};
 use crate::i18n::trf;

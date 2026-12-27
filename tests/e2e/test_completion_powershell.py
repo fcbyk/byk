@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 # 用成员枚举代替 ForEach-Object，模板里就不必跟 PowerShell 的 `{}` 打交道
-SCRIPT = """byk -c completion powershell | Out-String | Invoke-Expression
+SCRIPT = """byk cli.completion.script powershell | Out-String | Invoke-Expression
 $line = '__LINE__'
 $result = TabExpansion2 $line $line.Length
 ($result.CompletionMatches.__FIELD__ -join "`n")
@@ -82,10 +82,10 @@ def test_completes_group_children_after_space(runner):
 
 
 def test_completes_alias_options(runner):
-    assert complete(runner, "byk --s") == ["--scope"]
-    # `--command` 撤了，只剩 `-c`；短选项不按 `--` 前缀补
+    assert complete(runner, "byk --v") == ["--version"]
+    # 旧的 `-c` / `--scope` 已撤：这些前缀不再有候选
+    assert complete(runner, "byk --s") == []
     assert complete(runner, "byk --c") == []
-    # `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们
     assert complete(runner, "byk --p") == []
 
 
@@ -94,11 +94,11 @@ def test_descriptions_land_in_tooltips(runner):
 
 
 def test_completes_file_verbs_after_the_key(runner):
-    """`byk -c file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+    """`byk alias.file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk -c file ") == ["work@", "alias@"]
-    assert complete(runner, "byk -c file alias@ops ") == [
+    assert complete(runner, "byk alias.file ") == ["work@", "alias@"]
+    assert complete(runner, "byk alias.file alias@ops ") == [
         "init",
         "destroy",
         "clear",
@@ -111,15 +111,11 @@ def test_completes_file_verbs_after_the_key(runner):
         "merge",
         "link",
     ]
-    assert complete(runner, "byk -c file alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk -c file alias@ops set ")
+    assert complete(runner, "byk alias.file alias@ops r") == ["remove", "rename"]
+    assert "build" in complete(runner, "byk alias.file alias@ops set ")
 
 
-def test_completes_builtin_command_verbs_after_the_name(runner):
-    assert complete(runner, "byk -c config ") == [
-        "list",
-        "get",
-        "set",
-        "unset",
-        "edit",
-    ]
+def test_completes_object_paths_and_enum_values(runner):
+    assert complete(runner, "byk cli.la") == ["cli.lang"]
+    assert complete(runner, "byk cli.lang ") == ["zh", "en", "auto", "code="]
+    assert "alias.check" in complete(runner, "byk alias.ch")

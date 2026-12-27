@@ -58,20 +58,18 @@ mod tests {
         );
         assert!(text.contains("alias.domain"), "{text}");
         assert!(
-            text.contains("# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"),
+            text.contains(
+                "# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"
+            ),
             "{text}"
         );
     }
 
     #[test]
     fn alias_help_rejects_arguments() {
-        let error = crate::object::params::parse(
-            "cli.alias.help",
-            &[],
-            &["extra".to_string()],
-        )
-        .err()
-        .unwrap();
+        let error = crate::object::params::parse("cli.alias.help", &[], &["extra".to_string()])
+            .err()
+            .unwrap();
         assert_eq!(error, "cli.alias.help takes no arguments, got \"extra\"");
     }
 }

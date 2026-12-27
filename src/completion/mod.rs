@@ -1,12 +1,15 @@
 //! Shell 补全：生成 zsh / bash / fish / PowerShell 的注册脚本，并回答 `complete` 查询。
 
 pub(crate) mod address;
+mod detect;
+mod object;
+pub(crate) mod ops;
+mod rc;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::builtin;
 use crate::i18n::{tr, trf};
-use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
+use crate::model::{Command, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
 
@@ -30,9 +33,8 @@ pub fn generate(shell: &str) -> Result<(), String> {
 
 /// 输出补全候选，一行一个。
 ///
-/// `with_descriptions` 为 true 时，内置选项、`file` 的动词和文件 key 在候选后
-/// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
-/// 分组摘要（与帮助里的别名列表一致）。
+/// `with_descriptions` 为 true 时，全局选项与文件 key 在候选后追加 tab 分隔的描述；
+/// 文件 key 的描述是别名文件路径，别名候选的描述是命令或分组摘要（与帮助里的别名列表一致）。
 ///
 /// `delegate`（只有 zsh 传）：命中末尾透传叶子时输出目标命令词表，而不是候选。
 pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, delegate: bool) {
@@ -40,30 +42,32 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     let mut resolved = resolve_completion(&args, layout);
 
     // 叶子没有子层，候选本来就为空；只在此时才做一次完整查找到叶子
-    if resolved.candidates.is_empty()
-        && let Some(target) = delegation_target(&args, layout)
-    {
-        if let Some(inner) = byk_target_words(&target, &args) {
-            args = inner;
-            resolved = resolve_completion(&args, layout);
-        } else if delegate {
-            println!("\x01delegate");
-            for word in &target {
-                println!("{}", word);
+    if resolved.candidates.is_empty() && !resolved.files_fallback {
+        let target = if object::is_object_mode(&args) {
+            object::delegation_target(&args)
+        } else {
+            delegation_target(&args, layout)
+        };
+        if let Some(target) = target {
+            if let Some(inner) = byk_target_words(&target, &args) {
+                args = inner;
+                resolved = resolve_completion(&args, layout);
+            } else if delegate {
+                println!("\x01delegate");
+                for word in &target {
+                    println!("{}", word);
+                }
+                return;
             }
-            return;
         }
     }
 
-    // `file set --paths` 与别处的开关可能同名：先按 `file` 自己的说明补。
-    // `-c file set --paths` 是同一套语法，命令名前多一个 `-c`，索引整体后移一位。
-    let offset = usize::from(matches!(args.first().map(String::as_str), Some("-c")));
-    let prefer_file_option = args.len() >= 3 + offset
-        && args.get(offset).map(String::as_str) == Some("file")
-        && args.last().is_some_and(|partial| partial.starts_with('-'));
+    if resolved.files_fallback {
+        println!("\x01files");
+    }
 
     let descriptions = if with_descriptions {
-        let mut descriptions = dynamic_descriptions(&args, &resolved.candidates, layout);
+        let mut descriptions = dynamic_descriptions(&resolved.candidates, layout);
         descriptions.extend(resolved.descriptions);
         descriptions
     } else {
@@ -71,46 +75,32 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     };
 
     for candidate in &resolved.candidates {
-        println!(
-            "{}",
-            format_candidate(
-                candidate,
-                with_descriptions,
-                prefer_file_option,
-                descriptions.get(candidate).map(String::as_str),
-            )
+        let line = format_candidate(
+            candidate,
+            with_descriptions,
+            descriptions.get(candidate).map(String::as_str),
         );
+        // `\x02` 前缀告诉 shell：补完这个候选不要追加空格（对象节点，等用户自己敲 `.`）。
+        if resolved.no_space.contains(candidate) {
+            println!("\x02{}", line);
+        } else {
+            println!("{}", line);
+        }
     }
 }
 
-/// 补全结果：候选列表 + 别名候选的摘要描述。
+/// 补全结果：候选列表、别名候选的摘要描述、补完不加空格的候选。
 struct ResolvedCompletion {
     candidates: Vec<String>,
     descriptions: HashMap<String, String>,
+    no_space: HashSet<String>,
+    /// 让 shell 追加原生文件路径补全（路径参数的当前位置没有后端候选）。
+    files_fallback: bool,
 }
 
-/// 动态描述：文件 key 给别名文件路径，内置命令的候选给各自的说明。
-///
-/// 说明只能按「问的是哪个目标」来查：`config` 与 `work@ops` 都有 `set`，
-/// 前者改设置、后者改别名。命令只在 `-c` 之后出现，所以上下文从那里往后数。
-fn dynamic_descriptions(
-    args: &[String],
-    candidates: &[String],
-    layout: &PathLayout,
-) -> HashMap<String, String> {
-    let mut descriptions = file_key_descriptions(candidates, layout);
-
-    if let Some(words) = command_words(args)
-        && let Some(command) = words.first().and_then(|token| builtin::resolve_name(token))
-    {
-        for candidate in candidates {
-            if let Some(description) = builtin::describe(command, candidate) {
-                descriptions.insert(candidate.clone(), description.to_string());
-            }
-        }
-    }
-
-    descriptions
+/// 动态描述：文件 key 给别名文件路径。
+fn dynamic_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<String, String> {
+    file_key_descriptions(candidates, layout)
 }
 
 /// 文件 key → 展示用别名文件路径。
@@ -152,37 +142,25 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
         .collect()
 }
 
-/// 内置选项的静态描述；动态候选不在这里。
-fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str> {
-    if prefer_file_option && let Some(description) = builtin::file::describe_option(candidate) {
-        return Some(description);
-    }
-
+/// 全局选项的静态描述；动态候选不在这里。
+fn describe_in(candidate: &str) -> Option<&'static str> {
     match candidate {
         "--help" | "-h" => Some(tr!("Print help", "打印帮助")),
         "--version" | "-V" => Some(tr!("Print version", "打印版本")),
-        "--scope" => Some(tr!(
-            "Run aliases from one file only",
-            "只在一个文件里运行别名"
-        )),
-        "-c" => Some(tr!("Run a builtin command", "运行内置命令")),
-        _ => {
-            builtin::file::describe_option(candidate).or_else(|| builtin::describe_name(candidate))
-        }
+        _ => None,
     }
 }
 
 fn format_candidate(
     candidate: &str,
     with_descriptions: bool,
-    prefer_file_option: bool,
     dynamic_description: Option<&str>,
 ) -> String {
     if !with_descriptions {
         return candidate.to_string();
     }
 
-    match dynamic_description.or_else(|| describe_in(candidate, prefer_file_option)) {
+    match dynamic_description.or_else(|| describe_in(candidate)) {
         Some(description) => format!("{}\t{}", candidate, description),
         None => candidate.to_string(),
     }
@@ -190,7 +168,7 @@ fn format_candidate(
 
 /// 解析补全：产出候选与别名摘要描述，合并树只加载一次。
 ///
-/// 第一个词是别名时只在第一词位置补；`-c` 之后按那个内置命令自己的语法补。
+/// 第一个词是别名时只在第一词位置补。
 fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, prev)) = args.split_last() else {
         // 无参数：焦点在第一个词
@@ -198,6 +176,9 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     };
 
     if prev.is_empty() {
+        if partial.contains('.') {
+            return object::complete(args, layout);
+        }
         return top_level_completion(partial, layout);
     }
 
@@ -206,88 +187,24 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return merged_top_level_completion(partial, layout);
     }
 
-    // `--scope` 的值与它之后的路径都只在这一个文件里补
-    if prev.first().map(String::as_str) == Some("--scope") {
-        return scope_completion(prev, partial, layout);
-    }
-
-    // `-c` 之后：先补命令名，选定后按那个命令自己的语法补
-    if command_words(prev).is_some() {
-        return command_completion(prev, partial, layout);
+    // 第一词含点即对象模式；与别名合并空间无关。
+    if object::is_object_mode(args) {
+        return object::complete(args, layout);
     }
 
     if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
         return ResolvedCompletion {
             candidates,
             descriptions,
+            no_space: HashSet::new(),
+            files_fallback: false,
         };
     }
     ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
-    }
-}
-
-/// `-c` 之后的词；第一词不是 `-c` 时返回 `None`。
-fn command_words(args: &[String]) -> Option<&[String]> {
-    match args.first().map(String::as_str) {
-        Some("-c") => Some(&args[1..]),
-        _ => None,
-    }
-}
-
-/// `-c` 的补全：第一层是命令名，之后是那个命令自己的语法。
-fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
-    let Some(words) = command_words(prev) else {
-        return empty();
-    };
-
-    let Some(name) = words.first() else {
-        return ResolvedCompletion {
-            candidates: builtin::all()
-                .iter()
-                .map(|(name, _)| (*name).to_string())
-                .filter(|name| name.starts_with(partial))
-                .collect(),
-            descriptions: HashMap::new(),
-        };
-    };
-
-    match builtin::resolve_name(name).and_then(|command| {
-        let args = &words[1..];
-        if command == "resolve" && args.iter().any(|arg| arg == "--") {
-            Some(merged_top_level_completion(partial, layout).candidates)
-        } else {
-            builtin_candidates(command, args, partial, layout)
-        }
-    }) {
-        Some(candidates) => ResolvedCompletion {
-            candidates,
-            descriptions: HashMap::new(),
-        },
-        None => empty(),
-    }
-}
-
-/// 内置命令的候选由各命令自己定；没给出候选的名字返回 `None`，调用方按别名补。
-fn builtin_candidates(
-    command: &str,
-    args: &[String],
-    partial: &str,
-    layout: &PathLayout,
-) -> Option<Vec<String>> {
-    match command {
-        "check" => Some(builtin::check::complete(args, partial)),
-        "config" => Some(builtin::config::complete(args, partial, layout)),
-        "curl" => Some(builtin::curl::complete(args, partial)),
-        "file" => builtin::file::complete::complete(args, partial, layout),
-        "hash" => Some(builtin::hash::complete(args, partial)),
-        "list" => Some(builtin::list::complete(args, partial)),
-        "paths" => Some(builtin::paths::complete(args, partial)),
-        "resolve" => Some(builtin::resolve::complete(args, partial)),
-        "skill" => Some(builtin::skill::complete(args, partial, layout)),
-        "completion" => Some(builtin::completion::complete(args, partial, layout)),
-        _ => None,
+        no_space: HashSet::new(),
+        files_fallback: false,
     }
 }
 
@@ -308,69 +225,6 @@ fn merged_path_completion(
     Some(collect_node_completion(current, partial))
 }
 
-/// `--scope` 的补全：先是 `domain@file`，之后只补这个文件里的 key。
-fn scope_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
-    let Some(file_key) = prev.get(1) else {
-        return ResolvedCompletion {
-            candidates: address::complete_address(partial, layout),
-            descriptions: HashMap::new(),
-        };
-    };
-
-    let Ok(file) = resolve::load_scope_file(layout, file_key) else {
-        return empty();
-    };
-
-    let mut current = &file.aliases;
-    for part in &prev[2..] {
-        match current.get(part) {
-            Some(serde_json::Value::Object(inner)) => current = inner,
-            _ => return empty(),
-        }
-    }
-
-    let mut result = empty();
-    for (key, value) in current {
-        if crate::resolve::is_metadata_key(key) || !key.starts_with(partial) {
-            continue;
-        }
-        result.candidates.push(key.clone());
-        if let Some(description) = alias_summary(value) {
-            result.descriptions.insert(key.clone(), description);
-        }
-    }
-    result.candidates.sort();
-    result
-}
-
-/// 候选摘要：分组看 `--desc`，叶子看 `--cmd`；都没有就不给描述。
-fn alias_summary(value: &serde_json::Value) -> Option<String> {
-    if let Some(description) = value
-        .as_object()
-        .and_then(|object| object.get("--desc"))
-        .and_then(Description::from_json)
-        .and_then(|description| description.text().map(str::to_string))
-    {
-        return Some(description);
-    }
-
-    match value {
-        serde_json::Value::String(command) => Some(command.clone()),
-        serde_json::Value::Object(object) => object
-            .get("--cmd")
-            .and_then(|value| value.as_str())
-            .map(str::to_string),
-        _ => None,
-    }
-}
-
-fn empty() -> ResolvedCompletion {
-    ResolvedCompletion {
-        candidates: Vec::new(),
-        descriptions: HashMap::new(),
-    }
-}
-
 /// 末尾透传推断：返回目标词表（字面前缀 + 光标前参数）；其他占位符位置不固定，不委派。
 fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>> {
     let (_, prev) = args.split_last()?;
@@ -378,21 +232,7 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         return None;
     }
 
-    let (tokens, scoped) = if prev.first().map(String::as_str) == Some("--scope") {
-        let file_key = prev.get(1)?;
-        (prev.get(2..)?, Some(file_key.as_str()))
-    } else {
-        (prev, None)
-    };
-    // 第一词是 `-c` 时由 byk 自己补，不交给 shell
-    if tokens.is_empty() || command_words(tokens).is_some() {
-        return None;
-    }
-
-    let hit = match scoped {
-        Some(file_key) => resolve::lookup_scoped(layout, file_key, tokens).ok()?,
-        None => resolve::lookup(layout, tokens).ok()?,
-    };
+    let hit = resolve::lookup(layout, prev).ok()?;
 
     if hit.resolved.definition.mode == Mode::Interactive {
         return None;
@@ -481,11 +321,11 @@ fn same_dir(dir: &std::path::Path) -> bool {
     canonical(dir) == canonical(&cwd)
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "--scope", "-c"];
+const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h"];
 
-/// 顶层补全：全局开关与顶级别名（合并树 key）。内置命令只从 `-c` 之后补。
+/// 顶层补全：全局开关与顶级别名（合并树 key）。
 ///
-/// 文件地址只出现在 `--scope` 与 `file` 之后，不在第一词的位置。
+/// 文件地址不在第一词的位置。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
         return ResolvedCompletion {
@@ -495,6 +335,8 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
                 .map(|f| f.to_string())
                 .collect(),
             descriptions: HashMap::new(),
+            no_space: HashSet::new(),
+            files_fallback: false,
         };
     }
 
@@ -503,12 +345,14 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
 
 /// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 只列合并树里的顶层可执行别名；文件地址由 `--scope` 的补全负责，不混进这张菜单。
+/// 只列合并树里的顶层可执行别名；文件地址不混进这张菜单。
 fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
     let mut result = ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+        no_space: HashSet::new(),
+        files_fallback: false,
     };
     collect_node_completion_into(&merged, partial, &mut result);
     result
@@ -521,6 +365,8 @@ fn collect_node_completion(
     let mut result = ResolvedCompletion {
         candidates: Vec::new(),
         descriptions: HashMap::new(),
+        no_space: HashSet::new(),
+        files_fallback: false,
     };
     collect_node_completion_into(nodes, partial, &mut result);
     (result.candidates, result.descriptions)
@@ -561,10 +407,10 @@ fn get_top_level_completions(partial: &str, layout: &PathLayout) -> Vec<String> 
 
 /// zsh 脚本。单独放常量，免得 `print!` 的格式串把每个 `{}` 都当占位符。
 const ZSH: &str = r##"_byk() {
-    local -a lines target items
-    local line value desc tab=$'\t'
+    local -a lines target items nospace
+    local line value desc item nospace_flag=0 files=0 tab=$'\t'
 
-    lines=( ${(f)"$(byk -c completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
+    lines=( ${(f)"$(byk cli.completion.candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
     if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
         target=( "${(@)lines[2,-1]}" )
@@ -579,22 +425,45 @@ const ZSH: &str = r##"_byk() {
         return
     fi
 
+    if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'files ]]; then
+        files=1
+        lines=( "${(@)lines[2,-1]}" )
+    fi
+
     for line in "${lines[@]}"; do
         [[ -z ${line} ]] && continue
+        nospace_flag=0
+        if [[ ${line} == $'\x02'* ]]; then
+            nospace_flag=1
+            line=${line#$'\x02'}
+        fi
         value=${line%%${tab}*}
         if [[ ${line} == *${tab}* ]]; then
             desc=${line#*${tab}}
-            items+=("${value//:/\\:}:${desc}")
+            item="${value//:/\\:}:${desc}"
         else
-            items+=("${value}")
+            item="${value}"
+        fi
+        # 对象节点（如 cli.skill）补完不加空格，等用户自己敲 `.` 接着下钻
+        if (( nospace_flag )); then
+            nospace+=("${item}")
+        else
+            items+=("${item}")
         fi
     done
 
-    if (( ${#items} )); then
+    if (( ${#nospace} && ${#items} )); then
+        _describe 'byk' items -- nospace -S ''
+    elif (( ${#nospace} )); then
+        _describe 'byk' nospace -S ''
+    elif (( ${#items} )); then
         _describe 'byk' items
-    else
+    elif (( ! files )); then
         # 没有候选就是没有：不置这个标记，comp 会接着拿当前目录的文件来补
         _comp_mesg=yes
+    fi
+    if (( files )); then
+        _files
     fi
 }
 
@@ -614,8 +483,8 @@ fn print_zsh() {
 fn print_bash() {
     print!(
         r##"_byk_completion() {{
-    local i cur="" w glue=0
-    local -a words
+    local i cur="" w glue=0 line flag files=0
+    local -a words flags
     # Git Bash 的 COMP_WORDBREAKS 含 @：`work@demo` 在 COMP_WORDS 里被切成
     # local / @ / demo。纯分隔符拼回前一个词，紧跟其后的部分也接着拼
     for ((i = 1; i <= COMP_CWORD; i++)); do
@@ -647,7 +516,23 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk -c completion candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=()
+    while IFS= read -r line; do
+        [[ -z $line ]] && continue
+        if [[ $line == $'\x01'files ]]; then
+            files=1
+            continue
+        fi
+        flag=0
+        if [[ $line == $'\x02'* ]]; then
+            flag=1
+            line=${{line#$'\x02'}}
+        fi
+        if [[ $line == "$cur"* ]]; then
+            COMPREPLY+=("$line")
+            flags+=("$flag")
+        fi
+    done < <(byk cli.completion.candidates -- "${{words[@]}}" 2>/dev/null)
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -659,6 +544,18 @@ fn print_bash() {
         for i in "${{!COMPREPLY[@]}}"; do
             [[ ${{COMPREPLY[i]}} == "$prefix"* ]] && COMPREPLY[i]="${{COMPREPLY[i]#"$prefix"}}"
         done
+    fi
+    if (( files )); then
+        if [[ ${{#COMPREPLY[@]}} -eq 0 ]] && type compopt >/dev/null 2>&1; then
+            compopt -o default
+            return
+        fi
+        COMPREPLY+=($(compgen -f -- "$cur"))
+        return
+    fi
+    # 对象节点候选补完不能加空格，等用户自己敲 `.`；bash 3.2 没有 compopt
+    if [[ ${{#COMPREPLY[@]}} -eq 1 && ${{flags[0]:-0}} -eq 1 ]] && type compopt >/dev/null 2>&1; then
+        compopt -o nospace
     fi
 }}
 
@@ -672,7 +569,23 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk -c completion candidates -- "$words" 2>/dev/null
+    set -l lines (byk cli.completion.candidates -- "$words" 2>/dev/null | string replace -r '^\x02' '')
+    if test (count $lines) -gt 0
+        if string match -q -r '^\x01files$' -- "$lines[1]"
+            set -e lines[1]
+            set -l token $words[-1]
+            for candidate in $token*
+                if test -d "$candidate"
+                    echo "$candidate/"
+                else
+                    echo "$candidate"
+                end
+            end
+        end
+    end
+    for line in $lines
+        echo "$line"
+    end
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -697,7 +610,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('-c', 'completion', 'candidates', '--with-descriptions')
+            $arguments = @('cli.completion.candidates', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }
@@ -711,11 +624,20 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         } finally {
             if ($switched) { try { [Console]::OutputEncoding = $previous } catch {} }
         }
+        $files = $false
+        if ($lines.Count -gt 0 -and $lines[0] -eq "$([char]1)files") {
+            $files = $true
+            $lines = @($lines | Select-Object -Skip 1)
+        }
         foreach ($line in $lines) {
             if (-not $line) { continue }
+            if ($line[0] -eq [char]2) { $line = $line.Substring(1) }
             $pair = $line -split "`t", 2
             $tooltip = if ($pair.Count -gt 1) { $pair[1] } else { $pair[0] }
             [System.Management.Automation.CompletionResult]::new($pair[0], $pair[0], 'ParameterValue', $tooltip)
+        }
+        if ($files) {
+            [System.Management.Automation.CompletionCompleters]::CompleteFilename($wordToComplete)
         }
     }
 }
@@ -790,11 +712,11 @@ mod tests {
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
 
-        // 第一词不再有命令：内置命令只从 `-c` 之后补
+        // 顶层只补别名与全局开关
         for name in ["add", "file", "print", "remove"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
-        // 文件地址不是第一词：它只跟在 `--scope` 或 `file` 后面
+        // 文件地址不是第一词
         assert!(!completions.iter().any(|c| c.contains('@')));
     }
 
@@ -813,68 +735,6 @@ mod tests {
 
         let completions = get_completions("work", &env.layout);
         assert_eq!(completions, vec!["workspace".to_string()]);
-    }
-
-    #[test]
-    fn scope_is_described_like_help() {
-        let env = TestEnv::new();
-        let resolved = resolve_completion(&words(&["--sc"]), &env.layout);
-
-        assert_eq!(resolved.candidates, vec!["--scope".to_string()]);
-        assert_eq!(
-            describe_in("--scope", false),
-            Some("Run aliases from one file only")
-        );
-    }
-
-    #[test]
-    fn command_option_completes_builtin_names() {
-        let env = TestEnv::new();
-        let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
-
-        assert!(resolved.candidates.contains(&"file".to_string()));
-        assert!(resolved.candidates.contains(&"completion".to_string()));
-        assert!(!resolved.candidates.contains(&"add".to_string()));
-        assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
-    }
-
-    #[test]
-    fn command_option_hands_the_rest_to_the_named_builtin() {
-        let env = TestEnv::new();
-        let completions = candidates(&words(&["-c", "file", ""]), &env.layout);
-
-        // `file` 之后是它自己的目标语法，不回到别名查找
-        assert!(completions.iter().any(|c| c.starts_with("alias@")));
-        // `config` / `completion` 与 `file` 平级，不再是它的目标
-        for name in ["config", "completion"] {
-            assert!(!completions.contains(&name.to_string()), "{name}");
-        }
-    }
-
-    #[test]
-    fn command_option_completes_builtin_names_by_unique_prefix() {
-        let env = TestEnv::new();
-        let completions = candidates(&["-c".to_string(), "f".to_string()], &env.layout);
-
-        assert_eq!(completions, vec!["file".to_string()]);
-    }
-
-    #[test]
-    fn command_option_hands_the_rest_to_a_uniquely_prefixed_builtin() {
-        let env = TestEnv::new();
-        let completions = candidates(
-            &["-c".to_string(), "f".to_string(), String::new()],
-            &env.layout,
-        );
-
-        // `f` 唯一前缀命中 `file`，之后照常补 `file` 自己的目标语法
-        assert!(completions.iter().any(|c| c.starts_with("alias@")));
-    }
-
-    #[test]
-    fn command_option_has_no_second_layer_for_a_disabled_builtin() {
-        let env = TestEnv::new();
-        assert!(candidates(&words(&["-c", "add", ""]), &env.layout).is_empty());
     }
 
     #[test]
@@ -923,99 +783,6 @@ mod tests {
     }
 
     #[test]
-    fn at_prefix_completes_file_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        env.add_alias_file("debug", &json!({"build": "echo build"}));
-        // alias_dir 中是默认域文件，key 为 alias@ 前缀
-        let completions = address::complete_file_names("alias@r", &env.layout);
-        assert_eq!(completions, vec!["alias@release".to_string()]);
-    }
-
-    #[test]
-    fn at_prefix_file_keys_are_sorted() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-        env.add_alias_file("debug", &json!({"build": "echo build"}));
-        assert_eq!(
-            address::complete_file_names("alias@", &env.layout),
-            vec!["alias@debug".to_string(), "alias@release".to_string()]
-        );
-    }
-
-    #[test]
-    fn at_prefix_unknown_file_returns_empty() {
-        let env = TestEnv::new();
-        assert!(address::complete_file_names("alias@nope", &env.layout).is_empty());
-    }
-
-    #[test]
-    fn scope_value_completes_file_addresses() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-
-        assert_eq!(
-            candidates(&words(&["--scope", ""]), &env.layout),
-            vec!["work@".to_string(), "alias@".to_string()]
-        );
-        assert_eq!(
-            candidates(&words(&["--scope", "alias@r"]), &env.layout),
-            vec!["alias@release".to_string()]
-        );
-    }
-
-    #[test]
-    fn scope_completes_keys_of_that_file_only() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "release",
-            &json!({"deploy": "echo deploy", "build": "echo build"}),
-        );
-        env.add_alias_file("other", &json!({"nothing": "echo nothing"}));
-
-        assert_eq!(
-            candidates(&words(&["--scope", "alias@release", ""]), &env.layout),
-            vec!["build".to_string(), "deploy".to_string()]
-        );
-        assert_eq!(
-            candidates(&words(&["--scope", "alias@release", "bu"]), &env.layout),
-            vec!["build".to_string()]
-        );
-    }
-
-    #[test]
-    fn scope_descends_into_groups() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "release",
-            &json!({"deploy": {"prod": "echo prod", "dev": "echo dev"}}),
-        );
-
-        assert_eq!(
-            candidates(
-                &words(&["--scope", "alias@release", "deploy", ""]),
-                &env.layout
-            ),
-            vec!["dev".to_string(), "prod".to_string()]
-        );
-    }
-
-    #[test]
-    fn scope_stops_at_a_leaf() {
-        let env = TestEnv::new();
-        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
-
-        // 叶子没有子层：后面不该冒出别的文件的 key
-        assert!(
-            candidates(
-                &words(&["--scope", "alias@release", "deploy", ""]),
-                &env.layout
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
     fn a_builtin_name_is_an_alias_name_at_the_first_word() {
         let env = TestEnv::new();
         env.add_alias_file("tools", &json!({"file": "echo mine"}));
@@ -1026,7 +793,7 @@ mod tests {
 
     #[test]
     fn top_level_has_no_file_addresses() {
-        // 文件地址只出现在 `--scope` 与 `file` 之后
+        // 顶层补全不含文件地址
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
         assert!(!completions.iter().any(|c| c.contains('@')));
@@ -1091,19 +858,8 @@ mod tests {
     }
 
     /// 把命令行词表转成 `complete` 收到的 `args`。
-    ///
-    /// 第一词是命令名时自动补上 `-c`：内置命令只从那儿进入，各用例照写它自己的语法。
     fn words(list: &[&str]) -> Vec<String> {
-        let mut args = Vec::new();
-        if list
-            .first()
-            .and_then(|word| builtin::parse_name(word))
-            .is_some()
-        {
-            args.push("-c".to_string());
-        }
-        args.extend(list.iter().map(|s| s.to_string()));
-        args
+        list.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
@@ -1197,20 +953,20 @@ mod tests {
     #[test]
     fn get_completions_offer_only_live_global_flags() {
         let env = TestEnv::new();
-        assert_eq!(
-            get_completions("--s", &env.layout),
-            vec!["--scope".to_string()]
-        );
-        // `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们
+        // 全局选项只剩 --version / --help
+        assert!(get_completions("--s", &env.layout).is_empty());
         assert!(get_completions("--p", &env.layout).is_empty());
-        // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
         assert!(get_completions("--c", &env.layout).is_empty());
         assert!(get_completions("--co", &env.layout).is_empty());
+        assert_eq!(
+            get_completions("--v", &env.layout),
+            vec!["--version".to_string()]
+        );
     }
 
     #[test]
     fn a_file_address_is_not_a_first_word() {
-        // 地址只能出现在 `--scope` / `file` 之后：第一词位置的 `alias@` 没有候选
+        // 第一词位置的 `alias@` 没有候选
         let env = TestEnv::new();
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
         assert!(get_completions("alias@r", &env.layout).is_empty());
@@ -1234,333 +990,24 @@ mod tests {
     }
 
     #[test]
-    fn candidates_file_verbs_after_the_file() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "i"]), &env.layout),
-            vec!["init".to_string()]
-        );
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", ""]), &env.layout),
-            vec![
-                "init".to_string(),
-                "destroy".to_string(),
-                "clear".to_string(),
-                "set".to_string(),
-                "remove".to_string(),
-                "json".to_string(),
-                "path".to_string(),
-                "rename".to_string(),
-                "clone".to_string(),
-                "merge".to_string(),
-                "link".to_string()
-            ]
-        );
-        // 点号形式不产生文件内 key 候选。
-        assert!(candidates(&words(&["file", "alias@ops.init", ""]), &env.layout).is_empty());
-    }
-
-    #[test]
-    fn candidates_file_options() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "json", "--"]), &env.layout),
-            vec![
-                "--help".to_string(),
-                "--expand".to_string(),
-                "--no-check".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "json", "--n"]), &env.layout),
-            vec!["--no-check".to_string()]
-        );
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "destroy", "--"]), &env.layout),
-            vec!["--help".to_string(), "--yes".to_string()]
-        );
-        assert!(candidates(&words(&["file", "alias@ops", "json", ""]), &env.layout).is_empty());
-        assert!(
-            candidates(
-                &words(&["file", "alias@ops", "json", "--expand", ""]),
-                &env.layout
-            )
-            .is_empty()
-        );
-        assert!(candidates(&words(&["hello", "--"]), &env.layout).is_empty());
-    }
-
-    #[test]
-    fn candidates_file_help_flags() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "--"]), &env.layout),
-            vec!["--help".to_string()]
-        );
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "-"]), &env.layout),
-            vec!["--help".to_string(), "-h".to_string()]
-        );
-        assert!(candidates(&words(&["file", "alias@ops", "help", ""]), &env.layout).is_empty());
-    }
-
-    #[test]
-    fn candidates_file_options_after_positional() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "set", "build", "--"]),
-                &env.layout
-            ),
-            vec![
-                "--help".to_string(),
-                "--cmd".to_string(),
-                "--cwd".to_string(),
-                "--mode".to_string(),
-                "--desc".to_string(),
-                "--recursive".to_string(),
-                "--no-recursive".to_string(),
-                "--private".to_string(),
-                "--no-private".to_string(),
-                "--unset".to_string(),
-                "--paths".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "set", "build", "--c"]),
-                &env.layout
-            ),
-            vec!["--cmd".to_string(), "--cwd".to_string()]
-        );
-    }
-
-    #[test]
-    fn candidates_remove_completes_existing_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "ops",
-            &json!({"build": "echo hi", "web": {"deploy": "echo d"}}),
-        );
-
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "remove", ""]), &env.layout),
-            vec![
-                "build".to_string(),
-                "web".to_string(),
-                "web.deploy".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "remove", "web."]),
-                &env.layout
-            ),
-            vec!["web.deploy".to_string()]
-        );
-        assert!(
-            candidates(
-                &words(&["file", "alias@ops", "remove", "build", ""]),
-                &env.layout
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
-    fn candidates_clone_completes_source_files() {
-        let env = TestEnv::new();
-        env.add_alias_file("src", &json!({"build": "echo hi"}));
-
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "clone", "alias@"]),
-                &env.layout
-            ),
-            vec!["alias@src".to_string()]
-        );
-        assert!(candidates(&words(&["file", "alias@ops", "clone", "./x"]), &env.layout).is_empty());
-    }
-
-    #[test]
-    fn candidates_clone_completes_options_after_source() {
-        let env = TestEnv::new();
-        env.add_alias_file("src", &json!({"build": "echo hi"}));
-
-        // 源已给之后仍能补其余选项
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "clone", "alias@src", "-"]),
-                &env.layout
-            ),
-            vec!["--help".to_string(), "-h".to_string()]
-        );
-        // 第二个源不补
-        assert!(
-            candidates(
-                &words(&["file", "alias@ops", "clone", "alias@src", "work@"]),
-                &env.layout
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
-    fn candidates_clone_completes_source_prefixes() {
-        let env = TestEnv::new();
-
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "clone", "git"]), &env.layout),
-            vec!["github:".to_string(), "gitee:".to_string()]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "clone", "gitee"]),
-                &env.layout
-            ),
-            vec!["gitee:".to_string()]
-        );
-        // 来源已给：不再补前缀
-        assert!(
-            candidates(
-                &words(&["file", "alias@ops", "clone", "github:a/b", "j"]),
-                &env.layout
-            )
-            .is_empty()
-        );
-    }
-
-    #[test]
-    fn candidates_set_completes_existing_keys() {
-        let env = TestEnv::new();
-        env.add_alias_file(
-            "ops",
-            &json!({"build": "echo hi", "web": {"deploy": "echo d"}}),
-        );
-
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "set", ""]), &env.layout),
-            vec![
-                "build".to_string(),
-                "web".to_string(),
-                "web.deploy".to_string()
-            ]
-        );
-        assert_eq!(
-            candidates(&words(&["file", "alias@ops", "set", "web."]), &env.layout),
-            vec!["web.deploy".to_string()]
-        );
-        // key 之后还能补选项
-        assert_eq!(
-            candidates(
-                &words(&["file", "alias@ops", "set", "build", "--"]),
-                &env.layout
-            ),
-            vec![
-                "--help".to_string(),
-                "--cmd".to_string(),
-                "--cwd".to_string(),
-                "--mode".to_string(),
-                "--desc".to_string(),
-                "--recursive".to_string(),
-                "--no-recursive".to_string(),
-                "--private".to_string(),
-                "--no-private".to_string(),
-                "--unset".to_string(),
-                "--paths".to_string()
-            ]
-        );
-    }
-
-    #[test]
-    fn builtin_options_have_descriptions() {
+    fn global_options_have_descriptions() {
         for flag in GLOBAL_FLAGS {
-            assert!(describe_in(flag, false).is_some(), "{flag}");
+            assert!(describe_in(flag).is_some(), "{flag}");
         }
-        for flag in ["--expand", "--no-check", "--yes"] {
-            assert!(describe_in(flag, false).is_some(), "{flag}");
-        }
-    }
-
-    #[test]
-    fn builtin_command_names_carry_descriptions() {
-        assert_eq!(describe_in("file", false), Some("edit alias files"));
-        assert_eq!(
-            format_candidate("file", true, false, None),
-            "file\tedit alias files"
-        );
-        assert_eq!(describe_in("config", false), Some("edit byk's settings"));
-    }
-
-    #[test]
-    fn candidates_builtin_command_verbs() {
-        let env = TestEnv::new();
-        assert_eq!(
-            candidates(&words(&["config", ""]), &env.layout),
-            vec![
-                "list".to_string(),
-                "get".to_string(),
-                "set".to_string(),
-                "unset".to_string(),
-                "edit".to_string()
-            ]
-        );
-    }
-
-    #[test]
-    fn builtin_descriptions_follow_the_addressed_command() {
-        let env = TestEnv::new();
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
-        assert_eq!(
-            config.get("list").map(String::as_str),
-            Some("Show every setting")
-        );
-    }
-
-    #[test]
-    fn builtin_descriptions_cover_setting_paths() {
-        let env = TestEnv::new();
-        let map = dynamic_descriptions(
-            &words(&["config", "set", ""]),
-            &words(&["net.github", "domains."]),
-            &env.layout,
-        );
-        assert_eq!(
-            map.get("net.github").map(String::as_str),
-            Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
-        );
     }
 
     #[test]
     fn format_candidate_plain_and_described() {
-        assert_eq!(format_candidate("--help", false, false, None), "--help");
+        assert_eq!(format_candidate("--help", false, None), "--help");
+        assert_eq!(format_candidate("--help", true, None), "--help\tPrint help");
+        assert_eq!(format_candidate("build", true, None), "build");
+        assert_eq!(format_candidate("init", true, None), "init");
         assert_eq!(
-            format_candidate("--help", true, false, None),
-            "--help\tPrint help"
-        );
-        assert_eq!(format_candidate("build", true, false, None), "build");
-        // 动词说明来自 `file` 的上下文，不在这张静态表里
-        assert_eq!(format_candidate("init", true, false, None), "init");
-        assert_eq!(
-            format_candidate("--scope", true, false, None),
-            "--scope\tRun aliases from one file only"
-        );
-        // 同名不同义：`file set --paths` 要拿到 `file` 自己的说明
-        assert_eq!(
-            format_candidate("--paths", true, true, None),
-            "--paths\tPrepend directories to PATH (omit key)"
-        );
-        assert_eq!(
-            format_candidate(
-                "alias@release",
-                true,
-                false,
-                Some("~/.byk/alias/release.byk.json")
-            ),
+            format_candidate("alias@release", true, Some("~/.byk/alias/release.byk.json")),
             "alias@release\t~/.byk/alias/release.byk.json"
         );
         assert_eq!(
-            format_candidate("alias@release", false, false, Some("ignored")),
+            format_candidate("alias@release", false, Some("ignored")),
             "alias@release"
         );
     }
@@ -1640,30 +1087,6 @@ mod tests {
     }
 
     #[test]
-    fn delegate_to_byk_resolves_inside() {
-        // `byk csh <TAB>` 等同 `byk -c completion <TAB>`：byk 的命令行只能原地补
-        let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"csh": "byk -c completion ${...args}"}));
-
-        let args = words(&["csh", ""]);
-        let target = delegation_target(&args, &env.layout).expect("target");
-        assert_eq!(target, words(&["byk", "-c", "completion"]));
-        let inner = byk_target_words(&target, &args).expect("inner words");
-        assert_eq!(inner, words(&["-c", "completion", ""]));
-        assert_eq!(
-            candidates(&inner, &env.layout),
-            vec![
-                "install".to_string(),
-                "uninstall".to_string(),
-                "zsh".to_string(),
-                "bash".to_string(),
-                "fish".to_string(),
-                "powershell".to_string(),
-            ]
-        );
-    }
-
-    #[test]
     fn byk_target_words_keep_the_partial() {
         // `byk ${args}`：byk 之后没有字面词，只剩正在补的那个
         assert_eq!(
@@ -1717,30 +1140,443 @@ mod tests {
     }
 
     #[test]
-    fn delegate_skips_groups_unknowns_and_scope_without_key() {
+    fn delegate_skips_groups_and_unknowns() {
         let env = TestEnv::new();
         env.add_alias_file("tools", &json!({"grp": {"sub": "echo hi"}}));
 
         assert_eq!(delegation_target(&words(&["grp", ""]), &env.layout), None);
         assert_eq!(delegation_target(&words(&["nope", ""]), &env.layout), None);
+    }
+
+    #[test]
+    fn object_path_lists_direct_children_without_dots() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli."]), &env.layout);
         assert_eq!(
-            delegation_target(&words(&["--scope", "alias@tools"]), &env.layout),
-            None
+            resolved.candidates,
+            vec![
+                "cli.alias",
+                "cli.command",
+                "cli.completion",
+                "cli.hash",
+                "cli.help",
+                "cli.lang",
+                "cli.main",
+                "cli.paths",
+                "cli.proxy",
+                "cli.skill",
+            ]
+        );
+        // 对象节点补完不加空格（用户自己敲点），可调用叶子正常加空格
+        assert!(resolved.no_space.contains("cli.alias"));
+        assert!(resolved.no_space.contains("cli.hash"));
+        assert!(!resolved.no_space.contains("cli.help"));
+        assert!(!resolved.no_space.contains("cli.lang"));
+    }
+
+    #[test]
+    fn object_path_descends_and_filters_by_prefix() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["cli.skill."]), &env.layout),
+            vec!["cli.skill.help", "cli.skill.install", "cli.skill.print"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.c"]), &env.layout),
+            vec!["cli.command", "cli.completion"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.sk"]), &env.layout),
+            vec!["cli.skill"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.skill.in"]), &env.layout),
+            vec!["cli.skill.install"]
+        );
+
+        let alias = candidates(&words(&["alias."]), &env.layout);
+        assert!(alias.contains(&"alias.domain".to_string()));
+        assert!(alias.contains(&"alias.help".to_string()));
+        let nested = candidates(&words(&["cli.alias."]), &env.layout);
+        assert!(nested.contains(&"cli.alias.domain".to_string()));
+        assert!(nested.contains(&"cli.alias.legacyResolve".to_string()));
+    }
+
+    #[test]
+    fn object_path_keeps_abbreviated_parent_in_candidates() {
+        let env = TestEnv::new();
+        assert_eq!(candidates(&words(&["c.sk"]), &env.layout), vec!["c.skill"]);
+        let root = candidates(&words(&["c."]), &env.layout);
+        assert!(root.contains(&"c.hash".to_string()));
+        assert!(root.contains(&"c.help".to_string()));
+        // shell 按当前词前缀过滤，候选必须保留用户已敲的缩写父路径
+        assert!(root.iter().all(|candidate| candidate.starts_with("c.")));
+        let nested = candidates(&words(&["cli.sk."]), &env.layout);
+        assert_eq!(
+            nested,
+            vec!["cli.sk.help", "cli.sk.install", "cli.sk.print"]
+        );
+        assert!(
+            nested
+                .iter()
+                .all(|candidate| candidate.starts_with("cli.sk."))
+        );
+        assert!(candidates(&words(&["nope."]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.nope."]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.."]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn object_path_candidates_carry_description() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli.skill."]), &env.layout);
+        let description = resolved
+            .descriptions
+            .get("cli.skill.install")
+            .expect("description for cli.skill.install");
+        assert!(!description.is_empty());
+        assert!(!description.contains('\n'));
+    }
+
+    #[test]
+    fn enum_values_complete_for_fixed_signature_functions() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["cli.lang", ""]), &env.layout),
+            vec!["zh", "en", "auto", "code="]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.lang", "z"]), &env.layout),
+            vec!["zh"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.lang", "c"]), &env.layout),
+            vec!["code="]
+        );
+        assert!(candidates(&words(&["cli.lang", "zh", ""]), &env.layout).is_empty());
+        assert_eq!(
+            candidates(&words(&["alias.check", "j"]), &env.layout),
+            vec!["json"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", ""]), &env.layout),
+            vec!["reuse", "rebuild", "mode=", "yes="]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "reuse", ""]), &env.layout),
+            vec!["true", "false", "yes="]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "reuse", "t"]), &env.layout),
+            vec!["true"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.proxy.github", ""]), &env.layout),
+            vec!["direct", "ghproxy", "mode="]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.completion.script", ""]), &env.layout),
+            vec!["zsh", "bash", "fish", "powershell", "pwsh", "shell="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.list", ""]), &env.layout),
+            vec!["text", "json", "format="]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.domain.add", "proj", "~/p", ""]),
+                &env.layout
+            ),
+            vec!["true", "false", "merge="]
         );
     }
 
     #[test]
-    fn delegate_works_with_scope() {
+    fn named_parameter_value_completion_keeps_full_token_and_respects_slots() {
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"hello": "git branch ${args}"}));
+        assert_eq!(
+            candidates(&words(&["cli.lang", "code=z"]), &env.layout),
+            vec!["code=zh"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.lang", "code="]), &env.layout),
+            vec!["code=zh", "code=en", "code=auto"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.check", "format=j"]), &env.layout),
+            vec!["format=json"]
+        );
+        // 命名参数先占槽，位置 token 只填剩余槽位
+        assert_eq!(
+            candidates(&words(&["cli.hash.lock", "yes=true", ""]), &env.layout),
+            vec!["reuse", "rebuild", "mode="]
+        );
+        assert!(candidates(&words(&["cli.hash.lock", "yes=true", "yes="]), &env.layout).is_empty());
+        assert!(
+            candidates(&words(&["cli.hash.lock", "reuse", "true", ""]), &env.layout).is_empty()
+        );
+    }
+
+    #[test]
+    fn named_parameter_names_are_completed_and_marked_no_space() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["alias.paths", ""]), &env.layout);
+        assert_eq!(resolved.candidates, vec!["alias", "domain=", "format="]);
+        assert!(resolved.no_space.contains("domain="));
+        assert!(resolved.no_space.contains("format="));
+        assert_eq!(
+            candidates(&words(&["alias.paths", "a"]), &env.layout),
+            vec!["alias"]
+        );
 
         assert_eq!(
-            delegation_target(
-                &words(&["--scope", "alias@tools", "hello", ""]),
+            candidates(&words(&["alias.paths", "d"]), &env.layout),
+            vec!["domain="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "f"]), &env.layout),
+            vec!["format="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "format="]), &env.layout),
+            vec!["format=text", "format=json"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.add", ""]), &env.layout),
+            vec!["name=", "path=", "merge="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.add", "proj", ""]), &env.layout),
+            vec!["path=", "merge="]
+        );
+        // 含剩余参数的函数不补 name=
+        assert!(
+            !candidates(&words(&["alias.file", ""]), &env.layout)
+                .iter()
+                .any(|candidate| candidate.ends_with('='))
+        );
+    }
+
+    #[test]
+    fn domain_parameter_values_complete_existing_domains() {
+        let mut env = TestEnv::new();
+        env.layout
+            .domains_mut()
+            .insert("ops", std::path::PathBuf::from("/tmp/ops"), true);
+        env.layout
+            .domains_mut()
+            .insert("proj", std::path::PathBuf::from("/tmp/proj"), false);
+
+        assert_eq!(
+            candidates(&words(&["alias.paths", ""]), &env.layout),
+            vec!["alias", "ops", "proj", "domain=", "format="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "o"]), &env.layout),
+            vec!["ops"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "domain=o"]), &env.layout),
+            vec!["domain=ops"]
+        );
+        // domain.remove 排除默认域 alias
+        assert_eq!(
+            candidates(&words(&["alias.domain.remove", ""]), &env.layout),
+            vec!["ops", "proj", "name="]
+        );
+        // domain.set 包含默认域 alias
+        assert_eq!(
+            candidates(&words(&["alias.domain.set", ""]), &env.layout),
+            vec!["alias", "ops", "proj", "name=", "path=", "merge="]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.domain.set", "name=o"]), &env.layout),
+            vec!["name=ops"]
+        );
+    }
+
+    #[test]
+    fn path_parameters_request_shell_file_fallback() {
+        let env = TestEnv::new();
+        let resolved = resolve_completion(&words(&["cli.skill.install", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "force="]);
+
+        let resolved = resolve_completion(&words(&["cli.skill.install", "~/D"]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
+
+        let resolved = resolve_completion(&words(&["cli.skill.install", "dir", ""]), &env.layout);
+        assert!(!resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["true", "false", "force="]);
+
+        let resolved = resolve_completion(&words(&["alias.domain.add", "proj", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
+
+        let resolved = resolve_completion(&words(&["alias.domain.set", "proj", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
+
+        // 命名形式 `path=...` 暂不委派给 shell 文件补全
+        let resolved = resolve_completion(&words(&["cli.skill.install", "path=x"]), &env.layout);
+        assert!(!resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
+    }
+
+    #[test]
+    fn object_mode_has_no_candidates_for_object_or_unknown() {
+        let env = TestEnv::new();
+        assert!(candidates(&words(&["cli.skill", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.help", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.completion.candidates", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&["nope.x", ""]), &env.layout).is_empty());
+    }
+
+    #[test]
+    fn file_function_reuses_file_completion() {
+        let env = TestEnv::new();
+        assert_eq!(
+            candidates(&words(&["alias.file", ""]), &env.layout),
+            vec!["work@", "alias@"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.file", "alias@ops", "i"]), &env.layout),
+            vec!["init"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["cli.alias.file", "alias@ops", "json", "--n"]),
                 &env.layout
             ),
-            Some(words(&["git", "branch"]))
+            vec!["--no-check"]
         );
+        let resolved = resolve_completion(&words(&["alias.file", "alias@ops", "i"]), &env.layout);
+        assert!(resolved.descriptions.contains_key("init"));
+    }
+
+    #[test]
+    fn run_function_completes_scope_and_scoped_keys() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({
+                "build": "echo build",
+                "deploy": {"--desc": "发布", "prod": "echo prod", "dev": "echo dev"}
+            }),
+        );
+
+        assert_eq!(
+            candidates(&words(&["alias.run", ""]), &env.layout),
+            vec!["work@", "alias@"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.run", "alias@release", ""]), &env.layout),
+            vec!["build", "deploy"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.run", "alias@release", "deploy", ""]),
+                &env.layout
+            ),
+            vec!["dev", "prod"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.run", "alias@release", "deploy", "p"]),
+                &env.layout
+            ),
+            vec!["prod"]
+        );
+        assert!(
+            candidates(
+                &words(&["alias.run", "alias@release", "build", ""]),
+                &env.layout
+            )
+            .is_empty()
+        );
+        let resolved = resolve_completion(&words(&["alias.run", "alias@release", ""]), &env.layout);
+        assert_eq!(
+            resolved.descriptions.get("deploy").map(String::as_str),
+            Some("发布")
+        );
+    }
+
+    #[test]
+    fn legacy_resolve_completes_legacy_key() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({"build": "echo build", "deploy": {"prod": "echo prod"}}),
+        );
+
+        let resolved = resolve_completion(&words(&["alias.legacyResolve", ""]), &env.layout);
+        assert_eq!(resolved.candidates, vec!["work@", "alias@"]);
+        assert!(resolved.no_space.contains("alias@"));
+        assert_eq!(
+            candidates(
+                &words(&["alias.legacyResolve", "alias@release."]),
+                &env.layout
+            ),
+            vec!["alias@release.build", "alias@release.deploy"]
+        );
+        assert_eq!(
+            candidates(
+                &words(&["alias.legacyResolve", "alias@release.deploy."]),
+                &env.layout
+            ),
+            vec!["alias@release.deploy.prod"]
+        );
+    }
+
+    #[test]
+    fn main_and_resolve_delegate_to_top_level_completion() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"hello": "echo hi"}));
+
+        assert!(
+            candidates(&words(&["cli.main", "he"]), &env.layout).contains(&"hello".to_string())
+        );
+        assert!(
+            candidates(&words(&["alias.resolve", "he"]), &env.layout)
+                .contains(&"hello".to_string())
+        );
+        assert_eq!(
+            candidates(&words(&["cli.main", "--v"]), &env.layout),
+            vec!["--version"]
+        );
+        assert!(
+            candidates(&words(&["cli.main", "cli.la"]), &env.layout)
+                .contains(&"cli.lang".to_string())
+        );
+    }
+
+    #[test]
+    fn curl_function_delegates_to_curl_for_zsh() {
+        assert_eq!(
+            object::delegation_target(&words(&["cli.command.curl", "--"])),
+            Some(words(&["curl"]))
+        );
+        assert_eq!(
+            object::delegation_target(&words(&["cli.command.curl", "-I", ""])),
+            Some(words(&["curl", "-I"]))
+        );
+        assert!(object::delegation_target(&words(&["alias.file", ""])).is_none());
+    }
+
+    #[test]
+    fn shell_scripts_handle_no_space_marker() {
+        assert!(ZSH.contains("\\x02"));
+        assert!(ZSH.contains("-S ''"));
+        assert!(POWERSHELL.contains("[char]2"));
+    }
+
+    #[test]
+    fn generated_scripts_call_the_object_protocol() {
+        for script in [ZSH, POWERSHELL] {
+            assert!(script.contains("cli.completion.candidates"));
+            assert!(!script.contains("-c completion"));
+        }
     }
 
     #[test]

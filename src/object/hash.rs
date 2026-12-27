@@ -1,9 +1,9 @@
-//! `cli.hash` 对象的函数：参数校验后转发到内置 hash 实现，旧 `-c hash` 行为不变。
+//! `cli.hash` 对象的函数：参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
 use super::{HASH, help, parse_bool};
-use crate::builtin::hash as imp;
 use crate::i18n::trf;
+use crate::integrity::lock as imp;
 use crate::integrity::report;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
@@ -43,7 +43,7 @@ pub(super) fn lock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
     };
     let yes = parse_yes("lock", parsed.value("yes"))?;
-    imp::lock(rebuild, yes, imp::Style::Object, layout)?;
+    imp::lock(rebuild, yes, layout)?;
     Ok(Outcome::Done)
 }
 
@@ -61,7 +61,7 @@ pub(super) fn unlock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
     };
     let yes = parse_yes("unlock", parsed.value("yes"))?;
-    imp::unlock(remove, yes, imp::Style::Object, layout)?;
+    imp::unlock(remove, yes, layout)?;
     Ok(Outcome::Done)
 }
 
@@ -102,14 +102,12 @@ mod tests {
     }
 
     fn call_lock(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed =
-            crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &args(values))?;
+        let parsed = crate::object::params::parse("cli.hash.lock", LOCK_PARAMS, &args(values))?;
         lock(&parsed, layout)
     }
 
     fn call_unlock(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed =
-            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &args(values))?;
+        let parsed = crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &args(values))?;
         unlock(&parsed, layout)
     }
 
@@ -157,8 +155,7 @@ mod tests {
 
     #[test]
     fn unlock_mode_defaults_to_keep_and_accepts_remove() {
-        let parsed =
-            crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &[]).unwrap();
+        let parsed = crate::object::params::parse("cli.hash.unlock", UNLOCK_PARAMS, &[]).unwrap();
         assert_eq!(parsed.value("mode"), "keep");
         assert_eq!(parsed.value("yes"), "false");
 
@@ -233,10 +230,7 @@ mod tests {
         let parsed = crate::object::params::parse("cli.hash.status", &[], &[]).unwrap();
 
         assert!(matches!(status(&parsed, &layout), Ok(Outcome::Done)));
-        assert_eq!(
-            strip_ansi(&report::hash_line(&layout)),
-            "Hash: unlocked"
-        );
+        assert_eq!(strip_ansi(&report::hash_line(&layout)), "Hash: unlocked");
     }
 
     #[test]
@@ -269,9 +263,8 @@ mod tests {
         let (_temp, layout) = fixture();
         call_lock(&["rebuild", "true"], &layout).unwrap();
 
-        let error = crate::builtin::file::prompt::test_support::with_non_tty(|| {
-            call_unlock(&[], &layout).err().unwrap()
-        });
+        let error =
+            crate::prompt::test_support::with_non_tty(|| call_unlock(&[], &layout).err().unwrap());
         assert!(
             error.contains("without confirmation; pass true for yes"),
             "{error}"

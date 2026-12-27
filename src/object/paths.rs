@@ -1,10 +1,10 @@
-//! `cli.paths`：打印 byk 持久化 CLI 数据的目录和文件，参数校验后转发到内置 paths 实现。
+//! `cli.paths`：打印 byk 持久化 CLI 数据的目录和文件，参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
-use crate::builtin::paths as imp;
 use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
+use crate::output::paths as imp;
 
 pub(super) const PARAMS: &[Param] = &[Param::with_default("format", "text | json", "text")];
 
