@@ -1,4 +1,4 @@
-//! `byk -c curl`：系统 curl 的薄封装，自动套用 byk 的代理选择。
+//! 系统 curl 的薄封装，自动套用 byk 的代理选择；入口是 `cli.command.curl`。
 //!
 //! 代理参数由 [`crate::net::curl`] 加在用户参数之前：curl 对重复的代理选项
 //! 以最后一个为准，所以用户自己写的 `-x` / `--proxy` 自然覆盖。其余参数、
@@ -7,14 +7,6 @@
 use crate::i18n::trf;
 use crate::net;
 use crate::outcome::{CommandResult, Outcome};
-
-pub(crate) fn describe(_candidate: &str) -> Option<&'static str> {
-    None
-}
-
-pub(crate) fn complete(_args: &[String], _partial: &str) -> Vec<String> {
-    Vec::new()
-}
 
 pub(crate) fn run(args: &[String]) -> CommandResult {
     let status = net::curl()

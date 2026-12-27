@@ -278,10 +278,8 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "config" => Some(builtin::config::complete(args, partial, layout)),
-        "curl" => Some(builtin::curl::complete(args, partial)),
         "file" => builtin::file::complete::complete(args, partial, layout),
         "hash" => Some(builtin::hash::complete(args, partial)),
-        "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "resolve" => Some(builtin::resolve::complete(args, partial)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),

@@ -225,8 +225,8 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
             "  {}  {}",
             "...".dimmed(),
             tr!(
-                "run `byk -c list` to see all aliases",
-                "运行 `byk -c list` 查看全部别名"
+                "run `byk alias.list` to see all aliases",
+                "运行 `byk alias.list` 查看全部别名"
             )
             .dimmed()
         ));
@@ -565,7 +565,7 @@ mod tests {
             lines
                 .last()
                 .unwrap()
-                .contains("run `byk -c list` to see all aliases")
+                .contains("run `byk alias.list` to see all aliases")
         );
     }
 
@@ -579,7 +579,7 @@ mod tests {
 
         // 标题 + 20 条别名
         assert_eq!(lines.len(), 21);
-        assert!(!lines.iter().any(|line| line.contains("byk -c list")));
+        assert!(!lines.iter().any(|line| line.contains("byk alias.list")));
     }
 
     #[test]

@@ -14,7 +14,7 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         Some(raw) => Some(parse_limit(raw)?),
         None => None,
     };
-    imp::report(limit, layout, "byk cli.alias.list")?;
+    imp::report(limit, layout)?;
     Ok(Outcome::Done)
 }
 

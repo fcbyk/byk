@@ -1,13 +1,13 @@
-//! 内置命令：`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`。
+//! 内置命令：`config`、`completion`、`file`、`hash`、`paths`、`resolve`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
 //! 去找。`file` 只改别名文件；`config` 改 byk 设置；`hash` 管完整性哈希锁；
-//! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统
-//! curl；`list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；
+//! `completion` 管当前 shell 的补全集成；`paths` 打印 CLI 主目录里的位置；
 //! `resolve` 只读地显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自
 //! 的模块定。
 //!
-//! `check`、`skill` 子模块只剩对象模式复用的共享核心，不再是 `-c` 命令。
+//! `check`、`curl`、`list`、`skill` 子模块只剩对象模式复用的共享核心，不再是
+//! `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -44,13 +44,6 @@ const COMMANDS: &[(&str, Text)] = &[
         },
     ),
     (
-        "curl",
-        Text {
-            en: "run curl through byk's proxy settings",
-            zh: "按 byk 的代理设置运行 curl",
-        },
-    ),
-    (
         "file",
         Text {
             en: "edit alias files",
@@ -62,13 +55,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "manage the alias integrity hash lock",
             zh: "管理别名完整性哈希锁",
-        },
-    ),
-    (
-        "list",
-        Text {
-            en: "list aliases in the merge space",
-            zh: "列出合并空间里的别名",
         },
     ),
     (
@@ -150,10 +136,8 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     match command {
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
-        "curl" => curl::describe(candidate),
         "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
-        "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
         "resolve" => resolve::describe(candidate),
         _ => None,
@@ -186,10 +170,8 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
     match command {
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
-        "curl" => curl::run(args),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
-        "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
@@ -214,16 +196,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in [
-            "config",
-            "completion",
-            "curl",
-            "file",
-            "hash",
-            "list",
-            "paths",
-            "resolve",
-        ] {
+        for name in ["config", "completion", "file", "hash", "paths", "resolve"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -239,16 +212,7 @@ mod tests {
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
-            vec![
-                "config",
-                "completion",
-                "curl",
-                "file",
-                "hash",
-                "list",
-                "paths",
-                "resolve"
-            ]
+            vec!["config", "completion", "file", "hash", "paths", "resolve"]
         );
     }
 
@@ -276,10 +240,8 @@ mod tests {
         for (typed, command) in [
             ("con", "config"),
             ("com", "completion"),
-            ("cu", "curl"),
             ("f", "file"),
             ("h", "hash"),
-            ("l", "list"),
             ("p", "paths"),
             ("r", "resolve"),
         ] {
@@ -298,14 +260,10 @@ mod tests {
     #[test]
     fn ambiguous_prefix_reports_the_candidates() {
         assert_eq!(resolve_name("c"), None);
-        assert_eq!(
-            ambiguous_name("c"),
-            Some(vec!["config", "completion", "curl"])
-        );
+        assert_eq!(ambiguous_name("c"), Some(vec!["config", "completion"]));
         assert_eq!(resolve_name("co"), None);
         assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
         // 全名与唯一前缀都不是歧义
-        assert_eq!(ambiguous_name("check"), None);
         assert_eq!(ambiguous_name("com"), None);
     }
 

@@ -1,4 +1,4 @@
-//! `cli.command` 对象的函数：命令行函数原样透传参数，旧 `-c curl` 行为不变。
+//! `cli.command` 对象的函数：命令行函数原样透传参数。
 
 use super::params::{Param, Parsed};
 use super::{COMMAND, help};
