@@ -273,7 +273,6 @@ fn builtin_candidates(
     layout: &PathLayout,
 ) -> Option<Vec<String>> {
     match command {
-        "config" => Some(builtin::config::complete(args, partial, layout)),
         "file" => builtin::file::complete::complete(args, partial, layout),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
@@ -835,8 +834,8 @@ mod tests {
 
         // `file` 之后是它自己的目标语法，不回到别名查找
         assert!(completions.iter().any(|c| c.starts_with("alias@")));
-        // `config` / `completion` 与 `file` 平级，不再是它的目标
-        for name in ["config", "completion"] {
+        // `completion` 与 `file` 平级，不再是它的目标
+        for name in ["completion"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
     }
@@ -1479,45 +1478,9 @@ mod tests {
             format_candidate("file", true, false, None),
             "file\tedit alias files"
         );
-        assert_eq!(describe_in("config", false), Some("edit byk's settings"));
-    }
-
-    #[test]
-    fn candidates_builtin_command_verbs() {
-        let env = TestEnv::new();
         assert_eq!(
-            candidates(&words(&["config", ""]), &env.layout),
-            vec![
-                "list".to_string(),
-                "get".to_string(),
-                "set".to_string(),
-                "unset".to_string(),
-                "edit".to_string()
-            ]
-        );
-    }
-
-    #[test]
-    fn builtin_descriptions_follow_the_addressed_command() {
-        let env = TestEnv::new();
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
-        assert_eq!(
-            config.get("list").map(String::as_str),
-            Some("Show every setting")
-        );
-    }
-
-    #[test]
-    fn builtin_descriptions_cover_setting_paths() {
-        let env = TestEnv::new();
-        let map = dynamic_descriptions(
-            &words(&["config", "set", ""]),
-            &words(&["net.github", "domains."]),
-            &env.layout,
-        );
-        assert_eq!(
-            map.get("net.github").map(String::as_str),
-            Some("How byk reaches GitHub files (gh-proxy is a mirror in mainland China)")
+            describe_in("paths", false),
+            Some("print the directories byk uses")
         );
     }
 

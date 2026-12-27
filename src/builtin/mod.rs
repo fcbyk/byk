@@ -1,16 +1,14 @@
-//! 内置命令：`config`、`completion`、`file`、`paths`。
+//! 内置命令：`completion`、`file`、`paths`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`file` 只改别名文件；`config` 改 byk 设置；`completion` 管当前
-//! shell 的补全集成；`paths` 打印 CLI 主目录里的位置。名字之后有什么、
-//! `-h` 算什么，归各自的模块定。
+//! 去找。`file` 只改别名文件；`completion` 管当前 shell 的补全集成；`paths`
+//! 打印 CLI 主目录里的位置。名字之后有什么、`-h` 算什么，归各自的模块定。
 //!
-//! `check`、`curl`、`hash`、`list`、`resolve`、`skill` 子模块只剩对象模式
-//! 复用的共享核心，不再是 `-c` 命令。
+//! `check`、`config`、`curl`、`hash`、`list`、`resolve`、`skill` 已迁到对象模式，
+//! 对应子模块只剩复用的共享核心（或已删除），不再是 `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
-pub(crate) mod config;
 pub(crate) mod curl;
 pub(crate) mod file;
 pub(crate) mod hash;
@@ -28,13 +26,6 @@ use crate::outcome::{CommandResult, Outcome};
 /// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, Text)] = &[
-    (
-        "config",
-        Text {
-            en: "edit byk's settings",
-            zh: "编辑 byk 的设置",
-        },
-    ),
     (
         "completion",
         Text {
@@ -120,7 +111,6 @@ pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
 pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     match command {
         "completion" => completion::describe(candidate),
-        "config" => config::describe(candidate),
         "file" => file::describe(candidate),
         "paths" => paths::describe(candidate),
         _ => None,
@@ -152,7 +142,6 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
-        "config" => config::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
@@ -177,7 +166,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["config", "completion", "file", "paths"] {
+        for name in ["completion", "file", "paths"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -191,7 +180,7 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["config", "completion", "file", "paths"]);
+        assert_eq!(names, vec!["completion", "file", "paths"]);
     }
 
     #[test]
@@ -216,13 +205,16 @@ mod tests {
     #[test]
     fn unique_prefixes_resolve_to_their_command() {
         for (typed, command) in [
-            ("con", "config"),
+            ("c", "completion"),
+            ("co", "completion"),
             ("com", "completion"),
             ("f", "file"),
             ("p", "paths"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
+            assert_eq!(ambiguous_name(typed), None, "{typed}");
         }
+        assert_eq!(resolve_name("z"), None);
     }
 
     #[test]
@@ -234,34 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn ambiguous_prefix_reports_the_candidates() {
-        assert_eq!(resolve_name("c"), None);
-        assert_eq!(ambiguous_name("c"), Some(vec!["config", "completion"]));
-        assert_eq!(resolve_name("co"), None);
-        assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
-        // 全名与唯一前缀都不是歧义
-        assert_eq!(ambiguous_name("com"), None);
-    }
-
-    #[test]
-    fn ambiguous_prefix_is_reported_instead_of_unknown() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-
-        let Err(error) = run("co", &[], &layout) else {
-            panic!("an ambiguous name must not run");
-        };
-        assert_eq!(
-            error,
-            "Ambiguous builtin: co (matches: config, completion)\nHint: write the full name"
-        );
-    }
-
-    #[test]
     fn descriptions_come_from_the_same_table() {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
         assert_eq!(describe_name("file"), Some("edit alias files"));
-        assert_eq!(describe_name("config"), Some("edit byk's settings"));
         assert_eq!(
             describe_name("paths"),
             Some("print the directories byk uses")

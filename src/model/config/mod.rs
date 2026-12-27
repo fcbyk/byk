@@ -19,10 +19,6 @@ use schema::Target;
 pub(crate) struct Shown {
     /// 直接打印给人的形式。
     pub(crate) value: String,
-    /// 规范化 JSON，`--json` 用。
-    pub(crate) json: Value,
-    /// 值来自默认值，而不是文件。
-    pub(crate) is_default: bool,
     /// 文件里的值读不懂时的那行警告。
     pub(crate) warning: Option<String>,
 }
@@ -112,8 +108,6 @@ impl Config {
                 let value = entry_json(domain);
                 Ok(Shown {
                     value: value.to_string(),
-                    json: value,
-                    is_default: self.entry(name).is_none(),
                     warning: None,
                 })
             }
@@ -125,8 +119,6 @@ impl Config {
                 let value = Value::Object(object);
                 Ok(Shown {
                     value: value.to_string(),
-                    json: value,
-                    is_default: false,
                     warning: None,
                 })
             }
@@ -245,8 +237,8 @@ impl Config {
             } => {
                 if field.name == "path" {
                     return Err(trf!(
-                        "domains.{0}.path is required\nHint: `unset domains.{0}` resets the whole domain",
-                        "domains.{0}.path 是必需字段\n提示：用 `unset domains.{0}` 注销整个域",
+                        "domains.{0}.path is required\nHint: use domain.remove to unregister the whole domain",
+                        "domains.{0}.path 是必需字段\n提示：用 domain.remove 注销整个域",
                         name
                     ));
                 }
@@ -276,8 +268,8 @@ impl Config {
                 }
             }
             Target::Map { .. } => Err(trf!(
-                "{} is a collection\nHint: `unset domains.<name>` removes one domain",
-                "{} 是域集合\n提示：用 `unset domains.<name>` 移除其中一个域",
+                "{} is a collection\nHint: use domain.remove to unregister one domain",
+                "{} 是域集合\n提示：用 domain.remove 注销其中一个域",
                 target.path()
             )),
             Target::Group { children, .. } => {
@@ -366,8 +358,6 @@ impl Config {
         let Some(stored) = lookup(&self.object, segments) else {
             return Shown {
                 value: leaf.kind.render(&default),
-                json: default,
-                is_default: true,
                 warning: None,
             };
         };
@@ -375,14 +365,10 @@ impl Config {
         match leaf.kind.read(stored) {
             Ok(value) => Shown {
                 value: leaf.kind.render(&value),
-                json: value,
-                is_default: false,
                 warning: None,
             },
             Err(_) => Shown {
                 value: leaf.kind.render(&default),
-                json: default.clone(),
-                is_default: true,
                 warning: Some(trf!(
                     "Warning: invalid value for {}: {}; using default ({})",
                     "警告：{} 的值无效：{}；改用默认值（{}）",
@@ -403,29 +389,14 @@ impl Config {
         let Some(domain) = domains.get(name) else {
             return Err(unknown_domain(name));
         };
-        // 字符串简写等同于只写了 `path`
-        let present = match self.entry(name) {
-            Some(Value::String(_)) => field.name == "path",
-            Some(Value::Object(map)) => map.contains_key(field.name),
-            _ => false,
-        };
-
-        let (value, json) = match field.name {
-            "path" => (
-                domain.root.display().to_string(),
-                Value::String(domain.root.to_string_lossy().into_owned()),
-            ),
-            "merge" => (
-                if domain.merge { "true" } else { "false" }.to_string(),
-                Value::Bool(domain.merge),
-            ),
+        let value = match field.name {
+            "path" => domain.root.display().to_string(),
+            "merge" => if domain.merge { "true" } else { "false" }.to_string(),
             _ => unreachable!("domain fields are path and merge"),
         };
 
         Ok(Shown {
             value,
-            json,
-            is_default: !present,
             warning: None,
         })
     }
@@ -507,10 +478,6 @@ impl Config {
         }
     }
 
-    fn entry(&self, name: &str) -> Option<&Value> {
-        self.object.get(DOMAINS_KEY)?.as_object()?.get(name)
-    }
-
     pub(crate) fn text(&self, path: &str) -> Option<String> {
         let leaf = schema::static_leaf(path)?;
         let segments: Vec<String> = path.split('.').map(str::to_string).collect();
@@ -586,8 +553,8 @@ fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
 
 fn unknown_domain(name: &str) -> String {
     trf!(
-        "Unknown domain: {:?}\nHint: `byk -c config list` shows what is registered",
-        "未知域：{:?}\n提示：用 `byk -c config list` 查看已登记的域",
+        "Unknown domain: {:?}\nHint: `byk alias.domain.list` shows what is registered",
+        "未知域：{:?}\n提示：用 `byk alias.domain.list` 查看已登记的域",
         name
     )
 }
@@ -614,7 +581,7 @@ mod tests {
 
     fn set(root: &Path, path: &str, value: &str) -> Result<String, String> {
         let layout = layout(root);
-        // 已登记的域直接改；没登记的先按 `--new` 建
+        // 已登记的域直接改；没登记的先按创建处理
         let target = resolve(path, layout.domains(), Intent::Write { create: false })
             .or_else(|_| resolve(path, layout.domains(), Intent::Write { create: true }))?;
         let mut config = Config::load(&layout.config_path());
@@ -659,7 +626,6 @@ mod tests {
         let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
         assert_eq!(shown.value, "ghproxy");
-        assert!(!shown.is_default);
     }
 
     #[test]
@@ -671,7 +637,6 @@ mod tests {
         let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
         let shown = config.shown(&target, layout.domains()).unwrap();
         assert_eq!(shown.value, "direct");
-        assert!(shown.is_default);
     }
 
     #[test]
@@ -741,7 +706,7 @@ mod tests {
         assert_eq!(read(&root), json!({}));
         assert_eq!(
             unset(&root, "domains.proj").unwrap_err(),
-            "Unknown domain: \"proj\"\nHint: `byk -c config list` shows what is registered"
+            "Unknown domain: \"proj\"\nHint: `byk alias.domain.list` shows what is registered"
         );
     }
 
