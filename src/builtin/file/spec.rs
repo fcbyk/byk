@@ -217,16 +217,14 @@ pub(crate) fn is_help_flag(arg: &str) -> bool {
 
 pub(crate) struct OptionInfo {
     pub(crate) verb: Verb,
-    pub(crate) flag: &'static str,
     pub(crate) syntax: &'static str,
     pub(crate) description: Text,
 }
 
-/// 每个动词自己的选项；顺序即补全与帮助输出顺序。
+/// 每个动词自己的选项；顺序即帮助输出顺序。
 pub(crate) const OPTIONS: &[OptionInfo] = &[
     OptionInfo {
         verb: Verb::Init,
-        flag: "--link",
         syntax: "--link",
         description: Text {
             en: "Create as a link to another alias file",
@@ -235,7 +233,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Destroy,
-        flag: "--yes",
         syntax: "--yes",
         description: Text {
             en: "Skip confirmation",
@@ -244,7 +241,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Clear,
-        flag: "--yes",
         syntax: "--yes",
         description: Text {
             en: "Skip confirmation",
@@ -253,7 +249,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Json,
-        flag: "--expand",
         syntax: "--expand",
         description: Text {
             en: "Expand file variables and pretty-print",
@@ -262,7 +257,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Json,
-        flag: "--no-check",
         syntax: "--no-check",
         description: Text {
             en: "Skip JSON validation and print raw",
@@ -271,7 +265,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--cmd",
         syntax: "--cmd <command>",
         description: Text {
             en: "Set the alias command",
@@ -280,7 +273,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--cwd",
         syntax: "--cwd <path>",
         description: Text {
             en: "Set the working directory",
@@ -289,7 +281,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--mode",
         syntax: "--mode <mode>",
         description: Text {
             en: "Set the execution mode",
@@ -298,7 +289,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--desc",
         syntax: "--desc <text>",
         description: Text {
             en: "Set the description",
@@ -307,7 +297,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--recursive",
         syntax: "--recursive",
         description: Text {
             en: "Allow re-entry on the call chain",
@@ -316,7 +305,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--no-recursive",
         syntax: "--no-recursive",
         description: Text {
             en: "Remove the recursive flag",
@@ -325,7 +313,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--private",
         syntax: "--private",
         description: Text {
             en: "Keep this file or alias out of merged lookup",
@@ -334,7 +321,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--no-private",
         syntax: "--no-private",
         description: Text {
             en: "Expose it to merged lookup again",
@@ -343,7 +329,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--unset",
         syntax: "--unset <fields>",
         description: Text {
             en: "Remove metadata fields",
@@ -352,7 +337,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--paths",
         syntax: "--paths <dir>",
         description: Text {
             en: "Prepend directories to PATH (omit key)",
@@ -452,17 +436,12 @@ pub(crate) fn parse(
     Ok(build(verb, rest.to_vec()))
 }
 
+/// 动词的说明；帮助与测试按名字查同一份注册表。
+#[cfg(test)]
 pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()
         .find(|info| info.name == name)
-        .map(|info| info.description.get())
-}
-
-pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
-    OPTIONS
-        .iter()
-        .find(|info| info.flag == flag)
         .map(|info| info.description.get())
 }
 

@@ -116,46 +116,6 @@ fn scope_page(layout: &PathLayout) -> Vec<String> {
     lines
 }
 
-/// `byk -c` 没跟命令名：这个选项的用法，加上内置命令表。
-///
-/// 与 `--scope` 那页同构，但没给名字不是错误——这一页是来找「有什么」的，退出码 0。
-/// 命令表由调用方传进来，output 不认识 builtin。
-pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
-    for line in command_page(commands) {
-        println!("{line}");
-    }
-    0
-}
-
-fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
-    let rows: Vec<(String, String)> = commands
-        .iter()
-        .map(|(name, description)| (name.to_string(), description.to_string()))
-        .collect();
-    let label_width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
-    let terminal_width = display::get_terminal_width() as usize;
-
-    let mut lines = vec![String::new()];
-    lines.extend(table::usage_lines(
-        tr!("byk -c [COMMAND] [ARGS]...", "byk -c [命令] [参数]..."),
-        terminal_width,
-    ));
-    lines.push(String::new());
-    lines.push(tr!("Commands:", "命令:").green().bold().to_string());
-    lines.extend(table::two_column(&rows, label_width, terminal_width));
-    lines.push(String::new());
-    lines.push(
-        tr!(
-            "Each command explains its own arguments: byk -c <COMMAND> -h",
-            "每个命令自行说明参数：byk -c <命令> -h"
-        )
-        .into(),
-    );
-    lines.push(String::new());
-
-    lines
-}
-
 fn option_rows() -> Vec<(String, String)> {
     [
         ("--version, -V", tr!("Print version", "打印版本")),
@@ -164,7 +124,6 @@ fn option_rows() -> Vec<(String, String)> {
             "--scope <DOMAIN@NAME>",
             tr!("Run aliases from one file only", "只在一个文件里运行别名"),
         ),
-        ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
@@ -208,7 +167,7 @@ fn alias_root_moved(layout: &PathLayout) -> bool {
 /// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
 const HELP_ALIAS_LIMIT: usize = 20;
 
-/// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk -c`。
+/// 别名段：这一页只有合并空间。
 ///
 /// 空态整段不出：没有别名时连标题都不打，页面只剩 banner、用法与选项三块。
 fn alias_lines(merged: &MergedConfig) -> Vec<String> {
@@ -336,7 +295,7 @@ mod tests {
         let lines = plain(&page_at(&layout, tmp.path()));
 
         assert!(!lines.iter().any(|line| line.starts_with("Aliases:")));
-        assert!(lines[lines.len() - 2].contains("Run a builtin command"));
+        assert!(lines[lines.len() - 2].contains("Run aliases from one file only"));
         // 末尾仍留一个空行：提示符不贴着最后一条选项
         assert_eq!(lines.last().unwrap(), "");
     }
@@ -351,27 +310,6 @@ mod tests {
         assert!(position(&lines, "Domains:") > 1);
         assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
         assert!(lines.iter().any(|line| line.starts_with("  alias@<name>")));
-    }
-
-    #[test]
-    fn command_page_lists_every_builtin() {
-        const TEST_BUILTINS: &[(&str, &str)] = &[
-            ("completion", "manage shell completion"),
-            ("file", "edit byk's files"),
-            ("print", "print what byk knows"),
-        ];
-        let lines = plain(&command_page(TEST_BUILTINS));
-
-        assert_eq!(lines[0], "");
-        assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
-        assert!(position(&lines, "Commands:") > 1);
-        for name in ["completion", "file", "print"] {
-            assert!(
-                lines
-                    .iter()
-                    .any(|line| line.starts_with(&format!("  {name} ")))
-            );
-        }
     }
 
     #[test]

@@ -3,7 +3,6 @@
 //! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名仍按 `--scope`
 //! 执行；这里只管文件本身。
 
-pub(crate) mod complete;
 pub(crate) mod io;
 pub(crate) mod prompt;
 pub(crate) mod source;
@@ -16,16 +15,6 @@ use crate::model::PathLayout;
 use crate::utils::io::write_stdout;
 
 use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
-
-/// 补全说明：本命令的动词或选项。
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    spec::describe_verb(candidate).or_else(|| spec::describe_option(candidate))
-}
-
-/// 补全说明：某个选项在 `file` 里的意思（`--paths` 在别处也出现过，含义不同）。
-pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
-    spec::describe_option(candidate)
-}
 
 /// 分发一次 `byk alias.file <target> [command] [args...]`。
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
