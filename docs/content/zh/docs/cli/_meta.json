@@ -6,6 +6,11 @@
   },
   {
     "type": "file",
+    "name": "object",
+    "label": "对象模式"
+  },
+  {
+    "type": "file",
     "name": "check",
     "label": "Check"
   },

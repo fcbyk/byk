@@ -1,22 +1,23 @@
 ---
 title: Overview
-description: byk's options, alias lookup, file scope, built-in commands, and match order
+description: byk's options, alias lookup, object mode, and match order
 ---
 
 # Overview
 
-byk's command line has two paths:
+byk's command line has three paths:
 
 | Path | What it is |
 |------|------------|
-| **Options** | `-h` / `--help`, `-V` / `--version`, `--scope <DOMAIN@NAME>`, `-c <COMMAND>` |
-| **Aliases** | Every other word, looked up in the merged space |
+| **Options** | `-h` / `--help`, `-V` / `--version` |
+| **Aliases** | Any other first word without a dot, looked up in the merged space |
+| **Object mode** | A first word containing `.` — `cli.*` or `alias.*` |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only; every other first word is an alias. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `curl` runs curl through byk's proxy settings, `file` edits alias files, `hash` manages the integrity hash lock, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized in the first token only; every other first word is either an alias or, when it contains a dot, an object path. byk's own commands (checking alias files, editing them, shell completion, hash lock, paths, resolve, skill, curl, settings) live in the object tree under `cli` and `alias` — see [Object Mode](/docs/cli/object). They claim no alias names, so aliases called `file`, `paths`, or `resolve` still work.
 
 ## Options
 
@@ -24,20 +25,16 @@ Options are recognized in the first token only; every other first word is an ali
 |--------|-------------|
 | `-h, --help` | Help: the same page as bare `byk` |
 | `-V, --version` | Version, build info, and install path |
-| `--scope <DOMAIN@NAME>` | Run aliases from one file only |
-| `-c <COMMAND>` | Run a builtin command |
 
-`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. `--scope` and `-c` are the options with a value; that value counts as the second token, and everything after it belongs to them — alias paths after `--scope`, that command's own arguments after `-c`. In `byk hello --scope work@x`, the `--scope` is not an option — it is just an argument to `hello`.
+`-h` and `-V` take no arguments: `byk -h hello` reports `help takes no arguments` instead of treating `hello` as an alias. Both are recognized in the first token only; `byk hello -h` passes `-h` to the alias `hello` as an argument. The old `-c` and `--scope` options are gone: `byk -c ...` and `byk --scope ...` fail with `Unknown option: -c` / `Unknown option: --scope`.
 
-`--scope` and `-c` are mutually exclusive: both say where to run, so together they report `--scope and -c cannot be combined`. All four global options are recognized in the first token only.
+`--` is the option terminator: `byk -- -deploy` treats `-deploy` as an alias path.
 
-`--` is the option terminator, recognized by the main CLI while parsing global options; for example `byk -- -deploy` treats `-deploy` as an alias path. `byk -c resolve` also supports `--` in its own option parsing to address aliases starting with `-`. Other `-c` built-ins do not automatically support `--`; whether they do depends on each command's own grammar.
-
-`-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk -c list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
+`-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk alias.list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
 ```bash title="byk"
 -----------------------------
-BYK v0.10.0
+BYK v0.13.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
@@ -46,10 +43,8 @@ Hash: unlocked
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V          Print version
-  --help, -h             Print help
-  --scope <DOMAIN@NAME>  Run aliases from one file only
-  -c <COMMAND>           Run a builtin command
+  --version, -V  Print version
+  --help, -h     Print help
 
 Aliases:
   dev     Alias group #10
@@ -57,104 +52,80 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only `--scope` reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this table: they come in through `-c` only, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk -c list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only `alias.run` reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. byk's own commands are not on this table: they live in object mode, so their names are free for aliases. Past 20 aliases the table stops and ends with a `...` row pointing at `byk alias.list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
 
 ```bash title="-V"
 $ byk -V
-byk 0.10.0 (a1b2c3d4e 2026-12-06) [darwin-arm64]
+byk 0.13.0 (a1b2c3d4e 2026-12-27) [darwin-arm64]
 installed at /opt/homebrew/bin/byk
 ```
 
 When the executable is a symlink, the `installed at` line gets a `-> target` suffix, so you can tell which copy actually runs.
 
-## Built-in Commands
+## Object Mode
 
-`check`, `config`, `completion`, `curl`, `file`, `hash`, `list`, `paths`, `resolve`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+A first word containing `.` is an object path, not an alias: `byk cli.help`, `byk alias.check format=json`, `byk alias.run work@ops build`. The two roots are `cli` and `alias` (`alias` is `cli.alias`); dot segments may be abbreviated to unique prefixes. The full reference — path resolution, positional and named arguments, rest parameters, help, and completion — is on the [Object Mode](/docs/cli/object) page.
 
-| Command | What it does |
-|---------|--------------|
-| `byk -c check [--json]` | Checks alias files and exits 1 on problems — see [Check](/docs/cli/check) |
-| `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
-| `byk -c file <target> <command>` | Edits one alias file — see [File](/docs/cli/file) |
-| `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
-| `byk -c curl [args...]` | Runs curl through byk's proxy settings, passing every argument through — see [Curl](/docs/cli/curl) |
-| `byk -c hash <command>` | Manages the integrity hash lock for alias files and domain config — see [Hash](/docs/cli/hash) |
-| `byk -c list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
-| `byk -c paths [alias-files [DOMAIN]] [--json]` | Prints the directories byk uses under its CLI home, or the scanned alias files — see [Paths](/docs/cli/paths) |
-| `byk -c resolve [--scope <file>] <key> [args...]` | Shows what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
-| `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
+| Object / function | What it does |
+|---|---|
+| `byk cli.help` | Print the top-level cli object tree |
+| `byk alias.help` | Print the alias functions (same as `cli.alias.help`) |
+| `byk cli.main ...args` | Run the CLI with the given arguments; same as `byk <args>` |
+| `byk cli.lang [code]` | Show or set the display language |
+| `byk cli.paths [format]` | Print byk's CLI home, alias root, and config path — see [Paths](/docs/cli/paths) |
+| `byk cli.proxy.github [mode]` | Show or set how byk reaches GitHub files — see [Config](/docs/cli/config) |
+| `byk cli.hash.status / lock / unlock / verify` | Manage the integrity hash lock — see [Hash](/docs/cli/hash) |
+| `byk cli.completion.status / install / uninstall / script / candidates` | Shell completion — see [Completion](/docs/cli/completion) |
+| `byk cli.skill.install / print` | Install or print the embedded agent skill — see [Skill](/docs/cli/skill) |
+| `byk cli.command.curl ...args` | Run curl through byk's proxy settings — see [Curl](/docs/cli/curl) |
+| `byk alias.check [format]` | Check alias files; exits 1 on problems — see [Check](/docs/cli/check) |
+| `byk alias.list [limit]` | List aliases in the merge space — see [List](/docs/cli/list) |
+| `byk alias.paths [domain] [format]` | Print scanned alias file paths — see [Paths](/docs/cli/paths) |
+| `byk alias.resolve ...args` | Show what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
+| `byk alias.legacyResolve DOMAIN@NAME.path` | Resolve an alias with the legacy dotted key — see [Resolve](/docs/cli/resolve) |
+| `byk alias.file <target> <command>` | Edit one alias file — see [File](/docs/cli/file) |
+| `byk alias.run <domain@file> <path...> [args...]` | Run aliases from one file only |
+| `byk alias.domain.list / add / remove / set` | Manage file domains — see [Config](/docs/cli/config) |
 
-- An address and a command are separated by spaces: `byk -c file alias@ops.init` reports `Unknown target`; `byk alias@ops.init` is looked up as an alias.
-- `-h` works before or after a command: `byk -c file -h` lists the address forms and the commands, `byk -c file alias@ops -h` lists the commands for that one file, `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` and `resolve` layer the same way; `check` takes only its own options.
-- Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `completion` still runs.
-- completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers addresses, `completion ` offers its commands and shell names).
-
-### Running a builtin with `-c`
-
-`-c` takes the command name, and every word after it belongs to that command: `byk -c resolve dev`, `byk -c file alias@ops set build --cmd "echo hi"`.
-
-A command name may be abbreviated to a unique prefix — `byk -c p` runs `paths`, `byk -c res` runs `resolve`; an ambiguous prefix such as `byk -c co` reports `Ambiguous builtin: co (matches: config, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
-
-```bash
-$ byk -c nope
-Unknown builtin: nope (run `byk -c` to list them)
-```
-
-Bare `byk -c` lists the built-in commands:
-
-```bash
-$ byk -c
-
-Usage: byk -c [COMMAND] [ARGS]...
-
-Commands:
-  check       check alias files for problems
-  config      edit byk's settings
-  completion  manage shell completion
-  curl        run curl through byk's proxy settings
-  file        edit alias files
-  hash        manage the alias integrity hash lock
-  list        list aliases in the merge space
-  paths       print the directories byk uses
-  resolve     show what an alias would run
-  skill       install or print the agent skill
-
-Each command explains its own arguments: byk -c <COMMAND> -h
-```
+- An address and a command are separated by spaces: `byk alias.file alias@ops.init` reports `Unknown target`; `byk alias@ops.init` is looked up as an alias.
+- Rest-parameter functions keep their own `-h`: `byk alias.file -h` lists the address forms and commands, `byk alias.file alias@ops -h` lists the commands for that file, `byk alias.file alias@ops set -h` shows `set`'s usage. Fixed-signature functions do not take `-h`; use `<path>.help` instead (`byk cli.hash.help`).
+- Object mode and aliases are separate namespaces: `byk file` is an ordinary alias lookup, and only `byk alias.file` edits files. An alias called `file`, `config`, or `completion` still runs.
+- Completion follows the same split: a bare first word offers the merged aliases only; a first word with a dot offers object paths; after `cli.` or `alias.` it offers direct children, and after a function path its parameter values.
 
 ## Running Aliases
 
 | Form | Description |
 |------|-------------|
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
-| `byk --scope <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
+| `byk alias.run <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
 
-The merged space consists of the alias directory `~/.byk/alias/`, the current directory, and any registered file domain that opts in with `domains.<name>.merge`. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `--scope`.
+The merged space consists of the alias directory `~/.byk/alias/`, the current directory, and any registered file domain that opts in with `domains.<name>.merge`. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with `byk alias.run`.
 
 ```bash
-byk dev build                        # merged-space path
-byk --scope work@run build           # build from ./run.byk.json
-byk --scope alias@work deploy        # deploy from ~/.byk/alias/work.byk.json
+byk dev build                          # merged-space path
+byk alias.run work@run build           # build from ./run.byk.json
+byk alias.run alias@work deploy        # deploy from ~/.byk/alias/work.byk.json
 ```
 
 Both forms share one addressing rule: **descend by spaces, longest prefix wins, stop at a leaf, and the remaining words are arguments**. A node is either a leaf or a group, never both (see [Alias Configuration](/docs/alias/config)), so there is no ambiguity about where the path ends — no argument ever gets swallowed as a path segment.
 
-### File scope `--scope`
+### Running from one file: `alias.run`
 
-The value is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are.
+`alias.run(scope, ...args)` takes the file address as its first argument and the alias path and arguments after it. The address is **`domain@file`**: the domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are.
 
 ```bash
-byk --scope work@ops deploy prod   # only ./ops.byk.json
-byk --scope work@ build            # only ./.byk.json
+byk alias.run work@ops deploy prod   # only ./ops.byk.json
+byk alias.run work@ build            # only ./.byk.json
 ```
 
-It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before. Built-in commands are global and do not follow the scope — in `byk --scope work@ops file ...` the `file` is looked up as an alias in that file.
+It swaps the lookup root, not the execution environment: `--cwd` still resolves against the alias file, and `${file_dir}`, `--mode` and `--paths` behave as before.
 
-With no path it lists every alias in the file (`byk --scope work@ops -h` is the same); landing on a group lists its sub-aliases:
+With no alias path it lists every alias in the file; landing on a group lists its sub-aliases:
 
 ```bash
-$ byk --scope work@ops
-Usage: byk --scope work@ops [SUB_ALIAS]... [ARGS]...
+$ byk alias.run work@ops
+
+Usage: byk alias.run work@ops [SUB_ALIAS] [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -164,44 +135,40 @@ Sub Aliases:
 Failures describe that one file and never fall back:
 
 - missing file → `Alias file not found: work@run`
-- file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk -c check` hint
+- file exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk alias.check` hint
 - missing path → `Alias not found in work@run: deploy prd`, plus the keys that could replace the last segment
 - Fixed metadata names cannot be an alias path segment: `work@run --cmd`; other keys starting with `-` can be addressed
 
-All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. A value without a domain (`byk --scope ops`) reports `Invalid scope`.
+All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. A scope without a domain (`byk alias.run ops build`) reports `Invalid scope: ops (expected DOMAIN@NAME, e.g. work@hello)`.
 
-### Usage on its own
+### Domains
 
-Without a file, `--scope` prints its own usage and the domains it accepts:
+`byk alias.domain.list` prints the available domains with their roots and merge state:
 
 ```bash
-$ byk --scope
-
-Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
-
-Domains:
-  work@<name>   Alias files in the current directory
-  alias@<name>  Alias files under the CLI home
+$ byk alias.domain.list
+alias  /Users/you/.byk/alias  merge=true  (default)
+proj   /Users/you/work/proj   merge=true
 ```
 
-A domain entry is `name@<name>` plus a description. `work` keeps a fixed description (it follows the calling directory); `alias` keeps one until its root is moved elsewhere, at which point the root path is shown; every other registered domain shows its root directory, with the home directory abbreviated as `~`, and domains outside the merge carry `(file-scoped)`.
+The default domain `alias` is marked `(default)`; registered domains show their root path and `merge=true|false`. Use `byk alias.run <domain>@<file> ...` to run aliases from one of them, or `byk alias.domain.add` / `set` / `remove` to manage them — see [Config](/docs/cli/config).
 
 ### Diagnostics
 
 Problems found while scanning alias files are not printed during normal execution. When there are any, the banner of both `byk` and `byk -h` becomes:
 
 ```text
------------------------------
+-------------------------------
 1 alias file has problems
-Run byk -c check for details
------------------------------
+Run byk alias.check for details
+-------------------------------
 ```
 
-Use `byk -c check` for a per-file report, or `byk -c check --json` for a structured one. See [Check](/docs/cli/check).
+Use `byk alias.check` for a per-file report, or `byk alias.check format=json` for a structured one. See [Check](/docs/cli/check).
 
 ### Network proxy
 
-byk makes network requests in two places: remote `clone` fetching the source file, and `byk -c curl`. Both call the system `curl`, and the proxy is injected only into that curl child process; aliases themselves are untouched.
+byk makes network requests in two places: remote `clone` fetching the source file, and `byk cli.command.curl`. Both call the system `curl`, and the proxy is injected only into that curl child process; aliases themselves are untouched.
 
 Selection order:
 
@@ -215,43 +182,40 @@ When `BYK_USE_PROXY` is absent or has any other value, proxying stays enabled �
 
 Windows automatic proxy configuration (PAC, `AutoConfigURL`) and automatic detection (WPAD) require running a script or probing the network, which curl cannot do; when either is set, byk prints a one-line warning and falls back to a direct connection. The static proxy's exception list becomes curl's `no_proxy`, with `<local>` expanded to `localhost`, `127.0.0.1`, and `::1`. Other platforms never read system settings — use `BYK_PROXY`, `BYK_USE_PROXY`, or proxy environment variables.
 
-`byk -c curl <args...>` is a thin wrapper around the system curl: it picks a proxy in the order above, places the proxy arguments before the user arguments, and passes the rest — arguments, `-h`, stdio, and exit code — through unchanged. curl uses the last repeated proxy option, so your own `-x` / `--proxy` wins; when you want full control over the proxy, call `curl` directly. macOS and Linux never read system settings, only `BYK_PROXY`, proxy environment variables, and curl's own `.curlrc`. See [Curl](/docs/cli/curl) for the full selection rules and Windows proxy details.
+`byk cli.command.curl <args...>` is a thin wrapper around the system curl: it picks a proxy in the order above, places the proxy arguments before the user arguments, and passes the rest — arguments, `-h`, stdio, and exit code — through unchanged. curl uses the last repeated proxy option, so your own `-x` / `--proxy` wins; when you want full control over the proxy, call `curl` directly. macOS and Linux never read system settings, only `BYK_PROXY`, proxy environment variables, and curl's own `.curlrc`. See [Curl](/docs/cli/curl) for the full selection rules and Windows proxy details.
 
-The proxy and `net.github` are independent layers: the proxy decides which network curl leaves through, while `net.github` decides which URL is downloaded (direct, or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next.
+The proxy and `net.github` are independent layers: the proxy decides which network curl leaves through, while `net.github` decides which URL is downloaded (direct, or through the gh-proxy mirror). They compose, with traffic going through the local proxy first and reaching gh-proxy next. Set `net.github` with `byk cli.proxy.github`.
 
 ## Reserved Words
 
-The first word after `byk` is treated as an alias, with only the four global options as exceptions — no alias can take their names:
+The first word after `byk` is treated as an alias, with only the two global options as exceptions — no alias can take their names:
 
 | Reserved | Why |
 |----------|-----|
 | `-h` / `--help` | Option |
 | `-V` / `--version` | Option |
-| `--scope` | Option |
-| `-c` | Option |
 
-Everything else is free — even words like `version`, `paths`, `file`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Built-in commands claim no name, so an alias called `file` and `-c file` are two different things.
+A first word containing `.` is an object path rather than an alias; alias keys cannot contain `.` anyway (see [Alias Configuration](/docs/alias/config)). Everything else is free — even words like `version`, `paths`, `file`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Object functions claim no alias name, so an alias called `file` and `byk alias.file` are two different things.
 
 ## Match Order
 
 When you run `byk <word...>`, the following order applies — the first match wins:
 
-1. A global option — only in the first token; `--scope` and `-c` consume their value too
-2. After `-c`: the name is resolved against the built-in table (exact name first, then a unique prefix); a miss reports `Unknown builtin`, and an ambiguous prefix lists the matches
-3. After `--scope`: walk that one file by space-separated words
-4. Otherwise aliases in the merged space, walked by space-separated words
-5. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `--scope`
+1. A global option (`-h`, `-V`) — only in the first token
+2. If the first word contains `.`: object mode — resolve the dot path under `cli` / `alias` and call the function
+3. Otherwise: aliases in the merged space, walked by space-separated words
+4. A file address (`work@file`) as the first word is not a command: it reports `Unrecognized command or alias` and points at `byk alias.run`
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.
 
 ## Completion
 
-Completion follows the same two paths:
+Completion follows the same paths:
 
-- a bare first word offers the merged aliases and the global options;
-- after `--scope` it offers the file address (`work@`, `alias@`, every registered domain), then only that file's keys;
-- after `-c` it offers the builtin names, then that command's own grammar: `-c file ` offers the addresses (`work@`, `alias@`, registered domains), and `-c resolve ` offers its options until the key.
+- a bare first word offers the merged aliases; a first word starting with `-` offers the global options;
+- a first word containing `.` offers object paths and parameter values — see [Object Mode - Completion](/docs/cli/object#completion);
+- rest-parameter functions bring their own grammar: `byk alias.file ` offers file addresses, `byk alias.run ` offers file addresses then keys, and `byk alias.legacyResolve ` offers dotted keys.
 
-zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
+zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk cli.completion.script ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 
-The generated scripts call `byk -c completion candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File - Completion](/docs/cli/file#completion) for the file grammar.
+The generated scripts call `byk cli.completion.candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File - Completion](/docs/cli/file#completion) for the file grammar.

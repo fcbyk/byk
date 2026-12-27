@@ -46,15 +46,19 @@ function versionFooterPlugin() {
         children: isZh
           ? [
               text(`${VERSION_TAG} · 本页可能落后于 HEAD，以 `),
-              code('byk -c'),
+              code('byk cli.help'),
+              text('、'),
+              code('byk alias.help'),
               text(' 与 '),
               code('byk -V'),
               text(' 为准。'),
             ]
           : [
               text(`${VERSION_TAG} · this page may lag behind HEAD; `),
-              code('byk -c'),
-              text(' and '),
+              code('byk cli.help'),
+              text(', '),
+              code('byk alias.help'),
+              text(', and '),
               code('byk -V'),
               text(' are authoritative.'),
             ],
@@ -68,7 +72,7 @@ const FOR_AGENTS_EN = `
 
 - Fetch one page at a time: \`https://cli.fcbyk.com/<path>.md\` (\`text/markdown\`, no navigation chrome).
 - Fetch everything at once: \`https://cli.fcbyk.com/llms-full.txt\`.
-- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk -V\` for the version, \`byk -c\` for the builtin list, \`byk -h\` for options and aliases.
+- These pages describe **${VERSION_TAG}**. The runtime is authoritative: \`byk -V\` for the version, \`byk cli.help\` / \`byk alias.help\` for the object tree, \`byk -h\` for options and aliases.
 - Chinese pages live under \`/zh/\`; read one language, never both.
 `;
 
@@ -77,7 +81,7 @@ const FOR_AGENTS_ZH = `
 
 - 优先按页取：\`https://cli.fcbyk.com/zh/<path>.md\`（\`text/markdown\`，不含页面导航）。
 - 一次读完：\`https://cli.fcbyk.com/zh/llms-full.txt\`。
-- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk -V\`，内置命令清单看 \`byk -c\`，选项与别名看 \`byk -h\`。
+- 这些页面描述的是 **${VERSION_TAG}**。运行时才是权威：版本看 \`byk -V\`，对象树看 \`byk cli.help\` / \`byk alias.help\`，选项与别名看 \`byk -h\`。
 - 英文页在根路径下；只读一种语言，不要两版都读。
 `;
 

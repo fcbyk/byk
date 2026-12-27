@@ -6,6 +6,11 @@
   },
   {
     "type": "file",
+    "name": "object",
+    "label": "Object Mode"
+  },
+  {
+    "type": "file",
     "name": "check",
     "label": "Check"
   },

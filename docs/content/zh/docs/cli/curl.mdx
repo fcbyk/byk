@@ -1,21 +1,21 @@
 ---
 title: Curl
-description: byk -c curl —— 按 byk 的代理选择运行系统 curl
+description: byk cli.command.curl —— 按 byk 的代理选择运行系统 curl
 ---
 
 # Curl
 
-`byk -c curl` 是系统 `curl` 的薄封装：按与 byk 其他网络请求相同的方式选出代理，把代理参数放在用户参数之前，其余内容原样透传。
+`byk cli.command.curl` 是系统 `curl` 的薄封装：按与 byk 其他网络请求相同的方式选出代理，把代理参数放在用户参数之前，其余内容原样透传。
 
 ```bash
-byk -c curl -sSL https://example.com
-byk -c curl -x http://127.0.0.1:9000 https://example.com   # 自己写的 -x 在后面，生效
+byk cli.command.curl -sSL https://example.com
+byk cli.command.curl -x http://127.0.0.1:9000 https://example.com   # 自己写的 -x 在后面，生效
 ```
 
 ## 参数与透传
 
-- `-c curl` 之后的每个词都归 curl：URL、选项、stdin/stdout/stderr 与退出码都原样传递。curl 的非零退出码就是 byk 的退出码；Unix 上 curl 被信号终止时退出码为 `128 + 信号`（其他平台退出 1）。
-- curl 没有 byk 自己的选项或补全候选：`byk -c curl -h` 打印的是 curl 自己的帮助，不是 byk 的。
+- `cli.command.curl(...args)` 是剩余参数函数：路径之后的每个词都归 curl——URL、选项、stdin/stdout/stderr 与退出码都原样传递。curl 的非零退出码就是 byk 的退出码；Unix 上 curl 被信号终止时退出码为 `128 + 信号`（其他平台退出 1）。
+- curl 没有 byk 自己的选项或补全候选：`byk cli.command.curl -h` 打印的是 curl 自己的帮助，不是 byk 的。zsh 里补全会委派给 curl 自己的补全函数。
 - `curl` 无法启动（`PATH` 里找不到）时，byk 向 stderr 打印 `Failed to run curl: <原因>` 并退出 1。
 
 ## 代理选择
@@ -44,4 +44,4 @@ byk -c curl -x http://127.0.0.1:9000 https://example.com   # 自己写的 -x 在
 
 ## 与其他功能的关系
 
-远程 `clone` 取源文件走同一套代理选择，因为两条路都经过 byk 的 curl 子进程。代理与 `net.github` 是两个独立层：代理决定 curl 从哪条网络出去，`net.github` 决定下载哪个 URL（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
+远程 `clone` 取源文件走同一套代理选择，因为两条路都经过 byk 的 curl 子进程。代理与 `net.github` 是两个独立层：代理决定 curl 从哪条网络出去，`net.github`（用 `byk cli.proxy.github` 设置）决定下载哪个 URL（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。

@@ -60,10 +60,10 @@ Alias metadata fields use fixed names such as `--cmd`, `--cwd`, and `--mode`. Or
 
 ### Key Naming Rules
 
-- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c check` reports them
+- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk alias.check` reports them
 - Ordinary keys may start with `-`; fixed metadata names (such as `--cmd` and `--cwd`) are reserved as metadata fields and cannot be alias keys
 - Chinese key names are supported
-- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk -c file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
+- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk alias.file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
 
 ```json title="chinese-keys.byk.json"
 {
@@ -87,7 +87,7 @@ byk 开发 测试
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
 | `--recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
-| `--private` | boolean | Keep this subtree out of the merged space, reachable only through `--scope` (inheritable), defaults to `false` — see [Visibility](#visibility) |
+| `--private` | boolean | Keep this subtree out of the merged space, reachable only through `alias.run` (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `--clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
 
 :::note
@@ -136,7 +136,7 @@ When the first element is the parsing mode tag `1`, the array is not joined into
 - A placeholder that resolves to empty renders as an empty string and the element is kept (an explicit `""` also stays as an empty argument); with no placeholders the alias accepts no arguments, and extra CLI words are dropped just like shell aliases
 - The program is looked up by OS rules, and `--paths` prefixes apply to `PATH`. On Windows bare names only append `.exe`: `.cmd` / `.bat` shims such as `npm` / `pnpm` need the explicit extension (e.g. `npm.cmd`), and cmd builtins (`echo`, `dir`, `cd`, ...) require the shell string form
 - `--mode: interactive` works too: placeholders (including `${args}` / `${...args}`) are prompted one by one, then the resolved argv is confirmed and executed
-- `byk -c resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
+- `byk alias.resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
 
 **`@` expansion**: when an element is exactly `@` plus a **single** placeholder, it expands as an array — each array element becomes its own argv item, and an empty array drops the whole element. In every other case (extra characters, several placeholders, an unknown `${name}`) `@` stays literal and placeholders are substituted normally.
 
@@ -156,7 +156,7 @@ byk commit msg "fix bug" -a --amend
 
 #### Sequence arrays
 
-When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk --scope <this file> <target>` call.
+When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk alias.run <this file> <target>` call.
 
 ```json title="dev.byk.json"
 {
@@ -170,7 +170,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 }
 ```
 
-- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk -c resolve`; a root-level alias is just `"lint"`
+- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk alias.resolve`; a root-level alias is just `"lint"`
 - Resolution is limited to this file's own alias tree: no cross-file references, no merged-space conflicts, and `--private` aliases in the same file can be called
 - Targets must be executable leaves, not groups, and **not another sequence alias** (nesting is not supported, and self-references are rejected too)
 - Each target runs as a normal call: its own `--cwd`, `--paths`, `--mode`, and placeholder rules apply; it receives no extra arguments
@@ -179,7 +179,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 - Child processes inherit the current terminal: interactive aliases prompt normally, cancelling one (exit `0`) continues to the next target, and Ctrl+C terminates both parent and current child, stopping the whole sequence
 - Each step is an independent byk call, so edits to the file during a sequence are visible to later steps
 - An empty array, mode `2` with no paths, an empty path, a missing target, a group target, or a target that is itself mode `2` is reported and the alias is ignored
-- `byk -c resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
+- `byk alias.resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
 
 #### Relative sequence arrays
 
@@ -580,7 +580,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`config set --new domains.<name>.path`](/docs/cli/config#file-domains) and are read the same way.
+byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`alias.domain.add`](/docs/cli/config#file-domains) and are read the same way.
 
 ### File Naming
 
@@ -637,7 +637,7 @@ The link file gives up its own identity: the `work@` / `alias@` prefix and its k
 
 ```bash
 byk build           # runs node build.js inside ~/proj/web
-byk --scope alias@ops build # goes through the link's key
+byk alias.run alias@ops build # goes through the link's key
 ```
 
 | Rule | Behavior |
@@ -646,7 +646,7 @@ byk --scope alias@ops build # goes through the link's key
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be a string; that is an error and the file is skipped |
 | Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
-| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
+| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `alias.run` only |
 
 :::note
 A missing target or broken JSON only skips that one file — other aliases keep working.
@@ -657,7 +657,7 @@ A missing target or broken JSON only skips that one file — other aliases keep 
 All merged files share a single key space and have equal standing — no file overrides another.
 
 - **Groups are unioned.** Children of the same group from different files all appear.
-- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk --scope <file address> <key>`.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk alias.run <file address> <key>`.
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
@@ -666,12 +666,12 @@ A group's `--desc` survives only while the group comes from a single file. As so
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`byk alias.run work@f` and `byk alias.run alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
 :::
 
 ### Visibility
 
-`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
+`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `byk alias.run <file address>`.
 
 Like `--cwd` and `--mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -685,7 +685,7 @@ Like `--cwd` and `--mode`, it has three levels of inheritance: file → group �
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope work@run scratch deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk alias.run work@run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `--private` at the file root:
 
@@ -697,7 +697,7 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 ```
 
 :::note
-`--private` only affects the merged space; `--scope` always reaches the alias, including ones inside a private group.
+`--private` only affects the merged space; `alias.run` always reaches the alias, including ones inside a private group.
 :::
 
 ### Cloning
@@ -726,21 +726,21 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 
 | Syntax | Description |
 |--------|-------------|
-| `byk --scope work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk --scope alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
-| `byk --scope work@ build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk --scope alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
+| `byk alias.run work@release build` | `build` from `release.byk.json` in the current directory |
+| `byk alias.run alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
+| `byk alias.run work@ build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk alias.run alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
 
-`--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
+`alias.run` takes the file address as its first argument and swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
 - Pure file routing, no fallback
 - A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release`
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
+- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk alias.check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
 - Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
-- `--scope` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file
+- `alias.run` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file

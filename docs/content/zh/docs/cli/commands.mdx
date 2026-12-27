@@ -1,22 +1,23 @@
 ---
 title: 概述
-description: byk 的选项、别名查找、文件作用域、内置命令与匹配顺序
+description: byk 的选项、别名查找、对象模式与匹配顺序
 ---
 
 # 概述
 
-byk 的命令行只有两条路：
+byk 的命令行有三条路：
 
 | 路 | 是什么 |
 |----|--------|
-| **选项** | `-h` / `--help`、`-V` / `--version`、`--scope <域名@文件>`、`-c <命令>` |
-| **别名** | 其余任何一个词，在合并空间里查找 |
+| **选项** | `-h` / `--help`、`-V` / `--version` |
+| **别名** | 其余第一个不带点的词，在合并空间里查找 |
+| **对象模式** | 第一个含 `.` 的词——`cli.*` 或 `alias.*` |
 
 ```
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别；其余的第一个词一律是别名。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别；其余的第一个词要么是别名，要么在含点时是对象路径。byk 自己的命令（检查别名文件、改别名文件、shell 补全、哈希锁、路径、解析、skill、curl、设置）都放在 `cli` 与 `alias` 的对象树里——见 [对象模式](/docs/cli/object)。它们不占别名名字，所以叫 `file`、`paths`、`resolve` 的别名照样能用。
 
 ## 选项
 
@@ -24,20 +25,16 @@ Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 |------|------|
 | `-h, --help` | 帮助：与裸 `byk` 同一页 |
 | `-V, --version` | 版本、构建信息与安装路径 |
-| `--scope <域名@文件>` | 只在一个别名文件里执行 |
-| `-c <命令>` | 运行一个内置命令 |
 
-`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。`--scope` 与 `-c` 是带值的选项；它们的值算第二个 token，其后的词归各自解释——`--scope` 之后是别名路径，`-c` 之后是那个命令自己的参数。`byk hello --scope work@x` 里的 `--scope` 不是选项，它只是 `hello` 的一个参数。
+`-h` 与 `-V` 都不吃参数：`byk -h hello` 报 `help takes no arguments`，不会把 `hello` 当别名。两者都只在第一个 token 识别；`byk hello -h` 里的 `-h` 是传给别名 `hello` 的参数。旧的 `-c` 与 `--scope` 已移除：`byk -c ...` 与 `byk --scope ...` 分别报 `Unknown option: -c` / `Unknown option: --scope`。
 
-`--scope` 与 `-c` 互斥：两者都指定「在哪运行」，写在一起报 `--scope and -c cannot be combined`。四个全局选项都只在第一个 token 识别。
+`--` 是选项终止符：`byk -- -deploy` 会把 `-deploy` 当作别名路径。
 
-`--` 是选项终止符，主 CLI 在全局选项解析时支持它；例如 `byk -- -deploy` 会把 `-deploy` 当作别名路径。`byk -c resolve` 也在自己的选项解析中支持 `--`，用于寻址以 `-` 开头的别名。其他 `-c` 内置命令不因此自动支持 `--`，是否支持由各命令自己的语法决定。
-
-`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk -c list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk alias.list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
-BYK v0.10.0
+BYK v0.13.0
 Docs https://cli.fcbyk.com
 -----------------------------
 
@@ -46,10 +43,8 @@ Hash: unlocked
 Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...
 
 Options:
-  --version, -V          Print version
-  --help, -h             Print help
-  --scope <DOMAIN@NAME>  Run aliases from one file only
-  -c <COMMAND>           Run a builtin command
+  --version, -V  Print version
+  --help, -h     Print help
 
 Aliases:
   dev     Alias group #10
@@ -57,104 +52,80 @@ Aliases:
   git     Alias group #4
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `--scope` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里：它们只从 `-c` 进，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk -c list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用 `alias.run` 调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。byk 自己的命令不在这张表里：它们在对象模式里，名字可以被别名随便用。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk alias.list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
 
 ```bash title="-V"
 $ byk -V
-byk 0.10.0 (a1b2c3d4e 2026-12-06) [darwin-arm64]
+byk 0.13.0 (a1b2c3d4e 2026-12-27) [darwin-arm64]
 installed at /opt/homebrew/bin/byk
 ```
 
 `installed at` 那行在可执行文件是符号链接时会追加 `-> 目标路径`，用来确认真正执行的是哪一份。
 
-## 内置命令
+## 对象模式
 
-`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+第一个含 `.` 的词是对象路径，不是别名：`byk cli.help`、`byk alias.check format=json`、`byk alias.run work@ops build`。根对象是 `cli` 与 `alias`（`alias` 就是 `cli.alias`）；点路径的每一段可以缩写成唯一前缀。完整说明——路径解析、位置与命名参数、剩余参数、帮助与补全——见 [对象模式](/docs/cli/object)。
 
-| 命令 | 作用 |
-|------|------|
-| `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
-| `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
-| `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
-| `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
-| `byk -c curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
-| `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
-| `byk -c list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
-| `byk -c paths [alias-files [域名]] [--json]` | 打印 byk 在 CLI 主目录里使用的目录，或扫描到的别名文件——见 [Paths](/docs/cli/paths) |
-| `byk -c resolve [--scope <文件>] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
-| `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
+| 对象 / 函数 | 作用 |
+|---|---|
+| `byk cli.help` | 打印 cli 顶层对象树 |
+| `byk alias.help` | 打印 alias 函数（等价于 `cli.alias.help`） |
+| `byk cli.main ...args` | 用给定参数运行命令行；等价于 `byk <args>` |
+| `byk cli.lang [code]` | 查看或设置显示语言 |
+| `byk cli.paths [format]` | 打印 byk 的 CLI 主目录、别名根与配置文件路径——见 [Paths](/docs/cli/paths) |
+| `byk cli.proxy.github [mode]` | 查看或设置访问 GitHub 文件的通道——见 [Config](/docs/cli/config) |
+| `byk cli.hash.status / lock / unlock / verify` | 管完整性哈希锁——见 [Hash](/docs/cli/hash) |
+| `byk cli.completion.status / install / uninstall / script / candidates` | shell 补全——见 [Completion](/docs/cli/completion) |
+| `byk cli.skill.install / print` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
+| `byk cli.command.curl ...args` | 按 byk 的代理设置运行 curl——见 [Curl](/docs/cli/curl) |
+| `byk alias.check [format]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
+| `byk alias.list [limit]` | 列出合并空间里的别名——见 [List](/docs/cli/list) |
+| `byk alias.paths [domain] [format]` | 打印扫描到的别名文件路径——见 [Paths](/docs/cli/paths) |
+| `byk alias.resolve ...args` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
+| `byk alias.legacyResolve DOMAIN@NAME.path` | 用旧式点号键解析别名——见 [Resolve](/docs/cli/resolve) |
+| `byk alias.file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
+| `byk alias.run <域名@文件> <路径...> [参数...]` | 只在一个文件里运行别名 |
+| `byk alias.domain.list / add / remove / set` | 管理文件域——见 [Config](/docs/cli/config) |
 
-- 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
-- 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
-- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址，`completion ` 之后是它的命令与 shell 名）。
-
-### 运行内置命令 `-c`
-
-`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c file alias@ops set build --cmd "echo hi"`。
-
-命令名可以缩写成唯一前缀——`byk -c p` 运行 `paths`，`byk -c res` 运行 `resolve`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
-
-```bash
-$ byk -c nope
-Unknown builtin: nope (run `byk -c` to list them)
-```
-
-单独 `byk -c` 列出内置命令表：
-
-```bash
-$ byk -c
-
-Usage: byk -c [COMMAND] [ARGS]...
-
-Commands:
-  check       check alias files for problems
-  config      edit byk's settings
-  completion  manage shell completion
-  curl        run curl through byk's proxy settings
-  file        edit alias files
-  hash        manage the alias integrity hash lock
-  list        list aliases in the merge space
-  paths       print the directories byk uses
-  resolve     show what an alias would run
-  skill       install or print the agent skill
-
-Each command explains its own arguments: byk -c <COMMAND> -h
-```
+- 地址与命令之间用空格，不是点号：`byk alias.file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
+- 剩余参数函数保留自己的 `-h`：`byk alias.file -h` 列地址写法与命令，`byk alias.file alias@ops -h` 列这个文件的命令，`byk alias.file alias@ops set -h` 显示 `set` 的用法。固定签名函数不认 `-h`，用 `<路径>.help`（`byk cli.hash.help`）。
+- 对象模式与别名是两个命名空间：`byk file` 是一次普通的别名查找，只有 `byk alias.file` 改文件；叫 `file`、`config` 或 `completion` 的别名照样能跑。
+- 补全遵循同一套分层：第一个词只补合并别名；第一个词含点时补对象路径；`cli.` 或 `alias.` 之后补直接子节点，函数路径之后补参数值。
 
 ## 执行别名
 
 | 形式 | 说明 |
 |------|------|
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
-| `byk --scope <域名@文件> <路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
+| `byk alias.run <域名@文件> <路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/`、当前目录，以及所有 `domains.<名字>.merge` 打开的文件域组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `--scope` 指定其中一份。
+合并空间由 `alias` 目录 `~/.byk/alias/`、当前目录，以及所有 `domains.<名字>.merge` 打开的文件域组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用 `byk alias.run` 指定其中一份。
 
 ```bash
-byk dev build                        # 合并空间路径
-byk --scope work@run build           # ./run.byk.json 的 build
-byk --scope alias@work deploy        # ~/.byk/alias/work.byk.json 的 deploy
+byk dev build                          # 合并空间路径
+byk alias.run work@run build           # ./run.byk.json 的 build
+byk alias.run alias@work deploy        # ~/.byk/alias/work.byk.json 的 deploy
 ```
 
 两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `--cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。
 
-### 文件作用域 `--scope`
+### 在单个文件里运行：`alias.run`
 
-`--scope` 的值是一个**文件地址**：`域名@文件名`。域名不能省，`work@` 指当前目录的匿名 `.byk.json`。域名可以缩写成唯一前缀（`w@` / `a@`），文件名与别名 key 永远不缩写。
+`alias.run(scope, ...args)` 的第一个参数是文件地址，之后是别名路径与参数。地址是**`域名@文件名`**：域名不能省，`work@` 指当前目录的匿名 `.byk.json`。域名可以缩写成唯一前缀（`w@` / `a@`），文件名与别名 key 永远不缩写。
 
 ```bash
-byk --scope work@ops deploy prod   # 只查 ./ops.byk.json
-byk --scope work@ build            # 只查 ./.byk.json
+byk alias.run work@ops deploy prod   # 只查 ./ops.byk.json
+byk alias.run work@ build            # 只查 ./.byk.json
 ```
 
-它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。内置命令要 `-c`，与 `--scope` 互斥，所以这两条路不会混：`byk --scope work@ops file ...` 里的 `file` 就是那个文件里的别名。
+它只换查找的根，不换执行环境：`--cwd` 仍相对别名文件解析，`${file_dir}`、`--mode`、`--paths` 也照旧。
 
-不给路径时列出文件里的全部别名（`byk --scope work@ops -h` 同义）；落到分组就列出子别名：
+不给别名路径时列出文件里的全部别名；落到分组就列出子别名：
 
 ```bash
-$ byk --scope work@ops
-Usage: byk --scope work@ops [SUB_ALIAS]... [ARGS]...
+$ byk alias.run work@ops
+
+Usage: byk alias.run work@ops [SUB_ALIAS] [ARGS]...
 
 Sub Aliases:
   build    echo build
@@ -164,44 +135,40 @@ Sub Aliases:
 查找失败只报这个文件里的情况，不做 fallback：
 
 - 文件不存在 → `Alias file not found: work@run`
-- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk -c check`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk alias.check`
 - 路径不存在 → `Alias not found in work@run: deploy prd`，并列出同层可替换的 key
 - 固定元数据名称不能作为别名路径段：`work@run --cmd`；其他以 `-` 开头的 key 可寻址
 
-以上都以退出码 1 结束。固定元数据名称不能作为别名路径；其他 `$` 或 `-` 开头的别名可正常使用。顶层 `-` 开头别名需要用 `--` 结束 CLI 选项解析。`--scope` 的值缺域名（`byk --scope ops`）报 `Invalid scope`。
+以上都以退出码 1 结束。固定元数据名称不能作为别名路径；其他 `$` 或 `-` 开头的别名可正常使用。顶层 `-` 开头别名需要用 `--` 结束 CLI 选项解析。作用域缺域名（`byk alias.run ops build`）报 `Invalid scope: ops (expected DOMAIN@NAME, e.g. work@hello)`。
 
-### 只看用法
+### 域
 
-`--scope` 不带文件时，打印这个选项的用法和它能取的域：
+`byk alias.domain.list` 打印可用域及其根目录与合并状态：
 
 ```bash
-$ byk --scope
-
-Usage: byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...
-
-Domains:
-  work@<name>   Alias files in the current directory
-  alias@<name>  Alias files under the CLI home
+$ byk alias.domain.list
+alias  /Users/you/.byk/alias  merge=true  (default)
+proj   /Users/you/work/proj   merge=true
 ```
 
-域条目是 `名字@<name>` 加一句说明。`work` 是固定说明（它跟着调用目录走）；`alias` 在根被改到别处之前也是固定说明，一旦 `domains.alias.path` 指向别处就写路径；其余注册域一律写根目录，家目录用 `~` 缩写，不参与合并的再标一句 `(file-scoped)`。
+默认域 `alias` 标 `(default)`；注册域显示根路径与 `merge=true|false`。用 `byk alias.run <域名>@<文件> ...` 在其中运行别名，或用 `byk alias.domain.add` / `set` / `remove` 管理它们——见 [Config](/docs/cli/config)。
 
 ### 诊断
 
 扫描别名文件时发现的问题不在普通执行时输出。只要有问题，`byk` 与 `byk -h` 顶部的 banner 都会变成：
 
 ```text
------------------------------
+-------------------------------
 1 alias file has problems
-Run byk -c check for details
------------------------------
+Run byk alias.check for details
+-------------------------------
 ```
 
-按文件看明细用 `byk -c check`，结构化数据用 `byk -c check --json`。见 [Check](/docs/cli/check)。
+按文件看明细用 `byk alias.check`，结构化数据用 `byk alias.check format=json`。见 [Check](/docs/cli/check)。
 
 ### 网络代理
 
-byk 自己发起的网络请求有两处：远程 `clone` 取源文件，以及 `byk -c curl`。它们都调用系统 `curl`，代理只注入这个 curl 子进程；别名本身不受影响。
+byk 自己发起的网络请求有两处：远程 `clone` 取源文件，以及 `byk cli.command.curl`。它们都调用系统 `curl`，代理只注入这个 curl 子进程；别名本身不受影响。
 
 选择顺序：
 
@@ -215,43 +182,40 @@ byk 自己发起的网络请求有两处：远程 `clone` 取源文件，以及 
 
 Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD）需要执行脚本或探测网络，curl 无法接手；遇到这两种设置会打印一行警告并退回直连。静态代理的例外列表会转成 curl 的 `no_proxy`，`<local>` 展开为 `localhost`、`127.0.0.1`、`::1`。其他平台不读取系统设置——用 `BYK_PROXY`、`BYK_USE_PROXY` 或代理环境变量。
 
-`byk -c curl <参数...>` 是系统 curl 的薄封装：先按上面的顺序选出代理，把代理参数放在用户参数之前，再把其余参数、`-h`、stdio 与退出码原样交给 curl。curl 对重复的代理选项以最后一个为准，所以自己写了 `-x` / `--proxy` 时后写的那个生效；要完全自己控制代理，直接用 `curl` 即可。macOS 与 Linux 不读取系统代理，只认 `BYK_PROXY`、代理环境变量与 curl 自己的 `.curlrc`。完整的选择规则与 Windows 代理细节见 [Curl](/docs/cli/curl)。
+`byk cli.command.curl <参数...>` 是系统 curl 的薄封装：先按上面的顺序选出代理，把代理参数放在用户参数之前，再把其余参数、`-h`、stdio 与退出码原样交给 curl。curl 对重复的代理选项以最后一个为准，所以自己写了 `-x` / `--proxy` 时后写的那个生效；要完全自己控制代理，直接用 `curl` 即可。macOS 与 Linux 不读取系统代理，只认 `BYK_PROXY`、代理环境变量与 curl 自己的 `.curlrc`。完整的选择规则与 Windows 代理细节见 [Curl](/docs/cli/curl)。
 
-代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。
+代理与 `net.github` 是两个独立层：代理决定「curl 从哪条网络出去」，`net.github` 决定「下载哪个 URL」（直连，或经 gh-proxy 镜像）。两者可以叠加，流量先从本地代理出去，再到达 gh-proxy。`net.github` 用 `byk cli.proxy.github` 设置。
 
 ## 保留字
 
-`byk <word>` 里的第一个词一律当别名查找，只有四个全局选项例外，别名不能同名：
+`byk <word>` 里的第一个词一律当别名查找，只有两个全局选项例外，别名不能同名：
 
 | 保留 | 原因 |
 |------|------|
 | `-h` / `--help` | 选项 |
 | `-V` / `--version` | 选项 |
-| `--scope` | 选项 |
-| `-c` | 选项 |
 
-除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。
+第一个含 `.` 的词按对象路径处理，不是别名；别名 key 本身也不能含 `.`（见 [别名配置](/docs/alias/config)）。除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。对象函数不占别名名字，叫 `file` 的别名与 `byk alias.file` 是两件事。
 
 ## 匹配顺序
 
 输入 `byk <词...>` 时按以下顺序判断，第一个命中即返回：
 
-1. 全局选项——只看第一个 token；`--scope` 与 `-c` 连它们的值一起吃掉
-2. `-c` 之后：名字在内置命令表里解析（全名优先，再试唯一前缀），不命中报 `Unknown builtin`，前缀有歧义时列出匹配项
-3. `--scope` 之后：只在这个文件里按空格逐词下钻
-4. 否则在合并空间里按空格逐词下钻
-5. 第一词是文件地址（`work@文件`）时不是命令，报 `Unrecognized command or alias`，并提示 `--scope`
+1. 全局选项（`-h`、`-V`）——只看第一个 token
+2. 第一个词含 `.`：进入对象模式，在 `cli` / `alias` 下解析点路径并调用函数
+3. 否则在合并空间里按空格逐词下钻
+4. 第一词是文件地址（`work@文件`）时不是命令，报 `Unrecognized command or alias`，并提示 `byk alias.run`
 
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。
 
 ## 补全
 
-补全跟着这两条路走：
+补全跟着这几条路走：
 
-- 第一个词只补合并别名与全局选项；
-- `--scope ` 之后补文件地址（`work@`、`alias@`、所有注册域），选定文件后只补那个文件里的 key；
-- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c file ` 之后补地址（`work@`、`alias@`、注册域），`-c resolve ` 在 key 之前补它的选项。
+- 第一个词只补合并别名；以 `-` 开头的第一个词补全局选项；
+- 第一个词含 `.` 时补对象路径与参数值——见 [对象模式 - 补全](/docs/cli/object#补全)；
+- 剩余参数函数自带语法：`byk alias.file ` 补文件地址，`byk alias.run ` 先补文件地址再补 key，`byk alias.legacyResolve ` 补点号键。
 
-zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"comp": "byk -c completion ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
+zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"comp": "byk cli.completion.script ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
 
-生成的脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)，`file` 的语法见 [File - 补全](/docs/cli/file#补全)。
+生成的脚本在 Tab 时调用 `byk cli.completion.candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)，`alias.file` 的语法见 [File - 补全](/docs/cli/file#补全)。
