@@ -1,6 +1,6 @@
 ---
 name: byk-dev
-description: Development conventions for the byk repository: implementation scope, branches, IDE platform constraints, CHANGELOG, code comments, commit layers, and commit messages. Use only when working on the byk project.
+description: Development conventions for the byk repository: implementation scope, branches, IDE platform constraints, CHANGELOG, code comments, commit layers, pre-commit checks, downstream sync, and commit messages. Use only when working on the byk project.
 ---
 
 # byk-dev
@@ -58,6 +58,33 @@ Do not mix layers in one commit. Paired files that must stay in sync (English an
 A work session may touch several layers — for example `src/` and then `tests/e2e/` — but commit each layer separately. By default, change only the layer the task requires: implementation normally edits `src/` (with its unit tests) and leaves e2e, docs, extensions, README, CHANGELOG, skills, and workflows alone unless the user explicitly asks for them.
 
 The user usually makes the commits. Unless asked to commit, finish by recommending a commit message for each changed layer.
+
+## Pre-commit checks
+
+Before committing changes to `src/`, run and fix failures from:
+
+```bash
+cargo build --release
+cargo test
+cargo clippy
+cargo fmt --check
+python3 scripts/check_arch.py
+```
+
+All of these must pass before committing, with one exception: `scripts/check_arch.py` is advisory. If it fails only because the CLI dependency direction is reasonable or because new modules were added, the commit may proceed and the architecture script should be updated later; do not distort the design to satisfy a stale check.
+
+## Downstream sync and e2e triage
+
+When syncing downstream layers (especially `tests/e2e/`) after a CLI change, triage each failure before editing:
+
+- Expected behavior change (removed syntax, new help/error text, new completion script or protocol): update the test only.
+- Source bug or issue (behavior contradicts the design, help, parameter table, or error contract; crashes; wrong completion edge): fix `src/` and add or adjust its Rust unit test, then update the e2e test to assert the corrected behavior.
+- Ambiguous behavior or missing feature: stop and discuss; do not encode an assumption into either layer or silently expand the sync into a new feature.
+- Do not restore removed syntax or old compatibility to satisfy outdated tests, and do not weaken or delete assertions to hide a source bug.
+
+Keep source fixes minimal to the issues exposed by the tests; do not do opportunistic refactors during the sync.
+
+When a sync round needs both source fixes and e2e updates, split them into two commits: `src/` first (with its unit tests), then `tests/e2e/`. The intermediate state may still have failing e2e tests; the source commit only guarantees unit tests pass, and the e2e commit makes the full e2e suite pass. If there are no source changes, commit only the e2e layer. Stage explicit paths (`git add src/`, then `git add tests/e2e/`) and verify the staged diff contains one layer only. If source fixes span unrelated areas or grow large, split them into multiple source commits, all before the e2e commit.
 
 ## Commits
 
