@@ -53,8 +53,8 @@ pub(crate) fn not_found_message(
             continue;
         }
         message.push_str(&trf!(
-            "\nHint: another {} file exists at {}; use `byk -c file {}{} {}`",
-            "\n提示：另一个 {} 文件存在于 {}；请用 `byk -c file {}{} {}`",
+            "\nHint: another {} file exists at {}; use `byk alias.file {}{} {}`",
+            "\n提示：另一个 {} 文件存在于 {}；请用 `byk alias.file {}{} {}`",
             other.name(),
             other_path.display(),
             other.token(),

@@ -1,4 +1,4 @@
-//! `byk -c file`：改一个别名文件。
+//! `byk alias.file`：改一个别名文件。
 //!
 //! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名仍按 `--scope`
 //! 执行；这里只管文件本身。
@@ -27,7 +27,7 @@ pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
     spec::describe_option(candidate)
 }
 
-/// 分发一次 `byk -c file <target> [command] [args...]`。
+/// 分发一次 `byk alias.file <target> [command] [args...]`。
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((token, rest)) = args.split_first() else {
         // 没给目标：这一页讲怎么寻址一个别名文件，具体命令留给给了目标的那一页

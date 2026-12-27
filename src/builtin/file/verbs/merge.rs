@@ -29,8 +29,8 @@ pub(crate) fn run(
     let source = parse_args(args)?;
     let key = build_file_key(stem, scope);
     let hint = Some(trf!(
-        "Hint: run `byk -c file {} init`",
-        "提示：运行 `byk -c file {} init`",
+        "Hint: run `byk alias.file {} init`",
+        "提示：运行 `byk alias.file {} init`",
         key
     ));
     let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;

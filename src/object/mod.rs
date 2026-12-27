@@ -121,8 +121,8 @@ static ALIAS_PATHS: Node = Node {
 static ALIAS_FILE: Node = Node {
     name: "file",
     description: Text::new(
-        "Edit alias files (create, update, remove, clone, merge, etc.)\nTakes the same arguments as byk -c file; use --help to see the command-line arguments",
-        "编辑别名文件（创建、修改、删除、复制、合并等）\n参数与原 byk -c file 相同；使用 --help 选项查看命令行参数",
+        "Edit alias files (create, update, remove, clone, merge, etc.)\nUse --help to see the command-line arguments",
+        "编辑别名文件（创建、修改、删除、复制、合并等）\n使用 --help 选项查看命令行参数",
     ),
     call: Some(Callable {
         params: file::PARAMS,

@@ -1,6 +1,6 @@
 //! `cli.alias.file`：编辑别名文件，参数原样转发给 `builtin::file::run`。
 //!
-//! 目标、动词与选项都由 `file` 自己解析；帮助页与提示暂时沿用旧 `byk -c file` 的文案。
+//! 目标、动词与选项都由 `file` 自己解析；帮助页与提示统一使用 `byk alias.file` 写法。
 
 use super::params::{Param, Parsed};
 use crate::model::PathLayout;

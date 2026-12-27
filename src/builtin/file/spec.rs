@@ -1,4 +1,4 @@
-//! `byk -c file` 的共享语法：目标解析、verb/option 注册表。
+//! `byk alias.file` 的共享语法：目标解析、verb/option 注册表。
 //!
 //! 路由层与各动词共用这里，避免互相依赖。
 
@@ -400,7 +400,7 @@ pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Sco
     Some((scope, rest))
 }
 
-/// 解析 `byk -c file <target> [command] [args...]` 的文件地址与动词。
+/// 解析 `byk alias.file <target> [command] [args...]` 的文件地址与动词。
 ///
 /// 第一个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
 pub(crate) fn parse(
