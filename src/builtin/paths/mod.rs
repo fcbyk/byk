@@ -1,7 +1,6 @@
-//! `byk -c paths`：byk 在 CLI 主目录里用的三个位置。
+//! 打印 CLI 主目录下的位置与扫描到的别名文件路径，供 `cli.paths` / `cli.alias.paths` 使用。
 //!
-//! 只回答「在哪」：不扫别名文件、不创建任何东西。单个别名文件的路径走
-//! `byk -c file <目标> path`，所以这里不接受任何名字。
+//! 只读：不创建任何东西，参数校验与帮助在对象层。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,14 +8,11 @@ use std::path::PathBuf;
 use colored::Colorize;
 use serde::Serialize;
 
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope};
-use crate::output::table;
 use crate::resolve;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
-
-const USAGE: Text = Text::new("byk -c paths [OPTIONS]", "byk -c paths [选项]");
 
 /// `paths` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
 #[derive(Serialize)]
@@ -24,101 +20,6 @@ struct PathsResponse {
     root: PathBuf,
     alias: PathBuf,
     config: PathBuf,
-}
-
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "--json" => Some(tr!(
-            "Print the same data as JSON instead of text",
-            "以 JSON 打印同样的数据，而不是文本"
-        )),
-        "alias-files" => Some(tr!(
-            "Print the absolute paths of every scanned alias file",
-            "打印每个扫描到的别名文件的绝对路径"
-        )),
-        "--help" | "-h" => Some(tr!("Show this help", "显示此帮助")),
-        _ => None,
-    }
-}
-
-/// `alias-files` 是位置参数，`--json`/`-h` 是选项；`-` 开头时补本命令的选项。
-pub(crate) fn complete(_args: &[String], partial: &str) -> Vec<String> {
-    ["alias-files", "--json", "--help", "-h"]
-        .into_iter()
-        .filter(|candidate| candidate.starts_with(partial))
-        .map(str::to_string)
-        .collect()
-}
-
-pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
-    let mut json = false;
-    let mut alias_files = false;
-    let mut show_help = false;
-    let mut extras: Vec<&str> = Vec::new();
-
-    for arg in args {
-        match arg.as_str() {
-            "-h" | "--help" => show_help = true,
-            "--json" => json = true,
-            "alias-files" => alias_files = true,
-            other => extras.push(other),
-        }
-    }
-
-    if show_help {
-        if let Some(extra) = extras.first() {
-            return Err(trf!(
-                "help takes no arguments, got {:?}",
-                "help 不接受参数，多出 {:?}",
-                extra
-            ));
-        }
-        return write_stdout(help().as_bytes());
-    }
-
-    if alias_files {
-        if extras.len() > 1 {
-            return Err(trf!(
-                "`paths alias-files` takes at most one domain, got {}",
-                "`paths alias-files` 最多接一个域名，多出 {}",
-                extras.join(" ")
-            ));
-        }
-        let domain = extras.first().copied();
-        if let Some(flag) = domain.filter(|word| word.starts_with('-')) {
-            return Err(trf!(
-                "Unknown option: {}\nHint: run `byk -c paths -h`",
-                "未知选项：{}\n提示：运行 `byk -c paths -h`",
-                flag
-            ));
-        }
-        return report_alias_files(json, domain, layout);
-    }
-
-    if let Some(extra) = extras.first() {
-        if extra.starts_with('-') {
-            return Err(trf!(
-                "Unknown option: {}\nHint: run `byk -c paths -h`",
-                "未知选项：{}\n提示：运行 `byk -c paths -h`",
-                extra
-            ));
-        }
-        if json {
-            return Err(trf!(
-                "`paths` only takes `--json`, got an extra: {}",
-                "`paths` 只接受 `--json`，多出：{}",
-                extra
-            ));
-        }
-        // 旧的 `paths <name>` 已经去掉：取单个文件的路径交给 `file`
-        return Err(trf!(
-            "`paths` takes no arguments, got {:?}\nHint: use `byk -c file <target> path` for one alias file's path",
-            "`paths` 不接受参数，多出：{:?}\n提示：取单个别名文件的路径用 `byk -c file <目标> path`",
-            extra
-        ));
-    }
-
-    report(json, layout)
 }
 
 /// 输出三个 CLI 位置（文本或 JSON）；对象模式 `cli.paths` 复用这一份实现。
@@ -268,46 +169,6 @@ fn render_alias_files(groups: &[&DomainGroup]) -> String {
     output
 }
 
-fn options() -> Vec<(String, &'static str)> {
-    vec![
-        (
-            "--json".to_string(),
-            tr!(
-                "Print the same data as JSON instead of text",
-                "以 JSON 打印同样的数据，而不是文本"
-            ),
-        ),
-        (
-            "--help, -h".to_string(),
-            tr!("Show this help", "显示此帮助"),
-        ),
-    ]
-}
-
-fn help() -> String {
-    let mut output = String::from("\n");
-    output.push_str(tr!(
-        "Print the directories byk uses under its CLI home.\n\nNothing is scanned and nothing is created; for one alias file's path use `byk -c file <target> path`.\n\n",
-        "打印 byk 在 CLI 主目录里使用的目录。\n\n不扫描别名文件，也不创建任何东西；取单个别名文件的路径用 `byk -c file <目标> path`。\n\n"
-    ));
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        USAGE.get()
-    ));
-    output.push_str(&format!(
-        "  {}  {}\n\n",
-        "alias-files [DOMAIN]".cyan().bold(),
-        tr!(
-            "Print the absolute paths of every scanned alias file, optionally limited to one domain",
-            "打印每个扫描到的别名文件的绝对路径，可限定某个域"
-        )
-    ));
-    output.push_str(&table::section(tr!("Options:", "选项:"), &options()));
-    output.push('\n');
-    output
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,10 +176,6 @@ mod tests {
 
     fn layout() -> PathLayout {
         PathLayout::with_name("fcbyk_test_builtin_paths")
-    }
-
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_string()).collect()
     }
 
     fn strip_ansi(s: &str) -> String {
@@ -368,48 +225,6 @@ mod tests {
         assert_eq!(lines[1].split(':').next(), Some("CLI Home"));
         assert_eq!(lines[2].split(':').next(), Some("Alias"));
         assert_eq!(lines[3].split(':').next(), Some("Config"));
-    }
-
-    #[test]
-    fn positional_arguments_point_at_file_path() {
-        let error = run(&args(&["root"]), &layout()).unwrap_err();
-        assert!(error.contains("takes no arguments"), "{error}");
-        assert!(error.contains("byk -c file <target> path"), "{error}");
-    }
-
-    #[test]
-    fn unknown_options_name_the_flag() {
-        let error = run(&args(&["--bogus"]), &layout()).unwrap_err();
-        assert!(error.contains("Unknown option: --bogus"), "{error}");
-    }
-
-    #[test]
-    fn json_refuses_extra_words() {
-        let error = run(&args(&["--json", "root"]), &layout()).unwrap_err();
-        assert!(error.contains("only takes `--json`"), "{error}");
-    }
-
-    #[test]
-    fn help_takes_no_arguments() {
-        let error = run(&args(&["-h", "extra"]), &layout()).unwrap_err();
-        assert!(error.contains("help takes no arguments"), "{error}");
-    }
-
-    #[test]
-    fn known_options_run() {
-        let layout = layout();
-        assert!(run(&[], &layout).is_ok());
-        assert!(run(&args(&["--json"]), &layout).is_ok());
-        assert!(run(&args(&["-h"]), &layout).is_ok());
-        assert!(run(&args(&["--help"]), &layout).is_ok());
-    }
-
-    #[test]
-    fn completion_offers_flags_and_alias_files() {
-        assert_eq!(complete(&[], "-"), vec!["--json", "--help", "-h"]);
-        assert_eq!(complete(&[], "--j"), vec!["--json"]);
-        assert_eq!(complete(&[], "alias"), vec!["alias-files"]);
-        assert!(complete(&[], "root").is_empty());
     }
 
     #[test]
@@ -486,22 +301,7 @@ mod tests {
 
     #[test]
     fn alias_files_rejects_unknown_domain() {
-        let layout = layout();
-        let error = run(&args(&["alias-files", "none"]), &layout).unwrap_err();
+        let error = report_alias_files(false, Some("none"), &layout()).unwrap_err();
         assert!(error.contains("unknown domain"), "{error}");
-    }
-
-    #[test]
-    fn alias_files_option_order_is_flexible() {
-        let layout = layout();
-        assert!(run(&args(&["alias-files"]), &layout).is_ok());
-        assert!(run(&args(&["--json", "alias-files"]), &layout).is_ok());
-        assert!(run(&args(&["alias-files", "--json"]), &layout).is_ok());
-        // 域名参数可跟在 alias-files 后面，`--json` 也可夹在任意位置。
-        assert!(run(&args(&["alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["--json", "alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["alias-files", "work", "--json"]), &layout).is_ok());
-        // 域名最多一个，多出报错。
-        assert!(run(&args(&["alias-files", "work", "alias"]), &layout).is_err());
     }
 }

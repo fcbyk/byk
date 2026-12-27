@@ -274,7 +274,6 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "file" => builtin::file::complete::complete(args, partial, layout),
-        "paths" => Some(builtin::paths::complete(args, partial)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
     }
@@ -1479,8 +1478,8 @@ mod tests {
             "file\tedit alias files"
         );
         assert_eq!(
-            describe_in("paths", false),
-            Some("print the directories byk uses")
+            describe_in("completion", false),
+            Some("manage shell completion")
         );
     }
 

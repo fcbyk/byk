@@ -1,11 +1,11 @@
-//! 内置命令：`completion`、`file`、`paths`。
+//! 内置命令：`completion`、`file`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`file` 只改别名文件；`completion` 管当前 shell 的补全集成；`paths`
-//! 打印 CLI 主目录里的位置。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! 去找。`file` 只改别名文件；`completion` 管当前 shell 的补全集成。
+//! 名字之后有什么、`-h` 算什么，归各自的模块定。
 //!
-//! `check`、`config`、`curl`、`hash`、`list`、`resolve`、`skill` 已迁到对象模式，
-//! 对应子模块只剩复用的共享核心（或已删除），不再是 `-c` 命令。
+//! `check`、`config`、`curl`、`hash`、`list`、`paths`、`resolve`、`skill` 已迁到
+//! 对象模式，对应子模块只剩复用的共享核心（或已删除），不再是 `-c` 命令。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -38,13 +38,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "edit alias files",
             zh: "编辑别名文件",
-        },
-    ),
-    (
-        "paths",
-        Text {
-            en: "print the directories byk uses",
-            zh: "打印 byk 使用的目录",
         },
     ),
 ];
@@ -112,7 +105,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     match command {
         "completion" => completion::describe(candidate),
         "file" => file::describe(candidate),
-        "paths" => paths::describe(candidate),
         _ => None,
     }
 }
@@ -143,7 +135,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
     match command {
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "file" => file::run(args, layout).map(|()| Outcome::Done),
-        "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
 }
@@ -166,7 +157,7 @@ mod tests {
 
     #[test]
     fn names_only_resolve_through_the_table() {
-        for name in ["completion", "file", "paths"] {
+        for name in ["completion", "file"] {
             assert_eq!(parse_name(name), Some(name));
         }
         // 名字不在表里就没有命令这一档：仍然是一个普通的别名词
@@ -180,7 +171,7 @@ mod tests {
         let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, vec!["completion", "file", "paths"]);
+        assert_eq!(names, vec!["completion", "file"]);
     }
 
     #[test]
@@ -199,7 +190,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("paths", &[], &layout).is_ok());
+        assert!(run("completion", &[], &layout).is_ok());
     }
 
     #[test]
@@ -209,7 +200,6 @@ mod tests {
             ("co", "completion"),
             ("com", "completion"),
             ("f", "file"),
-            ("p", "paths"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
             assert_eq!(ambiguous_name(typed), None, "{typed}");
@@ -222,17 +212,13 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("p", &[], &layout).is_ok());
+        assert!(run("c", &[], &layout).is_ok());
     }
 
     #[test]
     fn descriptions_come_from_the_same_table() {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
         assert_eq!(describe_name("file"), Some("edit alias files"));
-        assert_eq!(
-            describe_name("paths"),
-            Some("print the directories byk uses")
-        );
         assert_eq!(describe_name("sprout"), None);
     }
 }
