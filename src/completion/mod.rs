@@ -274,7 +274,6 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "file" => builtin::file::complete::complete(args, partial, layout),
-        "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
     }
 }
@@ -821,8 +820,8 @@ mod tests {
         let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
 
         assert!(resolved.candidates.contains(&"file".to_string()));
-        assert!(resolved.candidates.contains(&"completion".to_string()));
         assert!(!resolved.candidates.contains(&"add".to_string()));
+        assert!(!resolved.candidates.contains(&"completion".to_string()));
         assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
     }
 
@@ -833,10 +832,6 @@ mod tests {
 
         // `file` 之后是它自己的目标语法，不回到别名查找
         assert!(completions.iter().any(|c| c.starts_with("alias@")));
-        // `completion` 与 `file` 平级，不再是它的目标
-        for name in ["completion"] {
-            assert!(!completions.contains(&name.to_string()), "{name}");
-        }
     }
 
     #[test]
@@ -1477,10 +1472,6 @@ mod tests {
             format_candidate("file", true, false, None),
             "file\tedit alias files"
         );
-        assert_eq!(
-            describe_in("completion", false),
-            Some("manage shell completion")
-        );
     }
 
     #[test]
@@ -1593,25 +1584,19 @@ mod tests {
 
     #[test]
     fn delegate_to_byk_resolves_inside() {
-        // `byk csh <TAB>` 等同 `byk -c completion <TAB>`：byk 的命令行只能原地补
+        // `byk csh <TAB>` 交给 byk 自己的 `-c file` 补全：byk 的命令行只能原地补
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"csh": "byk -c completion ${...args}"}));
+        env.add_alias_file("tools", &json!({"csh": "byk -c file ${...args}"}));
 
         let args = words(&["csh", ""]);
         let target = delegation_target(&args, &env.layout).expect("target");
-        assert_eq!(target, words(&["byk", "-c", "completion"]));
+        assert_eq!(target, words(&["byk", "-c", "file"]));
         let inner = byk_target_words(&target, &args).expect("inner words");
-        assert_eq!(inner, words(&["-c", "completion", ""]));
-        assert_eq!(
-            candidates(&inner, &env.layout),
-            vec![
-                "install".to_string(),
-                "uninstall".to_string(),
-                "zsh".to_string(),
-                "bash".to_string(),
-                "fish".to_string(),
-                "powershell".to_string(),
-            ]
+        assert_eq!(inner, words(&["-c", "file", ""]));
+        assert!(
+            candidates(&inner, &env.layout)
+                .iter()
+                .any(|c| c.starts_with("alias@"))
         );
     }
 

@@ -1,7 +1,6 @@
-//! `byk -c completion`：当前 shell 的补全集成。
+//! 当前 shell 的补全集成共享核心：状态、安装/卸载与脚本候选协议，供 `cli.completion.*` 使用。
 //!
-//! 状态页与 `-h` 同一屏；`install` / `uninstall` 只改运行 byk 的那个 shell 的
-//! 启动文件；`<shell>` 纯输出注册脚本；`candidates` 是脚本运行时的补全协议。
+//! 只负责检测 shell、改启动文件与输出候选；参数校验与帮助在对象层。
 
 mod detect;
 mod rc;
@@ -15,81 +14,12 @@ use colored::Colorize;
 use detect::{Detected, Detection, Shell, Source};
 use rc::State;
 
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::output::help::{help_flag_candidates, help_options};
 use crate::output::table;
 use crate::utils::io::write_stdout;
 
-const USAGE: Text = Text::new(
-    "byk -c completion [OPTIONS] [COMMAND | <shell>]",
-    "byk -c completion [选项] [命令 | <shell>]",
-);
-
-pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
-    let Some((command, rest)) = args.split_first() else {
-        return help();
-    };
-
-    match command.as_str() {
-        "-h" | "--help" => {
-            if let Some(extra) = rest.first() {
-                return Err(trf!(
-                    "help takes no arguments, got {:?}",
-                    "help 不接受参数，多出 {:?}",
-                    extra
-                ));
-            }
-            help()
-        }
-        "install" => {
-            if help_requested(rest) {
-                help()
-            } else {
-                install(rest)
-            }
-        }
-        "uninstall" => {
-            if help_requested(rest) {
-                help()
-            } else {
-                uninstall(rest)
-            }
-        }
-        "candidates" => candidates(rest, layout),
-        shell => {
-            if let Some(extra) = rest.first() {
-                return Err(trf!(
-                    "`completion <shell>` takes one shell, got extra {:?}",
-                    "`completion <shell>` 只接受一个 shell，多出 {:?}",
-                    extra
-                ));
-            }
-            crate::completion::generate(shell)
-        }
-    }
-}
-
-fn help_requested(args: &[String]) -> bool {
-    matches!(args, [only] if only == "-h" || only == "--help")
-}
-
 /// 一屏说清：哪个 shell、改哪个文件、装没装，以及能做什么。
-fn help() -> Result<(), String> {
-    write_stdout(render_screen().as_bytes())
-}
-
-fn render_screen() -> String {
-    match status_block() {
-        Ok(status) => render_help(&status),
-        // 读不了不等于没有：用法照给，但把原因写在头顶，不能装作读过了
-        Err(error) => render_help(&format!(
-            "\n{}\n",
-            trf!("Status unavailable: {}", "无法读取状态：{}", error).dimmed()
-        )),
-    }
-}
-
 fn status_block() -> Result<String, String> {
     match target()? {
         Target::File { path, detected } => {
@@ -109,13 +39,7 @@ pub(crate) fn status_text() -> Result<String, String> {
     Ok(status_block()?.trim_start_matches('\n').to_string())
 }
 
-/// 一次 `install`：把当前 shell 的补全块写进启动文件；已有的旧块原地更新。
-fn install(args: &[String]) -> Result<(), String> {
-    expect_no_args("install", args)?;
-    install_current()
-}
-
-/// 不带旧 `-c` 参数检查的安装流程；对象路由与命令行共用。
+/// 把当前 shell 的补全块写进启动文件；已有的旧块原地更新。
 pub(crate) fn install_current() -> Result<(), String> {
     let (path, shell) = current_target()?;
     let current = rc::read(&path)?;
@@ -176,13 +100,7 @@ pub(crate) fn install_current() -> Result<(), String> {
     Ok(())
 }
 
-/// 一次 `uninstall`：摘掉当前 shell 启动文件里的补全块，其余内容原样保留。
-fn uninstall(args: &[String]) -> Result<(), String> {
-    expect_no_args("uninstall", args)?;
-    uninstall_current()
-}
-
-/// 不带旧 `-c` 参数检查的卸载流程；对象路由与命令行共用。
+/// 摘掉当前 shell 启动文件里的补全块，其余内容原样保留。
 pub(crate) fn uninstall_current() -> Result<(), String> {
     let (path, shell) = current_target()?;
     let Some(current) = rc::read(&path)? else {
@@ -282,7 +200,7 @@ fn candidates_help() -> String {
     ];
 
     let mut output = format!(
-        "\n{}\n\n{} byk -c completion candidates [OPTIONS] -- <words...>\n\n",
+        "\n{}\n\n{} byk cli.completion.candidates [OPTIONS] -- <words...>\n\n",
         tr!(
             "Print completion candidates for the generated shell scripts.",
             "为生成的 shell 补全脚本输出候选。"
@@ -292,102 +210,6 @@ fn candidates_help() -> String {
     output.push_str(&table::section(tr!("Options:", "选项:"), &options));
     output.push('\n');
     output
-}
-
-/// 补全说明：命令、shell 名与 candidates 的选项。
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    match candidate {
-        "install" => Some(tr!(
-            "Install shell completion into the current shell's startup file",
-            "把 shell 补全装进当前 shell 的启动文件"
-        )),
-        "uninstall" => Some(tr!(
-            "Remove shell completion from the current shell's startup file",
-            "从当前 shell 的启动文件移除 shell 补全"
-        )),
-        "candidates" => Some(tr!(
-            "Print completion candidates for the generated scripts",
-            "为生成的补全脚本输出候选"
-        )),
-        "zsh" | "bash" | "fish" | "powershell" | "pwsh" => Some(tr!(
-            "Print that shell's registration script",
-            "输出该 shell 的注册脚本"
-        )),
-        "--with-descriptions" => Some(tr!(
-            "Append a tab-separated hint after each candidate",
-            "每个候选后附一段制表符分隔的说明"
-        )),
-        "--after-space" => Some(tr!(
-            "Treat the cursor as sitting after a space",
-            "把光标视为停在一个空格之后"
-        )),
-        "--delegate" => Some(tr!(
-            "Hand a trailing-passthrough alias to the target command (zsh)",
-            "把透传尾参的别名交给目标命令处理（zsh）"
-        )),
-        "--help" | "-h" => Some(tr!("Show this help", "显示此帮助")),
-        _ => None,
-    }
-}
-
-/// 补全候选：命令名、shell 名或 candidates 后面的开关。
-pub(crate) fn complete(args: &[String], partial: &str, _layout: &PathLayout) -> Vec<String> {
-    let Some(command) = args.first().map(String::as_str) else {
-        if partial.starts_with('-') {
-            return help_flag_candidates(partial);
-        }
-        return ["install", "uninstall", "zsh", "bash", "fish", "powershell"]
-            .into_iter()
-            .filter(|candidate| candidate.starts_with(partial))
-            .map(str::to_string)
-            .collect();
-    };
-
-    if !partial.starts_with('-') {
-        return Vec::new();
-    }
-    let flags: &[&str] = match command {
-        "install" | "uninstall" => &["--help", "-h"],
-        "candidates" if !args.iter().any(|arg| arg == "--") => &[
-            "--with-descriptions",
-            "--after-space",
-            "--delegate",
-            "--help",
-            "-h",
-        ],
-        _ => return Vec::new(),
-    };
-    flags
-        .iter()
-        .filter(|flag| flag.starts_with(partial))
-        .map(|flag| (*flag).to_string())
-        .collect()
-}
-
-fn expect_no_args(command: &str, args: &[String]) -> Result<(), String> {
-    let Some(extra) = args.first() else {
-        return Ok(());
-    };
-    let base = trf!(
-        "`{}` takes no arguments: it always updates the startup file of the shell running byk",
-        "`{}` 不接受参数：它总是修改运行 byk 的那个 shell 的启动文件",
-        command
-    );
-    match Shell::parse(extra) {
-        Some(shell) => Err(format!(
-            "{base}\n{}",
-            trf!(
-                "Hint: run `byk -c completion {0}` from {1} to change {1} completion",
-                "提示：在 {1} 里运行 `byk -c completion {0}` 来修改 {1} 的补全",
-                command,
-                shell.name()
-            )
-        )),
-        None => Err(format!(
-            "{base}\n{}",
-            trf!("Hint: drop {:?}", "提示：去掉 {:?}", extra)
-        )),
-    }
 }
 
 /// 这次要改的东西：一个启动文件，或者「没有文件」——后者是正常结果，不是错误。
@@ -564,55 +386,6 @@ fn render_fields(fields: &[(&'static str, String, Tone)]) -> String {
     output
 }
 
-/// 状态页之后接用法与命令表；即使当前 shell 不可改，`<shell>` 与 `candidates` 仍可用。
-fn render_help(status: &str) -> String {
-    let commands = vec![
-        (
-            "install".to_string(),
-            tr!(
-                "Install shell completion into the current shell's startup file",
-                "把 shell 补全装进当前 shell 的启动文件"
-            ),
-        ),
-        (
-            "uninstall".to_string(),
-            tr!(
-                "Remove shell completion from the current shell's startup file",
-                "从当前 shell 的启动文件移除 shell 补全"
-            ),
-        ),
-        (
-            "candidates".to_string(),
-            tr!(
-                "Print completion candidates for the generated scripts",
-                "为生成的补全脚本输出候选"
-            ),
-        ),
-    ];
-    let shells = [(
-        "zsh, bash, fish, powershell".to_string(),
-        tr!(
-            "Print that shell's registration script",
-            "输出该 shell 的注册脚本"
-        ),
-    )];
-
-    let mut output = String::from(status);
-    output.push('\n');
-    output.push_str(&format!(
-        "{} {}\n\n",
-        tr!("Usage:", "用法:").green().bold(),
-        USAGE.get()
-    ));
-    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Shells:", "Shell:"), &shells));
-    output.push('\n');
-    output
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -710,63 +483,5 @@ mod tests {
         assert!(text.contains("Shell: unknown"), "{text}");
         assert!(text.contains("FilePath: (none)"), "{text}");
         assert!(text.contains("run byk from one of them"), "{text}");
-    }
-
-    #[test]
-    fn help_lists_commands_and_shells() {
-        let text = strip_ansi(&render_help(""));
-
-        assert!(text.contains("Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]"));
-        assert!(text.contains("  install "), "{text}");
-        assert!(text.contains("  uninstall "), "{text}");
-        assert!(text.contains("  candidates "), "{text}");
-        assert!(text.contains("zsh, bash, fish, powershell"), "{text}");
-        assert!(!text.contains("add completion"), "{text}");
-    }
-
-    #[test]
-    fn install_arguments_are_refused_before_touching_anything() {
-        let error = expect_no_args("install", &["bash".to_string()]).unwrap_err();
-        assert!(error.contains("`install` takes no arguments"), "{error}");
-        assert!(error.contains("from bash"), "{error}");
-
-        let error = expect_no_args("install", &["extra".to_string()]).unwrap_err();
-        assert!(error.contains("Hint: drop \"extra\""), "{error}");
-    }
-
-    #[test]
-    fn describes_commands_shells_and_protocol_flags() {
-        assert_eq!(
-            describe("install"),
-            Some("Install shell completion into the current shell's startup file")
-        );
-        assert_eq!(
-            describe("zsh"),
-            Some("Print that shell's registration script")
-        );
-        assert_eq!(
-            describe("--delegate"),
-            Some("Hand a trailing-passthrough alias to the target command (zsh)")
-        );
-        assert_eq!(describe("nope"), None);
-    }
-
-    #[test]
-    fn completes_commands_and_flags() {
-        let layout = PathLayout::from_dirs(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-        assert_eq!(
-            complete(&[], "", &layout),
-            vec!["install", "uninstall", "zsh", "bash", "fish", "powershell"]
-        );
-        assert_eq!(complete(&[], "i", &layout), vec!["install"]);
-        assert_eq!(
-            complete(&["install".to_string()], "-", &layout),
-            vec!["--help", "-h"]
-        );
-        assert_eq!(
-            complete(&["candidates".to_string()], "--w", &layout),
-            vec!["--with-descriptions"]
-        );
-        assert!(complete(&["bogus".to_string()], "-", &layout).is_empty());
     }
 }

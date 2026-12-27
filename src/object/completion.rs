@@ -1,4 +1,4 @@
-//! `cli.completion` 对象的函数：转发到现有补全实现，旧 `-c completion` 行为不变。
+//! `cli.completion` 对象的函数：参数校验后转发到共享核心。
 
 use super::params::{Param, Parsed};
 use super::{COMPLETION, help};
