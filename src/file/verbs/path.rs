@@ -30,7 +30,7 @@ mod tests {
     }
 
     fn alias() -> Scope {
-        Scope::Named("alias".into())
+        Scope::Alias
     }
 
     #[test]

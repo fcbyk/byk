@@ -11,11 +11,11 @@ use serde_json::Value;
 
 use super::ResolvedCompletion;
 use super::address::complete_address;
-use crate::model::{DEFAULT_DOMAIN, Description, PathLayout};
+use crate::model::{Description, PathLayout, Scope};
 use crate::object::params::{Param, split_named};
 use crate::object::{
-    ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, COMMAND_CURL, DOMAIN_ADD, DOMAIN_REMOVE, DOMAIN_SET, MAIN,
-    Match, Node, RESOLVE, RESOLVE_LEGACY, ROOTS, SKILL_INSTALL, match_node, resolve_node,
+    ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, COMMAND_CURL, MAIN, Match, Node, RESOLVE, RESOLVE_LEGACY,
+    ROOTS, SKILL_INSTALL, match_node, resolve_node,
 };
 
 /// 第一词是否走对象模式。
@@ -53,7 +53,7 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
     let Some(callable) = &node.call else {
         return empty();
     };
-    value_completion(node, callable.params, words, layout)
+    value_completion(node, callable.params, words)
 }
 
 /// `cli.command.curl` 的透传目标：`curl` 加已敲的参数（不含当前词）。
@@ -275,7 +275,6 @@ fn value_completion(
     node: &'static Node,
     params: &'static [Param],
     words: &[String],
-    layout: &PathLayout,
 ) -> ResolvedCompletion {
     // 含剩余参数的函数只按位置传值，v1 不补。
     if params.iter().any(|param| param.rest) {
@@ -315,7 +314,7 @@ fn value_completion(
             return empty();
         }
         let name = params[index].name;
-        let candidates = param_values(node, &params[index], layout)
+        let candidates = param_values(node, &params[index])
             .into_iter()
             .filter(|value| value.starts_with(value_prefix))
             .map(|value| format!("{name}={value}"))
@@ -343,7 +342,7 @@ fn value_completion(
         if is_path_param(node, param.name) {
             result.files_fallback = true;
         } else {
-            result.candidates = param_values(node, param, layout)
+            result.candidates = param_values(node, param)
                 .into_iter()
                 .filter(|value| value.starts_with(current.as_str()))
                 .collect();
@@ -361,37 +360,28 @@ fn value_completion(
 }
 
 /// 某个参数的候选值：静态枚举/布尔优先，其次按函数与参数名补动态值。
-fn param_values(node: &'static Node, param: &Param, layout: &PathLayout) -> Vec<String> {
+fn param_values(node: &'static Node, param: &Param) -> Vec<String> {
     let static_values = static_values(param);
     if !static_values.is_empty() {
         return static_values.into_iter().map(str::to_string).collect();
     }
-    dynamic_values(node, param.name, layout)
+    dynamic_values(node, param.name)
 }
 
-/// 动态值来源：域名参数列已有域；`domain.remove` 排除默认域，`domain.set` 与
-/// `alias.paths domain` 包含默认域。
-fn dynamic_values(node: &'static Node, param: &str, layout: &PathLayout) -> Vec<String> {
-    let include_default = (std::ptr::eq(node, &ALIAS_PATHS) && param == "domain")
-        || (std::ptr::eq(node, &DOMAIN_SET) && param == "name");
-    let exclude_default = std::ptr::eq(node, &DOMAIN_REMOVE) && param == "name";
-    if !include_default && !exclude_default {
-        return Vec::new();
+/// 动态值来源：`alias.paths domain` 列固定两个域，全局目录在前。
+fn dynamic_values(node: &'static Node, param: &str) -> Vec<String> {
+    if std::ptr::eq(node, &ALIAS_PATHS) && param == "domain" {
+        return vec![
+            Scope::Alias.name().to_string(),
+            Scope::Work.name().to_string(),
+        ];
     }
-    layout
-        .domains()
-        .names()
-        .filter(|name| include_default || *name != DEFAULT_DOMAIN)
-        .map(str::to_string)
-        .collect()
+    Vec::new()
 }
 
 /// 路径参数交给 shell 原生文件补全。
 fn is_path_param(node: &'static Node, param: &str) -> bool {
-    param == "path"
-        && (std::ptr::eq(node, &SKILL_INSTALL)
-            || std::ptr::eq(node, &DOMAIN_ADD)
-            || std::ptr::eq(node, &DOMAIN_SET))
+    param == "path" && std::ptr::eq(node, &SKILL_INSTALL)
 }
 
 /// 参数类型的静态取值：`a | b` 拆枚举，`boolean` 给 true/false，其余类型不补。

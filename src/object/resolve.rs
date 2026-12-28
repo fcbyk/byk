@@ -53,7 +53,7 @@ fn legacy_resolve_text(args: &[String], layout: &PathLayout) -> Result<String, S
             first
         ));
     };
-    let Some(file_key) = crate::resolve::parse_scope_value(layout, head) else {
+    let Some(file_key) = crate::resolve::parse_scope_value(head) else {
         return Err(trf!(
             "invalid scope: {} (expected DOMAIN@NAME)",
             "无效作用域：{}（应为 DOMAIN@NAME）",

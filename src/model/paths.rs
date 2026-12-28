@@ -1,13 +1,12 @@
 //! CLI 持久化目录布局。
 //!
-//! byk 自己只碰家目录（`~/.byk`）；默认域的根在 `~/.byk/alias`，其余域由
-//! `~/.byk/cli/byk.config.json` 的 `domains` 登记，名字与根都放在 [`Domains`] 里。
+//! byk 自己只碰家目录（`~/.byk`）；全局别名目录固定在 `~/.byk/alias/`，与当前目录
+//! （`work`）一起构成仅有的两个域。配置只保存 `lang`、`net.github` 等设置。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::config::Config;
-use super::domain::{DOMAINS_KEY, Domains, parse_domains};
-use super::{DEFAULT_DOMAIN, Scope};
+use super::scope::Scope;
 use crate::i18n::{self, Lang, tr};
 
 /// CLI Home 里的 `cli` 目录：byk 自身的文件落在里面。
@@ -21,10 +20,8 @@ const LOCK_FILE: &str = "byk.lock.json";
 
 pub struct PathLayout {
     pub root_dir: PathBuf,
+    alias_dir: PathBuf,
     config: Config,
-    domains: Domains,
-    /// `byk.config.json` 里被跳过的域条目；由 `check` 负责显示。
-    domain_warnings: Vec<String>,
 }
 
 impl PathLayout {
@@ -49,21 +46,16 @@ impl PathLayout {
         Self::from_dirs(root_dir, alias_dir)
     }
 
-    /// 指定根与默认域目录；测试与需要自定义布局的调用方使用。
+    /// 指定根与别名目录；测试使用自定义根目录隔离家目录。
     ///
-    /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报，
-    /// 这里只拿它派生域名。
+    /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报。
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
-        // 语言先定，后面域解析拼出来的警告才是对的语言。
         i18n::set(Lang::from_setting(config.text("lang").as_deref()));
-        let mut domains = Domains::with_default(DEFAULT_DOMAIN, alias_dir);
-        let domain_warnings = load_domains(&mut domains, &config);
         Self {
             root_dir,
+            alias_dir,
             config,
-            domains,
-            domain_warnings,
         }
     }
 
@@ -72,38 +64,16 @@ impl PathLayout {
         &self.config
     }
 
-    /// `byk.config.json` 里被跳过的域条目。
-    pub(crate) fn domain_warnings(&self) -> &[String] {
-        &self.domain_warnings
-    }
-
-    pub(crate) fn domains(&self) -> &Domains {
-        &self.domains
-    }
-
-    /// 测试专用：往注册表里插域，验证多域下的解析。
-    #[cfg(test)]
-    pub(crate) fn domains_mut(&mut self) -> &mut Domains {
-        &mut self.domains
-    }
-
-    /// 默认域（CLI 别名目录）。
+    /// 全局别名目录 `~/.byk/alias/`。
     pub fn alias_dir(&self) -> PathBuf {
-        self.domains
-            .root(DEFAULT_DOMAIN)
-            .unwrap_or(Path::new(""))
-            .to_path_buf()
+        self.alias_dir.clone()
     }
 
-    pub(crate) fn default_scope(&self) -> Scope {
-        self.domains.default_scope()
-    }
-
-    /// 某个域对应的根目录；`work` 取当前目录。
+    /// 域对应的根目录；`work` 取当前目录，`alias` 固定为全局别名目录。
     pub(crate) fn root_of(&self, scope: &Scope) -> Option<PathBuf> {
         match scope {
             Scope::Work => std::env::current_dir().ok(),
-            Scope::Named(name) => self.domains.root(name).map(Path::to_path_buf),
+            Scope::Alias => Some(self.alias_dir()),
         }
     }
 
@@ -119,16 +89,6 @@ impl PathLayout {
     pub fn lock_path(&self) -> PathBuf {
         self.root_dir.join(CLI_DIR).join(LOCK_FILE)
     }
-}
-
-/// 把 `byk.config.json` 的 `domains` 灌进注册表，返回被跳过条目的警告。
-fn load_domains(domains: &mut Domains, config: &Config) -> Vec<String> {
-    let (specs, warnings) = parse_domains(config.raw().get(DOMAINS_KEY));
-    for spec in specs {
-        // 同名（`alias`）覆盖 `with_default` 建的那条：这正是「把默认域指到别处」
-        domains.insert(&spec.name, spec.root, spec.merge);
-    }
-    warnings
 }
 
 #[cfg(test)]
@@ -176,17 +136,18 @@ mod tests {
     }
 
     #[test]
-    fn default_domain_root_is_the_alias_directory() {
+    fn alias_root_is_the_alias_directory() {
         let layout = PathLayout::with_name("fcbyk_test_paths5");
         let home = dirs::home_dir().unwrap();
 
         assert_eq!(
-            layout.domains().root(DEFAULT_DOMAIN),
-            Some(home.join(".fcbyk_test_paths5").join("alias").as_path())
+            layout.alias_dir(),
+            home.join(".fcbyk_test_paths5").join("alias")
         );
         assert_eq!(
-            layout.default_scope(),
-            Scope::Named(DEFAULT_DOMAIN.to_string())
+            layout.root_of(&Scope::Alias),
+            Some(home.join(".fcbyk_test_paths5").join("alias"))
         );
+        assert!(layout.root_of(&Scope::Work).is_some());
     }
 }

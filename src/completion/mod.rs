@@ -111,7 +111,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     let scoped: Vec<(crate::model::Scope, &str, &String)> = candidates
         .iter()
         .filter_map(|candidate| {
-            let (scope, rest) = layout.domains().parse(candidate)?;
+            let (scope, rest) = crate::model::Scope::parse(candidate)?;
             (!rest.contains('.')).then_some((scope, rest, candidate))
         })
         .collect();
@@ -126,7 +126,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
             .into_iter()
             .chain(resolve::list_alias_files(
                 &layout.alias_dir(),
-                &layout.default_scope(),
+                &crate::model::Scope::Alias,
             ))
             .map(|(key, path)| (key, display_path(&path)))
             .collect();
@@ -1195,11 +1195,12 @@ mod tests {
         );
 
         let alias = candidates(&words(&["alias."]), &env.layout);
-        assert!(alias.contains(&"alias.domain".to_string()));
         assert!(alias.contains(&"alias.help".to_string()));
+        assert!(alias.contains(&"alias.file".to_string()));
+        assert!(!alias.contains(&"alias.domain".to_string()));
         let nested = candidates(&words(&["cli.alias."]), &env.layout);
-        assert!(nested.contains(&"cli.alias.domain".to_string()));
         assert!(nested.contains(&"cli.alias.legacyResolve".to_string()));
+        assert!(!nested.contains(&"cli.alias.domain".to_string()));
     }
 
     #[test]
@@ -1278,17 +1279,6 @@ mod tests {
             candidates(&words(&["cli.completion.script", ""]), &env.layout),
             vec!["zsh", "bash", "fish", "powershell", "pwsh", "shell="]
         );
-        assert_eq!(
-            candidates(&words(&["alias.domain.list", ""]), &env.layout),
-            vec!["text", "json", "format="]
-        );
-        assert_eq!(
-            candidates(
-                &words(&["alias.domain.add", "proj", "~/p", ""]),
-                &env.layout
-            ),
-            vec!["true", "false", "merge="]
-        );
     }
 
     #[test]
@@ -1321,12 +1311,19 @@ mod tests {
     fn named_parameter_names_are_completed_and_marked_no_space() {
         let env = TestEnv::new();
         let resolved = resolve_completion(&words(&["alias.paths", ""]), &env.layout);
-        assert_eq!(resolved.candidates, vec!["alias", "domain=", "format="]);
+        assert_eq!(
+            resolved.candidates,
+            vec!["alias", "work", "domain=", "format="]
+        );
         assert!(resolved.no_space.contains("domain="));
         assert!(resolved.no_space.contains("format="));
         assert_eq!(
             candidates(&words(&["alias.paths", "a"]), &env.layout),
             vec!["alias"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.paths", "w"]), &env.layout),
+            vec!["work"]
         );
 
         assert_eq!(
@@ -1341,14 +1338,6 @@ mod tests {
             candidates(&words(&["alias.paths", "format="]), &env.layout),
             vec!["format=text", "format=json"]
         );
-        assert_eq!(
-            candidates(&words(&["alias.domain.add", ""]), &env.layout),
-            vec!["name=", "path=", "merge="]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.domain.add", "proj", ""]), &env.layout),
-            vec!["path=", "merge="]
-        );
         // 含剩余参数的函数不补 name=
         assert!(
             !candidates(&words(&["alias.file", ""]), &env.layout)
@@ -1358,40 +1347,16 @@ mod tests {
     }
 
     #[test]
-    fn domain_parameter_values_complete_existing_domains() {
-        let mut env = TestEnv::new();
-        env.layout
-            .domains_mut()
-            .insert("ops", std::path::PathBuf::from("/tmp/ops"), true);
-        env.layout
-            .domains_mut()
-            .insert("proj", std::path::PathBuf::from("/tmp/proj"), false);
+    fn domain_parameter_values_complete_fixed_domains() {
+        let env = TestEnv::new();
 
         assert_eq!(
-            candidates(&words(&["alias.paths", ""]), &env.layout),
-            vec!["alias", "ops", "proj", "domain=", "format="]
+            candidates(&words(&["alias.paths", "domain=a"]), &env.layout),
+            vec!["domain=alias"]
         );
         assert_eq!(
-            candidates(&words(&["alias.paths", "o"]), &env.layout),
-            vec!["ops"]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.paths", "domain=o"]), &env.layout),
-            vec!["domain=ops"]
-        );
-        // domain.remove 排除默认域 alias
-        assert_eq!(
-            candidates(&words(&["alias.domain.remove", ""]), &env.layout),
-            vec!["ops", "proj", "name="]
-        );
-        // domain.set 包含默认域 alias
-        assert_eq!(
-            candidates(&words(&["alias.domain.set", ""]), &env.layout),
-            vec!["alias", "ops", "proj", "name=", "path=", "merge="]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.domain.set", "name=o"]), &env.layout),
-            vec!["name=ops"]
+            candidates(&words(&["alias.paths", "domain=w"]), &env.layout),
+            vec!["domain=work"]
         );
     }
 
@@ -1409,14 +1374,6 @@ mod tests {
         let resolved = resolve_completion(&words(&["cli.skill.install", "dir", ""]), &env.layout);
         assert!(!resolved.files_fallback);
         assert_eq!(resolved.candidates, vec!["true", "false", "force="]);
-
-        let resolved = resolve_completion(&words(&["alias.domain.add", "proj", ""]), &env.layout);
-        assert!(resolved.files_fallback);
-        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
-
-        let resolved = resolve_completion(&words(&["alias.domain.set", "proj", ""]), &env.layout);
-        assert!(resolved.files_fallback);
-        assert_eq!(resolved.candidates, vec!["path=", "merge="]);
 
         // 命名形式 `path=...` 暂不委派给 shell 文件补全
         let resolved = resolve_completion(&words(&["cli.skill.install", "path=x"]), &env.layout);

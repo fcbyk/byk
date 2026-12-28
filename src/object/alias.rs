@@ -1,4 +1,4 @@
-//! `cli.alias`：别名相关操作对象（检查别名文件、解析别名、文件域）。
+//! `cli.alias`：别名相关操作对象（检查别名文件、解析别名、编辑别名文件）。
 
 use super::params::Parsed;
 use super::{ALIAS, help};
@@ -56,7 +56,7 @@ mod tests {
             text.contains("alias.run(scope: string, ...args: string[])"),
             "{text}"
         );
-        assert!(text.contains("alias.domain"), "{text}");
+        assert!(!text.contains("alias.domain"), "{text}");
         assert!(
             text.contains(
                 "# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"

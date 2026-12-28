@@ -476,7 +476,7 @@ fn parse_alias_file(
 
     Some(AliasFile {
         key: file_key,
-        scope: scope.clone(),
+        scope: *scope,
         aliases: filtered,
         path: source_path,
         inherited_cwd,
@@ -619,15 +619,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ops.byk.json"), "{}").unwrap();
 
-        let files = list_alias_files(dir.path(), &Scope::Named("alias".into()));
+        let files = list_alias_files(dir.path(), &Scope::Alias);
         assert_eq!(files[0].0, "alias@ops");
-        assert!(
-            list_alias_files(
-                Path::new("/nonexistent/byk-test-dir"),
-                &Scope::Named("alias".into())
-            )
-            .is_empty()
-        );
+        assert!(list_alias_files(Path::new("/nonexistent/byk-test-dir"), &Scope::Alias).is_empty());
     }
 
     #[test]
@@ -650,7 +644,7 @@ mod tests {
         std::fs::write(temp.path().join("tool.json"), r#"{"dir": "echo hi"}"#).unwrap();
         std::fs::write(temp.path().join("tools.byk.json"), r#""tool.json""#).unwrap();
 
-        let result = scan_alias_files(temp.path(), &Scope::Named("alias".into()), &VarTable::new());
+        let result = scan_alias_files(temp.path(), &Scope::Alias, &VarTable::new());
 
         assert!(result.files.is_empty());
         assert!(result.diagnostics.iter().any(|diagnostic| {

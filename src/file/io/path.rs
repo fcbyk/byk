@@ -15,7 +15,7 @@ pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
     }
 }
 
-/// 按域解析目标路径；`work` 取当前目录，命名域查注册表。
+/// 按域解析目标路径；`work` 取当前目录，`alias` 取全局别名目录。
 pub(crate) fn resolve_target(
     scope: &Scope,
     stem: &str,
@@ -37,12 +37,7 @@ pub(crate) fn not_found_message(
 ) -> String {
     let mut message = trf!("File not found: {}", "文件不存在：{}", target.display());
 
-    for other in std::iter::once(Scope::Work).chain(
-        layout
-            .domains()
-            .names()
-            .map(|name| Scope::Named(name.to_string())),
-    ) {
+    for other in [Scope::Work, Scope::Alias] {
         if &other == scope {
             continue;
         }
@@ -72,20 +67,16 @@ mod tests {
     use super::*;
     use crate::file::spec::{Invocation, UsageError, Verb, describe_verb, parse, split_head};
 
-    fn layout() -> PathLayout {
-        PathLayout::from_dirs(PathBuf::from("/base"), PathBuf::from("/base/alias"))
-    }
-
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
     }
 
     fn parse_ok(token: &str, values: &[&str]) -> Invocation {
-        parse(&layout(), token, &args(values)).expect("expected a command")
+        parse(token, &args(values)).expect("expected a command")
     }
 
     fn parse_err(token: &str, values: &[&str]) -> UsageError {
-        parse(&layout(), token, &args(values)).expect_err("expected an error")
+        parse(token, &args(values)).expect_err("expected an error")
     }
 
     #[test]
@@ -93,7 +84,7 @@ mod tests {
         assert_eq!(
             parse_ok("alias@ops", &["init"]),
             Invocation {
-                scope: Scope::Named("alias".into()),
+                scope: Scope::Alias,
                 stem: "ops".into(),
                 verb: Verb::Init,
                 args: Vec::new(),
@@ -125,7 +116,7 @@ mod tests {
         assert_eq!(
             parse_ok("alias@ops", &[]),
             Invocation {
-                scope: Scope::Named("alias".into()),
+                scope: Scope::Alias,
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: Vec::new(),
@@ -144,7 +135,7 @@ mod tests {
         assert_eq!(
             parse_ok("alias@ops", &["init", "-h"]),
             Invocation {
-                scope: Scope::Named("alias".into()),
+                scope: Scope::Alias,
                 stem: "ops".into(),
                 verb: Verb::Help,
                 args: vec!["init".into()],
@@ -173,7 +164,7 @@ mod tests {
             "alias@ops.",
         ] {
             assert_eq!(
-                parse(&layout(), token, &[]),
+                parse(token, &[]),
                 Err(UsageError::UnknownTarget(token.to_string())),
                 "{token}"
             );
@@ -204,7 +195,7 @@ mod tests {
     fn a_bare_word_is_not_a_file() {
         // 文件地址必须带 `@`：内置命令（`config` / `completion` 等）由 `-c` 接走，裸词到这里就是错
         assert_eq!(
-            parse(&layout(), "file", &args(&["list"])),
+            parse("file", &args(&["list"])),
             Err(UsageError::UnknownTarget("file".to_string()))
         );
     }
@@ -212,16 +203,13 @@ mod tests {
     #[test]
     fn double_at_keeps_its_scope() {
         // 三级前缀不能把 `alias@file` 的 Global 语义带歪
-        assert_eq!(
-            parse_ok("alias@config", &["init"]).scope,
-            Scope::Named("alias".into())
-        );
+        assert_eq!(parse_ok("alias@config", &["init"]).scope, Scope::Alias);
     }
 
     #[test]
     fn only_scoped_tokens_are_file_addresses() {
-        assert!(split_head(&layout(), "alias@config").is_some());
-        assert!(split_head(&layout(), "config").is_none());
+        assert!(split_head("alias@config").is_some());
+        assert!(split_head("config").is_none());
     }
 
     #[test]
@@ -257,7 +245,7 @@ mod tests {
         assert_eq!(
             parse_ok("alias@ops", &["destroy"]),
             Invocation {
-                scope: Scope::Named("alias".into()),
+                scope: Scope::Alias,
                 stem: "ops".into(),
                 verb: Verb::Destroy,
                 args: Vec::new(),

@@ -19,7 +19,7 @@ pub(crate) fn destination(
     let base = layout
         .root_of(scope)
         .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
-    // 命名域的根可能还不存在；`work` 就是当前目录，不需要建
+    // `alias` 目录可能还不存在；`work` 就是当前目录，不需要建
     if !matches!(scope, Scope::Work) {
         fs::create_dir_all(&base).map_err(|e| {
             trf!(

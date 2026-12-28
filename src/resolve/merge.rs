@@ -210,7 +210,7 @@ pub struct LoadedAliases {
     pub report: DiagnosticReport,
 }
 
-/// 扫描当前目录与默认域，只返回合并配置。
+/// 扫描当前目录与全局别名目录，只返回合并配置。
 ///
 /// 每次调用都重新扫描：几十个文件的扫描以毫秒计，不值得为此维护缓存状态。
 pub fn load_merged(layout: &PathLayout) -> MergedConfig {
@@ -249,7 +249,7 @@ pub(crate) fn load_merged_aliases_at(
     (merged, scanned.files)
 }
 
-/// `all` 为假时只扫参与合并的域（执行路径）；为真时连不参与的一起扫（检查路径）。
+/// `all` 为假时只扫参与合并的文件（执行路径）；为真时锁开启后也扫 `work`（检查路径）。
 fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
@@ -258,10 +258,7 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     if all || !layout.config().lock_enabled() {
         scans.push(scan_alias_files(cwd, &Scope::Work, &vars));
     }
-    for domain in scanned_domains(layout, all) {
-        let scope = Scope::Named(domain.name.clone());
-        scans.push(scan_alias_files(&domain.root, &scope, &vars));
-    }
+    scans.push(scan_alias_files(&layout.alias_dir(), &Scope::Alias, &vars));
 
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
@@ -308,15 +305,6 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     LoadedAliases {
         merged: merge_at(&scanned.files),
         report: scanned.report,
-    }
-}
-
-// `all` 为真时连不参与合并的域一起扫（检查路径），为假时只扫参与合并的域（执行路径）。
-fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
-    if all {
-        layout.domains().iter().collect()
-    } else {
-        layout.domains().merge_domains().collect()
     }
 }
 

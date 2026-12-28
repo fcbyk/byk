@@ -1,12 +1,12 @@
 //! 别名文件完整性锁：快照、锁文件校验与差异比较。
 //!
 //! 锁文件原始字节的哈希记在 `byk.config.json` 的 `lock` 字段里，必须先过这一关
-//! 才解析锁文件；文件集合只覆盖已登记的非 `work` 域。
+//! 才解析锁文件；只锁全局别名目录（`alias` 域），`work` 永远不进锁。
 
 pub(crate) mod lock;
 pub(crate) mod report;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,11 +18,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::{tr, trf};
-use crate::model::{Config, PathLayout, Scope};
+use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
-const LOCK_VERSION: u32 = 1;
+const LOCK_VERSION: u32 = 2;
 
 /// 一个受保护文件的记录：普通文件只存哈希，链接文件附带目标路径与目标哈希。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,13 +36,12 @@ pub(crate) enum FileRecord {
     },
 }
 
-/// `byk.lock.json` 的结构；字段顺序即写盘顺序，`domains` 用 BTreeMap 保证稳定。
+/// `byk.lock.json` 的结构；字段顺序即写盘顺序，`files` 用 BTreeMap 保证稳定。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LockFile {
     pub(crate) version: u32,
     pub(crate) generated_at: i64,
-    pub(crate) config: String,
-    pub(crate) domains: BTreeMap<String, BTreeMap<String, FileRecord>>,
+    pub(crate) files: BTreeMap<String, FileRecord>,
     pub(crate) total: String,
 }
 
@@ -55,14 +54,12 @@ pub(crate) struct LockFileFailure {
     pub(crate) actual: Option<String>,
 }
 
-/// 当前磁盘与锁文件记录之间的差异；名称统一写成 `<domain>: <filename>`。
+/// 当前磁盘与锁文件记录之间的差异；名称是别名文件名。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Diff {
     pub(crate) modified: Vec<String>,
     pub(crate) deleted: Vec<String>,
     pub(crate) added: Vec<String>,
-    pub(crate) config_changed: bool,
-    pub(crate) config_error: Option<String>,
     pub(crate) total_mismatch: bool,
 }
 
@@ -81,7 +78,7 @@ pub(crate) enum CheckResult {
     Verified(Verified),
 }
 
-/// 非 `work` 的文件作用域校验结果；只比对目标文件自身（链接含目标）。
+/// 文件作用域校验结果；只比对目标文件自身（链接含目标）。
 pub(crate) enum ScopeCheck {
     Allowed,
     LockFileFailed,
@@ -89,8 +86,6 @@ pub(crate) enum ScopeCheck {
     NotRecorded {
         label: String,
         path: PathBuf,
-        /// 锁文件里是否登记了该域。
-        domain_recorded: bool,
     },
     /// 锁文件里有记录，但磁盘上已没有这个文件。
     Missing {
@@ -106,11 +101,6 @@ pub(crate) enum ScopeCheck {
 struct LoadedLock {
     lock: LockFile,
     file_hash: String,
-}
-
-struct CurrentState {
-    config_hash: Result<String, String>,
-    domains: BTreeMap<String, BTreeMap<String, Result<FileRecord, String>>>,
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
@@ -143,49 +133,25 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn domains_config_hash(config: &Config) -> Result<String, String> {
-    let domains = config.domains_subtree()?;
-    let text = serde_json::to_string(&domains).map_err(|e| {
-        trf!(
-            "Failed to serialize domain config: {}",
-            "序列化域配置失败：{}",
-            e
-        )
-    })?;
-    Ok(sha256_hex(text.as_bytes()))
-}
-
 /// 生成一份新快照；任一候选文件/链接目标读取失败都返回错误，不产出半份数据。
-pub(crate) fn snapshot_bytes(
-    layout: &PathLayout,
-    config: &Config,
-    now: i64,
-) -> Result<(LockFile, Vec<u8>), String> {
-    let config_hash = domains_config_hash(config)
-        .map_err(|e| trf!("Cannot hash domain config: {}", "无法计算域配置哈希：{}", e))?;
-    let mut domains = BTreeMap::new();
-
-    for domain in layout.domains().iter() {
-        let mut files = BTreeMap::new();
-        for (name, path) in candidate_entries(&domain.root) {
-            let record = file_record(&path).map_err(|reason| {
-                trf!(
-                    "Cannot snapshot {}: {}",
-                    "无法生成 {} 的快照：{}",
-                    path.display(),
-                    reason
-                )
-            })?;
-            files.insert(name, record);
-        }
-        domains.insert(domain.name.clone(), files);
+pub(crate) fn snapshot_bytes(layout: &PathLayout, now: i64) -> Result<(LockFile, Vec<u8>), String> {
+    let mut files = BTreeMap::new();
+    for (name, path) in candidate_entries(&layout.alias_dir()) {
+        let record = file_record(&path).map_err(|reason| {
+            trf!(
+                "Cannot snapshot {}: {}",
+                "无法生成 {} 的快照：{}",
+                path.display(),
+                reason
+            )
+        })?;
+        files.insert(name, record);
     }
 
     let mut lock = LockFile {
         version: LOCK_VERSION,
         generated_at: now,
-        config: config_hash,
-        domains,
+        files,
         total: String::new(),
     };
     lock.total = compute_total(&lock);
@@ -201,41 +167,27 @@ fn serialize_lock(lock: &LockFile) -> Result<Vec<u8>, String> {
 }
 
 fn compute_total(lock: &LockFile) -> String {
-    total_for(&lock.config, &lock.domains)
+    total_for(&lock.files)
 }
 
-fn total_for(
-    config_hash: &str,
-    domains: &BTreeMap<String, BTreeMap<String, FileRecord>>,
-) -> String {
+fn total_for(files: &BTreeMap<String, FileRecord>) -> String {
     let mut input = Vec::new();
-    field(&mut input, "config");
-    field(&mut input, config_hash);
-
-    for (domain, files) in domains {
-        for (filename, record) in files {
-            match record {
-                FileRecord::Hash(hash) => {
-                    field(&mut input, "file");
-                    field(&mut input, domain);
-                    field(&mut input, filename);
-                    field(&mut input, hash);
-                }
-                FileRecord::Link {
-                    file,
-                    target,
-                    target_hash,
-                } => {
-                    field(&mut input, "file");
-                    field(&mut input, domain);
-                    field(&mut input, filename);
-                    field(&mut input, file);
-                    field(&mut input, "link");
-                    field(&mut input, domain);
-                    field(&mut input, filename);
-                    field(&mut input, target);
-                    field(&mut input, target_hash);
-                }
+    for (filename, record) in files {
+        field(&mut input, "file");
+        field(&mut input, filename);
+        match record {
+            FileRecord::Hash(hash) => {
+                field(&mut input, hash);
+            }
+            FileRecord::Link {
+                file,
+                target,
+                target_hash,
+            } => {
+                field(&mut input, file);
+                field(&mut input, "link");
+                field(&mut input, target);
+                field(&mut input, target_hash);
             }
         }
     }
@@ -443,23 +395,15 @@ fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFa
     }))
 }
 
-fn collect_current(layout: &PathLayout) -> CurrentState {
-    let config_hash = domains_config_hash(layout.config());
-    let mut domains = BTreeMap::new();
-    for domain in layout.domains().iter() {
-        let mut files = BTreeMap::new();
-        for (name, path) in candidate_entries(&domain.root) {
-            files.insert(name, file_record(&path));
-        }
-        domains.insert(domain.name.clone(), files);
+fn collect_current(layout: &PathLayout) -> BTreeMap<String, Result<FileRecord, String>> {
+    let mut files = BTreeMap::new();
+    for (name, path) in candidate_entries(&layout.alias_dir()) {
+        files.insert(name, file_record(&path));
     }
-    CurrentState {
-        config_hash,
-        domains,
-    }
+    files
 }
 
-/// 完整校验：锁文件防篡改 → 解析 → 配置/文件/链接目标/total 比对。
+/// 完整校验：锁文件防篡改 → 解析 → 文件/链接目标/total 比对。
 pub(crate) fn check_full(layout: &PathLayout) -> CheckResult {
     let loaded = match load_valid_lock(layout) {
         Ok(Some(loaded)) => loaded,
@@ -499,63 +443,31 @@ fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout)
     let current = collect_current(layout);
     let mut diff = Diff::default();
 
-    match &current.config_hash {
-        Ok(hash) if hash == &lock.config => {}
-        Ok(_) => diff.config_changed = true,
-        Err(error) => {
-            diff.config_changed = true;
-            diff.config_error = Some(error.clone());
-        }
-    }
-
     let mut all_records_ok = true;
-    let mut current_records: BTreeMap<String, BTreeMap<String, FileRecord>> = BTreeMap::new();
-    for (domain, files) in &current.domains {
-        let mut records = BTreeMap::new();
-        for (filename, result) in files {
-            match result {
-                Ok(record) => {
-                    records.insert(filename.clone(), record.clone());
-                }
-                Err(_) => all_records_ok = false,
+    let mut current_records = BTreeMap::new();
+    for (filename, result) in &current {
+        match result {
+            Ok(record) => {
+                current_records.insert(filename.clone(), record.clone());
             }
-        }
-        current_records.insert(domain.clone(), records);
-    }
-
-    let domain_names: BTreeSet<&String> =
-        lock.domains.keys().chain(current.domains.keys()).collect();
-    for domain in domain_names {
-        let locked = lock.domains.get(domain);
-        let current_files = current.domains.get(domain);
-
-        if let Some(locked_files) = locked {
-            for (filename, locked_record) in locked_files {
-                let label = format!("{domain}: {filename}");
-                match current_files.and_then(|files| files.get(filename)) {
-                    None => diff.deleted.push(label),
-                    Some(Ok(current_record)) if current_record == locked_record => {}
-                    Some(Ok(_)) | Some(Err(_)) => diff.modified.push(label),
-                }
-            }
-        }
-
-        if let Some(files) = current_files {
-            for filename in files.keys() {
-                if locked
-                    .and_then(|locked_files| locked_files.get(filename))
-                    .is_none()
-                {
-                    diff.added.push(format!("{domain}: {filename}"));
-                }
-            }
+            Err(_) => all_records_ok = false,
         }
     }
 
-    let current_total = match (&current.config_hash, all_records_ok) {
-        (Ok(config_hash), true) => Some(total_for(config_hash, &current_records)),
-        _ => None,
-    };
+    for (filename, locked_record) in &lock.files {
+        match current.get(filename) {
+            None => diff.deleted.push(filename.clone()),
+            Some(Ok(current_record)) if current_record == locked_record => {}
+            Some(Ok(_)) | Some(Err(_)) => diff.modified.push(filename.clone()),
+        }
+    }
+    for filename in current.keys() {
+        if !lock.files.contains_key(filename) {
+            diff.added.push(filename.clone());
+        }
+    }
+
+    let current_total = all_records_ok.then(|| total_for(&current_records));
     let total_mismatch = current_total
         .as_ref()
         .is_none_or(|total| total != &lock.total);
@@ -564,8 +476,6 @@ fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout)
     let consistent = diff.modified.is_empty()
         && diff.deleted.is_empty()
         && diff.added.is_empty()
-        && !diff.config_changed
-        && diff.config_error.is_none()
         && !total_mismatch;
 
     Verified {
@@ -595,14 +505,9 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
     } else {
         format!("{stem}.byk.json")
     };
-    let label = format!("{}: {filename}", scope.name());
-    let Some(root) = layout.root_of(scope) else {
-        return ScopeCheck::Allowed;
-    };
-    let path = root.join(&filename);
-
-    let domain = loaded.lock.domains.get(scope.name());
-    let record = domain.and_then(|files| files.get(&filename));
+    let label = filename.clone();
+    let path = layout.alias_dir().join(&filename);
+    let record = loaded.lock.files.get(&filename);
     match fs::symlink_metadata(&path) {
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -620,11 +525,7 @@ pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> Sco
         }
     }
     let Some(record) = record else {
-        return ScopeCheck::NotRecorded {
-            label,
-            path,
-            domain_recorded: domain.is_some(),
-        };
+        return ScopeCheck::NotRecorded { label, path };
     };
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -714,8 +615,8 @@ mod tests {
         (layout_at(root), file)
     }
 
-    fn write_lock(layout: &PathLayout, config: &Config, now: i64) -> LockFile {
-        let (lock, bytes) = snapshot_bytes(layout, config, now).unwrap();
+    fn write_lock(layout: &PathLayout, now: i64) -> LockFile {
+        let (lock, bytes) = snapshot_bytes(layout, now).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
         let path = layout.lock_path();
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -751,40 +652,6 @@ mod tests {
     }
 
     #[test]
-    fn domain_config_hash_ignores_lock_net_and_whitespace() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        write_config(
-            root,
-            &json!({
-                "net": {"github": "direct"},
-                "domains": {"alias": {"path": "/x", "merge": true}}
-            }),
-        );
-        let first = domains_config_hash(layout_at(root).config()).unwrap();
-
-        fs::write(
-            root.join("cli").join("byk.config.json"),
-            "{\n \"lock\":\"whatever\", \"domains\": {\"alias\": {\"merge\": true, \"path\": \"/x\"}}, \"net\": {\"github\": \"ghproxy\"}\n}\n",
-        )
-        .unwrap();
-        let second = domains_config_hash(layout_at(root).config()).unwrap();
-        assert_eq!(first, second);
-
-        fs::write(
-            root.join("cli").join("byk.config.json"),
-            json!({"domains": {}}).to_string(),
-        )
-        .unwrap();
-        let empty = domains_config_hash(layout_at(root).config()).unwrap();
-        fs::write(root.join("cli").join("byk.config.json"), "{}").unwrap();
-        assert_eq!(
-            empty,
-            domains_config_hash(layout_at(root).config()).unwrap()
-        );
-    }
-
-    #[test]
     fn snapshot_records_files_links_and_total() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
@@ -801,15 +668,13 @@ mod tests {
         fs::write(root.join("alias").join(".byk.json"), "{}").unwrap();
         fs::write(root.join("alias").join("bad.byk.json"), "{not json").unwrap();
 
-        let config = layout.config();
-        let (lock, bytes) = snapshot_bytes(&layout, config, 1_800_000_000).unwrap();
+        let (lock, bytes) = snapshot_bytes(&layout, 1_800_000_000).unwrap();
 
-        assert_eq!(lock.version, 1);
+        assert_eq!(lock.version, LOCK_VERSION);
         assert_eq!(lock.generated_at, 1_800_000_000);
         assert_eq!(lock.total.len(), 64);
-        assert!(!lock.domains.contains_key("work"));
 
-        let files = &lock.domains["alias"];
+        let files = &lock.files;
         assert_eq!(
             files["ops.byk.json"],
             FileRecord::Hash(sha256_hex(fs::read(&ops).unwrap().as_slice()))
@@ -839,19 +704,17 @@ mod tests {
         assert_eq!(rendered, lock);
         let mut changed = lock.clone();
         changed
-            .domains
-            .get_mut("alias")
-            .unwrap()
+            .files
             .insert("ops.byk.json".into(), FileRecord::Hash("0".repeat(64)));
         assert_ne!(compute_total(&changed), lock.total);
     }
 
     #[test]
-    fn check_full_detects_modified_added_deleted_and_config_changes() {
+    fn check_full_detects_modified_added_and_deleted_files() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, layout.config(), 1_800_000_000);
+        write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
 
         let CheckResult::Verified(verified) = check_full(&layout) else {
@@ -868,20 +731,9 @@ mod tests {
             panic!("expected valid lock file");
         };
         assert!(!modified.consistent);
-        assert_eq!(modified.diff.modified, vec!["alias: ops.byk.json"]);
-        assert_eq!(modified.diff.added, vec!["alias: new.byk.json"]);
-        assert!(!modified.diff.config_changed);
+        assert_eq!(modified.diff.modified, vec!["ops.byk.json"]);
+        assert_eq!(modified.diff.added, vec!["new.byk.json"]);
         assert!(modified.current_total.is_some());
-
-        write_config(
-            root,
-            &json!({"lock": modified.lock_file_hash, "domains": {"alias": {"path": root.join("alias")}}}),
-        );
-        let layout = layout_at(root);
-        let CheckResult::Verified(config_changed) = check_full(&layout) else {
-            panic!("expected valid lock file");
-        };
-        assert!(config_changed.diff.config_changed);
     }
 
     #[test]
@@ -889,14 +741,14 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, layout.config(), 1_800_000_000);
+        write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
 
         fs::remove_file(&ops).unwrap();
         let CheckResult::Verified(verified) = check_full(&layout) else {
             panic!("expected valid lock file");
         };
-        assert_eq!(verified.diff.deleted, vec!["alias: ops.byk.json"]);
+        assert_eq!(verified.diff.deleted, vec!["ops.byk.json"]);
     }
 
     #[test]
@@ -904,7 +756,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, _ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, layout.config(), 1_800_000_000);
+        write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
 
         fs::write(layout.lock_path(), "{not json").unwrap();
@@ -918,7 +770,7 @@ mod tests {
         );
 
         let bad = b"{not json".to_vec();
-        write_config(root, &json!({"lock": sha256_hex(&bad), "domains": {}}));
+        write_config(root, &json!({"lock": sha256_hex(&bad)}));
         fs::write(layout.lock_path(), &bad).unwrap();
         let layout = layout_at(root);
         let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
@@ -932,11 +784,31 @@ mod tests {
     }
 
     #[test]
+    fn old_lock_versions_are_rejected() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let layout = layout_at(root);
+        let old = br#"{"version":1,"generated_at":0,"files":{},"total":""}"#;
+        fs::create_dir_all(layout.lock_path().parent().unwrap()).unwrap();
+        fs::write(layout.lock_path(), old).unwrap();
+        write_config(root, &json!({"lock": sha256_hex(old)}));
+        let layout = layout_at(root);
+        let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
+            panic!("expected lock failure");
+        };
+        assert!(
+            failure.reason.contains("unsupported lock version: 1"),
+            "{}",
+            failure.reason
+        );
+    }
+
+    #[test]
     fn lock_failure_for_missing_file_or_missing_lock_field() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, _ops) = layout_with_alias(root, "{}");
-        let _lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        let _lock = write_lock(&layout, 1_800_000_000);
         write_config(root, &json!({"lock": "0".repeat(64)}));
         fs::remove_file(layout.lock_path()).unwrap();
         let layout = layout_at(root);
@@ -948,8 +820,8 @@ mod tests {
         assert!(failure.reason.contains("missing"), "{}", failure.reason);
     }
 
-    fn check_scope_at(layout: &PathLayout, domain: &str, stem: &str) -> ScopeCheck {
-        check_scope(layout, &Scope::Named(domain.to_string()), stem)
+    fn check_scope_at(layout: &PathLayout, stem: &str) -> ScopeCheck {
+        check_scope(layout, &Scope::Alias, stem)
     }
 
     #[test]
@@ -968,37 +840,37 @@ mod tests {
         )
         .unwrap();
 
-        let lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ops"),
+            check_scope_at(&layout, "ops"),
             ScopeCheck::Allowed
         ));
         assert!(matches!(
-            check_scope_at(&layout, "alias", "linked"),
+            check_scope_at(&layout, "linked"),
             ScopeCheck::Allowed
         ));
 
         fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ops"),
+            check_scope_at(&layout, "ops"),
             ScopeCheck::Mismatch { .. }
         ));
         // 其他文件变了不影响这个文件。
         assert!(matches!(
-            check_scope_at(&layout, "alias", "other"),
+            check_scope_at(&layout, "other"),
             ScopeCheck::Allowed
         ));
 
         fs::write(&shared, r#"{"deploy":"echo other"}"#).unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "linked"),
+            check_scope_at(&layout, "linked"),
             ScopeCheck::Mismatch { ref reason, .. } if reason.as_deref() == Some("link target hash mismatch")
         ));
 
         fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "new"),
+            check_scope_at(&layout, "new"),
             ScopeCheck::NotRecorded { .. }
         ));
 
@@ -1009,10 +881,9 @@ mod tests {
             ScopeCheck::Allowed
         ));
         assert!(matches!(
-            check_scope_at(&layout, "alias", "other"),
+            check_scope_at(&layout, "other"),
             ScopeCheck::LockFileFailed
         ));
-        let _ = lock;
     }
 
     #[test]
@@ -1020,50 +891,27 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let _lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        let _lock = write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
 
         // 磁盘与锁文件都没有：不拦截，交给普通查找报文件不存在。
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ghost"),
+            check_scope_at(&layout, "ghost"),
             ScopeCheck::Allowed
         ));
 
-        // 磁盘存在、锁里没有：未登记，且所属域已登记。
+        // 磁盘存在、锁里没有：未登记。
         fs::write(root.join("alias").join("added.byk.json"), "{}").unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "added"),
-            ScopeCheck::NotRecorded {
-                domain_recorded: true,
-                ..
-            }
+            check_scope_at(&layout, "added"),
+            ScopeCheck::NotRecorded { .. }
         ));
 
         // 锁里有记录、磁盘缺失：单独区分，不再归入 Mismatch。
         fs::remove_file(&ops).unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ops"),
+            check_scope_at(&layout, "ops"),
             ScopeCheck::Missing { .. }
-        ));
-
-        // 锁开启后新登记的域：域和文件都不在锁里。
-        let extra = root.join("extra");
-        fs::create_dir_all(&extra).unwrap();
-        fs::write(extra.join("x.byk.json"), "{}").unwrap();
-        let mut config_value: Value =
-            serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
-        config_value
-            .as_object_mut()
-            .unwrap()
-            .insert("domains".into(), json!({"extra": {"path": extra}}));
-        write_config(root, &config_value);
-        let layout = layout_at(root);
-        assert!(matches!(
-            check_scope_at(&layout, "extra", "x"),
-            ScopeCheck::NotRecorded {
-                domain_recorded: false,
-                ..
-            }
         ));
     }
 
@@ -1072,19 +920,18 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let (layout, ops) = layout_with_alias(root, "{not json");
-        let lock = write_lock(&layout, layout.config(), 1_800_000_000);
+        write_lock(&layout, 1_800_000_000);
         let layout = enable(root);
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ops"),
+            check_scope_at(&layout, "ops"),
             ScopeCheck::Allowed
         ));
         // 改动后才被哈希拦截，而不是解析报错。
         fs::write(&ops, "{other").unwrap();
         assert!(matches!(
-            check_scope_at(&layout, "alias", "ops"),
+            check_scope_at(&layout, "ops"),
             ScopeCheck::Mismatch { .. }
         ));
-        let _ = lock;
     }
 
     #[test]

@@ -71,34 +71,29 @@ struct DomainGroup {
 /// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
 const SEPARATOR: &str = "---------------------------";
 
-/// 可选域名：`work` 加所有命名域。
-fn domain_names(layout: &PathLayout) -> Vec<String> {
-    let mut names = vec![Scope::Work.name().to_string()];
-    names.extend(layout.domains().names().map(str::to_string));
-    names
+/// 可选域名：`work` 与 `alias`。
+fn domain_names() -> [&'static str; 2] {
+    [Scope::Work.name(), Scope::Alias.name()]
 }
 
-fn unknown_domain(name: &str, layout: &PathLayout) -> String {
+fn unknown_domain(name: &str) -> String {
     trf!(
         "unknown domain {:?} (expected one of: {})",
         "未知域 {:?}（可选：{}）",
         name,
-        domain_names(layout).join(", ")
+        domain_names().join(", ")
     )
 }
 
-/// 按域切段扫描别名文件：先命名域后当前目录，各自按 key 排序，空域跳过。
+/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按 key 排序，空组跳过。
 fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
     let mut groups = Vec::new();
-    for domain in layout.domains().iter() {
-        let scope = Scope::Named(domain.name.clone());
-        let files = resolve::list_alias_files(&domain.root, &scope);
-        if !files.is_empty() {
-            groups.push(DomainGroup {
-                name: domain.name.clone(),
-                files,
-            });
-        }
+    let files = resolve::list_alias_files(&layout.alias_dir(), &Scope::Alias);
+    if !files.is_empty() {
+        groups.push(DomainGroup {
+            name: Scope::Alias.name().to_string(),
+            files,
+        });
     }
     let workdir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let files = resolve::list_alias_files(&workdir, &Scope::Work);
@@ -121,9 +116,9 @@ pub(crate) fn report_alias_files(
 
     // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
     if let Some(name) = domain
-        && !domain_names(layout).iter().any(|known| known == name)
+        && !domain_names().contains(&name)
     {
-        return Err(unknown_domain(name, layout));
+        return Err(unknown_domain(name));
     }
 
     if json {
@@ -265,22 +260,13 @@ mod tests {
     }
 
     #[test]
-    fn alias_file_groups_keep_each_domain_apart() {
+    fn alias_file_groups_scan_fixed_domains() {
         let root = tempfile::tempdir().unwrap();
         let alias_dir = root.path().join("alias");
-        let other_dir = root.path().join("other");
         std::fs::create_dir_all(&alias_dir).unwrap();
-        std::fs::create_dir_all(&other_dir).unwrap();
 
         let hi = alias_dir.join("hi.byk.json");
-        let ops = other_dir.join("ops.byk.json");
         std::fs::write(&hi, "{}").unwrap();
-        std::fs::write(&ops, "{}").unwrap();
-
-        let cli_dir = root.path().join("cli");
-        std::fs::create_dir_all(&cli_dir).unwrap();
-        let config = json!({ "domains": { "other": other_dir.to_string_lossy() } });
-        std::fs::write(cli_dir.join("byk.config.json"), config.to_string()).unwrap();
 
         let layout = PathLayout::from_dirs(root.path().to_path_buf(), alias_dir.clone());
         let groups = alias_file_groups(&layout);
@@ -293,8 +279,7 @@ mod tests {
         assert!(
             groups
                 .iter()
-                .any(|g| g.name == "other"
-                    && g.files == vec![("other@ops".to_string(), ops.clone())]),
+                .all(|g| domain_names().contains(&g.name.as_str())),
             "{groups:?}"
         );
     }
@@ -303,5 +288,6 @@ mod tests {
     fn alias_files_rejects_unknown_domain() {
         let error = report_alias_files(false, Some("none"), &layout()).unwrap_err();
         assert!(error.contains("unknown domain"), "{error}");
+        assert!(error.contains("work, alias"), "{error}");
     }
 }

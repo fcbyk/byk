@@ -9,15 +9,14 @@ pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String
         return complete_file_names(partial, layout);
     }
 
-    let mut tokens = vec![Scope::Work.token()];
-    tokens.extend(layout.domains().names().map(|name| format!("{}@", name)));
+    let mut tokens = vec![Scope::Work.token(), Scope::Alias.token()];
     tokens.retain(|token| token.starts_with(partial));
     tokens
 }
 
 /// 补全 `domain@` 之后的文件名；候选回显用户已经敲的域前缀（`wor@` 给 `wor@build`）。
 pub(crate) fn complete_file_names(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Some((scope, rest)) = layout.domains().parse(partial) else {
+    let Some((scope, rest)) = Scope::parse(partial) else {
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];

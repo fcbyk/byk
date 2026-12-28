@@ -15,7 +15,7 @@ pub(super) const PARAMS: &[Param] = &[
 
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let scope = parsed.value("scope");
-    let Some((scope_kind, stem)) = crate::resolve::parse_scope(layout, scope) else {
+    let Some((scope_kind, stem)) = crate::resolve::parse_scope(scope) else {
         return Err(trf!(
             "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
             "无效作用域：{}（应为 DOMAIN@NAME，例如 work@hello）",

@@ -124,7 +124,7 @@ mod imp {
             let from = prepare(&layout, "ops");
 
             let (renamed_from, renamed_to, link) =
-                apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
+                apply(&Scope::Alias, "ops", "new", &layout).unwrap();
 
             assert!(!link);
             assert_eq!(renamed_from, from);
@@ -139,7 +139,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Alias, "ops", "", &layout).unwrap();
 
             assert_eq!(to, layout.alias_dir().join(".byk.json"));
             assert!(to.exists());
@@ -150,7 +150,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Alias, "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -162,7 +162,7 @@ mod imp {
             let from = prepare(&layout, "ops");
             let to = prepare(&layout, "new");
 
-            let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Alias, "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());
@@ -175,7 +175,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let err = apply(&Scope::Named("alias".into()), "ops", "ops", &layout).unwrap_err();
+            let err = apply(&Scope::Alias, "ops", "ops", &layout).unwrap_err();
 
             assert!(err.starts_with("Source and target are the same:"));
         }
@@ -187,7 +187,7 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Alias, "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to rename directory:"));
             assert!(path.is_dir());
@@ -206,7 +206,7 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let (_, to, _) = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap();
+            let (_, to, _) = apply(&Scope::Alias, "ops", "new", &layout).unwrap();
 
             assert!(fs::symlink_metadata(&link).is_err());
             assert!(fs::symlink_metadata(&to).unwrap().file_type().is_symlink());
@@ -225,7 +225,7 @@ mod imp {
             let to = layout.alias_dir().join("new.byk.json");
             symlink(temp.path().join("gone.byk.json"), &to).unwrap();
 
-            let err = apply(&Scope::Named("alias".into()), "ops", "new", &layout).unwrap_err();
+            let err = apply(&Scope::Alias, "ops", "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());

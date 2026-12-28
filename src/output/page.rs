@@ -139,7 +139,7 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DEFAULT_DOMAIN;
+    use crate::model::Scope;
     use std::path::Path;
 
     fn strip_ansi(s: &str) -> String {
@@ -166,7 +166,7 @@ mod tests {
     }
 
     fn layout_at(root: &Path) -> PathLayout {
-        PathLayout::from_dirs(root.to_path_buf(), root.join(DEFAULT_DOMAIN))
+        PathLayout::from_dirs(root.to_path_buf(), root.join(Scope::Alias.name()))
     }
 
     fn plain(lines: &[String]) -> Vec<String> {

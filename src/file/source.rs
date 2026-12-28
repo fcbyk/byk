@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::file::io::path::target_path;
 use crate::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -382,7 +382,7 @@ pub(crate) fn encode_segment(segment: &str) -> String {
 }
 
 fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
-    if let Some((scope, stem)) = layout.domains().parse(spec) {
+    if let Some((scope, stem)) = Scope::parse(spec) {
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }

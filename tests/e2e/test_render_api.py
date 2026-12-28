@@ -317,10 +317,10 @@ def test_api_complete_global_flags(runner):
 
 
 def test_api_complete_domain_and_enum_values(runner):
-    """动态域名、枚举与命名参数候选"""
+    """动态域名（固定 alias/work）、枚举与命名参数候选"""
     r = runner.run("cli.completion.candidates", "--after-space", "alias.paths")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["alias", "\x02domain=", "\x02format="]
+    assert r.stdout.splitlines() == ["alias", "work", "\x02domain=", "\x02format="]
 
     r = runner.run("cli.completion.candidates", "alias.paths", "format=")
     assert r.returncode == 0, r.stderr

@@ -10,7 +10,6 @@ pub(crate) mod alias_run;
 pub(crate) mod check;
 pub(crate) mod command;
 pub(crate) mod completion;
-pub(crate) mod domain;
 pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod help;
@@ -452,80 +451,7 @@ static HASH_VERIFY: Node = Node {
     children: &[],
 };
 
-/// `cli.alias.domain`：文件域注册表对象。自身不可调用，只有函数属性。
-pub(crate) static DOMAIN: Node = Node {
-    name: "domain",
-    description: Text::new("File domains", "文件域"),
-    call: None,
-    children: &[
-        &DOMAIN_HELP,
-        &DOMAIN_LIST,
-        &DOMAIN_ADD,
-        &DOMAIN_REMOVE,
-        &DOMAIN_SET,
-    ],
-};
-
-static DOMAIN_HELP: Node = Node {
-    name: "help",
-    description: Text::new("Print the current help", "打印当前的帮助"),
-    call: Some(Callable {
-        params: params::NO_PARAMS,
-        run: domain::help,
-    }),
-    children: &[],
-};
-
-static DOMAIN_LIST: Node = Node {
-    name: "list",
-    description: Text::new(
-        "List all file domains\nformat: text prints text, json prints JSON",
-        "列出全部文件域\nformat：text 输出文本，json 输出 JSON",
-    ),
-    call: Some(Callable {
-        params: domain::LIST_PARAMS,
-        run: domain::list,
-    }),
-    children: &[],
-};
-
-pub(crate) static DOMAIN_ADD: Node = Node {
-    name: "add",
-    description: Text::new(
-        "Register a new file domain\npath: root directory; must already exist\nmerge: join bare lookups",
-        "登记一个新文件域\npath：根目录，必须已经存在\nmerge：是否参与裸调用（合并进查找空间）",
-    ),
-    call: Some(Callable {
-        params: domain::ADD_PARAMS,
-        run: domain::add,
-    }),
-    children: &[],
-};
-
-pub(crate) static DOMAIN_REMOVE: Node = Node {
-    name: "remove",
-    description: Text::new("Unregister a file domain", "注销一个文件域"),
-    call: Some(Callable {
-        params: domain::REMOVE_PARAMS,
-        run: domain::remove,
-    }),
-    children: &[],
-};
-
-pub(crate) static DOMAIN_SET: Node = Node {
-    name: "set",
-    description: Text::new(
-        "Change a registered file domain\nAt least one of path or merge is required",
-        "修改已登记的文件域\n至少给出 path 或 merge 之一",
-    ),
-    call: Some(Callable {
-        params: domain::SET_PARAMS,
-        run: domain::set,
-    }),
-    children: &[],
-};
-
-/// `cli.alias`：别名相关操作对象。自身不可调用，只有函数与 `domain` 对象属性。
+/// `cli.alias`：别名相关操作对象。自身不可调用，只有函数属性。
 pub(crate) static ALIAS: Node = Node {
     name: "alias",
     description: Text::new("Manage aliases", "管理别名"),
@@ -539,7 +465,6 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_PATHS,
         &ALIAS_FILE,
         &ALIAS_RUN,
-        &DOMAIN,
     ],
 };
 
@@ -939,7 +864,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, check, resolve, legacyResolve, list, paths, file, run, domain"
+                "Unknown property: nope (on alias)\nAvailable properties: help, check, resolve, legacyResolve, list, paths, file, run"
                     .to_string()
             )
         );
@@ -1098,7 +1023,6 @@ mod tests {
         assert!(same_object("alias.check", "cli.alias.check"));
         assert!(same_object("a.check", "alias.check"));
         assert!(!same_object("alias.main", "cli.main"));
-        assert!(same_object("c.a.d", "cli.alias.domain"));
         assert!(same_object("c.a.le", "cli.alias.legacyResolve"));
         assert!(same_object("c.a.li", "cli.alias.list"));
         assert!(same_object("c.a.f", "cli.alias.file"));

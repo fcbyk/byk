@@ -14,14 +14,14 @@ use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 const MAX_SUGGESTIONS: usize = 5;
 
 /// 文件 key 写法 → `(域, 文件名)`；文件名按现有规则校验。
-pub(crate) fn parse_scope(layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
-    let (scope, stem) = layout.domains().parse(value)?;
+pub(crate) fn parse_scope(value: &str) -> Option<(Scope, String)> {
+    let (scope, stem) = Scope::parse(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
 /// 文件 key 写法 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
-pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
-    parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
+pub fn parse_scope_value(value: &str) -> Option<String> {
+    parse_scope(value).map(|(scope, stem)| build_file_key(&stem, &scope))
 }
 
 /// 文件作用域查找结果。
@@ -63,9 +63,9 @@ pub enum LoadFailure {
 
 /// 按 `work@file` / `alias@file` 加载目标文件。
 ///
-/// `work@` 指向当前目录，`alias@` 指向默认域目录。文件名不合法时视作不存在，避免路径穿越。
+/// `work@` 指向当前目录，`alias@` 指向全局别名目录。文件名不合法时视作不存在，避免路径穿越。
 pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
-    let Some((scope, stem)) = split_file_key(layout, file_key) else {
+    let Some((scope, stem)) = split_file_key(file_key) else {
         return Err(LoadFailure::NotFound);
     };
     if !validate_filename(stem) {
@@ -229,6 +229,6 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     }
 }
 
-fn split_file_key<'a>(layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
-    layout.domains().parse(file_key)
+fn split_file_key(file_key: &str) -> Option<(Scope, &str)> {
+    Scope::parse(file_key)
 }

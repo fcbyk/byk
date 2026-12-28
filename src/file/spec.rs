@@ -3,7 +3,7 @@
 //! 路由层与各动词共用这里，避免互相依赖。
 
 use crate::i18n::{Text, tr, trf};
-use crate::model::{PathLayout, Scope};
+use crate::model::Scope;
 use crate::resolve::validate_filename;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -21,19 +21,14 @@ pub(crate) struct Invocation {
 pub(crate) enum UsageError {
     UnknownVerb(String),
     InvalidStem(String),
-    /// `@` 左侧像域名，却不是任何域的前缀。
+    /// `@` 左侧像域名，却不是 `work`/`alias`（或其前缀）。
     UnknownDomain(String),
-    /// `@` 左侧同时是多个域名的前缀；`matches` 是完整域名，供报错列候选。
-    AmbiguousDomain {
-        head: String,
-        matches: Vec<String>,
-    },
     /// 位置参数不是文件地址。
     UnknownTarget(String),
 }
 
 impl UsageError {
-    pub(crate) fn render(&self, token: &str, layout: &PathLayout) -> String {
+    pub(crate) fn render(&self, token: &str) -> String {
         match self {
             Self::UnknownVerb(verb) => trf!(
                 "{}\nHint: to run an alias from this file, use `byk alias.run {} <key>`",
@@ -46,13 +41,7 @@ impl UsageError {
                 "Unknown domain: {}@\nAvailable: {}",
                 "未知域：{}@\n可选：{}",
                 head,
-                layout.domains().tokens()
-            ),
-            Self::AmbiguousDomain { head, matches } => trf!(
-                "Ambiguous domain: {}@\nMatches: {}\nHint: write the full name",
-                "域名有歧义：{}@\n匹配：{}\n提示：写出完整名称",
-                head,
-                matches.join(", ")
+                Scope::tokens()
             ),
             Self::UnknownTarget(token) if token.contains('.') => trf!(
                 "Unknown target: {:?}\nHint: leave off the key to address the file",
@@ -63,22 +52,19 @@ impl UsageError {
                 "Unknown target: {:?}\nHint: address it as {}",
                 "未知目标：{:?}\n提示：写法为 {}",
                 token,
-                named_forms(layout)
+                named_forms()
             ),
         }
     }
 }
 
-/// 带文件名的地址写法，顺序与域名表一致。
-fn named_forms(layout: &PathLayout) -> String {
-    let mut forms = vec![format!("{}@<name>", Scope::Work.name())];
-    forms.extend(
-        layout
-            .domains()
-            .names()
-            .map(|name| format!("{}@<name>", name)),
-    );
-    forms.join(tr!(" or ", " 或 "))
+/// 带文件名的地址写法：`work@<name> or alias@<name>`。
+fn named_forms() -> String {
+    [
+        format!("{}@<name>", Scope::Work.name()),
+        format!("{}@<name>", Scope::Alias.name()),
+    ]
+    .join(tr!(" or ", " 或 "))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,8 +362,8 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
 }
 
 /// `work@file` / `alias@file` 的文件地址；带点号的是别名 key，返回 `None`。
-pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Scope, &'a str)> {
-    let (scope, rest) = layout.domains().parse(token)?;
+pub(crate) fn split_head(token: &str) -> Option<(Scope, &str)> {
+    let (scope, rest) = Scope::parse(token)?;
     if rest.contains('.') {
         return None;
     }
@@ -387,21 +373,9 @@ pub(crate) fn split_head<'a>(layout: &PathLayout, token: &'a str) -> Option<(Sco
 /// 解析 `byk alias.file <target> [command] [args...]` 的文件地址与动词。
 ///
 /// 第一个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
-pub(crate) fn parse(
-    layout: &PathLayout,
-    token: &str,
-    args: &[String],
-) -> Result<Invocation, UsageError> {
-    // 歧义只在全名没命中时成立；先判歧义再切头，免得落到未知动词。
-    if let Some((head, matches)) = layout.domains().ambiguous_prefix(token) {
-        return Err(UsageError::AmbiguousDomain {
-            head: head.to_string(),
-            matches: matches.into_iter().map(str::to_string).collect(),
-        });
-    }
-
-    let Some((scope, stem)) = split_head(layout, token) else {
-        if let Some(head) = layout.domains().unknown_prefix(token) {
+pub(crate) fn parse(token: &str, args: &[String]) -> Result<Invocation, UsageError> {
+    let Some((scope, stem)) = split_head(token) else {
+        if let Some(head) = Scope::unknown_prefix(token) {
             return Err(UsageError::UnknownDomain(head.to_string()));
         }
         return Err(UsageError::UnknownTarget(token.to_string()));
@@ -412,7 +386,7 @@ pub(crate) fn parse(
     }
 
     let build = |verb: Verb, args: Vec<String>| Invocation {
-        scope: scope.clone(),
+        scope,
         stem: stem.to_string(),
         verb,
         args,
@@ -460,73 +434,44 @@ pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    /// 两个互为前缀的域：`abc` 与 `abcde`。
-    fn layout() -> PathLayout {
-        let mut layout = PathLayout::from_dirs(
-            PathBuf::from("/tmp/byk-test"),
-            PathBuf::from("/tmp/byk-test/alias"),
-        );
-        for name in ["abc", "abcde"] {
-            layout
-                .domains_mut()
-                .insert(name, PathBuf::from(format!("/tmp/{name}")), true);
-        }
-        layout
-    }
 
     #[test]
-    fn ambiguous_scope_is_reported_with_the_candidates() {
-        match parse(&layout(), "ab@ops", &[]) {
-            Err(UsageError::AmbiguousDomain { head, matches }) => {
-                assert_eq!(head, "ab");
-                assert_eq!(matches, vec!["abc".to_string(), "abcde".to_string()]);
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn full_name_wins_over_its_own_prefix() {
-        match parse(&layout(), "abc@ops", &[]) {
-            Ok(command) => {
-                assert_eq!(command.scope, Scope::Named("abc".into()));
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn ambiguous_scope_message_lists_candidates() {
-        let error = UsageError::AmbiguousDomain {
-            head: "ab".into(),
-            matches: vec!["abc".into(), "abcde".into()],
-        };
-
+    fn abbreviated_scope_is_accepted() {
         assert_eq!(
-            error.render("ab@ops", &layout()),
-            "Ambiguous domain: ab@\nMatches: abc, abcde\nHint: write the full name"
+            parse("w@ops", &[]).unwrap().scope,
+            Scope::Work,
+            "w@ is the unique minimal prefix of work@"
+        );
+        assert_eq!(parse("al@ops", &[]).unwrap().scope, Scope::Alias);
+    }
+
+    #[test]
+    fn unknown_domain_is_reported_with_available_domains() {
+        let error = parse("proj@ops", &[]).unwrap_err();
+        assert_eq!(error, UsageError::UnknownDomain("proj".into()));
+        assert_eq!(
+            error.render("proj@ops"),
+            "Unknown domain: proj@\nAvailable: work@, alias@"
         );
     }
 
     #[test]
     fn a_plain_word_is_not_a_target() {
-        let error = parse(&layout(), "ops", &["init".to_string()]).unwrap_err();
+        let error = parse("ops", &["init".to_string()]).unwrap_err();
 
         assert_eq!(error, UsageError::UnknownTarget("ops".into()));
         assert_eq!(
-            error.render("ops", &layout()),
-            "Unknown target: \"ops\"\nHint: address it as work@<name> or abc@<name> or abcde@<name> or alias@<name>"
+            error.render("ops"),
+            "Unknown target: \"ops\"\nHint: address it as work@<name> or alias@<name>"
         );
     }
 
     #[test]
     fn a_dotted_address_points_at_a_key_not_a_target() {
-        let error = parse(&layout(), "alias@ops.init", &[]).unwrap_err();
+        let error = parse("alias@ops.init", &[]).unwrap_err();
 
         assert_eq!(
-            error.render("alias@ops.init", &layout()),
+            error.render("alias@ops.init"),
             "Unknown target: \"alias@ops.init\"\nHint: leave off the key to address the file"
         );
     }

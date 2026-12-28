@@ -1,6 +1,6 @@
 //! `byk alias.file`：改一个别名文件。
 //!
-//! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名按 `alias.run`
+//! 目标只有别名文件（`work@name` / `alias@name`）。文件里的别名按 `alias.run`
 //! 执行；这里只管文件本身。
 
 pub(crate) mod complete;
@@ -20,15 +20,15 @@ use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((token, rest)) = args.split_first() else {
         // 没给目标：这一页讲怎么寻址一个别名文件，具体命令留给给了目标的那一页
-        return write_stdout(help::page(layout).as_bytes());
+        return write_stdout(help::page().as_bytes());
     };
     if is_help_flag(token) {
-        return write_stdout(help::page(layout).as_bytes());
+        return write_stdout(help::page().as_bytes());
     }
 
-    match parse(layout, token, rest) {
+    match parse(token, rest) {
         Ok(invocation) => dispatch(&invocation, layout),
-        Err(error) => Err(error.render(token, layout)),
+        Err(error) => Err(error.render(token)),
     }
 }
 
