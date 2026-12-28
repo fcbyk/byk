@@ -1,30 +1,59 @@
+# OS-generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local IDE and workspace state
+.idea/
+.obsidian/
+.data/
+
+# Agent-local workspace state
+/.agent-notes/
+.workbuddy/
+.workbuddy-ai/
+
+# Rust build output
+/target/
+
+# Python caches, test artifacts, and environments
+__pycache__/
+*.py[cod]
 *.egg-info/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
 build/
 dist/
-.idea
+pip-wheel-metadata/
 
-__pycache__
-.coverage
-.pytest_cache
+# JavaScript and pnpm caches / generated files
+node_modules/
+.pnpm-store/
+.npm/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+extensions/vscode/.vscode-test/
 
-# 覆盖率产物（cargo llvm-cov）
+# Coverage output
 lcov.info
 coverage-html/
 
-.obsidian
-node_modules
-.DS_Store
-
-dist
+# Generated documentation assets and build output
+# The docs workflow intentionally installs without a committed lockfile.
 docs/pnpm-lock.yaml
-
-.workbuddy/
-target
-.pnpm-store/
-.data
-doc_build
-
-# 由 docs/scripts/gen-assets.mjs 生成（源：根 CHANGELOG*.md、Cargo.toml）
+docs/doc_build/
+# Generated from root CHANGELOG*.md and crates/byk/Cargo.toml.
 docs/content/en/changelog.mdx
 docs/content/zh/changelog.mdx
 docs/theme/generated/
