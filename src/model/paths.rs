@@ -11,7 +11,7 @@ use crate::i18n::{self, Lang, tr};
 
 /// 一个别名来源：域翻译后的目录加上扫描/合并策略。
 ///
-/// 别名核心只认这个结构：扫描目录、展示标签与去重/锁策略都是它的属性，
+/// 别名核心只认这个结构：扫描目录、展示标签与去重策略都是它的属性，
 /// 不再从域枚举分支推导。
 #[derive(Clone, Debug)]
 pub(crate) struct AliasSource {
@@ -21,8 +21,6 @@ pub(crate) struct AliasSource {
     pub(crate) dir: PathBuf,
     /// 同一份内容被多个来源扫到时优先保留本来源（`work` 优先于 `alias`）。
     pub(crate) prefer_on_duplicate: bool,
-    /// 完整性锁是否保护该来源（只保护全局别名目录）。
-    pub(crate) lock_protected: bool,
     /// 新建文件前是否自动创建目录（全局别名目录可能尚未存在）。
     pub(crate) create_dir: bool,
 }
@@ -33,7 +31,6 @@ impl AliasSource {
             label: "work",
             dir: cwd,
             prefer_on_duplicate: true,
-            lock_protected: false,
             create_dir: false,
         }
     }
@@ -50,7 +47,6 @@ impl AliasSource {
             label: "alias",
             dir,
             prefer_on_duplicate: false,
-            lock_protected: true,
             create_dir: true,
         }
     }
@@ -61,9 +57,6 @@ const CLI_DIR: &str = "cli";
 
 /// `cli` 目录下的设置文件；`byk.*.json` 是特殊文件的命名族。
 const CONFIG_FILE: &str = "byk.config.json";
-
-/// 锁文件与设置文件同目录，命名同属 `byk.*.json` 特殊族。
-const LOCK_FILE: &str = "byk.lock.json";
 
 pub struct PathLayout {
     pub root_dir: PathBuf,
@@ -116,13 +109,12 @@ impl PathLayout {
         self.alias_dir.clone()
     }
 
-    /// 全局别名目录对应的来源（标签 `alias`，受完整性锁保护）。
+    /// 全局别名目录对应的来源（标签 `alias`）。
     pub(crate) fn alias_source(&self) -> AliasSource {
         AliasSource {
             label: "alias",
             dir: self.alias_dir(),
             prefer_on_duplicate: false,
-            lock_protected: true,
             create_dir: true,
         }
     }
@@ -146,11 +138,6 @@ impl PathLayout {
     /// 将来改了目录却只改到一半。
     pub fn config_path(&self) -> PathBuf {
         self.root_dir.join(CLI_DIR).join(CONFIG_FILE)
-    }
-
-    /// 完整性锁文件：`~/.byk/cli/byk.lock.json`。
-    pub fn lock_path(&self) -> PathBuf {
-        self.root_dir.join(CLI_DIR).join(LOCK_FILE)
     }
 }
 
@@ -190,12 +177,6 @@ mod tests {
                 .join("cli")
                 .join("byk.config.json")
         );
-        assert_eq!(
-            layout.lock_path(),
-            home.join(".fcbyk_test_paths3")
-                .join("cli")
-                .join("byk.lock.json")
-        );
     }
 
     #[test]
@@ -224,13 +205,11 @@ mod tests {
         assert_eq!(sources[0].label, "work");
         assert_eq!(sources[0].dir, cwd);
         assert!(sources[0].prefer_on_duplicate);
-        assert!(!sources[0].lock_protected);
         assert!(!sources[0].create_dir);
 
         assert_eq!(sources[1].label, "alias");
         assert_eq!(sources[1].dir, layout.alias_dir());
         assert!(!sources[1].prefer_on_duplicate);
-        assert!(sources[1].lock_protected);
         assert!(sources[1].create_dir);
     }
 }

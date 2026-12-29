@@ -170,8 +170,10 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("cli.hash.help")
     assert r.returncode == 0, r.stderr
-    assert "hash.lock(mode: reuse | rebuild = reuse, yes: boolean = false)" in r.stdout
-    assert "查看当前哈希锁状态" in r.stdout
+    assert "hash.lock()" in r.stdout
+    assert "hash.update(yes: boolean = false)" in r.stdout
+    assert "按当前别名文件重建 alias 域哈希锁文件" in r.stdout
+    assert "查看 alias 域哈希锁状态" in r.stdout
 
     r = runner.run("cli.completion.status")
     assert r.returncode == 0, r.stderr

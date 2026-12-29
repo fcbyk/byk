@@ -1,7 +1,8 @@
-//! 别名文件完整性锁：快照、锁文件校验与差异比较。
+//! 目录级别名文件完整性锁：快照、锁文件校验与差异比较。
 //!
-//! 锁文件原始字节的哈希记在 `byk.config.json` 的 `lock` 字段里，必须先过这一关
-//! 才解析锁文件；只锁全局别名目录（`alias` 域），`work` 永远不进锁。
+//! 锁文件固定为目录下的 `.byk-lock`，存在即锁、不存在即未锁；内容完全自包含，
+//! 不依赖任何外部状态，非法 JSON 或结构不符一律视为校验失败。当前 CLI 只对
+//! 全局别名目录启用，但这里的接口只认目录路径。
 
 pub(crate) mod lock;
 pub(crate) mod report;
@@ -18,26 +19,39 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::{tr, trf};
-use crate::model::PathLayout;
 use crate::resolve::validate_filename;
-use crate::utils::path::{canonical, expand_home};
+use crate::utils::path::{canonical, display_path, expand_home};
 
-const LOCK_VERSION: u32 = 2;
+const LOCK_VERSION: u32 = 3;
+
+/// 锁文件名：不带后缀，格式由内部读写函数决定，将来换格式不改名。
+pub(crate) const LOCK_FILE_NAME: &str = ".byk-lock";
+
+/// 锁文件路径：`<目录>/.byk-lock`。
+pub(crate) fn lock_path(dir: &Path) -> PathBuf {
+    dir.join(LOCK_FILE_NAME)
+}
 
 /// 一个受保护文件的记录：普通文件只存哈希，链接文件附带目标路径与目标哈希。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum FileRecord {
     Hash(String),
-    Link {
-        file: String,
-        target: String,
-        target_hash: String,
-    },
+    Link(LinkRecord),
 }
 
-/// `byk.lock.json` 的结构；字段顺序即写盘顺序，`files` 用 BTreeMap 保证稳定。
+/// 链接文件记录；结构严格，多出字段按锁文件非法处理。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LinkRecord {
+    pub(crate) file: String,
+    pub(crate) target: String,
+    pub(crate) target_hash: String,
+}
+
+/// `.byk-lock` 的结构；字段顺序即写盘顺序，`files` 用 BTreeMap 保证稳定。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct LockFile {
     pub(crate) version: u32,
     pub(crate) generated_at: i64,
@@ -45,13 +59,11 @@ pub(crate) struct LockFile {
     pub(crate) total: String,
 }
 
-/// 锁文件本身不可信：缺失、读不到、原始字节哈希与 config 不一致、解析失败。
+/// 锁文件本身不可信：读不到、非法 JSON、结构不符或内部不一致。
 #[derive(Clone, Debug)]
 pub(crate) struct LockFileFailure {
     pub(crate) path: PathBuf,
     pub(crate) reason: String,
-    pub(crate) expected: Option<String>,
-    pub(crate) actual: Option<String>,
 }
 
 /// 当前磁盘与锁文件记录之间的差异；名称是别名文件名。
@@ -66,7 +78,6 @@ pub(crate) struct Diff {
 /// 锁文件有效时的校验结果；`consistent` 为真才算全部通过。
 pub(crate) struct Verified {
     pub(crate) lock: LockFile,
-    pub(crate) lock_file_hash: String,
     pub(crate) diff: Diff,
     pub(crate) current_total: Option<String>,
     pub(crate) consistent: bool,
@@ -76,31 +87,6 @@ pub(crate) enum CheckResult {
     Off,
     LockFileFailed(LockFileFailure),
     Verified(Verified),
-}
-
-/// 文件作用域校验结果；只比对目标文件自身（链接含目标）。
-pub(crate) enum ScopeCheck {
-    Allowed,
-    LockFileFailed,
-    /// 文件在磁盘上存在，但锁文件里没有它的记录。
-    NotRecorded {
-        label: String,
-        path: PathBuf,
-    },
-    /// 锁文件里有记录，但磁盘上已没有这个文件。
-    Missing {
-        label: String,
-        path: PathBuf,
-    },
-    Mismatch {
-        label: String,
-        reason: Option<String>,
-    },
-}
-
-struct LoadedLock {
-    lock: LockFile,
-    file_hash: String,
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
@@ -133,10 +119,24 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-/// 生成一份新快照；任一候选文件/链接目标读取失败都返回错误，不产出半份数据。
-pub(crate) fn snapshot_bytes(layout: &PathLayout, now: i64) -> Result<(LockFile, Vec<u8>), String> {
+/// 目录里是否存在可锁定的别名文件（只看 `*.byk.json`，`.byk-lock` 不算）。
+pub(crate) fn has_alias_files(dir: &Path) -> bool {
+    !candidate_entries(dir).is_empty()
+}
+
+/// 生成一份新快照；目录里没有别名文件或任一文件/链接目标读取失败都返回错误。
+pub(crate) fn snapshot_bytes(dir: &Path, now: i64) -> Result<(LockFile, Vec<u8>), String> {
+    let entries = candidate_entries(dir);
+    if entries.is_empty() {
+        return Err(trf!(
+            "No alias files to lock in {}",
+            "目录中没有可锁定的别名文件：{}",
+            display_path(dir)
+        ));
+    }
+
     let mut files = BTreeMap::new();
-    for (name, path) in candidate_entries(&layout.alias_dir()) {
+    for (name, path) in entries {
         let record = file_record(&path).map_err(|reason| {
             trf!(
                 "Cannot snapshot {}: {}",
@@ -179,15 +179,11 @@ fn total_for(files: &BTreeMap<String, FileRecord>) -> String {
             FileRecord::Hash(hash) => {
                 field(&mut input, hash);
             }
-            FileRecord::Link {
-                file,
-                target,
-                target_hash,
-            } => {
-                field(&mut input, file);
+            FileRecord::Link(link) => {
+                field(&mut input, &link.file);
                 field(&mut input, "link");
-                field(&mut input, target);
-                field(&mut input, target_hash);
+                field(&mut input, &link.target);
+                field(&mut input, &link.target_hash);
             }
         }
     }
@@ -245,11 +241,11 @@ fn file_record(path: &Path) -> Result<FileRecord, String> {
             e
         )
     })?;
-    Ok(FileRecord::Link {
+    Ok(FileRecord::Link(LinkRecord {
         file: file_hash,
         target: normalized_path(&target),
         target_hash: sha256_hex(&target_bytes),
-    })
+    }))
 }
 
 fn link_spec(bytes: &[u8]) -> Result<Option<String>, String> {
@@ -307,128 +303,32 @@ fn normalized_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn load_valid_lock(layout: &PathLayout) -> Result<Option<LoadedLock>, LockFileFailure> {
-    let config = layout.config();
-    if !config.lock_enabled() {
-        return Ok(None);
-    }
-
-    let path = layout.lock_path();
-    let expected = config
-        .lock_value()
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let Some(expected) = expected else {
-        return Err(LockFileFailure {
-            path,
-            reason: tr!(
-                "the `lock` value in byk.config.json is not a string",
-                "byk.config.json 里的 `lock` 不是字符串"
-            )
-            .to_string(),
-            expected: None,
-            actual: None,
-        });
-    };
-
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Err(LockFileFailure {
-                path,
-                reason: tr!("lock file is missing", "锁文件缺失").to_string(),
-                expected: Some(expected),
-                actual: None,
-            });
-        }
-        Err(error) => {
-            return Err(LockFileFailure {
-                path,
-                reason: trf!("cannot read lock file: {}", "无法读取锁文件：{}", error),
-                expected: Some(expected),
-                actual: None,
-            });
-        }
-    };
-
-    let actual = sha256_hex(&bytes);
-    if actual != expected {
-        return Err(LockFileFailure {
-            path,
-            reason: tr!(
-                "lock file hash does not match byk.config.json",
-                "锁文件哈希与 byk.config.json 不一致"
-            )
-            .to_string(),
-            expected: Some(expected),
-            actual: Some(actual),
-        });
-    }
-
-    let lock: LockFile = match serde_json::from_slice(&bytes) {
-        Ok(lock) => lock,
-        Err(error) => {
-            return Err(LockFileFailure {
-                path,
-                reason: trf!("invalid lock file JSON: {}", "锁文件 JSON 无效：{}", error),
-                expected: Some(expected),
-                actual: Some(actual),
-            });
-        }
-    };
-    if lock.version != LOCK_VERSION {
-        return Err(LockFileFailure {
-            path,
-            reason: trf!(
-                "unsupported lock version: {}",
-                "不支持的锁版本：{}",
-                lock.version
-            ),
-            expected: Some(expected),
-            actual: Some(actual),
-        });
-    }
-
-    Ok(Some(LoadedLock {
-        lock,
-        file_hash: actual,
-    }))
-}
-
-fn collect_current(layout: &PathLayout) -> BTreeMap<String, Result<FileRecord, String>> {
-    let mut files = BTreeMap::new();
-    for (name, path) in candidate_entries(&layout.alias_dir()) {
-        files.insert(name, file_record(&path));
-    }
-    files
-}
-
-/// 完整校验：锁文件防篡改 → 解析 → 文件/链接目标/total 比对。
-pub(crate) fn check_full(layout: &PathLayout) -> CheckResult {
-    let loaded = match load_valid_lock(layout) {
-        Ok(Some(loaded)) => loaded,
-        Ok(None) => return CheckResult::Off,
-        Err(failure) => return CheckResult::LockFileFailed(failure),
-    };
-    CheckResult::Verified(verified_against(loaded.lock, loaded.file_hash, layout))
-}
-
-/// 只校验锁文件本身，不看 config 是否启用：`hash lock` 采用旧基线前用它判断合法性与冲突。
-pub(crate) fn inspect_lock_file(layout: &PathLayout) -> Result<Option<Verified>, String> {
-    let path = layout.lock_path();
+fn load_lock(dir: &Path) -> Result<Option<LockFile>, LockFileFailure> {
+    let path = lock_path(dir);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
-            return Err(trf!(
-                "cannot read lock file: {}",
-                "无法读取锁文件：{}",
-                error
-            ));
+            return Err(LockFileFailure {
+                path,
+                reason: trf!("cannot read lock file: {}", "无法读取锁文件：{}", error),
+            });
         }
     };
-    let lock: LockFile = serde_json::from_slice(&bytes)
-        .map_err(|error| trf!("invalid lock file JSON: {}", "锁文件 JSON 无效：{}", error))?;
+
+    let lock: LockFile = serde_json::from_slice(&bytes).map_err(|error| LockFileFailure {
+        path: path.clone(),
+        reason: trf!("invalid lock file JSON: {}", "锁文件 JSON 无效：{}", error),
+    })?;
+    validate_lock(&lock).map_err(|reason| LockFileFailure {
+        path: path.clone(),
+        reason,
+    })?;
+    Ok(Some(lock))
+}
+
+/// 锁文件结构校验：版本、非空、文件名、哈希格式与总哈希重算都必须一致。
+fn validate_lock(lock: &LockFile) -> Result<(), String> {
     if lock.version != LOCK_VERSION {
         return Err(trf!(
             "unsupported lock version: {}",
@@ -436,11 +336,91 @@ pub(crate) fn inspect_lock_file(layout: &PathLayout) -> Result<Option<Verified>,
             lock.version
         ));
     }
-    Ok(Some(verified_against(lock, sha256_hex(&bytes), layout)))
+    if lock.files.is_empty() {
+        return Err(tr!(
+            "lock file records no alias files",
+            "锁文件没有任何别名文件记录"
+        )
+        .to_string());
+    }
+    for (filename, record) in &lock.files {
+        if !is_alias_filename(filename) {
+            return Err(trf!(
+                "invalid alias file name in lock file: {}",
+                "锁文件里的别名文件名无效：{}",
+                filename
+            ));
+        }
+        match record {
+            FileRecord::Hash(hash) => validate_hash(hash)?,
+            FileRecord::Link(link) => {
+                validate_hash(&link.file)?;
+                if link.target.is_empty() {
+                    return Err(tr!(
+                        "link target path is empty in lock file",
+                        "锁文件里的链接目标路径为空"
+                    )
+                    .to_string());
+                }
+                validate_hash(&link.target_hash)?;
+            }
+        }
+    }
+    if lock.total != total_for(&lock.files) {
+        return Err(tr!(
+            "lock file total hash does not match its file records",
+            "锁文件的总哈希与文件记录不一致"
+        )
+        .to_string());
+    }
+    Ok(())
 }
 
-fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout) -> Verified {
-    let current = collect_current(layout);
+fn validate_hash(hash: &str) -> Result<(), String> {
+    if is_sha256_hex(hash) {
+        Ok(())
+    } else {
+        Err(trf!(
+            "invalid hash in lock file: {}",
+            "锁文件里的哈希无效：{}",
+            hash
+        ))
+    }
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_alias_filename(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".byk.json") else {
+        return false;
+    };
+    validate_filename(stem)
+}
+
+fn collect_current(dir: &Path) -> BTreeMap<String, Result<FileRecord, String>> {
+    let mut files = BTreeMap::new();
+    for (name, path) in candidate_entries(dir) {
+        files.insert(name, file_record(&path));
+    }
+    files
+}
+
+/// 完整校验：读锁文件并严格校验结构 → 文件/链接目标/total 比对。
+pub(crate) fn check_dir(dir: &Path) -> CheckResult {
+    match load_lock(dir) {
+        Ok(Some(lock)) => CheckResult::Verified(verified_against(lock, dir)),
+        Ok(None) => CheckResult::Off,
+        Err(failure) => CheckResult::LockFileFailed(failure),
+    }
+}
+
+fn verified_against(lock: LockFile, dir: &Path) -> Verified {
+    let current = collect_current(dir);
     let mut diff = Diff::default();
 
     let mut all_records_ok = true;
@@ -480,114 +460,9 @@ fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout)
 
     Verified {
         lock,
-        lock_file_hash,
         diff,
         current_total,
         consistent,
-    }
-}
-
-/// 路由层文件校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
-///
-/// 只保护全局别名目录下的文件，其他路径直接放行；`alias.run` 在加载/解析
-/// 目标别名文件之前调用这里。
-pub(crate) fn check_file(layout: &PathLayout, path: &Path) -> ScopeCheck {
-    if !layout.config().lock_enabled() {
-        return ScopeCheck::Allowed;
-    }
-    let alias_dir = layout.alias_dir();
-    if path.parent() != Some(alias_dir.as_path()) {
-        return ScopeCheck::Allowed;
-    }
-    let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
-        return ScopeCheck::Allowed;
-    };
-    let filename = filename.to_string();
-    let loaded = match load_valid_lock(layout) {
-        Ok(Some(loaded)) => loaded,
-        Ok(None) => return ScopeCheck::Allowed,
-        Err(_) => return ScopeCheck::LockFileFailed,
-    };
-
-    let label = filename.clone();
-    let path = alias_dir.join(&filename);
-    let record = loaded.lock.files.get(&filename);
-    match fs::symlink_metadata(&path) {
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return match record {
-                Some(_) => ScopeCheck::Missing { label, path },
-                // 磁盘与锁文件都没有它：不是完整性冲突，让普通查找报文件不存在。
-                None => ScopeCheck::Allowed,
-            };
-        }
-        Err(error) => {
-            return ScopeCheck::Mismatch {
-                label,
-                reason: Some(trf!("cannot inspect file: {}", "无法检查文件：{}", error)),
-            };
-        }
-    }
-    let Some(record) = record else {
-        return ScopeCheck::NotRecorded { label, path };
-    };
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            return ScopeCheck::Mismatch {
-                label,
-                reason: Some(trf!("cannot read file: {}", "无法读取文件：{}", error)),
-            };
-        }
-    };
-
-    match record {
-        FileRecord::Hash(expected) => {
-            if sha256_hex(&bytes) == *expected {
-                ScopeCheck::Allowed
-            } else {
-                ScopeCheck::Mismatch {
-                    label,
-                    reason: None,
-                }
-            }
-        }
-        FileRecord::Link {
-            file,
-            target,
-            target_hash,
-        } => {
-            if sha256_hex(&bytes) != *file {
-                return ScopeCheck::Mismatch {
-                    label,
-                    reason: None,
-                };
-            }
-            let target_path = PathBuf::from(target);
-            let target_bytes = match fs::read(&target_path) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return ScopeCheck::Mismatch {
-                        label,
-                        reason: Some(trf!(
-                            "cannot read link target: {}",
-                            "无法读取链接目标：{}",
-                            error
-                        )),
-                    };
-                }
-            };
-            if sha256_hex(&target_bytes) == *target_hash {
-                ScopeCheck::Allowed
-            } else {
-                ScopeCheck::Mismatch {
-                    label,
-                    reason: Some(
-                        tr!("link target hash mismatch", "链接目标哈希不匹配").to_string(),
-                    ),
-                }
-            }
-        }
     }
 }
 
@@ -598,49 +473,24 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    fn layout_at(root: &Path) -> PathLayout {
-        PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
+    fn write_alias(dir: &Path, stem: &str, content: &str) -> PathBuf {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join(format!("{stem}.byk.json"));
+        fs::write(&path, content).unwrap();
+        path
     }
 
-    fn write_config(root: &Path, value: &Value) {
-        fs::create_dir_all(root.join("cli")).unwrap();
-        fs::write(
-            root.join("cli").join("byk.config.json"),
-            serde_json::to_string_pretty(value).unwrap() + "\n",
-        )
-        .unwrap();
-    }
-
-    fn layout_with_alias(root: &Path, content: &str) -> (PathLayout, PathBuf) {
-        let alias = root.join("alias");
-        fs::create_dir_all(&alias).unwrap();
-        let file = alias.join("ops.byk.json");
-        fs::write(&file, content).unwrap();
-        (layout_at(root), file)
-    }
-
-    fn write_lock(layout: &PathLayout, now: i64) -> LockFile {
-        let (lock, bytes) = snapshot_bytes(layout, now).unwrap();
-        let text = String::from_utf8(bytes.clone()).unwrap();
-        let path = layout.lock_path();
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, text).unwrap();
+    fn write_lock(dir: &Path, now: i64) -> LockFile {
+        let (lock, bytes) = snapshot_bytes(dir, now).unwrap();
+        fs::write(lock_path(dir), bytes).unwrap();
         lock
     }
 
-    fn enable(root: &Path) -> PathLayout {
-        let layout = layout_at(root);
-        let bytes = fs::read(layout.lock_path()).unwrap();
-        let mut config_value: Value = fs::read_to_string(layout.config_path())
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_else(|| json!({}));
-        config_value
-            .as_object_mut()
-            .unwrap()
-            .insert("lock".into(), Value::String(sha256_hex(&bytes)));
-        write_config(root, &config_value);
-        layout_at(root)
+    fn failure_reason(dir: &Path) -> String {
+        let CheckResult::LockFileFailed(failure) = check_dir(dir) else {
+            panic!("expected lock failure");
+        };
+        failure.reason
     }
 
     #[test]
@@ -656,29 +506,39 @@ mod tests {
     }
 
     #[test]
+    fn lock_file_lives_in_the_directory() {
+        assert_eq!(
+            lock_path(Path::new("/tmp/alias")),
+            PathBuf::from("/tmp/alias/.byk-lock")
+        );
+    }
+
+    #[test]
     fn snapshot_records_files_links_and_total() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
+        let dir = root.join("alias");
+        let ops = write_alias(&dir, "ops", r#"{"build":"echo hi"}"#);
         let shared = root.join("shared.byk.json");
         fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
-        fs::create_dir_all(root.join("alias")).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
+        let linked = dir.join("linked.byk.json");
         fs::write(
             &linked,
             serde_json::to_string(shared.to_str().unwrap()).unwrap(),
         )
         .unwrap();
-        fs::write(root.join("alias").join(".byk.json"), "{}").unwrap();
-        fs::write(root.join("alias").join("bad.byk.json"), "{not json").unwrap();
+        fs::write(dir.join(".byk.json"), "{}").unwrap();
+        fs::write(dir.join("bad.byk.json"), "{not json").unwrap();
+        fs::write(dir.join(".byk-lock"), "ignored").unwrap();
 
-        let (lock, bytes) = snapshot_bytes(&layout, 1_800_000_000).unwrap();
+        let (lock, bytes) = snapshot_bytes(&dir, 1_800_000_000).unwrap();
 
         assert_eq!(lock.version, LOCK_VERSION);
         assert_eq!(lock.generated_at, 1_800_000_000);
         assert_eq!(lock.total.len(), 64);
 
         let files = &lock.files;
+        assert!(!files.contains_key(".byk-lock"));
         assert_eq!(
             files["ops.byk.json"],
             FileRecord::Hash(sha256_hex(fs::read(&ops).unwrap().as_slice()))
@@ -689,19 +549,14 @@ mod tests {
         );
         assert!(files.contains_key(".byk.json"));
 
-        let FileRecord::Link {
-            file,
-            target,
-            target_hash,
-        } = &files["linked.byk.json"]
-        else {
+        let FileRecord::Link(link) = &files["linked.byk.json"] else {
             panic!("expected a link record");
         };
-        assert_eq!(file, &sha256_hex(fs::read(&linked).unwrap().as_slice()));
-        assert_eq!(target, &normalized_path(&canonical(&shared)));
+        assert_eq!(link.file, sha256_hex(fs::read(&linked).unwrap().as_slice()));
+        assert_eq!(link.target, normalized_path(&canonical(&shared)));
         assert_eq!(
-            target_hash,
-            &sha256_hex(fs::read(&shared).unwrap().as_slice())
+            link.target_hash,
+            sha256_hex(fs::read(&shared).unwrap().as_slice())
         );
 
         let rendered: LockFile = serde_json::from_slice(&bytes).unwrap();
@@ -714,228 +569,127 @@ mod tests {
     }
 
     #[test]
-    fn check_full_detects_modified_added_and_deleted_files() {
+    fn snapshot_rejects_directory_without_alias_files() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
+        let dir = temp.path();
+        fs::write(dir.join("other.txt"), "hi").unwrap();
+        fs::write(dir.join(".byk-lock"), "ignored").unwrap();
+        assert!(!has_alias_files(dir));
+        let error = snapshot_bytes(dir, 1).unwrap_err();
+        assert!(error.contains("No alias files to lock"), "{error}");
 
-        let CheckResult::Verified(verified) = check_full(&layout) else {
+        write_alias(dir, "", "{}");
+        assert!(has_alias_files(dir));
+        assert!(snapshot_bytes(dir, 1).is_ok());
+    }
+
+    #[test]
+    fn check_dir_is_off_without_lock_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        write_alias(dir, "ops", "{}");
+        assert!(matches!(check_dir(dir), CheckResult::Off));
+    }
+
+    #[test]
+    fn check_dir_detects_modified_added_and_deleted_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let ops = write_alias(dir, "ops", r#"{"build":"echo hi"}"#);
+        let old = write_alias(dir, "old", r#"{"old":"echo old"}"#);
+        write_lock(dir, 1_800_000_000);
+
+        let CheckResult::Verified(verified) = check_dir(dir) else {
             panic!("expected valid lock file");
         };
         assert!(verified.consistent);
         assert_eq!(verified.diff, Diff::default());
 
         fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
-        fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
-        fs::remove_file(root.join("alias").join("old.byk.json")).ok();
+        fs::write(dir.join("new.byk.json"), "{}").unwrap();
+        fs::remove_file(&old).unwrap();
 
-        let CheckResult::Verified(modified) = check_full(&layout) else {
+        let CheckResult::Verified(modified) = check_dir(dir) else {
             panic!("expected valid lock file");
         };
         assert!(!modified.consistent);
         assert_eq!(modified.diff.modified, vec!["ops.byk.json"]);
         assert_eq!(modified.diff.added, vec!["new.byk.json"]);
+        assert_eq!(modified.diff.deleted, vec!["old.byk.json"]);
         assert!(modified.current_total.is_some());
     }
 
     #[test]
-    fn check_full_reports_missing_and_deleted_files() {
+    fn check_dir_reports_deleted_files() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
+        let dir = temp.path();
+        let ops = write_alias(dir, "ops", r#"{"build":"echo hi"}"#);
+        write_lock(dir, 1_800_000_000);
 
         fs::remove_file(&ops).unwrap();
-        let CheckResult::Verified(verified) = check_full(&layout) else {
+        let CheckResult::Verified(verified) = check_dir(dir) else {
             panic!("expected valid lock file");
         };
         assert_eq!(verified.diff.deleted, vec!["ops.byk.json"]);
     }
 
     #[test]
-    fn lock_file_tamper_and_invalid_json_are_lock_failures() {
+    fn strict_lock_validation_rejects_bad_structure() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, _ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
+        let dir = temp.path();
+        let ops = write_alias(dir, "ops", r#"{"build":"echo hi"}"#);
+        let lock = write_lock(dir, 1_800_000_000);
+        let valid_hash = sha256_hex(fs::read(&ops).unwrap().as_slice());
 
-        fs::write(layout.lock_path(), "{not json").unwrap();
-        let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
-            panic!("expected lock failure");
-        };
-        assert!(
-            failure.reason.contains("does not match"),
-            "{}",
-            failure.reason
-        );
+        fs::write(lock_path(dir), "{not json").unwrap();
+        assert!(failure_reason(dir).contains("invalid lock file JSON"));
 
-        let bad = b"{not json".to_vec();
-        write_config(root, &json!({"lock": sha256_hex(&bad)}));
-        fs::write(layout.lock_path(), &bad).unwrap();
-        let layout = layout_at(root);
-        let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
-            panic!("expected lock failure");
-        };
-        assert!(
-            failure.reason.contains("invalid lock file JSON"),
-            "{}",
-            failure.reason
-        );
+        let cases = [
+            (
+                json!({"version": 2, "generated_at": 0, "files": lock.files, "total": lock.total}),
+                "unsupported lock version",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {}, "total": sha256_hex(b"")}),
+                "records no alias files",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {"ops.byk.json": valid_hash}, "total": lock.total, "extra": true}),
+                "invalid lock file JSON",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {"bad.txt": valid_hash}, "total": "0".repeat(64)}),
+                "invalid alias file name",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {"ops.byk.json": "zzz"}, "total": "0".repeat(64)}),
+                "invalid hash",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {"ops.byk.json": valid_hash}, "total": "0".repeat(64)}),
+                "total hash does not match",
+            ),
+            (
+                json!({"version": 3, "generated_at": 0, "files": {"ops.byk.json": {"file": valid_hash, "target": "/x", "target_hash": valid_hash, "extra": 1}}, "total": "0".repeat(64)}),
+                "invalid lock file JSON",
+            ),
+        ];
+        for (value, expected) in cases {
+            fs::write(lock_path(dir), serde_json::to_vec(&value).unwrap()).unwrap();
+            let reason = failure_reason(dir);
+            assert!(reason.contains(expected), "{expected}: {reason}");
+        }
     }
 
     #[test]
-    fn old_lock_versions_are_rejected() {
+    fn check_dir_does_not_parse_alias_json() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let layout = layout_at(root);
-        let old = br#"{"version":1,"generated_at":0,"files":{},"total":""}"#;
-        fs::create_dir_all(layout.lock_path().parent().unwrap()).unwrap();
-        fs::write(layout.lock_path(), old).unwrap();
-        write_config(root, &json!({"lock": sha256_hex(old)}));
-        let layout = layout_at(root);
-        let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
-            panic!("expected lock failure");
-        };
-        assert!(
-            failure.reason.contains("unsupported lock version: 1"),
-            "{}",
-            failure.reason
-        );
-    }
-
-    #[test]
-    fn lock_failure_for_missing_file_or_missing_lock_field() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, _ops) = layout_with_alias(root, "{}");
-        let _lock = write_lock(&layout, 1_800_000_000);
-        write_config(root, &json!({"lock": "0".repeat(64)}));
-        fs::remove_file(layout.lock_path()).unwrap();
-        let layout = layout_at(root);
-
-        let CheckResult::LockFileFailed(failure) = check_full(&layout) else {
-            panic!("expected lock failure");
-        };
-        assert_eq!(failure.actual, None);
-        assert!(failure.reason.contains("missing"), "{}", failure.reason);
-    }
-
-    fn check_scope_at(layout: &PathLayout, stem: &str) -> ScopeCheck {
-        check_file(layout, &layout.alias_dir().join(format!("{stem}.byk.json")))
-    }
-
-    #[test]
-    fn scope_check_only_validates_target_file_and_link_target() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let other = root.join("alias").join("other.byk.json");
-        fs::write(&other, r#"{"x":"echo x"}"#).unwrap();
-        let shared = root.join("shared.byk.json");
-        fs::write(&shared, r#"{"deploy":"echo deploy"}"#).unwrap();
-        let linked = root.join("alias").join("linked.byk.json");
-        fs::write(
-            &linked,
-            serde_json::to_string(shared.to_str().unwrap()).unwrap(),
-        )
-        .unwrap();
-
-        write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
-        assert!(matches!(
-            check_scope_at(&layout, "ops"),
-            ScopeCheck::Allowed
-        ));
-        assert!(matches!(
-            check_scope_at(&layout, "linked"),
-            ScopeCheck::Allowed
-        ));
-
-        fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "ops"),
-            ScopeCheck::Mismatch { .. }
-        ));
-        // 其他文件变了不影响这个文件。
-        assert!(matches!(
-            check_scope_at(&layout, "other"),
-            ScopeCheck::Allowed
-        ));
-
-        fs::write(&shared, r#"{"deploy":"echo other"}"#).unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "linked"),
-            ScopeCheck::Mismatch { ref reason, .. } if reason.as_deref() == Some("link target hash mismatch")
-        ));
-
-        fs::write(root.join("alias").join("new.byk.json"), "{}").unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "new"),
-            ScopeCheck::NotRecorded { .. }
-        ));
-
-        // 非全局别名目录下的文件永远跳过，包括锁文件已损坏。
-        fs::write(layout.lock_path(), "{bad").unwrap();
-        assert!(matches!(
-            check_file(&layout, &root.join("ops.byk.json")),
-            ScopeCheck::Allowed
-        ));
-        assert!(matches!(
-            check_scope_at(&layout, "other"),
-            ScopeCheck::LockFileFailed
-        ));
-    }
-
-    #[test]
-    fn scope_check_distinguishes_absent_unrecorded_and_deleted_files() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, r#"{"build":"echo hi"}"#);
-        let _lock = write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
-
-        // 磁盘与锁文件都没有：不拦截，交给普通查找报文件不存在。
-        assert!(matches!(
-            check_scope_at(&layout, "ghost"),
-            ScopeCheck::Allowed
-        ));
-
-        // 磁盘存在、锁里没有：未登记。
-        fs::write(root.join("alias").join("added.byk.json"), "{}").unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "added"),
-            ScopeCheck::NotRecorded { .. }
-        ));
-
-        // 锁里有记录、磁盘缺失：单独区分，不再归入 Mismatch。
-        fs::remove_file(&ops).unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "ops"),
-            ScopeCheck::Missing { .. }
-        ));
-    }
-
-    #[test]
-    fn scope_check_does_not_parse_alias_json() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let (layout, ops) = layout_with_alias(root, "{not json");
-        write_lock(&layout, 1_800_000_000);
-        let layout = enable(root);
-        assert!(matches!(
-            check_scope_at(&layout, "ops"),
-            ScopeCheck::Allowed
-        ));
-        // 改动后才被哈希拦截，而不是解析报错。
+        let dir = temp.path();
+        let ops = write_alias(dir, "ops", "{not json");
+        write_lock(dir, 1_800_000_000);
+        assert!(matches!(check_dir(dir), CheckResult::Verified(v) if v.consistent));
         fs::write(&ops, "{other").unwrap();
-        assert!(matches!(
-            check_scope_at(&layout, "ops"),
-            ScopeCheck::Mismatch { .. }
-        ));
+        assert!(matches!(check_dir(dir), CheckResult::Verified(v) if !v.consistent));
     }
 
     #[test]

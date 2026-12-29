@@ -1257,17 +1257,14 @@ mod tests {
             vec!["json"]
         );
         assert_eq!(
-            candidates(&words(&["cli.hash.lock", ""]), &env.layout),
-            vec!["reuse", "rebuild", "mode=", "yes="]
-        );
-        assert_eq!(
-            candidates(&words(&["cli.hash.lock", "reuse", ""]), &env.layout),
+            candidates(&words(&["cli.hash.update", ""]), &env.layout),
             vec!["true", "false", "yes="]
         );
         assert_eq!(
-            candidates(&words(&["cli.hash.lock", "reuse", "t"]), &env.layout),
+            candidates(&words(&["cli.hash.update", "t"]), &env.layout),
             vec!["true"]
         );
+        assert!(candidates(&words(&["cli.hash.lock", ""]), &env.layout).is_empty());
         assert_eq!(
             candidates(&words(&["cli.proxy.github", ""]), &env.layout),
             vec!["direct", "ghproxy", "mode="]
@@ -1294,14 +1291,15 @@ mod tests {
             vec!["format=json"]
         );
         // 命名参数先占槽，位置 token 只填剩余槽位
-        assert_eq!(
-            candidates(&words(&["cli.hash.lock", "yes=true", ""]), &env.layout),
-            vec!["reuse", "rebuild", "mode="]
-        );
-        assert!(candidates(&words(&["cli.hash.lock", "yes=true", "yes="]), &env.layout).is_empty());
+        assert!(candidates(&words(&["cli.hash.update", "yes=true", ""]), &env.layout).is_empty());
         assert!(
-            candidates(&words(&["cli.hash.lock", "reuse", "true", ""]), &env.layout).is_empty()
+            candidates(
+                &words(&["cli.hash.update", "yes=true", "yes="]),
+                &env.layout
+            )
+            .is_empty()
         );
+        assert!(candidates(&words(&["cli.hash.update", "true", ""]), &env.layout).is_empty());
     }
 
     #[test]

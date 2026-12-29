@@ -381,13 +381,17 @@ static PROXY_GITHUB: Node = Node {
 /// `cli.hash`：完整性哈希锁对象。自身不可调用，只有函数属性。
 pub(crate) static HASH: Node = Node {
     name: "hash",
-    description: Text::new("Integrity hash lock object", "完整性哈希锁对象"),
+    description: Text::new(
+        "Integrity hash lock object (alias domain only)",
+        "完整性哈希锁对象（仅 alias 域）",
+    ),
     call: None,
     children: &[
         &HASH_HELP,
         &HASH_STATUS,
         &HASH_LOCK,
-        &HASH_UNLOCK,
+        &HASH_UPDATE,
+        &HASH_REMOVE,
         &HASH_VERIFY,
     ],
 };
@@ -404,7 +408,10 @@ static HASH_HELP: Node = Node {
 
 static HASH_STATUS: Node = Node {
     name: "status",
-    description: Text::new("Show the current hash lock status", "查看当前哈希锁状态"),
+    description: Text::new(
+        "Show the alias domain hash lock status",
+        "查看 alias 域哈希锁状态",
+    ),
     call: Some(Callable {
         params: params::NO_PARAMS,
         run: hash::status,
@@ -415,25 +422,38 @@ static HASH_STATUS: Node = Node {
 static HASH_LOCK: Node = Node {
     name: "lock",
     description: Text::new(
-        "Enable the hash lock, reusing the existing lock file\nmode: reuse keeps the existing lock file, rebuild regenerates it from current files\nyes: skip confirmation",
-        "开启哈希锁，沿用现有锁文件\nmode：reuse 沿用现有锁文件，rebuild 按当前文件重建\nyes：跳过确认",
+        "Create the hash lock file for the alias domain (global alias directory)",
+        "为 alias 域创建哈希锁文件（全局别名目录）",
     ),
     call: Some(Callable {
-        params: hash::LOCK_PARAMS,
+        params: params::NO_PARAMS,
         run: hash::lock,
     }),
     children: &[],
 };
 
-static HASH_UNLOCK: Node = Node {
-    name: "unlock",
+static HASH_UPDATE: Node = Node {
+    name: "update",
     description: Text::new(
-        "Disable the hash lock\nmode: keep keeps the lock file, remove deletes it\nyes: skip confirmation",
-        "关闭哈希锁\nmode：keep 保留锁文件，remove 同时删除锁文件\nyes：跳过确认",
+        "Rebuild the alias domain hash lock file from the current alias files\nyes: skip confirmation",
+        "按当前别名文件重建 alias 域哈希锁文件\nyes：跳过确认",
     ),
     call: Some(Callable {
-        params: hash::UNLOCK_PARAMS,
-        run: hash::unlock,
+        params: hash::UPDATE_PARAMS,
+        run: hash::update,
+    }),
+    children: &[],
+};
+
+static HASH_REMOVE: Node = Node {
+    name: "remove",
+    description: Text::new(
+        "Delete the alias domain hash lock file\nyes: skip confirmation",
+        "删除 alias 域哈希锁文件\nyes：跳过确认",
+    ),
+    call: Some(Callable {
+        params: hash::REMOVE_PARAMS,
+        run: hash::remove,
     }),
     children: &[],
 };
@@ -441,8 +461,8 @@ static HASH_UNLOCK: Node = Node {
 static HASH_VERIFY: Node = Node {
     name: "verify",
     description: Text::new(
-        "Verify files and print lock details",
-        "校验文件并打印锁详情",
+        "Verify the alias domain files and print lock details",
+        "校验 alias 域文件并打印锁详情",
     ),
     call: Some(Callable {
         params: params::NO_PARAMS,

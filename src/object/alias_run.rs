@@ -1,7 +1,7 @@
 //! `cli.alias.run`：在一个别名文件里运行别名。
 //!
 //! `scope` 是 `DOMAIN@NAME` 形式的文件 key，后面的词是别名路径与参数（原样交给 scoped 查找）；
-//! 运行前做文件作用域的完整性检查。
+//! 运行前做别名目录级完整性检查，锁坏时拦截所有别名执行。
 
 use super::params::{Param, Parsed};
 use crate::i18n::trf;
@@ -14,6 +14,11 @@ pub(super) const PARAMS: &[Param] = &[
 ];
 
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    // 与顶层别名路由同一道执行门禁：锁只按目录判断，坏了就拦截所有别名执行。
+    let check = crate::integrity::check_dir(&layout.alias_dir());
+    if let Some(message) = crate::integrity::report::route_block(&check) {
+        return Err(message);
+    }
     let scope = parsed.value("scope");
     let Some((scope_kind, stem)) = crate::resolve::parse_scope(scope) else {
         return Err(trf!(
@@ -30,10 +35,6 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
             stem
         ));
     };
-    let check = crate::integrity::check_file(layout, &address.path());
-    if let Some(message) = crate::integrity::report::scope_block(&check) {
-        return Err(message);
-    }
     crate::alias::run_file(&address, parsed.rest(), layout)
 }
 

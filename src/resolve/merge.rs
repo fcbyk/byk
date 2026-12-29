@@ -229,13 +229,10 @@ pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> 
     load_report_at(layout, cwd)
 }
 
-/// 只扫描不合并：`check` 与文件作用域补全只需要文件与诊断。
-///
-/// 这里连不参与合并的域一起扫——`check` 要能发现那些文件写错了，
-/// 哪怕它们只能通过 `alias.run work@file key` 调用。
+/// 只扫描不合并：`check` 与按文件补全只需要文件与诊断。
 pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    scan_at(layout, &cwd, true)
+    scan_at(layout, &cwd)
 }
 
 /// 指定工作目录加载（测试与需要显式 cwd 的调用方使用）。
@@ -244,24 +241,19 @@ pub(crate) fn load_merged_aliases_at(
     layout: &PathLayout,
     cwd: &Path,
 ) -> (MergedConfig, Vec<AliasFile>) {
-    let scanned = scan_at(layout, cwd, false);
+    let scanned = scan_at(layout, cwd);
     let merged = merge_at(&scanned.files);
     (merged, scanned.files)
 }
 
-/// `all` 为假时只扫参与合并的文件（执行路径）；为真时锁开启后也扫 `work`（检查路径）。
-fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
+fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let mut scans = Vec::new();
-    // 锁开启时不受锁保护的来源整体退出合并空间；`all`（检查路径）仍要扫到它。
-    let lock_enabled = layout.config().lock_enabled();
-    for source in layout.sources(cwd) {
-        if !all && lock_enabled && !source.lock_protected {
-            continue;
-        }
-        scans.push(scan_alias_files(&source, &vars));
-    }
+    let scans: Vec<_> = layout
+        .sources(cwd)
+        .iter()
+        .map(|source| scan_alias_files(source, &vars))
+        .collect();
 
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
@@ -304,7 +296,7 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
 }
 
 fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
-    let scanned = scan_at(layout, cwd, false);
+    let scanned = scan_at(layout, cwd);
     LoadedAliases {
         merged: merge_at(&scanned.files),
         report: scanned.report,

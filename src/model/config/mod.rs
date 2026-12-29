@@ -82,10 +82,6 @@ impl Config {
         }
     }
 
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-
     /// 读取时的一行警告（文件读不懂、不是对象）。
     pub(crate) fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
@@ -150,24 +146,6 @@ impl Config {
     /// 文档本身；写盘由调用方负责（model 不碰文件 I/O 的工具层）。
     pub(crate) fn object(&self) -> &Map<String, Value> {
         &self.object
-    }
-
-    /// config 里的 `lock` 字段原值；存在即锁开启。
-    pub(crate) fn lock_value(&self) -> Option<&Value> {
-        self.object.get("lock")
-    }
-
-    pub(crate) fn lock_enabled(&self) -> bool {
-        self.object.contains_key("lock")
-    }
-
-    pub(crate) fn set_lock_hash(&mut self, hash: &str) {
-        self.object
-            .insert("lock".to_string(), Value::String(hash.to_string()));
-    }
-
-    pub(crate) fn clear_lock(&mut self) -> bool {
-        self.object.remove("lock").is_some()
     }
 
     fn shown_leaf(

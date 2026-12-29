@@ -26,11 +26,12 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             1
         }
 
-        // `cli.<object>...`：对象路由不碰别名查找，也不做别名完整性检查。
+        // `cli.<object>...`：对象路由不碰别名查找，也不做别名完整性检查；
+        // 只有 `cli.alias.run` 在执行前自行检查。
         Route::Object { segments, args } => finish(object::run(segments, args, layout)),
 
         Route::Alias { words } => {
-            let check = integrity::check_full(layout);
+            let check = integrity::check_dir(&layout.alias_dir());
             if let Some(message) = integrity::report::route_block(&check) {
                 eprintln!("{message}");
                 1

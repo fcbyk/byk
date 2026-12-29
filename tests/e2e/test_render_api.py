@@ -292,14 +292,14 @@ def test_api_complete_after_space_flag(runner):
 def test_api_complete_enum_and_named_parameters(runner):
     """固定签名函数补枚举值与 `name=` 命名参数"""
     r = runner.run(
-        "cli.completion.candidates", "--after-space", "cli.hash.lock"
+        "cli.completion.candidates", "--after-space", "cli.hash.update"
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["reuse", "rebuild", "\x02mode=", "\x02yes="]
+    assert r.stdout.splitlines() == ["true", "false", "\x02yes="]
 
-    r = runner.run("cli.completion.candidates", "cli.hash.unlock", "r")
+    r = runner.run("cli.completion.candidates", "cli.hash.update", "t")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["remove"]
+    assert r.stdout.splitlines() == ["true"]
 
 
 def test_api_complete_object_paths_have_descriptions(runner):

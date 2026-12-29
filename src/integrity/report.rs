@@ -1,5 +1,7 @@
 //! 完整性哈希锁的展示文案：`-h` 的 Hash 行与 `hash verify` 的报告。
 
+use std::path::Path;
+
 use colored::Colorize;
 
 use crate::i18n::{tr, trf};
@@ -7,8 +9,8 @@ use crate::model::PathLayout;
 use crate::utils::path::display_path;
 
 use super::{
-    CheckResult, Diff, FileRecord, LockFileFailure, ScopeCheck, Verified, check_full,
-    format_local_timestamp,
+    CheckResult, Diff, FileRecord, LockFileFailure, Verified, check_dir, format_local_timestamp,
+    lock_path,
 };
 
 const HASH_PREFIX_LEN: usize = 20;
@@ -23,7 +25,7 @@ fn short(hash: &str) -> &str {
 /// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
 pub(crate) fn hash_line(layout: &PathLayout) -> String {
     let label = tr!("Hash:", "哈希:").green().bold();
-    match check_full(layout) {
+    match check_dir(&layout.alias_dir()) {
         CheckResult::Off => format!("{} {}", label, tr!("unlocked", "未锁定")),
         CheckResult::LockFileFailed(_) => format!(
             "{} {}",
@@ -61,30 +63,19 @@ pub(crate) fn hash_line(layout: &PathLayout) -> String {
 }
 
 fn lock_failure_text(failure: &LockFileFailure) -> String {
-    let mut lines = vec![trf!(
-        "Lock file verification failed: {}",
-        "锁文件校验失败：{}",
-        display_path(&failure.path)
-    )];
-    lines.push(trf!("Reason: {}", "原因: {}", failure.reason));
-    if let Some(expected) = &failure.expected {
-        lines.push(trf!("Expected: {}", "期望: {}", expected));
-        lines.push(trf!(
-            "Actual: {}",
-            "实际: {}",
-            failure
-                .actual
-                .as_deref()
-                .unwrap_or_else(|| tr!("missing", "缺失"))
-        ));
-    }
-    lines.push(
+    let lines = [
+        trf!(
+            "Lock file verification failed: {}",
+            "锁文件校验失败：{}",
+            display_path(&failure.path)
+        ),
+        trf!("Reason: {}", "原因: {}", failure.reason),
         tr!(
-            "Hint: run `byk cli.hash.lock rebuild` to rebuild it, or `byk cli.hash.unlock`.",
-            "提示：运行 `byk cli.hash.lock rebuild` 重建锁文件，或运行 `byk cli.hash.unlock` 解锁。"
+            "Hint: run `byk cli.hash.update` to rebuild it, or `byk cli.hash.remove` to delete it.",
+            "提示：运行 `byk cli.hash.update` 重建锁文件，或运行 `byk cli.hash.remove` 删除它。"
         )
         .to_string(),
-    );
+    ];
     lines.join("\n")
 }
 
@@ -116,7 +107,7 @@ fn diff_text(diff: &Diff) -> String {
     sections.join("\n\n")
 }
 
-fn verified_info(verified: &Verified) -> String {
+fn verified_info(verified: &Verified, dir: &Path) -> String {
     let mut output = String::new();
     output.push_str(&trf!("Hash: {}\n", "哈希: {}\n", verified.lock.total));
     output.push_str(&trf!(
@@ -125,26 +116,20 @@ fn verified_info(verified: &Verified) -> String {
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(&trf!(
-        "Lock file: {} (matches byk.config.json)\n",
-        "锁文件: {}（与 byk.config.json 匹配）\n",
-        verified.lock_file_hash
+        "Lock file: {}\n",
+        "锁文件: {}\n",
+        display_path(&lock_path(dir))
     ));
     output.push_str(tr!("Files:\n", "文件:\n"));
-    if verified.lock.files.is_empty() {
-        output.push_str(tr!("  (no files)\n", "  （无文件）\n"));
-    }
     for (filename, record) in &verified.lock.files {
         match record {
             FileRecord::Hash(hash) => {
                 output.push_str(&format!("  {filename}  {hash}\n"));
             }
-            FileRecord::Link {
-                file,
-                target,
-                target_hash,
-            } => {
+            FileRecord::Link(link) => {
                 output.push_str(&format!(
-                    "  {filename}  {file} -> {target} ({target_hash})\n"
+                    "  {filename}  {} -> {} ({})\n",
+                    link.file, link.target, link.target_hash
                 ));
             }
         }
@@ -178,8 +163,8 @@ fn verified_conflict(verified: &Verified) -> String {
         format_local_timestamp(verified.lock.generated_at)
     ));
     output.push_str(tr!(
-        "Hint: run `byk cli.hash.lock rebuild` to accept the current files, or `byk cli.hash.unlock` (confirmation required) to disable the lock.\n",
-        "提示：运行 `byk cli.hash.lock rebuild` 接受当前文件，或运行 `byk cli.hash.unlock`（需要确认）关闭哈希锁。\n"
+        "Hint: run `byk cli.hash.update` to accept the current files, or `byk cli.hash.remove` (confirmation required) to delete the lock.\n",
+        "提示：运行 `byk cli.hash.update` 接受当前文件，或运行 `byk cli.hash.remove`（需要确认）删除哈希锁。\n"
     ));
     output
 }
@@ -212,10 +197,10 @@ fn verify_hint() -> &'static str {
     )
 }
 
-fn disable_hint() -> &'static str {
+fn remove_hint() -> &'static str {
     tr!(
-        "To disable the lock, run `byk cli.hash.unlock`.",
-        "要关闭哈希锁，运行 `byk cli.hash.unlock`。"
+        "To remove the lock, run `byk cli.hash.remove`.",
+        "要移除哈希锁，运行 `byk cli.hash.remove`。"
     )
 }
 
@@ -225,7 +210,7 @@ fn block(first: &str, detail: &str, accept_hint: &str) -> String {
         "{}\n{detail}\n\n{}\n{accept_hint}\n{}",
         first.yellow().bold(),
         verify_hint(),
-        disable_hint()
+        remove_hint()
     )
 }
 
@@ -236,17 +221,17 @@ fn lock_file_failure_block() -> String {
             "别名执行被拦截：锁文件校验失败。"
         ),
         tr!(
-            "It may be missing, invalid, or changed by another program.",
-            "它可能缺失、无效，或被其他程序改动过。"
+            "It may be invalid or changed by another program.",
+            "它可能无效，或被其他程序改动过。"
         ),
         tr!(
-            "If the lock file or the lock setting was changed legitimately, run `byk cli.hash.lock rebuild`.",
-            "如果锁文件或锁设置的变更是合法的，运行 `byk cli.hash.lock rebuild`。"
+            "If the lock file was changed legitimately, run `byk cli.hash.update`.",
+            "如果锁文件的变更是合法的，运行 `byk cli.hash.update`。"
         ),
     )
 }
 
-/// 全局合并空间路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
+/// 别名执行入口被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
 pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
     match result {
         CheckResult::Off => None,
@@ -263,96 +248,19 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
                 "它们可能被修改，或被其他程序篡改。"
             ),
             tr!(
-                "If the changes are legitimate, run `byk cli.hash.lock rebuild`.",
-                "如果这些变更是合法的，运行 `byk cli.hash.lock rebuild`。"
+                "If the changes are legitimate, run `byk cli.hash.update`.",
+                "如果这些变更是合法的，运行 `byk cli.hash.update`。"
             ),
         )),
-    }
-}
-
-/// 文件作用域路由被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
-pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
-    match result {
-        ScopeCheck::Allowed => None,
-        ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
-        ScopeCheck::NotRecorded { label, path } => {
-            let detail = tr!(
-                "The file exists on disk, but the lock file has no record of it.",
-                "该文件在磁盘上存在，但锁文件中没有它的记录。"
-            );
-            Some(block(
-                &trf!(
-                    "Alias execution blocked: {} is not recorded in the lock file.",
-                    "别名执行被拦截：{} 未记录在锁文件中。",
-                    label
-                ),
-                &format!(
-                    "{}\n{}",
-                    trf!("Path: {}", "路径：{}", display_path(path)),
-                    detail
-                ),
-                tr!(
-                    "If this file is legitimate, run `byk cli.hash.lock rebuild`.",
-                    "如果这个文件是合法的，运行 `byk cli.hash.lock rebuild`。"
-                ),
-            ))
-        }
-        ScopeCheck::Missing { label, path } => Some(block(
-            &trf!(
-                "Alias execution blocked: {} is missing from disk.",
-                "别名执行被拦截：{} 在磁盘上已缺失。",
-                label
-            ),
-            &format!(
-                "{}\n{}",
-                trf!("Path: {}", "路径：{}", display_path(path)),
-                tr!(
-                    "The file is recorded in the lock file but no longer exists on disk.",
-                    "锁文件中有该文件的记录，但磁盘上已不存在。"
-                )
-            ),
-            tr!(
-                "If the file was deleted intentionally, run `byk cli.hash.lock rebuild`.",
-                "如果这个文件是有意删除的，运行 `byk cli.hash.lock rebuild`。"
-            ),
-        )),
-        ScopeCheck::Mismatch { label, reason } => {
-            let detail = if reason.is_some() {
-                tr!(
-                    "The file or its link target cannot be read, or no longer matches its lock record.",
-                    "该文件或其链接目标无法读取，或与锁文件中的记录不一致。"
-                )
-            } else {
-                tr!(
-                    "The file may have been modified or tampered with since the lock was enabled.",
-                    "该文件可能在开启哈希锁后被修改或篡改。"
-                )
-            };
-            Some(block(
-                &trf!(
-                    "Alias execution blocked: {} failed the integrity check ({}).",
-                    "别名执行被拦截：{} 未通过完整性校验（{}）。",
-                    label,
-                    reason
-                        .as_deref()
-                        .unwrap_or_else(|| tr!("hash mismatch", "哈希不匹配"))
-                ),
-                detail,
-                tr!(
-                    "If the change is legitimate, run `byk cli.hash.lock rebuild`.",
-                    "如果变更是合法的，运行 `byk cli.hash.lock rebuild`。"
-                ),
-            ))
-        }
     }
 }
 
 /// `byk cli.hash.verify` 的输出与退出码。
-pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
+pub(crate) fn verify_report(result: &CheckResult, dir: &Path) -> (String, i32) {
     match result {
         CheckResult::Off => (tr!("Hash: unlocked\n", "哈希: 未锁定\n").to_string(), 0),
         CheckResult::LockFileFailed(failure) => (format!("{}\n", lock_failure_text(failure)), 1),
-        CheckResult::Verified(verified) if verified.consistent => (verified_info(verified), 0),
+        CheckResult::Verified(verified) if verified.consistent => (verified_info(verified, dir), 0),
         CheckResult::Verified(verified) => (verified_conflict(verified), 1),
     }
 }
@@ -360,6 +268,7 @@ pub(crate) fn verify_report(result: &CheckResult) -> (String, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn strip_ansi(text: &str) -> String {
         let bytes = text.as_bytes();
@@ -396,74 +305,35 @@ mod tests {
     }
 
     #[test]
-    fn scope_block_reports_file_state_without_guessing() {
-        let path = std::path::PathBuf::from("/nonexistent/byk/alias/heyy.byk.json");
+    fn hash_line_reflects_locked_and_conflict_states() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("alias");
+        fs::create_dir_all(&dir).unwrap();
+        let ops = dir.join("ops.byk.json");
+        fs::write(&ops, r#"{"build":"echo hi"}"#).unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), dir.clone());
+        let (_, bytes) = super::super::snapshot_bytes(&dir, 1_800_000_000).unwrap();
+        fs::write(lock_path(&dir), bytes).unwrap();
 
-        let unrecorded = ScopeCheck::NotRecorded {
-            label: "heyy.byk.json".into(),
-            path: path.clone(),
-        };
-        let text = strip_ansi(&scope_block(&unrecorded).unwrap());
-        assert!(
-            text.contains("heyy.byk.json is not recorded in the lock file."),
-            "{text}"
-        );
-        assert!(
-            text.contains("The file exists on disk, but the lock file has no record of it."),
-            "{text}"
-        );
-        assert!(
-            text.contains("Path: /nonexistent/byk/alias/heyy.byk.json"),
-            "{text}"
-        );
-        assert!(!text.contains("added after the lock"), "{text}");
+        let locked = strip_ansi(&hash_line(&layout));
+        assert!(locked.starts_with("Hash: locked "), "{locked}");
 
-        let missing = ScopeCheck::Missing {
-            label: "heyy.byk.json".into(),
-            path,
-        };
-        let text = strip_ansi(&scope_block(&missing).unwrap());
-        assert!(
-            text.contains("heyy.byk.json is missing from disk."),
-            "{text}"
-        );
-        assert!(
-            text.contains("The file is recorded in the lock file but no longer exists on disk."),
-            "{text}"
-        );
-        assert!(!text.contains("not recorded"), "{text}");
-        assert!(!text.contains("tampered"), "{text}");
+        fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
+        let conflict = strip_ansi(&hash_line(&layout));
+        assert!(conflict.ends_with("(conflict)"), "{conflict}");
+    }
 
-        let lock_failed = scope_block(&ScopeCheck::LockFileFailed).unwrap();
-        let text = strip_ansi(&lock_failed);
+    #[test]
+    fn block_messages_point_to_new_commands() {
+        let text = strip_ansi(&lock_file_failure_block());
         assert!(
             text.contains("the lock file could not be verified."),
             "{text}"
         );
-        assert!(
-            text.contains("may be missing, invalid, or changed by another program"),
-            "{text}"
-        );
-
-        let unreadable = ScopeCheck::Mismatch {
-            label: "heyy.byk.json".into(),
-            reason: Some("cannot read file: permission denied".into()),
-        };
-        let text = strip_ansi(&scope_block(&unreadable).unwrap());
-        assert!(
-            text.contains("cannot be read, or no longer matches its lock record"),
-            "{text}"
-        );
-        assert!(!text.contains("tampered"), "{text}");
-
-        let hash_mismatch = ScopeCheck::Mismatch {
-            label: "heyy.byk.json".into(),
-            reason: None,
-        };
-        let text = strip_ansi(&scope_block(&hash_mismatch).unwrap());
-        assert!(
-            text.contains("may have been modified or tampered with since the lock was enabled"),
-            "{text}"
-        );
+        assert!(text.contains("byk cli.hash.verify"), "{text}");
+        assert!(text.contains("byk cli.hash.update"), "{text}");
+        assert!(text.contains("byk cli.hash.remove"), "{text}");
+        assert!(!text.contains("rebuild"), "{text}");
+        assert!(!text.contains("unlock"), "{text}");
     }
 }
