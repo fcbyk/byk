@@ -60,11 +60,11 @@ impl UsageError {
 
 /// 带文件名的地址写法：`work@<name> or alias@<name>`。
 fn named_forms() -> String {
-    [
-        format!("{}@<name>", Scope::Work.name()),
-        format!("{}@<name>", Scope::Alias.name()),
-    ]
-    .join(tr!(" or ", " 或 "))
+    Scope::names()
+        .iter()
+        .map(|name| format!("{name}@<name>"))
+        .collect::<Vec<_>>()
+        .join(tr!(" or ", " 或 "))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -53,7 +53,7 @@ fn legacy_resolve_text(args: &[String], layout: &PathLayout) -> Result<String, S
             first
         ));
     };
-    let Some(file_key) = crate::resolve::parse_scope_value(head) else {
+    let Some(address) = crate::resolve::parse_file_address(layout, head) else {
         return Err(trf!(
             "invalid scope: {} (expected DOMAIN@NAME)",
             "无效作用域：{}（应为 DOMAIN@NAME）",
@@ -62,16 +62,16 @@ fn legacy_resolve_text(args: &[String], layout: &PathLayout) -> Result<String, S
     };
     let mut words: Vec<String> = tail.split('.').map(str::to_string).collect();
     words.extend_from_slice(&args[1..]);
-    alias_result(layout, Some(&file_key), &words)
+    alias_result(layout, Some(&address), &words)
 }
 
 fn alias_result(
     layout: &PathLayout,
-    scope: Option<&str>,
+    address: Option<&crate::resolve::FileAddress>,
     words: &[String],
 ) -> Result<String, String> {
-    let hit = match scope {
-        Some(file_key) => crate::resolve::lookup_scoped(layout, file_key, words),
+    let hit = match address {
+        Some(address) => crate::resolve::lookup_file(layout, address, words),
         None => crate::resolve::lookup(layout, words),
     };
     match hit {

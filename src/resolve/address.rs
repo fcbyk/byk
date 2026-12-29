@@ -1,4 +1,6 @@
-//! 文件作用域执行：`alias.run <domain@file>` 只在一个别名文件里找别名。
+//! 文件地址解析：`<domain>@<file>` 只在入口层翻译成来源目录与文件名。
+//!
+//! 解析核心只按路径加载文件，不再认识域；域只负责把地址翻译成 `AliasSource`。
 
 use std::io;
 use std::path::PathBuf;
@@ -7,21 +9,53 @@ use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
+use crate::model::{AliasFile, AliasSource, MergedConfig, ResolvedAlias, Scope, build_file_label};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
-/// 文件 key 写法 → `(域, 文件名)`；文件名按现有规则校验。
+/// 已翻译的文件地址：域已经变成来源（目录 + 标签 + 策略），核心只认这个结构。
+#[derive(Clone, Debug)]
+pub struct FileAddress {
+    pub(crate) source: AliasSource,
+    pub(crate) stem: String,
+    /// 展示与诊断标签：`alias@ops`；不用于定位路径。
+    pub(crate) label: String,
+}
+
+impl FileAddress {
+    /// 把语法层解析出的域与文件名翻译成来源；域 → 目录的唯一翻译发生在这里。
+    pub(crate) fn new(layout: &PathLayout, scope: &Scope, stem: &str) -> Option<Self> {
+        let source = layout.source_of(scope)?;
+        let label = build_file_label(stem, source.label);
+        Some(Self {
+            source,
+            stem: stem.to_string(),
+            label,
+        })
+    }
+
+    /// 目标文件路径：`<来源目录>/<stem>.byk.json`，空 stem 为 `.byk.json`。
+    pub(crate) fn path(&self) -> PathBuf {
+        if self.stem.is_empty() {
+            self.source.dir.join(".byk.json")
+        } else {
+            self.source.dir.join(format!("{}.byk.json", self.stem))
+        }
+    }
+}
+
+/// 文件地址写法 → `(域, 文件名)`；文件名按现有规则校验。
 pub(crate) fn parse_scope(value: &str) -> Option<(Scope, String)> {
     let (scope, stem) = Scope::parse(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
-/// 文件 key 写法 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
-pub fn parse_scope_value(value: &str) -> Option<String> {
-    parse_scope(value).map(|(scope, stem)| build_file_key(&stem, &scope))
+/// 文件地址写法 → 已翻译地址（域 → 来源目录 + 文件名）。
+pub(crate) fn parse_file_address(layout: &PathLayout, value: &str) -> Option<FileAddress> {
+    let (scope, stem) = parse_scope(value)?;
+    FileAddress::new(layout, &scope, &stem)
 }
 
 /// 文件作用域查找结果。
@@ -29,7 +63,7 @@ pub enum ScopedLookup {
     Found {
         resolved: ResolvedAlias,
         display_source: String,
-        /// 命中的别名路径，点连接；不包含文件 key 与参数。
+        /// 命中的别名路径，点连接；不包含文件标签与参数。
         key: String,
         remaining: Vec<String>,
     },
@@ -44,7 +78,7 @@ pub enum ScopedLookup {
     FileUnavailable {
         reason: String,
     },
-    /// `path` 只有文件内的段，文件 key 由调用方补。
+    /// `path` 只有文件内的段，文件标签由调用方补。
     NotFound {
         path: String,
         suggestions: Vec<String>,
@@ -61,22 +95,14 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按 `work@file` / `alias@file` 加载目标文件。
-///
-/// `work@` 指向当前目录，`alias@` 指向全局别名目录。文件名不合法时视作不存在，避免路径穿越。
-pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile, LoadFailure> {
-    let Some((scope, stem)) = split_file_key(file_key) else {
-        return Err(LoadFailure::NotFound);
-    };
-    if !validate_filename(stem) {
+/// 按已翻译地址加载目标文件；只按路径找文件，不再从标签反解域。
+pub fn load_file(layout: &PathLayout, address: &FileAddress) -> Result<AliasFile, LoadFailure> {
+    if !validate_filename(&address.stem) {
         return Err(LoadFailure::NotFound);
     }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let Some(dir) = layout.root_of(&scope) else {
-        return Err(LoadFailure::NotFound);
-    };
-    let path = dir.join(format!("{}.byk.json", stem));
+    let path = address.path();
 
     let metadata = match std::fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
@@ -129,15 +155,15 @@ pub fn load_scope_file(layout: &PathLayout, file_key: &str) -> Result<AliasFile,
 
     let vars = build_builtin_table(&layout.root_dir, &cwd);
     let mut diagnostics = Vec::new();
-    match load_alias_file(&dir, &scope, stem, &vars, &mut diagnostics) {
+    match load_alias_file(&address.source, &address.stem, &vars, &mut diagnostics) {
         Some(file) => Ok(file),
         None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
     }
 }
 
 /// 在单个文件里按空格段查找别名；空 `tokens` 落在文件根分组。
-pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) -> ScopedLookup {
-    let file = match load_scope_file(layout, file_key) {
+pub fn resolve_file(layout: &PathLayout, address: &FileAddress, tokens: &[String]) -> ScopedLookup {
+    let file = match load_file(layout, address) {
         Ok(file) => file,
         Err(LoadFailure::NotFound) => return ScopedLookup::FileNotFound,
         Err(LoadFailure::Failed(reason)) => return ScopedLookup::FileUnavailable { reason },
@@ -156,11 +182,11 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
             remaining,
         },
         Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {
-            path: usage_path(file_key, &path),
+            path: usage_path(&address.label, &path),
             children,
         },
         Err(FilePathError::NotFound { path, siblings }) => ScopedLookup::NotFound {
-            suggestions: suggestions(file_key, &path, siblings),
+            suggestions: suggestions(&address.label, &path, siblings),
             path: path.join(" "),
         },
         Err(FilePathError::Reserved { path }) => ScopedLookup::Reserved {
@@ -174,16 +200,16 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
 }
 
 /// 分组页的用法行：`alias.run work@ops deploy`；空路径时只剩文件本身。
-fn usage_path(file_key: &str, segments: &[String]) -> String {
+fn usage_path(file_label: &str, segments: &[String]) -> String {
     if segments.is_empty() {
-        format!("alias.run {}", file_key)
+        format!("alias.run {}", file_label)
     } else {
-        format!("alias.run {} {}", file_key, segments.join(" "))
+        format!("alias.run {} {}", file_label, segments.join(" "))
     }
 }
 
 /// 同一层里能替换最后一段的 key，按共同前缀排序，一个字符都不共的丢掉。
-fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
+fn suggestions(file_label: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
     let missing = path.last().map(String::as_str).unwrap_or_default();
     let parent = &path[..path.len().saturating_sub(1)];
 
@@ -200,7 +226,7 @@ fn suggestions(file_key: &str, path: &[String], siblings: Vec<String>) -> Vec<St
         .map(|(_, sibling)| {
             let mut segments = parent.to_vec();
             segments.push(sibling);
-            format!("{} {}", file_key, segments.join(" "))
+            format!("{} {}", file_label, segments.join(" "))
         })
         .collect()
 }
@@ -227,8 +253,4 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     } else {
         messages.join("; ")
     }
-}
-
-fn split_file_key(file_key: &str) -> Option<(Scope, &str)> {
-    Scope::parse(file_key)
 }

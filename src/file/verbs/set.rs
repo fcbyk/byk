@@ -3,18 +3,17 @@
 use std::path::PathBuf;
 
 use crate::file::io::key;
+use crate::file::io::path::Target;
 use crate::i18n::{tr, trf};
-use crate::model::Scope;
 use crate::model::{Mode, PathLayout};
 use imp::{SetArgs, UnsetField};
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<(PathBuf, Option<String>), String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<SetArgs, String> {
@@ -309,9 +308,9 @@ mod imp {
     use serde_json::{Map, Value};
 
     use crate::file::io::edit;
+    use crate::file::io::path::Target;
     use crate::model::Mode;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::resolve::is_command_array;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -337,37 +336,27 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         parsed: SetArgs,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<(PathBuf, Option<String>), String> {
-        let prefix = scope.token();
         let hint = trf!(
-            "Hint: create it with `byk alias.file {}{} init`",
-            "提示：用 `byk alias.file {}{} init` 创建它",
-            prefix,
-            stem
+            "Hint: create it with `byk alias.file {} init`",
+            "提示：用 `byk alias.file {} init` 创建它",
+            target.label()
         );
 
-        edit::object(
-            scope,
-            stem,
-            layout,
-            Some(hint),
-            "set",
-            |object| match &parsed.key {
-                Some(key) => {
-                    let segments: Vec<&str> = key.split('.').collect();
-                    set_path(object, &segments, &parsed)?;
-                    Ok(Some(key.clone()))
-                }
-                None => {
-                    set_root(object, &parsed);
-                    Ok(None)
-                }
-            },
-        )
+        edit::object(target, Some(hint), "set", |object| match &parsed.key {
+            Some(key) => {
+                let segments: Vec<&str> = key.split('.').collect();
+                set_path(object, &segments, &parsed)?;
+                Ok(Some(key.clone()))
+            }
+            None => {
+                set_root(object, &parsed);
+                Ok(None)
+            }
+        })
     }
 
     fn set_root(object: &mut Map<String, Value>, args: &SetArgs) {
@@ -629,6 +618,7 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Scope;
     use serde_json::Value;
     use serde_json::json;
     use std::fs;
@@ -656,7 +646,12 @@ mod tests {
     }
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-        run(&Scope::Alias, "ops", &args(values), layout).unwrap();
+        run(
+            &Target::for_scope(layout, Scope::Alias, "ops"),
+            &args(values),
+            layout,
+        )
+        .unwrap();
         read(&layout.alias_dir().join("ops.byk.json"))
     }
 
@@ -855,8 +850,7 @@ mod tests {
         prepare(&layout, r#"{"web":{"deploy":"echo hi"}}"#);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["web", "--desc", "x"]),
             &layout,
         )
@@ -872,8 +866,7 @@ mod tests {
         prepare(&layout, r#"{"web":"echo hi"}"#);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["web.deploy", "--cmd", "echo hi"]),
             &layout,
         )
@@ -889,8 +882,7 @@ mod tests {
         prepare(&layout, r#"{"build":42}"#);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -973,8 +965,7 @@ mod tests {
         prepare(&layout, "{}\n");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cwd", "."]),
             &layout,
         )
@@ -990,8 +981,7 @@ mod tests {
         prepare(&layout, r#""shared.byk.json""#);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1007,8 +997,7 @@ mod tests {
         prepare(&layout, "{not json");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1023,8 +1012,7 @@ mod tests {
         let layout = test_layout(&temp);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1042,8 +1030,7 @@ mod tests {
         fs::create_dir_all(&path).unwrap();
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1066,8 +1053,7 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )

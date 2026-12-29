@@ -3,11 +3,58 @@
 //! byk 自己只碰家目录（`~/.byk`）；全局别名目录固定在 `~/.byk/alias/`，与当前目录
 //! （`work`）一起构成仅有的两个域。配置只保存 `lang`、`net.github` 等设置。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::config::Config;
 use super::scope::Scope;
 use crate::i18n::{self, Lang, tr};
+
+/// 一个别名来源：域翻译后的目录加上扫描/合并策略。
+///
+/// 别名核心只认这个结构：扫描目录、展示标签与去重/锁策略都是它的属性，
+/// 不再从域枚举分支推导。
+#[derive(Clone, Debug)]
+pub(crate) struct AliasSource {
+    /// 展示与诊断用的来源标签（`work` / `alias`）。
+    pub(crate) label: &'static str,
+    /// 该来源扫描的目录。
+    pub(crate) dir: PathBuf,
+    /// 同一份内容被多个来源扫到时优先保留本来源（`work` 优先于 `alias`）。
+    pub(crate) prefer_on_duplicate: bool,
+    /// 完整性锁是否保护该来源（只保护全局别名目录）。
+    pub(crate) lock_protected: bool,
+    /// 新建文件前是否自动创建目录（全局别名目录可能尚未存在）。
+    pub(crate) create_dir: bool,
+}
+
+impl AliasSource {
+    fn work(cwd: PathBuf) -> Self {
+        Self {
+            label: "work",
+            dir: cwd,
+            prefer_on_duplicate: true,
+            lock_protected: false,
+            create_dir: false,
+        }
+    }
+}
+
+#[cfg(test)]
+impl AliasSource {
+    pub(crate) fn work_for_test(dir: PathBuf) -> Self {
+        Self::work(dir)
+    }
+
+    pub(crate) fn alias_for_test(dir: PathBuf) -> Self {
+        Self {
+            label: "alias",
+            dir,
+            prefer_on_duplicate: false,
+            lock_protected: true,
+            create_dir: true,
+        }
+    }
+}
 
 /// CLI Home 里的 `cli` 目录：byk 自身的文件落在里面。
 const CLI_DIR: &str = "cli";
@@ -69,12 +116,28 @@ impl PathLayout {
         self.alias_dir.clone()
     }
 
-    /// 域对应的根目录；`work` 取当前目录，`alias` 固定为全局别名目录。
-    pub(crate) fn root_of(&self, scope: &Scope) -> Option<PathBuf> {
-        match scope {
-            Scope::Work => std::env::current_dir().ok(),
-            Scope::Alias => Some(self.alias_dir()),
+    /// 全局别名目录对应的来源（标签 `alias`，受完整性锁保护）。
+    pub(crate) fn alias_source(&self) -> AliasSource {
+        AliasSource {
+            label: "alias",
+            dir: self.alias_dir(),
+            prefer_on_duplicate: false,
+            lock_protected: true,
+            create_dir: true,
         }
+    }
+
+    /// 域 → 来源的唯一翻译入口：`work` 取当前目录，`alias` 固定为全局别名目录。
+    pub(crate) fn source_of(&self, scope: &Scope) -> Option<AliasSource> {
+        match scope {
+            Scope::Work => std::env::current_dir().ok().map(AliasSource::work),
+            Scope::Alias => Some(self.alias_source()),
+        }
+    }
+
+    /// 全部来源，按扫描顺序排列：`work` 在前，`alias` 在后。
+    pub(crate) fn sources(&self, cwd: &Path) -> Vec<AliasSource> {
+        vec![AliasSource::work(cwd.to_path_buf()), self.alias_source()]
     }
 
     /// 设置文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
@@ -145,9 +208,29 @@ mod tests {
             home.join(".fcbyk_test_paths5").join("alias")
         );
         assert_eq!(
-            layout.root_of(&Scope::Alias),
+            layout.source_of(&Scope::Alias).map(|source| source.dir),
             Some(home.join(".fcbyk_test_paths5").join("alias"))
         );
-        assert!(layout.root_of(&Scope::Work).is_some());
+        assert!(layout.source_of(&Scope::Work).is_some());
+    }
+
+    #[test]
+    fn sources_scan_work_before_alias_and_carry_policy() {
+        let layout = PathLayout::with_name("fcbyk_test_paths6");
+        let cwd = PathBuf::from("/tmp/proj");
+        let sources = layout.sources(&cwd);
+
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0].label, "work");
+        assert_eq!(sources[0].dir, cwd);
+        assert!(sources[0].prefer_on_duplicate);
+        assert!(!sources[0].lock_protected);
+        assert!(!sources[0].create_dir);
+
+        assert_eq!(sources[1].label, "alias");
+        assert_eq!(sources[1].dir, layout.alias_dir());
+        assert!(!sources[1].prefer_on_duplicate);
+        assert!(sources[1].lock_protected);
+        assert!(sources[1].create_dir);
     }
 }

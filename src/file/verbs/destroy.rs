@@ -1,18 +1,17 @@
 //! `destroy` 的入口参数解析。
 
+use crate::file::io::path::Target;
 use crate::i18n::tr;
 use crate::model::PathLayout;
-use crate::model::Scope;
 
 pub(crate) use imp::Outcome;
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<Outcome, String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<bool, String> {
@@ -31,11 +30,10 @@ mod imp {
     use std::io;
     use std::path::PathBuf;
 
-    use crate::file::io::path::{not_found_message, resolve_target};
+    use crate::file::io::path::{Target, not_found_message};
     use crate::file::io::summary;
     use crate::file::io::summary::ContentSummary;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::prompt;
     use crate::prompt::Confirmation;
 
@@ -47,23 +45,22 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         yes: bool,
         layout: &PathLayout,
     ) -> Result<Outcome, String> {
-        let target = resolve_target(scope, stem, layout)?;
+        let path = target.path.clone();
 
-        let metadata = match fs::symlink_metadata(&target) {
+        let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(scope, stem, &target, layout, "destroy"));
+                return Err(not_found_message(target, layout, "destroy"));
             }
             Err(e) => {
                 return Err(trf!(
                     "Failed to inspect {}: {}",
                     "检查 {} 失败：{}",
-                    target.display(),
+                    path.display(),
                     e
                 ));
             }
@@ -73,14 +70,14 @@ mod imp {
             return Err(trf!(
                 "Refusing to remove directory: {}",
                 "拒绝删除目录：{}",
-                target.display()
+                path.display()
             ));
         }
 
         let symlink = metadata.file_type().is_symlink();
 
         if !yes {
-            prompt::require_tty(&target, "remove")?;
+            prompt::require_tty(&path, "remove")?;
 
             let (title, note) = if symlink {
                 (
@@ -92,7 +89,7 @@ mod imp {
                     .to_string(),
                 )
             } else {
-                let note = match summary::summarize(&target) {
+                let note = match summary::summarize(&path) {
                     ContentSummary::Empty => summary::aliases_label(0),
                     ContentSummary::Aliases(count) => summary::aliases_label(count),
                     ContentSummary::Link => tr!(
@@ -106,31 +103,29 @@ mod imp {
                 };
                 (tr!("This will permanently remove:", "这将永久删除："), note)
             };
-            match prompt::confirm(&target, stem, title, Some(&note))? {
+            match prompt::confirm(&path, &target.stem, title, Some(&note))? {
                 Confirmation::Confirmed => {}
                 Confirmation::Cancelled => return Ok(Outcome::Cancelled),
                 Confirmation::Mismatch => return Ok(Outcome::Mismatch),
             }
         }
 
-        fs::remove_file(&target).map_err(|e| {
+        fs::remove_file(&path).map_err(|e| {
             trf!(
                 "Failed to remove {}: {}",
                 "删除 {} 失败：{}",
-                target.display(),
+                path.display(),
                 e
             )
         })?;
 
-        Ok(Outcome::Removed {
-            path: target,
-            symlink,
-        })
+        Ok(Outcome::Removed { path, symlink })
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::model::Scope;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -147,7 +142,12 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::write(&path, "{}").unwrap();
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::Removed { symlink: false, .. }));
             assert!(!path.exists());
@@ -158,7 +158,12 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(&Scope::Alias, "ops", true, &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -170,7 +175,12 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(&Scope::Alias, "ops", true, &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.contains("Refusing to remove directory"));
             assert!(path.is_dir());
@@ -189,7 +199,12 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::Removed { symlink: true, .. }));
             assert!(fs::symlink_metadata(&link).is_err());

@@ -18,7 +18,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 
@@ -487,26 +487,30 @@ fn verified_against(lock: LockFile, lock_file_hash: String, layout: &PathLayout)
     }
 }
 
-/// 路由层文件作用域校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
+/// 路由层文件校验：只验锁文件防篡改与目标文件自身哈希，不扫其他文件。
 ///
-/// `work@` 完全不进入校验；`alias.run` 在加载/解析目标别名文件之前调用这里。
-pub(crate) fn check_scope(layout: &PathLayout, scope: &Scope, stem: &str) -> ScopeCheck {
-    if matches!(scope, Scope::Work) || !layout.config().lock_enabled() {
+/// 只保护全局别名目录下的文件，其他路径直接放行；`alias.run` 在加载/解析
+/// 目标别名文件之前调用这里。
+pub(crate) fn check_file(layout: &PathLayout, path: &Path) -> ScopeCheck {
+    if !layout.config().lock_enabled() {
         return ScopeCheck::Allowed;
     }
+    let alias_dir = layout.alias_dir();
+    if path.parent() != Some(alias_dir.as_path()) {
+        return ScopeCheck::Allowed;
+    }
+    let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+        return ScopeCheck::Allowed;
+    };
+    let filename = filename.to_string();
     let loaded = match load_valid_lock(layout) {
         Ok(Some(loaded)) => loaded,
         Ok(None) => return ScopeCheck::Allowed,
         Err(_) => return ScopeCheck::LockFileFailed,
     };
 
-    let filename = if stem.is_empty() {
-        ".byk.json".to_string()
-    } else {
-        format!("{stem}.byk.json")
-    };
     let label = filename.clone();
-    let path = layout.alias_dir().join(&filename);
+    let path = alias_dir.join(&filename);
     let record = loaded.lock.files.get(&filename);
     match fs::symlink_metadata(&path) {
         Ok(_) => {}
@@ -821,7 +825,7 @@ mod tests {
     }
 
     fn check_scope_at(layout: &PathLayout, stem: &str) -> ScopeCheck {
-        check_scope(layout, &Scope::Alias, stem)
+        check_file(layout, &layout.alias_dir().join(format!("{stem}.byk.json")))
     }
 
     #[test]
@@ -874,10 +878,10 @@ mod tests {
             ScopeCheck::NotRecorded { .. }
         ));
 
-        // work@ 永远跳过，包括锁文件已损坏。
+        // 非全局别名目录下的文件永远跳过，包括锁文件已损坏。
         fs::write(layout.lock_path(), "{bad").unwrap();
         assert!(matches!(
-            check_scope(&layout, &Scope::Work, "ops"),
+            check_file(&layout, &root.join("ops.byk.json")),
             ScopeCheck::Allowed
         ));
         assert!(matches!(

@@ -121,15 +121,12 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let files: HashMap<String, String> =
-        resolve::list_alias_files(&cwd, &crate::model::Scope::Work)
-            .into_iter()
-            .chain(resolve::list_alias_files(
-                &layout.alias_dir(),
-                &crate::model::Scope::Alias,
-            ))
-            .map(|(key, path)| (key, display_path(&path)))
-            .collect();
+    let files: HashMap<String, String> = layout
+        .sources(&cwd)
+        .iter()
+        .flat_map(resolve::list_alias_files)
+        .map(|(label, path)| (label, display_path(&path)))
+        .collect();
 
     scoped
         .into_iter()

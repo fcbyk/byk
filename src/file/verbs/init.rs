@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use super::link;
 use crate::file::io::create::{self as create, EMPTY_ALIAS_FILE};
+use crate::file::io::path::Target;
 use crate::file::source;
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<PathBuf, String> {
@@ -24,9 +24,9 @@ pub(crate) fn run(
         None => EMPTY_ALIAS_FILE.to_vec(),
     };
 
-    let target = create::destination(scope, stem, layout)?;
-    create::create(&target, &content)?;
-    Ok(target)
+    let path = create::destination(target)?;
+    create::create(&path, &content)?;
+    Ok(path)
 }
 
 fn parse_args(args: &[String]) -> Result<Option<String>, String> {
@@ -44,6 +44,7 @@ fn parse_args(args: &[String]) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Scope;
     use std::fs;
 
     fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
@@ -83,7 +84,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(&Scope::Alias, "ops", &[], &layout).unwrap();
+        let path = run(
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &[],
+            &layout,
+        )
+        .unwrap();
 
         assert_eq!(path, layout.alias_dir().join("ops.byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -94,7 +100,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(&Scope::Alias, "", &[], &layout).unwrap();
+        let path = run(&Target::for_scope(&layout, Scope::Alias, ""), &[], &layout).unwrap();
 
         assert_eq!(path, layout.alias_dir().join(".byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -109,8 +115,7 @@ mod tests {
         let canonical = crate::utils::path::canonical(&source);
 
         let path = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["--link", source.to_str().unwrap()]),
             &layout,
         )
@@ -128,8 +133,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&["--link", missing.to_str().unwrap()]),
             &layout,
         )

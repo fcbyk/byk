@@ -1,10 +1,12 @@
 //! 文件地址的解析与目标文件定位。
+//!
+//! 域只在 [`Target::resolve`] 里翻译成来源目录；动词与 IO 只按 `Target` 的路径工作。
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::i18n::trf;
-use crate::model::{PathLayout, Scope};
+use crate::model::{AliasSource, PathLayout, Scope, build_file_label};
 
 /// 目标文件名：`<stem>.byk.json`，空 stem 为 `.byk.json`。
 pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
@@ -15,45 +17,78 @@ pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
     }
 }
 
-/// 按域解析目标路径；`work` 取当前目录，`alias` 取全局别名目录。
-pub(crate) fn resolve_target(
-    scope: &Scope,
-    stem: &str,
-    layout: &PathLayout,
-) -> Result<PathBuf, String> {
-    let root = layout
-        .root_of(scope)
-        .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
-    Ok(target_path(&root, stem))
+/// 一次文件命令的目标：域已翻译成来源目录，`path` 是唯一定位信息，标签仅用于展示。
+#[derive(Clone, Debug)]
+pub(crate) struct Target {
+    pub(crate) source: AliasSource,
+    pub(crate) stem: String,
+    pub(crate) path: PathBuf,
 }
 
-/// 目标不存在时的错误；别的域有同名文件时给出切换提示。
-pub(crate) fn not_found_message(
-    scope: &Scope,
-    stem: &str,
-    target: &Path,
-    layout: &PathLayout,
-    verb: &str,
-) -> String {
-    let mut message = trf!("File not found: {}", "文件不存在：{}", target.display());
+impl Target {
+    /// 语法层解析出的 `(域, 文件名)` → 目标；域 → 目录的翻译只发生在这一处。
+    pub(crate) fn resolve(layout: &PathLayout, scope: &Scope, stem: &str) -> Result<Self, String> {
+        let source = layout
+            .source_of(scope)
+            .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
+        Ok(Self::at(source, stem))
+    }
 
-    for other in [Scope::Work, Scope::Alias] {
-        if &other == scope {
+    fn at(source: AliasSource, stem: &str) -> Self {
+        let path = target_path(&source.dir, stem);
+        Self {
+            source,
+            stem: stem.to_string(),
+            path,
+        }
+    }
+
+    /// 同一目录下的另一个文件名（`rename` 用）。
+    pub(crate) fn with_stem(&self, stem: &str) -> Self {
+        Self::at(self.source.clone(), stem)
+    }
+
+    /// 展示与提示用的完整文件标签：`alias@ops`。
+    pub(crate) fn label(&self) -> String {
+        build_file_label(&self.stem, self.source.label)
+    }
+
+    /// 地址前缀：`alias@`。
+    pub(crate) fn prefix(&self) -> String {
+        format!("{}@", self.source.label)
+    }
+
+    /// 测试用：从语法层的域 + 文件名构造目标。
+    #[cfg(test)]
+    pub(crate) fn for_scope(layout: &PathLayout, scope: Scope, stem: &str) -> Self {
+        Self::resolve(layout, &scope, stem).expect("test target should resolve")
+    }
+}
+
+/// 目标不存在时的错误；别的来源有同名文件时给出切换提示。
+pub(crate) fn not_found_message(target: &Target, layout: &PathLayout, verb: &str) -> String {
+    let mut message = trf!(
+        "File not found: {}",
+        "文件不存在：{}",
+        target.path.display()
+    );
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    for other in layout.sources(&cwd) {
+        if other.label == target.source.label {
             continue;
         }
-        let Ok(other_path) = resolve_target(&other, stem, layout) else {
-            continue;
-        };
-        if other_path == target || fs::symlink_metadata(&other_path).is_err() {
+        let other_path = target_path(&other.dir, &target.stem);
+        if other_path == target.path || fs::symlink_metadata(&other_path).is_err() {
             continue;
         }
         message.push_str(&trf!(
-            "\nHint: another {} file exists at {}; use `byk alias.file {}{} {}`",
-            "\n提示：另一个 {} 文件存在于 {}；请用 `byk alias.file {}{} {}`",
-            other.name(),
+            "\nHint: another {} file exists at {}; use `byk alias.file {}@{} {}`",
+            "\n提示：另一个 {} 文件存在于 {}；请用 `byk alias.file {}@{} {}`",
+            other.label,
             other_path.display(),
-            other.token(),
-            stem,
+            other.label,
+            target.stem,
             verb
         ));
         break;

@@ -1,27 +1,21 @@
-//! 别名文件 key 的构建规则。
+//! 别名文件展示标签的构建规则。
 //!
-//! key 文本只有本模块写；其余代码判断归属走 `AliasFile.scope`，不自己比字符串。
+//! 标签文本只有本模块写；它只用于展示、诊断与调用链身份，不能反解回路径。
 
-use super::Scope;
-
-/// 构建文件 key：`<域名>@<stem>`，空 stem 为 `<域名>@`。
-pub(crate) fn build_file_key(stem: &str, scope: &Scope) -> String {
-    format!("{}{}", scope.token(), stem)
+/// 构建文件标签：`<来源标签>@<stem>`，空 stem 为 `<来源标签>@`。
+pub(crate) fn build_file_label(stem: &str, source_label: &str) -> String {
+    format!("{}@{}", source_label, stem)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn alias() -> Scope {
-        Scope::Alias
-    }
-
     #[test]
-    fn build_key_for_every_domain() {
-        assert_eq!(build_file_key("", &Scope::Work), "work@");
-        assert_eq!(build_file_key("", &alias()), "alias@");
-        assert_eq!(build_file_key("release", &Scope::Work), "work@release");
-        assert_eq!(build_file_key("release", &alias()), "alias@release");
+    fn builds_label_for_every_source() {
+        assert_eq!(build_file_label("", "work"), "work@");
+        assert_eq!(build_file_label("", "alias"), "alias@");
+        assert_eq!(build_file_label("release", "work"), "work@release");
+        assert_eq!(build_file_label("release", "alias"), "alias@release");
     }
 }

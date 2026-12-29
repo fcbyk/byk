@@ -3,17 +3,16 @@
 use std::path::PathBuf;
 
 use crate::file::io::key;
+use crate::file::io::path::Target;
 use crate::i18n::tr;
 use crate::model::PathLayout;
-use crate::model::Scope;
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<(PathBuf, String), String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<&str, String> {
@@ -36,17 +35,16 @@ mod imp {
     use serde_json::{Map, Value};
 
     use crate::file::io::edit;
+    use crate::file::io::path::Target;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::resolve::{is_meta_object, is_meta_only};
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         key: &str,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<(PathBuf, String), String> {
-        let (path, mut root) = edit::load_object(scope, stem, layout, None, "remove")?;
+        let (path, mut root) = edit::load_object(target, None, "remove")?;
 
         {
             let Value::Object(object) = &mut root else {
@@ -106,6 +104,7 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::model::Scope;
         use serde_json::json;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
@@ -127,7 +126,12 @@ mod imp {
         }
 
         fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-            apply(&Scope::Alias, "ops", values[0], layout).unwrap();
+            apply(
+                &Target::for_scope(layout, Scope::Alias, "ops"),
+                values[0],
+                layout,
+            )
+            .unwrap();
             read(&layout.alias_dir().join("ops.byk.json"))
         }
 
@@ -212,7 +216,12 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "{}");
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert_eq!(err, "Alias not found: build");
         }
@@ -223,7 +232,12 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "{}");
 
-            let err = apply(&Scope::Alias, "ops", "web.deploy", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "web.deploy",
+                &layout,
+            )
+            .unwrap_err();
 
             assert_eq!(err, "Alias not found: web.deploy");
         }
@@ -234,7 +248,12 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, r#"{"web":"echo hi"}"#);
 
-            let err = apply(&Scope::Alias, "ops", "web.deploy", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "web.deploy",
+                &layout,
+            )
+            .unwrap_err();
 
             assert_eq!(err, "Cannot remove below non-object alias: web");
         }
@@ -245,7 +264,12 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, r#""shared.byk.json""#);
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Cannot remove aliases in a link file:"));
         }
@@ -255,7 +279,12 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
             assert!(!err.contains("Hint:"));
@@ -267,7 +296,12 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{not json");
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Failed to parse"));
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
@@ -286,7 +320,12 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to rewrite symlink:"));
             assert_eq!(std::fs::read_to_string(&real).unwrap(), "{}");
@@ -298,7 +337,12 @@ mod imp {
             let layout = test_layout(&temp);
             std::fs::create_dir_all(layout.alias_dir().join("ops.byk.json")).unwrap();
 
-            let err = apply(&Scope::Alias, "ops", "build", &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                "build",
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to edit directory:"));
         }

@@ -9,6 +9,7 @@ pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;
 
+use crate::file::io::path::Target;
 use crate::file::spec::{Invocation, Verb, is_help_flag, parse};
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
@@ -34,13 +35,13 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
 
 fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
     let args = command.args.as_slice();
-    let scope = &command.scope;
-    let stem = &command.stem;
+    // 域只在这里翻译一次成目标路径，动词与 IO 都只认 Target。
+    let target = Target::resolve(layout, &command.scope, &command.stem)?;
 
     match command.verb {
-        Verb::Init => init::run(scope, stem, args, layout)
+        Verb::Init => init::run(&target, args, layout)
             .map(|path| eprintln!("{}", trf!("Created {}", "已创建 {}", path.display()))),
-        Verb::Destroy => destroy::run(scope, stem, args, layout).map(|outcome| match outcome {
+        Verb::Destroy => destroy::run(&target, args, layout).map(|outcome| match outcome {
             destroy::Outcome::Removed { path, symlink } => {
                 if symlink {
                     eprintln!(
@@ -64,7 +65,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 );
             }
         }),
-        Verb::Clear => clear::run(scope, stem, args, layout).map(|outcome| match outcome {
+        Verb::Clear => clear::run(&target, args, layout).map(|outcome| match outcome {
             clear::Outcome::Cleared(path) => {
                 eprintln!("{}", trf!("Cleared {}", "已清空 {}", path.display()))
             }
@@ -87,7 +88,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 );
             }
         }),
-        Verb::Set => set::run(scope, stem, args, layout).map(|(path, key)| match key {
+        Verb::Set => set::run(&target, args, layout).map(|(path, key)| match key {
             Some(key) => eprintln!(
                 "{}",
                 trf!("Set {} in {}", "已在 {} 中设置 {}", key, path.display())
@@ -101,19 +102,17 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 )
             ),
         }),
-        Verb::Remove => remove::run(scope, stem, args, layout).map(|(path, key)| {
+        Verb::Remove => remove::run(&target, args, layout).map(|(path, key)| {
             eprintln!(
                 "{}",
                 trf!("Removed {} from {}", "已从 {} 移除 {}", key, path.display())
             )
         }),
-        Verb::Json => {
-            json::run(scope, stem, args, layout).and_then(|content| write_stdout(&content))
-        }
+        Verb::Json => json::run(&target, args, layout).and_then(|content| write_stdout(&content)),
         Verb::Path => {
-            path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
+            path::run(&target, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
-        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to, _)| {
+        Verb::Rename => rename::run(&target, args, layout).map(|(from, to, _)| {
             eprintln!(
                 "{}",
                 trf!(
@@ -124,9 +123,9 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 )
             )
         }),
-        Verb::Clone => clone::run(scope, stem, args, layout),
-        Verb::Merge => merge::run(scope, stem, args, layout),
-        Verb::Link => link::run(scope, stem, args, layout).map(|(path, target)| {
+        Verb::Clone => clone::run(&target, args, layout),
+        Verb::Merge => merge::run(&target, args, layout),
+        Verb::Link => link::run(&target, args, layout).map(|(path, target)| {
             eprintln!(
                 "{}",
                 trf!(
@@ -138,7 +137,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
             );
         }),
         Verb::Help => {
-            help::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
+            help::run(&target, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
     }
 }

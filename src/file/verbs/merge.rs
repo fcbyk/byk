@@ -9,31 +9,26 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::file::io::edit;
+use crate::file::io::path::Target;
 use crate::file::source::Origin;
 use crate::file::verbs::clone;
 use crate::file::verbs::source_load;
 use crate::i18n::{Lang, current, tr, trf};
-use crate::model::{Mode, PathLayout, Scope, build_file_key};
+use crate::model::{Mode, PathLayout};
 use crate::resolve::{
     FILE_DIR_VAR, VarTable, describe_issue, expand_with, is_command_array, parse_paths,
     parse_private,
 };
 use crate::utils::path::dir_of;
 
-pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
-    args: &[String],
-    layout: &PathLayout,
-) -> Result<(), String> {
+pub(crate) fn run(target: &Target, args: &[String], layout: &PathLayout) -> Result<(), String> {
     let source = parse_args(args)?;
-    let key = build_file_key(stem, scope);
     let hint = Some(trf!(
         "Hint: run `byk alias.file {} init`",
         "提示：运行 `byk alias.file {} init`",
-        key
+        target.label()
     ));
-    let (path, mut root) = edit::load_object(scope, stem, layout, hint, "merge")?;
+    let (path, mut root) = edit::load_object(target, hint, "merge")?;
 
     let loaded = source_load::load(&source, layout)?;
     let prepared = clone::prepare(&loaded.data, &loaded.origin).map_err(|err| {

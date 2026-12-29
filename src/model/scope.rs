@@ -13,7 +13,7 @@ pub(crate) enum Scope {
 }
 
 impl Scope {
-    const ALL: [Scope; 2] = [Scope::Work, Scope::Alias];
+    pub(crate) const ALL: [Scope; 2] = [Scope::Work, Scope::Alias];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -35,9 +35,18 @@ impl Scope {
         Self::from_head(head).map(|scope| (scope, rest))
     }
 
+    /// 全部域名字：`["work", "alias"]`。
+    pub(crate) fn names() -> [&'static str; 2] {
+        Self::ALL.map(Self::name)
+    }
+
     /// 帮助与报错里的完整域名列表：`work@, alias@`。
-    pub(crate) fn tokens() -> &'static str {
-        "work@, alias@"
+    pub(crate) fn tokens() -> String {
+        Self::ALL
+            .iter()
+            .map(|scope| scope.token())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// `@` 左侧是非空 ASCII 字母、却没解析成域时返回那段。

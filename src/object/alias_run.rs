@@ -5,7 +5,7 @@
 
 use super::params::{Param, Parsed};
 use crate::i18n::trf;
-use crate::model::{PathLayout, build_file_key};
+use crate::model::PathLayout;
 use crate::outcome::CommandResult;
 
 pub(super) const PARAMS: &[Param] = &[
@@ -22,12 +22,19 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
             scope
         ));
     };
-    let check = crate::integrity::check_scope(layout, &scope_kind, &stem);
+    let Some(address) = crate::resolve::FileAddress::new(layout, &scope_kind, &stem) else {
+        return Err(trf!(
+            "Alias file not found: {}@{}",
+            "找不到别名文件：{}@{}",
+            scope_kind.name(),
+            stem
+        ));
+    };
+    let check = crate::integrity::check_file(layout, &address.path());
     if let Some(message) = crate::integrity::report::scope_block(&check) {
         return Err(message);
     }
-    let file_key = build_file_key(&stem, &scope_kind);
-    crate::alias::run_scoped(&file_key, parsed.rest(), layout)
+    crate::alias::run_file(&address, parsed.rest(), layout)
 }
 
 #[cfg(test)]

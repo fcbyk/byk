@@ -1,9 +1,9 @@
 //! 统一别名查找：合并空间按空格下钻；文件作用域查找只在一个文件里下钻。
 
+use super::address::{FileAddress, ScopedLookup, resolve_file};
 use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
-use super::scope::{ScopedLookup, resolve_scoped};
 use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
@@ -11,9 +11,9 @@ use crate::model::{MergedConfig, ResolvedAlias};
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
     pub resolved: ResolvedAlias,
-    /// 命中的别名路径，点连接（`dev.build`）；不含文件 key 与参数。
+    /// 命中的别名路径，点连接（`dev.build`）；不含文件标签与参数。
     pub key: String,
-    /// 文件 key 与路径的点号拼接（`work@ops.dev.build`），用于执行提示行。
+    /// 文件标签与路径的点号拼接（`work@ops.dev.build`），用于执行提示行。
     pub display_source: String,
     /// 叶子之后的剩余参数。
     pub remaining: Vec<String>,
@@ -23,21 +23,21 @@ pub struct LookupMatch {
 #[derive(Debug)]
 pub enum LookupFailure {
     FileNotFound {
-        file_key: String,
+        file_label: String,
     },
     /// 文件存在，但读取、解析或链接目标加载失败。
     FileUnavailable {
-        file_key: String,
+        file_label: String,
         reason: String,
     },
     /// 保留元数据字段不能作为路径段寻址。
     ReservedField {
-        file_key: String,
+        file_label: String,
         path: String,
     },
     /// 文件里没有这条别名；`suggestions` 已按命令行写法拼好。
     ScopedNotFound {
-        file_key: String,
+        file_label: String,
         path: String,
         suggestions: Vec<String>,
     },
@@ -62,30 +62,30 @@ impl LookupFailure {
     /// 终端与 `print resolve` 共用的文案。分组不在这里：它要渲染成子别名清单。
     pub fn message(&self) -> String {
         match self {
-            LookupFailure::FileNotFound { file_key } => {
-                trf!("Alias file not found: {}", "找不到别名文件：{}", file_key)
+            LookupFailure::FileNotFound { file_label } => {
+                trf!("Alias file not found: {}", "找不到别名文件：{}", file_label)
             }
-            LookupFailure::FileUnavailable { file_key, reason } => trf!(
+            LookupFailure::FileUnavailable { file_label, reason } => trf!(
                 "Alias file cannot be loaded: {}\n  {}\nRun `byk alias.check` for details.",
                 "无法加载别名文件：{}\n  {}\n详情运行 `byk alias.check`。",
-                file_key,
+                file_label,
                 reason
             ),
-            LookupFailure::ReservedField { file_key, path } => trf!(
+            LookupFailure::ReservedField { file_label, path } => trf!(
                 "Not an alias (reserved metadata name): {} {}",
                 "不是别名（保留元数据名称）：{} {}",
-                file_key,
+                file_label,
                 path
             ),
             LookupFailure::ScopedNotFound {
-                file_key,
+                file_label,
                 path,
                 suggestions,
             } => with_suggestions(
                 &trf!(
                     "Alias not found in {}: {}",
                     "在 {} 中找不到别名：{}",
-                    file_key,
+                    file_label,
                     path
                 ),
                 suggestions,
@@ -155,13 +155,13 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     }
 }
 
-/// 在一个文件里查找：同一套下钻规则，根换成目标文件。
-pub fn lookup_scoped(
+/// 在一个文件里查找：同一套下钻规则，根换成目标文件（按已翻译地址定位）。
+pub fn lookup_file(
     layout: &PathLayout,
-    file_key: &str,
+    address: &FileAddress,
     tokens: &[String],
 ) -> Result<LookupMatch, LookupFailure> {
-    match resolve_scoped(layout, file_key, tokens) {
+    match resolve_file(layout, address, tokens) {
         ScopedLookup::Found {
             resolved,
             display_source,
@@ -175,19 +175,19 @@ pub fn lookup_scoped(
         }),
         ScopedLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
         ScopedLookup::FileNotFound => Err(LookupFailure::FileNotFound {
-            file_key: file_key.to_string(),
+            file_label: address.label.clone(),
         }),
         ScopedLookup::FileUnavailable { reason } => Err(LookupFailure::FileUnavailable {
-            file_key: file_key.to_string(),
+            file_label: address.label.clone(),
             reason,
         }),
         ScopedLookup::NotFound { path, suggestions } => Err(LookupFailure::ScopedNotFound {
-            file_key: file_key.to_string(),
+            file_label: address.label.clone(),
             path,
             suggestions,
         }),
         ScopedLookup::Reserved { path } => Err(LookupFailure::ReservedField {
-            file_key: file_key.to_string(),
+            file_label: address.label.clone(),
             path,
         }),
     }
@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn scoped_miss_names_the_file_and_the_path() {
         let failure = LookupFailure::ScopedNotFound {
-            file_key: "work@ops".into(),
+            file_label: "work@ops".into(),
             path: "deploy prd".into(),
             suggestions: vec!["work@ops deploy prod".into()],
         };

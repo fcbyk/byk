@@ -1,18 +1,17 @@
 //! `clear` 的入口参数解析。
 
+use crate::file::io::path::Target;
 use crate::i18n::tr;
 use crate::model::PathLayout;
-use crate::model::Scope;
 
 pub(crate) use imp::Outcome;
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<Outcome, String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<bool, String> {
@@ -32,11 +31,10 @@ mod imp {
     use std::path::PathBuf;
 
     use crate::file::io::create::EMPTY_ALIAS_FILE;
-    use crate::file::io::path::{not_found_message, resolve_target};
+    use crate::file::io::path::{Target, not_found_message};
     use crate::file::io::summary;
     use crate::file::io::summary::ContentSummary;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::prompt;
     use crate::prompt::Confirmation;
 
@@ -49,23 +47,22 @@ mod imp {
     }
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         yes: bool,
         layout: &PathLayout,
     ) -> Result<Outcome, String> {
-        let target = resolve_target(scope, stem, layout)?;
+        let path = target.path.clone();
 
-        let metadata = match fs::symlink_metadata(&target) {
+        let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(scope, stem, &target, layout, "clear"));
+                return Err(not_found_message(target, layout, "clear"));
             }
             Err(e) => {
                 return Err(trf!(
                     "Failed to inspect {}: {}",
                     "检查 {} 失败：{}",
-                    target.display(),
+                    path.display(),
                     e
                 ));
             }
@@ -75,24 +72,24 @@ mod imp {
             return Err(trf!(
                 "Refusing to clear symlink: {}\nHint: use destroy to remove the link",
                 "拒绝清空符号链接：{}\n提示：用 destroy 移除该链接",
-                target.display()
+                path.display()
             ));
         }
         if metadata.file_type().is_dir() {
             return Err(trf!(
                 "Refusing to clear directory: {}",
                 "拒绝清空目录：{}",
-                target.display()
+                path.display()
             ));
         }
 
-        let content = summary::summarize(&target);
+        let content = summary::summarize(&path);
         if content == ContentSummary::Empty {
-            return Ok(Outcome::AlreadyEmpty(target));
+            return Ok(Outcome::AlreadyEmpty(path));
         }
 
         if !yes {
-            prompt::require_tty(&target, "clear")?;
+            prompt::require_tty(&path, "clear")?;
 
             let note = match content {
                 ContentSummary::Empty => unreachable!("handled above"),
@@ -107,8 +104,8 @@ mod imp {
                 }
             };
             match prompt::confirm(
-                &target,
-                stem,
+                &path,
+                &target.stem,
                 tr!("This will clear:", "这将清空："),
                 Some(&note),
             )? {
@@ -118,21 +115,22 @@ mod imp {
             }
         }
 
-        fs::write(&target, EMPTY_ALIAS_FILE).map_err(|e| {
+        fs::write(&path, EMPTY_ALIAS_FILE).map_err(|e| {
             trf!(
                 "Failed to clear {}: {}",
                 "清空 {} 失败：{}",
-                target.display(),
+                path.display(),
                 e
             )
         })?;
 
-        Ok(Outcome::Cleared(target))
+        Ok(Outcome::Cleared(path))
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::model::Scope;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -154,7 +152,12 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, r#"{"build": "echo build"}"#);
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -169,7 +172,12 @@ mod imp {
             let link = serde_json::to_string(&target.to_string_lossy()).unwrap();
             let path = prepare(&layout, &link);
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -185,7 +193,12 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{}\n");
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::AlreadyEmpty(empty) if empty == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -197,7 +210,12 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{not json");
 
-            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+            let outcome = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -208,7 +226,12 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(&Scope::Alias, "ops", true, &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -220,7 +243,12 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(&Scope::Alias, "ops", true, &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to clear directory:"));
             assert!(path.is_dir());
@@ -239,7 +267,12 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let err = apply(&Scope::Alias, "ops", true, &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                true,
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to clear symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{\"hi\": \"echo hi\"}");

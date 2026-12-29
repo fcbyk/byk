@@ -7,7 +7,8 @@ mod scope;
 mod types;
 
 pub(crate) use config::Config;
-pub(crate) use keys::build_file_key;
+pub(crate) use keys::build_file_label;
+pub(crate) use paths::AliasSource;
 pub use paths::PathLayout;
 pub(crate) use scope::Scope;
 pub use types::*;

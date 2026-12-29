@@ -154,6 +154,12 @@ fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion 
     result
 }
 
+/// 按文件地址加载目标文件：地址只在入口翻译一次，核心按路径读取。
+fn load_address_file(layout: &PathLayout, token: &str) -> Option<crate::model::AliasFile> {
+    let address = crate::resolve::parse_file_address(layout, token)?;
+    crate::resolve::load_file(layout, &address).ok()
+}
+
 /// `alias.run(scope, ...args)`：先补文件地址，之后只补该文件里的别名 key。
 fn run_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, previous)) = split_current(words) else {
@@ -168,7 +174,7 @@ fn run_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
         };
     }
 
-    let Ok(file) = crate::resolve::load_scope_file(layout, &previous[0]) else {
+    let Some(file) = load_address_file(layout, &previous[0]) else {
         return empty();
     };
     let mut current = &file.aliases;
@@ -204,7 +210,7 @@ fn legacy_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletio
     if !head.contains('@') {
         return empty();
     }
-    let Ok(file) = crate::resolve::load_scope_file(layout, head) else {
+    let Some(file) = load_address_file(layout, head) else {
         return empty();
     };
     let segments: Vec<&str> = path_part.split('.').collect();
@@ -371,10 +377,12 @@ fn param_values(node: &'static Node, param: &Param) -> Vec<String> {
 /// 动态值来源：`alias.paths domain` 列固定两个域，全局目录在前。
 fn dynamic_values(node: &'static Node, param: &str) -> Vec<String> {
     if std::ptr::eq(node, &ALIAS_PATHS) && param == "domain" {
-        return vec![
-            Scope::Alias.name().to_string(),
-            Scope::Work.name().to_string(),
-        ];
+        // 全局别名目录在前，与文本输出分组顺序一致。
+        return Scope::ALL
+            .iter()
+            .rev()
+            .map(|scope| scope.name().to_string())
+            .collect();
     }
     Vec::new()
 }

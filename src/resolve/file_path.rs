@@ -14,12 +14,12 @@ pub(crate) enum FilePathTarget {
     Leaf {
         resolved: ResolvedAlias,
         display_source: String,
-        /// 命中的别名路径，点连接（`dev.build`）；文件 key 由调用方补。
+        /// 命中的别名路径，点连接（`dev.build`）；文件标签由调用方补。
         key: String,
         remaining: Vec<String>,
     },
     Group {
-        /// 命中的路径段；文件 key 由调用方补在前面。
+        /// 命中的路径段；文件标签由调用方补在前面。
         path: Vec<String>,
         children: MergedConfig,
     },
@@ -134,12 +134,12 @@ fn child_keys(object: &serde_json::Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// 文件 key 与路径段拼成点号形式：`work@ops.deploy.prod`。
+/// 文件标签与路径段拼成点号形式：`work@ops.deploy.prod`。
 fn path_joined(file: &AliasFile, consumed: &[String]) -> String {
     if consumed.is_empty() {
-        file.key.clone()
+        file.label.clone()
     } else {
-        format!("{}.{}", file.key, consumed.join("."))
+        format!("{}.{}", file.label, consumed.join("."))
     }
 }
 
@@ -165,7 +165,7 @@ fn build_leaf(
     Some((
         ResolvedAlias {
             definition,
-            source: file.key.clone(),
+            source: file.label.clone(),
             source_path: Some(file.path.clone()),
             paths: effective_paths,
         },

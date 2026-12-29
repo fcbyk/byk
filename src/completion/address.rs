@@ -9,7 +9,7 @@ pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String
         return complete_file_names(partial, layout);
     }
 
-    let mut tokens = vec![Scope::Work.token(), Scope::Alias.token()];
+    let mut tokens: Vec<String> = Scope::ALL.iter().map(|scope| scope.token()).collect();
     tokens.retain(|token| token.starts_with(partial));
     tokens
 }
@@ -21,14 +21,16 @@ pub(crate) fn complete_file_names(partial: &str, layout: &PathLayout) -> Vec<Str
     };
     let typed = &partial[..partial.len() - rest.len()];
 
-    let Some(dir) = layout.root_of(&scope) else {
+    let Some(source) = layout.source_of(&scope) else {
         return Vec::new();
     };
 
-    let mut candidates: Vec<String> = resolve::list_alias_files(&dir, &scope)
+    let prefix = format!("{}@", source.label);
+    let mut candidates: Vec<String> = resolve::list_alias_files(&source)
         .into_iter()
-        .filter_map(|(key, _)| {
-            key.strip_prefix(&scope.token())
+        .filter_map(|(label, _)| {
+            label
+                .strip_prefix(&prefix)
                 .map(|stem| format!("{}{}", typed, stem))
         })
         .filter(|candidate| candidate.starts_with(partial))

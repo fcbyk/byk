@@ -3,18 +3,17 @@
 use crate::i18n::tr;
 use std::path::PathBuf;
 
+use crate::file::io::path::Target;
 use crate::model::PathLayout;
-use crate::model::Scope;
 
 pub(crate) use imp::content;
 
 pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
+    target: &Target,
     args: &[String],
     layout: &PathLayout,
 ) -> Result<(PathBuf, PathBuf), String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<&str, String> {
@@ -34,23 +33,21 @@ mod imp {
 
     use serde_json::Value;
 
-    use crate::file::io::path::resolve_target;
+    use crate::file::io::path::Target;
     use crate::file::source;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::resolve::validate_filename;
     use crate::utils::json;
     use crate::utils::path::canonical;
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         spec: &str,
         layout: &PathLayout,
     ) -> Result<(PathBuf, PathBuf), String> {
-        let target = source::resolve(spec, layout)?;
+        let link_target = source::resolve(spec, layout)?;
         // 限制目标也挡住了 `..` 造成的命名撞车。
-        let target_stem = target
+        let target_stem = link_target
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(|name| name.strip_suffix(".byk.json"));
@@ -58,28 +55,28 @@ mod imp {
             return Err(trf!(
                 "Link target must be a *.byk.json file: {}",
                 "链接目标必须是 *.byk.json 文件：{}",
-                target.display()
+                link_target.display()
             ));
         };
         if !validate_filename(target_stem) {
             return Err(trf!(
                 "Link target has an invalid file name: {}",
                 "链接目标的文件名无效：{}",
-                target.display()
+                link_target.display()
             ));
         }
 
-        let path = resolve_target(scope, stem, layout)?;
+        let path = target.path.clone();
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let prefix = scope.token();
+                let prefix = target.prefix();
                 return Err(trf!(
                     "File not found: {}\nHint: create it with `byk alias.file {}{} init --link {}`",
                     "文件不存在：{}\n提示：用 `byk alias.file {}{} init --link {}` 创建它",
                     path.display(),
                     prefix,
-                    stem,
+                    target.stem,
                     spec
                 ));
             }
@@ -109,7 +106,7 @@ mod imp {
         }
 
         let resolved = canonical(&path);
-        if resolved == target {
+        if resolved == link_target {
             return Err(trf!(
                 "Link cannot point to itself: {}",
                 "链接不能指向自身：{}",
@@ -128,10 +125,10 @@ mod imp {
             ));
         }
 
-        let content = content(&target)?;
+        let content = content(&link_target)?;
         json::write_text(&path, &content)?;
 
-        Ok((path, target))
+        Ok((path, link_target))
     }
 
     /// 生成链接文件内容：字符串标量。
@@ -152,6 +149,7 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::model::Scope;
 
         fn layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -179,7 +177,12 @@ mod imp {
             fs::write(&link_path, r#""/old/tool.byk.json""#).unwrap();
             let target = object_file(temp.path(), "new.byk.json");
 
-            let (path, linked) = apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap();
+            let (path, linked) = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap();
 
             assert_eq!(path, link_path);
             assert_eq!(linked, canonical(&target));
@@ -197,7 +200,12 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap();
+            apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap();
 
             let raw = fs::read_to_string(&link_path).unwrap();
             assert!(raw.starts_with('"'));
@@ -213,7 +221,12 @@ mod imp {
             fs::write(&link_path, r#"{"keep": "echo keep"}"#).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Not a link:"));
             assert_eq!(
@@ -231,7 +244,12 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.json");
 
-            let err = apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Link target must be a *.byk.json file:"));
             assert_eq!(fs::read_to_string(&link_path).unwrap(), "{}\n");
@@ -243,7 +261,12 @@ mod imp {
             let layout = layout(&temp);
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
             assert!(
@@ -260,7 +283,12 @@ mod imp {
             let link_path = layout.alias_dir().join("tools.byk.json");
             fs::write(&link_path, "{}\n").unwrap();
 
-            let err = apply(&Scope::Alias, "tools", &spec(&link_path), &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&link_path),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Link cannot point to itself:"));
         }
@@ -279,7 +307,12 @@ mod imp {
             symlink(&real, &link_path).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(&Scope::Alias, "tools", &spec(&target), &layout).unwrap_err();
+            let err = apply(
+                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &spec(&target),
+                &layout,
+            )
+            .unwrap_err();
 
             assert!(err.starts_with("Refusing to rewrite symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{}\n");

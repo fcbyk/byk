@@ -6,9 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::file::io::path::resolve_target;
+use crate::file::io::path::Target;
 use crate::i18n::trf;
-use crate::model::{PathLayout, Scope};
 use crate::utils::json;
 
 /// 读取对象根文件并做全部前置检查，交给调用方决定怎么改、要不要写回。
@@ -16,13 +15,11 @@ use crate::utils::json;
 /// `action` 用于链接文件报错（`set` / `remove` / `merge`）；`missing_hint` 追加到
 /// “File not found” 之后。
 pub(crate) fn load_object(
-    scope: &Scope,
-    stem: &str,
-    layout: &PathLayout,
+    target: &Target,
     missing_hint: Option<String>,
     action: &str,
 ) -> Result<(PathBuf, Value), String> {
-    let path = resolve_target(scope, stem, layout)?;
+    let path = target.path.clone();
 
     let metadata = match fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
@@ -86,14 +83,12 @@ pub(crate) fn store_object(path: &Path, root: &Value) -> Result<(), String> {
 /// `action` 用于链接文件报错（`set` / `remove`）；`missing_hint` 追加到
 /// “File not found” 之后。
 pub(crate) fn object<T>(
-    scope: &Scope,
-    stem: &str,
-    layout: &PathLayout,
+    target: &Target,
     missing_hint: Option<String>,
     action: &str,
     edit: impl FnOnce(&mut Map<String, Value>) -> Result<T, String>,
 ) -> Result<(PathBuf, T), String> {
-    let (path, mut root) = load_object(scope, stem, layout, missing_hint, action)?;
+    let (path, mut root) = load_object(target, missing_hint, action)?;
 
     let value = {
         let Value::Object(object) = &mut root else {

@@ -4,20 +4,15 @@
 //! `github:` / `gitee:` 平台前缀或 `tap:` 索引前缀——前缀本身就是来源写法，
 //! 所以没有任何来源选项。
 
+use crate::file::io::path::Target;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::Scope;
 use imp::Options;
 
 pub(crate) use imp::prepare;
 
-pub(crate) fn run(
-    scope: &Scope,
-    stem: &str,
-    args: &[String],
-    layout: &PathLayout,
-) -> Result<(), String> {
-    imp::apply(scope, stem, parse_args(args)?, layout)
+pub(crate) fn run(target: &Target, args: &[String], layout: &PathLayout) -> Result<(), String> {
+    imp::apply(target, parse_args(args)?, layout)
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
@@ -43,35 +38,31 @@ mod imp {
     use serde_json::{Map, Value};
 
     use crate::file::io::create;
-    use crate::file::io::path::resolve_target;
+    use crate::file::io::path::Target;
     use crate::file::source::{self, Origin};
     use crate::file::verbs::source_load;
     use crate::model::PathLayout;
-    use crate::model::Scope;
     use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
     use crate::utils::json;
 
     pub(crate) fn apply(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         options: Options,
         layout: &PathLayout,
     ) -> Result<(), String> {
         // 先确认目标可用，避免为已存在的文件白跑网络。
-        let target = resolve_target(scope, stem, layout)?;
-        create::ensure_absent(&target)?;
+        create::ensure_absent(&target.path)?;
 
         let loaded = source_load::load(&options.source, layout)?;
-        apply_loaded(scope, stem, &loaded, layout)
+        apply_loaded(target, &loaded, layout)
     }
 
     pub(crate) fn apply_loaded(
-        scope: &Scope,
-        stem: &str,
+        target: &Target,
         loaded: &source::Loaded,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<(), String> {
-        let path = create::destination(scope, stem, layout)?;
+        let path = create::destination(target)?;
         let prepared = prepare(&loaded.data, &loaded.origin)?;
         create::create(&path, &prepared.body)?;
         eprintln!(
@@ -237,6 +228,7 @@ mod imp {
 mod tests {
     use super::*;
     use crate::file::source::Origin;
+    use crate::model::Scope;
     use imp::{Prepared, prepare};
     use serde_json::Value;
     use serde_json::json;
@@ -268,8 +260,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -287,7 +278,12 @@ mod tests {
         let layout = test_layout(&temp);
         source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
 
-        run(&Scope::Alias, "ops", &args(&["alias@src"]), &layout).unwrap();
+        run(
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &args(&["alias@src"]),
+            &layout,
+        )
+        .unwrap();
 
         assert_eq!(
             fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
@@ -305,8 +301,7 @@ mod tests {
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -326,8 +321,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[missing.to_str().unwrap()]),
             &layout,
         )
@@ -344,8 +338,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -362,8 +355,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{not json");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -379,8 +371,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "42");
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -423,11 +414,21 @@ mod tests {
         );
 
         assert_eq!(
-            run(&Scope::Alias, "ops", &[], &layout).unwrap_err(),
+            run(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                &[],
+                &layout
+            )
+            .unwrap_err(),
             "clone requires a source"
         );
         assert_eq!(
-            run(&Scope::Alias, "ops", &args(&["a", "b"]), &layout).unwrap_err(),
+            run(
+                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                &args(&["a", "b"]),
+                &layout
+            )
+            .unwrap_err(),
             "clone takes exactly one source"
         );
     }
@@ -554,8 +555,7 @@ mod tests {
         );
 
         let err = run(
-            &Scope::Alias,
-            "ops",
+            &Target::for_scope(&layout, Scope::Alias, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )

@@ -10,7 +10,7 @@ use crate::model::Scope;
 use crate::resolve::validate_filename;
 
 use crate::completion::address::complete_address;
-use crate::file::io::path::resolve_target;
+use crate::file::io::path::Target;
 use crate::file::source::Forge;
 use crate::file::spec::{
     HELP_FLAGS, OPTIONS, VERBS, Verb, describe_option, describe_verb, option_flag, split_head,
@@ -169,10 +169,10 @@ fn source_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<Strin
 }
 
 fn existing_keys(scope: &Scope, stem: &str, partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Ok(path) = resolve_target(scope, stem, layout) else {
+    let Ok(target) = Target::resolve(layout, scope, stem) else {
         return Vec::new();
     };
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = fs::read_to_string(&target.path) else {
         return Vec::new();
     };
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&text) else {
@@ -192,11 +192,11 @@ fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
     };
     let typed = &partial[..partial.len() - rest.len()];
 
-    let Some(dir) = layout.root_of(&scope) else {
+    let Some(source) = layout.source_of(&scope) else {
         return Vec::new();
     };
 
-    let mut candidates = alias_file_tokens(&dir, typed);
+    let mut candidates = alias_file_tokens(&source.dir, typed);
     candidates.retain(|candidate| candidate.starts_with(partial));
     candidates.sort();
     candidates.dedup();

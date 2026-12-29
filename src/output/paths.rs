@@ -9,7 +9,7 @@ use colored::Colorize;
 use serde::Serialize;
 
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::resolve;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
@@ -71,37 +71,38 @@ struct DomainGroup {
 /// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
 const SEPARATOR: &str = "---------------------------";
 
-/// 可选域名：`work` 与 `alias`。
-fn domain_names() -> [&'static str; 2] {
-    [Scope::Work.name(), Scope::Alias.name()]
+/// 可选域名：由来源注册表生成。
+fn domain_names(layout: &PathLayout) -> Vec<&'static str> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    layout
+        .sources(&cwd)
+        .into_iter()
+        .map(|source| source.label)
+        .collect()
 }
 
-fn unknown_domain(name: &str) -> String {
+fn unknown_domain(name: &str, layout: &PathLayout) -> String {
     trf!(
         "unknown domain {:?} (expected one of: {})",
         "未知域 {:?}（可选：{}）",
         name,
-        domain_names().join(", ")
+        domain_names(layout).join(", ")
     )
 }
 
-/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按 key 排序，空组跳过。
+/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按标签排序，空组跳过。
 fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut groups = Vec::new();
-    let files = resolve::list_alias_files(&layout.alias_dir(), &Scope::Alias);
-    if !files.is_empty() {
-        groups.push(DomainGroup {
-            name: Scope::Alias.name().to_string(),
-            files,
-        });
-    }
-    let workdir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let files = resolve::list_alias_files(&workdir, &Scope::Work);
-    if !files.is_empty() {
-        groups.push(DomainGroup {
-            name: Scope::Work.name().to_string(),
-            files,
-        });
+    // 展示顺序与扫描顺序相反：全局别名目录在前。
+    for source in layout.sources(&cwd).into_iter().rev() {
+        let files = resolve::list_alias_files(&source);
+        if !files.is_empty() {
+            groups.push(DomainGroup {
+                name: source.label.to_string(),
+                files,
+            });
+        }
     }
     groups
 }
@@ -116,9 +117,9 @@ pub(crate) fn report_alias_files(
 
     // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
     if let Some(name) = domain
-        && !domain_names().contains(&name)
+        && !domain_names(layout).contains(&name)
     {
-        return Err(unknown_domain(name));
+        return Err(unknown_domain(name, layout));
     }
 
     if json {
@@ -279,7 +280,7 @@ mod tests {
         assert!(
             groups
                 .iter()
-                .all(|g| domain_names().contains(&g.name.as_str())),
+                .all(|g| domain_names(&layout).contains(&g.name.as_str())),
             "{groups:?}"
         );
     }

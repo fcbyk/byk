@@ -386,10 +386,10 @@ fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), Str
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }
-        let Some(dir) = layout.root_of(&scope) else {
+        let Some(source) = layout.source_of(&scope) else {
             return Err(trf!("Unknown domain: {}", "未知域：{}", scope.name()));
         };
-        return read_source(target_path(&dir, stem));
+        return read_source(target_path(&source.dir, stem));
     }
 
     let expanded = expand_home(spec);

@@ -4,33 +4,25 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::file::io::path::target_path;
+use crate::file::io::path::Target;
 use crate::i18n::trf;
-use crate::model::{PathLayout, Scope};
 
 /// 新建内容：空 JSON 对象加一个结尾换行。
 pub(crate) const EMPTY_ALIAS_FILE: &[u8] = b"{}\n";
 
-pub(crate) fn destination(
-    scope: &Scope,
-    stem: &str,
-    layout: &PathLayout,
-) -> Result<PathBuf, String> {
-    let base = layout
-        .root_of(scope)
-        .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
-    // `alias` 目录可能还不存在；`work` 就是当前目录，不需要建
-    if !matches!(scope, Scope::Work) {
-        fs::create_dir_all(&base).map_err(|e| {
+pub(crate) fn destination(target: &Target) -> Result<PathBuf, String> {
+    // 来源声明了需要时先建目录（全局别名目录可能还不存在；当前目录不需要建）
+    if target.source.create_dir {
+        fs::create_dir_all(&target.source.dir).map_err(|e| {
             trf!(
                 "Failed to create directory {}: {}",
                 "创建目录 {} 失败：{}",
-                base.display(),
+                target.source.dir.display(),
                 e
             )
         })?;
     }
-    Ok(target_path(&base, stem))
+    Ok(target.path.clone())
 }
 
 pub(crate) fn ensure_absent(path: &Path) -> Result<(), String> {
