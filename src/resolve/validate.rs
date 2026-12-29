@@ -11,6 +11,15 @@ use crate::resolve::{
     relative_sequence_paths, sequence_command_paths, to_alias_value,
 };
 
+/// 拼 JSON key 路径：顶层只有 key，嵌套才用点连接，不带文件标签或域前缀。
+fn join_alias_path(prefix: &str, key: &str) -> String {
+    if prefix.is_empty() {
+        key.to_string()
+    } else {
+        format!("{prefix}.{key}")
+    }
+}
+
 /// 记录一条归属于扫描文件的诊断；链接目标的内部问题补上目标路径。
 pub(super) fn push_doc_diagnostic(
     diagnostics: &mut Vec<Diagnostic>,
@@ -41,12 +50,12 @@ pub(super) fn validate_aliases(
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // prefix 是完整的点号 key；顶层从文件 key 开始。
+    // prefix 是已拼好的 JSON key 路径；顶层为空，诊断里不带文件标签或域。
     for (key, value) in object {
         if crate::resolve::is_metadata_key(key) {
             continue;
         }
-        let path = format!("{}.{}", prefix, key);
+        let path = join_alias_path(prefix, key);
         if let Some(reason) = invalid_key_reason(key) {
             push_doc_diagnostic(
                 diagnostics,
@@ -54,8 +63,8 @@ pub(super) fn validate_aliases(
                 owner,
                 doc,
                 trf!(
-                    "alias \"{}\": {}; ignored",
-                    "别名 \"{}\"：{}；已忽略",
+                    "key \"{}\": {}; ignored",
+                    "键 \"{}\"：{}；已忽略",
                     path,
                     reason
                 ),
@@ -72,8 +81,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": array command {}; alias ignored",
-                        "别名 \"{}\": 数组命令{}；已忽略该别名",
+                        "key \"{}\": array command {}; alias ignored",
+                        "键 \"{}\": 数组命令{}；已忽略该别名",
                         path,
                         issue
                     ),
@@ -93,8 +102,8 @@ pub(super) fn validate_aliases(
                             owner,
                             doc,
                             trf!(
-                                "alias \"{}\": --cmd array {}; alias ignored",
-                                "别名 \"{}\": --cmd 数组{}；已忽略该别名",
+                                "key \"{}\": --cmd array {}; alias ignored",
+                                "键 \"{}\": --cmd 数组{}；已忽略该别名",
                                 path,
                                 issue
                             ),
@@ -107,8 +116,8 @@ pub(super) fn validate_aliases(
                         owner,
                         doc,
                         trf!(
-                            "alias \"{}\": --cmd must be a string or an array of strings; alias ignored",
-                            "别名 \"{}\": --cmd 必须是字符串或字符串数组；已忽略该别名",
+                            "key \"{}\": --cmd must be a string or an array of strings; alias ignored",
+                            "键 \"{}\": --cmd 必须是字符串或字符串数组；已忽略该别名",
                             path
                         ),
                     );
@@ -123,8 +132,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": --cwd must be a string; alias ignored",
-                        "别名 \"{}\"：--cwd 必须是字符串；已忽略该别名",
+                        "key \"{}\": --cwd must be a string; alias ignored",
+                        "键 \"{}\"：--cwd 必须是字符串；已忽略该别名",
                         path
                     ),
                 );
@@ -138,8 +147,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": --desc must be a string or an object with `zh` / `en` strings; alias ignored",
-                        "别名 \"{}\"：--desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略该别名",
+                        "key \"{}\": --desc must be a string or an object with `zh` / `en` strings; alias ignored",
+                        "键 \"{}\"：--desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略该别名",
                         path
                     ),
                 );
@@ -155,8 +164,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "alias \"{}\": has both --cmd and child keys; --cmd ignored, treated as a group",
-                        "别名 \"{}\"：同时有 --cmd 和子键；--cmd 已忽略，按分组处理",
+                        "key \"{}\": has both --cmd and child keys; --cmd ignored, treated as a group",
+                        "键 \"{}\"：同时有 --cmd 和子键；--cmd 已忽略，按分组处理",
                         path
                     ),
                 );
@@ -171,8 +180,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "group \"{}\": --cwd must be a string; ignored",
-                        "分组 \"{}\"：--cwd 必须是字符串；已忽略",
+                        "key \"{}\": --cwd must be a string; ignored",
+                        "键 \"{}\"：--cwd 必须是字符串；已忽略",
                         path
                     ),
                 );
@@ -187,8 +196,8 @@ pub(super) fn validate_aliases(
                     owner,
                     doc,
                     trf!(
-                        "group \"{}\": --desc must be a string or an object with `zh` / `en` strings; ignored",
-                        "分组 \"{}\"：--desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略",
+                        "key \"{}\": --desc must be a string or an object with `zh` / `en` strings; ignored",
+                        "键 \"{}\"：--desc 必须是字符串或含 `zh` / `en` 字符串的对象；已忽略",
                         path
                     ),
                 );
@@ -204,8 +213,8 @@ pub(super) fn validate_aliases(
                 owner,
                 doc,
                 trf!(
-                    "\"{}\": --private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
-                    "\"{}\"：--private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
+                    "key \"{}\": --private must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as false",
+                    "键 \"{}\"：--private 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 false 处理",
                     path,
                     private
                 ),
@@ -221,8 +230,8 @@ pub(super) fn validate_aliases(
                 owner,
                 doc,
                 trf!(
-                    "\"{}\": --clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
-                    "\"{}\"：--clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
+                    "key \"{}\": --clone must be a boolean (numbers and true/false/yes/no/on/off/1/0 strings are also accepted); {} is treated as true",
+                    "键 \"{}\"：--clone 必须是布尔值（也接受数字与 true/false/yes/no/on/off/1/0 字符串）；{} 按 true 处理",
                     path,
                     clone
                 ),
@@ -230,7 +239,7 @@ pub(super) fn validate_aliases(
         }
 
         if let Some(raw) = inner.get("--paths") {
-            validate_paths_value(raw, &path, is_alias, doc, owner, diagnostics);
+            validate_paths_value(raw, &path, doc, owner, diagnostics);
         }
 
         validate_aliases(inner, &path, doc, owner, diagnostics);
@@ -412,7 +421,7 @@ fn collect_invalid_sequences(
         if is_metadata_key(key) {
             continue;
         }
-        let alias_path = format!("{}.{}", prefix, key);
+        let alias_path = join_alias_path(prefix, key);
         let paths = match value {
             serde_json::Value::Array(_) => sequence_command_paths(value),
             serde_json::Value::Object(inner) if is_meta_object(inner) => {
@@ -430,8 +439,8 @@ fn collect_invalid_sequences(
                         owner,
                         doc,
                         trf!(
-                            "alias \"{}\": sequence target \"{}\" {}; alias ignored",
-                            "别名 \"{}\"：顺序执行目标 \"{}\" {}；已忽略该别名",
+                            "key \"{}\": sequence target \"{}\" {}; alias ignored",
+                            "键 \"{}\"：顺序执行目标 \"{}\" {}；已忽略该别名",
                             alias_path,
                             target,
                             reason
@@ -574,16 +583,10 @@ fn invalid_key_reason(key: &str) -> Option<&'static str> {
 fn validate_paths_value(
     raw: &serde_json::Value,
     path: &str,
-    is_alias: bool,
     doc: &Path,
     owner: &Path,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let label = if is_alias {
-        tr!("alias", "别名")
-    } else {
-        tr!("group", "分组")
-    };
     let Some(items) = raw.as_array() else {
         push_doc_diagnostic(
             diagnostics,
@@ -591,9 +594,8 @@ fn validate_paths_value(
             owner,
             doc,
             trf!(
-                "{} \"{}\": --paths must be an array of strings; ignored",
-                "{} \"{}\"：--paths 必须是字符串数组；已忽略",
-                label,
+                "key \"{}\": --paths must be an array of strings; ignored",
+                "键 \"{}\"：--paths 必须是字符串数组；已忽略",
                 path
             ),
         );
@@ -608,9 +610,8 @@ fn validate_paths_value(
             owner,
             doc,
             trf!(
-                "{} \"{}\": --paths contains {} non-string {}; ignored",
-                "{} \"{}\"：--paths 包含 {} 个非字符串{}；已忽略",
-                label,
+                "key \"{}\": --paths contains {} non-string {}; ignored",
+                "键 \"{}\"：--paths 包含 {} 个非字符串{}；已忽略",
                 path,
                 dropped,
                 if dropped == 1 {

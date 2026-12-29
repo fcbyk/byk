@@ -162,10 +162,10 @@ def test_check_reports_alias_and_metadata_types(runner, tmp_path):
     result = runner.run("alias.check", cwd=str(tmp_path))
 
     assert result.returncode == 1
-    assert 'alias "alias@bad.cmd": --cmd must be a string' in result.stdout
-    assert 'alias "alias@bad.cwd": --cwd must be a string' in result.stdout
-    assert 'alias "alias@bad.desc": --desc must be a string' in result.stdout
-    assert 'group "alias@bad.group": --cwd must be a string' in result.stdout
+    assert 'key "cmd": --cmd must be a string' in result.stdout
+    assert 'key "cwd": --cwd must be a string' in result.stdout
+    assert 'key "desc": --desc must be a string' in result.stdout
+    assert 'key "group": --cwd must be a string' in result.stdout
 
 
 def test_check_reports_invalid_keys(runner, tmp_path):
@@ -184,11 +184,11 @@ def test_check_reports_invalid_keys(runner, tmp_path):
 
     assert result.returncode == 1
     assert "4 errors" in result.stdout
-    assert 'alias "alias@bad.hello world": key contains a space; ignored' in result.stdout
-    assert 'alias "alias@bad.bad@key": key contains `@`; ignored' in result.stdout
-    assert 'alias "alias@bad.bad.key": key contains `.`; ignored' in result.stdout
+    assert 'key "hello world": key contains a space; ignored' in result.stdout
+    assert 'key "bad@key": key contains `@`; ignored' in result.stdout
+    assert 'key "bad.key": key contains `.`; ignored' in result.stdout
     assert (
-        'alias "alias@bad.group.nested key": key contains a space; ignored'
+        'key "group.nested key": key contains a space; ignored'
         in result.stdout
     )
 

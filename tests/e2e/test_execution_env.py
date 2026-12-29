@@ -206,7 +206,7 @@ def test_paths_invalid_group_value_warns_in_check(runner):
 
     check = runner.run("alias.check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": --paths must be an array of strings' in check.stdout
+    assert 'key "g": --paths must be an array of strings' in check.stdout
 
 
 def test_paths_non_string_entry_warns_in_check(runner):
@@ -217,7 +217,7 @@ def test_paths_non_string_entry_warns_in_check(runner):
 
     check = runner.run("alias.check")
     assert check.returncode == 1
-    assert 'group "alias@env.g": --paths contains 1 non-string entry' in check.stdout
+    assert 'key "g": --paths contains 1 non-string entry' in check.stdout
 
 
 def test_preamble_skipped_when_stderr_is_not_a_tty(runner):

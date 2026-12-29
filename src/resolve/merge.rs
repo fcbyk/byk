@@ -199,9 +199,9 @@ fn prune_empty(nodes: &mut MergedConfig) {
 }
 
 /// 一次只扫描的结果：文件列表与诊断报告，不含合并树。
-pub struct ScannedAliases {
-    pub files: Vec<AliasFile>,
-    pub report: DiagnosticReport,
+struct ScannedAliases {
+    files: Vec<AliasFile>,
+    report: DiagnosticReport,
 }
 
 /// 一次完整扫描的结果：合并树与诊断报告。
@@ -227,12 +227,6 @@ pub fn load_merged_aliases_report(layout: &PathLayout) -> LoadedAliases {
 #[cfg(test)]
 pub(crate) fn load_merged_aliases_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     load_report_at(layout, cwd)
-}
-
-/// 只扫描不合并：`check` 与按文件补全只需要文件与诊断。
-pub fn load_scanned_aliases(layout: &PathLayout) -> ScannedAliases {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    scan_at(layout, &cwd)
 }
 
 /// 指定工作目录加载（测试与需要显式 cwd 的调用方使用）。

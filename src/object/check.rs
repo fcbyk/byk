@@ -4,7 +4,7 @@
 //! JSON 不会把问题变成成功。stdout 只放报告。
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use colored::Colorize;
 use serde::Serialize;
@@ -13,7 +13,7 @@ use super::params::{Param, Parsed};
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
-use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, ScannedAliases};
+use crate::resolve::{self, Diagnostic, DiagnosticReport, Level, build_builtin_table};
 use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
@@ -61,17 +61,23 @@ struct CheckItem {
 /// 扫描并输出报告；`json` 为真输出 JSON，否则文本。
 /// 两种形态都按有没有问题决定退出码（干净 0，有问题 1），`json` 不是例外。
 fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
-    let scanned = resolve::load_scanned_aliases(layout);
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let dirs: Vec<PathBuf> = layout
+        .sources(&cwd)
+        .into_iter()
+        .map(|source| source.dir)
+        .collect();
+    let vars = build_builtin_table(&layout.root_dir, &cwd);
+    let report = resolve::check_dirs(&dirs, &vars);
     // 两种形态都是 CI 的判决：有问题就退 1，`json` 不是例外
-    let code = if scanned.report.is_clean() { 0 } else { 1 };
+    let code = if report.is_clean() { 0 } else { 1 };
 
     if json {
         let response = CheckResponse {
-            scanned: scanned.report.scanned,
-            errors: scanned.report.error_count(),
-            warnings: scanned.report.warning_count(),
-            items: scanned
-                .report
+            scanned: report.scanned,
+            errors: report.error_count(),
+            warnings: report.warning_count(),
+            items: report
                 .items
                 .iter()
                 .map(|item| CheckItem {
@@ -88,12 +94,11 @@ fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
         return Ok(code);
     }
 
-    write_stdout(format_report(&scanned).as_bytes())?;
+    write_stdout(format_report(&report).as_bytes())?;
     Ok(code)
 }
 
-fn format_report(loaded: &ScannedAliases) -> String {
-    let report = &loaded.report;
+fn format_report(report: &DiagnosticReport) -> String {
     let mut output = String::new();
 
     if report.is_clean() {
@@ -248,11 +253,8 @@ mod tests {
         assert!(matches!(call(&["format=json"], &layout), Ok(Outcome::Done)));
     }
 
-    fn loaded(scanned: usize, items: Vec<Diagnostic>) -> ScannedAliases {
-        ScannedAliases {
-            files: Vec::new(),
-            report: DiagnosticReport { scanned, items },
-        }
+    fn loaded(scanned: usize, items: Vec<Diagnostic>) -> DiagnosticReport {
+        DiagnosticReport { scanned, items }
     }
 
     fn strip_ansi(s: &str) -> String {

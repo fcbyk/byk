@@ -2,6 +2,7 @@
 //! 以及文件契约、变量展开、继承与诊断。
 
 mod address;
+mod check;
 mod deps_dir;
 mod diagnostic;
 mod file_path;
@@ -16,6 +17,7 @@ mod vars;
 
 pub use crate::model::to_alias_definition;
 pub(crate) use address::{FileAddress, load_file, parse_file_address, parse_scope};
+pub(crate) use check::check_dirs;
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
@@ -27,9 +29,7 @@ pub(crate) use inherit::apply_inherited;
 pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_file, lookup_group};
 #[cfg(test)]
 pub(crate) use merge::load_merged_aliases_report_at;
-pub use merge::{
-    LoadedAliases, ScannedAliases, load_merged, load_merged_aliases_report, load_scanned_aliases,
-};
+pub use merge::{LoadedAliases, load_merged, load_merged_aliases_report};
 pub(crate) use scan::list_alias_files;
 #[cfg(test)]
 pub(crate) use summary::render_command;

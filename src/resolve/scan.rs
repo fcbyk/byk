@@ -75,11 +75,25 @@ fn symlink_problem(path: &Path) -> Option<String> {
 
 /// 扫描一个来源目录下的 `*.byk.json`；来源只提供目录、标签与去重策略。
 pub(crate) fn scan_alias_files(source: &AliasSource, vars: &VarTable) -> ScanResult {
+    scan_dir_with(&source.dir, source.label, source.prefer_on_duplicate, vars)
+}
+
+/// 只按目录扫描 `*.byk.json`，不携带域或展示标签；`check` 使用。
+pub(crate) fn scan_dir_for_check(dir: &Path, vars: &VarTable) -> ScanResult {
+    scan_dir_with(dir, "", false, vars)
+}
+
+fn scan_dir_with(
+    dir: &Path,
+    label: &str,
+    prefer_on_duplicate: bool,
+    vars: &VarTable,
+) -> ScanResult {
     // 本地文件默认参与合并——进目录就能 `byk <key>`。
     // 只想给本文件用（仅 `alias.run work@file key` 可达）时写 `--private: true`。
     let mut result = ScanResult::default();
 
-    let entries = match fs::read_dir(&source.dir) {
+    let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return result,
     };
@@ -115,7 +129,13 @@ pub(crate) fn scan_alias_files(source: &AliasSource, vars: &VarTable) -> ScanRes
             continue;
         }
 
-        if let Some(alias_file) = parse_alias_file(&path, source, vars, &mut result.diagnostics) {
+        if let Some(alias_file) = parse_alias_file(
+            &path,
+            label,
+            prefer_on_duplicate,
+            vars,
+            &mut result.diagnostics,
+        ) {
             result.files.push(alias_file);
         }
     }
@@ -135,7 +155,13 @@ pub(crate) fn load_alias_file(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<AliasFile> {
     let path = source.dir.join(format!("{}.byk.json", stem));
-    parse_alias_file(&path, source, vars, diagnostics)
+    parse_alias_file(
+        &path,
+        source.label,
+        source.prefer_on_duplicate,
+        vars,
+        diagnostics,
+    )
 }
 
 /// 只枚举目录里的别名文件，不读取内容。
@@ -325,7 +351,8 @@ fn resolve_link_path(spec: &str, link_path: &Path) -> PathBuf {
 /// 文件（见 `follow_link`）。
 fn parse_alias_file(
     path: &Path,
-    source: &AliasSource,
+    label: &str,
+    prefer_on_duplicate: bool,
     vars: &VarTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<AliasFile> {
@@ -467,16 +494,16 @@ fn parse_alias_file(
         },
     };
 
-    let file_label = build_file_label(stem, source.label);
-    validate_aliases(obj, &file_label, doc, owner, diagnostics);
+    let file_label = build_file_label(stem, label);
+    validate_aliases(obj, "", doc, owner, diagnostics);
     normalize_command_arrays(obj);
 
     let mut filtered = filter_invalid_keys(obj);
-    validate_sequence_aliases(&mut filtered, &file_label, doc, owner, diagnostics);
+    validate_sequence_aliases(&mut filtered, "", doc, owner, diagnostics);
 
     Some(AliasFile {
         label: file_label,
-        prefer_on_duplicate: source.prefer_on_duplicate,
+        prefer_on_duplicate,
         aliases: filtered,
         path: source_path,
         inherited_cwd,
