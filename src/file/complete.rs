@@ -1,4 +1,6 @@
-//! `byk alias.file` 的补全候选：目标、动词、选项、来源前缀与已有 key。
+//! 文件命令的补全候选：动词、选项、来源前缀与已有 key。
+//!
+//! `alias.file <path> ...` 与 `ref.<name>.<command>` / `alias.anon.<command>` 共用。
 
 use std::fs;
 use std::path::Path;
@@ -13,41 +15,42 @@ use crate::file::spec::{
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
 
-/// 补全 `byk alias.file <target> ...`。
+/// 补全 `byk alias.file <path> ...` 目标之后的词。
 ///
-/// `args` 是 `file` 之后的完整词（不含当前词），`partial` 是当前词。
+/// `args` 是目标之后的完整词（不含当前词），`partial` 是当前词。
 pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Vec<String> {
-    // 还没给目标：补 base 目录里已有的别名文件 stem
-    let Some(token) = args.first() else {
-        return complete_targets(partial, layout);
+    let Some(target_spec) = args.first() else {
+        return Vec::new();
     };
-
-    let stem = match token.as_str() {
-        "." => "",
-        other if !other.is_empty() && !other.starts_with('-') && validate_filename(other) => other,
-        _ => return Vec::new(),
+    let Ok(path) = crate::resolve::locate_target_file(target_spec) else {
+        return Vec::new();
     };
-
-    // 刚敲完目标：补动词；`-` 开头则补帮助开关
-    if args.len() == 1 {
+    let rest = &args[1..];
+    if rest.is_empty() {
         if partial.starts_with('-') {
             return help_flags(partial);
         }
         return verb_candidates(partial);
     }
-
-    let verb = match Verb::parse(&args[1]) {
-        Some(verb) => verb,
-        None => return Vec::new(),
+    let Some(verb) = Verb::parse(&rest[0]) else {
+        return Vec::new();
     };
-    let verb_args = &args[2..];
-    let arg_index = verb_args.len();
+    complete_verb(verb, &path, &rest[1..], partial, layout)
+}
 
+/// 已知动词与目标路径时的参数补全（`ref.<name>.<command>` 也走这里）。
+pub(crate) fn complete_verb(
+    verb: Verb,
+    target: &Path,
+    verb_args: &[String],
+    partial: &str,
+    _layout: &PathLayout,
+) -> Vec<String> {
     match verb {
         Verb::Help => Vec::new(),
         Verb::Remove | Verb::Set => {
-            if arg_index == 0 && !partial.starts_with('-') {
-                existing_keys(stem, partial, layout)
+            if verb_args.is_empty() && !partial.starts_with('-') {
+                existing_keys(target, partial)
             } else {
                 options(verb, partial)
             }
@@ -63,8 +66,8 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> V
     }
 }
 
-/// 补全 base 目录里已存在的别名文件 stem；匿名文件显示为 `.`。
-fn complete_targets(partial: &str, layout: &PathLayout) -> Vec<String> {
+/// 补全别名基础目录里已存在的别名文件 stem；匿名文件显示为 `.`。
+pub(crate) fn complete_base_stems(partial: &str, layout: &PathLayout) -> Vec<String> {
     let mut candidates = alias_file_tokens(&layout.alias_dir());
     candidates.retain(|candidate| candidate.starts_with(partial));
     candidates.sort();
@@ -111,7 +114,7 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     describe_verb(candidate).or_else(|| describe_option(candidate))
 }
 
-/// 目标补全的描述：对应的别名文件展示路径。
+/// 目标补全的描述：base 目录里对应别名文件的展示路径。
 pub(crate) fn describe_target(candidate: &str, layout: &PathLayout) -> Option<String> {
     let stem = match candidate {
         "." => "",
@@ -146,9 +149,8 @@ fn source_prefix(verb: Verb, args: &[String], partial: &str) -> Option<Vec<Strin
     (!candidates.is_empty()).then_some(candidates)
 }
 
-fn existing_keys(stem: &str, partial: &str, layout: &PathLayout) -> Vec<String> {
-    let target = Target::for_stem(layout, stem);
-    let Ok(text) = fs::read_to_string(&target.path) else {
+fn existing_keys(target: &Path, partial: &str) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(target) else {
         return Vec::new();
     };
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&text) else {
@@ -217,6 +219,21 @@ mod tests {
         (temp, layout)
     }
 
+    fn ops(layout: &PathLayout) -> String {
+        layout
+            .alias_dir()
+            .join("ops.byk.json")
+            .to_str()
+            .unwrap()
+            .to_string()
+    }
+
+    fn complete_ops(rest: &[&str], partial: &str, layout: &PathLayout) -> Vec<String> {
+        let mut args = vec![ops(layout)];
+        args.extend(words(rest));
+        complete(&args, partial, layout)
+    }
+
     #[test]
     fn complete_targets_from_the_base_directory() {
         let (_temp, layout) = fixture();
@@ -224,22 +241,22 @@ mod tests {
         fs::write(layout.alias_dir().join(".byk.json"), "{}").unwrap();
 
         assert_eq!(
-            complete(&words(&[]), "", &layout),
+            complete_base_stems("", &layout),
             vec![".".to_string(), "release".to_string()]
         );
         assert_eq!(
-            complete(&words(&[]), "r", &layout),
+            complete_base_stems("r", &layout),
             vec!["release".to_string()]
         );
-        assert_eq!(complete(&words(&[]), "c", &layout), Vec::<String>::new());
-        assert_eq!(complete(&words(&[]), "nope", &layout), Vec::<String>::new());
+        assert_eq!(complete_base_stems("c", &layout), Vec::<String>::new());
+        assert_eq!(complete_base_stems("nope", &layout), Vec::<String>::new());
     }
 
     #[test]
     fn complete_verbs_after_the_target() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["ops"]), "", &layout),
+            complete_ops(&[], "", &layout),
             vec![
                 "init".to_string(),
                 "destroy".to_string(),
@@ -254,41 +271,20 @@ mod tests {
                 "link".to_string()
             ]
         );
+        assert_eq!(complete_ops(&[], "i", &layout), vec!["init".to_string()]);
+        assert_eq!(complete_ops(&[], "d", &layout), vec!["destroy".to_string()]);
+        assert_eq!(complete_ops(&[], "--", &layout), vec!["--help".to_string()]);
         assert_eq!(
-            complete(&words(&["ops"]), "i", &layout),
-            vec!["init".to_string()]
-        );
-        assert_eq!(
-            complete(&words(&["ops"]), "d", &layout),
-            vec!["destroy".to_string()]
-        );
-        assert_eq!(
-            complete(&words(&["."]), "i", &layout),
-            vec!["init".to_string()]
-        );
-        assert_eq!(
-            complete(&words(&["ops"]), "--", &layout),
-            vec!["--help".to_string()]
-        );
-        assert_eq!(
-            complete(&words(&["ops"]), "-", &layout),
+            complete_ops(&[], "-", &layout),
             vec!["--help".to_string(), "-h".to_string()]
         );
     }
 
     #[test]
-    fn complete_ignores_invalid_targets_and_unknown_verbs() {
+    fn complete_ignores_unknown_verbs() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["ops.init"]), "", &layout),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops"]), "", &layout),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            complete(&words(&["ops", "explode"]), "", &layout),
+            complete_ops(&["explode"], "", &layout),
             Vec::<String>::new()
         );
     }
@@ -296,7 +292,7 @@ mod tests {
     #[test]
     fn complete_options_per_verb() {
         let (_temp, layout) = fixture();
-        let opts = |verb: &str, partial: &str| complete(&words(&["ops", verb]), partial, &layout);
+        let opts = |verb: &str, partial: &str| complete_ops(&[verb], partial, &layout);
 
         assert_eq!(
             opts("init", "--"),
@@ -359,23 +355,23 @@ mod tests {
         let (_temp, layout) = fixture();
 
         assert_eq!(
-            complete(&words(&["ops", "clone"]), "./x", &layout),
+            complete_ops(&["clone"], "./x", &layout),
             Vec::<String>::new()
         );
         assert_eq!(
-            complete(&words(&["ops", "clone"]), "alias@", &layout),
+            complete_ops(&["clone"], "alias@", &layout),
             Vec::<String>::new()
         );
         assert_eq!(
-            complete(&words(&["ops", "clone", "src"]), "", &layout),
+            complete_ops(&["clone", "src"], "", &layout),
             Vec::<String>::new()
         );
         assert_eq!(
-            complete(&words(&["ops", "init"]), "--", &layout),
+            complete_ops(&["init"], "--", &layout),
             vec!["--help".to_string(), "--link".to_string()]
         );
         assert_eq!(
-            complete(&words(&["ops", "set"]), "work@", &layout),
+            complete_ops(&["set"], "work@", &layout),
             Vec::<String>::new()
         );
     }
@@ -384,30 +380,27 @@ mod tests {
     fn complete_clone_source_prefixes() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            complete(&words(&["ops", "clone"]), "git", &layout),
+            complete_ops(&["clone"], "git", &layout),
             vec!["github:".to_string(), "gitee:".to_string()]
         );
-        // jsdelivr / ghproxy 不是补全前缀。
         assert_eq!(
-            complete(&words(&["ops", "clone"]), "jsd", &layout),
+            complete_ops(&["clone"], "jsd", &layout),
             Vec::<String>::new()
         );
         assert_eq!(
-            complete(&words(&["ops", "merge"]), "git", &layout),
+            complete_ops(&["merge"], "git", &layout),
             vec!["github:".to_string(), "gitee:".to_string()]
         );
-        // 来源已给就不再补前缀
         assert_eq!(
-            complete(&words(&["ops", "clone", "github:a/b"]), "j", &layout),
+            complete_ops(&["clone", "github:a/b"], "j", &layout),
             Vec::<String>::new()
         );
         assert_eq!(
-            complete(&words(&["ops", "clone"]), "ta", &layout),
+            complete_ops(&["clone"], "ta", &layout),
             vec!["tap:".to_string()]
         );
-        // 其他命令没有前缀补全
         assert_eq!(
-            complete(&words(&["ops", "link"]), "git", &layout),
+            complete_ops(&["link"], "git", &layout),
             Vec::<String>::new()
         );
     }
@@ -422,7 +415,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            complete(&words(&["ops", "remove"]), "", &layout),
+            complete_ops(&["remove"], "", &layout),
             vec![
                 "-ignored".to_string(),
                 "build".to_string(),
@@ -431,11 +424,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            complete(&words(&["ops", "remove"]), "web.", &layout),
+            complete_ops(&["remove"], "web.", &layout),
             vec!["web.deploy".to_string()]
         );
         assert_eq!(
-            complete(&words(&["ops", "remove", "build"]), "", &layout),
+            complete_ops(&["remove", "build"], "", &layout),
             Vec::<String>::new()
         );
     }
@@ -449,10 +442,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            complete(&words(&["ops", "remove"]), "", &layout),
-            Vec::<String>::new()
-        );
+        assert_eq!(complete_ops(&["remove"], "", &layout), Vec::<String>::new());
     }
 
     #[test]
@@ -465,7 +455,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            complete(&words(&["ops", "set"]), "", &layout),
+            complete_ops(&["set"], "", &layout),
             vec![
                 "-ignored".to_string(),
                 "build".to_string(),
@@ -474,11 +464,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            complete(&words(&["ops", "set"]), "web.", &layout),
+            complete_ops(&["set"], "web.", &layout),
             vec!["web.deploy".to_string()]
         );
         assert_eq!(
-            complete(&words(&["ops", "set"]), "--", &layout),
+            complete_ops(&["set"], "--", &layout),
             vec![
                 "--help".to_string(),
                 "--cmd".to_string(),
@@ -492,15 +482,6 @@ mod tests {
                 "--unset".to_string(),
                 "--paths".to_string()
             ]
-        );
-    }
-
-    #[test]
-    fn complete_invalid_stem_is_empty() {
-        let (_temp, layout) = fixture();
-        assert_eq!(
-            complete(&words(&["a/b"]), "", &layout),
-            Vec::<String>::new()
         );
     }
 }

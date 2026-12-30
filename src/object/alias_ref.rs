@@ -8,7 +8,8 @@ use crate::outcome::CommandResult;
 /// 运行 base 目录下指定 stem 的别名文件。
 pub(super) fn run_stem(stem: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     let path = crate::file::io::path::target_path(&layout.alias_dir(), stem);
-    super::alias_run::run_file_at(&path, args, layout)
+    let entry = format!("ref.{stem}");
+    super::alias_run::run_file_at(&path, args, layout, &entry)
 }
 
 #[cfg(test)]

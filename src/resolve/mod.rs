@@ -20,9 +20,9 @@ pub use crate::model::to_alias_definition;
 pub(crate) use address::load_file_at_path;
 pub(crate) use check::check_dirs;
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
-pub(crate) use file_ref::locate_alias_file;
 #[cfg(test)]
 pub(crate) use file_ref::{ends_with_separator, is_dot_path, select_raw_source};
+pub(crate) use file_ref::{locate_alias_file, locate_target_file};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
     is_metadata_key, is_valid_clone, is_valid_private, normalize_command_arrays, parse_clone,

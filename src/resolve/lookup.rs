@@ -156,14 +156,15 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     }
 }
 
-/// 按实际路径在一个文件里查找；标签取文件路径。
+/// 按实际路径在一个文件里查找；标签取文件路径，入口写法由调用方传入。
 pub fn lookup_file_path(
     layout: &PathLayout,
     path: &Path,
     tokens: &[String],
+    entry: &str,
 ) -> Result<LookupMatch, LookupFailure> {
     lookup_scoped(
-        resolve_file_at_path(layout, path, tokens),
+        resolve_file_at_path(layout, path, tokens, entry),
         &display_path(path),
     )
 }

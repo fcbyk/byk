@@ -3,7 +3,7 @@ import os
 
 
 def test_init_alias_creates_dir_and_file(runner):
-    result = runner.run("alias.file", "ops", "init")
+    result = runner.run("alias.file", runner.alias_file("ops"), "init")
 
     assert result.returncode == 0
     assert result.stdout == ""
@@ -14,7 +14,7 @@ def test_init_alias_creates_dir_and_file(runner):
 def test_init_alias_existing_file_is_not_overwritten(runner):
     path = runner.prepare_alias_file("ops", '{"keep": true}')
 
-    result = runner.run("alias.file", "ops", "init")
+    result = runner.run("alias.file", runner.alias_file("ops"), "init")
 
     assert result.returncode == 1
     assert "already exists" in result.stderr.lower()
@@ -22,7 +22,7 @@ def test_init_alias_existing_file_is_not_overwritten(runner):
 
 
 def test_init_anonymous_file(runner):
-    result = runner.run("alias.file", ".", "init")
+    result = runner.run("alias.file", runner.alias_file(""), "init")
 
     assert result.returncode == 0
     assert (runner.byk_dir / "alias" / ".byk.json").read_text() == "{}\n"
@@ -31,7 +31,7 @@ def test_init_anonymous_file(runner):
 def test_init_link_accepts_local_path(runner):
     source = runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    result = runner.run("alias.file", "ops", "init", "--link", str(source))
+    result = runner.run("alias.file", runner.alias_file("ops"), "init", "--link", str(source))
 
     assert result.returncode == 0
     path = runner.byk_dir / "alias" / "ops.byk.json"
@@ -39,23 +39,23 @@ def test_init_link_accepts_local_path(runner):
 
 
 def test_init_rejects_arguments(runner):
-    result = runner.run("alias.file", "ops", "init", "extra")
+    result = runner.run("alias.file", runner.alias_file("ops"), "init", "extra")
 
     assert result.returncode == 1
     assert "accepts only --link" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_init_rejects_invalid_name(runner):
-    for token in ("a/b", "hello.sdf", "alias@ops", "work@ops"):
+def test_init_rejects_non_alias_paths(runner):
+    for token in ("notes.txt", "hello.sdf"):
         result = runner.run("alias.file", token, "init")
 
         assert result.returncode == 1, token
-        assert "Invalid file name" in result.stderr, token
+        assert "not an alias file" in result.stderr, token
 
 
 def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
-    result = runner.run("alias.file", "ops", "explode")
+    result = runner.run("alias.file", runner.alias_file("ops"), "explode")
 
     assert result.returncode == 1
     assert 'Unknown command: "explode"' in result.stderr
@@ -73,11 +73,14 @@ def test_exact_alias_named_after_a_verb(runner):
 
 
 def test_file_without_a_command_prints_help(runner):
-    result = runner.run("alias.file", "ops")
+    result = runner.run("alias.file", runner.alias_file("ops"))
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert "Usage: byk alias.file ops [OPTIONS] [COMMAND] [ARGS]..." in result.stdout
+    assert (
+        "Usage: byk alias.file ~/.byk/alias/ops.byk.json [OPTIONS] [COMMAND] [ARGS]..."
+        in result.stdout
+    )
     assert "Options:" in result.stdout
     assert "Commands:" in result.stdout
     assert any(line.startswith("  init ") for line in result.stdout.splitlines())
@@ -92,9 +95,11 @@ def test_file_without_a_target_lists_the_targets(runner):
     assert bare.stderr == ""
     assert bare.stdout == flag.stdout
     assert "Usage: byk alias.file <TARGET> [OPTIONS] [COMMAND] [ARGS]..." in bare.stdout
-    assert "Base: ~/.byk/alias" in bare.stdout
-    assert "Named alias file <name>.byk.json" in bare.stdout
-    assert "Anonymous alias file .byk.json" in bare.stdout
+    assert "Base:" not in bare.stdout
+    assert (
+        "Path to an alias file; .byk.json may be omitted, and a directory means its .byk.json"
+        in bare.stdout
+    )
     assert "work@<name>" not in bare.stdout
     assert "alias@<name>" not in bare.stdout
     # `config` / `completion` 与 `file` 平级，不是它的目标
@@ -112,9 +117,9 @@ def test_bare_file_token_runs_nothing(runner):
 
 
 def test_help_flags_match_the_bare_form(runner):
-    bare = runner.run("alias.file", "ops")
-    long_flag = runner.run("alias.file", "ops", "--help")
-    short_flag = runner.run("alias.file", "ops", "-h")
+    bare = runner.run("alias.file", runner.alias_file("ops"))
+    long_flag = runner.run("alias.file", runner.alias_file("ops"), "--help")
+    short_flag = runner.run("alias.file", runner.alias_file("ops"), "-h")
 
     assert long_flag.returncode == 0
     assert long_flag.stdout == bare.stdout
@@ -123,10 +128,13 @@ def test_help_flags_match_the_bare_form(runner):
 
 
 def test_help_flag_after_verb_shows_verb_help(runner):
-    result = runner.run("alias.file", "ops", "init", "-h")
+    result = runner.run("alias.file", runner.alias_file("ops"), "init", "-h")
 
     assert result.returncode == 0
-    assert "Usage: byk alias.file ops init [OPTIONS]" in result.stdout
+    assert (
+        "Usage: byk alias.file ~/.byk/alias/ops.byk.json init [OPTIONS]"
+        in result.stdout
+    )
     assert "Create this alias file" in result.stdout
     assert "--link" in result.stdout
 
@@ -134,7 +142,7 @@ def test_help_flag_after_verb_shows_verb_help(runner):
 def test_complete_offers_verbs_after_target(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
-    verbs = runner.run("cli.completion.candidates", "alias.file", "ops", "")
+    verbs = runner.run("cli.completion.candidates", "alias.file", runner.alias_file("ops"), "")
 
     assert verbs.returncode == 0
     assert "init" in verbs.stdout.splitlines()

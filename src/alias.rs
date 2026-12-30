@@ -29,12 +29,17 @@ pub fn run(tokens: &[String], layout: &PathLayout) -> CommandResult {
     }
 }
 
-/// 只在目标文件里查找并执行；空路径落在文件根。
-pub fn run_file_path(path: &Path, tokens: &[String], layout: &PathLayout) -> CommandResult {
-    if let Some(group) = scoped_group_help(path, tokens, layout) {
+/// 只在目标文件里查找并执行；空路径落在文件根。`entry` 是命令行里的入口写法。
+pub fn run_file_path(
+    path: &Path,
+    tokens: &[String],
+    layout: &PathLayout,
+    entry: &str,
+) -> CommandResult {
+    if let Some(group) = scoped_group_help(path, tokens, layout, entry) {
         return Ok(Outcome::Group(group));
     }
-    match resolve::lookup_file_path(layout, path, tokens) {
+    match resolve::lookup_file_path(layout, path, tokens, entry) {
         Ok(hit) => finish(hit),
         Err(LookupFailure::Group { path, children }) => {
             Ok(Outcome::Group(GroupView { path, children }))
@@ -61,12 +66,17 @@ fn group_help(tokens: &[String], layout: &PathLayout) -> Option<GroupView> {
 }
 
 /// 同一套帮助开关，落点换成目标文件；空路径时列文件根。
-fn scoped_group_help(path: &Path, tokens: &[String], layout: &PathLayout) -> Option<GroupView> {
+fn scoped_group_help(
+    path: &Path,
+    tokens: &[String],
+    layout: &PathLayout,
+    entry: &str,
+) -> Option<GroupView> {
     let (last, prefix) = tokens.split_last()?;
     if !matches!(last.as_str(), "-h" | "--help") {
         return None;
     }
-    match resolve::lookup_file_path(layout, path, prefix) {
+    match resolve::lookup_file_path(layout, path, prefix, entry) {
         Err(LookupFailure::Group { path, children }) => Some(GroupView { path, children }),
         _ => None,
     }

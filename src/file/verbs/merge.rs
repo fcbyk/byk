@@ -24,9 +24,9 @@ use crate::utils::path::dir_of;
 pub(crate) fn run(target: &Target, args: &[String], layout: &PathLayout) -> Result<(), String> {
     let source = parse_args(args)?;
     let hint = Some(trf!(
-        "Hint: run `byk alias.file {} init`",
-        "提示：运行 `byk alias.file {} init`",
-        target.display_name()
+        "Hint: run `byk {} init`",
+        "提示：运行 `byk {} init`",
+        target.invocation
     ));
     let (path, mut root) = edit::load_object(target, hint, "merge")?;
 

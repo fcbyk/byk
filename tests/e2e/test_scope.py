@@ -97,7 +97,7 @@ def test_scope_miss_suggests_siblings(runner):
     r = runner.run("alias.run", str(path), "deploy", "prd")
     assert r.returncode == 1
     assert "Alias not found in ~/.byk/alias/ops.byk.json: deploy prd" in r.stderr
-    assert "~/.byk/alias/ops.byk.json deploy prod" in r.stderr
+    assert "alias.run ~/.byk/alias/ops.byk.json deploy prod" in r.stderr
 
 
 def test_scope_reaches_private_aliases(runner):

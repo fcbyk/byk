@@ -39,8 +39,12 @@ mod tests {
 
     #[test]
     fn invalid_invocation_propagates_the_file_error() {
-        let parsed =
-            crate::object::params::parse("cli.alias.file", PARAMS, &args(&["--bogus"])).unwrap();
+        let parsed = crate::object::params::parse(
+            "cli.alias.file",
+            PARAMS,
+            &args(&["/tmp/x.byk.json", "bogus"]),
+        )
+        .unwrap();
         assert!(run(&parsed, &layout()).is_err());
     }
 }

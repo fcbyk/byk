@@ -341,9 +341,9 @@ mod imp {
         _layout: &PathLayout,
     ) -> Result<(PathBuf, Option<String>), String> {
         let hint = trf!(
-            "Hint: create it with `byk alias.file {} init`",
-            "提示：用 `byk alias.file {} init` 创建它",
-            target.display_name()
+            "Hint: create it with `byk {} init`",
+            "提示：用 `byk {} init` 创建它",
+            target.invocation
         );
 
         edit::object(target, Some(hint), "set", |object| match &parsed.key {
@@ -1013,7 +1013,7 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("File not found:"));
-        assert!(err.contains("alias.file ops init"));
+        assert!(err.contains("ref.ops init"));
     }
 
     #[test]

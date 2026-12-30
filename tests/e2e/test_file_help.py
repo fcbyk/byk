@@ -1,24 +1,24 @@
 def test_file_home_matches_main_help_layout(runner):
-    bare = runner.run("alias.file", "ops")
-    long_flag = runner.run("alias.file", "ops", "--help")
-    short_flag = runner.run("alias.file", "ops", "-h")
+    bare = runner.run("alias.file", runner.alias_file("ops"))
+    long_flag = runner.run("alias.file", runner.alias_file("ops"), "--help")
+    short_flag = runner.run("alias.file", runner.alias_file("ops"), "-h")
 
     assert bare.returncode == 0
     assert bare.stderr == ""
     assert bare.stdout == long_flag.stdout == short_flag.stdout
-    assert bare.stdout.startswith("\nCommands for this alias file. Run `byk alias.file ops <command> -h` for details.\n\nFilePath: ")
+    assert bare.stdout.startswith("\nCommands for this alias file. Run `byk alias.file ~/.byk/alias/ops.byk.json <command> -h` for details.\n\nFilePath: ")
     assert bare.stdout.endswith("\n\n")
 
     lines = bare.stdout.splitlines()
     assert lines[0] == ""
     assert lines[1] == (
         "Commands for this alias file. "
-        "Run `byk alias.file ops <command> -h` for details."
+        "Run `byk alias.file ~/.byk/alias/ops.byk.json <command> -h` for details."
     )
     assert lines[2] == ""
     assert lines[3].startswith("FilePath: ")
     assert lines[3].endswith("ops.byk.json (not created yet)")
-    assert lines[4] == "Usage: byk alias.file ops [OPTIONS] [COMMAND] [ARGS]..."
+    assert lines[4] == "Usage: byk alias.file ~/.byk/alias/ops.byk.json [OPTIONS] [COMMAND] [ARGS]..."
     assert lines[5] == ""
     assert lines[6] == "Options:"
     assert lines[7] == "  --help, -h  Show this help"
@@ -38,8 +38,8 @@ def test_file_home_matches_main_help_layout(runner):
 
 
 def test_help_for_command_shows_usage_and_options(runner):
-    short_flag = runner.run("alias.file", "ops", "set", "-h")
-    long_flag = runner.run("alias.file", "ops", "set", "--help")
+    short_flag = runner.run("alias.file", runner.alias_file("ops"), "set", "-h")
+    long_flag = runner.run("alias.file", runner.alias_file("ops"), "set", "--help")
 
     assert short_flag.returncode == 0
     assert short_flag.stderr == ""
@@ -54,7 +54,7 @@ def test_help_for_command_shows_usage_and_options(runner):
     assert lines[3].startswith("FilePath: ")
     assert lines[3].endswith("ops.byk.json (not created yet)")
     assert (
-        "Usage: byk alias.file ops set [OPTIONS] [key]" in short_flag.stdout
+        "Usage: byk alias.file ~/.byk/alias/ops.byk.json set [OPTIONS] [key]" in short_flag.stdout
     )
     assert "Options:" in lines
     assert any(line.startswith("  --help, -h") and "Show this help" in line for line in lines)
@@ -74,43 +74,43 @@ def test_help_for_command_shows_usage_and_options(runner):
 
 
 def test_help_flag_after_arguments_targets_the_verb(runner):
-    expected = runner.run("alias.file", "ops", "set", "-h")
-    result = runner.run("alias.file", "ops", "set", "build", "-h")
+    expected = runner.run("alias.file", runner.alias_file("ops"), "set", "-h")
+    result = runner.run("alias.file", runner.alias_file("ops"), "set", "build", "-h")
 
     assert result.returncode == 0
     assert result.stdout == expected.stdout
 
 
 def test_help_for_command_without_options(runner):
-    result = runner.run("alias.file", "ops", "path", "-h")
+    result = runner.run("alias.file", runner.alias_file("ops"), "path", "-h")
 
     assert result.returncode == 0
     assert result.stdout.startswith(
         "\nPrint this alias file's absolute path\n\nFilePath: "
     )
-    assert "Usage: byk alias.file ops path [OPTIONS]" in result.stdout
+    assert "Usage: byk alias.file ~/.byk/alias/ops.byk.json path [OPTIONS]" in result.stdout
     assert "  --help, -h  Show this help" in result.stdout
 
 
 def test_help_anonymous_target(runner):
-    anonymous = runner.run("alias.file", ".", "-h")
+    anonymous = runner.run("alias.file", runner.alias_file(""), "-h")
 
     assert anonymous.returncode == 0
     assert anonymous.stdout.startswith(
         "\nCommands for this alias file. "
-        "Run `byk alias.file . <command> -h` for details.\n\nFilePath: "
+        "Run `byk alias.file ~/.byk/alias/.byk.json <command> -h` for details.\n\nFilePath: "
     )
-    assert "Usage: byk alias.file . [OPTIONS] [COMMAND] [ARGS]..." in anonymous.stdout
+    assert "Usage: byk alias.file ~/.byk/alias/.byk.json [OPTIONS] [COMMAND] [ARGS]..." in anonymous.stdout
     assert anonymous.stdout.splitlines()[3].endswith(".byk.json (not created yet)")
     assert any(line.startswith("  init ") for line in anonymous.stdout.splitlines())
 
-    anonymous_set = runner.run("alias.file", ".", "set", "-h")
+    anonymous_set = runner.run("alias.file", runner.alias_file(""), "set", "-h")
     assert anonymous_set.returncode == 0
-    assert "Usage: byk alias.file . set [OPTIONS] [key]" in anonymous_set.stdout
+    assert "Usage: byk alias.file ~/.byk/alias/.byk.json set [OPTIONS] [key]" in anonymous_set.stdout
 
 
 def test_help_is_not_a_command(runner):
-    result = runner.run("alias.file", "ops", "help")
+    result = runner.run("alias.file", runner.alias_file("ops"), "help")
 
     assert result.returncode == 1
     assert 'Unknown command: "help"' in result.stderr
@@ -122,7 +122,7 @@ def test_help_is_not_a_command(runner):
 
 
 def test_unknown_command_lists_available_commands(runner):
-    result = runner.run("alias.file", "ops", "bogus")
+    result = runner.run("alias.file", runner.alias_file("ops"), "bogus")
 
     assert result.returncode == 1
     assert 'Unknown command: "bogus"' in result.stderr
@@ -133,9 +133,9 @@ def test_unknown_command_lists_available_commands(runner):
 
 
 def test_help_flags_are_completed(runner):
-    verbs = runner.run("cli.completion.candidates", "alias.file", "ops", "")
-    short = runner.run("cli.completion.candidates", "alias.file", "ops", "-")
-    options = runner.run("cli.completion.candidates", "alias.file", "ops", "set", "--")
+    verbs = runner.run("cli.completion.candidates", "alias.file", runner.alias_file("ops"), "")
+    short = runner.run("cli.completion.candidates", "alias.file", runner.alias_file("ops"), "-")
+    options = runner.run("cli.completion.candidates", "alias.file", runner.alias_file("ops"), "set", "--")
 
     assert verbs.returncode == 0
     assert "help" not in verbs.stdout.splitlines()

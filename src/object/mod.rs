@@ -22,6 +22,7 @@ pub(crate) mod main;
 pub(crate) mod params;
 pub(crate) mod paths;
 pub(crate) mod proxy;
+pub(crate) mod ref_file;
 pub(crate) mod resolve;
 pub(crate) mod setting;
 pub(crate) mod skill;
@@ -673,6 +674,15 @@ fn dispatch(
         if std::ptr::eq(current, &REF) {
             return dispatch_ref(&path, segment, &segments[index + 1..], args, layout);
         }
+        if std::ptr::eq(current, &ALIAS_ANON) {
+            return dispatch_file_object_command(
+                &ref_file::FileObject::Anonymous,
+                &path.join("."),
+                &segments[index..],
+                args,
+                layout,
+            );
+        }
         if segment.is_empty() {
             return Err(missing_property_name(&path.join("."), current.children));
         }
@@ -706,7 +716,7 @@ fn dispatch(
     }
 }
 
-/// `ref` 下的动态段：下一段就是 base 目录里的文件名主干，之后不能再下钻。
+/// `ref` 下的动态段：下一段是 base 目录里的文件名主干；再下一段是文件对象命令。
 fn dispatch_ref(
     path: &[&'static str],
     stem: &str,
@@ -721,18 +731,60 @@ fn dispatch_ref(
     if !crate::resolve::validate_filename(stem) {
         return Err(crate::file::spec::invalid_stem_message(stem));
     }
-    let full = format!("{parent}.{stem}");
-    if let Some(next) = rest_segments.first() {
-        if next.is_empty() {
-            return Err(missing_property_name(&full, &[]));
-        }
-        return Err(unknown_property(next, &full, &[], true));
+    if rest_segments.is_empty() {
+        return alias_ref::run_stem(stem, args, layout);
     }
-    alias_ref::run_stem(stem, args, layout)
+    let object = ref_file::FileObject::Named(stem.to_string());
+    let object_path = format!("{parent}.{stem}");
+    dispatch_file_object_command(&object, &object_path, rest_segments, args, layout)
 }
 
-/// 点路径落在 `ref` / `alias.ref` 下时取文件名主干；不是 ref 路径或 stem 后还有段返回 `None`。
-pub(crate) fn resolve_ref_stem(segments: &[String]) -> Option<String> {
+/// 文件对象下的命令段：`ref.<name>.<command>` / `alias.anon.<command>`。
+fn dispatch_file_object_command(
+    object: &ref_file::FileObject,
+    object_path: &str,
+    segments: &[String],
+    args: &[String],
+    layout: &PathLayout,
+) -> CommandResult {
+    let Some(segment) = segments.first() else {
+        return Err(missing_property_name(object_path, &[]));
+    };
+    if segment.is_empty() {
+        return Err(missing_property_name(object_path, &[]));
+    }
+    let command = match ref_file::match_command(segment) {
+        ref_file::CommandMatch::One(command) => command,
+        ref_file::CommandMatch::Many(matches) => {
+            return Err(ambiguous_property(segment, object_path, &matches));
+        }
+        ref_file::CommandMatch::None => {
+            return Err(unknown_property_names(
+                segment,
+                object_path,
+                &ref_file::command_names(),
+                true,
+            ));
+        }
+    };
+    let command_path = format!("{object_path}.{}", ref_file::command_name(command));
+    if let Some(next) = segments.get(1) {
+        if next.is_empty() {
+            return Err(missing_property_name(&command_path, &[]));
+        }
+        return Err(unknown_property(next, &command_path, &[], true));
+    }
+    ref_file::run_command(object, command, args, layout)
+}
+
+/// 点路径落在文件对象上时的目标：`ref.<name>` / `alias.anon` 或带命令。
+pub(crate) enum FileObjectPath {
+    File(ref_file::FileObject),
+    Command(ref_file::FileObject, ref_file::FileCommand),
+}
+
+/// 按与 dispatch 相同的匹配规则解析文件对象路径；不是文件对象路径返回 `None`。
+pub(crate) fn resolve_file_object_path(segments: &[String]) -> Option<FileObjectPath> {
     if segments.iter().any(|segment| segment.is_empty()) {
         return None;
     }
@@ -741,19 +793,51 @@ pub(crate) fn resolve_ref_stem(segments: &[String]) -> Option<String> {
         _ => return None,
     };
     let mut iter = segments.iter().skip(1);
-    while let Some(segment) = iter.next() {
+    loop {
         if std::ptr::eq(current, &REF) {
-            if iter.next().is_some() || !crate::resolve::validate_filename(segment) {
+            let stem = iter.next()?;
+            if !crate::resolve::validate_filename(stem) {
                 return None;
             }
-            return Some(segment.clone());
+            let object = ref_file::FileObject::Named(stem.clone());
+            return match iter.next() {
+                None => Some(FileObjectPath::File(object)),
+                Some(segment) => {
+                    if iter.next().is_some() {
+                        return None;
+                    }
+                    match ref_file::match_command(segment) {
+                        ref_file::CommandMatch::One(command) => {
+                            Some(FileObjectPath::Command(object, command))
+                        }
+                        _ => None,
+                    }
+                }
+            };
         }
+        if std::ptr::eq(current, &ALIAS_ANON) {
+            let object = ref_file::FileObject::Anonymous;
+            return match iter.next() {
+                None => Some(FileObjectPath::File(object)),
+                Some(segment) => {
+                    if iter.next().is_some() {
+                        return None;
+                    }
+                    match ref_file::match_command(segment) {
+                        ref_file::CommandMatch::One(command) => {
+                            Some(FileObjectPath::Command(object, command))
+                        }
+                        _ => None,
+                    }
+                }
+            };
+        }
+        let segment = iter.next()?;
         match match_node(current.children, segment) {
             Match::One(child) => current = child,
             _ => return None,
         }
     }
-    None
 }
 
 fn available(nodes: &[&Node]) -> String {
@@ -800,29 +884,42 @@ fn ambiguous_property(name: &str, parent: &str, matches: &[&str]) -> String {
 
 fn unknown_property(name: &str, parent: &str, children: &[&Node], callable: bool) -> String {
     if children.is_empty() {
-        if callable {
-            trf!(
-                "Unknown property: {} (on {})\nHint: {} has no properties; write arguments after a space",
-                "未知属性：{}（在 {} 上）\n提示：{} 没有属性；参数请写在空格后面",
-                name,
-                parent,
-                parent
-            )
-        } else {
-            trf!(
-                "Unknown property: {} (on {})",
-                "未知属性：{}（在 {} 上）",
-                name,
-                parent
-            )
-        }
+        unknown_property_without_children(name, parent, callable)
+    } else {
+        let names: Vec<&str> = children.iter().map(|node| node.name).collect();
+        unknown_property_names(name, parent, &names, callable)
+    }
+}
+
+fn unknown_property_names(name: &str, parent: &str, names: &[&str], callable: bool) -> String {
+    if names.is_empty() {
+        unknown_property_without_children(name, parent, callable)
     } else {
         trf!(
             "Unknown property: {} (on {})\nAvailable properties: {}",
             "未知属性：{}（在 {} 上）\n可用属性：{}",
             name,
             parent,
-            available(children)
+            names.join(", ")
+        )
+    }
+}
+
+fn unknown_property_without_children(name: &str, parent: &str, callable: bool) -> String {
+    if callable {
+        trf!(
+            "Unknown property: {} (on {})\nHint: {} has no properties; write arguments after a space",
+            "未知属性：{}（在 {} 上）\n提示：{} 没有属性；参数请写在空格后面",
+            name,
+            parent,
+            parent
+        )
+    } else {
+        trf!(
+            "Unknown property: {} (on {})",
+            "未知属性：{}（在 {} 上）",
+            name,
+            parent
         )
     }
 }
@@ -1216,35 +1313,74 @@ mod tests {
                     .to_string()
             )
         );
+    }
+
+    #[test]
+    fn ref_file_object_lists_commands_for_unknown_or_ambiguous_segments() {
         assert_eq!(
             run(&segments(&["ref", "hello", "byk"]), &[], &layout()).err(),
             Some(
-                "Unknown property: byk (on ref.hello)\nHint: ref.hello has no properties; write arguments after a space"
+                "Unknown property: byk (on ref.hello)\nAvailable properties: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            run(&segments(&["ref", "hello", "c"]), &[], &layout()).err(),
+            Some(
+                "Ambiguous property: c (on ref.hello)\nMatches: clear, clone\nHint: write the full name"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            run(&segments(&["alias", "anon", "bogus"]), &[], &layout()).err(),
+            Some(
+                "Unknown property: bogus (on alias.anon)\nAvailable properties: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
                     .to_string()
             )
         );
     }
 
     #[test]
-    fn ref_stem_resolves_at_every_mount() {
+    fn file_object_paths_resolve_files_and_commands() {
+        let file_object = |value: FileObjectPath| match value {
+            FileObjectPath::File(object) => format!("file:{:?}", object),
+            FileObjectPath::Command(object, command) => {
+                format!("command:{:?}:{:?}", object, command)
+            }
+        };
+
         assert_eq!(
-            resolve_ref_stem(&segments(&["ref", "ops"])),
-            Some("ops".to_string())
+            file_object(resolve_file_object_path(&segments(&["ref", "ops"])).unwrap()),
+            "file:Named(\"ops\")"
         );
         assert_eq!(
-            resolve_ref_stem(&segments(&["alias", "ref", "ops"])),
-            Some("ops".to_string())
+            file_object(resolve_file_object_path(&segments(&["alias", "ref", "ops"])).unwrap()),
+            "file:Named(\"ops\")"
         );
         assert_eq!(
-            resolve_ref_stem(&segments(&["cli", "alias", "ref", "ops"])),
-            Some("ops".to_string())
+            file_object(
+                resolve_file_object_path(&segments(&["cli", "alias", "ref", "ops"])).unwrap()
+            ),
+            "file:Named(\"ops\")"
         );
-        assert_eq!(resolve_ref_stem(&segments(&["ref"])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["alias", "ref"])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["ref", ""])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["ref", "a/b"])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["ref", "ops", "dev"])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["alias", "run"])), None);
-        assert_eq!(resolve_ref_stem(&segments(&["alias", "re"])), None);
+        assert_eq!(
+            file_object(resolve_file_object_path(&segments(&["alias", "anon"])).unwrap()),
+            "file:Anonymous"
+        );
+        assert_eq!(
+            file_object(resolve_file_object_path(&segments(&["ref", "ops", "set"])).unwrap()),
+            "command:Named(\"ops\"):Verb(Set)"
+        );
+        assert_eq!(
+            file_object(resolve_file_object_path(&segments(&["alias", "anon", "h"])).unwrap()),
+            "command:Anonymous:Help"
+        );
+        assert!(resolve_file_object_path(&segments(&["ref"])).is_none());
+        assert!(resolve_file_object_path(&segments(&["alias", "ref"])).is_none());
+        assert!(resolve_file_object_path(&segments(&["ref", ""])).is_none());
+        assert!(resolve_file_object_path(&segments(&["ref", "a/b"])).is_none());
+        assert!(resolve_file_object_path(&segments(&["ref", "ops", "c"])).is_none());
+        assert!(resolve_file_object_path(&segments(&["ref", "ops", "set", "x"])).is_none());
+        assert!(resolve_file_object_path(&segments(&["alias", "run"])).is_none());
     }
 }

@@ -9,7 +9,6 @@ use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::model::{AliasFile, MergedConfig, ResolvedAlias};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
-use crate::utils::path::display_path;
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
@@ -24,7 +23,7 @@ pub enum ScopedLookup {
     },
     /// 命中的是分组：不执行，交给终端列子别名。
     Group {
-        /// 用法行里的路径，形如 `alias.run <文件路径> deploy`。
+        /// 用法行里的入口与路径，形如 `ref.ops deploy` / `alias.run <路径> deploy`。
         path: String,
         children: MergedConfig,
     },
@@ -138,17 +137,22 @@ fn inspect_file(path: &Path) -> Result<(), LoadFailure> {
     Ok(())
 }
 
-/// 按实际路径在单个文件里查找别名；标签取文件路径。
-pub fn resolve_file_at_path(layout: &PathLayout, path: &Path, tokens: &[String]) -> ScopedLookup {
-    let label = display_path(path);
+/// 按实际路径在单个文件里查找别名；标签取文件路径，入口写法由调用方传入
+/// （`alias.run <路径>` / `ref.<name>` / `alias.anon`），用于分组用法行与建议。
+pub fn resolve_file_at_path(
+    layout: &PathLayout,
+    path: &Path,
+    tokens: &[String],
+    entry: &str,
+) -> ScopedLookup {
     match load_file_at_path(layout, path) {
-        Ok(file) => resolve_loaded(&file, &label, tokens),
+        Ok(file) => resolve_loaded(&file, entry, tokens),
         Err(LoadFailure::NotFound) => ScopedLookup::FileNotFound,
         Err(LoadFailure::Failed(reason)) => ScopedLookup::FileUnavailable { reason },
     }
 }
 
-fn resolve_loaded(file: &AliasFile, file_label: &str, tokens: &[String]) -> ScopedLookup {
+fn resolve_loaded(file: &AliasFile, entry: &str, tokens: &[String]) -> ScopedLookup {
     match resolve_file_path(file, tokens) {
         Ok(FilePathTarget::Leaf {
             resolved,
@@ -160,11 +164,11 @@ fn resolve_loaded(file: &AliasFile, file_label: &str, tokens: &[String]) -> Scop
             remaining,
         },
         Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {
-            path: usage_path(file_label, &path),
+            path: usage_path(entry, &path),
             children,
         },
         Err(FilePathError::NotFound { path, siblings }) => ScopedLookup::NotFound {
-            suggestions: suggestions(file_label, &path, siblings),
+            suggestions: suggestions(entry, &path, siblings),
             path: path.join(" "),
         },
         Err(FilePathError::Reserved { path }) => ScopedLookup::Reserved {
@@ -177,17 +181,17 @@ fn resolve_loaded(file: &AliasFile, file_label: &str, tokens: &[String]) -> Scop
     }
 }
 
-/// 分组页的用法行：`alias.run <文件路径> deploy`；空路径时只剩文件本身。
-fn usage_path(file_label: &str, segments: &[String]) -> String {
+/// 分组页的用法行：`ref.ops deploy` / `alias.run <路径> deploy`；空路径时只剩入口本身。
+fn usage_path(entry: &str, segments: &[String]) -> String {
     if segments.is_empty() {
-        format!("alias.run {}", file_label)
+        entry.to_string()
     } else {
-        format!("alias.run {} {}", file_label, segments.join(" "))
+        format!("{entry} {}", segments.join(" "))
     }
 }
 
 /// 同一层里能替换最后一段的 key，按共同前缀排序，一个字符都不共的丢掉。
-fn suggestions(file_label: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
+fn suggestions(entry: &str, path: &[String], siblings: Vec<String>) -> Vec<String> {
     let missing = path.last().map(String::as_str).unwrap_or_default();
     let parent = &path[..path.len().saturating_sub(1)];
 
@@ -204,7 +208,7 @@ fn suggestions(file_label: &str, path: &[String], siblings: Vec<String>) -> Vec<
         .map(|(_, sibling)| {
             let mut segments = parent.to_vec();
             segments.push(sibling);
-            format!("{} {}", file_label, segments.join(" "))
+            format!("{} {}", entry, segments.join(" "))
         })
         .collect()
 }

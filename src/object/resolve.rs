@@ -28,7 +28,8 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
 fn resolve_text(path_spec: &str, args: &[String], layout: &PathLayout) -> Result<String, String> {
     let path =
         crate::resolve::locate_alias_file(path_spec).map_err(|error| error.alias_message())?;
-    match crate::resolve::lookup_file_path(layout, &path, args) {
+    let entry = format!("alias.run {}", display_path(&path));
+    match crate::resolve::lookup_file_path(layout, &path, args, &entry) {
         Ok(hit) => response_json(&hit),
         Err(failure) => json_string(&failure.message()),
     }

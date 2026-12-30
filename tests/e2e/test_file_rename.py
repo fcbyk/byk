@@ -4,7 +4,7 @@ import os
 def test_rename_alias_named(runner):
     old = runner.prepare_alias_json("ops", {"a": "echo a"})
 
-    result = runner.run("alias.file", "ops", "rename", "new")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "new")
 
     new = runner.byk_dir / "alias" / "new.byk.json"
     assert result.returncode == 0
@@ -17,7 +17,7 @@ def test_rename_alias_named(runner):
 def test_rename_to_anonymous(runner):
     runner.prepare_alias_json("ops", {})
 
-    alias_result = runner.run("alias.file", "ops", "rename", ".")
+    alias_result = runner.run("alias.file", runner.alias_file("ops"), "rename", ".")
 
     assert alias_result.returncode == 0
     assert (runner.byk_dir / "alias" / ".byk.json").exists()
@@ -27,7 +27,7 @@ def test_rename_refuses_existing_target(runner):
     old = runner.prepare_alias_json("ops", {"a": "echo a"})
     existing = runner.prepare_alias_json("new", {"b": "echo b"})
 
-    result = runner.run("alias.file", "ops", "rename", "new")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "new")
 
     assert result.returncode == 1
     assert "Target already exists" in result.stderr
@@ -38,7 +38,7 @@ def test_rename_refuses_existing_target(runner):
 def test_rename_refuses_same_name(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run("alias.file", "ops", "rename", "ops")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "ops")
 
     assert result.returncode == 1
     assert "Source and target are the same" in result.stderr
@@ -46,7 +46,7 @@ def test_rename_refuses_same_name(runner):
 
 
 def test_rename_missing_source(runner):
-    result = runner.run("alias.file", "ops", "rename", "new")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "new")
 
     assert result.returncode == 1
     assert "File not found" in result.stderr
@@ -55,8 +55,8 @@ def test_rename_missing_source(runner):
 def test_rename_rejects_wrong_argument_count(runner):
     runner.prepare_alias_json("ops", {})
 
-    missing = runner.run("alias.file", "ops", "rename")
-    extra = runner.run("alias.file", "ops", "rename", "a", "b")
+    missing = runner.run("alias.file", runner.alias_file("ops"), "rename")
+    extra = runner.run("alias.file", runner.alias_file("ops"), "rename", "a", "b")
 
     assert missing.returncode == 1
     assert "exactly one argument" in missing.stderr
@@ -67,7 +67,7 @@ def test_rename_rejects_wrong_argument_count(runner):
 def test_rename_rejects_invalid_name(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run("alias.file", "ops", "rename", "a.b")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "a.b")
 
     assert result.returncode == 1
     assert "Invalid file name" in result.stderr
@@ -82,7 +82,7 @@ def test_rename_symlink_renames_link_only(runner, tmp_path):
     link = alias_dir / "ops.byk.json"
     os.symlink(real, link)
 
-    result = runner.run("alias.file", "ops", "rename", "new")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "new")
 
     new = alias_dir / "new.byk.json"
     assert result.returncode == 0
@@ -97,7 +97,7 @@ def test_rename_refuses_dangling_symlink_target(runner, tmp_path):
     target = runner.byk_dir / "alias" / "new.byk.json"
     os.symlink(tmp_path / "gone.byk.json", target)
 
-    result = runner.run("alias.file", "ops", "rename", "new")
+    result = runner.run("alias.file", runner.alias_file("ops"), "rename", "new")
 
     assert result.returncode == 1
     assert "Target already exists" in result.stderr
@@ -106,7 +106,7 @@ def test_rename_refuses_dangling_symlink_target(runner, tmp_path):
 
 
 def test_rename_is_completed_with_description(runner):
-    result = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "ops", "r")
+    result = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", runner.alias_file("ops"), "r")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [

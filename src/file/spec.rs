@@ -3,11 +3,9 @@
 //! 路由层与各动词共用这里，避免互相依赖。
 
 use crate::i18n::{Text, trf};
-use crate::resolve::validate_filename;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Invocation {
-    pub(crate) stem: String,
     pub(crate) verb: Verb,
     /// 动词后面的参数。
     ///
@@ -18,7 +16,6 @@ pub(crate) struct Invocation {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum UsageError {
     UnknownVerb(String),
-    InvalidStem(String),
 }
 
 impl UsageError {
@@ -29,7 +26,6 @@ impl UsageError {
                 "{}\n提示：要运行这个文件里的别名，请用 `byk alias.run <文件> <键>`",
                 unknown_verb_message(verb)
             ),
-            Self::InvalidStem(stem) => invalid_stem_message(stem),
         }
     }
 }
@@ -328,31 +324,21 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
     )
 }
 
-/// 解析 `byk alias.file <target> [command] [args...]` 的目标与动词。
+/// 解析目标之后的命令与参数：`byk alias.file <path> [command] [args...]`。
 ///
-/// 目标是别名基础目录里的文件名主干；`.` 表示匿名文件 `.byk.json`。
-pub(crate) fn parse(token: &str, args: &[String]) -> Result<Invocation, UsageError> {
-    let stem = match token {
-        "." => "",
-        other => {
-            if other.is_empty() || other.starts_with('-') || !validate_filename(other) {
-                return Err(UsageError::InvalidStem(other.to_string()));
-            }
-            other
-        }
-    };
-
-    let build = |verb: Verb, args: Vec<String>| Invocation {
-        stem: stem.to_string(),
-        verb,
-        args,
-    };
-
+/// 目标路径由调用方定位；这里只认动词与参数。
+pub(crate) fn parse(args: &[String]) -> Result<Invocation, UsageError> {
     let Some(name) = args.first().map(String::as_str) else {
-        return Ok(build(Verb::Help, Vec::new()));
+        return Ok(Invocation {
+            verb: Verb::Help,
+            args: Vec::new(),
+        });
     };
     if is_help_flag(name) {
-        return Ok(build(Verb::Help, Vec::new()));
+        return Ok(Invocation {
+            verb: Verb::Help,
+            args: Vec::new(),
+        });
     }
 
     let Some(verb) = Verb::parse(name) else {
@@ -360,10 +346,16 @@ pub(crate) fn parse(token: &str, args: &[String]) -> Result<Invocation, UsageErr
     };
     let rest = &args[1..];
     if rest.iter().any(|arg| is_help_flag(arg)) {
-        return Ok(build(Verb::Help, vec![name.to_string()]));
+        return Ok(Invocation {
+            verb: Verb::Help,
+            args: vec![name.to_string()],
+        });
     }
 
-    Ok(build(verb, rest.to_vec()))
+    Ok(Invocation {
+        verb,
+        args: rest.to_vec(),
+    })
 }
 
 /// 动词的说明；帮助与测试按名字查同一份注册表。
@@ -395,118 +387,75 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
-    fn parse_ok(token: &str, values: &[&str]) -> Invocation {
-        parse(token, &args(values)).expect("expected a command")
+    fn parse_ok(values: &[&str]) -> Invocation {
+        parse(&args(values)).expect("expected a command")
     }
 
-    fn parse_err(token: &str, values: &[&str]) -> UsageError {
-        parse(token, &args(values)).expect_err("expected an error")
+    fn parse_err(values: &[&str]) -> UsageError {
+        parse(&args(values)).expect_err("expected an error")
     }
 
     #[test]
-    fn parses_a_named_target() {
+    fn parses_verb_and_args() {
         assert_eq!(
-            parse_ok("ops", &["init"]),
+            parse_ok(&["init"]),
             Invocation {
-                stem: "ops".into(),
                 verb: Verb::Init,
                 args: Vec::new(),
             }
         );
-    }
-
-    #[test]
-    fn dot_is_the_anonymous_target() {
-        assert_eq!(parse_ok(".", &["init"]).stem, "");
         assert_eq!(
-            parse_ok(".", &[]),
+            parse_ok(&["set", "build", "--cmd", "echo hi"]),
             Invocation {
-                stem: String::new(),
-                verb: Verb::Help,
-                args: Vec::new(),
+                verb: Verb::Set,
+                args: args(&["build", "--cmd", "echo hi"]),
             }
         );
     }
 
     #[test]
-    fn bare_file_shows_help() {
+    fn bare_command_shows_help() {
         assert_eq!(
-            parse_ok("ops", &[]),
+            parse_ok(&[]),
             Invocation {
-                stem: "ops".into(),
                 verb: Verb::Help,
                 args: Vec::new(),
             }
         );
-        assert_eq!(parse_ok("ops", &["--help"]).verb, Verb::Help);
-        assert_eq!(parse_ok("ops", &["--help"]).args, Vec::<String>::new());
-        assert_eq!(parse_ok("ops", &["-h"]).verb, Verb::Help);
+        assert_eq!(parse_ok(&["--help"]).verb, Verb::Help);
+        assert_eq!(parse_ok(&["--help"]).args, Vec::<String>::new());
+        assert_eq!(parse_ok(&["-h"]).verb, Verb::Help);
     }
 
     #[test]
     fn parse_verb_help_flag_targets_the_verb() {
         assert_eq!(
-            parse_ok("ops", &["init", "-h"]),
+            parse_ok(&["init", "-h"]),
             Invocation {
-                stem: "ops".into(),
                 verb: Verb::Help,
                 args: vec!["init".into()],
             }
         );
         assert_eq!(
-            parse_ok("ops", &["set", "build", "--help"]).args,
+            parse_ok(&["set", "build", "--help"]).args,
             vec!["set".to_string()]
         );
     }
 
     #[test]
     fn help_is_not_a_verb() {
-        assert_eq!(
-            parse_err("ops", &["help"]),
-            UsageError::UnknownVerb("help".into())
-        );
-    }
-
-    #[test]
-    fn invalid_targets_are_rejected_as_file_names() {
-        for token in [
-            "hello.sdf",
-            "ops.init",
-            "alias@ops",
-            "work@ops",
-            "a/b",
-            "a b",
-            "",
-            "--bogus",
-        ] {
-            assert_eq!(
-                parse_err(token, &[]),
-                UsageError::InvalidStem(token.to_string()),
-                "{token}"
-            );
-        }
+        assert_eq!(parse_err(&["help"]), UsageError::UnknownVerb("help".into()));
     }
 
     #[test]
     fn parse_unknown_verb() {
         assert_eq!(
-            parse_err("ops", &["explode"]),
+            parse_err(&["explode"]),
             UsageError::UnknownVerb("explode".into())
         );
         assert_eq!(
-            parse_err("ops", &["explode"]).render(),
+            parse_err(&["explode"]).render(),
             "Unknown command: \"explode\"\nAvailable: init, destroy, clear, set, remove, json, path, rename, clone, merge, link\nHint: to run an alias from this file, use `byk alias.run <file> <key>`"
-        );
-    }
-
-    #[test]
-    fn invalid_stem_renders_the_file_name_hint() {
-        let error = parse_err("hello.sdf", &[]);
-        assert_eq!(error, UsageError::InvalidStem("hello.sdf".into()));
-        assert!(
-            error
-                .render()
-                .starts_with("Invalid file name: \"hello.sdf\"")
         );
     }
 
@@ -541,9 +490,8 @@ mod tests {
     #[test]
     fn parse_alias_destroy() {
         assert_eq!(
-            parse_ok("ops", &["destroy"]),
+            parse_ok(&["destroy"]),
             Invocation {
-                stem: "ops".into(),
                 verb: Verb::Destroy,
                 args: Vec::new(),
             }

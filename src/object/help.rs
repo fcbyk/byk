@@ -85,6 +85,31 @@ pub(crate) fn render(object: &'static Node) -> String {
     output
 }
 
+/// 别名文件对象的帮助：顶部一行说明 + 静态命令签名列表。
+///
+/// 不读文件状态也不显示路径；要看路径用 `ref.<name>.path`。
+pub(crate) fn render_file_object(object_path: &str) -> String {
+    let intro = tr!(
+        "Commands for this alias file; same as the subcommands of alias.file",
+        "这个别名文件的命令；与 alias.file 的子命令相同"
+    );
+    let mut output = format!("{}\n", dim(&format!("# {intro}")));
+    for name in crate::object::ref_file::command_names() {
+        let params = if name == "help" {
+            "()".to_string()
+        } else {
+            render_params(&[Param::rest("args", "string[]")])
+        };
+        output.push_str(&format!(
+            "{}{}{}\n",
+            paint(&format!("{object_path}."), PROPERTY),
+            paint(name, FUNCTION),
+            params
+        ));
+    }
+    output
+}
+
 fn render_params(params: &[Param]) -> String {
     let parts: Vec<String> = params.iter().map(render_one_param).collect();
     format!("({})", render_param_list(&parts.join(", ")))
@@ -182,6 +207,15 @@ mod tests {
         assert_eq!(
             text,
             "# Print the current help\ncompletion.help()\n\n# Show the current completion status\ncompletion.status()\n\n# Install shell completion into the current shell's startup file\ncompletion.install()\n\n# Remove shell completion from the current shell's startup file\ncompletion.uninstall()\n\n# Print completion candidates for the generated scripts\n# Use --help to see the command-line arguments\ncompletion.candidates(...args: string[])\n\n# Print the registration script for a shell\ncompletion.script(shell: zsh | bash | fish | powershell | pwsh)\n"
+        );
+    }
+
+    #[test]
+    fn file_object_help_is_a_static_signature_list() {
+        let text = strip_ansi(&render_file_object("ref.ops"));
+        assert_eq!(
+            text,
+            "# Commands for this alias file; same as the subcommands of alias.file\nref.ops.init(...args: string[])\nref.ops.destroy(...args: string[])\nref.ops.clear(...args: string[])\nref.ops.set(...args: string[])\nref.ops.remove(...args: string[])\nref.ops.json(...args: string[])\nref.ops.path(...args: string[])\nref.ops.rename(...args: string[])\nref.ops.clone(...args: string[])\nref.ops.merge(...args: string[])\nref.ops.link(...args: string[])\nref.ops.help()\n"
         );
     }
 

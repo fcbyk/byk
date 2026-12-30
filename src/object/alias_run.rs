@@ -17,14 +17,17 @@ pub(super) const PARAMS: &[Param] = &[
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let path = crate::resolve::locate_alias_file(parsed.value("path"))
         .map_err(|error| error.alias_message())?;
-    run_file_at(&path, parsed.rest(), layout)
+    let entry = format!("alias.run {}", display_path(&path));
+    run_file_at(&path, parsed.rest(), layout, &entry)
 }
 
 /// 按已定位的文件路径执行：锁门禁与文件级查找共用一份实现，`ref` 与 `alias.anon` 也走这里。
+/// `entry` 是入口写法（`alias.run <路径>` / `ref.<name>` / `alias.anon`），用于分组页与建议。
 pub(super) fn run_file_at(
     path: &std::path::Path,
     args: &[String],
     layout: &PathLayout,
+    entry: &str,
 ) -> CommandResult {
     if !path.is_file() {
         return Err(trf!(
@@ -42,7 +45,7 @@ pub(super) fn run_file_at(
         }
     }
 
-    crate::alias::run_file_path(path, args, layout)
+    crate::alias::run_file_path(path, args, layout, entry)
 }
 
 #[cfg(test)]

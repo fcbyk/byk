@@ -1308,25 +1308,35 @@ mod tests {
     }
 
     #[test]
-    fn file_function_reuses_file_completion() {
+    fn file_function_completes_paths_and_reuses_file_completion() {
         let env = TestEnv::new();
-        env.add_alias_file("ops", &json!({}));
+        env.add_alias_file("ops", &json!({"build": "echo build"}));
+        let target = env.layout.alias_dir().join("ops.byk.json");
+        let target_text = target.to_str().unwrap();
+
+        let resolved = resolve_completion(&words(&["alias.file", ""]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
+
         assert_eq!(
-            candidates(&words(&["alias.file", ""]), &env.layout),
-            vec!["ops"]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.file", "ops", "i"]), &env.layout),
+            candidates(&words(&["alias.file", target_text, "i"]), &env.layout),
             vec!["init"]
         );
         assert_eq!(
             candidates(
-                &words(&["cli.alias.file", "ops", "json", "--n"]),
+                &words(&["cli.alias.file", target_text, "json", "--n"]),
                 &env.layout
             ),
             vec!["--no-check"]
         );
-        let resolved = resolve_completion(&words(&["alias.file", "ops", "i"]), &env.layout);
+        assert_eq!(
+            candidates(
+                &words(&["alias.file", target_text, "remove", ""]),
+                &env.layout
+            ),
+            vec!["build"]
+        );
+        let resolved = resolve_completion(&words(&["alias.file", target_text, "i"]), &env.layout);
         assert!(resolved.descriptions.contains_key("init"));
     }
 

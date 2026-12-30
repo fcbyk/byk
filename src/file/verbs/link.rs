@@ -71,10 +71,10 @@ mod imp {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 return Err(trf!(
-                    "File not found: {}\nHint: create it with `byk alias.file {} init --link {}`",
-                    "文件不存在：{}\n提示：用 `byk alias.file {} init --link {}` 创建它",
+                    "File not found: {}\nHint: create it with `byk {} init --link {}`",
+                    "文件不存在：{}\n提示：用 `byk {} init --link {}` 创建它",
                     path.display(),
-                    target.display_name(),
+                    target.invocation,
                     spec
                 ));
             }
@@ -245,7 +245,7 @@ mod imp {
                 apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
-            assert!(err.contains("byk alias.file tools init --link"), "{err}");
+            assert!(err.contains("byk ref.tools init --link"), "{err}");
         }
 
         #[test]

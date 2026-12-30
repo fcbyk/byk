@@ -10,7 +10,7 @@ pub(super) const PARAMS: &[Param] = &[Param::rest("args", "string[]")];
 
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let path = crate::file::io::path::target_path(&layout.alias_dir(), "");
-    super::alias_run::run_file_at(&path, parsed.rest(), layout)
+    super::alias_run::run_file_at(&path, parsed.rest(), layout, "alias.anon")
 }
 
 #[cfg(test)]

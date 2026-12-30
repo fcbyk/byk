@@ -94,25 +94,25 @@ def test_descriptions_land_in_tooltips(runner):
 
 
 def test_completes_file_verbs_after_the_key(runner):
-    """`byk alias.file ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+    """`byk ref.ops.<TAB>` 补文件命令：5.1 传不了空参数，脚本改用 `--after-space`"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk alias.file ") == ["ops"]
-    assert complete(runner, "byk alias.file ops ") == [
-        "init",
-        "destroy",
-        "clear",
-        "set",
-        "remove",
-        "json",
-        "path",
-        "rename",
-        "clone",
-        "merge",
-        "link",
+    assert complete(runner, "byk ref.ops.") == [
+        "ref.ops.clear",
+        "ref.ops.clone",
+        "ref.ops.destroy",
+        "ref.ops.help",
+        "ref.ops.init",
+        "ref.ops.json",
+        "ref.ops.link",
+        "ref.ops.merge",
+        "ref.ops.path",
+        "ref.ops.remove",
+        "ref.ops.rename",
+        "ref.ops.set",
     ]
-    assert complete(runner, "byk alias.file ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk alias.file ops set ")
+    assert complete(runner, "byk ref.ops.r") == ["ref.ops.remove", "ref.ops.rename"]
+    assert "build" in complete(runner, "byk ref.ops.set ")
 
 
 def test_completes_object_paths_and_enum_values(runner):

@@ -32,7 +32,7 @@ run() {
 
 # Git Bash：@ 也是词分隔符
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
-run split_target 'byk alias.file ' byk alias.file ''
+run split_ref_targets 'byk ref.' byk ref.
 run split_verbs 'byk alias.file demo ' byk alias.file demo ''
 run split_verb_prefix 'byk alias.file demo se' byk alias.file demo se
 run split_set_keys 'byk alias.file demo set ' byk alias.file demo set ''
@@ -46,7 +46,7 @@ run split_scope_keys 'byk alias.run demo ' byk alias.run demo ''
 
 # Linux / macOS：@ 不切词
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
-run intact_target 'byk alias.file ' byk alias.file ''
+run intact_ref_targets 'byk ref.' byk 'ref.'
 run intact_scope_keys 'byk alias.run demo ' byk alias.run demo ''
 run intact_verbs 'byk alias.file demo ' byk alias.file 'demo' ''
 run intact_set_keys 'byk alias.file demo set ' byk alias.file 'demo' set ''
@@ -91,7 +91,7 @@ def run_cases(runner, tmp_path):
 def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     cases = run_cases(runner, tmp_path)
 
-    assert cases["split_target"] == "demo"
+    assert cases["split_ref_targets"] == "ref.demo"
     assert cases["split_verbs"] == VERBS
     assert cases["split_verb_prefix"] == "set"
     assert cases["split_set_keys"] == "build web web.deploy"
@@ -110,7 +110,7 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
 def test_intact_shapes_still_work(runner, tmp_path):
     cases = run_cases(runner, tmp_path)
 
-    assert cases["intact_target"] == "demo"
+    assert cases["intact_ref_targets"] == "ref.demo"
     assert cases["intact_scope_keys"] == "build web"
     assert cases["intact_verbs"] == VERBS
     assert cases["intact_set_keys"] == "build web web.deploy"

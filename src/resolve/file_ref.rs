@@ -119,6 +119,38 @@ fn current_dir() -> Result<PathBuf, FileRefError> {
 /// 目录形态（`.`、`..`、结尾 `/`）直接指向目录里的 `.byk.json`；只有能构成合法
 /// 别名文件名的裸名字才补后缀（`hello.txt`、带空格的路径保持字面）。裸名字先读
 /// 字面文件，字面缺失才回退 `tool.byk.json`。
+/// 解析 `alias.file` 的目标路径：按别名文件命名规则直接构造，不探测文件是否存在。
+///
+/// `~` 展开、相对路径按当前目录；目录形态（`.`、`..`、结尾 `/`）取目录下的 `.byk.json`；
+/// 合法裸名字补 `.byk.json`；已有 `.byk.json` 后缀的保持原样。目标不存在、是目录或
+/// 是链接都交给后续动词按自己的语义报错。
+pub(crate) fn locate_target_file(spec: &str) -> Result<PathBuf, FileRefError> {
+    construct_target_path(spec)
+}
+
+fn construct_target_path(spec: &str) -> Result<PathBuf, FileRefError> {
+    if spec.is_empty() {
+        return Err(FileRefError::Empty);
+    }
+    let expanded = expand_home(spec);
+    let raw = if expanded.is_relative() {
+        current_dir()?.join(expanded)
+    } else {
+        expanded
+    };
+    if is_dot_path(spec) || ends_with_separator(spec) {
+        return Ok(raw.join(".byk.json"));
+    }
+    let last = raw.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    if last.ends_with(".byk.json") {
+        return Ok(raw);
+    }
+    if validate_filename(last) {
+        return Ok(append_suffix(&raw, ".byk.json"));
+    }
+    Ok(raw)
+}
+
 pub(crate) fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, FileRefError> {
     let last = Path::new(spec)
         .file_name()

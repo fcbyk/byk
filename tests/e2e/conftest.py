@@ -188,6 +188,11 @@ class BykRunner:
         path.write_text(content, encoding="utf-8")
         return path
 
+    def alias_file(self, stem: str = "ops") -> str:
+        """base 目录里别名文件的路径字符串；空 stem 或 `.` 表示匿名文件。"""
+        name = ".byk.json" if stem in ("", ".") else f"{stem}.byk.json"
+        return str(self.byk_dir / "alias" / name)
+
     def prepare_alias_json(self, stem: str, data: dict) -> Path:
         """以 Python dict 写别名文件，免去手写 JSON 转义"""
         return self.prepare_alias_file(stem, json.dumps(data, ensure_ascii=False))

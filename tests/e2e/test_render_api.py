@@ -225,29 +225,31 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert "_describe 'byk' items" in r.stdout
 
 
-def test_api_complete_targets_from_base(runner):
-    """`alias.file` 之后只补 base 目录里已有的文件名主干"""
+def test_api_complete_file_target_falls_back_to_paths(runner):
+    """`alias.file` 的目标是路径，交给 shell 原生文件补全"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
     r = runner.run("cli.completion.candidates", "alias.file", "r")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["r"]
+    assert r.stdout.splitlines() == ["\x01files"]
 
 
-def test_api_complete_target_includes_source_path(runner):
-    """目标候选附带别名文件路径，家目录显示为 ~"""
+def test_api_complete_ref_targets_include_source_path(runner):
+    """`ref.` 的目标候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "o")
+    r = runner.run("cli.completion.candidates", "--with-descriptions", "ref.o")
     assert r.returncode == 0, r.stderr
-    assert "ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert "ref.ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
 
-def test_api_complete_anonymous_target_includes_path(runner):
-    """匿名文件补全显示为 `.`，描述是 base 下的 .byk.json"""
-    (runner.byk_dir / "alias").mkdir(parents=True, exist_ok=True)
-    (runner.byk_dir / "alias" / ".byk.json").write_text("{}", encoding="utf-8")
-    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", ".")
-    assert r.returncode == 0, r.stderr
-    assert ".\t~/.byk/alias/.byk.json" in r.stdout.splitlines()
+def test_api_complete_ref_file_commands(runner):
+    """`ref.ops.` 补文件对象命令，带说明"""
+    runner.prepare_alias_json("ops", {"build": "echo hi"})
+    commands = runner.run(
+        "cli.completion.candidates", "--with-descriptions", "ref.ops."
+    )
+    assert commands.returncode == 0, commands.stderr
+    assert "ref.ops.init\tCreate this alias file" in commands.stdout.splitlines()
+    assert "ref.ops.help\tShow this alias file's commands" in commands.stdout.splitlines()
 
 
 def test_api_completion_script_zsh(runner):
