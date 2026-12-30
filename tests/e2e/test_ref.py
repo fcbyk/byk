@@ -48,13 +48,15 @@ def test_ref_file_root_lists_sub_aliases(runner):
     assert "build" in r.stdout
 
 
-def test_ref_group_help_flag_uses_ref_entry(runner):
+def test_ref_help_flag_is_an_alias_token(runner):
     runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
 
-    r = runner.run("ref.ops", "dev", "-h")
+    for flag in ("-h", "--help"):
+        r = runner.run("ref.ops", "dev", flag)
 
-    assert r.returncode == 0, r.stderr
-    assert "Usage: byk ref.ops dev [SUB_ALIAS] [ARGS]..." in r.stdout
+        assert r.returncode == 1
+        assert r.stdout == ""
+        assert f"Alias not found in ~/.byk/alias/ops.byk.json: dev {flag}" in r.stderr
 
 
 def test_ref_miss_suggests_with_ref_entry(runner):

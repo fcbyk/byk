@@ -46,15 +46,25 @@ def test_scope_file_root_lists_every_alias(runner):
     assert "dev" in r.stdout
 
 
-def test_scope_group_help_flags(runner):
+def test_scope_group_help_flags_are_alias_tokens(runner):
     path = runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
     for flag in ("-h", "--help"):
         r = runner.run("alias.run", str(path), "dev", flag)
-        assert r.returncode == 0, r.stderr
+        assert r.returncode == 1
+        assert r.stdout == ""
         assert (
-            "Usage: byk alias.run ~/.byk/alias/ops.byk.json dev [SUB_ALIAS] [ARGS]..."
-            in r.stdout
+            f"Alias not found in ~/.byk/alias/ops.byk.json: dev {flag}" in r.stderr
         )
+
+
+def test_scope_group_child_named_help_flag_runs(runner):
+    path = runner.prepare_alias_json(
+        "ops", {"dev": {"--help": "echo long-help", "-h": "echo short-help"}}
+    )
+    for flag, expected in (("--help", "long-help"), ("-h", "short-help")):
+        r = runner.run("alias.run", str(path), "dev", flag)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.strip() == expected
 
 
 def test_scope_leaf_keeps_help_flag_as_argument(runner):

@@ -328,10 +328,29 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
         "",
     ]
 
+    # `-h` / `--help` 不是分组帮助开关：按普通寻址词解析，没有同名子别名就报未命中
     for flag in ("-h", "--help"):
-        help_view = runner.run("ops", flag, cwd=str(tmp_path))
-        assert help_view.returncode == 0, help_view.stderr
-        assert help_view.stdout == runner.run("ops", cwd=str(tmp_path)).stdout
+        miss = runner.run("ops", flag, cwd=str(tmp_path))
+        assert miss.returncode == 1
+        assert miss.stdout == ""
+        assert f"Alias not found: ops {flag}" in miss.stderr
+
+
+def test_group_child_named_help_flag_is_resolved_as_alias(runner, tmp_path):
+    """分组下的 `--help` / `-h` 是普通子别名名：能被解析执行，不被截成帮助开关"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "ops": {
+                "--help": "echo long-help",
+                "-h": "echo short-help",
+            }
+        },
+    )
+    for flag, expected in (("--help", "long-help"), ("-h", "short-help")):
+        r = runner.run("ops", flag, cwd=str(tmp_path))
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.strip() == expected
 
 def test_deps_vars_follow_the_alias_file(runner, tmp_path):
     """${deps_dir} 等按当前别名文件位置推导，${py_venv_init} 是包好引号的成品命令"""

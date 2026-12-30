@@ -273,7 +273,7 @@ def test_global_alias_route_blocks_before_resolution_but_help_and_version_work(
     assert "Alias execution blocked: protected files changed (1 modified)." in r.stderr
     assert "Alias not found" not in r.stderr
 
-    # 分组帮助仍走执行入口，一并拦截。
+    # 带 `-h` 的调用同样走执行入口，一并拦截。
     r = runner.run("build", "-h", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: protected files changed (1 modified)." in r.stderr

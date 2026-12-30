@@ -9,10 +9,10 @@ use crate::resolve;
 use crate::resolve::{GroupView, LookupFailure};
 
 /// 在合并空间里查找并执行；落在分组时返回该分组。
+///
+/// 别名层不解释 `-h` / `--help`：它们是普通的寻址词，只有叶子之后的部分才是参数；
+/// 分组信息只在裸执行落在分组上时显示。
 pub fn run(tokens: &[String], layout: &PathLayout) -> CommandResult {
-    if let Some(group) = group_help(tokens, layout) {
-        return Ok(Outcome::Group(group));
-    }
     match resolve::lookup(layout, tokens) {
         Ok(hit) => finish(hit),
         Err(LookupFailure::AliasNotFound { key, suggestions }) => {
@@ -36,9 +36,6 @@ pub fn run_file_path(
     layout: &PathLayout,
     entry: &str,
 ) -> CommandResult {
-    if let Some(group) = scoped_group_help(path, tokens, layout, entry) {
-        return Ok(Outcome::Group(group));
-    }
     match resolve::lookup_file_path(layout, path, tokens, entry) {
         Ok(hit) => finish(hit),
         Err(LookupFailure::Group { path, children }) => {
@@ -51,33 +48,4 @@ pub fn run_file_path(
 fn finish(hit: resolve::LookupMatch) -> CommandResult {
     execution::execute_alias(&hit.resolved, &hit.remaining, &hit.key);
     Ok(Outcome::Done)
-}
-
-/// `byk <group> -h` / `--help`：把末尾帮助开关去掉后再看落点，是分组就显示子别名。
-fn group_help(tokens: &[String], layout: &PathLayout) -> Option<GroupView> {
-    let (last, prefix) = tokens.split_last()?;
-    if prefix.is_empty() || !matches!(last.as_str(), "-h" | "--help") {
-        return None;
-    }
-    match resolve::lookup(layout, prefix) {
-        Err(LookupFailure::AliasNotFound { .. }) => resolve::lookup_group(layout, prefix),
-        _ => None,
-    }
-}
-
-/// 同一套帮助开关，落点换成目标文件；空路径时列文件根。
-fn scoped_group_help(
-    path: &Path,
-    tokens: &[String],
-    layout: &PathLayout,
-    entry: &str,
-) -> Option<GroupView> {
-    let (last, prefix) = tokens.split_last()?;
-    if !matches!(last.as_str(), "-h" | "--help") {
-        return None;
-    }
-    match resolve::lookup_file_path(layout, path, prefix, entry) {
-        Err(LookupFailure::Group { path, children }) => Some(GroupView { path, children }),
-        _ => None,
-    }
 }

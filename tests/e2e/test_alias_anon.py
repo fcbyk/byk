@@ -133,6 +133,20 @@ def test_anon_group_lists_sub_aliases_with_anon_entry(runner):
     assert "build" in r.stdout
 
 
+def test_anon_help_flag_is_an_alias_token_not_group_help(runner):
+    runner.prepare_alias_json("", {"dev": {"build": "echo build"}})
+
+    for flag in ("-h", "--help"):
+        r = runner.run("alias.anon", flag)
+        assert r.returncode == 1
+        assert r.stdout == ""
+        assert f"Alias not found in ~/.byk/alias/.byk.json: {flag}" in r.stderr
+
+    bare = runner.run("alias.anon")
+    assert bare.returncode == 0, bare.stderr
+    assert "Usage: byk alias.anon [SUB_ALIAS] [ARGS]..." in bare.stdout
+
+
 def test_anon_miss_suggests_with_anon_entry(runner):
     runner.prepare_alias_json("", {"deploy": {"prod": "echo prod", "dev": "echo dev"}})
 
