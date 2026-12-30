@@ -520,6 +520,7 @@ fn parse_alias_file(
     Some(AliasFile {
         aliases: filtered,
         path: source_path,
+        stem: stem.to_string(),
         inherited_cwd,
         inherited_mode,
         inherited_private,

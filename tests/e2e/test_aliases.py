@@ -190,15 +190,15 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     r = runner.run("hello")
     assert r.returncode != 0
     assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "byk alias.run ~/.byk/alias/g.byk.json hello" in r.stderr
-    assert "byk alias.run ~/.byk/alias/p.byk.json hello" in r.stderr
+    assert "byk alias.ref.g hello" in r.stderr
+    assert "byk alias.ref.p hello" in r.stderr
 
-    # 各取所需：用 alias.run 指定文件
-    local = runner.run("alias.run", str(p), "hello")
+    # 各取所需：用 alias.ref 指定文件
+    local = runner.run("alias.ref.p", "hello")
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("alias.run", str(g), "hello")
+    global_one = runner.run("alias.ref.g", "hello")
     assert global_one.returncode == 0, global_one.stderr
     assert "alias-hi" in global_one.stdout
 
@@ -234,8 +234,8 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
         result = runner.run(*args)
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "byk alias.run ~/.byk/alias/g.byk.json dev" in result.stderr
-        assert "byk alias.run ~/.byk/alias/p.byk.json dev" in result.stderr
+        assert "byk alias.ref.g dev" in result.stderr
+        assert "byk alias.ref.p dev" in result.stderr
 
     dashboard = runner.run()
     assert dashboard.returncode == 0, dashboard.stderr

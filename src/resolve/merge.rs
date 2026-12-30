@@ -12,7 +12,7 @@ use crate::resolve::{
     DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
     parse_private, to_alias_definition, to_alias_value,
 };
-use crate::utils::path::{canonical, display_path};
+use crate::utils::path::canonical;
 
 /// 深度合并上下文，打包所有跨递归传递的参数。
 #[derive(Copy, Clone)]
@@ -131,7 +131,7 @@ fn deep_merge_dict(
 pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
     let mut merged: MergedConfig = HashMap::new();
     for f in files {
-        let file_source = display_path(&f.path);
+        let file_source = f.stem.clone();
         let ctx = MergeContext {
             source_path: Some(f.path.as_path()),
             inherited_cwd: f.inherited_cwd.as_deref(),
@@ -662,6 +662,7 @@ mod tests {
         let files = vec![AliasFile {
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
+            stem: "test".into(),
             inherited_cwd: None,
             inherited_mode: None,
             inherited_private: false,
@@ -682,6 +683,7 @@ mod tests {
         let files = vec![AliasFile {
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
+            stem: "test".into(),
             inherited_cwd: None,
             inherited_mode: None,
             inherited_private: false,
@@ -862,13 +864,7 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(
-            sources,
-            vec![
-                display_path(&layout.alias_dir().join("g.byk.json")),
-                display_path(&layout.alias_dir().join("p.byk.json")),
-            ]
-        );
+        assert_eq!(sources, vec!["g".to_string(), "p".to_string()]);
     }
 
     #[test]
@@ -889,13 +885,7 @@ mod tests {
         let (path, sources) =
             conflict_of(&merged, &["aaa", "bbb", "ccc", "ddd"]).expect("bbb 应冲突");
         assert_eq!(path, "aaa.bbb");
-        assert_eq!(
-            sources,
-            vec![
-                display_path(&layout.alias_dir().join("g.byk.json")),
-                display_path(&layout.alias_dir().join("p.byk.json")),
-            ]
-        );
+        assert_eq!(sources, vec!["g".to_string(), "p".to_string()]);
     }
 
     #[test]
@@ -914,13 +904,7 @@ mod tests {
         assert!(node.conflicted);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("叶子与分组同名应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(
-            sources,
-            vec![
-                display_path(&layout.alias_dir().join("g.byk.json")),
-                display_path(&layout.alias_dir().join("p.byk.json")),
-            ]
-        );
+        assert_eq!(sources, vec!["g".to_string(), "p".to_string()]);
     }
 
     #[test]

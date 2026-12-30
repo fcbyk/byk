@@ -7,6 +7,7 @@
 pub(crate) mod alias;
 pub(crate) mod alias_base;
 pub(crate) mod alias_paths;
+pub(crate) mod alias_ref;
 pub(crate) mod alias_run;
 pub(crate) mod check;
 pub(crate) mod command;
@@ -127,6 +128,23 @@ pub(crate) static ALIAS_RUN: Node = Node {
     call: Some(Callable {
         params: alias_run::PARAMS,
         run: alias_run::run,
+    }),
+    children: &[],
+};
+
+/// `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
+///
+/// 子节点由 base 目录里的文件在运行时决定，不在静态 `children` 里；
+/// dispatch 与补全遇到它之后的一段时单独解析成 stem。
+pub(crate) static ALIAS_REF: Node = Node {
+    name: "ref",
+    description: Text::new(
+        "Run an alias file in the alias base directory\nalias.ref.<name> runs <name>.byk.json; alias.ref runs the anonymous file .byk.json",
+        "运行别名基础目录下的别名文件\nalias.ref.<name> 运行 <name>.byk.json；alias.ref 运行匿名文件 .byk.json",
+    ),
+    call: Some(Callable {
+        params: alias_ref::PARAMS,
+        run: alias_ref::run,
     }),
     children: &[],
 };
@@ -486,6 +504,7 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_PATHS,
         &ALIAS_FILE,
         &ALIAS_RUN,
+        &ALIAS_REF,
     ],
 };
 
@@ -636,7 +655,11 @@ fn dispatch(
     // 规范路径：报错与提示一律用解析后的全名，不把用户敲的缩写带进文案。
     let mut path: Vec<&'static str> = vec![current.name];
 
-    for segment in segments.iter().skip(1) {
+    let mut index = 1;
+    while let Some(segment) = segments.get(index) {
+        if std::ptr::eq(current, &ALIAS_REF) {
+            return dispatch_ref(&path, segment, &segments[index + 1..], args, layout);
+        }
         if segment.is_empty() {
             return Err(missing_property_name(&path.join("."), current.children));
         }
@@ -657,6 +680,7 @@ fn dispatch(
                 ));
             }
         }
+        index += 1;
     }
 
     match &current.call {
@@ -667,6 +691,62 @@ fn dispatch(
         }
         None => Err(not_a_function(&path.join("."), current.children)),
     }
+}
+
+/// `alias.ref` 下的动态段：下一段就是 base 目录里的文件名主干，之后不能再下钻。
+fn dispatch_ref(
+    path: &[&'static str],
+    stem: &str,
+    rest_segments: &[String],
+    args: &[String],
+    layout: &PathLayout,
+) -> CommandResult {
+    let parent = path.join(".");
+    if stem.is_empty() {
+        return Err(missing_property_name(&parent, &[]));
+    }
+    if !crate::resolve::validate_filename(stem) {
+        return Err(crate::file::spec::invalid_stem_message(stem));
+    }
+    let full = format!("{parent}.{stem}");
+    if let Some(next) = rest_segments.first() {
+        if next.is_empty() {
+            return Err(missing_property_name(&full, &[]));
+        }
+        return Err(unknown_property(next, &full, &[], true));
+    }
+    alias_ref::run_stem(stem, args, layout)
+}
+
+/// 点路径落在 `alias.ref` 下的目标：匿名文件或某个文件名主干。
+pub(crate) enum RefPath {
+    Anonymous,
+    Named(String),
+}
+
+/// 按与 dispatch 相同的匹配规则解析点路径；不是 ref 路径（或 stem 后还有段）返回 `None`。
+pub(crate) fn resolve_ref_path(segments: &[String]) -> Option<RefPath> {
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return None;
+    }
+    let mut current = match match_node(ROOTS, segments.first()?) {
+        Match::One(node) => node,
+        _ => return None,
+    };
+    let mut iter = segments.iter().skip(1);
+    while let Some(segment) = iter.next() {
+        if std::ptr::eq(current, &ALIAS_REF) {
+            if iter.next().is_some() || !crate::resolve::validate_filename(segment) {
+                return None;
+            }
+            return Some(RefPath::Named(segment.clone()));
+        }
+        match match_node(current.children, segment) {
+            Match::One(child) => current = child,
+            _ => return None,
+        }
+    }
+    std::ptr::eq(current, &ALIAS_REF).then_some(RefPath::Anonymous)
 }
 
 fn available(nodes: &[&Node]) -> String {
@@ -885,7 +965,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, list, paths, file, run"
+                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, list, paths, file, run, ref"
                     .to_string()
             )
         );
@@ -1102,5 +1182,47 @@ mod tests {
             .err(),
             Some("Unknown property: nope (on cli.hello)\nAvailable properties: run".to_string())
         );
+    }
+
+    #[test]
+    fn ref_segment_is_validated_as_a_file_stem() {
+        assert_eq!(
+            run(&segments(&["alias", "ref", ""]), &[], &layout()).err(),
+            Some("Missing property name after alias.ref.".to_string())
+        );
+        assert_eq!(
+            run(&segments(&["alias", "ref", "a/b"]), &[], &layout()).err(),
+            Some(
+                "Invalid file name: \"a/b\"\nHint: file name may contain only ASCII letters, digits, `-`, `_`, or CJK ideographs"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            run(&segments(&["alias", "ref", "hello", "byk"]), &[], &layout()).err(),
+            Some(
+                "Unknown property: byk (on alias.ref.hello)\nHint: alias.ref.hello has no properties; write arguments after a space"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn ref_path_resolves_anonymous_and_named_targets() {
+        assert!(matches!(
+            resolve_ref_path(&segments(&["alias", "ref"])),
+            Some(RefPath::Anonymous)
+        ));
+        assert!(matches!(
+            resolve_ref_path(&segments(&["cli", "alias", "ref"])),
+            Some(RefPath::Anonymous)
+        ));
+        assert!(matches!(
+            resolve_ref_path(&segments(&["alias", "ref", "ops"])),
+            Some(RefPath::Named(stem)) if stem == "ops"
+        ));
+        assert!(resolve_ref_path(&segments(&["alias", "ref", "a/b"])).is_none());
+        assert!(resolve_ref_path(&segments(&["alias", "ref", "ops", "dev"])).is_none());
+        assert!(resolve_ref_path(&segments(&["alias", "run"])).is_none());
+        assert!(resolve_ref_path(&segments(&["alias", "re"])).is_none());
     }
 }

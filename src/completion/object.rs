@@ -13,9 +13,9 @@ use super::ResolvedCompletion;
 use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::{
-    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, CHECK, COMMAND_CURL, HASH_LOCK, HASH_REMOVE,
-    HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, RESOLVE, ROOTS, SKILL_INSTALL,
-    match_node, resolve_node,
+    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_REF, ALIAS_RUN, CHECK, COMMAND_CURL, HASH_LOCK,
+    HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, RESOLVE, ROOTS, RefPath,
+    SKILL_INSTALL, match_node, resolve_node, resolve_ref_path,
 };
 
 /// 第一词是否走对象模式。
@@ -29,7 +29,13 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
         return empty();
     };
     if args.len() == 1 {
-        return path_completion(first);
+        return path_completion(first, layout);
+    }
+
+    // `alias.ref` 的子节点来自 base 目录里的文件，按路径单独解析。
+    let segments: Vec<String> = first.split('.').map(str::to_string).collect();
+    if let Some(target) = resolve_ref_path(&segments) {
+        return ref_completion(target, &args[1..], layout);
     }
 
     // 第一词已经敲完：按对象路径找到函数，再按它的参数形态补全。
@@ -81,7 +87,7 @@ fn empty() -> ResolvedCompletion {
 }
 
 /// 点路径补全：当前词按最后一个 `.` 拆成父路径与当前段前缀。
-fn path_completion(current: &str) -> ResolvedCompletion {
+fn path_completion(current: &str, layout: &PathLayout) -> ResolvedCompletion {
     let Some((parent, partial)) = current.rsplit_once('.') else {
         return empty();
     };
@@ -104,6 +110,11 @@ fn path_completion(current: &str) -> ResolvedCompletion {
             Match::One(child) => child,
             _ => return empty(),
         };
+    }
+
+    // `alias.ref.` 之后补 base 目录里已有的文件名主干；匿名文件就是 `alias.ref` 本身，不列 `.`。
+    if std::ptr::eq(node, &ALIAS_REF) {
+        return ref_targets_completion(parent, partial, layout);
     }
 
     let mut result = empty();
@@ -155,6 +166,36 @@ fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion 
     result
 }
 
+/// `alias.ref.<partial>`：列 base 目录里已有的文件名主干，候选保留用户已敲的父路径。
+fn ref_targets_completion(parent: &str, partial: &str, layout: &PathLayout) -> ResolvedCompletion {
+    let mut result = empty();
+    for candidate in crate::file::complete::complete(&[], partial, layout) {
+        if candidate == "." {
+            continue;
+        }
+        let full = format!("{parent}.{candidate}");
+        if let Some(description) = crate::file::complete::describe_target(&candidate, layout) {
+            result.descriptions.insert(full.clone(), description);
+        }
+        result.candidates.push(full);
+    }
+    result.candidates.sort();
+    result
+}
+
+/// `alias.ref` / `alias.ref.<name>` 之后补对应文件里的别名 key。
+fn ref_completion(target: RefPath, words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+    let Some((partial, previous)) = split_current(words) else {
+        return empty();
+    };
+    let stem = match target {
+        RefPath::Anonymous => String::new(),
+        RefPath::Named(stem) => stem,
+    };
+    let path = crate::file::io::path::target_path(&layout.alias_dir(), &stem);
+    keys_completion(&path, previous, partial, layout)
+}
+
 /// `alias.run(path, ...args)` / `alias.resolve(path, ...args)`：首参补文件路径，之后补该文件里的别名 key。
 fn resolve_command_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, previous)) = split_current(words) else {
@@ -171,11 +212,21 @@ fn resolve_command_completion(words: &[String], layout: &PathLayout) -> Resolved
     let Some(path) = crate::resolve::locate_alias_file(&previous[0]).ok() else {
         return empty();
     };
-    let Some(file) = crate::resolve::load_file_at_path(layout, &path).ok() else {
+    keys_completion(&path, &previous[1..], partial, layout)
+}
+
+/// 按别名文件路径与已敲的别名路径段补 key；文件或分组不存在时无候选。
+fn keys_completion(
+    path: &std::path::Path,
+    segments: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> ResolvedCompletion {
+    let Some(file) = crate::resolve::load_file_at_path(layout, path).ok() else {
         return empty();
     };
     let mut current = &file.aliases;
-    for part in &previous[1..] {
+    for part in segments {
         match current.get(part) {
             Some(Value::Object(inner)) => current = inner,
             _ => return empty(),

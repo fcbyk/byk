@@ -101,8 +101,14 @@ impl LookupFailure {
                     "别名 {:?} 存在于多个文件中。请使用限定写法：",
                     path
                 );
+                let alias_path = path.split('.').collect::<Vec<_>>().join(" ");
                 for source in sources {
-                    message.push_str(&format!("\n  byk alias.run {} {}", source, path));
+                    let target = if source.is_empty() {
+                        "alias.ref".to_string()
+                    } else {
+                        format!("alias.ref.{source}")
+                    };
+                    message.push_str(&format!("\n  byk {target} {alias_path}"));
                 }
                 message
             }
@@ -286,15 +292,21 @@ mod tests {
     }
 
     #[test]
-    fn ambiguity_points_at_file_paths() {
+    fn ambiguity_points_at_ref_forms() {
         let failure = LookupFailure::AliasAmbiguous {
             path: "deploy".into(),
-            sources: vec!["/a/work.byk.json".into(), "/b/run.byk.json".into()],
+            sources: vec!["work".into(), "run".into()],
         };
-        assert!(
-            failure
-                .message()
-                .contains("byk alias.run /b/run.byk.json deploy")
-        );
+        let message = failure.message();
+        assert!(message.contains("byk alias.ref.run deploy"), "{message}");
+        assert!(message.contains("byk alias.ref.work deploy"), "{message}");
+
+        let anonymous = LookupFailure::AliasAmbiguous {
+            path: "dev.build".into(),
+            sources: vec![String::new(), "run".into()],
+        };
+        let message = anonymous.message();
+        assert!(message.contains("byk alias.ref dev build"), "{message}");
+        assert!(message.contains("byk alias.ref.run dev build"), "{message}");
     }
 }

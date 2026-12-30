@@ -1371,6 +1371,60 @@ mod tests {
     }
 
     #[test]
+    fn ref_completes_base_stems_and_scoped_keys() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "ops",
+            &json!({"build": "echo build", "dev": {"prod": "echo prod"}}),
+        );
+        env.add_alias_file("other", &json!({"x": "echo x"}));
+        fs::write(
+            env.layout.alias_dir().join(".byk.json"),
+            r#"{"anon": "echo anon"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            candidates(&words(&["alias.ref."]), &env.layout),
+            vec!["alias.ref.ops", "alias.ref.other"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.ref.o"]), &env.layout),
+            vec!["alias.ref.ops", "alias.ref.other"]
+        );
+        let resolved = resolve_completion(&words(&["alias.ref.op"]), &env.layout);
+        assert!(
+            resolved
+                .descriptions
+                .get("alias.ref.ops")
+                .is_some_and(|description| description.ends_with("ops.byk.json")),
+            "{:?}",
+            resolved.descriptions
+        );
+
+        assert_eq!(
+            candidates(&words(&["alias.ref.ops", ""]), &env.layout),
+            vec!["build", "dev"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.ref.ops", "dev", ""]), &env.layout),
+            vec!["prod"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.ref.ops", "bu"]), &env.layout),
+            vec!["build"]
+        );
+        assert_eq!(
+            candidates(&words(&["alias.ref", ""]), &env.layout),
+            vec!["anon"]
+        );
+        assert_eq!(
+            candidates(&words(&["cli.alias.ref.ops", "b"]), &env.layout),
+            vec!["build"]
+        );
+    }
+
+    #[test]
     fn resolve_completes_file_path_and_aliases_in_that_file() {
         let env = TestEnv::new();
         env.add_alias_file(

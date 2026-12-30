@@ -4,8 +4,10 @@
 //! 别名路径与参数；运行前对目标文件所在目录做完整性检查，锁坏时拦截执行。
 
 use super::params::{Param, Parsed};
+use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::outcome::CommandResult;
+use crate::utils::path::display_path;
 
 pub(super) const PARAMS: &[Param] = &[
     Param::required("path", "string"),
@@ -15,6 +17,22 @@ pub(super) const PARAMS: &[Param] = &[
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let path = crate::resolve::locate_alias_file(parsed.value("path"))
         .map_err(|error| error.alias_message())?;
+    run_file_at(&path, parsed.rest(), layout)
+}
+
+/// 按已定位的文件路径执行：锁门禁与文件级查找共用一份实现，`alias.ref` 也走这里。
+pub(super) fn run_file_at(
+    path: &std::path::Path,
+    args: &[String],
+    layout: &PathLayout,
+) -> CommandResult {
+    if !path.is_file() {
+        return Err(trf!(
+            "Alias file not found: {}",
+            "找不到别名文件：{}",
+            display_path(path)
+        ));
+    }
 
     // 与顶层别名路由同一道执行门禁：锁只按目录判断，目标文件所在目录被锁且不一致就拦截。
     if let Some(dir) = path.parent() {
@@ -24,7 +42,7 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
     }
 
-    crate::alias::run_file_path(&path, parsed.rest(), layout)
+    crate::alias::run_file_path(path, args, layout)
 }
 
 #[cfg(test)]
