@@ -107,8 +107,8 @@ static ALIAS_LIST: Node = Node {
 pub(crate) static ALIAS_PATHS: Node = Node {
     name: "paths",
     description: Text::new(
-        "Print paths of scanned alias files, optionally limited to one domain\ndomain: only print alias files in this domain\nformat: text prints text, json prints JSON",
-        "打印扫描到的别名文件路径，可限定某个域\ndomain：只打印这个域的别名文件路径\nformat：text 输出文本，json 输出 JSON",
+        "Print paths of alias files in a directory\npath: directory to scan, or a file whose directory is scanned (default: current directory)\nformat: text prints text, json prints JSON",
+        "打印一个目录中的别名文件路径\npath：要扫描的目录，或文件（扫描其所在目录，默认当前目录）\nformat：text 输出文本，json 输出 JSON",
     ),
     call: Some(Callable {
         params: alias_paths::PARAMS,

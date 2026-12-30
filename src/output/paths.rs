@@ -2,7 +2,7 @@
 //!
 //! 只读：不创建任何东西，参数校验与帮助在对象层。
 
-use std::collections::BTreeMap;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use colored::Colorize;
@@ -13,6 +13,7 @@ use crate::model::PathLayout;
 use crate::resolve;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
+use crate::utils::path::expand_home;
 
 /// `paths` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
 #[derive(Serialize)]
@@ -61,108 +62,61 @@ fn render(response: &PathsResponse) -> String {
     output
 }
 
-/// 一个域的一组别名文件：域名字 + `(文件 key, 绝对路径)`，组内按 key 排序。
-#[derive(Debug)]
-struct DomainGroup {
-    name: String,
-    files: Vec<(String, PathBuf)>,
-}
-
-/// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
-const SEPARATOR: &str = "---------------------------";
-
-/// 可选域名：由来源注册表生成。
-fn domain_names(layout: &PathLayout) -> Vec<&'static str> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    layout
-        .sources(&cwd)
-        .into_iter()
-        .map(|source| source.label)
-        .collect()
-}
-
-fn unknown_domain(name: &str, layout: &PathLayout) -> String {
-    trf!(
-        "unknown domain {:?} (expected one of: {})",
-        "未知域 {:?}（可选：{}）",
-        name,
-        domain_names(layout).join(", ")
-    )
-}
-
-/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按标签排序，空组跳过。
-fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let mut groups = Vec::new();
-    // 展示顺序与扫描顺序相反：全局别名目录在前。
-    for source in layout.sources(&cwd).into_iter().rev() {
-        let files = resolve::list_alias_files(&source);
-        if !files.is_empty() {
-            groups.push(DomainGroup {
-                name: source.label.to_string(),
-                files,
-            });
-        }
-    }
-    groups
-}
-
-/// 输出扫描到的别名文件路径（文本或 JSON）；对象模式 `cli.alias.paths` 复用这一份实现。
-pub(crate) fn report_alias_files(
-    json: bool,
-    domain: Option<&str>,
-    layout: &PathLayout,
-) -> Result<(), String> {
-    let groups = alias_file_groups(layout);
-
-    // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
-    if let Some(name) = domain
-        && !domain_names(layout).contains(&name)
-    {
-        return Err(unknown_domain(name, layout));
-    }
-
-    if json {
-        // 单域打印该域的 map 对象；全部域则打印 `域名 -> map` 的对象。
-        return match domain {
-            Some(name) => {
-                let map: BTreeMap<String, PathBuf> = groups
-                    .iter()
-                    .find(|group| group.name == name)
-                    .map(|group| group.files.iter().cloned().collect())
-                    .unwrap_or_default();
-                write_stdout(json::pretty_line(&map)?.as_bytes())
-            }
-            None => {
-                let object: BTreeMap<String, BTreeMap<String, PathBuf>> = groups
-                    .iter()
-                    .map(|group| (group.name.clone(), group.files.iter().cloned().collect()))
-                    .collect();
-                write_stdout(json::pretty_line(&object)?.as_bytes())
-            }
-        };
-    }
-
-    let selected: Vec<&DomainGroup> = match domain {
-        None => groups.iter().collect(),
-        Some(name) => groups.iter().filter(|group| group.name == name).collect(),
+/// 解析要扫描的路径：默认当前目录，`~` 展开，相对路径按调用目录解析为绝对路径。
+fn alias_target(path: Option<&str>) -> Result<PathBuf, String> {
+    let raw = match path {
+        Some("") => return Err(trf!("path must not be empty", "路径不能为空")),
+        Some(raw) => raw,
+        None => ".",
     };
-    write_stdout(render_alias_files(&selected).as_bytes())
+    let expanded = expand_home(raw);
+    if expanded.is_absolute() {
+        return Ok(expanded);
+    }
+    let cwd = std::env::current_dir().map_err(|e| {
+        trf!(
+            "cannot read current directory: {}",
+            "无法读取当前目录：{}",
+            e
+        )
+    })?;
+    Ok(cwd.join(expanded))
 }
 
-/// 一组一段，从第二段起在段前用横线分隔；每段内 `key: 绝对路径` 一行一个，前后各一空行。
-fn render_alias_files(groups: &[&DomainGroup]) -> String {
-    let mut output = String::from("\n");
-    for (index, group) in groups.iter().enumerate() {
-        if index > 0 {
-            output.push_str(&format!("{}\n", SEPARATOR.dimmed()));
-        }
-        for (key, path) in &group.files {
-            output.push_str(&format!("{}: {}\n", key.as_str().yellow(), path.display()));
-        }
+/// 目标所在目录里的别名文件绝对路径，以及实际扫描的目录；目标是文件时取所在目录。
+fn alias_file_listing(path: Option<&str>) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let target = alias_target(path)?;
+    resolve::list_alias_paths(&target)
+}
+
+/// 文本输出：每行一个绝对路径，没有其它行；空目录输出空串。
+fn render_alias_files(files: &[PathBuf]) -> String {
+    let mut output = String::new();
+    for path in files {
+        output.push_str(&format!("{}\n", path.display()));
     }
-    output.push('\n');
     output
+}
+
+/// 输出指定目录中扫描到的别名文件路径（文本或 JSON）；对象模式 `cli.alias.paths` 使用。
+pub(crate) fn report_alias_files(json: bool, path: Option<&str>) -> Result<(), String> {
+    let (dir, files) = alias_file_listing(path)?;
+    if json {
+        return write_stdout(json::pretty_line(&files)?.as_bytes());
+    }
+    // 空目录在交互终端里提示一句，避免「什么都没发生」的错觉；stdout 与退出码不受影响，
+    // 非终端（管道/脚本）保持完全静默。
+    if files.is_empty() && std::io::stderr().is_terminal() {
+        eprintln!(
+            "{}",
+            trf!(
+                "no alias files found in {}",
+                "未找到别名文件：{}",
+                dir.display()
+            )
+        );
+    }
+    write_stdout(render_alias_files(&files).as_bytes())
 }
 
 #[cfg(test)]
@@ -224,71 +178,62 @@ mod tests {
     }
 
     #[test]
-    fn render_alias_files_separates_domains() {
-        let groups = [
-            DomainGroup {
-                name: "alias".to_string(),
-                files: vec![(
-                    "alias@ops".to_string(),
-                    PathBuf::from("/tmp/alias/ops.byk.json"),
-                )],
-            },
-            DomainGroup {
-                name: "work".to_string(),
-                files: vec![(
-                    "work@hello".to_string(),
-                    PathBuf::from("/tmp/work/hello.byk.json"),
-                )],
-            },
+    fn render_alias_files_prints_one_path_per_line_without_padding() {
+        let files = vec![
+            PathBuf::from("/tmp/a/ops.byk.json"),
+            PathBuf::from("/tmp/b/hello.byk.json"),
         ];
-        let selected: Vec<&DomainGroup> = groups.iter().collect();
-        let text = strip_ansi(&render_alias_files(&selected));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5, "{text}");
-        assert_eq!(lines[0], "");
-        assert_eq!(lines[4], "");
-        assert_eq!(lines[1].split(':').next(), Some("alias@ops"));
-        assert!(lines[1].ends_with("/tmp/alias/ops.byk.json"), "{text}");
-        assert_eq!(lines[2], SEPARATOR);
-        assert_eq!(lines[3].split(':').next(), Some("work@hello"));
-
-        // 单个域时没有分隔线。
-        let text = strip_ansi(&render_alias_files(&[&groups[1]]));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3, "{text}");
-        assert_eq!(lines[1].split(':').next(), Some("work@hello"));
-        assert!(!text.contains(SEPARATOR), "{text}");
+        assert_eq!(
+            render_alias_files(&files),
+            "/tmp/a/ops.byk.json\n/tmp/b/hello.byk.json\n"
+        );
+        assert_eq!(render_alias_files(&[]), "");
     }
 
     #[test]
-    fn alias_file_groups_scan_fixed_domains() {
-        let root = tempfile::tempdir().unwrap();
-        let alias_dir = root.path().join("alias");
-        std::fs::create_dir_all(&alias_dir).unwrap();
+    fn alias_file_listing_returns_sorted_absolute_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("b.byk.json"), "not json").unwrap();
+        std::fs::write(dir.path().join("a.byk.json"), "{}").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "{}").unwrap();
 
-        let hi = alias_dir.join("hi.byk.json");
-        std::fs::write(&hi, "{}").unwrap();
-
-        let layout = PathLayout::from_dirs(root.path().to_path_buf(), alias_dir.clone());
-        let groups = alias_file_groups(&layout);
-
-        assert!(
-            groups.iter().any(|g| g.name == "alias"
-                && g.files == vec![("alias@hi".to_string(), hi.clone())]),
-            "{groups:?}"
-        );
-        assert!(
-            groups
-                .iter()
-                .all(|g| domain_names(&layout).contains(&g.name.as_str())),
-            "{groups:?}"
+        let root = crate::utils::path::canonical(dir.path());
+        let (scanned, paths) = alias_file_listing(Some(dir.path().to_str().unwrap())).unwrap();
+        assert_eq!(scanned, root);
+        assert_eq!(
+            paths,
+            vec![root.join("a.byk.json"), root.join("b.byk.json")]
         );
     }
 
     #[test]
-    fn alias_files_rejects_unknown_domain() {
-        let error = report_alias_files(false, Some("none"), &layout()).unwrap_err();
-        assert!(error.contains("unknown domain"), "{error}");
-        assert!(error.contains("work, alias"), "{error}");
+    fn alias_file_listing_json_is_a_plain_path_array() {
+        let files = vec![PathBuf::from("/tmp/a.byk.json")];
+        assert_eq!(
+            json::pretty_line(&files).unwrap(),
+            "[\n  \"/tmp/a.byk.json\"\n]\n"
+        );
+    }
+
+    #[test]
+    fn alias_file_listing_uses_parent_of_file_and_rejects_missing_and_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ops.byk.json");
+        std::fs::write(&file, "{}").unwrap();
+
+        let root = crate::utils::path::canonical(dir.path());
+        let (scanned, paths) = alias_file_listing(Some(file.to_str().unwrap())).unwrap();
+        assert_eq!(scanned, root);
+        assert_eq!(paths, vec![root.join("ops.byk.json")]);
+
+        let missing = dir.path().join("missing");
+        assert_eq!(
+            alias_file_listing(Some(missing.to_str().unwrap())).unwrap_err(),
+            format!("path not found: {}", missing.display())
+        );
+        assert_eq!(
+            alias_file_listing(Some("")).unwrap_err(),
+            "path must not be empty"
+        );
     }
 }

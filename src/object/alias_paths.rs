@@ -1,4 +1,4 @@
-//! `cli.alias.paths`：打印扫描到的别名文件路径，可限定一个域。
+//! `cli.alias.paths`：列出指定目录中的别名文件路径。
 
 use super::params::{Param, Parsed};
 use crate::i18n::trf;
@@ -7,13 +7,13 @@ use crate::outcome::{CommandResult, Outcome};
 use crate::output::paths as imp;
 
 pub(super) const PARAMS: &[Param] = &[
-    Param::optional("domain", "string"),
+    Param::optional("path", "string"),
     Param::with_default("format", "text | json", "text"),
 ];
 
-pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+pub(super) fn run(parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     let json = parse_format(parsed.value("format"))?;
-    imp::report_alias_files(json, parsed.get("domain"), layout)?;
+    imp::report_alias_files(json, parsed.get("path"))?;
     Ok(Outcome::Done)
 }
 
@@ -44,24 +44,24 @@ mod tests {
     }
 
     #[test]
-    fn params_default_to_all_domains_and_text() {
+    fn params_default_to_current_directory_and_text() {
         let parsed = crate::object::params::parse("cli.alias.paths", PARAMS, &args(&[])).unwrap();
-        assert_eq!(parsed.get("domain"), None);
+        assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("format"), "text");
 
         let parsed =
-            crate::object::params::parse("cli.alias.paths", PARAMS, &args(&["work", "json"]))
+            crate::object::params::parse("cli.alias.paths", PARAMS, &args(&["/tmp", "json"]))
                 .unwrap();
-        assert_eq!(parsed.get("domain"), Some("work"));
+        assert_eq!(parsed.get("path"), Some("/tmp"));
         assert_eq!(parsed.value("format"), "json");
 
         let parsed = crate::object::params::parse(
             "cli.alias.paths",
             PARAMS,
-            &args(&["domain=work", "format=json"]),
+            &args(&["path=/tmp", "format=json"]),
         )
         .unwrap();
-        assert_eq!(parsed.get("domain"), Some("work"));
+        assert_eq!(parsed.get("path"), Some("/tmp"));
         assert_eq!(parsed.value("format"), "json");
     }
 
@@ -92,15 +92,20 @@ mod tests {
     }
 
     #[test]
-    fn unknown_domain_is_reported() {
+    fn missing_path_is_reported() {
         let temp = tempfile::tempdir().unwrap();
+        let missing = temp.path().join("missing");
         let error = run(
-            &crate::object::params::parse("cli.alias.paths", PARAMS, &args(&["nope"])).unwrap(),
+            &crate::object::params::parse(
+                "cli.alias.paths",
+                PARAMS,
+                &args(&[missing.to_str().unwrap()]),
+            )
+            .unwrap(),
             &layout(&temp),
         )
         .err()
         .unwrap();
-        assert!(error.contains("unknown domain \"nope\""), "{error}");
-        assert!(error.contains("work"), "{error}");
+        assert_eq!(error, format!("path not found: {}", missing.display()));
     }
 }

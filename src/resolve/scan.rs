@@ -164,6 +164,27 @@ pub(crate) fn load_alias_file(
     )
 }
 
+/// 目录项是“列名可见”的别名文件时返回文件名 stem。
+///
+/// 只做文件名与文件类型判定，不读内容；`file` 的地址补全、`path` 与目录列举共用这一份规则。
+fn listed_alias_stem(path: &Path) -> Option<&str> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name.strip_suffix(".byk.json")?;
+    if !validate_filename(stem) {
+        return None;
+    }
+    match candidate_kind(path)? {
+        CandidateKind::File => {}
+        CandidateKind::Symlink => {
+            // 断链仍是一个可寻址的目录项；指向目录的链接才排除。
+            if fs::metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+                return None;
+            }
+        }
+    }
+    Some(stem)
+}
+
 /// 只枚举目录里的别名文件，不读取内容。
 ///
 /// 与 [`scan_alias_files`] 的区别：这里只做文件名层面的检查，JSON 损坏、
@@ -178,26 +199,66 @@ pub(crate) fn list_alias_files(source: &AliasSource) -> Vec<(String, PathBuf)> {
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            let name = path.file_name()?.to_str()?;
-            let stem = name.strip_suffix(".byk.json")?;
-            if !validate_filename(stem) {
-                return None;
-            }
-            match candidate_kind(&path)? {
-                CandidateKind::File => {}
-                CandidateKind::Symlink => {
-                    // 断链仍是一个可寻址的目录项；指向目录的链接才排除。
-                    if fs::metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
-                        return None;
-                    }
-                }
-            }
+            let stem = listed_alias_stem(&path)?;
             Some((build_file_label(stem, source.label), path))
         })
         .collect();
 
     files.sort_by(|a, b| a.0.cmp(&b.0));
     files
+}
+
+/// 列出目标路径所在目录中的别名文件绝对路径，按文件名排序；不读内容。
+///
+/// 目标是目录就扫它自己，是文件（含指向文件的符号链接）则取它所在的目录；
+/// 路径缺失或不是目录/常规文件都报错，而不是静默当作空目录。
+/// 返回实际扫描的目录与文件路径。
+pub(crate) fn list_alias_paths(target: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let metadata = fs::metadata(target).map_err(|e| {
+        if e.kind() == io::ErrorKind::NotFound {
+            trf!("path not found: {}", "路径不存在：{}", target.display())
+        } else {
+            trf!(
+                "cannot access path {}: {}",
+                "无法访问路径 {}：{}",
+                target.display(),
+                e
+            )
+        }
+    })?;
+    let dir = if metadata.is_dir() {
+        target.to_path_buf()
+    } else if metadata.is_file() {
+        // 取用户给出的路径的父目录：符号链接指向别处文件时，落在链接所在目录。
+        target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."))
+    } else {
+        return Err(trf!(
+            "not a directory: {}",
+            "不是目录：{}",
+            target.display()
+        ));
+    };
+    let dir = canonical(&dir);
+
+    let entries = fs::read_dir(&dir).map_err(|e| {
+        trf!(
+            "cannot read directory {}: {}",
+            "无法读取目录 {}：{}",
+            dir.display(),
+            e
+        )
+    })?;
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| listed_alias_stem(path).is_some())
+        .collect();
+    paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    Ok((dir, paths))
 }
 
 /// 读取一个别名文件：注入它自己的 `file_dir` 与依赖地址，完成变量替换与告警。
@@ -689,6 +750,69 @@ mod tests {
             ))
             .is_empty()
         );
+    }
+
+    #[test]
+    fn list_alias_paths_filters_names_and_sorts_by_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("b.byk.json"), "not json").unwrap();
+        std::fs::write(dir.path().join("a.byk.json"), "{}").unwrap();
+        std::fs::write(dir.path().join(".byk.json"), "{}").unwrap();
+        std::fs::write(dir.path().join("bad.name.byk.json"), "{}").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "{}").unwrap();
+        std::fs::create_dir(dir.path().join("nested.byk.json")).unwrap();
+
+        let (scanned, paths) = list_alias_paths(dir.path()).unwrap();
+        assert_eq!(scanned, canonical(dir.path()));
+        let names: Vec<String> = paths
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec![".byk.json", "a.byk.json", "b.byk.json"]);
+    }
+
+    #[test]
+    fn list_alias_paths_uses_parent_directory_of_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ops.byk.json");
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::write(dir.path().join("other.byk.json"), "{}").unwrap();
+
+        let (scanned, paths) = list_alias_paths(&file).unwrap();
+        let root = canonical(dir.path());
+        assert_eq!(scanned, root);
+        assert_eq!(
+            paths,
+            vec![root.join("ops.byk.json"), root.join("other.byk.json")]
+        );
+    }
+
+    #[test]
+    fn list_alias_paths_rejects_missing_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+        assert_eq!(
+            list_alias_paths(&missing).unwrap_err(),
+            format!("path not found: {}", missing.display())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_alias_paths_uses_symlink_directory_for_a_symlinked_file() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let target = other.path().join("target.json");
+        std::fs::write(&target, "{}").unwrap();
+        let link = dir.path().join("ops.byk.json");
+        symlink(&target, &link).unwrap();
+
+        let root = canonical(dir.path());
+        let (scanned, paths) = list_alias_paths(&link).unwrap();
+        assert_eq!(scanned, root);
+        assert_eq!(paths, vec![root.join("ops.byk.json")]);
     }
 
     #[test]

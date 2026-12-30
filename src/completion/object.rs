@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::ResolvedCompletion;
 use super::address::complete_address;
-use crate::model::{Description, PathLayout, Scope};
+use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::{
     ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, COMMAND_CURL, MAIN, Match, Node, RESOLVE, RESOLVE_LEGACY,
@@ -320,7 +320,7 @@ fn value_completion(
             return empty();
         }
         let name = params[index].name;
-        let candidates = param_values(node, &params[index])
+        let candidates = param_values(&params[index])
             .into_iter()
             .filter(|value| value.starts_with(value_prefix))
             .map(|value| format!("{name}={value}"))
@@ -348,7 +348,7 @@ fn value_completion(
         if is_path_param(node, param.name) {
             result.files_fallback = true;
         } else {
-            result.candidates = param_values(node, param)
+            result.candidates = param_values(param)
                 .into_iter()
                 .filter(|value| value.starts_with(current.as_str()))
                 .collect();
@@ -365,31 +365,17 @@ fn value_completion(
     result
 }
 
-/// 某个参数的候选值：静态枚举/布尔优先，其次按函数与参数名补动态值。
-fn param_values(node: &'static Node, param: &Param) -> Vec<String> {
-    let static_values = static_values(param);
-    if !static_values.is_empty() {
-        return static_values.into_iter().map(str::to_string).collect();
-    }
-    dynamic_values(node, param.name)
-}
-
-/// 动态值来源：`alias.paths domain` 列固定两个域，全局目录在前。
-fn dynamic_values(node: &'static Node, param: &str) -> Vec<String> {
-    if std::ptr::eq(node, &ALIAS_PATHS) && param == "domain" {
-        // 全局别名目录在前，与文本输出分组顺序一致。
-        return Scope::ALL
-            .iter()
-            .rev()
-            .map(|scope| scope.name().to_string())
-            .collect();
-    }
-    Vec::new()
+/// 某个参数的候选值：类型里写出的枚举或布尔值。
+fn param_values(param: &Param) -> Vec<String> {
+    static_values(param)
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 /// 路径参数交给 shell 原生文件补全。
 fn is_path_param(node: &'static Node, param: &str) -> bool {
-    param == "path" && std::ptr::eq(node, &SKILL_INSTALL)
+    param == "path" && (std::ptr::eq(node, &SKILL_INSTALL) || std::ptr::eq(node, &ALIAS_PATHS))
 }
 
 /// 参数类型的静态取值：`a | b` 拆枚举，`boolean` 给 true/false，其余类型不补。

@@ -30,7 +30,7 @@ pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_file, loo
 #[cfg(test)]
 pub(crate) use merge::load_merged_aliases_report_at;
 pub use merge::{LoadedAliases, load_merged, load_merged_aliases_report};
-pub(crate) use scan::list_alias_files;
+pub(crate) use scan::{list_alias_files, list_alias_paths};
 #[cfg(test)]
 pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};

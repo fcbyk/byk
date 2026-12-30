@@ -48,7 +48,7 @@ mod tests {
         );
         assert!(text.contains("alias.list(limit?: number)"), "{text}");
         assert!(
-            text.contains("alias.paths(domain?: string, format: text | json = text)"),
+            text.contains("alias.paths(path?: string, format: text | json = text)"),
             "{text}"
         );
         assert!(text.contains("alias.file(...args: string[])"), "{text}");

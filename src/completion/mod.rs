@@ -1306,25 +1306,15 @@ mod tests {
     fn named_parameter_names_are_completed_and_marked_no_space() {
         let env = TestEnv::new();
         let resolved = resolve_completion(&words(&["alias.paths", ""]), &env.layout);
-        assert_eq!(
-            resolved.candidates,
-            vec!["alias", "work", "domain=", "format="]
-        );
-        assert!(resolved.no_space.contains("domain="));
+        assert!(resolved.files_fallback);
+        assert_eq!(resolved.candidates, vec!["path=", "format="]);
+        assert!(resolved.no_space.contains("path="));
         assert!(resolved.no_space.contains("format="));
-        assert_eq!(
-            candidates(&words(&["alias.paths", "a"]), &env.layout),
-            vec!["alias"]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.paths", "w"]), &env.layout),
-            vec!["work"]
-        );
+        // 第一位置参数是目录：交给 shell 原生路径补全，不再枚举域名。
+        let resolved = resolve_completion(&words(&["alias.paths", "a"]), &env.layout);
+        assert!(resolved.files_fallback);
+        assert!(resolved.candidates.is_empty());
 
-        assert_eq!(
-            candidates(&words(&["alias.paths", "d"]), &env.layout),
-            vec!["domain="]
-        );
         assert_eq!(
             candidates(&words(&["alias.paths", "f"]), &env.layout),
             vec!["format="]
@@ -1342,17 +1332,9 @@ mod tests {
     }
 
     #[test]
-    fn domain_parameter_values_complete_fixed_domains() {
+    fn alias_paths_named_path_value_has_no_candidates() {
         let env = TestEnv::new();
-
-        assert_eq!(
-            candidates(&words(&["alias.paths", "domain=a"]), &env.layout),
-            vec!["domain=alias"]
-        );
-        assert_eq!(
-            candidates(&words(&["alias.paths", "domain=w"]), &env.layout),
-            vec!["domain=work"]
-        );
+        assert!(candidates(&words(&["alias.paths", "path="]), &env.layout).is_empty());
     }
 
     #[test]
