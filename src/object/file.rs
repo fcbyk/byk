@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn arguments_are_forwarded_verbatim() {
         let values = args(&[
-            "work@ops", "set", "build", "--cmd", "echo hi", "--mode", "silent",
+            "ops", "set", "build", "--cmd", "echo hi", "--mode", "silent",
         ]);
         let parsed = crate::object::params::parse("cli.alias.file", PARAMS, &values).unwrap();
         assert_eq!(parsed.rest(), &values);

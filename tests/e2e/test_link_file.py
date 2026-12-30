@@ -49,7 +49,7 @@ def test_link_scoped_call_uses_link_path(runner):
 
 
 def test_link_local_file(runner):
-    """当前目录的链接文件同样生效（key 为 work@）"""
+    """当前目录的链接文件同样生效"""
     proj = runner.home / "proj"
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "lib.byk.json").write_text('{"hi": "echo local-bundle"}', encoding="utf-8")

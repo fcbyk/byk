@@ -1,6 +1,6 @@
 //! `clone` 的入口参数解析。
 //!
-//! 来源只占一个位置参数：`@name` / `alias@name`、本地路径、`https://…`，以及
+//! 来源只占一个位置参数：本地路径、`https://…`，以及
 //! `github:` / `gitee:` 平台前缀或 `tap:` 索引前缀——前缀本身就是来源写法，
 //! 所以没有任何来源选项。
 
@@ -227,7 +227,6 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::file::scope::Scope;
     use crate::file::source::Origin;
     use imp::{Prepared, prepare};
     use serde_json::Value;
@@ -260,7 +259,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -273,14 +272,14 @@ mod tests {
     }
 
     #[test]
-    fn clones_alias_name() {
+    fn clones_a_base_file_by_path() {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
-        source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
+        let source = source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
 
         run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
-            &args(&["alias@src"]),
+            &Target::for_stem(&layout, "ops"),
+            &args(&[source.to_str().unwrap()]),
             &layout,
         )
         .unwrap();
@@ -301,7 +300,7 @@ mod tests {
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -321,7 +320,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[missing.to_str().unwrap()]),
             &layout,
         )
@@ -338,7 +337,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -355,7 +354,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{not json");
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -371,7 +370,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "42");
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )
@@ -414,17 +413,12 @@ mod tests {
         );
 
         assert_eq!(
-            run(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                &[],
-                &layout
-            )
-            .unwrap_err(),
+            run(&Target::for_stem(&layout, "ops"), &[], &layout).unwrap_err(),
             "clone requires a source"
         );
         assert_eq!(
             run(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
+                &Target::for_stem(&layout, "ops"),
                 &args(&["a", "b"]),
                 &layout
             )
@@ -555,7 +549,7 @@ mod tests {
         );
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&[source.to_str().unwrap()]),
             &layout,
         )

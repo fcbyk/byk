@@ -165,7 +165,7 @@ def test_api_complete_with_descriptions_flags(runner):
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "alias@ops", "")
+    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "ops", "")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "init\tCreate this alias file",
@@ -225,34 +225,29 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert "_describe 'byk' items" in r.stdout
 
 
-def test_api_complete_at_prefix(runner):
-    """alias@ 前缀只返回文件命名空间候选"""
+def test_api_complete_targets_from_base(runner):
+    """`alias.file` 之后只补 base 目录里已有的文件名主干"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("cli.completion.candidates", "alias.file", "alias@")
+    r = runner.run("cli.completion.candidates", "alias.file", "r")
     assert r.returncode == 0, r.stderr
-    lines = [line for line in r.stdout.split("\n") if line]
-    assert lines, "expected at least one alias@ candidate"
-    assert all(line.startswith("alias@") for line in lines)
+    assert r.stdout.splitlines() == ["r"]
 
 
-def test_api_complete_file_keys_include_source_path(runner):
-    """文件作用域候选附带别名文件路径，家目录显示为 ~"""
+def test_api_complete_target_includes_source_path(runner):
+    """目标候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "alias@")
+    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "o")
     assert r.returncode == 0, r.stderr
-    assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert "ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
 
-def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
-    """当前目录的文件 key 附带绝对路径"""
-    (tmp_path / "p.byk.json").write_text(
-        json.dumps({"build": "echo hi"}), encoding="utf-8"
-    )
-    r = runner.run(
-        "cli.completion.candidates", "--with-descriptions", "alias.file", "work@p", cwd=str(tmp_path)
-    )
+def test_api_complete_anonymous_target_includes_path(runner):
+    """匿名文件补全显示为 `.`，描述是 base 下的 .byk.json"""
+    (runner.byk_dir / "alias").mkdir(parents=True, exist_ok=True)
+    (runner.byk_dir / "alias" / ".byk.json").write_text("{}", encoding="utf-8")
+    r = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", ".")
     assert r.returncode == 0, r.stderr
-    assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()
+    assert ".\t~/.byk/alias/.byk.json" in r.stdout.splitlines()
 
 
 def test_api_completion_script_zsh(runner):

@@ -26,7 +26,7 @@ pub(crate) fn run(target: &Target, args: &[String], layout: &PathLayout) -> Resu
     let hint = Some(trf!(
         "Hint: run `byk alias.file {} init`",
         "提示：运行 `byk alias.file {} init`",
-        target.label()
+        target.display_name()
     ));
     let (path, mut root) = edit::load_object(target, hint, "merge")?;
 

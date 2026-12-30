@@ -1,4 +1,4 @@
-//! 别名文件来源解析：`work@name` / `alias@name` / 路径，link 与 clone 共用。
+//! 别名文件来源解析：本地路径、URL 与平台前缀，link 与 clone 共用。
 
 use std::fs;
 use std::io;
@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::file::io::path::target_path;
-use crate::file::scope::{Scope, source_of};
 use crate::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
@@ -43,14 +41,14 @@ impl Origin {
 }
 
 /// 解析链接目标：只接受本地文件；URL 与前缀来源明确拒绝并提示用 clone。
-pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
+pub(crate) fn resolve(spec: &str) -> Result<PathBuf, String> {
     match classify(spec)? {
         SourceKind::Url(_) | SourceKind::Forge(..) => Err(trf!(
             "Remote source is not supported here: {}\nHint: use `byk alias.file <file> clone <url>` for URLs",
             "这里不支持远程来源：{}\n提示：URL 请用 `byk alias.file <文件> clone <url>`",
             spec
         )),
-        SourceKind::Local => load_local(spec, layout).map(|(path, _)| path),
+        SourceKind::Local => load_local(spec).map(|(path, _)| path),
     }
 }
 
@@ -65,7 +63,7 @@ pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
         SourceKind::Url(url) => remote(url, channel),
         SourceKind::Forge(forge, body) => remote(&forge_url(forge, body)?, channel),
         SourceKind::Local => {
-            let (path, data) = load_local(spec, layout)?;
+            let (path, data) = load_local(spec)?;
             Ok(Loaded {
                 label: path.display().to_string(),
                 data,
@@ -382,17 +380,7 @@ pub(crate) fn encode_segment(segment: &str) -> String {
     encoded
 }
 
-fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
-    if let Some((scope, stem)) = Scope::parse(spec) {
-        if !validate_filename(stem) {
-            return Err(invalid_stem_message(stem));
-        }
-        let Some(source) = source_of(layout, &scope) else {
-            return Err(trf!("Unknown domain: {}", "未知域：{}", scope.name()));
-        };
-        return read_source(target_path(&source.dir, stem));
-    }
-
+fn load_local(spec: &str) -> Result<(PathBuf, Vec<u8>), String> {
     let selected = locate_alias_file(spec).map_err(|error| error.source_message())?;
     read_source(selected)
 }
@@ -618,20 +606,20 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let target = object_file(temp.path(), "tool.byk.json");
 
-        let resolved = resolve(&spec(&target), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&target)).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
 
     #[test]
-    fn resolves_alias_name() {
+    fn treats_domain_looking_names_as_plain_paths() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
-        let target = object_file(&layout.alias_dir(), "tool.byk.json");
+        object_file(&layout.alias_dir(), "tool.byk.json");
 
-        let resolved = resolve("alias@tool", &layout).unwrap();
+        let err = resolve("alias@tool").unwrap_err();
 
-        assert_eq!(resolved, canonical(&target));
+        assert!(err.starts_with("Source not found:"), "{err}");
     }
 
     #[test]
@@ -639,7 +627,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let target = object_file(temp.path(), "tool.byk.json");
 
-        let resolved = resolve(&spec(&temp.path().join("tool")), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&temp.path().join("tool"))).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -651,7 +639,7 @@ mod tests {
         let literal = temp.path().join("tool");
         fs::write(&literal, r#"{"cmd": "echo literal"}"#).unwrap();
 
-        let resolved = resolve(&spec(&literal), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&literal)).unwrap();
 
         assert_eq!(resolved, canonical(&literal));
     }
@@ -662,7 +650,7 @@ mod tests {
         let target = object_file(temp.path(), "tool.byk.json");
         fs::write(temp.path().join("tool"), r#"{"cmd": "echo literal"}"#).unwrap();
 
-        let resolved = resolve(&spec(&target), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&target)).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -673,7 +661,7 @@ mod tests {
         let literal = temp.path().join("tool");
         fs::write(&literal, r#"{"cmd": "echo literal"}"#).unwrap();
 
-        let resolved = resolve(&spec(&literal), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&literal)).unwrap();
 
         assert_eq!(resolved, canonical(&literal));
     }
@@ -684,7 +672,7 @@ mod tests {
         let literal = temp.path().join("config.json");
         fs::write(&literal, r#"{"cmd": "echo hi"}"#).unwrap();
 
-        let resolved = resolve(&spec(&literal), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&literal)).unwrap();
 
         assert_eq!(resolved, canonical(&literal));
     }
@@ -694,7 +682,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         object_file(temp.path(), "hello.txt.byk.json");
 
-        let err = resolve(&spec(&temp.path().join("hello.txt")), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&temp.path().join("hello.txt"))).unwrap_err();
 
         assert!(err.starts_with("Source not found:"), "{err}");
         assert!(!err.contains("hello.txt.byk.json"), "{err}");
@@ -706,7 +694,7 @@ mod tests {
         let literal = temp.path().join(".hidden");
         fs::write(&literal, r#"{"cmd": "echo hi"}"#).unwrap();
 
-        let resolved = resolve(&spec(&literal), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&literal)).unwrap();
 
         assert_eq!(resolved, canonical(&literal));
     }
@@ -718,7 +706,7 @@ mod tests {
         let target = object_file(&dir, ".byk.json");
         let slashed = format!("{}/", dir.display());
 
-        let resolved = resolve(&slashed, &layout(&temp)).unwrap();
+        let resolved = resolve(&slashed).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -740,7 +728,7 @@ mod tests {
         let dir = temp.path().join("proj");
         let target = object_file(&dir, ".byk.json");
 
-        let resolved = resolve(&spec(&dir), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&dir)).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -752,7 +740,7 @@ mod tests {
         object_file(&dir, ".byk.json");
         let target = object_file(temp.path(), "proj.byk.json");
 
-        let resolved = resolve(&spec(&dir), &layout(&temp)).unwrap();
+        let resolved = resolve(&spec(&dir)).unwrap();
 
         assert_eq!(resolved, canonical(&target));
     }
@@ -762,7 +750,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let bare = temp.path().join("tool");
 
-        let err = resolve(&spec(&bare), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&bare)).unwrap_err();
 
         assert!(err.starts_with("Source not found:"), "{err}");
         assert!(err.contains("tool.byk.json"), "{err}");
@@ -776,7 +764,7 @@ mod tests {
         let dir = temp.path().join("dir.byk.json");
         fs::create_dir_all(&dir).unwrap();
 
-        let err = resolve(&spec(&dir), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&dir)).unwrap_err();
 
         assert_eq!(err, format!("Source is not a file: {}", dir.display()));
     }
@@ -800,8 +788,7 @@ mod tests {
 
     #[test]
     fn rejects_empty() {
-        let temp = tempfile::tempdir().unwrap();
-        assert_eq!(resolve("", &layout(&temp)).unwrap_err(), "Source is empty");
+        assert_eq!(resolve("").unwrap_err(), "Source is empty");
     }
 
     #[test]
@@ -809,7 +796,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let missing = temp.path().join("missing.byk.json");
 
-        let err = resolve(&spec(&missing), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&missing)).unwrap_err();
 
         assert!(err.starts_with("Source not found:"));
     }
@@ -818,7 +805,7 @@ mod tests {
     fn rejects_directory() {
         let temp = tempfile::tempdir().unwrap();
 
-        let err = resolve(&spec(temp.path()), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(temp.path())).unwrap_err();
 
         assert!(err.starts_with("Source is not a file:"));
     }
@@ -829,7 +816,7 @@ mod tests {
         let path = temp.path().join("bad.byk.json");
         fs::write(&path, "{not json").unwrap();
 
-        let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&path)).unwrap_err();
 
         assert!(err.starts_with("Failed to parse source"));
     }
@@ -840,7 +827,7 @@ mod tests {
         let path = temp.path().join("chain.byk.json");
         fs::write(&path, r#""other.byk.json""#).unwrap();
 
-        let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&path)).unwrap_err();
 
         assert!(err.starts_with("Source is itself a link:"));
     }
@@ -851,22 +838,20 @@ mod tests {
         let path = temp.path().join("scalar.byk.json");
         fs::write(&path, "42").unwrap();
 
-        let err = resolve(&spec(&path), &layout(&temp)).unwrap_err();
+        let err = resolve(&spec(&path)).unwrap_err();
 
         assert!(err.starts_with("Source must be a JSON object:"));
     }
 
     #[test]
     fn rejects_url_for_link_targets() {
-        let temp = tempfile::tempdir().unwrap();
-
-        let err = resolve("https://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
+        let err = resolve("https://example.com/tool.byk.json").unwrap_err();
 
         assert!(err.starts_with("Remote source is not supported here:"));
         assert!(err.contains("use `byk alias.file <file> clone <url>` for URLs"));
 
         // 前缀来源同样是远程，链接只接本地文件
-        let err = resolve("github:aaa/bb", &layout(&temp)).unwrap_err();
+        let err = resolve("github:aaa/bb").unwrap_err();
         assert!(err.starts_with("Remote source is not supported here:"));
         assert!(err.contains("use `byk alias.file <file> clone <url>` for URLs"));
     }
@@ -1059,14 +1044,5 @@ mod tests {
         let err = forge_url(Forge::Github, "github.com/aaa").unwrap_err();
         assert!(err.contains("must not include a host"), "{err}");
         assert!(!err.contains("Did you mean"), "{err}");
-    }
-
-    #[test]
-    fn rejects_invalid_name() {
-        let temp = tempfile::tempdir().unwrap();
-
-        let err = resolve("alias@a/b", &layout(&temp)).unwrap_err();
-
-        assert!(err.starts_with("Invalid file name:"));
     }
 }

@@ -20,7 +20,10 @@ fn parse_args(args: &[String]) -> Result<&str, String> {
     let [new_stem] = args else {
         return Err(tr!("rename takes exactly one argument", "rename 只接收一个参数").to_string());
     };
-    if !validate_filename(new_stem) {
+    if new_stem == "." {
+        return Ok("");
+    }
+    if new_stem.is_empty() || !validate_filename(new_stem) {
         return Err(invalid_stem_message(new_stem));
     }
     Ok(new_stem)
@@ -42,13 +45,13 @@ mod imp {
     pub(crate) fn apply(
         target: &Target,
         new_stem: &str,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<(PathBuf, PathBuf, bool), String> {
         let from = target.path.clone();
         let metadata = match fs::symlink_metadata(&from) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(target, layout, "rename"));
+                return Err(not_found_message(target));
             }
             Err(e) => {
                 return Err(trf!(
@@ -100,7 +103,6 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::file::scope::Scope;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -122,12 +124,8 @@ mod imp {
             let layout = test_layout(&temp);
             let from = prepare(&layout, "ops");
 
-            let (renamed_from, renamed_to, link) = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap();
+            let (renamed_from, renamed_to, link) =
+                apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap();
 
             assert!(!link);
             assert_eq!(renamed_from, from);
@@ -142,12 +140,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let (_, to, _) = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "",
-                &layout,
-            )
-            .unwrap();
+            let (_, to, _) = apply(&Target::for_stem(&layout, "ops"), "", &layout).unwrap();
 
             assert_eq!(to, layout.alias_dir().join(".byk.json"));
             assert!(to.exists());
@@ -158,12 +151,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -175,12 +163,7 @@ mod imp {
             let from = prepare(&layout, "ops");
             let to = prepare(&layout, "new");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());
@@ -193,12 +176,7 @@ mod imp {
             let layout = test_layout(&temp);
             prepare(&layout, "ops");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "ops",
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), "ops", &layout).unwrap_err();
 
             assert!(err.starts_with("Source and target are the same:"));
         }
@@ -210,12 +188,7 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to rename directory:"));
             assert!(path.is_dir());
@@ -234,12 +207,7 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let (_, to, _) = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap();
+            let (_, to, _) = apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap();
 
             assert!(fs::symlink_metadata(&link).is_err());
             assert!(fs::symlink_metadata(&to).unwrap().file_type().is_symlink());
@@ -258,12 +226,7 @@ mod imp {
             let to = layout.alias_dir().join("new.byk.json");
             symlink(temp.path().join("gone.byk.json"), &to).unwrap();
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                "new",
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), "new", &layout).unwrap_err();
 
             assert!(err.starts_with("Target already exists:"));
             assert!(from.exists());
@@ -283,6 +246,7 @@ mod tests {
     #[test]
     fn accepts_one_name() {
         assert_eq!(parse_args(&args(&["new"])).unwrap(), "new");
+        assert_eq!(parse_args(&args(&["."])).unwrap(), "");
     }
 
     #[test]
@@ -300,5 +264,6 @@ mod tests {
     #[test]
     fn rejects_invalid_filename() {
         assert!(parse_args(&args(&["a.b"])).is_err());
+        assert!(parse_args(&args(&[""])).is_err());
     }
 }

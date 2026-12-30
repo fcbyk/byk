@@ -158,10 +158,13 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     r = runner.run("alias.file")
     assert r.returncode == 0, r.stderr
     assert "用法: byk alias.file <目标> [选项] [命令] [参数]..." in r.stdout
+    assert "基础目录: ~/.byk/alias" in r.stdout
+    assert "普通别名文件 <name>.byk.json" in r.stdout
+    assert "匿名别名文件 .byk.json" in r.stdout
 
-    r = runner.run("alias.file", "alias@ops", "set", "-h")
+    r = runner.run("alias.file", "ops", "set", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk alias.file alias@ops set [选项] [键]" in r.stdout
+    assert "用法: byk alias.file ops set [选项] [键]" in r.stdout
 
     r = runner.run("alias.help")
     assert r.returncode == 0, r.stderr
@@ -182,7 +185,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("alias.file", "nope@x", "bogus")
     assert r.returncode == 1
-    assert "未知域：" in r.stderr
+    assert "文件名无效：" in r.stderr
 
     r = runner.run("missing")
     assert r.returncode == 1

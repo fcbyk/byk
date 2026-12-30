@@ -18,7 +18,6 @@ pub(crate) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::file::scope::Scope;
     use std::path::PathBuf;
 
     fn layout() -> PathLayout {
@@ -33,12 +32,7 @@ mod tests {
         let layout = layout();
         let expected = format!("{}\n", layout.alias_dir().join("ops.byk.json").display());
         assert_eq!(
-            run(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                &[],
-                &layout
-            )
-            .unwrap(),
+            run(&Target::for_stem(&layout, "ops"), &[], &layout).unwrap(),
             expected
         );
     }
@@ -48,7 +42,7 @@ mod tests {
         let layout = layout();
         let expected = format!("{}\n", layout.alias_dir().join(".byk.json").display());
         assert_eq!(
-            run(&Target::for_scope(&layout, Scope::Alias, ""), &[], &layout).unwrap(),
+            run(&Target::for_stem(&layout, ""), &[], &layout).unwrap(),
             expected
         );
     }
@@ -57,7 +51,7 @@ mod tests {
     fn rejects_arguments() {
         assert_eq!(
             run(
-                &Target::for_scope(&layout(), Scope::Alias, "ops"),
+                &Target::for_stem(&layout(), "ops"),
                 &["extra".to_string()],
                 &layout()
             )

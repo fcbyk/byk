@@ -11,13 +11,13 @@ use crate::i18n::trf;
 pub(crate) const EMPTY_ALIAS_FILE: &[u8] = b"{}\n";
 
 pub(crate) fn destination(target: &Target) -> Result<PathBuf, String> {
-    // 来源声明了需要时先建目录（全局别名目录可能还不存在；当前目录不需要建）
-    if target.source.create_dir {
-        fs::create_dir_all(&target.source.dir).map_err(|e| {
+    // 别名基础目录可能还不存在；目标始终落在 base 下，直接确保其父目录存在。
+    if let Some(dir) = target.path.parent() {
+        fs::create_dir_all(dir).map_err(|e| {
             trf!(
                 "Failed to create directory {}: {}",
                 "创建目录 {} 失败：{}",
-                target.source.dir.display(),
+                dir.display(),
                 e
             )
         })?;

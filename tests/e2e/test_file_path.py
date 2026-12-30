@@ -12,57 +12,45 @@ def path_line(result):
 
 
 def test_path_alias_named(runner):
-    result = runner.run("alias.file", "alias@ops", "path")
+    result = runner.run("alias.file", "ops", "path")
 
     line = path_line(result)
     expected = runner.byk_dir / "alias" / "ops.byk.json"
     assert os.path.realpath(line) == os.path.realpath(expected)
 
 
-def test_path_local_named(runner, tmp_path):
-    result = runner.run("alias.file", "work@ops", "path", cwd=str(tmp_path))
-
-    line = path_line(result)
-    expected = tmp_path / "ops.byk.json"
-    assert os.path.realpath(line) == os.path.realpath(expected)
-
-
-def test_path_anonymous(runner, tmp_path):
-    alias_result = runner.run("alias.file", "alias@", "path")
-    local_result = runner.run("alias.file", "work@", "path", cwd=str(tmp_path))
+def test_path_anonymous(runner):
+    alias_result = runner.run("alias.file", ".", "path")
 
     assert os.path.realpath(path_line(alias_result)) == os.path.realpath(
         runner.byk_dir / "alias" / ".byk.json"
-    )
-    assert os.path.realpath(path_line(local_result)) == os.path.realpath(
-        tmp_path / ".byk.json"
     )
 
 
 def test_path_does_not_require_file(runner):
     assert not (runner.byk_dir / "alias" / "missing.byk.json").exists()
 
-    result = runner.run("alias.file", "alias@missing", "path")
+    result = runner.run("alias.file", "missing", "path")
 
     path_line(result)
 
 
 def test_path_rejects_arguments(runner):
-    result = runner.run("alias.file", "alias@ops", "path", "extra")
+    result = runner.run("alias.file", "ops", "path", "extra")
 
     assert result.returncode == 1
     assert "path takes no arguments" in result.stderr
 
 
 def test_path_is_completed_with_description(runner):
-    result = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "alias@ops", "p")
+    result = runner.run("cli.completion.candidates", "--with-descriptions", "alias.file", "ops", "p")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
 
 
 def test_resolve_rejects_path(runner):
-    result = runner.run("alias.resolve", "file", "alias@ops", "path")
+    result = runner.run("alias.resolve", "file", "ops", "path")
 
     assert result.returncode == 1
     assert "alias file not found" in result.stderr

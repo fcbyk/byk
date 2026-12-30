@@ -134,19 +134,19 @@ fn split_current(words: &[String]) -> Option<(&str, &[String])> {
     Some((current.as_str(), previous))
 }
 
-/// `alias.file(...args)`：复用旧 `-c file` 的目标/动词/选项/来源/已有 key 补全。
+/// `alias.file(...args)`：目标、动词、选项、来源前缀与已有 key 补全。
 fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, previous)) = split_current(words) else {
         return empty();
     };
-    let Some(candidates) = crate::file::complete::complete(previous, partial, layout) else {
-        return empty();
-    };
+    let candidates = crate::file::complete::complete(previous, partial, layout);
     let mut result = empty();
     for candidate in candidates {
-        let description = crate::file::complete::describe(&candidate)
-            .map(str::to_string)
-            .or_else(|| crate::file::complete::describe_target(&candidate, layout));
+        let description = if previous.is_empty() {
+            crate::file::complete::describe_target(&candidate, layout)
+        } else {
+            crate::file::complete::describe(&candidate).map(str::to_string)
+        };
         if let Some(description) = description {
             result.descriptions.insert(candidate.clone(), description);
         }

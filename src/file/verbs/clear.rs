@@ -49,14 +49,14 @@ mod imp {
     pub(crate) fn apply(
         target: &Target,
         yes: bool,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<Outcome, String> {
         let path = target.path.clone();
 
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(target, layout, "clear"));
+                return Err(not_found_message(target));
             }
             Err(e) => {
                 return Err(trf!(
@@ -130,7 +130,6 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::file::scope::Scope;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -152,12 +151,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, r#"{"build": "echo build"}"#);
 
-            let outcome = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap();
+            let outcome = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -172,12 +166,7 @@ mod imp {
             let link = serde_json::to_string(&target.to_string_lossy()).unwrap();
             let path = prepare(&layout, &link);
 
-            let outcome = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap();
+            let outcome = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -193,12 +182,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{}\n");
 
-            let outcome = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap();
+            let outcome = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::AlreadyEmpty(empty) if empty == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -210,12 +194,7 @@ mod imp {
             let layout = test_layout(&temp);
             let path = prepare(&layout, "{not json");
 
-            let outcome = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap();
+            let outcome = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap();
 
             assert!(matches!(outcome, Outcome::Cleared(cleared) if cleared == path));
             assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -226,12 +205,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -243,12 +217,7 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to clear directory:"));
             assert!(path.is_dir());
@@ -267,12 +236,7 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                true,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), true, &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to clear symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{\"hi\": \"echo hi\"}");

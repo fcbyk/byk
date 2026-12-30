@@ -438,8 +438,8 @@ fn print_bash() {
         r##"_byk_completion() {{
     local i cur="" w glue=0 line flag files=0
     local -a words flags
-    # Git Bash 的 COMP_WORDBREAKS 含 @：`work@demo` 在 COMP_WORDS 里被切成
-    # local / @ / demo。纯分隔符拼回前一个词，紧跟其后的部分也接着拼
+    # Git Bash 的 COMP_WORDBREAKS 含 @：带 @ 的词（如 github:a/b@v1）在 COMP_WORDS
+    # 里会被切开。纯分隔符拼回前一个词，紧跟其后的部分也接着拼
     for ((i = 1; i <= COMP_CWORD; i++)); do
         w="${{COMP_WORDS[i]}}"
         if [[ -z $w ]]; then
@@ -487,7 +487,7 @@ fn print_bash() {
         fi
     done < <(byk cli.completion.candidates -- "${{words[@]}}" 2>/dev/null)
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
-    # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
+    # 要摘掉，否则前缀会被拼两次
     local prefix=""
     if [[ -n $COMP_WORDBREAKS && -n $cur ]]; then
         local head="${{cur%[$COMP_WORDBREAKS]*}}"
@@ -644,7 +644,7 @@ mod tests {
             &json!({"deploy": "echo deploy", "build": "echo build"}),
         );
         let completions = get_top_level_completions("", &env.layout);
-        // 文件 key 属于 `file` 的地址语法，只在 @ 前缀下出现
+        // 顶层只列合并别名与全局选项，不出现文件 key
         assert!(!completions.iter().any(|c| c.starts_with('@')));
         // merge 树中的顶 key 仍然列出
         assert!(completions.contains(&"deploy".to_string()));
@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn top_level_has_no_file_addresses() {
-        // 顶层补全不含文件地址
+        // 顶层补全不含 @ 前缀写法
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
         assert!(!completions.iter().any(|c| c.contains('@')));
@@ -1310,22 +1310,23 @@ mod tests {
     #[test]
     fn file_function_reuses_file_completion() {
         let env = TestEnv::new();
+        env.add_alias_file("ops", &json!({}));
         assert_eq!(
             candidates(&words(&["alias.file", ""]), &env.layout),
-            vec!["work@", "alias@"]
+            vec!["ops"]
         );
         assert_eq!(
-            candidates(&words(&["alias.file", "alias@ops", "i"]), &env.layout),
+            candidates(&words(&["alias.file", "ops", "i"]), &env.layout),
             vec!["init"]
         );
         assert_eq!(
             candidates(
-                &words(&["cli.alias.file", "alias@ops", "json", "--n"]),
+                &words(&["cli.alias.file", "ops", "json", "--n"]),
                 &env.layout
             ),
             vec!["--no-check"]
         );
-        let resolved = resolve_completion(&words(&["alias.file", "alias@ops", "i"]), &env.layout);
+        let resolved = resolve_completion(&words(&["alias.file", "ops", "i"]), &env.layout);
         assert!(resolved.descriptions.contains_key("init"));
     }
 

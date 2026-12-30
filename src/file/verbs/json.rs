@@ -62,7 +62,7 @@ mod imp {
         let metadata = match fs::metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(not_found_message(target, layout, "json"));
+                return Err(not_found_message(target));
             }
             Err(e) => {
                 return Err(trf!(
@@ -146,7 +146,6 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::file::scope::Scope;
         use std::fs;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
@@ -170,12 +169,7 @@ mod imp {
             let raw = "{\n  \"z\": \"echo z\",\n  \"a\": \"echo a\"\n}";
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -187,12 +181,7 @@ mod imp {
             let raw = "{\"a\": \"echo a\"}\n";
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -204,12 +193,7 @@ mod imp {
             let raw = "\"shared.byk.json\"\n";
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -221,12 +205,7 @@ mod imp {
             let raw = r#"{"--var":{"TOOLS":"${byk_dir}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Expand,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Expand, &layout).unwrap();
             let value: Value = serde_json::from_slice(&output).unwrap();
 
             assert!(value.get("--var").is_none());
@@ -246,12 +225,7 @@ mod imp {
             let raw = r#""${byk_dir}/shared.byk.json""#;
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Expand,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Expand, &layout).unwrap();
             let value: Value = serde_json::from_slice(&output).unwrap();
 
             assert_eq!(
@@ -266,12 +240,7 @@ mod imp {
             let layout = test_layout(&temp);
             write_file(&layout, "ops", "{not json");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap_err();
 
             assert!(err.starts_with("Invalid JSON in "));
             assert!(err.contains("line 1"));
@@ -282,12 +251,7 @@ mod imp {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
         }
@@ -299,12 +263,7 @@ mod imp {
             let path = layout.alias_dir().join("ops.byk.json");
             fs::create_dir_all(&path).unwrap();
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap_err();
+            let err = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap_err();
 
             assert!(err.contains("Refusing to read directory"));
         }
@@ -316,12 +275,7 @@ mod imp {
             let raw = "{not json";
             write_file(&layout, "ops", raw);
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::NoCheck,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::NoCheck, &layout).unwrap();
 
             assert_eq!(output, raw.as_bytes());
         }
@@ -334,12 +288,7 @@ mod imp {
             let raw = vec![0xff, 0xfe, b'{'];
             fs::write(layout.alias_dir().join("ops.byk.json"), &raw).unwrap();
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::NoCheck,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::NoCheck, &layout).unwrap();
 
             assert_eq!(output, raw);
         }
@@ -357,12 +306,7 @@ mod imp {
             let link = layout.alias_dir().join("ops.byk.json");
             symlink(&real, &link).unwrap();
 
-            let output = apply(
-                &Target::for_scope(&layout, Scope::Alias, "ops"),
-                Mode::Checked,
-                &layout,
-            )
-            .unwrap();
+            let output = apply(&Target::for_stem(&layout, "ops"), Mode::Checked, &layout).unwrap();
 
             assert_eq!(output, b"{\"a\": \"echo a\"}\n");
         }

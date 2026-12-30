@@ -343,7 +343,7 @@ mod imp {
         let hint = trf!(
             "Hint: create it with `byk alias.file {} init`",
             "提示：用 `byk alias.file {} init` 创建它",
-            target.label()
+            target.display_name()
         );
 
         edit::object(target, Some(hint), "set", |object| match &parsed.key {
@@ -618,7 +618,6 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::file::scope::Scope;
     use serde_json::Value;
     use serde_json::json;
     use std::fs;
@@ -646,12 +645,7 @@ mod tests {
     }
 
     fn run_ok(layout: &PathLayout, values: &[&str]) -> Value {
-        run(
-            &Target::for_scope(layout, Scope::Alias, "ops"),
-            &args(values),
-            layout,
-        )
-        .unwrap();
+        run(&Target::for_stem(layout, "ops"), &args(values), layout).unwrap();
         read(&layout.alias_dir().join("ops.byk.json"))
     }
 
@@ -850,7 +844,7 @@ mod tests {
         prepare(&layout, r#"{"web":{"deploy":"echo hi"}}"#);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["web", "--desc", "x"]),
             &layout,
         )
@@ -866,7 +860,7 @@ mod tests {
         prepare(&layout, r#"{"web":"echo hi"}"#);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["web.deploy", "--cmd", "echo hi"]),
             &layout,
         )
@@ -882,7 +876,7 @@ mod tests {
         prepare(&layout, r#"{"build":42}"#);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -965,7 +959,7 @@ mod tests {
         prepare(&layout, "{}\n");
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cwd", "."]),
             &layout,
         )
@@ -981,7 +975,7 @@ mod tests {
         prepare(&layout, r#""shared.byk.json""#);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -997,7 +991,7 @@ mod tests {
         prepare(&layout, "{not json");
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1012,14 +1006,14 @@ mod tests {
         let layout = test_layout(&temp);
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
         .unwrap_err();
 
         assert!(err.starts_with("File not found:"));
-        assert!(err.contains("alias@ops init"));
+        assert!(err.contains("alias.file ops init"));
     }
 
     #[test]
@@ -1030,7 +1024,7 @@ mod tests {
         fs::create_dir_all(&path).unwrap();
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )
@@ -1053,7 +1047,7 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         let err = run(
-            &Target::for_scope(&layout, Scope::Alias, "ops"),
+            &Target::for_stem(&layout, "ops"),
             &args(&["build", "--cmd", "echo hi"]),
             &layout,
         )

@@ -43,9 +43,9 @@ mod imp {
     pub(crate) fn apply(
         target: &Target,
         spec: &str,
-        layout: &PathLayout,
+        _layout: &PathLayout,
     ) -> Result<(PathBuf, PathBuf), String> {
-        let link_target = source::resolve(spec, layout)?;
+        let link_target = source::resolve(spec)?;
         // 限制目标也挡住了 `..` 造成的命名撞车。
         let target_stem = link_target
             .file_name()
@@ -70,13 +70,11 @@ mod imp {
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let prefix = target.prefix();
                 return Err(trf!(
-                    "File not found: {}\nHint: create it with `byk alias.file {}{} init --link {}`",
-                    "文件不存在：{}\n提示：用 `byk alias.file {}{} init --link {}` 创建它",
+                    "File not found: {}\nHint: create it with `byk alias.file {} init --link {}`",
+                    "文件不存在：{}\n提示：用 `byk alias.file {} init --link {}` 创建它",
                     path.display(),
-                    prefix,
-                    target.stem,
+                    target.display_name(),
                     spec
                 ));
             }
@@ -149,7 +147,6 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::file::scope::Scope;
 
         fn layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
@@ -177,12 +174,8 @@ mod imp {
             fs::write(&link_path, r#""/old/tool.byk.json""#).unwrap();
             let target = object_file(temp.path(), "new.byk.json");
 
-            let (path, linked) = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap();
+            let (path, linked) =
+                apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap();
 
             assert_eq!(path, link_path);
             assert_eq!(linked, canonical(&target));
@@ -200,12 +193,7 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap();
+            apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap();
 
             let raw = fs::read_to_string(&link_path).unwrap();
             assert!(raw.starts_with('"'));
@@ -221,12 +209,8 @@ mod imp {
             fs::write(&link_path, r#"{"keep": "echo keep"}"#).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap_err();
+            let err =
+                apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap_err();
 
             assert!(err.starts_with("Not a link:"));
             assert_eq!(
@@ -244,12 +228,8 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
             let target = object_file(temp.path(), "tool.json");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap_err();
+            let err =
+                apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap_err();
 
             assert!(err.starts_with("Link target must be a *.byk.json file:"));
             assert_eq!(fs::read_to_string(&link_path).unwrap(), "{}\n");
@@ -261,18 +241,11 @@ mod imp {
             let layout = layout(&temp);
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap_err();
+            let err =
+                apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap_err();
 
             assert!(err.starts_with("File not found:"));
-            assert!(
-                err.contains("byk alias.file alias@tools init --link"),
-                "{err}"
-            );
+            assert!(err.contains("byk alias.file tools init --link"), "{err}");
         }
 
         #[test]
@@ -284,7 +257,7 @@ mod imp {
             fs::write(&link_path, "{}\n").unwrap();
 
             let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
+                &Target::for_stem(&layout, "tools"),
                 &spec(&link_path),
                 &layout,
             )
@@ -307,12 +280,8 @@ mod imp {
             symlink(&real, &link_path).unwrap();
             let target = object_file(temp.path(), "tool.byk.json");
 
-            let err = apply(
-                &Target::for_scope(&layout, Scope::Alias, "tools"),
-                &spec(&target),
-                &layout,
-            )
-            .unwrap_err();
+            let err =
+                apply(&Target::for_stem(&layout, "tools"), &spec(&target), &layout).unwrap_err();
 
             assert!(err.starts_with("Refusing to rewrite symlink:"));
             assert_eq!(fs::read_to_string(&real).unwrap(), "{}\n");
@@ -326,7 +295,7 @@ mod tests {
 
     #[test]
     fn accepts_one_target() {
-        assert_eq!(parse_args(&["work@tool".to_string()]).unwrap(), "work@tool");
+        assert_eq!(parse_args(&["./tool".to_string()]).unwrap(), "./tool");
     }
 
     #[test]

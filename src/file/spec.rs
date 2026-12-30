@@ -2,13 +2,11 @@
 //!
 //! 路由层与各动词共用这里，避免互相依赖。
 
-use crate::file::scope::Scope;
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{Text, trf};
 use crate::resolve::validate_filename;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Invocation {
-    pub(crate) scope: Scope,
     pub(crate) stem: String,
     pub(crate) verb: Verb,
     /// 动词后面的参数。
@@ -21,50 +19,19 @@ pub(crate) struct Invocation {
 pub(crate) enum UsageError {
     UnknownVerb(String),
     InvalidStem(String),
-    /// `@` 左侧像域名，却不是 `work`/`alias`（或其前缀）。
-    UnknownDomain(String),
-    /// 位置参数不是文件地址。
-    UnknownTarget(String),
 }
 
 impl UsageError {
-    pub(crate) fn render(&self, token: &str) -> String {
+    pub(crate) fn render(&self) -> String {
         match self {
             Self::UnknownVerb(verb) => trf!(
-                "{}\nHint: to run an alias from this file, use `byk alias.run {} <key>`",
-                "{}\n提示：要运行这个文件里的别名，请用 `byk alias.run {} <key>`",
-                unknown_verb_message(verb),
-                token
+                "{}\nHint: to run an alias from this file, use `byk alias.run <file> <key>`",
+                "{}\n提示：要运行这个文件里的别名，请用 `byk alias.run <文件> <键>`",
+                unknown_verb_message(verb)
             ),
             Self::InvalidStem(stem) => invalid_stem_message(stem),
-            Self::UnknownDomain(head) => trf!(
-                "Unknown domain: {}@\nAvailable: {}",
-                "未知域：{}@\n可选：{}",
-                head,
-                Scope::tokens()
-            ),
-            Self::UnknownTarget(token) if token.contains('.') => trf!(
-                "Unknown target: {:?}\nHint: leave off the key to address the file",
-                "未知目标：{:?}\n提示：去掉 key 才是文件地址",
-                token
-            ),
-            Self::UnknownTarget(token) => trf!(
-                "Unknown target: {:?}\nHint: address it as {}",
-                "未知目标：{:?}\n提示：写法为 {}",
-                token,
-                named_forms()
-            ),
         }
     }
-}
-
-/// 带文件名的地址写法：`work@<name> or alias@<name>`。
-fn named_forms() -> String {
-    Scope::names()
-        .iter()
-        .map(|name| format!("{name}@<name>"))
-        .collect::<Vec<_>>()
-        .join(tr!(" or ", " 或 "))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,32 +328,21 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
     )
 }
 
-/// `work@file` / `alias@file` 的文件地址；带点号的是别名 key，返回 `None`。
-pub(crate) fn split_head(token: &str) -> Option<(Scope, &str)> {
-    let (scope, rest) = Scope::parse(token)?;
-    if rest.contains('.') {
-        return None;
-    }
-    Some((scope, rest))
-}
-
-/// 解析 `byk alias.file <target> [command] [args...]` 的文件地址与动词。
+/// 解析 `byk alias.file <target> [command] [args...]` 的目标与动词。
 ///
-/// 第一个参数是动词；缺省动词、`-h` / `--help`、以及动词后的帮助开关都走帮助。
+/// 目标是别名基础目录里的文件名主干；`.` 表示匿名文件 `.byk.json`。
 pub(crate) fn parse(token: &str, args: &[String]) -> Result<Invocation, UsageError> {
-    let Some((scope, stem)) = split_head(token) else {
-        if let Some(head) = Scope::unknown_prefix(token) {
-            return Err(UsageError::UnknownDomain(head.to_string()));
+    let stem = match token {
+        "." => "",
+        other => {
+            if other.is_empty() || other.starts_with('-') || !validate_filename(other) {
+                return Err(UsageError::InvalidStem(other.to_string()));
+            }
+            other
         }
-        return Err(UsageError::UnknownTarget(token.to_string()));
     };
 
-    if !validate_filename(stem) {
-        return Err(UsageError::InvalidStem(stem.to_string()));
-    }
-
     let build = |verb: Verb, args: Vec<String>| Invocation {
-        scope,
         stem: stem.to_string(),
         verb,
         args,
@@ -435,44 +391,162 @@ pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn abbreviated_scope_is_accepted() {
-        assert_eq!(
-            parse("w@ops", &[]).unwrap().scope,
-            Scope::Work,
-            "w@ is the unique minimal prefix of work@"
-        );
-        assert_eq!(parse("al@ops", &[]).unwrap().scope, Scope::Alias);
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn parse_ok(token: &str, values: &[&str]) -> Invocation {
+        parse(token, &args(values)).expect("expected a command")
+    }
+
+    fn parse_err(token: &str, values: &[&str]) -> UsageError {
+        parse(token, &args(values)).expect_err("expected an error")
     }
 
     #[test]
-    fn unknown_domain_is_reported_with_available_domains() {
-        let error = parse("proj@ops", &[]).unwrap_err();
-        assert_eq!(error, UsageError::UnknownDomain("proj".into()));
+    fn parses_a_named_target() {
         assert_eq!(
-            error.render("proj@ops"),
-            "Unknown domain: proj@\nAvailable: work@, alias@"
-        );
-    }
-
-    #[test]
-    fn a_plain_word_is_not_a_target() {
-        let error = parse("ops", &["init".to_string()]).unwrap_err();
-
-        assert_eq!(error, UsageError::UnknownTarget("ops".into()));
-        assert_eq!(
-            error.render("ops"),
-            "Unknown target: \"ops\"\nHint: address it as work@<name> or alias@<name>"
+            parse_ok("ops", &["init"]),
+            Invocation {
+                stem: "ops".into(),
+                verb: Verb::Init,
+                args: Vec::new(),
+            }
         );
     }
 
     #[test]
-    fn a_dotted_address_points_at_a_key_not_a_target() {
-        let error = parse("alias@ops.init", &[]).unwrap_err();
-
+    fn dot_is_the_anonymous_target() {
+        assert_eq!(parse_ok(".", &["init"]).stem, "");
         assert_eq!(
-            error.render("alias@ops.init"),
-            "Unknown target: \"alias@ops.init\"\nHint: leave off the key to address the file"
+            parse_ok(".", &[]),
+            Invocation {
+                stem: String::new(),
+                verb: Verb::Help,
+                args: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn bare_file_shows_help() {
+        assert_eq!(
+            parse_ok("ops", &[]),
+            Invocation {
+                stem: "ops".into(),
+                verb: Verb::Help,
+                args: Vec::new(),
+            }
+        );
+        assert_eq!(parse_ok("ops", &["--help"]).verb, Verb::Help);
+        assert_eq!(parse_ok("ops", &["--help"]).args, Vec::<String>::new());
+        assert_eq!(parse_ok("ops", &["-h"]).verb, Verb::Help);
+    }
+
+    #[test]
+    fn parse_verb_help_flag_targets_the_verb() {
+        assert_eq!(
+            parse_ok("ops", &["init", "-h"]),
+            Invocation {
+                stem: "ops".into(),
+                verb: Verb::Help,
+                args: vec!["init".into()],
+            }
+        );
+        assert_eq!(
+            parse_ok("ops", &["set", "build", "--help"]).args,
+            vec!["set".to_string()]
+        );
+    }
+
+    #[test]
+    fn help_is_not_a_verb() {
+        assert_eq!(
+            parse_err("ops", &["help"]),
+            UsageError::UnknownVerb("help".into())
+        );
+    }
+
+    #[test]
+    fn invalid_targets_are_rejected_as_file_names() {
+        for token in [
+            "hello.sdf",
+            "ops.init",
+            "alias@ops",
+            "work@ops",
+            "a/b",
+            "a b",
+            "",
+            "--bogus",
+        ] {
+            assert_eq!(
+                parse_err(token, &[]),
+                UsageError::InvalidStem(token.to_string()),
+                "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_unknown_verb() {
+        assert_eq!(
+            parse_err("ops", &["explode"]),
+            UsageError::UnknownVerb("explode".into())
+        );
+        assert_eq!(
+            parse_err("ops", &["explode"]).render(),
+            "Unknown command: \"explode\"\nAvailable: init, destroy, clear, set, remove, json, path, rename, clone, merge, link\nHint: to run an alias from this file, use `byk alias.run <file> <key>`"
+        );
+    }
+
+    #[test]
+    fn invalid_stem_renders_the_file_name_hint() {
+        let error = parse_err("hello.sdf", &[]);
+        assert_eq!(error, UsageError::InvalidStem("hello.sdf".into()));
+        assert!(
+            error
+                .render()
+                .starts_with("Invalid file name: \"hello.sdf\"")
+        );
+    }
+
+    #[test]
+    fn describe_file_verbs() {
+        assert_eq!(describe_verb("init"), Some("Create this alias file"));
+        assert_eq!(describe_verb("destroy"), Some("Delete this alias file"));
+        assert_eq!(
+            describe_verb("clear"),
+            Some("Reset this alias file to an empty object")
+        );
+        assert_eq!(describe_verb("set"), Some("Create or update an alias"));
+        assert_eq!(describe_verb("remove"), Some("Remove an alias or group"));
+        assert_eq!(describe_verb("json"), Some("Show this alias file's JSON"));
+        assert_eq!(
+            describe_verb("path"),
+            Some("Print this alias file's absolute path")
+        );
+        assert_eq!(describe_verb("rename"), Some("Rename this alias file"));
+        assert_eq!(
+            describe_verb("clone"),
+            Some("Copy a local or remote alias file into this file")
+        );
+        assert_eq!(
+            describe_verb("link"),
+            Some("Point this file at another alias file")
+        );
+        assert_eq!(describe_verb("help"), None);
+        assert_eq!(describe_verb("ops.init"), None);
+    }
+
+    #[test]
+    fn parse_alias_destroy() {
+        assert_eq!(
+            parse_ok("ops", &["destroy"]),
+            Invocation {
+                stem: "ops".into(),
+                verb: Verb::Destroy,
+                args: Vec::new(),
+            }
         );
     }
 }

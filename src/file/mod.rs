@@ -1,12 +1,10 @@
 //! `byk alias.file`：改一个别名文件。
 //!
-//! 目标只有别名文件（`work@name` / `alias@name`）。文件里的别名按 `alias.run`
-//! 执行；这里只管文件本身。
+//! 目标只有别名基础目录里的别名文件（文件名主干或 `.` 匿名文件）。文件里的别名
+//! 按 `alias.run` 执行；这里只管文件本身。
 
-mod address;
 pub(crate) mod complete;
 pub(crate) mod io;
-pub(crate) mod scope;
 pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;
@@ -23,22 +21,21 @@ use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let Some((token, rest)) = args.split_first() else {
         // 没给目标：这一页讲怎么寻址一个别名文件，具体命令留给给了目标的那一页
-        return write_stdout(help::page().as_bytes());
+        return write_stdout(help::page(layout).as_bytes());
     };
     if is_help_flag(token) {
-        return write_stdout(help::page().as_bytes());
+        return write_stdout(help::page(layout).as_bytes());
     }
 
     match parse(token, rest) {
         Ok(invocation) => dispatch(&invocation, layout),
-        Err(error) => Err(error.render(token)),
+        Err(error) => Err(error.render()),
     }
 }
 
 fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
     let args = command.args.as_slice();
-    // 域只在这里翻译一次成目标路径，动词与 IO 都只认 Target。
-    let target = Target::resolve(layout, &command.scope, &command.stem)?;
+    let target = Target::for_stem(layout, &command.stem);
 
     match command.verb {
         Verb::Init => init::run(&target, args, layout)
