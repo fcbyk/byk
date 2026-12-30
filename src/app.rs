@@ -31,8 +31,9 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         Route::Object { segments, args } => finish(object::run(segments, args, layout)),
 
         Route::Alias { words } => {
-            let check = integrity::check_dir(&layout.alias_dir());
-            if let Some(message) = integrity::report::route_block(&check) {
+            let base = layout.alias_dir();
+            let check = integrity::check_dir(&base);
+            if let Some(message) = integrity::report::route_block(&check, &base) {
                 eprintln!("{message}");
                 1
             } else {

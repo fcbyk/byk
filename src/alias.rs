@@ -1,10 +1,12 @@
 //! 别名调用：合并空间按空格查找；文件作用域只在一个文件里查找。
 
+use std::path::Path;
+
 use crate::execution;
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::resolve;
-use crate::resolve::{FileAddress, GroupView, LookupFailure};
+use crate::resolve::{GroupView, LookupFailure};
 
 /// 在合并空间里查找并执行；落在分组时返回该分组。
 pub fn run(tokens: &[String], layout: &PathLayout) -> CommandResult {
@@ -27,12 +29,12 @@ pub fn run(tokens: &[String], layout: &PathLayout) -> CommandResult {
     }
 }
 
-/// 只在目标地址对应的一个文件里查找并执行；空路径落在文件根。
-pub fn run_file(address: &FileAddress, tokens: &[String], layout: &PathLayout) -> CommandResult {
-    if let Some(group) = scoped_group_help(address, tokens, layout) {
+/// 只在目标文件里查找并执行；空路径落在文件根。
+pub fn run_file_path(path: &Path, tokens: &[String], layout: &PathLayout) -> CommandResult {
+    if let Some(group) = scoped_group_help(path, tokens, layout) {
         return Ok(Outcome::Group(group));
     }
-    match resolve::lookup_file(layout, address, tokens) {
+    match resolve::lookup_file_path(layout, path, tokens) {
         Ok(hit) => finish(hit),
         Err(LookupFailure::Group { path, children }) => {
             Ok(Outcome::Group(GroupView { path, children }))
@@ -59,16 +61,12 @@ fn group_help(tokens: &[String], layout: &PathLayout) -> Option<GroupView> {
 }
 
 /// 同一套帮助开关，落点换成目标文件；空路径时列文件根。
-fn scoped_group_help(
-    address: &FileAddress,
-    tokens: &[String],
-    layout: &PathLayout,
-) -> Option<GroupView> {
+fn scoped_group_help(path: &Path, tokens: &[String], layout: &PathLayout) -> Option<GroupView> {
     let (last, prefix) = tokens.split_last()?;
     if !matches!(last.as_str(), "-h" | "--help") {
         return None;
     }
-    match resolve::lookup_file(layout, address, prefix) {
+    match resolve::lookup_file_path(layout, path, prefix) {
         Err(LookupFailure::Group { path, children }) => Some(GroupView { path, children }),
         _ => None,
     }

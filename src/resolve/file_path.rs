@@ -153,7 +153,6 @@ fn build_leaf(
     Some((
         ResolvedAlias {
             definition,
-            source: file.label.clone(),
             source_path: Some(file.path.clone()),
             paths: effective_paths,
         },

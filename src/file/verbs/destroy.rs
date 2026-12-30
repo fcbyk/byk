@@ -125,7 +125,7 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::model::Scope;
+        use crate::file::scope::Scope;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(

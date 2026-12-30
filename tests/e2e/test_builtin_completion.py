@@ -451,7 +451,7 @@ def test_candidates_protocol_via_double_dash(runner):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "cli.hash.lock\tCreate the hash lock file for the alias domain (global alias directory)"
+        "cli.hash.lock\tCreate the hash lock file in a directory"
     ]
 
 

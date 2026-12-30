@@ -5,8 +5,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::file::scope::{AliasSource, Scope, build_file_label, source_of, sources};
 use crate::i18n::trf;
-use crate::model::{AliasSource, PathLayout, Scope, build_file_label};
+use crate::model::PathLayout;
 
 /// 目标文件名：`<stem>.byk.json`，空 stem 为 `.byk.json`。
 pub(crate) fn target_path(base: &Path, stem: &str) -> PathBuf {
@@ -28,8 +29,7 @@ pub(crate) struct Target {
 impl Target {
     /// 语法层解析出的 `(域, 文件名)` → 目标；域 → 目录的翻译只发生在这一处。
     pub(crate) fn resolve(layout: &PathLayout, scope: &Scope, stem: &str) -> Result<Self, String> {
-        let source = layout
-            .source_of(scope)
+        let source = source_of(layout, scope)
             .ok_or_else(|| trf!("Unknown domain: {}", "未知域：{}", scope.name()))?;
         Ok(Self::at(source, stem))
     }
@@ -72,9 +72,7 @@ pub(crate) fn not_found_message(target: &Target, layout: &PathLayout, verb: &str
         "文件不存在：{}",
         target.path.display()
     );
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-
-    for other in layout.sources(&cwd) {
+    for other in sources(layout) {
         if other.label == target.source.label {
             continue;
         }

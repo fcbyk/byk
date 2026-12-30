@@ -32,8 +32,8 @@ run() {
 
 # Git Bash：@ 也是词分隔符
 [[ $COMP_WORDBREAKS == *@* ]] || COMP_WORDBREAKS+="@"
-run split_key 'byk alias.run work@' byk alias.run work @ ''
-run split_key_no_empty 'byk alias.run work@' byk alias.run work @
+run split_key 'byk alias.file work@' byk alias.file work @ ''
+run split_key_no_empty 'byk alias.file work@' byk alias.file work @
 run split_file_tokens 'byk alias.file ' byk alias.file ''
 run split_verbs 'byk alias.file work@demo ' byk alias.file work @ demo ''
 run split_verb_prefix 'byk alias.file work@demo se' byk alias.file work @ demo se
@@ -42,17 +42,17 @@ run split_enum 'byk cli.lang ' byk cli.lang ''
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
-run split_domain_token 'byk alias.run work' byk alias.run work
-run split_scope_keys 'byk alias.run work@demo ' byk alias.run work @ demo ''
+run split_domain_token 'byk alias.file work' byk alias.file work
+run split_scope_keys 'byk alias.run demo ' byk alias.run demo ''
 
 # Linux / macOS：@ 不切词
 COMP_WORDBREAKS=${COMP_WORDBREAKS//@/}
-run intact_key 'byk alias.run work@' byk alias.run 'work@'
-run intact_scope_keys 'byk alias.run work@demo ' byk alias.run 'work@demo' ''
+run intact_key 'byk alias.file work@' byk alias.file 'work@'
+run intact_scope_keys 'byk alias.run demo ' byk alias.run demo ''
 run intact_verbs 'byk alias.file work@demo ' byk alias.file 'work@demo' ''
 run intact_set_keys 'byk alias.file work@demo set ' byk alias.file 'work@demo' set ''
 run intact_group_children 'byk web ' byk 'web' ''
-run intact_domain_token 'byk alias.run work' byk alias.run 'work'
+run intact_domain_token 'byk alias.file work' byk alias.file 'work'
 """
 
 VERBS = "init destroy clear set remove json path rename clone merge link"
@@ -62,9 +62,9 @@ def run_cases(runner, tmp_path):
     if shutil.which("bash") is None:
         pytest.skip("bash not installed")
 
-    (tmp_path / "demo.byk.json").write_text(
-        '{"build":"echo b","web":{"deploy":"echo x"}}', encoding="utf-8"
-    )
+    content = '{"build":"echo b","web":{"deploy":"echo x"}}'
+    (tmp_path / "demo.byk.json").write_text(content, encoding="utf-8")
+    runner.prepare_alias_file("demo", content)
     script = tmp_path / "check.sh"
     script.write_text(
         SCRIPT.replace("__HOME__", str(runner.home)).replace("__CWD__", str(tmp_path)),
@@ -104,8 +104,9 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     assert cases["split_alias_leaf"] == ""
     # 合并空间空格寻址：组名后补子层 key
     assert cases["split_group_children"] == "deploy"
-    # `alias.run` 的 scope 值补到 @ 为止，文件 key 留给下一次 TAB
+    # `alias.file` 的域值补到 @ 为止，文件 key 留给下一次 TAB
     assert cases["split_domain_token"] == "work@"
+    # `alias.run` 第一参数现在是文件路径，之后补该文件的 key
     assert cases["split_scope_keys"] == "build web"
 
 

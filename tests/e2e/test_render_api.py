@@ -203,12 +203,18 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 
 def test_api_complete_scoped_keys(runner):
     """`alias.run` 之后只补该文件的 key，一层一层来"""
-    runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("cli.completion.candidates", "--after-space", "alias.run", "alias@ops")
+    path = runner.prepare_alias_json(
+        "ops", {"build": "echo build", "dev": {"start": "echo start"}}
+    )
+    r = runner.run(
+        "cli.completion.candidates", "--after-space", "alias.run", str(path)
+    )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
 
-    nested = runner.run("cli.completion.candidates", "--after-space", "alias.run", "alias@ops", "dev")
+    nested = runner.run(
+        "cli.completion.candidates", "--after-space", "alias.run", str(path), "dev"
+    )
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout.splitlines() == ["start"]
 
@@ -295,9 +301,13 @@ def test_api_complete_enum_and_named_parameters(runner):
         "cli.completion.candidates", "--after-space", "cli.hash.update"
     )
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["true", "false", "\x02yes="]
+    assert r.stdout.splitlines() == ["\x01files", "\x02path=", "\x02yes="]
 
     r = runner.run("cli.completion.candidates", "cli.hash.update", "t")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["\x01files"]
+
+    r = runner.run("cli.completion.candidates", "cli.hash.update", "dir", "t")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["true"]
 

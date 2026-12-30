@@ -2,8 +2,8 @@
 //!
 //! 路由层与各动词共用这里，避免互相依赖。
 
+use crate::file::scope::Scope;
 use crate::i18n::{Text, tr, trf};
-use crate::model::Scope;
 use crate::resolve::validate_filename;
 
 #[derive(Debug, PartialEq, Eq)]

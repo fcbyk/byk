@@ -618,7 +618,7 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Scope;
+    use crate::file::scope::Scope;
     use serde_json::Value;
     use serde_json::json;
     use std::fs;

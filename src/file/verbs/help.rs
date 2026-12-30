@@ -8,10 +8,11 @@ use colored::Colorize;
 use serde_json::Value;
 
 use crate::file::io::path::Target;
+use crate::file::scope::Scope;
 use crate::file::source::Forge;
 use crate::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, Scope};
+use crate::model::PathLayout;
 use crate::output::help::help_options;
 use crate::output::table;
 
@@ -245,7 +246,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::model::Scope;
+    use crate::file::scope::Scope;
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|v| v.to_string()).collect()

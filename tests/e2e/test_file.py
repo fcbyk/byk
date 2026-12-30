@@ -74,9 +74,9 @@ def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
 
 
 def test_exact_alias_named_after_a_verb(runner):
-    runner.prepare_alias_json("ops", {"init": "echo user-init"})
+    path = runner.prepare_alias_json("ops", {"init": "echo user-init"})
 
-    result = runner.run("alias.run", "alias@ops", "init")
+    result = runner.run("alias.run", str(path), "init")
 
     assert result.returncode == 0
     assert "user-init" in result.stdout
@@ -151,8 +151,8 @@ def test_complete_offers_verbs_after_file_token(runner):
 def test_resolve_rejects_the_file_command_without_creating_file(runner):
     result = runner.run("alias.resolve", "file", "alias@ops", "init")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 

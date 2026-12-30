@@ -6,12 +6,16 @@ use serde_json::Value;
 
 use crate::i18n::trf;
 
-/// 一个叶子设置项。
+/// 一个叶子设置项的取值类型与默认值。
 #[derive(Debug)]
-pub(crate) struct Leaf {
-    /// 允许的取值。
-    pub(crate) options: &'static [&'static str],
-    pub(crate) default: &'static str,
+pub(crate) enum Leaf {
+    /// 从固定候选里选一个。
+    Options {
+        options: &'static [&'static str],
+        default: &'static str,
+    },
+    /// 非空字符串；目录校验与规范化由使用方负责。
+    Path,
 }
 
 /// 地址树上的一层。
@@ -27,8 +31,14 @@ pub(crate) enum Node {
 pub(crate) const ROOT: Node = Node::Group {
     children: &[
         (
+            "alias",
+            Node::Group {
+                children: &[("base", Node::Leaf(Leaf::Path))],
+            },
+        ),
+        (
             "lang",
-            Node::Leaf(Leaf {
+            Node::Leaf(Leaf::Options {
                 options: &["auto", "en", "zh"],
                 default: "auto",
             }),
@@ -38,7 +48,7 @@ pub(crate) const ROOT: Node = Node::Group {
             Node::Group {
                 children: &[(
                     "github",
-                    Node::Leaf(Leaf {
+                    Node::Leaf(Leaf::Options {
                         options: &["direct", "ghproxy"],
                         default: "direct",
                     }),
@@ -209,20 +219,39 @@ fn invalid(path: &str) -> String {
 impl Leaf {
     /// 写入时的校验与规范化；错误只带“期望什么”，由调用方补上键名。
     pub(crate) fn parse(&self, raw: &str) -> Result<Value, String> {
-        if self.options.contains(&raw) {
-            Ok(Value::String(raw.to_string()))
-        } else {
-            Err(trf!("Expected: {}", "应为：{}", self.options.join(", ")))
+        match self {
+            Self::Options { options, .. } => {
+                if options.contains(&raw) {
+                    Ok(Value::String(raw.to_string()))
+                } else {
+                    Err(trf!("Expected: {}", "应为：{}", options.join(", ")))
+                }
+            }
+            Self::Path => {
+                if raw.is_empty() {
+                    Err(trf!("Expected: a path", "应为：路径"))
+                } else {
+                    Ok(Value::String(raw.to_string()))
+                }
+            }
         }
     }
 
     /// 读文件时的宽松解析：类型不对、取值不在候选里都算读不懂。
     pub(crate) fn read(&self, stored: &Value) -> Result<Value, String> {
-        match stored {
-            Value::String(text) if self.options.contains(&text.as_str()) => {
+        match (self, stored) {
+            (Self::Options { options, .. }, Value::String(text))
+                if options.contains(&text.as_str()) =>
+            {
                 Ok(Value::String(text.clone()))
             }
-            _ => Err(trf!("Expected: {}", "应为：{}", self.options.join(", "))),
+            (Self::Options { options, .. }, _) => {
+                Err(trf!("Expected: {}", "应为：{}", options.join(", ")))
+            }
+            (Self::Path, Value::String(text)) if !text.is_empty() => {
+                Ok(Value::String(text.clone()))
+            }
+            (Self::Path, _) => Err(trf!("Expected: a path", "应为：路径")),
         }
     }
 
@@ -236,8 +265,12 @@ impl Leaf {
 
     /// 默认值的规范化 JSON；注册表里写坏了只会在测试里炸。
     pub(crate) fn default_value(&self) -> Value {
-        self.parse(self.default)
-            .unwrap_or_else(|_| panic!("registered default {:?} does not parse", self.default))
+        match self {
+            Self::Options { default, .. } => self
+                .parse(default)
+                .unwrap_or_else(|_| panic!("registered default {:?} does not parse", default)),
+            Self::Path => Value::String(String::new()),
+        }
     }
 }
 
@@ -280,7 +313,7 @@ mod tests {
         assert!(error.contains("did you mean net.github?"), "{error}");
 
         let error = resolve("banner").unwrap_err();
-        assert!(error.contains("Available: lang, net"), "{error}");
+        assert!(error.contains("Available: alias, lang, net"), "{error}");
     }
 
     #[test]
@@ -319,7 +352,28 @@ mod tests {
     fn static_leaves_are_found_by_path() {
         assert!(static_leaf("net.github").is_some());
         assert!(static_leaf("lang").is_some());
+        assert!(static_leaf("alias.base").is_some());
         assert!(static_leaf("net").is_none());
         assert!(static_leaf("domains").is_none());
+    }
+
+    #[test]
+    fn path_leaves_accept_any_non_empty_string() {
+        let leaf = match resolve("alias.base").unwrap() {
+            Target::Leaf { leaf, .. } => leaf,
+            other => panic!("expected leaf, got {other:?}"),
+        };
+        assert_eq!(
+            leaf.parse("/tmp/aliases").unwrap(),
+            Value::String("/tmp/aliases".into())
+        );
+        assert!(leaf.parse("").is_err());
+        assert!(leaf.read(&Value::String("/tmp/aliases".into())).is_ok());
+        assert!(leaf.read(&Value::String(String::new())).is_err());
+        assert!(leaf.read(&Value::Bool(true)).is_err());
+        assert_eq!(
+            leaf.render(&Value::String("/tmp/aliases".into())),
+            "/tmp/aliases"
+        );
     }
 }

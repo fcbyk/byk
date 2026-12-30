@@ -11,8 +11,8 @@ def test_invalid_filename_skipped(runner):
 
 def test_key_with_dot_ignored(runner):
     """key 不能包含点号，违规则该条目被忽略"""
-    runner.prepare_alias_json("e", {"a.b": "echo nope", "ok": "echo ok"})
-    assert runner.run("a.b").returncode == 1
+    runner.prepare_alias_json("e", {"foo.bar": "echo nope", "ok": "echo ok"})
+    assert runner.run("foo.bar").returncode == 1
 
     good = runner.run("ok")
     assert good.returncode == 0, good.stderr
@@ -44,28 +44,29 @@ def test_unknown_alias_reports_and_exits_1(runner):
 
 
 def test_scope_missing_file(runner):
-    r = runner.run("alias.run", "work@nofile", "build")
+    missing = runner.byk_dir / "alias" / "nofile.byk.json"
+    r = runner.run("alias.run", str(missing), "build")
     assert r.returncode == 1
-    assert "Alias file not found" in r.stderr
+    assert "alias file not found" in r.stderr
 
 
 def test_scope_missing_key(runner):
-    runner.prepare_alias_json("known", {"other": "echo x"})
-    r = runner.run("alias.run", "alias@known", "build")
+    path = runner.prepare_alias_json("known", {"other": "echo x"})
+    r = runner.run("alias.run", str(path), "build")
     assert r.returncode == 1
-    assert "Alias not found in alias@known: build" in r.stderr
+    assert "Alias not found in ~/.byk/alias/known.byk.json: build" in r.stderr
 
 
 def test_scope_reports_unloadable_file(runner):
-    runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("alias.run", "alias@broken", "build")
+    path = runner.prepare_alias_file("broken", "{not json")
+    r = runner.run("alias.run", str(path), "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
 
 
 def test_run_accepts_dollar_and_dash_prefixed_aliases(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "ops",
         {
             "$custom": "echo custom",
@@ -73,20 +74,21 @@ def test_run_accepts_dollar_and_dash_prefixed_aliases(runner):
             "build": {"--cmd": "echo hi", "--desc": "desc"},
         },
     )
+    ref = str(path)
 
-    r = runner.run("alias.run", "alias@ops", "$custom")
+    r = runner.run("alias.run", ref, "$custom")
     assert r.returncode == 0, r.stderr
     assert "custom" in r.stdout
 
-    dash = runner.run("alias.run", "alias@ops", "--dash")
+    dash = runner.run("alias.run", ref, "--dash")
     assert dash.returncode == 0, dash.stderr
     assert "dash" in dash.stdout
 
-    missing = runner.run("alias.run", "alias@ops", "--custom")
+    missing = runner.run("alias.run", ref, "--custom")
     assert missing.returncode == 1
-    assert "Alias not found in alias@ops: --custom" in missing.stderr
+    assert "Alias not found in ~/.byk/alias/ops.byk.json: --custom" in missing.stderr
 
-    ok = runner.run("alias.run", "alias@ops", "build")
+    ok = runner.run("alias.run", ref, "build")
     assert ok.returncode == 0, ok.stderr
     assert "hi" in ok.stdout
 

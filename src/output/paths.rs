@@ -3,7 +3,7 @@
 //! 只读：不创建任何东西，参数校验与帮助在对象层。
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use colored::Colorize;
 use serde::Serialize;
@@ -62,12 +62,12 @@ fn render(response: &PathsResponse) -> String {
     output
 }
 
-/// 解析要扫描的路径：默认当前目录，`~` 展开，相对路径按调用目录解析为绝对路径。
-fn alias_target(path: Option<&str>) -> Result<PathBuf, String> {
+/// 解析要扫描的路径：省略时用默认目录，`~` 展开，相对路径按调用目录解析为绝对路径。
+pub(crate) fn alias_target(path: Option<&str>, default_dir: &Path) -> Result<PathBuf, String> {
     let raw = match path {
         Some("") => return Err(trf!("path must not be empty", "路径不能为空")),
         Some(raw) => raw,
-        None => ".",
+        None => return Ok(default_dir.to_path_buf()),
     };
     let expanded = expand_home(raw);
     if expanded.is_absolute() {
@@ -84,8 +84,11 @@ fn alias_target(path: Option<&str>) -> Result<PathBuf, String> {
 }
 
 /// 目标所在目录里的别名文件绝对路径，以及实际扫描的目录；目标是文件时取所在目录。
-fn alias_file_listing(path: Option<&str>) -> Result<(PathBuf, Vec<PathBuf>), String> {
-    let target = alias_target(path)?;
+fn alias_file_listing(
+    path: Option<&str>,
+    default_dir: &Path,
+) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let target = alias_target(path, default_dir)?;
     resolve::list_alias_paths(&target)
 }
 
@@ -99,8 +102,14 @@ fn render_alias_files(files: &[PathBuf]) -> String {
 }
 
 /// 输出指定目录中扫描到的别名文件路径（文本或 JSON）；对象模式 `cli.alias.paths` 使用。
-pub(crate) fn report_alias_files(json: bool, path: Option<&str>) -> Result<(), String> {
-    let (dir, files) = alias_file_listing(path)?;
+///
+/// 省略路径时扫描当前别名基础目录。
+pub(crate) fn report_alias_files(
+    json: bool,
+    path: Option<&str>,
+    layout: &PathLayout,
+) -> Result<(), String> {
+    let (dir, files) = alias_file_listing(path, &layout.alias_dir())?;
     if json {
         return write_stdout(json::pretty_line(&files)?.as_bytes());
     }
@@ -198,7 +207,11 @@ mod tests {
         std::fs::write(dir.path().join("notes.txt"), "{}").unwrap();
 
         let root = crate::utils::path::canonical(dir.path());
-        let (scanned, paths) = alias_file_listing(Some(dir.path().to_str().unwrap())).unwrap();
+        let (scanned, paths) = alias_file_listing(
+            Some(dir.path().to_str().unwrap()),
+            &dir.path().join("unused"),
+        )
+        .unwrap();
         assert_eq!(scanned, root);
         assert_eq!(
             paths,
@@ -222,18 +235,33 @@ mod tests {
         std::fs::write(&file, "{}").unwrap();
 
         let root = crate::utils::path::canonical(dir.path());
-        let (scanned, paths) = alias_file_listing(Some(file.to_str().unwrap())).unwrap();
+        let (scanned, paths) =
+            alias_file_listing(Some(file.to_str().unwrap()), &dir.path().join("unused")).unwrap();
         assert_eq!(scanned, root);
         assert_eq!(paths, vec![root.join("ops.byk.json")]);
 
         let missing = dir.path().join("missing");
         assert_eq!(
-            alias_file_listing(Some(missing.to_str().unwrap())).unwrap_err(),
+            alias_file_listing(Some(missing.to_str().unwrap()), &dir.path().join("unused"))
+                .unwrap_err(),
             format!("path not found: {}", missing.display())
         );
         assert_eq!(
-            alias_file_listing(Some("")).unwrap_err(),
+            alias_file_listing(Some(""), &dir.path().join("unused")).unwrap_err(),
             "path must not be empty"
         );
+    }
+
+    #[test]
+    fn alias_file_listing_defaults_to_the_given_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let default = dir.path().join("base");
+        std::fs::create_dir_all(&default).unwrap();
+        std::fs::write(default.join("ops.byk.json"), "{}").unwrap();
+
+        let root = crate::utils::path::canonical(&default);
+        let (scanned, paths) = alias_file_listing(None, &default).unwrap();
+        assert_eq!(scanned, root);
+        assert_eq!(paths, vec![root.join("ops.byk.json")]);
     }
 }

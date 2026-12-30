@@ -120,7 +120,17 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], key: &str) {
             if announce {
                 announce::command(&format!("-> {}", paths.join(", ")));
             }
-            run_sequence(&paths, &resolved.source, &alias_stack);
+            let Some(source_path) = resolved.source_path.as_deref() else {
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf!(
+                        "Failed to execute sequence alias: missing source file path",
+                        "执行顺序别名失败：缺少来源文件路径"
+                    )
+                );
+                std::process::exit(1);
+            };
+            run_sequence(&paths, source_path, &alias_stack);
         }
     }
 }

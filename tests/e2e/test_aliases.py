@@ -30,7 +30,7 @@ def test_file_dir_independent_of_cwd(runner):
         '{"w": {"--cmd": "echo ${file_dir}", "--cwd": "%s"}}' % build,
         encoding="utf-8",
     )
-    r = runner.run("alias.run", "work@p", "w", cwd=str(proj))
+    r = runner.run("alias.run", "p", "w", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert str(proj) in r.stdout
     assert str(build) not in r.stdout
@@ -167,43 +167,40 @@ def test_dash_prefixed_legacy_entries_are_ignored(runner):
     assert "built" in r.stdout
 
 
-def test_local_file_is_callable_without_scope(runner):
-    """当前目录的文件默认参与合并，直接 byk <key> 可调用"""
+def test_local_file_is_not_in_the_merged_space(runner):
+    """合并空间只扫别名基础目录；当前目录的文件要用 alias.run 显式执行"""
     work = runner.home / "proj"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
 
     r = runner.run("hello", cwd=str(work))
-    assert r.returncode == 0, r.stderr
-    assert "local-hi" in r.stdout
+    assert r.returncode == 1
+    assert "Alias not found: hello" in r.stderr
 
-
-def test_same_name_in_two_files_is_a_conflict(runner):
-    """两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
-    runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
-    work = runner.home / "proj2"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
-
-    r = runner.run("hello", cwd=str(work))
-    assert r.returncode != 0
-    assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "byk alias.run alias@g hello" in r.stderr
-    assert "byk alias.run work@p hello" in r.stderr
-
-    # 各取所需：用 alias.run 指定文件
-    local = runner.run("alias.run", "work@p", "hello", cwd=str(work))
+    local = runner.run("alias.run", "p", "hello", cwd=str(work))
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("alias.run", "alias@g", "hello", cwd=str(work))
+
+def test_same_name_in_two_files_is_a_conflict(runner):
+    """基础目录里两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
+    g = runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
+    p = runner.prepare_alias_file("p", '{"hello": "echo local-hi"}')
+
+    r = runner.run("hello")
+    assert r.returncode != 0
+    assert 'Alias "hello" exists in multiple files' in r.stderr
+    assert "byk alias.run ~/.byk/alias/g.byk.json hello" in r.stderr
+    assert "byk alias.run ~/.byk/alias/p.byk.json hello" in r.stderr
+
+    # 各取所需：用 alias.run 指定文件
+    local = runner.run("alias.run", str(p), "hello")
+    assert local.returncode == 0, local.stderr
+    assert "local-hi" in local.stdout
+
+    global_one = runner.run("alias.run", str(g), "hello")
     assert global_one.returncode == 0, global_one.stderr
     assert "alias-hi" in global_one.stdout
-
-    # 离开该目录后只剩 `alias` 域那份
-    r2 = runner.run("hello")
-    assert r2.returncode == 0, r2.stderr
-    assert "alias-hi" in r2.stdout
 
 
 def test_groups_merge_children_across_files(runner):
@@ -211,21 +208,17 @@ def test_groups_merge_children_across_files(runner):
     runner.prepare_alias_file(
         "g", '{"dev": {"--desc": "组描述", "build": "echo build"}}'
     )
-    work = runner.home / "proj-groups"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text(
-        '{"dev": {"test": "echo test"}}', encoding="utf-8"
-    )
+    runner.prepare_alias_file("p", '{"dev": {"test": "echo test"}}')
 
-    build = runner.run("dev", "build", cwd=str(work))
+    build = runner.run("dev", "build")
     assert build.returncode == 0, build.stderr
     assert "build" in build.stdout
 
-    test = runner.run("dev", "test", cwd=str(work))
+    test = runner.run("dev", "test")
     assert test.returncode == 0, test.stderr
     assert "test" in test.stdout
 
-    dashboard = runner.run(cwd=str(work))
+    dashboard = runner.run()
     assert dashboard.returncode == 0, dashboard.stderr
     assert "dev" in dashboard.stdout
     assert "Alias group #merge-2" in dashboard.stdout
@@ -235,35 +228,31 @@ def test_groups_merge_children_across_files(runner):
 def test_group_and_leaf_at_the_same_path_conflict(runner):
     """同一路径既是分组又是叶子时整条路径不可用"""
     runner.prepare_alias_file("g", '{"dev": {"build": "echo build"}}')
-    work = runner.home / "proj-mixed"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text('{"dev": "echo local"}', encoding="utf-8")
+    runner.prepare_alias_file("p", '{"dev": "echo local"}')
 
     for args in (("dev",), ("dev", "build")):
-        result = runner.run(*args, cwd=str(work))
+        result = runner.run(*args)
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "byk alias.run alias@g dev" in result.stderr
-        assert "byk alias.run work@p dev" in result.stderr
+        assert "byk alias.run ~/.byk/alias/g.byk.json dev" in result.stderr
+        assert "byk alias.run ~/.byk/alias/p.byk.json dev" in result.stderr
 
-    dashboard = runner.run(cwd=str(work))
+    dashboard = runner.run()
     assert dashboard.returncode == 0, dashboard.stderr
     assert "multiple sources" in dashboard.stdout
     assert "#clash" in dashboard.stdout
 
 
-def test_private_file_needs_scope(runner):
+def test_private_file_needs_explicit_run(runner):
     """--private: true 的文件不参与合并，只能用 alias.run 指定它"""
-    work = runner.home / "proj3"
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "p.byk.json").write_text(
-        '{"--private": true, "hidden": "echo hidden"}', encoding="utf-8"
+    path = runner.prepare_alias_file(
+        "p", '{"--private": true, "hidden": "echo hidden"}'
     )
 
-    r = runner.run("hidden", cwd=str(work))
+    r = runner.run("hidden")
     assert r.returncode != 0
 
-    r2 = runner.run("alias.run", "work@p", "hidden", cwd=str(work))
+    r2 = runner.run("alias.run", str(path), "hidden")
     assert r2.returncode == 0, r2.stderr
     assert "hidden" in r2.stdout
 
@@ -361,11 +350,11 @@ def test_deps_vars_follow_the_alias_file(runner, tmp_path):
         "stem": "tool",
     }
     for key, value in expected.items():
-        r = runner.run("alias.run", "work@tool", key, cwd=str(proj))
+        r = runner.run("alias.run", "tool", key, cwd=str(proj))
         assert r.returncode == 0, r.stderr
         assert r.stdout.strip() == value
 
-    r = runner.run("alias.run", "work@tool", "venv", cwd=str(proj))
+    r = runner.run("alias.run", "tool", "venv", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     out = r.stdout.strip()
     assert out.startswith(f"{python} -m venv ")
@@ -382,7 +371,7 @@ def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
         json.dumps({"init": "${init_deps}"}), encoding="utf-8"
     )
 
-    r = runner.run("alias.run", "work@tool", "init", cwd=str(proj))
+    r = runner.run("alias.run", "tool", "init", cwd=str(proj))
     assert r.returncode == 0, r.stderr
 
     deps = proj / ".byk_deps" / "tool"
@@ -392,6 +381,6 @@ def test_init_deps_creates_dir_and_gitignore(runner, tmp_path):
 
     # 目录已存在时仍要写 .gitignore（Windows 上 if 的 & 链不能被条件吞掉）
     gitignore.unlink()
-    r = runner.run("alias.run", "work@tool", "init", cwd=str(proj))
+    r = runner.run("alias.run", "tool", "init", cwd=str(proj))
     assert r.returncode == 0, r.stderr
     assert gitignore.read_text(encoding="utf-8").strip() == "*"

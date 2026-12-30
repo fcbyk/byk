@@ -104,7 +104,7 @@ mod imp {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::model::Scope;
+        use crate::file::scope::Scope;
         use serde_json::json;
 
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {

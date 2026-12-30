@@ -227,8 +227,8 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::file::scope::Scope;
     use crate::file::source::Origin;
-    use crate::model::Scope;
     use imp::{Prepared, prepare};
     use serde_json::Value;
     use serde_json::json;

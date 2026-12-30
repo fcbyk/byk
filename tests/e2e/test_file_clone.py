@@ -797,5 +797,5 @@ def test_clone_rejects_unknown_option(runner):
 def test_resolve_rejects_clone(runner):
     result = runner.run("alias.resolve", "file", "alias@ops", "clone")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr

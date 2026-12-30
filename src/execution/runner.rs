@@ -106,7 +106,7 @@ fn exec_error_message(program: &str, error: &std::io::Error) -> String {
 ///
 /// 子进程继承当前工作目录与终端，`alias.run` 仍指向父别名所在的文件；退出码按位或累计，
 /// 任一步失败都不阻断后续步骤。Ctrl+C 由终端同时发给父子进程，父进程随 `SIGINT` 终止。
-pub(super) fn run_sequence(paths: &[String], source: &str, alias_stack: &str) -> ! {
+pub(super) fn run_sequence(paths: &[String], source_path: &Path, alias_stack: &str) -> ! {
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
         Err(e) => {
@@ -127,7 +127,7 @@ pub(super) fn run_sequence(paths: &[String], source: &str, alias_stack: &str) ->
         let mut command = Command::new(&exe);
         command
             .arg("alias.run")
-            .arg(source)
+            .arg(source_path)
             .stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())

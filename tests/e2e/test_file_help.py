@@ -159,5 +159,5 @@ def test_help_flags_are_completed(runner):
 def test_resolve_rejects_help_flag(runner):
     result = runner.run("alias.resolve", "file", "alias@ops", "-h")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr

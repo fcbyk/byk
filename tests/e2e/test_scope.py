@@ -1,24 +1,22 @@
-"""E2E —— 文件作用域：`alias.run <domain@file>` 之后按空格寻址"""
-
-import json
+"""E2E —— 文件作用域：`alias.run <path>` 之后按空格寻址"""
 
 
 def test_scope_leaf_executes(runner):
-    runner.prepare_alias_json("ops", {"build": "echo build"})
-    r = runner.run("alias.run", "alias@ops", "build")
+    path = runner.prepare_alias_json("ops", {"build": "echo build"})
+    r = runner.run("alias.run", str(path), "build")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "build"
 
 
 def test_scope_nested_leaf_and_args(runner):
-    runner.prepare_alias_json("ops", {"dev": {"build": "echo build ${...args}"}})
-    r = runner.run("alias.run", "alias@ops", "dev", "build", "hello", "--flag")
+    path = runner.prepare_alias_json("ops", {"dev": {"build": "echo build ${...args}"}})
+    r = runner.run("alias.run", str(path), "dev", "build", "hello", "--flag")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "build hello --flag"
 
 
 def test_scope_group_lists_sub_aliases(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "ops",
         {
             "dev": {
@@ -27,9 +25,12 @@ def test_scope_group_lists_sub_aliases(runner):
             }
         },
     )
-    r = runner.run("alias.run", "alias@ops", "dev")
+    r = runner.run("alias.run", str(path), "dev")
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk alias.run alias@ops dev [SUB_ALIAS] [ARGS]..." in r.stdout
+    assert (
+        "Usage: byk alias.run ~/.byk/alias/ops.byk.json dev [SUB_ALIAS] [ARGS]..."
+        in r.stdout
+    )
     assert "Sub Aliases:" in r.stdout
     assert "build" in r.stdout
     assert "test" in r.stdout
@@ -37,86 +38,95 @@ def test_scope_group_lists_sub_aliases(runner):
 
 
 def test_scope_file_root_lists_every_alias(runner):
-    runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"test": "echo t"}})
-    r = runner.run("alias.run", "alias@ops")
+    path = runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"test": "echo t"}})
+    r = runner.run("alias.run", str(path))
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk alias.run alias@ops [SUB_ALIAS] [ARGS]..." in r.stdout
+    assert "Usage: byk alias.run ~/.byk/alias/ops.byk.json [SUB_ALIAS] [ARGS]..." in r.stdout
     assert "build" in r.stdout
     assert "dev" in r.stdout
 
 
 def test_scope_group_help_flags(runner):
-    runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
+    path = runner.prepare_alias_json("ops", {"dev": {"build": "echo build"}})
     for flag in ("-h", "--help"):
-        r = runner.run("alias.run", "alias@ops", "dev", flag)
+        r = runner.run("alias.run", str(path), "dev", flag)
         assert r.returncode == 0, r.stderr
-        assert "Usage: byk alias.run alias@ops dev [SUB_ALIAS] [ARGS]..." in r.stdout
+        assert (
+            "Usage: byk alias.run ~/.byk/alias/ops.byk.json dev [SUB_ALIAS] [ARGS]..."
+            in r.stdout
+        )
 
 
 def test_scope_leaf_keeps_help_flag_as_argument(runner):
-    runner.prepare_alias_json("ops", {"hello": "echo hello ${...args}"})
-    r = runner.run("alias.run", "alias@ops", "hello", "-h")
+    path = runner.prepare_alias_json("ops", {"hello": "echo hello ${...args}"})
+    r = runner.run("alias.run", str(path), "hello", "-h")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello -h"
 
 
 def test_scope_anonymous_file(runner, tmp_path):
     (tmp_path / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
-    r = runner.run("alias.run", "work@", "build", cwd=str(tmp_path))
+    r = runner.run("alias.run", str(tmp_path), "build")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "anon"
 
 
-def test_scope_abbreviated_domain(runner):
+def test_scope_accepts_suffixless_and_tilde_paths(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
-    r = runner.run("alias.run", "a@ops", "build")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "build"
+
+    suffixless = runner.run("alias.run", "~/.byk/alias/ops", "build")
+    assert suffixless.returncode == 0, suffixless.stderr
+    assert suffixless.stdout.strip() == "build"
+
+    relative = runner.run("alias.run", "ops", "build", cwd=str(runner.byk_dir / "alias"))
+    assert relative.returncode == 0, relative.stderr
+    assert relative.stdout.strip() == "build"
 
 
 def test_scope_does_not_fall_back_to_merged(runner):
-    runner.prepare_alias_json("ops", {"other": "echo other"})
+    path = runner.prepare_alias_json("ops", {"other": "echo other"})
     runner.prepare_alias_json("public", {"build": "echo public"})
-    r = runner.run("alias.run", "alias@ops", "build")
+    r = runner.run("alias.run", str(path), "build")
     assert r.returncode == 1
-    assert "Alias not found in alias@ops: build" in r.stderr
+    assert "Alias not found in ~/.byk/alias/ops.byk.json: build" in r.stderr
     assert "public" not in r.stdout
 
 
 def test_scope_miss_suggests_siblings(runner):
-    runner.prepare_alias_json("ops", {"deploy": {"prod": "echo prod", "dev": "echo dev"}})
-    r = runner.run("alias.run", "alias@ops", "deploy", "prd")
+    path = runner.prepare_alias_json("ops", {"deploy": {"prod": "echo prod", "dev": "echo dev"}})
+    r = runner.run("alias.run", str(path), "deploy", "prd")
     assert r.returncode == 1
-    assert "Alias not found in alias@ops: deploy prd" in r.stderr
-    assert "alias@ops deploy prod" in r.stderr
+    assert "Alias not found in ~/.byk/alias/ops.byk.json: deploy prd" in r.stderr
+    assert "~/.byk/alias/ops.byk.json deploy prod" in r.stderr
 
 
 def test_scope_reaches_private_aliases(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "ops", {"scratch": {"--private": True, "--cmd": "echo scratch"}}
     )
     assert runner.run("scratch").returncode == 1
-    r = runner.run("alias.run", "alias@ops", "scratch")
+    r = runner.run("alias.run", str(path), "scratch")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "scratch"
 
 
 def test_scope_missing_file(runner):
-    r = runner.run("alias.run", "alias@nope", "build")
+    missing = runner.byk_dir / "alias" / "nope.byk.json"
+    r = runner.run("alias.run", str(missing), "build")
     assert r.returncode == 1
-    assert "Alias file not found: alias@nope" in r.stderr
+    assert "alias file not found" in r.stderr
 
 
-def test_scope_needs_a_domain(runner):
-    r = runner.run("alias.run", "ops", "build")
-    assert r.returncode == 1
-    assert "Invalid scope: ops" in r.stderr
-
-
-def test_scope_alone_requires_a_scope(runner):
+def test_scope_requires_a_path(runner):
     r = runner.run("alias.run")
     assert r.returncode == 1
-    assert "alias.run is missing required parameters: scope" in r.stderr
+    assert "alias.run is missing required parameters: path" in r.stderr
+
+
+def test_scope_empty_path_is_rejected(runner):
+    r = runner.run("alias.run", "", "build")
+    assert r.returncode == 1
+    assert "alias file path must not be empty" in r.stderr
 
 
 def test_dotted_form_is_gone(runner):
@@ -127,21 +137,16 @@ def test_dotted_form_is_gone(runner):
 
 
 def test_scope_child_keys_are_completed(runner):
-    runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
+    path = runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
     r = runner.run(
-        "cli.completion.candidates", "--after-space", "alias.run", "alias@ops", "dev"
+        "cli.completion.candidates", "--after-space", "alias.run", str(path), "dev"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "test"]
 
 
-def test_scope_value_completes_file_addresses(runner):
+def test_scope_value_completes_file_paths(runner):
     runner.prepare_alias_json("ops", {"build": "echo b"})
-    # 先补到 `@` 为止，和 `file` 一样分两次 TAB
     r = runner.run("cli.completion.candidates", "--after-space", "alias.run")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["work@", "alias@"]
-
-    r = runner.run("cli.completion.candidates", "alias.run", "alias@o")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["alias@ops"]
+    assert r.stdout.splitlines() == ["\x01files"]

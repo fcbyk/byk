@@ -195,6 +195,6 @@ def test_resolve_rejects_destroy_without_deleting(runner):
 
     result = runner.run("alias.resolve", "file", "alias@ops", "destroy")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr
     assert path.exists()

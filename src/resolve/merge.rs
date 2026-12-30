@@ -9,15 +9,14 @@ use super::scan::scan_alias_files;
 use crate::model::PathLayout;
 use crate::model::{AliasFile, Description, MergedConfig, MergedNode, Mode, ResolvedAlias};
 use crate::resolve::{
-    Diagnostic, DiagnosticReport, Level, apply_inherited, build_builtin_table, is_alias_value,
-    parse_paths, parse_private, to_alias_definition, to_alias_value,
+    DiagnosticReport, apply_inherited, build_builtin_table, is_alias_value, parse_paths,
+    parse_private, to_alias_definition, to_alias_value,
 };
-use crate::utils::path::canonical;
+use crate::utils::path::{canonical, display_path};
 
 /// 深度合并上下文，打包所有跨递归传递的参数。
 #[derive(Copy, Clone)]
 struct MergeContext<'a> {
-    file_label: &'a str,
     source_path: Option<&'a Path>,
     inherited_cwd: Option<&'a str>,
     inherited_mode: Option<Mode>,
@@ -85,7 +84,6 @@ fn deep_merge_dict(
                     let entry = target.entry(key.clone()).or_default();
                     entry.alias = Some(ResolvedAlias {
                         definition,
-                        source: ctx.file_label.to_string(),
                         source_path: ctx.source_path.map(|p| p.to_path_buf()),
                         paths: alias_paths.clone(),
                     });
@@ -133,8 +131,8 @@ fn deep_merge_dict(
 pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
     let mut merged: MergedConfig = HashMap::new();
     for f in files {
+        let file_source = display_path(&f.path);
         let ctx = MergeContext {
-            file_label: &f.label,
             source_path: Some(f.path.as_path()),
             inherited_cwd: f.inherited_cwd.as_deref(),
             inherited_mode: f.inherited_mode,
@@ -145,25 +143,25 @@ pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
         let mut tree: MergedConfig = HashMap::new();
         deep_merge_dict(&mut tree, &f.aliases, &ctx);
         prune_empty(&mut tree);
-        merge_tree(&mut merged, &tree, &f.label);
+        merge_tree(&mut merged, &tree, &file_source);
     }
     prune_empty(&mut merged);
     merged
 }
 
 /// 把一个文件的剪枝结果并进公共树；分组取并集，叶子重复即冲突。
-fn merge_tree(target: &mut MergedConfig, incoming: &MergedConfig, file_label: &str) {
+fn merge_tree(target: &mut MergedConfig, incoming: &MergedConfig, file_source: &str) {
     for (key, node) in incoming {
-        merge_node(target.entry(key.clone()).or_default(), node, file_label);
+        merge_node(target.entry(key.clone()).or_default(), node, file_source);
     }
 }
 
-fn merge_node(target: &mut MergedNode, incoming: &MergedNode, file_label: &str) {
+fn merge_node(target: &mut MergedNode, incoming: &MergedNode, file_source: &str) {
     let had_alias = target.alias.is_some();
     let had_children = !target.children.is_empty();
 
-    if !target.sources.iter().any(|source| source == file_label) {
-        target.sources.push(file_label.to_string());
+    if !target.sources.iter().any(|source| source == file_source) {
+        target.sources.push(file_source.to_string());
     }
     // 只要被第二个文件贡献过，分组描述就不再代表唯一来源。
     if target.sources.len() > 1 {
@@ -185,7 +183,7 @@ fn merge_node(target: &mut MergedNode, incoming: &MergedNode, file_label: &str) 
         if had_alias {
             target.conflicted = true;
         }
-        merge_tree(&mut target.children, &incoming.children, file_label);
+        merge_tree(&mut target.children, &incoming.children, file_source);
     }
 }
 
@@ -243,34 +241,10 @@ pub(crate) fn load_merged_aliases_at(
 fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
     // 内置变量在扫描期展开：byk_dir / work_dir 固定，file_dir 由扫描阶段逐文件注入
     let vars = build_builtin_table(&layout.root_dir, cwd);
-    let scans: Vec<_> = layout
-        .sources(cwd)
-        .iter()
-        .map(|source| scan_alias_files(source, &vars))
-        .collect();
+    let scan = scan_alias_files(&layout.alias_dir(), &vars);
 
-    let mut seen_paths: HashSet<PathBuf> = HashSet::new();
-    let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
-    let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    let mut files: Vec<AliasFile> = Vec::new();
-
-    // 同一批文件可能被扫两次（例如 cwd 恰好是某个域的根），诊断按规范化路径去重。
-    for scan in scans {
-        for path in &scan.seen {
-            seen_paths.insert(canonical(path));
-        }
-        for diagnostic in scan.diagnostics {
-            let key = (
-                canonical(&diagnostic.path),
-                diagnostic.level,
-                diagnostic.message.clone(),
-            );
-            if seen_diagnostics.insert(key) {
-                diagnostics.push(diagnostic);
-            }
-        }
-        files.extend(scan.files);
-    }
+    let seen_paths: HashSet<PathBuf> = scan.seen.iter().map(|path| canonical(path)).collect();
+    let mut diagnostics = scan.diagnostics;
     diagnostics.sort_by(|a, b| {
         a.path
             .cmp(&b.path)
@@ -278,7 +252,8 @@ fn scan_at(layout: &PathLayout, cwd: &Path) -> ScannedAliases {
             .then(a.message.cmp(&b.message))
     });
     // 合并结果与顺序无关，但列文件/补全的展示要保持固定顺序。
-    files.sort_by(|a, b| a.label.cmp(&b.label));
+    let mut files = scan.files;
+    files.sort_by(|a, b| a.path.cmp(&b.path));
 
     ScannedAliases {
         files,
@@ -297,32 +272,18 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     }
 }
 
-/// 合并入口：一份内容可能以多个身份被扫到（cwd 就是域根，或链接文件指向 cwd 里的文件），
-/// 合并只做一次，否则同一条别名会被误判成「多个文件定义」。
+/// 合并入口：链接文件与目标可能指向同一份内容，合并只做一次。
 fn merge_at(files: &[AliasFile]) -> MergedConfig {
     build_merged_aliases(&dedupe_by_source(files))
 }
 
-/// `AliasFile.path` 已是链接目标，规范化后相同即同一份内容；身份优先保留
-/// `prefer_on_duplicate` 的来源，其余按标签顺序取第一个（扫描结果已按标签排好）。
+/// `AliasFile.path` 是实际文件路径（链接指向目标），规范化后相同即同一份内容；
+/// 按路径顺序取第一个（扫描结果已按路径排好）。
 fn dedupe_by_source(files: &[AliasFile]) -> Vec<AliasFile> {
-    let preferred_sources: HashSet<PathBuf> = files
-        .iter()
-        .filter(|file| file.prefer_on_duplicate)
-        .map(|file| canonical(&file.path))
-        .collect();
-
     let mut seen: HashSet<PathBuf> = HashSet::new();
     files
         .iter()
-        .filter(|file| {
-            let source = canonical(&file.path);
-            // 优先来源已占位：这个别名只留给按文件调用，不参与合并。
-            if !file.prefer_on_duplicate && preferred_sources.contains(&source) {
-                return false;
-            }
-            seen.insert(source)
-        })
+        .filter(|file| seen.insert(canonical(&file.path)))
         .cloned()
         .collect()
 }
@@ -450,13 +411,15 @@ mod tests {
     use crate::resolve::render_command;
     use std::fs;
 
-    /// 构造一个 root/alias 布局，返回 (临时目录, 布局, 工作目录)
+    /// 构造一个只含 base 的布局，返回 (临时目录, 布局, base 别名目录)
+    ///
+    /// 合并空间现在只扫 base；测试把别名文件写到 base（返回的第三个值），
+    /// 模拟用户以前写在当前目录里的文件。
     fn project() -> (tempfile::TempDir, PathLayout, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().join("alias");
-        let cwd = tmp.path().join("proj");
+        let cwd = alias_dir.clone();
         fs::create_dir_all(&alias_dir).unwrap();
-        fs::create_dir_all(&cwd).unwrap();
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir);
         (tmp, layout, cwd)
     }
@@ -464,7 +427,6 @@ mod tests {
     fn make_alias(cmd: &str) -> ResolvedAlias {
         ResolvedAlias {
             definition: to_alias_definition(&AliasValue::Str(cmd.into())),
-            source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
         }
@@ -698,8 +660,6 @@ mod tests {
             serde_json::Value::String("make build".into()),
         );
         let files = vec![AliasFile {
-            label: "work@test".into(),
-            prefer_on_duplicate: true,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -720,8 +680,6 @@ mod tests {
             serde_json::Value::String("make build".into()),
         );
         let files = vec![AliasFile {
-            label: "work@test".into(),
-            prefer_on_duplicate: true,
             aliases,
             path: PathBuf::from("/fake/test.byk.json"),
             inherited_cwd: None,
@@ -904,7 +862,13 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("同名叶子应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(sources, vec!["alias@g", "work@p"]);
+        assert_eq!(
+            sources,
+            vec![
+                display_path(&layout.alias_dir().join("g.byk.json")),
+                display_path(&layout.alias_dir().join("p.byk.json")),
+            ]
+        );
     }
 
     #[test]
@@ -925,7 +889,13 @@ mod tests {
         let (path, sources) =
             conflict_of(&merged, &["aaa", "bbb", "ccc", "ddd"]).expect("bbb 应冲突");
         assert_eq!(path, "aaa.bbb");
-        assert_eq!(sources, vec!["alias@g", "work@p"]);
+        assert_eq!(
+            sources,
+            vec![
+                display_path(&layout.alias_dir().join("g.byk.json")),
+                display_path(&layout.alias_dir().join("p.byk.json")),
+            ]
+        );
     }
 
     #[test]
@@ -944,7 +914,13 @@ mod tests {
         assert!(node.conflicted);
         let (path, sources) = conflict_of(&merged, &["dev"]).expect("叶子与分组同名应冲突");
         assert_eq!(path, "dev");
-        assert_eq!(sources, vec!["alias@g", "work@p"]);
+        assert_eq!(
+            sources,
+            vec![
+                display_path(&layout.alias_dir().join("g.byk.json")),
+                display_path(&layout.alias_dir().join("p.byk.json")),
+            ]
+        );
     }
 
     #[test]
@@ -1003,8 +979,17 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolved(&merged, &["dev"]).unwrap();
-        assert_eq!(resolved.source, "alias@g", "private 文件不应参与合并");
-        assert!(files.iter().any(|f| f.label == "work@p"));
+        let g = layout.alias_dir().join("g.byk.json");
+        assert_eq!(
+            resolved.source_path.as_deref(),
+            Some(g.as_path()),
+            "private 文件不应参与合并"
+        );
+        assert!(
+            files
+                .iter()
+                .any(|f| f.path == layout.alias_dir().join("p.byk.json"))
+        );
     }
 
     #[test]
@@ -1055,7 +1040,11 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
         assert!(merged.is_empty(), "整份 private 文件的合并树应为空");
-        assert!(files.iter().any(|f| f.label == "work@p"));
+        assert!(
+            files
+                .iter()
+                .any(|f| f.path == layout.alias_dir().join("p.byk.json"))
+        );
     }
 
     #[test]
@@ -1137,7 +1126,7 @@ mod tests {
     }
 
     #[test]
-    fn alias_dir_as_cwd_merges_once_via_work_identity() {
+    fn merge_scans_only_the_base_directory() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
         fs::write(alias_dir.join("f.byk.json"), r#"{"hi": "echo hi"}"#).unwrap();
@@ -1145,20 +1134,19 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 两个身份都保留：work@f 与 alias@f 都能通过 `alias.run work@file key` 调用同一个文件
-        assert_eq!(files.len(), 2);
-        assert!(files.iter().any(|f| f.label == "work@f"));
-        assert!(files.iter().any(|f| f.label == "alias@f"));
+        // 即使 cwd 就是 base，也只扫出一个来源身份。
+        let f = alias_dir.join("f.byk.json");
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, f);
 
-        // 合并只发生一次，统一保留 work 身份
         let resolved = resolved(&merged, &["hi"]).unwrap();
-        assert_eq!(resolved.source, "work@f");
+        assert_eq!(resolved.source_path.as_deref(), Some(f.as_path()));
     }
 
     #[test]
     fn a_link_file_and_its_target_merge_once() {
         let (_tmp, layout, cwd) = project();
-        // cwd 的匿名文件是 work@；域里的链接文件指向它，内容只有一份。
+        // base 里的匿名文件与链接文件指向同一份内容。
         let target = cwd.join(".byk.json");
         fs::write(&target, r#"{"sprout": "echo sprout"}"#).unwrap();
         fs::write(
@@ -1169,18 +1157,21 @@ mod tests {
 
         let (merged, files) = load_merged_aliases_at(&layout, &cwd);
 
-        // 两个身份都在，`alias.run alias@sprout sprout` 依然可达
+        // 两个文件身份都在，`alias.run <路径> sprout` 依然可达
         assert_eq!(files.len(), 2);
-        assert!(files.iter().any(|f| f.label == "alias@sprout"));
-        assert!(files.iter().any(|f| f.label == "work@"));
+        let target_path = canonical(&target);
+        assert!(files.iter().all(|f| canonical(&f.path) == target_path));
 
-        // 但同一份内容不参与两次合并，因此不构成冲突
+        // 但同一份内容不参与两次合并，因此不构成冲突；按扫描文件名顺序保留匿名文件
         let resolved = resolved(&merged, &["sprout"]).expect("同一份内容不应冲突");
-        assert_eq!(resolved.source, "work@");
+        assert_eq!(
+            resolved.source_path.as_deref().map(canonical).as_deref(),
+            Some(target_path.as_path())
+        );
     }
 
     #[test]
-    fn alias_dir_as_cwd_with_a_link_inside_merges_once() {
+    fn a_link_inside_the_base_merges_once() {
         let tmp = tempfile::tempdir().unwrap();
         let alias_dir = tmp.path().to_path_buf();
         let target = alias_dir.join("target.byk.json");
@@ -1190,11 +1181,16 @@ mod tests {
         let layout = PathLayout::from_dirs(tmp.path().to_path_buf(), alias_dir.clone());
         let (merged, files) = load_merged_aliases_at(&layout, &alias_dir);
 
-        // 一份内容扫出四个身份（work@ / alias@ × target / link），合并只做一次；
-        // 同源的多个 work 身份按 key 顺序取第一个。
-        assert_eq!(files.len(), 4);
+        // 同一份内容被 target 与 link 各扫一次，合并只做一次；
+        // 同源文件按扫描文件名顺序取第一个（link 在 target 前）。
+        let target_path = canonical(&target);
+        assert_eq!(files.len(), 2);
+        assert!(files.iter().all(|f| canonical(&f.path) == target_path));
         let resolved = resolved(&merged, &["hi"]).expect("同一份内容不应冲突");
-        assert_eq!(resolved.source, "work@link");
+        assert_eq!(
+            resolved.source_path.as_deref().map(canonical).as_deref(),
+            Some(target_path.as_path())
+        );
     }
 
     #[test]
@@ -1212,6 +1208,9 @@ mod tests {
 
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolved(&merged, &["build"]).expect("同一目标的两个链接不应冲突");
-        assert_eq!(resolved.source, "alias@a");
+        assert_eq!(
+            resolved.source_path.as_deref(),
+            Some(canonical(&target).as_path())
+        );
     }
 }

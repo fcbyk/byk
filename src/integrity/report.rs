@@ -5,8 +5,8 @@ use std::path::Path;
 use colored::Colorize;
 
 use crate::i18n::{tr, trf};
-use crate::model::PathLayout;
 use crate::utils::path::display_path;
+use crate::utils::quote;
 
 use super::{
     CheckResult, Diff, FileRecord, LockFileFailure, Verified, check_dir, format_local_timestamp,
@@ -14,6 +14,24 @@ use super::{
 };
 
 const HASH_PREFIX_LEN: usize = 20;
+
+/// 提示里可直接复制的 hash 子命令：带上目标目录，`~` 前缀保持可展开。
+pub(crate) fn command_hint(function: &str, dir: &Path) -> String {
+    let shown = display_path(dir);
+    let bare = shown
+        .strip_prefix('~')
+        .unwrap_or(&shown)
+        .bytes()
+        .all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(
+                    byte,
+                    b'-' | b'_' | b'.' | b'/' | b':' | b'=' | b'@' | b'+' | b','
+                )
+        });
+    let arg = if bare { shown } else { quote::quote(&shown) };
+    format!("byk cli.hash.{function} {arg}")
+}
 
 fn short(hash: &str) -> &str {
     let end = hash.len().min(HASH_PREFIX_LEN);
@@ -23,9 +41,9 @@ fn short(hash: &str) -> &str {
 /// 主帮助页的 `Hash:` 行；关闭时不算任何哈希，锁文件校验失败时短路。
 ///
 /// 标签与 `Usage:` 同为绿色粗体，哈希与时间保持普通颜色；只有冲突提示标黄。
-pub(crate) fn hash_line(layout: &PathLayout) -> String {
+pub(crate) fn hash_line(dir: &Path) -> String {
     let label = tr!("Hash:", "哈希:").green().bold();
-    match check_dir(&layout.alias_dir()) {
+    match check_dir(dir) {
         CheckResult::Off => format!("{} {}", label, tr!("unlocked", "未锁定")),
         CheckResult::LockFileFailed(_) => format!(
             "{} {}",
@@ -62,7 +80,7 @@ pub(crate) fn hash_line(layout: &PathLayout) -> String {
     }
 }
 
-fn lock_failure_text(failure: &LockFileFailure) -> String {
+fn lock_failure_text(failure: &LockFileFailure, dir: &Path) -> String {
     let lines = [
         trf!(
             "Lock file verification failed: {}",
@@ -70,11 +88,12 @@ fn lock_failure_text(failure: &LockFileFailure) -> String {
             display_path(&failure.path)
         ),
         trf!("Reason: {}", "原因: {}", failure.reason),
-        tr!(
-            "Hint: run `byk cli.hash.update` to rebuild it, or `byk cli.hash.remove` to delete it.",
-            "提示：运行 `byk cli.hash.update` 重建锁文件，或运行 `byk cli.hash.remove` 删除它。"
-        )
-        .to_string(),
+        trf!(
+            "Hint: run `{}` to rebuild it, or `{}` to delete it.",
+            "提示：运行 `{}` 重建锁文件，或运行 `{}` 删除它。",
+            command_hint("update", dir),
+            command_hint("remove", dir)
+        ),
     ];
     lines.join("\n")
 }
@@ -137,7 +156,7 @@ fn verified_info(verified: &Verified, dir: &Path) -> String {
     output
 }
 
-fn verified_conflict(verified: &Verified) -> String {
+fn verified_conflict(verified: &Verified, dir: &Path) -> String {
     let mut output = tr!("Integrity verification failed!\n\n", "完整性校验失败！\n\n").to_string();
     let differences = diff_text(&verified.diff);
     if !differences.is_empty() {
@@ -162,9 +181,11 @@ fn verified_conflict(verified: &Verified) -> String {
         "生成时间: {}\n",
         format_local_timestamp(verified.lock.generated_at)
     ));
-    output.push_str(tr!(
-        "Hint: run `byk cli.hash.update` to accept the current files, or `byk cli.hash.remove` (confirmation required) to delete the lock.\n",
-        "提示：运行 `byk cli.hash.update` 接受当前文件，或运行 `byk cli.hash.remove`（需要确认）删除哈希锁。\n"
+    output.push_str(&trf!(
+        "Hint: run `{}` to accept the current files, or `{}` (confirmation required) to delete the lock.\n",
+        "提示：运行 `{}` 接受当前文件，或运行 `{}`（需要确认）删除哈希锁。\n",
+        command_hint("update", dir),
+        command_hint("remove", dir)
     ));
     output
 }
@@ -190,32 +211,35 @@ fn diff_summary(diff: &Diff) -> String {
     }
 }
 
-fn verify_hint() -> &'static str {
-    tr!(
-        "Run `byk cli.hash.verify` for details.",
-        "运行 `byk cli.hash.verify` 查看详情。"
+fn verify_hint(dir: &Path) -> String {
+    trf!(
+        "Run `{}` for details.",
+        "运行 `{}` 查看详情。",
+        command_hint("verify", dir)
     )
 }
 
-fn remove_hint() -> &'static str {
-    tr!(
-        "To remove the lock, run `byk cli.hash.remove`.",
-        "要移除哈希锁，运行 `byk cli.hash.remove`。"
+fn remove_hint(dir: &Path) -> String {
+    trf!(
+        "To remove the lock, run `{}`.",
+        "要移除哈希锁，运行 `{}`。",
+        command_hint("remove", dir)
     )
 }
 
 /// 拦截页只有五行：黄色粗体的结论、一句原因、三条恢复入口。
-fn block(first: &str, detail: &str, accept_hint: &str) -> String {
+fn block(dir: &Path, first: &str, detail: &str, accept_hint: &str) -> String {
     format!(
         "{}\n{detail}\n\n{}\n{accept_hint}\n{}",
         first.yellow().bold(),
-        verify_hint(),
-        remove_hint()
+        verify_hint(dir),
+        remove_hint(dir)
     )
 }
 
-fn lock_file_failure_block() -> String {
+fn lock_file_failure_block(dir: &Path) -> String {
     block(
+        dir,
         tr!(
             "Alias execution blocked: the lock file could not be verified.",
             "别名执行被拦截：锁文件校验失败。"
@@ -224,20 +248,22 @@ fn lock_file_failure_block() -> String {
             "It may be invalid or changed by another program.",
             "它可能无效，或被其他程序改动过。"
         ),
-        tr!(
-            "If the lock file was changed legitimately, run `byk cli.hash.update`.",
-            "如果锁文件的变更是合法的，运行 `byk cli.hash.update`。"
+        &trf!(
+            "If the lock file was changed legitimately, run `{}`.",
+            "如果锁文件的变更是合法的，运行 `{}`。",
+            command_hint("update", dir)
         ),
     )
 }
 
 /// 别名执行入口被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
-pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
+pub(crate) fn route_block(result: &CheckResult, dir: &Path) -> Option<String> {
     match result {
         CheckResult::Off => None,
-        CheckResult::LockFileFailed(_) => Some(lock_file_failure_block()),
+        CheckResult::LockFileFailed(_) => Some(lock_file_failure_block(dir)),
         CheckResult::Verified(verified) if verified.consistent => None,
         CheckResult::Verified(verified) => Some(block(
+            dir,
             &trf!(
                 "Alias execution blocked: protected files changed ({}).",
                 "别名执行被拦截：受保护的文件有变更（{}）。",
@@ -247,9 +273,10 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
                 "They may have been modified or tampered with by another program.",
                 "它们可能被修改，或被其他程序篡改。"
             ),
-            tr!(
-                "If the changes are legitimate, run `byk cli.hash.update`.",
-                "如果这些变更是合法的，运行 `byk cli.hash.update`。"
+            &trf!(
+                "If the changes are legitimate, run `{}`.",
+                "如果这些变更是合法的，运行 `{}`。",
+                command_hint("update", dir)
             ),
         )),
     }
@@ -259,15 +286,18 @@ pub(crate) fn route_block(result: &CheckResult) -> Option<String> {
 pub(crate) fn verify_report(result: &CheckResult, dir: &Path) -> (String, i32) {
     match result {
         CheckResult::Off => (tr!("Hash: unlocked\n", "哈希: 未锁定\n").to_string(), 0),
-        CheckResult::LockFileFailed(failure) => (format!("{}\n", lock_failure_text(failure)), 1),
+        CheckResult::LockFileFailed(failure) => {
+            (format!("{}\n", lock_failure_text(failure, dir)), 1)
+        }
         CheckResult::Verified(verified) if verified.consistent => (verified_info(verified, dir), 0),
-        CheckResult::Verified(verified) => (verified_conflict(verified), 1),
+        CheckResult::Verified(verified) => (verified_conflict(verified, dir), 1),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::PathLayout;
     use std::fs;
 
     fn strip_ansi(text: &str) -> String {
@@ -301,7 +331,10 @@ mod tests {
     fn hash_line_is_plain_by_default() {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
-        assert_eq!(strip_ansi(&hash_line(&layout)), "Hash: unlocked");
+        assert_eq!(
+            strip_ansi(&hash_line(&layout.alias_dir())),
+            "Hash: unlocked"
+        );
     }
 
     #[test]
@@ -315,17 +348,20 @@ mod tests {
         let (_, bytes) = super::super::snapshot_bytes(&dir, 1_800_000_000).unwrap();
         fs::write(lock_path(&dir), bytes).unwrap();
 
-        let locked = strip_ansi(&hash_line(&layout));
+        let locked = strip_ansi(&hash_line(&layout.alias_dir()));
         assert!(locked.starts_with("Hash: locked "), "{locked}");
 
         fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
-        let conflict = strip_ansi(&hash_line(&layout));
+        let conflict = strip_ansi(&hash_line(&layout.alias_dir()));
         assert!(conflict.ends_with("(conflict)"), "{conflict}");
     }
 
     #[test]
     fn block_messages_point_to_new_commands() {
-        let text = strip_ansi(&lock_file_failure_block());
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("proj");
+        fs::create_dir_all(&dir).unwrap();
+        let text = strip_ansi(&lock_file_failure_block(&dir));
         assert!(
             text.contains("the lock file could not be verified."),
             "{text}"
@@ -333,7 +369,20 @@ mod tests {
         assert!(text.contains("byk cli.hash.verify"), "{text}");
         assert!(text.contains("byk cli.hash.update"), "{text}");
         assert!(text.contains("byk cli.hash.remove"), "{text}");
+        assert!(text.contains(&display_path(&dir)), "{text}");
         assert!(!text.contains("rebuild"), "{text}");
         assert!(!text.contains("unlock"), "{text}");
+    }
+
+    #[test]
+    fn command_hint_keeps_home_tilde_unquoted_and_quotes_spaces() {
+        assert_eq!(
+            command_hint("update", Path::new("/home/user/.byk/alias")),
+            "byk cli.hash.update /home/user/.byk/alias"
+        );
+        assert_eq!(
+            command_hint("remove", Path::new("/tmp/my dir")),
+            "byk cli.hash.remove '/tmp/my dir'"
+        );
     }
 }

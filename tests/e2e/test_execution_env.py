@@ -279,8 +279,8 @@ def test_mode_silent_group_level_inherited(runner):
 
 def test_mode_silent_applies_to_scope(runner):
     """`alias.run` 调用同样受 --mode 影响"""
-    runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
-    r = runner.run("alias.run", "alias@env", "hi")
+    path = runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
+    r = runner.run("alias.run", str(path), "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 

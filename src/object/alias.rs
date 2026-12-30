@@ -37,13 +37,13 @@ mod tests {
         let text = strip_ansi(&help::render(&ALIAS));
 
         assert!(text.contains("alias.help()"), "{text}");
+        assert!(text.contains("alias.base(path?: string)"), "{text}");
         assert!(
-            text.contains("alias.check(format: text | json = text)"),
+            text.contains("alias.check(path?: string, format: text | json = text)"),
             "{text}"
         );
-        assert!(text.contains("alias.resolve(...args: string[])"), "{text}");
         assert!(
-            text.contains("alias.legacyResolve(...args: string[])"),
+            text.contains("alias.resolve(path: string, ...args: string[])"),
             "{text}"
         );
         assert!(text.contains("alias.list(limit?: number)"), "{text}");
@@ -53,16 +53,10 @@ mod tests {
         );
         assert!(text.contains("alias.file(...args: string[])"), "{text}");
         assert!(
-            text.contains("alias.run(scope: string, ...args: string[])"),
+            text.contains("alias.run(path: string, ...args: string[])"),
             "{text}"
         );
         assert!(!text.contains("alias.domain"), "{text}");
-        assert!(
-            text.contains(
-                "# Key form: DOMAIN@NAME.alias.path; prints the resolution result when it matches"
-            ),
-            "{text}"
-        );
     }
 
     #[test]

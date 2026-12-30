@@ -116,7 +116,7 @@ def test_invalid_lang_falls_back_to_auto(runner):
 
 
 def test_alias_desc_follows_lang(runner, tmp_path):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "i18n",
         {
             "build": {"--cmd": "echo build", "--desc": {"zh": "构建", "en": "Build"}},
@@ -130,7 +130,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run("alias.resolve", "build", cwd=str(tmp_path))
+    r = runner.run("alias.resolve", str(path), "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -141,7 +141,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run("alias.resolve", "build", cwd=str(tmp_path))
+    r = runner.run("alias.resolve", str(path), "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
@@ -165,15 +165,15 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("alias.help")
     assert r.returncode == 0, r.stderr
-    assert "alias.resolve(...args: string[])" in r.stdout
-    assert "解析命令行参数但不执行" in r.stdout
+    assert "alias.resolve(path: string, ...args: string[])" in r.stdout
+    assert "解析一个别名文件里的别名但不执行" in r.stdout
 
     r = runner.run("cli.hash.help")
     assert r.returncode == 0, r.stderr
-    assert "hash.lock()" in r.stdout
-    assert "hash.update(yes: boolean = false)" in r.stdout
-    assert "按当前别名文件重建 alias 域哈希锁文件" in r.stdout
-    assert "查看 alias 域哈希锁状态" in r.stdout
+    assert "hash.lock(path?: string)" in r.stdout
+    assert "hash.update(path?: string, yes: boolean = false)" in r.stdout
+    assert "按当前别名文件重建指定目录的哈希锁文件" in r.stdout
+    assert "查看指定目录的哈希锁状态" in r.stdout
 
     r = runner.run("cli.completion.status")
     assert r.returncode == 0, r.stderr

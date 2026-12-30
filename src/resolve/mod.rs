@@ -6,6 +6,7 @@ mod check;
 mod deps_dir;
 mod diagnostic;
 mod file_path;
+mod file_ref;
 mod format;
 mod inherit;
 mod lookup;
@@ -16,9 +17,12 @@ mod validate;
 mod vars;
 
 pub use crate::model::to_alias_definition;
-pub(crate) use address::{FileAddress, load_file, parse_file_address, parse_scope};
+pub(crate) use address::load_file_at_path;
 pub(crate) use check::check_dirs;
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
+pub(crate) use file_ref::locate_alias_file;
+#[cfg(test)]
+pub(crate) use file_ref::{ends_with_separator, is_dot_path, select_raw_source};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
     is_metadata_key, is_valid_clone, is_valid_private, normalize_command_arrays, parse_clone,
@@ -26,11 +30,11 @@ pub(crate) use format::{
     validate_filename,
 };
 pub(crate) use inherit::apply_inherited;
-pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_file, lookup_group};
+pub use lookup::{GroupView, LookupFailure, LookupMatch, lookup, lookup_file_path, lookup_group};
 #[cfg(test)]
 pub(crate) use merge::load_merged_aliases_report_at;
 pub use merge::{LoadedAliases, load_merged, load_merged_aliases_report};
-pub(crate) use scan::{list_alias_files, list_alias_paths};
+pub(crate) use scan::{list_alias_paths, resolve_alias_dir};
 #[cfg(test)]
 pub(crate) use summary::render_command;
 pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};

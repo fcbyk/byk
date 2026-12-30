@@ -1,62 +1,18 @@
-//! 文件地址解析：`<domain>@<file>` 只在入口层翻译成来源目录与文件名。
-//!
-//! 解析核心只按路径加载文件，不再认识域；域只负责把地址翻译成 `AliasSource`。
+//! 文件解析与环境构造：按路径加载别名文件，并在单文件作用域里下钻。
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
-use super::scan::load_alias_file;
+use super::scan::load_alias_file_at_path;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, AliasSource, MergedConfig, ResolvedAlias, Scope, build_file_label};
+use crate::model::{AliasFile, MergedConfig, ResolvedAlias};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
+use crate::utils::path::display_path;
 
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
-
-/// 已翻译的文件地址：域已经变成来源（目录 + 标签 + 策略），核心只认这个结构。
-#[derive(Clone, Debug)]
-pub struct FileAddress {
-    pub(crate) source: AliasSource,
-    pub(crate) stem: String,
-    /// 展示与诊断标签：`alias@ops`；不用于定位路径。
-    pub(crate) label: String,
-}
-
-impl FileAddress {
-    /// 把语法层解析出的域与文件名翻译成来源；域 → 目录的唯一翻译发生在这里。
-    pub(crate) fn new(layout: &PathLayout, scope: &Scope, stem: &str) -> Option<Self> {
-        let source = layout.source_of(scope)?;
-        let label = build_file_label(stem, source.label);
-        Some(Self {
-            source,
-            stem: stem.to_string(),
-            label,
-        })
-    }
-
-    /// 目标文件路径：`<来源目录>/<stem>.byk.json`，空 stem 为 `.byk.json`。
-    pub(crate) fn path(&self) -> PathBuf {
-        if self.stem.is_empty() {
-            self.source.dir.join(".byk.json")
-        } else {
-            self.source.dir.join(format!("{}.byk.json", self.stem))
-        }
-    }
-}
-
-/// 文件地址写法 → `(域, 文件名)`；文件名按现有规则校验。
-pub(crate) fn parse_scope(value: &str) -> Option<(Scope, String)> {
-    let (scope, stem) = Scope::parse(value)?;
-    validate_filename(stem).then(|| (scope, stem.to_string()))
-}
-
-/// 文件地址写法 → 已翻译地址（域 → 来源目录 + 文件名）。
-pub(crate) fn parse_file_address(layout: &PathLayout, value: &str) -> Option<FileAddress> {
-    let (scope, stem) = parse_scope(value)?;
-    FileAddress::new(layout, &scope, &stem)
-}
 
 /// 文件作用域查找结果。
 pub enum ScopedLookup {
@@ -68,7 +24,7 @@ pub enum ScopedLookup {
     },
     /// 命中的是分组：不执行，交给终端列子别名。
     Group {
-        /// 用法行里的路径，形如 `alias.run work@ops deploy`。
+        /// 用法行里的路径，形如 `alias.run <文件路径> deploy`。
         path: String,
         children: MergedConfig,
     },
@@ -94,16 +50,44 @@ pub enum LoadFailure {
     Failed(String),
 }
 
-/// 按已翻译地址加载目标文件；只按路径找文件，不再从标签反解域。
-pub fn load_file(layout: &PathLayout, address: &FileAddress) -> Result<AliasFile, LoadFailure> {
-    if !validate_filename(&address.stem) {
-        return Err(LoadFailure::NotFound);
+/// 按实际路径加载任意别名文件；展示/来源标签取文件路径（家目录缩成 `~`）。
+pub fn load_file_at_path(layout: &PathLayout, path: &Path) -> Result<AliasFile, LoadFailure> {
+    inspect_file(path)?;
+    let valid_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".byk.json"))
+        .is_some_and(validate_filename);
+    if !valid_name {
+        return Err(LoadFailure::Failed(trf!(
+            "not an alias file: {} (expected <name>.byk.json)",
+            "不是别名文件：{}（应为 <name>.byk.json）",
+            path.display()
+        )));
     }
+    let vars = builtin_vars(layout);
+    let mut diagnostics = Vec::new();
+    let file = load_alias_file_at_path(path, &vars, &mut diagnostics);
+    finish_load(file, diagnostics)
+}
 
+fn builtin_vars(layout: &PathLayout) -> crate::resolve::VarTable {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let path = address.path();
+    build_builtin_table(&layout.root_dir, &cwd)
+}
 
-    let metadata = match std::fs::symlink_metadata(&path) {
+fn finish_load(
+    file: Option<AliasFile>,
+    diagnostics: Vec<Diagnostic>,
+) -> Result<AliasFile, LoadFailure> {
+    match file {
+        Some(file) => Ok(file),
+        None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
+    }
+}
+
+fn inspect_file(path: &Path) -> Result<(), LoadFailure> {
+    let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(LoadFailure::NotFound),
         Err(e) => {
@@ -117,7 +101,7 @@ pub fn load_file(layout: &PathLayout, address: &FileAddress) -> Result<AliasFile
     };
 
     if metadata.file_type().is_symlink() {
-        match std::fs::metadata(&path) {
+        match std::fs::metadata(path) {
             Ok(target) if target.is_file() => {}
             Ok(_) => {
                 return Err(LoadFailure::Failed(trf!(
@@ -127,7 +111,7 @@ pub fn load_file(layout: &PathLayout, address: &FileAddress) -> Result<AliasFile
                 )));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let target = std::fs::read_link(&path)
+                let target = std::fs::read_link(path)
                     .map(|target| target.display().to_string())
                     .unwrap_or_else(|_| "unknown".to_string());
                 return Err(LoadFailure::Failed(trf!(
@@ -151,24 +135,21 @@ pub fn load_file(layout: &PathLayout, address: &FileAddress) -> Result<AliasFile
             path.display()
         )));
     }
+    Ok(())
+}
 
-    let vars = build_builtin_table(&layout.root_dir, &cwd);
-    let mut diagnostics = Vec::new();
-    match load_alias_file(&address.source, &address.stem, &vars, &mut diagnostics) {
-        Some(file) => Ok(file),
-        None => Err(LoadFailure::Failed(failure_reason(&diagnostics))),
+/// 按实际路径在单个文件里查找别名；标签取文件路径。
+pub fn resolve_file_at_path(layout: &PathLayout, path: &Path, tokens: &[String]) -> ScopedLookup {
+    let label = display_path(path);
+    match load_file_at_path(layout, path) {
+        Ok(file) => resolve_loaded(&file, &label, tokens),
+        Err(LoadFailure::NotFound) => ScopedLookup::FileNotFound,
+        Err(LoadFailure::Failed(reason)) => ScopedLookup::FileUnavailable { reason },
     }
 }
 
-/// 在单个文件里按空格段查找别名；空 `tokens` 落在文件根分组。
-pub fn resolve_file(layout: &PathLayout, address: &FileAddress, tokens: &[String]) -> ScopedLookup {
-    let file = match load_file(layout, address) {
-        Ok(file) => file,
-        Err(LoadFailure::NotFound) => return ScopedLookup::FileNotFound,
-        Err(LoadFailure::Failed(reason)) => return ScopedLookup::FileUnavailable { reason },
-    };
-
-    match resolve_file_path(&file, tokens) {
+fn resolve_loaded(file: &AliasFile, file_label: &str, tokens: &[String]) -> ScopedLookup {
+    match resolve_file_path(file, tokens) {
         Ok(FilePathTarget::Leaf {
             resolved,
             key,
@@ -179,11 +160,11 @@ pub fn resolve_file(layout: &PathLayout, address: &FileAddress, tokens: &[String
             remaining,
         },
         Ok(FilePathTarget::Group { path, children }) => ScopedLookup::Group {
-            path: usage_path(&address.label, &path),
+            path: usage_path(file_label, &path),
             children,
         },
         Err(FilePathError::NotFound { path, siblings }) => ScopedLookup::NotFound {
-            suggestions: suggestions(&address.label, &path, siblings),
+            suggestions: suggestions(file_label, &path, siblings),
             path: path.join(" "),
         },
         Err(FilePathError::Reserved { path }) => ScopedLookup::Reserved {
@@ -196,7 +177,7 @@ pub fn resolve_file(layout: &PathLayout, address: &FileAddress, tokens: &[String
     }
 }
 
-/// 分组页的用法行：`alias.run work@ops deploy`；空路径时只剩文件本身。
+/// 分组页的用法行：`alias.run <文件路径> deploy`；空路径时只剩文件本身。
 fn usage_path(file_label: &str, segments: &[String]) -> String {
     if segments.is_empty() {
         format!("alias.run {}", file_label)

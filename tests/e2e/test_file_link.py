@@ -44,7 +44,10 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
     assert index.read_text().endswith("\n")
     assert runner.run("hello", cwd=str(elsewhere)).stdout.strip() == "hi"
     assert runner.run("where", cwd=str(elsewhere)).stdout.strip() == "yes"
-    assert runner.run("alias.run", "alias@tools", "hello", cwd=str(elsewhere)).stdout.strip() == "hi"
+    assert (
+        runner.run("alias.run", str(index), "hello", cwd=str(elsewhere)).stdout.strip()
+        == "hi"
+    )
 
 
 def test_init_link_works_in_local_scope(runner, tmp_path):
@@ -55,13 +58,13 @@ def test_init_link_works_in_local_scope(runner, tmp_path):
     index = tmp_path / "tools.byk.json"
     assert result.returncode == 0, result.stderr
     assert link_target(index) == os.path.realpath(source)
-    assert runner.run("alias.run", "work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
-    assert runner.run("alias.run", "work@tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("alias.run", "tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("alias.run", "tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
 
-    # 链接和目标文件都在当前目录：同一份内容只合并一次，裸调用照常可用
+    # 本地文件不参与合并空间，必须显式指定路径
     bare = runner.run("hello", cwd=str(tmp_path))
-    assert bare.returncode == 0
-    assert bare.stdout.strip() == "hi"
+    assert bare.returncode == 1
+    assert "Alias not found" in bare.stderr
 
 
 def test_init_link_accepts_anonymous_alias_target(runner, tmp_path):
@@ -265,5 +268,5 @@ def test_link_is_completed_with_description(runner):
 def test_resolve_rejects_link(runner):
     result = runner.run("alias.resolve", "file", "alias@tools", "link")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr

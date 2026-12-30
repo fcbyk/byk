@@ -1,12 +1,15 @@
 //! 统一别名查找：合并空间按空格下钻；文件作用域查找只在一个文件里下钻。
 
-use super::address::{FileAddress, ScopedLookup, resolve_file};
+use std::path::Path;
+
+use super::address::{ScopedLookup, resolve_file_at_path};
 use super::merge::{
     MergedResolution, collect_merged_paths, load_merged, resolve_merged_group, resolve_merged_path,
 };
 use crate::i18n::trf;
 use crate::model::PathLayout;
 use crate::model::{MergedConfig, ResolvedAlias};
+use crate::utils::path::display_path;
 
 /// 命中的别名及其展示用 key 与未参与寻址的参数。
 pub struct LookupMatch {
@@ -147,13 +150,20 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     }
 }
 
-/// 在一个文件里查找：同一套下钻规则，根换成目标文件（按已翻译地址定位）。
-pub fn lookup_file(
+/// 按实际路径在一个文件里查找；标签取文件路径。
+pub fn lookup_file_path(
     layout: &PathLayout,
-    address: &FileAddress,
+    path: &Path,
     tokens: &[String],
 ) -> Result<LookupMatch, LookupFailure> {
-    match resolve_file(layout, address, tokens) {
+    lookup_scoped(
+        resolve_file_at_path(layout, path, tokens),
+        &display_path(path),
+    )
+}
+
+fn lookup_scoped(result: ScopedLookup, file_label: &str) -> Result<LookupMatch, LookupFailure> {
+    match result {
         ScopedLookup::Found {
             resolved,
             key,
@@ -165,19 +175,19 @@ pub fn lookup_file(
         }),
         ScopedLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),
         ScopedLookup::FileNotFound => Err(LookupFailure::FileNotFound {
-            file_label: address.label.clone(),
+            file_label: file_label.to_string(),
         }),
         ScopedLookup::FileUnavailable { reason } => Err(LookupFailure::FileUnavailable {
-            file_label: address.label.clone(),
+            file_label: file_label.to_string(),
             reason,
         }),
         ScopedLookup::NotFound { path, suggestions } => Err(LookupFailure::ScopedNotFound {
-            file_label: address.label.clone(),
+            file_label: file_label.to_string(),
             path,
             suggestions,
         }),
         ScopedLookup::Reserved { path } => Err(LookupFailure::ReservedField {
-            file_label: address.label.clone(),
+            file_label: file_label.to_string(),
             path,
         }),
     }
@@ -222,7 +232,6 @@ mod tests {
         MergedNode {
             alias: Some(ResolvedAlias {
                 definition: to_alias_definition(&AliasValue::Str("echo x".into())),
-                source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
             }),
@@ -266,22 +275,26 @@ mod tests {
     #[test]
     fn scoped_miss_names_the_file_and_the_path() {
         let failure = LookupFailure::ScopedNotFound {
-            file_label: "work@ops".into(),
+            file_label: "~/ops.byk.json".into(),
             path: "deploy prd".into(),
-            suggestions: vec!["work@ops deploy prod".into()],
+            suggestions: vec!["~/ops.byk.json deploy prod".into()],
         };
         assert_eq!(
             failure.message(),
-            "Alias not found in work@ops: deploy prd\nDid you mean:\n  work@ops deploy prod"
+            "Alias not found in ~/ops.byk.json: deploy prd\nDid you mean:\n  ~/ops.byk.json deploy prod"
         );
     }
 
     #[test]
-    fn ambiguity_points_at_scope() {
+    fn ambiguity_points_at_file_paths() {
         let failure = LookupFailure::AliasAmbiguous {
             path: "deploy".into(),
-            sources: vec!["alias@work".into(), "work@run".into()],
+            sources: vec!["/a/work.byk.json".into(), "/b/run.byk.json".into()],
         };
-        assert!(failure.message().contains("byk alias.run work@run deploy"));
+        assert!(
+            failure
+                .message()
+                .contains("byk alias.run /b/run.byk.json deploy")
+        );
     }
 }

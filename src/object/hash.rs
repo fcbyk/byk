@@ -1,5 +1,7 @@
 //! `cli.hash` 对象的函数：参数校验后转发到共享核心。
 
+use std::path::PathBuf;
+
 use super::params::{Param, Parsed};
 use super::{HASH, help, parse_bool};
 use crate::i18n::trf;
@@ -9,46 +11,69 @@ use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 
-pub(super) const UPDATE_PARAMS: &[Param] = &[Param::with_default("yes", "boolean", "false")];
-pub(super) const REMOVE_PARAMS: &[Param] = &[Param::with_default("yes", "boolean", "false")];
+pub(super) const PATH_ONLY_PARAMS: &[Param] = &[Param::optional("path", "string")];
+pub(super) const UPDATE_PARAMS: &[Param] = &[
+    Param::optional("path", "string"),
+    Param::with_default("yes", "boolean", "false"),
+];
+pub(super) const REMOVE_PARAMS: &[Param] = &[
+    Param::optional("path", "string"),
+    Param::with_default("yes", "boolean", "false"),
+];
 
 pub(super) fn help(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     let note = trf!(
-        "All hash operations target the alias domain (the global alias directory); the work domain is not locked",
-        "所有哈希操作都作用于 alias 域（全局别名目录），不锁 work 域"
+        "Hash operations default to the alias base directory (configured by alias.base); pass path to target another directory",
+        "哈希操作默认作用于别名基础目录（由 alias.base 配置）；传 path 可指定其他目录"
     );
     write_stdout(help::render_with_note(&HASH, &note).as_bytes())?;
     Ok(Outcome::Done)
 }
 
-/// 只打印当前锁状态一行；判断有没有问题用 `hash.verify`。
-pub(super) fn status(_parsed: &Parsed, layout: &PathLayout) -> CommandResult {
-    write_stdout(format!("{}\n", report::hash_line(layout)).as_bytes())?;
+/// 目标目录：省略 `path` 取别名基础目录，与 `alias.check` / `alias.paths` 同规则。
+fn target_dir(path: Option<&str>, layout: &PathLayout) -> Result<PathBuf, String> {
+    match path {
+        None => Ok(layout.alias_dir()),
+        Some(_) => {
+            let target = crate::output::paths::alias_target(path, &layout.alias_dir())?;
+            crate::resolve::resolve_alias_dir(&target)
+        }
+    }
+}
+
+/// 打印一个目录的当前锁状态一行；判断有没有问题用 `hash.verify`。
+pub(super) fn status(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let dir = target_dir(parsed.get("path"), layout)?;
+    write_stdout(format!("{}\n", report::hash_line(&dir)).as_bytes())?;
     Ok(Outcome::Done)
 }
 
-/// 在全局别名目录创建锁文件；没有别名文件或已有锁时报错。
-pub(super) fn lock(_parsed: &Parsed, layout: &PathLayout) -> CommandResult {
-    imp::lock(&layout.alias_dir())?;
+/// 在目标目录创建锁文件；没有别名文件或已有锁时报错。
+pub(super) fn lock(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let dir = target_dir(parsed.get("path"), layout)?;
+    imp::lock(&dir)?;
     Ok(Outcome::Done)
 }
 
 /// `yes`：按当前别名文件整体重建锁文件；没有锁文件时拒绝。
 pub(super) fn update(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let yes = parse_yes("update", parsed.value("yes"))?;
-    imp::update(yes, &layout.alias_dir())?;
+    let dir = target_dir(parsed.get("path"), layout)?;
+    imp::update(yes, &dir)?;
     Ok(Outcome::Done)
 }
 
 /// `yes`：删除锁文件。
 pub(super) fn remove(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let yes = parse_yes("remove", parsed.value("yes"))?;
-    imp::remove(yes, &layout.alias_dir())?;
+    let dir = target_dir(parsed.get("path"), layout)?;
+    imp::remove(yes, &dir)?;
     Ok(Outcome::Done)
 }
 
-pub(super) fn verify(_parsed: &Parsed, layout: &PathLayout) -> CommandResult {
-    let (text, code) = imp::verify(&layout.alias_dir());
+pub(super) fn verify(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
+    let dir = target_dir(parsed.get("path"), layout)?;
+    let (text, code) = imp::verify(&dir);
     write_stdout(text.as_bytes())?;
     Ok(Outcome::from_code(code))
 }
@@ -68,6 +93,7 @@ fn parse_yes(function: &str, token: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::path::canonical;
     use std::fs;
 
     fn args(values: &[&str]) -> Vec<String> {
@@ -85,7 +111,8 @@ mod tests {
     }
 
     fn call_lock(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed = crate::object::params::parse("cli.hash.lock", &[], &args(values))?;
+        let parsed =
+            crate::object::params::parse("cli.hash.lock", PATH_ONLY_PARAMS, &args(values))?;
         lock(&parsed, layout)
     }
 
@@ -118,41 +145,53 @@ mod tests {
 
     #[test]
     fn zero_argument_functions_refuse_arguments() {
-        for path in [
-            "cli.hash.help",
-            "cli.hash.status",
-            "cli.hash.lock",
-            "cli.hash.verify",
-        ] {
-            let error = crate::object::params::parse(path, &[], &args(&["extra"]))
-                .err()
-                .unwrap();
-            assert_eq!(error, format!("{path} takes no arguments, got \"extra\""));
-        }
+        let error = crate::object::params::parse("cli.hash.help", &[], &args(&["extra"]))
+            .err()
+            .unwrap();
+        assert_eq!(error, "cli.hash.help takes no arguments, got \"extra\"");
     }
 
     #[test]
-    fn update_and_remove_yes_default_to_false() {
-        for (path, params) in [
-            ("cli.hash.update", UPDATE_PARAMS),
-            ("cli.hash.remove", REMOVE_PARAMS),
-        ] {
-            let parsed = crate::object::params::parse(path, params, &[]).unwrap();
-            assert_eq!(parsed.value("yes"), "false");
-            let parsed = crate::object::params::parse(path, params, &args(&["true"])).unwrap();
-            assert_eq!(parsed.value("yes"), "true");
-        }
+    fn path_defaults_to_none_and_yes_defaults_to_false() {
+        let parsed = crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &[]).unwrap();
+        assert_eq!(parsed.get("path"), None);
+        assert_eq!(parsed.value("yes"), "false");
+
+        let parsed =
+            crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &args(&["./dir"]))
+                .unwrap();
+        assert_eq!(parsed.get("path"), Some("./dir"));
+        assert_eq!(parsed.value("yes"), "false");
+
+        let parsed = crate::object::params::parse(
+            "cli.hash.update",
+            UPDATE_PARAMS,
+            &args(&["./dir", "true"]),
+        )
+        .unwrap();
+        assert_eq!(parsed.get("path"), Some("./dir"));
+        assert_eq!(parsed.value("yes"), "true");
+
+        let parsed =
+            crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &args(&["yes=true"]))
+                .unwrap();
+        assert_eq!(parsed.get("path"), None);
+        assert_eq!(parsed.value("yes"), "true");
+
+        let parsed = crate::object::params::parse("cli.hash.remove", REMOVE_PARAMS, &[]).unwrap();
+        assert_eq!(parsed.get("path"), None);
+        assert_eq!(parsed.value("yes"), "false");
     }
 
     #[test]
     fn yes_only_accepts_boolean_or_number_values() {
         let (_temp, layout) = fixture();
         assert_eq!(
-            call_update(&["maybe"], &layout).err().unwrap(),
+            call_update(&["yes=maybe"], &layout).err().unwrap(),
             "hash.update takes true, false, or a number for yes, got \"maybe\""
         );
         assert_eq!(
-            call_remove(&["--yes"], &layout).err().unwrap(),
+            call_remove(&["yes=--yes"], &layout).err().unwrap(),
             "hash.remove takes true, false, or a number for yes, got \"--yes\""
         );
     }
@@ -163,21 +202,50 @@ mod tests {
             crate::object::params::parse(
                 "cli.hash.update",
                 UPDATE_PARAMS,
-                &args(&["true", "more"])
+                &args(&["/tmp", "true", "more"])
             )
             .err()
             .unwrap(),
-            "cli.hash.update takes at most 1 argument (yes), got extra \"more\""
+            "cli.hash.update takes at most 2 arguments (path, yes), got extra \"more\""
         );
         assert_eq!(
             crate::object::params::parse(
                 "cli.hash.remove",
                 REMOVE_PARAMS,
-                &args(&["true", "more"])
+                &args(&["/tmp", "true", "more"])
             )
             .err()
             .unwrap(),
-            "cli.hash.remove takes at most 1 argument (yes), got extra \"more\""
+            "cli.hash.remove takes at most 2 arguments (path, yes), got extra \"more\""
+        );
+    }
+
+    #[test]
+    fn target_dir_accepts_a_directory_or_a_file_and_rejects_missing_paths() {
+        let (_temp, layout) = fixture();
+        let other = layout.alias_dir().parent().unwrap().join("other");
+        fs::create_dir_all(&other).unwrap();
+        let file = other.join("ops.byk.json");
+        fs::write(&file, r#"{"build":"echo hi"}"#).unwrap();
+        let canonical_other = canonical(&other);
+
+        assert_eq!(target_dir(None, &layout).unwrap(), layout.alias_dir());
+        assert_eq!(
+            target_dir(Some(""), &layout).unwrap_err(),
+            "path must not be empty"
+        );
+        assert_eq!(
+            target_dir(Some(other.to_str().unwrap()), &layout).unwrap(),
+            canonical_other
+        );
+        assert_eq!(
+            target_dir(Some(file.to_str().unwrap()), &layout).unwrap(),
+            canonical_other
+        );
+        let missing = other.join("missing");
+        assert_eq!(
+            target_dir(Some(missing.to_str().unwrap()), &layout).unwrap_err(),
+            format!("path not found: {}", missing.display())
         );
     }
 
@@ -186,22 +254,28 @@ mod tests {
         let text = strip_ansi(&help::render_with_note(
             &HASH,
             &trf!(
-                "All hash operations target the alias domain (the global alias directory); the work domain is not locked",
-                "所有哈希操作都作用于 alias 域（全局别名目录），不锁 work 域"
+                "Hash operations default to the alias base directory (configured by alias.base); pass path to target another directory",
+                "哈希操作默认作用于别名基础目录（由 alias.base 配置）；传 path 可指定其他目录"
             ),
         ));
 
         assert!(
-            text.starts_with("# All hash operations target the alias domain"),
+            text.starts_with("# Hash operations default to the alias base directory"),
             "{text}"
         );
-        assert!(text.contains("alias domain"), "{text}");
+        assert!(text.contains("alias base directory"), "{text}");
         assert!(text.contains("hash.help()"), "{text}");
-        assert!(text.contains("hash.status()"), "{text}");
-        assert!(text.contains("hash.lock()"), "{text}");
-        assert!(text.contains("hash.update(yes: boolean = false)"), "{text}");
-        assert!(text.contains("hash.remove(yes: boolean = false)"), "{text}");
-        assert!(text.contains("hash.verify()"), "{text}");
+        assert!(text.contains("hash.status(path?: string)"), "{text}");
+        assert!(text.contains("hash.lock(path?: string)"), "{text}");
+        assert!(
+            text.contains("hash.update(path?: string, yes: boolean = false)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("hash.remove(path?: string, yes: boolean = false)"),
+            "{text}"
+        );
+        assert!(text.contains("hash.verify(path?: string)"), "{text}");
         assert!(!text.contains("hash.unlock"), "{text}");
         assert!(!text.contains("Hash: unlocked"), "{text}");
         assert!(!text.contains("哈希:"), "{text}");
@@ -210,10 +284,14 @@ mod tests {
     #[test]
     fn status_prints_the_current_lock_state_line() {
         let (_temp, layout) = fixture();
-        let parsed = crate::object::params::parse("cli.hash.status", &[], &[]).unwrap();
+        let parsed =
+            crate::object::params::parse("cli.hash.status", PATH_ONLY_PARAMS, &[]).unwrap();
 
         assert!(matches!(status(&parsed, &layout), Ok(Outcome::Done)));
-        assert_eq!(strip_ansi(&report::hash_line(&layout)), "Hash: unlocked");
+        assert_eq!(
+            strip_ansi(&report::hash_line(&layout.alias_dir())),
+            "Hash: unlocked"
+        );
     }
 
     #[test]
@@ -223,15 +301,70 @@ mod tests {
 
         assert!(matches!(call_lock(&[], &layout), Ok(Outcome::Done)));
         assert!(lock_path.exists());
-        assert!(strip_ansi(&report::hash_line(&layout)).starts_with("Hash: locked "));
+        assert!(strip_ansi(&report::hash_line(&layout.alias_dir())).starts_with("Hash: locked "));
 
-        let parsed = crate::object::params::parse("cli.hash.verify", &[], &[]).unwrap();
+        let parsed =
+            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &[]).unwrap();
         assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
 
-        assert!(matches!(call_update(&["true"], &layout), Ok(Outcome::Done)));
-        assert!(matches!(call_remove(&["true"], &layout), Ok(Outcome::Done)));
+        assert!(matches!(
+            call_update(&["yes=true"], &layout),
+            Ok(Outcome::Done)
+        ));
+        assert!(matches!(
+            call_remove(&["yes=true"], &layout),
+            Ok(Outcome::Done)
+        ));
         assert!(!lock_path.exists());
-        assert_eq!(strip_ansi(&report::hash_line(&layout)), "Hash: unlocked");
+        assert_eq!(
+            strip_ansi(&report::hash_line(&layout.alias_dir())),
+            "Hash: unlocked"
+        );
+    }
+
+    #[test]
+    fn lock_lifecycle_targets_an_explicit_directory() {
+        let (_temp, layout) = fixture();
+        let other = layout.alias_dir().parent().unwrap().join("other");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("ops.byk.json"), r#"{"build":"echo hi"}"#).unwrap();
+        let dir_arg = other.to_str().unwrap();
+        let other_lock = crate::integrity::lock_path(&canonical(&other));
+        let base_lock = crate::integrity::lock_path(&layout.alias_dir());
+
+        assert!(matches!(call_lock(&[dir_arg], &layout), Ok(Outcome::Done)));
+        assert!(other_lock.exists());
+        assert!(!base_lock.exists());
+        assert_eq!(
+            strip_ansi(&report::hash_line(&layout.alias_dir())),
+            "Hash: unlocked"
+        );
+
+        let parsed =
+            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
+                .unwrap();
+        assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
+
+        fs::write(other.join("ops.byk.json"), r#"{"build":"echo changed"}"#).unwrap();
+        let parsed =
+            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
+                .unwrap();
+        assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Exit(1))));
+
+        assert!(matches!(
+            call_update(&[dir_arg, "true"], &layout),
+            Ok(Outcome::Done)
+        ));
+        let parsed =
+            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
+                .unwrap();
+        assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
+
+        assert!(matches!(
+            call_remove(&[dir_arg, "true"], &layout),
+            Ok(Outcome::Done)
+        ));
+        assert!(!other_lock.exists());
     }
 
     #[test]

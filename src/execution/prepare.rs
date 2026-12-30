@@ -88,7 +88,6 @@ mod tests {
         use crate::model::AliasValue;
         ResolvedAlias {
             definition: to_alias_definition(&AliasValue::Str(cmd.into())),
-            source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
         }
@@ -125,7 +124,6 @@ mod tests {
                 description: Some(Description::Plain("部署".into())),
                 recursive: None,
             }),
-            source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
         };
@@ -146,7 +144,6 @@ mod tests {
                 description: None,
                 recursive: None,
             }),
-            source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
         };
@@ -167,7 +164,6 @@ mod tests {
                 description: None,
                 recursive: None,
             }),
-            source: "work@t".into(),
             source_path: None,
             paths: vec![dir.path().to_string_lossy().into_owned()],
         };
@@ -194,7 +190,6 @@ mod tests {
                 description: None,
                 recursive: None,
             }),
-            source: "work@t".into(),
             source_path: None,
             paths: vec!["${cwd_node_bin}".into()],
         };
@@ -212,7 +207,6 @@ mod tests {
                 "run".into(),
                 "--release".into(),
             ])),
-            source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
         };
@@ -233,7 +227,6 @@ mod tests {
                 "dev.lint".into(),
                 "dev.test".into(),
             ])),
-            source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
         };

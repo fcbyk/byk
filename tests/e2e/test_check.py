@@ -107,16 +107,23 @@ def test_check_dedupes_files_scanned_twice(runner):
 
 
 def test_check_rejects_arguments(runner, tmp_path):
-    result = runner.run("alias.check", "extra", cwd=str(tmp_path))
+    result = runner.run("alias.check", str(tmp_path), "text", "extra")
 
     assert result.returncode == 1
-    assert 'alias.check takes text or json for format, got "extra"' in result.stderr
+    assert (
+        'alias.check takes at most 2 arguments (path, format), got extra "extra"'
+        in result.stderr
+    )
+
+    bad_format = runner.run("alias.check", str(tmp_path), "bogus")
+    assert bad_format.returncode == 1
+    assert 'alias.check takes text or json for format, got "bogus"' in bad_format.stderr
 
 
 def test_check_reports_invalid_file_name(runner, tmp_path):
     (tmp_path / "bad.name.byk.json").write_text("{}", encoding="utf-8")
 
-    result = runner.run("alias.check", cwd=str(tmp_path))
+    result = runner.run("alias.check", str(tmp_path))
 
     assert result.returncode == 1
     assert "Scanned 1 alias file; 1 has problems" in result.stdout
@@ -128,7 +135,7 @@ def test_check_reports_broken_symlink(runner, tmp_path):
     link = tmp_path / "ops.byk.json"
     link.symlink_to(tmp_path / "missing.byk.json")
 
-    result = runner.run("alias.check", cwd=str(tmp_path))
+    result = runner.run("alias.check", str(tmp_path))
 
     assert result.returncode == 1
     assert "Scanned 1 alias file; 1 has problems" in result.stdout
@@ -264,12 +271,12 @@ def test_check_help_lists_its_own_options(runner, tmp_path):
     result = runner.run("alias.help", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
-    assert "alias.check(format: text | json = text)" in result.stdout
+    assert "alias.check(path?: string, format: text | json = text)" in result.stdout
     assert "Check alias files for problems; exits 1 when there are problems" in result.stdout
 
 
 def test_check_rejects_unknown_options(runner, tmp_path):
-    result = runner.run("alias.check", "--bogus", cwd=str(tmp_path))
+    result = runner.run("alias.check", str(tmp_path), "--bogus")
 
     assert result.returncode == 1
     assert 'alias.check takes text or json for format, got "--bogus"' in result.stderr
@@ -315,8 +322,35 @@ def test_api_check_reports_items_with_absolute_paths(runner, tmp_path):
 
 
 def test_api_check_rejects_arguments(runner, tmp_path):
-    result = runner.run("alias.check", "extra", cwd=str(tmp_path))
+    result = runner.run("alias.check", str(tmp_path), "text", "extra")
 
     assert result.returncode == 1
-    assert 'alias.check takes text or json for format, got "extra"' in result.stderr
+    assert (
+        'alias.check takes at most 2 arguments (path, format), got extra "extra"'
+        in result.stderr
+    )
     assert result.stdout == ""
+
+def test_check_defaults_to_base_and_accepts_directory_or_file_targets(runner, tmp_path):
+    runner.prepare_alias_json("ok", {"hi": "echo hi"})
+    other = tmp_path / "other"
+    other.mkdir()
+    bad = other / "bad.byk.json"
+    bad.write_text('{"x": {"--cmd": 42}}', encoding="utf-8")
+
+    assert runner.run("alias.check").returncode == 0
+    assert runner.run("alias.check", cwd=str(other)).returncode == 0
+
+    by_dir = runner.run("alias.check", str(other))
+    assert by_dir.returncode == 1
+    assert "bad.byk.json" in by_dir.stdout
+
+    by_file = runner.run("alias.check", str(bad))
+    assert by_file.returncode == 1
+    assert "bad.byk.json" in by_file.stdout
+
+    report = runner.run("alias.check", str(other), "json")
+    assert report.returncode == 1
+    payload = json.loads(report.stdout)
+    assert payload["errors"] == 1
+    assert payload["items"][0]["path"].endswith("bad.byk.json")

@@ -45,7 +45,7 @@ fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String
     let mut lines = vec![String::new()];
     lines.extend(banner::lines(problems));
     lines.push(String::new());
-    lines.push(crate::integrity::report::hash_line(layout));
+    lines.push(crate::integrity::report::hash_line(&layout.alias_dir()));
     lines.push(String::new());
 
     let options = option_rows();
@@ -139,7 +139,6 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Scope;
     use std::path::Path;
 
     fn strip_ansi(s: &str) -> String {
@@ -166,7 +165,7 @@ mod tests {
     }
 
     fn layout_at(root: &Path) -> PathLayout {
-        PathLayout::from_dirs(root.to_path_buf(), root.join(Scope::Alias.name()))
+        PathLayout::from_dirs(root.to_path_buf(), root.join("alias"))
     }
 
     fn plain(lines: &[String]) -> Vec<String> {
@@ -233,9 +232,9 @@ mod tests {
     #[test]
     fn table_lines_align_on_the_widest_label() {
         let rows = vec![
-            ("work@<name>".to_string(), "Alias files".to_string()),
+            ("first".to_string(), "Alias files".to_string()),
             (
-                "alias@<name>".to_string(),
+                "second".to_string(),
                 "Alias files under the CLI home".to_string(),
             ),
         ];
@@ -245,7 +244,7 @@ mod tests {
             lines[0].find("Alias files"),
             lines[1].find("Alias files under")
         );
-        assert!(lines[0].starts_with("  work@<name>"));
+        assert!(lines[0].starts_with("  first"));
     }
 
     #[test]
@@ -306,7 +305,6 @@ mod tests {
                 MergedNode {
                     alias: Some(ResolvedAlias {
                         definition: to_alias_definition(&AliasValue::Str("echo hi".into())),
-                        source: "alias@test".into(),
                         source_path: None,
                         paths: Vec::new(),
                     }),

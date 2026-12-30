@@ -3,8 +3,10 @@
 //! 目标只有别名文件（`work@name` / `alias@name`）。文件里的别名按 `alias.run`
 //! 执行；这里只管文件本身。
 
+mod address;
 pub(crate) mod complete;
 pub(crate) mod io;
+pub(crate) mod scope;
 pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;

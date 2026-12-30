@@ -4,19 +4,19 @@ import json
 
 
 def test_private_file_is_not_in_merged_lookup(runner):
-    runner.prepare_alias_json("ops", {"--private": True, "deploy": "echo private"})
+    path = runner.prepare_alias_json("ops", {"--private": True, "deploy": "echo private"})
 
     merged = runner.run("deploy")
     assert merged.returncode == 1
     assert "deploy" in merged.stderr
 
-    scoped = runner.run("alias.run", "alias@ops", "deploy")
+    scoped = runner.run("alias.run", str(path), "deploy")
     assert scoped.returncode == 0
     assert "private" in scoped.stdout
 
 
 def test_private_alias_mixes_with_public_siblings(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "ops",
         {
             "secret": {"--cmd": "echo secret", "--private": True},
@@ -29,13 +29,13 @@ def test_private_alias_mixes_with_public_siblings(runner):
     assert opened.returncode == 0
     assert "open" in opened.stdout
 
-    exact = runner.run("alias.run", "alias@ops", "secret")
+    exact = runner.run("alias.run", str(path), "secret")
     assert exact.returncode == 0
     assert "secret" in exact.stdout
 
 
 def test_private_group_hides_subtree_and_child_can_reexpose(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "ops",
         {
             "group": {
@@ -51,7 +51,7 @@ def test_private_group_hides_subtree_and_child_can_reexpose(runner):
     assert shown.returncode == 0
     assert "deep" in shown.stdout
 
-    exact = runner.run("alias.run", "alias@ops", "group", "hidden")
+    exact = runner.run("alias.run", str(path), "group", "hidden")
     assert exact.returncode == 0
     assert "hidden" in exact.stdout
 
@@ -67,7 +67,7 @@ def test_private_local_file_does_not_shadow_alias(runner, tmp_path):
     assert merged.returncode == 0
     assert "alias" in merged.stdout
 
-    exact = runner.run("alias.run", "work@p", "deploy", cwd=str(tmp_path))
+    exact = runner.run("alias.run", "p", "deploy", cwd=str(tmp_path))
     assert exact.returncode == 0
     assert "local" in exact.stdout
 
@@ -92,12 +92,9 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 
 
-def test_dash_prefixed_key_is_ignored(runner, tmp_path):
-    (tmp_path / "p.byk.json").write_text(
-        '{"-priority": "echo hidden", "hi": "echo hi"}',
-        encoding="utf-8",
-    )
+def test_dash_prefixed_key_is_ignored(runner):
+    runner.prepare_alias_file("p", '{"-priority": "echo hidden", "hi": "echo hi"}')
 
-    result = runner.run("hi", cwd=str(tmp_path))
+    result = runner.run("hi")
     assert result.returncode == 0, result.stderr
     assert "hi" in result.stdout

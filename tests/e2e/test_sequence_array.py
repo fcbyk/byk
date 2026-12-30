@@ -53,7 +53,7 @@ def test_sequence_continues_and_ors_exit_codes(runner):
 
 
 def test_sequence_resolve_emits_sequence_without_command(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "seqres",
         {
             "dev": {
@@ -63,7 +63,7 @@ def test_sequence_resolve_emits_sequence_without_command(runner):
             }
         },
     )
-    r = runner.run("alias.resolve", "dev", "all")
+    r = runner.run("alias.resolve", str(path), "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.test"]
@@ -137,7 +137,7 @@ def test_sequence_children_keep_own_cwd_and_parent_metadata_is_ignored(runner):
 
 
 def test_sequence_works_in_private_file(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "seqpriv",
         {
             "--private": True,
@@ -149,7 +149,7 @@ def test_sequence_works_in_private_file(runner):
     r = runner.run("all")
     assert r.returncode == 1
 
-    r = runner.run("alias.run", "alias@seqpriv", "all")
+    r = runner.run("alias.run", str(path), "all")
     assert r.returncode == 0, r.stderr
     assert r.stdout == "private-lint\n"
 
@@ -269,7 +269,7 @@ def test_relative_sequence_is_strict_and_reports_bad_targets(runner):
 
 
 def test_relative_sequence_resolve_emits_expanded_full_paths(runner):
-    runner.prepare_alias_json(
+    path = runner.prepare_alias_json(
         "seqrelres",
         {
             "dev": {
@@ -280,7 +280,7 @@ def test_relative_sequence_resolve_emits_expanded_full_paths(runner):
         },
     )
 
-    r = runner.run("alias.resolve", "dev", "all")
+    r = runner.run("alias.resolve", str(path), "dev", "all")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["sequence"] == ["dev.lint", "dev.nested.unit"]

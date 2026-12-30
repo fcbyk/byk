@@ -1,8 +1,10 @@
-//! 一次解析的结果：`@` 左边是哪个域。
+//! `file` 子系统内部的别名文件域：`work` 与 `alias`，以及域到来源目录的翻译。
 //!
-//! 只有两个域：`work`（当前目录）与 `alias`（CLI 主目录下的全局别名目录
-//! `~/.byk/alias/`）。两个域都可以写唯一最小前缀：`w@` / `wo@` / `wor@` → `work@`，
-//! `a@` / `al@` / `ali@` / `alia@` → `alias@`。
+//! 只有 `file`（及其地址补全）认识域；合并空间、解析与执行都只认文件路径。
+
+use std::path::PathBuf;
+
+use crate::model::PathLayout;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
@@ -72,6 +74,58 @@ impl Scope {
     }
 }
 
+/// 一个别名文件目标来源：域翻译后的目录加展示标签与创建策略。
+#[derive(Clone, Debug)]
+pub(crate) struct AliasSource {
+    /// 展示与诊断用的来源标签（`work` / `alias`）。
+    pub(crate) label: &'static str,
+    /// 该来源的目录。
+    pub(crate) dir: PathBuf,
+    /// 新建文件前是否自动创建目录（全局别名目录可能尚未存在）。
+    pub(crate) create_dir: bool,
+}
+
+impl AliasSource {
+    fn work(cwd: PathBuf) -> Self {
+        Self {
+            label: "work",
+            dir: cwd,
+            create_dir: false,
+        }
+    }
+
+    fn alias(dir: PathBuf) -> Self {
+        Self {
+            label: "alias",
+            dir,
+            create_dir: true,
+        }
+    }
+}
+
+/// 域 → 来源的唯一翻译入口：`work` 取当前目录，`alias` 取别名基础目录。
+pub(crate) fn source_of(layout: &PathLayout, scope: &Scope) -> Option<AliasSource> {
+    match scope {
+        Scope::Work => std::env::current_dir().ok().map(AliasSource::work),
+        Scope::Alias => Some(AliasSource::alias(layout.alias_dir())),
+    }
+}
+
+/// 文件子系统可见的来源列表：当前目录与别名基础目录。
+pub(crate) fn sources(layout: &PathLayout) -> Vec<AliasSource> {
+    let mut list = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        list.push(AliasSource::work(cwd));
+    }
+    list.push(AliasSource::alias(layout.alias_dir()));
+    list
+}
+
+/// 构建文件标签：`<来源标签>@<stem>`，空 stem 为 `<来源标签>@`。
+pub(crate) fn build_file_label(stem: &str, source_label: &str) -> String {
+    format!("{}@{}", source_label, stem)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +172,40 @@ mod tests {
     #[test]
     fn lists_every_domain() {
         assert_eq!(Scope::tokens(), "work@, alias@");
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn sources_cover_work_and_the_alias_base_directory() {
+        let layout = PathLayout::with_name("fcbyk_test_file_scope1");
+        let sources = sources(&layout);
+
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0].label, "work");
+        assert_eq!(sources[1].label, "alias");
+        assert_eq!(sources[1].dir, layout.alias_dir());
+        assert!(sources[1].create_dir);
+    }
+
+    #[test]
+    fn source_of_maps_alias_to_base_and_work_to_cwd() {
+        let layout = PathLayout::with_name("fcbyk_test_file_scope2");
+        assert_eq!(
+            source_of(&layout, &Scope::Alias).map(|source| source.dir),
+            Some(layout.alias_dir())
+        );
+        assert!(source_of(&layout, &Scope::Work).is_some());
+    }
+
+    #[test]
+    fn builds_label_for_every_source() {
+        assert_eq!(build_file_label("", "work"), "work@");
+        assert_eq!(build_file_label("", "alias"), "alias@");
+        assert_eq!(build_file_label("release", "work"), "work@release");
+        assert_eq!(build_file_label("release", "alias"), "alias@release");
     }
 }

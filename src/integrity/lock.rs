@@ -1,4 +1,4 @@
-//! `cli.hash` 的生成、更新、删除与校验，作用于全局别名目录。
+//! `cli.hash` 的生成、更新、删除与校验，作用于指定目录（默认别名基础目录）。
 //!
 //! 锁文件存在即锁、不存在即未锁；这里只负责状态读写与提示输出，
 //! 参数解析、帮助与确认文案在对象层。
@@ -16,9 +16,6 @@ use crate::utils::path::display_path;
 
 /// 非终端确认提示的跳过方式，对应 `cli.hash.*` 的 `yes` 参数。
 const SKIP_HINT: (&str, &str) = ("pass true for yes", "yes 传 true");
-const LOCK_COMMAND: &str = "byk cli.hash.lock";
-const UPDATE_COMMAND: &str = "byk cli.hash.update";
-const REMOVE_COMMAND: &str = "byk cli.hash.remove";
 
 /// 创建锁文件；目录里必须有别名文件，已有锁文件时报错。
 pub(crate) fn lock(dir: &Path) -> Result<(), String> {
@@ -29,8 +26,8 @@ pub(crate) fn lock(dir: &Path) -> Result<(), String> {
                 "Lock file already exists: {}\nHint: run `{}` to rebuild it, or `{}` to delete it.",
                 "锁文件已存在：{}\n提示：运行 `{}` 重建它，或运行 `{}` 删除它。",
                 display_path(&path),
-                UPDATE_COMMAND,
-                REMOVE_COMMAND
+                report::command_hint("update", dir),
+                report::command_hint("remove", dir)
             ));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -70,7 +67,7 @@ pub(crate) fn update(yes: bool, dir: &Path) -> Result<(), String> {
                 "No lock file to update: {}\nHint: run `{}` to create one.",
                 "没有可更新的锁文件：{}\n提示：运行 `{}` 创建它。",
                 display_path(&path),
-                LOCK_COMMAND
+                report::command_hint("lock", dir)
             ));
         }
         Err(error) => {
@@ -88,7 +85,7 @@ pub(crate) fn update(yes: bool, dir: &Path) -> Result<(), String> {
             "No alias files to lock in {}\nHint: run `{}` to delete the lock file.",
             "目录中没有可锁定的别名文件：{}\n提示：运行 `{}` 删除锁文件。",
             display_path(dir),
-            REMOVE_COMMAND
+            report::command_hint("remove", dir)
         ));
     }
 

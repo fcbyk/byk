@@ -323,10 +323,6 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
 /// 单个别名文件的数据结构。
 #[derive(Debug, Clone)]
 pub struct AliasFile {
-    /// 展示与诊断标签：`<来源标签>@<stem>`（如 `alias@release`），不用于定位路径。
-    pub label: String,
-    /// 同一份内容被多个来源扫到时是否优先保留本文件（`work` 优先）。
-    pub prefer_on_duplicate: bool,
     /// 过滤后的原始 JSON（已去除 --cwd/--mode/--private/--clone/--paths/--var，已过滤非法 key）
     pub aliases: serde_json::Map<String, serde_json::Value>,
     pub path: PathBuf,
@@ -334,7 +330,7 @@ pub struct AliasFile {
     pub inherited_cwd: Option<String>,
     /// 文件级 --mode，所有子别名自动继承（除非自行指定）
     pub inherited_mode: Option<Mode>,
-    /// 文件级 --private：为真时不进入合并空间，只能通过 `alias.run work@file key` 调用
+    /// 文件级 --private：为真时不进入合并空间，只能通过 `alias.run <文件路径> <key>` 调用
     pub inherited_private: bool,
     /// 文件级 --paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
@@ -344,8 +340,6 @@ pub struct AliasFile {
 #[derive(Debug, Clone)]
 pub struct ResolvedAlias {
     pub definition: AliasDefinition,
-    /// 来源文件 key，如 "work@release"
-    pub source: String,
     /// 来源配置文件路径（文件本身，非目录）
     pub source_path: Option<PathBuf>,
     /// 解析后生效的 `--paths`（文件 / 分组 / 别名逐层覆盖的结果），需要前置到 PATH 环境变量

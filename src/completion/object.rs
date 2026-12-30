@@ -3,19 +3,19 @@
 //! 第一词含 `.` 即进入对象模式（与 `Cli::parse_from` 的判定一致）。点路径只补当前节点
 //! 的直接 children，不跨层；对象节点只补到名字本身（不加尾点、也不加空格），用户自己敲
 //! `.` 再触发下一层补全。固定签名函数只补枚举/布尔值，不补 `name=`（命名参数留给后续按
-//! 使用体验再加）。含 `...args` 的命令行函数各自复用旧 `-c` / `--scope` 的补全行为。
+//! 使用体验再加）。含 `...args` 的命令行函数各有对应的参数补全行为。
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use super::ResolvedCompletion;
-use super::address::complete_address;
 use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::{
-    ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, COMMAND_CURL, MAIN, Match, Node, RESOLVE, RESOLVE_LEGACY,
-    ROOTS, SKILL_INSTALL, match_node, resolve_node,
+    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, CHECK, COMMAND_CURL, HASH_LOCK, HASH_REMOVE,
+    HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, RESOLVE, ROOTS, SKILL_INSTALL,
+    match_node, resolve_node,
 };
 
 /// 第一词是否走对象模式。
@@ -41,12 +41,12 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
         return file_completion(words, layout);
     }
     if std::ptr::eq(node, &ALIAS_RUN) {
-        return run_completion(words, layout);
+        return resolve_command_completion(words, layout);
     }
-    if std::ptr::eq(node, &RESOLVE_LEGACY) {
-        return legacy_completion(words, layout);
+    if std::ptr::eq(node, &RESOLVE) {
+        return resolve_command_completion(words, layout);
     }
-    if std::ptr::eq(node, &RESOLVE) || std::ptr::eq(node, &MAIN) {
+    if std::ptr::eq(node, &MAIN) {
         // 参数与 `byk <args>` 相同：直接把补全交给主语法。
         return super::resolve_completion(words, layout);
     }
@@ -144,37 +144,34 @@ fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion 
     };
     let mut result = empty();
     for candidate in candidates {
-        if let Some(description) = crate::file::complete::describe(&candidate) {
-            result
-                .descriptions
-                .insert(candidate.clone(), description.to_string());
+        let description = crate::file::complete::describe(&candidate)
+            .map(str::to_string)
+            .or_else(|| crate::file::complete::describe_target(&candidate, layout));
+        if let Some(description) = description {
+            result.descriptions.insert(candidate.clone(), description);
         }
         result.candidates.push(candidate);
     }
     result
 }
 
-/// 按文件地址加载目标文件：地址只在入口翻译一次，核心按路径读取。
-fn load_address_file(layout: &PathLayout, token: &str) -> Option<crate::model::AliasFile> {
-    let address = crate::resolve::parse_file_address(layout, token)?;
-    crate::resolve::load_file(layout, &address).ok()
-}
-
-/// `alias.run(scope, ...args)`：先补文件地址，之后只补该文件里的别名 key。
-fn run_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+/// `alias.run(path, ...args)` / `alias.resolve(path, ...args)`：首参补文件路径，之后补该文件里的别名 key。
+fn resolve_command_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, previous)) = split_current(words) else {
         return empty();
     };
     if previous.is_empty() {
         return ResolvedCompletion {
-            candidates: complete_address(partial, layout),
+            candidates: Vec::new(),
             descriptions: HashMap::new(),
             no_space: HashSet::new(),
-            files_fallback: false,
+            files_fallback: true,
         };
     }
-
-    let Some(file) = load_address_file(layout, &previous[0]) else {
+    let Some(path) = crate::resolve::locate_alias_file(&previous[0]).ok() else {
+        return empty();
+    };
+    let Some(file) = crate::resolve::load_file_at_path(layout, &path).ok() else {
         return empty();
     };
     let mut current = &file.aliases;
@@ -187,52 +184,7 @@ fn run_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     scope_keys_completion(current, partial, "")
 }
 
-/// `alias.legacyResolve(...args)`：首词补旧式点号文件 key `DOMAIN@NAME.path`。
-fn legacy_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion {
-    let Some((partial, previous)) = split_current(words) else {
-        return empty();
-    };
-    if !previous.is_empty() {
-        return empty();
-    }
-
-    let Some((head, path_part)) = partial.split_once('.') else {
-        // 还没敲点：补文件地址（`work@` / `alias@` / `alias@release`），不加空格让用户接着敲点。
-        let candidates = complete_address(partial, layout);
-        let no_space = candidates.iter().cloned().collect();
-        return ResolvedCompletion {
-            candidates,
-            descriptions: HashMap::new(),
-            no_space,
-            files_fallback: false,
-        };
-    };
-    if !head.contains('@') {
-        return empty();
-    }
-    let Some(file) = load_address_file(layout, head) else {
-        return empty();
-    };
-    let segments: Vec<&str> = path_part.split('.').collect();
-    let Some((current_partial, parents)) = segments.split_last() else {
-        return empty();
-    };
-    let mut current = &file.aliases;
-    for part in parents {
-        match current.get(*part) {
-            Some(Value::Object(inner)) => current = inner,
-            _ => return empty(),
-        }
-    }
-    let prefix = if parents.is_empty() {
-        format!("{head}.")
-    } else {
-        format!("{head}.{}.", parents.join("."))
-    };
-    scope_keys_completion(current, current_partial, &prefix)
-}
-
-/// 某个别名对象下的 key 候选；`prefix` 是候选前面固定的部分（legacyResolve 的点号路径）。
+/// 某个别名对象下的 key 候选；`prefix` 是候选前面固定的部分。
 fn scope_keys_completion(
     current: &serde_json::Map<String, Value>,
     partial: &str,
@@ -375,7 +327,16 @@ fn param_values(param: &Param) -> Vec<String> {
 
 /// 路径参数交给 shell 原生文件补全。
 fn is_path_param(node: &'static Node, param: &str) -> bool {
-    param == "path" && (std::ptr::eq(node, &SKILL_INSTALL) || std::ptr::eq(node, &ALIAS_PATHS))
+    param == "path"
+        && (std::ptr::eq(node, &SKILL_INSTALL)
+            || std::ptr::eq(node, &ALIAS_PATHS)
+            || std::ptr::eq(node, &ALIAS_BASE)
+            || std::ptr::eq(node, &CHECK)
+            || std::ptr::eq(node, &HASH_STATUS)
+            || std::ptr::eq(node, &HASH_LOCK)
+            || std::ptr::eq(node, &HASH_UPDATE)
+            || std::ptr::eq(node, &HASH_REMOVE)
+            || std::ptr::eq(node, &HASH_VERIFY))
 }
 
 /// 参数类型的静态取值：`a | b` 拆枚举，`boolean` 给 true/false，其余类型不补。

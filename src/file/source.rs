@@ -7,11 +7,12 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::file::io::path::target_path;
+use crate::file::scope::{Scope, source_of};
 use crate::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, Scope};
-use crate::resolve::validate_filename;
-use crate::utils::path::{canonical, expand_home};
+use crate::model::PathLayout;
+use crate::resolve::{locate_alias_file, validate_filename};
+use crate::utils::path::canonical;
 
 /// 已读取并校验的来源内容。
 #[derive(Debug)]
@@ -386,89 +387,14 @@ fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), Str
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }
-        let Some(source) = layout.source_of(&scope) else {
+        let Some(source) = source_of(layout, &scope) else {
             return Err(trf!("Unknown domain: {}", "未知域：{}", scope.name()));
         };
         return read_source(target_path(&source.dir, stem));
     }
 
-    let expanded = expand_home(spec);
-    let raw = if expanded.is_relative() {
-        current_dir()?.join(expanded)
-    } else {
-        expanded
-    };
-    read_source(select_raw_source(spec, raw)?)
-}
-
-fn read_source(path: PathBuf) -> Result<(PathBuf, Vec<u8>), String> {
-    require_file(&path)?;
-    let target = canonical(&path);
-    let data = fs::read(&target).map_err(|e| {
-        trf!(
-            "Failed to read source {}: {}",
-            "读取来源 {} 失败：{}",
-            target.display(),
-            e
-        )
-    })?;
-    validate(&data, &target.display().to_string())?;
-    Ok((target, data))
-}
-
-/// 裸路径的解析规则：字面优先，找不到再补 `.byk.json`，目录则读匿名文件。
-///
-/// 目录形态（`.`、`..`、结尾 `/`）直接指向目录里的 `.byk.json`；只有能构成合法
-/// 别名文件名的裸名字才补后缀（`hello.txt`、带空格的路径保持字面）。裸名字先读
-/// 字面文件，字面缺失才回退 `tool.byk.json`。
-fn select_raw_source(spec: &str, raw: PathBuf) -> Result<PathBuf, String> {
-    let last = Path::new(spec)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("");
-
-    if is_dot_path(spec) || ends_with_separator(spec) {
-        let anonymous = raw.join(".byk.json");
-        require_file(&anonymous)?;
-        return Ok(anonymous);
-    }
-
-    if !validate_filename(last) {
-        require_file(&raw)?;
-        return Ok(raw);
-    }
-
-    let mut tried = Vec::with_capacity(3);
-
-    let raw_is_dir = match probe(&raw)? {
-        Some(meta) if meta.is_file() => return Ok(raw),
-        Some(meta) if meta.is_dir() => true,
-        Some(_) => {
-            return Err(trf!(
-                "Source is not a file: {}",
-                "来源不是文件：{}",
-                raw.display()
-            ));
-        }
-        None => false,
-    };
-    tried.push(raw.clone());
-
-    let suffixed = append_suffix(&raw, ".byk.json");
-    match probe(&suffixed)? {
-        Some(meta) if meta.is_file() => return Ok(suffixed),
-        _ => tried.push(suffixed),
-    }
-
-    if raw_is_dir {
-        let anonymous = raw.join(".byk.json");
-        match probe(&anonymous)? {
-            Some(meta) if meta.is_file() => return Ok(anonymous),
-            _ => tried.push(anonymous),
-        }
-    }
-
-    Err(source_not_found(&tried))
+    let selected = locate_alias_file(spec).map_err(|error| error.source_message())?;
+    read_source(selected)
 }
 
 fn require_file(path: &Path) -> Result<(), String> {
@@ -493,44 +419,19 @@ fn require_file(path: &Path) -> Result<(), String> {
     }
 }
 
-fn probe(path: &Path) -> Result<Option<fs::Metadata>, String> {
-    match fs::metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(trf!(
-            "Failed to inspect {}: {}",
-            "检查 {} 失败：{}",
-            path.display(),
+fn read_source(path: PathBuf) -> Result<(PathBuf, Vec<u8>), String> {
+    require_file(&path)?;
+    let target = canonical(&path);
+    let data = fs::read(&target).map_err(|e| {
+        trf!(
+            "Failed to read source {}: {}",
+            "读取来源 {} 失败：{}",
+            target.display(),
             e
-        )),
-    }
-}
-
-fn source_not_found(tried: &[PathBuf]) -> String {
-    let mut message = trf!("Source not found: {}", "找不到来源：{}", tried[0].display());
-    if tried.len() > 1 {
-        let rest: Vec<String> = tried[1..]
-            .iter()
-            .map(|path| path.display().to_string())
-            .collect();
-        message.push_str(&trf!("\nAlso tried: {}", "\n还尝试了：{}", rest.join(", ")));
-    }
-    message
-}
-
-fn is_dot_path(spec: &str) -> bool {
-    let trimmed = spec.trim_end_matches(|c: char| c == '/' || (cfg!(windows) && c == '\\'));
-    trimmed == "." || trimmed == ".."
-}
-
-fn ends_with_separator(spec: &str) -> bool {
-    spec.ends_with('/') || (cfg!(windows) && spec.ends_with('\\'))
-}
-
-fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut text = path.as_os_str().to_os_string();
-    text.push(suffix);
-    PathBuf::from(text)
+        )
+    })?;
+    validate(&data, &target.display().to_string())?;
+    Ok((target, data))
 }
 
 /// 下载通道：从设置读一次，clone / merge / tap 共用。
@@ -688,19 +589,10 @@ fn fetch(url: &str, kind: FetchKind, channel: crate::net::Channel) -> Result<Vec
     Ok(output.stdout)
 }
 
-fn current_dir() -> Result<PathBuf, String> {
-    std::env::current_dir().map_err(|e| {
-        trf!(
-            "Failed to resolve current directory: {}",
-            "解析当前目录失败：{}",
-            e
-        )
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::{ends_with_separator, is_dot_path, select_raw_source};
     use std::path::Path;
 
     fn layout(temp: &tempfile::TempDir) -> PathLayout {

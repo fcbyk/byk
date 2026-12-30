@@ -1,56 +1,16 @@
 //! CLI 持久化目录布局。
 //!
-//! byk 自己只碰家目录（`~/.byk`）；全局别名目录固定在 `~/.byk/alias/`，与当前目录
-//! （`work`）一起构成仅有的两个域。配置只保存 `lang`、`net.github` 等设置。
+//! byk 自己只碰家目录（`~/.byk`）；合并空间只扫描一个别名目录，默认是
+//! `~/.byk/alias/`，可用配置项 `alias.base` 改写。配置只保存 `lang`、`net.github`、
+//! `alias.base` 等设置。
 
 use std::path::{Path, PathBuf};
 
 use super::config::Config;
-use super::scope::Scope;
 use crate::i18n::{self, Lang, tr};
 
-/// 一个别名来源：域翻译后的目录加上扫描/合并策略。
-///
-/// 别名核心只认这个结构：扫描目录、展示标签与去重策略都是它的属性，
-/// 不再从域枚举分支推导。
-#[derive(Clone, Debug)]
-pub(crate) struct AliasSource {
-    /// 展示与诊断用的来源标签（`work` / `alias`）。
-    pub(crate) label: &'static str,
-    /// 该来源扫描的目录。
-    pub(crate) dir: PathBuf,
-    /// 同一份内容被多个来源扫到时优先保留本来源（`work` 优先于 `alias`）。
-    pub(crate) prefer_on_duplicate: bool,
-    /// 新建文件前是否自动创建目录（全局别名目录可能尚未存在）。
-    pub(crate) create_dir: bool,
-}
-
-impl AliasSource {
-    fn work(cwd: PathBuf) -> Self {
-        Self {
-            label: "work",
-            dir: cwd,
-            prefer_on_duplicate: true,
-            create_dir: false,
-        }
-    }
-}
-
-#[cfg(test)]
-impl AliasSource {
-    pub(crate) fn work_for_test(dir: PathBuf) -> Self {
-        Self::work(dir)
-    }
-
-    pub(crate) fn alias_for_test(dir: PathBuf) -> Self {
-        Self {
-            label: "alias",
-            dir,
-            prefer_on_duplicate: false,
-            create_dir: true,
-        }
-    }
-}
+/// 配置里 alias.base 的键路径。
+pub(crate) const ALIAS_BASE_SETTING: &str = "alias.base";
 
 /// CLI Home 里的 `cli` 目录：byk 自身的文件落在里面。
 const CLI_DIR: &str = "cli";
@@ -82,13 +42,25 @@ impl PathLayout {
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
         });
         let root_dir = home.join(format!(".{}", app_name));
-        let alias_dir = root_dir.join("alias");
-        Self::from_dirs(root_dir, alias_dir)
+        Self::from_root(root_dir)
+    }
+
+    /// 从 CLI 根目录构造：先读配置，再按 `alias.base` 决定别名目录。
+    fn from_root(root_dir: PathBuf) -> Self {
+        let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
+        i18n::set(Lang::from_setting(config.text("lang").as_deref()));
+        let alias_dir = configured_alias_dir(&config, &root_dir);
+        Self {
+            root_dir,
+            alias_dir,
+            config,
+        }
     }
 
     /// 指定根与别名目录；测试使用自定义根目录隔离家目录。
     ///
     /// 顺手读 `<root>/cli/byk.config.json`：缺文件是常态，读不懂交给读设置的那条路径报。
+    #[cfg(test)]
     pub(crate) fn from_dirs(root_dir: PathBuf, alias_dir: PathBuf) -> Self {
         let config = Config::load(&root_dir.join(CLI_DIR).join(CONFIG_FILE));
         i18n::set(Lang::from_setting(config.text("lang").as_deref()));
@@ -104,32 +76,9 @@ impl PathLayout {
         &self.config
     }
 
-    /// 全局别名目录 `~/.byk/alias/`。
+    /// 别名基础目录；默认 `~/.byk/alias/`，可由 `alias.base` 配置覆盖。
     pub fn alias_dir(&self) -> PathBuf {
         self.alias_dir.clone()
-    }
-
-    /// 全局别名目录对应的来源（标签 `alias`）。
-    pub(crate) fn alias_source(&self) -> AliasSource {
-        AliasSource {
-            label: "alias",
-            dir: self.alias_dir(),
-            prefer_on_duplicate: false,
-            create_dir: true,
-        }
-    }
-
-    /// 域 → 来源的唯一翻译入口：`work` 取当前目录，`alias` 固定为全局别名目录。
-    pub(crate) fn source_of(&self, scope: &Scope) -> Option<AliasSource> {
-        match scope {
-            Scope::Work => std::env::current_dir().ok().map(AliasSource::work),
-            Scope::Alias => Some(self.alias_source()),
-        }
-    }
-
-    /// 全部来源，按扫描顺序排列：`work` 在前，`alias` 在后。
-    pub(crate) fn sources(&self, cwd: &Path) -> Vec<AliasSource> {
-        vec![AliasSource::work(cwd.to_path_buf()), self.alias_source()]
     }
 
     /// 设置文件：CLI Home 下 `cli/` 里的 `byk.config.json`。
@@ -141,9 +90,18 @@ impl PathLayout {
     }
 }
 
+/// 读取 `alias.base`；未设置或存的不是绝对路径时回落默认的 `<root>/alias`。
+fn configured_alias_dir(config: &Config, root_dir: &Path) -> PathBuf {
+    match config.text(ALIAS_BASE_SETTING) {
+        Some(raw) if Path::new(&raw).is_absolute() => PathBuf::from(raw),
+        _ => root_dir.join("alias"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn path_layout_with_name_structure() {
@@ -188,28 +146,32 @@ mod tests {
             layout.alias_dir(),
             home.join(".fcbyk_test_paths5").join("alias")
         );
-        assert_eq!(
-            layout.source_of(&Scope::Alias).map(|source| source.dir),
-            Some(home.join(".fcbyk_test_paths5").join("alias"))
-        );
-        assert!(layout.source_of(&Scope::Work).is_some());
     }
 
     #[test]
-    fn sources_scan_work_before_alias_and_carry_policy() {
-        let layout = PathLayout::with_name("fcbyk_test_paths6");
-        let cwd = PathBuf::from("/tmp/proj");
-        let sources = layout.sources(&cwd);
+    fn alias_base_setting_overrides_the_default_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join(".byk");
+        fs::create_dir_all(root.join("cli")).unwrap();
+        let base = temp.path().join("custom-base");
+        let config = serde_json::json!({ "alias": { "base": base } });
+        fs::write(
+            root.join("cli").join("byk.config.json"),
+            serde_json::to_string(&config).unwrap(),
+        )
+        .unwrap();
 
-        assert_eq!(sources.len(), 2);
-        assert_eq!(sources[0].label, "work");
-        assert_eq!(sources[0].dir, cwd);
-        assert!(sources[0].prefer_on_duplicate);
-        assert!(!sources[0].create_dir);
+        let layout = PathLayout::from_root(root.clone());
+        assert_eq!(layout.alias_dir(), base);
 
-        assert_eq!(sources[1].label, "alias");
-        assert_eq!(sources[1].dir, layout.alias_dir());
-        assert!(!sources[1].prefer_on_duplicate);
-        assert!(sources[1].create_dir);
+        // 手动写入相对路径不采用，回落默认目录。
+        let config = serde_json::json!({ "alias": { "base": "./relative" } });
+        fs::write(
+            root.join("cli").join("byk.config.json"),
+            serde_json::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let layout = PathLayout::from_root(root.clone());
+        assert_eq!(layout.alias_dir(), root.join("alias"));
     }
 }

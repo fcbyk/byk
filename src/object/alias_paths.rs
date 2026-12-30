@@ -11,9 +11,9 @@ pub(super) const PARAMS: &[Param] = &[
     Param::with_default("format", "text | json", "text"),
 ];
 
-pub(super) fn run(parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
+pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let json = parse_format(parsed.value("format"))?;
-    imp::report_alias_files(json, parsed.get("path"))?;
+    imp::report_alias_files(json, parsed.get("path"), layout)?;
     Ok(Outcome::Done)
 }
 
@@ -44,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn params_default_to_current_directory_and_text() {
+    fn params_default_path_to_none_and_format_to_text() {
         let parsed = crate::object::params::parse("cli.alias.paths", PARAMS, &args(&[])).unwrap();
         assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("format"), "text");

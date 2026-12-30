@@ -18,7 +18,7 @@ pub(crate) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Scope;
+    use crate::file::scope::Scope;
     use std::path::PathBuf;
 
     fn layout() -> PathLayout {

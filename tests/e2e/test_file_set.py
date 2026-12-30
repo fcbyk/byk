@@ -148,14 +148,14 @@ def test_set_no_private_reexposes_alias(runner):
 
 
 def test_set_private_removes_alias_from_merged_lookup(runner):
-    runner.prepare_alias_json("ops", {"build": "echo hi"})
+    path = runner.prepare_alias_json("ops", {"build": "echo hi"})
     assert runner.run("build").returncode == 0
 
     result = runner.run("alias.file", "alias@ops", "set", "build", "--private")
 
     assert result.returncode == 0
     assert runner.run("build").returncode == 1
-    scoped = runner.run("alias.run", "alias@ops", "build")
+    scoped = runner.run("alias.run", str(path), "build")
     assert scoped.returncode == 0
     assert "hi" in scoped.stdout
 
@@ -436,5 +436,5 @@ def test_set_options_are_completed_after_key_with_descriptions(runner):
 def test_resolve_rejects_set(runner):
     result = runner.run("alias.resolve", "file", "alias@ops", "set")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr

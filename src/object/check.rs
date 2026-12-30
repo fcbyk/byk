@@ -18,13 +18,30 @@ use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-pub(super) const PARAMS: &[Param] = &[Param::with_default("format", "text | json", "text")];
+pub(super) const PARAMS: &[Param] = &[
+    Param::optional("path", "string"),
+    Param::with_default("format", "text | json", "text"),
+];
 
+/// 检查指定路径（目录，或取其所在目录的文件）；省略路径时检查别名基础目录。
+///
 /// `format`：`text`（默认）输出文本报告，`json` 输出 JSON 报告；退出码透传 check。
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     let json = parse_format(parsed.value("format"))?;
-    let code = report(json, layout)?;
+    let dir = check_dir(parsed.get("path"), layout)?;
+    let code = report(json, layout, &dir)?;
     Ok(Outcome::from_code(code))
+}
+
+fn check_dir(path: Option<&str>, layout: &PathLayout) -> Result<PathBuf, String> {
+    match path {
+        // 默认的 base 不存在时与原来一致：按空目录检查。
+        None => Ok(layout.alias_dir()),
+        Some(_) => {
+            let target = crate::output::paths::alias_target(path, &layout.alias_dir())?;
+            resolve::resolve_alias_dir(&target)
+        }
+    }
 }
 
 fn parse_format(format: &str) -> Result<bool, String> {
@@ -60,15 +77,10 @@ struct CheckItem {
 
 /// 扫描并输出报告；`json` 为真输出 JSON，否则文本。
 /// 两种形态都按有没有问题决定退出码（干净 0，有问题 1），`json` 不是例外。
-fn report(json: bool, layout: &PathLayout) -> Result<i32, String> {
+fn report(json: bool, layout: &PathLayout, dir: &Path) -> Result<i32, String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let dirs: Vec<PathBuf> = layout
-        .sources(&cwd)
-        .into_iter()
-        .map(|source| source.dir)
-        .collect();
     let vars = build_builtin_table(&layout.root_dir, &cwd);
-    let report = resolve::check_dirs(&dirs, &vars);
+    let report = resolve::check_dirs(&[dir.to_path_buf()], &vars);
     // 两种形态都是 CI 的判决：有问题就退 1，`json` 不是例外
     let code = if report.is_clean() { 0 } else { 1 };
 
@@ -214,10 +226,17 @@ mod tests {
     #[test]
     fn format_defaults_to_text_and_accepts_only_text_or_json() {
         let parsed = crate::object::params::parse("cli.alias.check", PARAMS, &args(&[])).unwrap();
+        assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("format"), "text");
         let parsed =
             crate::object::params::parse("cli.alias.check", PARAMS, &args(&["format=json"]))
                 .unwrap();
+        assert_eq!(parsed.value("format"), "json");
+
+        let parsed =
+            crate::object::params::parse("cli.alias.check", PARAMS, &args(&["/tmp", "json"]))
+                .unwrap();
+        assert_eq!(parsed.get("path"), Some("/tmp"));
         assert_eq!(parsed.value("format"), "json");
 
         assert!(!parse_format("text").unwrap());
@@ -234,12 +253,16 @@ mod tests {
 
     #[test]
     fn extra_arguments_are_rejected() {
-        let error = crate::object::params::parse("cli.alias.check", PARAMS, &args(&["json", "x"]))
-            .err()
-            .unwrap();
+        let error = crate::object::params::parse(
+            "cli.alias.check",
+            PARAMS,
+            &args(&["/tmp", "json", "extra"]),
+        )
+        .err()
+        .unwrap();
         assert_eq!(
             error,
-            "cli.alias.check takes at most 1 argument (format), got extra \"x\""
+            "cli.alias.check takes at most 2 arguments (path, format), got extra \"extra\""
         );
     }
 
@@ -249,8 +272,73 @@ mod tests {
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
 
         assert!(matches!(call(&[], &layout), Ok(Outcome::Done)));
-        assert!(matches!(call(&["json"], &layout), Ok(Outcome::Done)));
         assert!(matches!(call(&["format=json"], &layout), Ok(Outcome::Done)));
+        let dir = temp.path().to_string_lossy().into_owned();
+        assert!(matches!(call(&[&dir, "json"], &layout), Ok(Outcome::Done)));
+    }
+
+    #[test]
+    fn defaults_to_the_alias_base_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("base");
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(base.join("bad.byk.json"), r#"{"x": {"--cmd": 42}}"#).unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), base.clone());
+
+        assert!(matches!(call(&[], &layout), Ok(Outcome::Exit(1))));
+
+        // 问题只影响 base；显式检查另一个干净目录时退出 0。
+        let clean = temp.path().join("clean");
+        std::fs::create_dir_all(&clean).unwrap();
+        assert!(matches!(
+            call(&[clean.to_str().unwrap()], &layout),
+            Ok(Outcome::Done)
+        ));
+    }
+
+    #[test]
+    fn explicit_directory_and_file_targets_are_checked() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+        let other = temp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let bad = other.join("bad.byk.json");
+        std::fs::write(&bad, r#"{"x": {"--cmd": 42}}"#).unwrap();
+
+        assert!(matches!(
+            call(&[other.to_str().unwrap()], &layout),
+            Ok(Outcome::Exit(1))
+        ));
+        assert!(matches!(
+            call(&[other.to_str().unwrap(), "format=json"], &layout),
+            Ok(Outcome::Exit(1))
+        ));
+        // 与 alias.paths 一致：传文件时检查它所在目录。
+        assert!(matches!(
+            call(&[bad.to_str().unwrap()], &layout),
+            Ok(Outcome::Exit(1))
+        ));
+    }
+
+    #[test]
+    fn invalid_paths_are_reported_before_scanning() {
+        let temp = tempfile::tempdir().unwrap();
+        let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
+
+        assert_eq!(
+            call(&[""], &layout).err().unwrap(),
+            "path must not be empty"
+        );
+        let missing = temp.path().join("missing");
+        assert_eq!(
+            call(&[missing.to_str().unwrap()], &layout).err().unwrap(),
+            format!("path not found: {}", missing.display())
+        );
+
+        let file = temp.path().join("notes.txt");
+        std::fs::write(&file, "x").unwrap();
+        // 普通文件取父目录（即 temp），不会把文件当目录扫描。
+        assert!(call(&[file.to_str().unwrap()], &layout).is_ok());
     }
 
     fn loaded(scanned: usize, items: Vec<Diagnostic>) -> DiagnosticReport {
@@ -328,6 +416,6 @@ mod tests {
     fn report_returns_exit_code_for_clean_layout() {
         let temp = tempfile::tempdir().unwrap();
         let layout = PathLayout::from_dirs(temp.path().to_path_buf(), temp.path().join("alias"));
-        assert_eq!(report(false, &layout).unwrap(), 0);
+        assert_eq!(report(false, &layout, &layout.alias_dir()).unwrap(), 0);
     }
 }

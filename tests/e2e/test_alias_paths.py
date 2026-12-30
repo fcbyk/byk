@@ -20,13 +20,13 @@ def test_alias_paths_lists_sorted_alias_files_in_given_directory(runner, tmp_pat
     assert r.stderr == ""
 
 
-def test_alias_paths_defaults_to_current_directory_only(runner, tmp_path):
-    runner.prepare_alias_json("global", {"build": "echo g"})
+def test_alias_paths_defaults_to_the_base_directory(runner, tmp_path):
+    alias_file = runner.prepare_alias_json("global", {"build": "echo g"})
     (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
 
     r = runner.run("alias.paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [str(tmp_path.resolve() / "local.byk.json")]
+    assert r.stdout.splitlines() == [str(alias_file.resolve())]
 
 
 def test_alias_paths_expands_tilde(runner):

@@ -1,6 +1,6 @@
 //! 路径工具函数。
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// 展开开头的 `~` 为用户主目录，其余原样。
 pub fn expand_home(raw: &str) -> PathBuf {
@@ -11,6 +11,30 @@ pub fn expand_home(raw: &str) -> PathBuf {
         }
         None => PathBuf::from(raw),
     }
+}
+
+/// 词法规范路径：消掉 `.` 与可回退的 `..`，不访问文件系统、也不解析符号链接。
+pub fn clean_path(path: &Path) -> PathBuf {
+    let mut cleaned = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                cleaned.push(component.as_os_str());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(cleaned.components().next_back(), Some(Component::Normal(_))) {
+                    cleaned.pop();
+                } else if !cleaned.has_root() {
+                    cleaned.push("..");
+                }
+            }
+        }
+    }
+    if cleaned.as_os_str().is_empty() {
+        cleaned.push(".");
+    }
+    cleaned
 }
 
 /// 规范化路径：消除 `..`、解符号链接，并剥掉 Windows 的 `\\?\` 前缀。
@@ -81,6 +105,16 @@ pub fn display_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clean_path_removes_dots_without_touching_the_filesystem() {
+        assert_eq!(
+            clean_path(Path::new("/a/b/../c/./d")),
+            PathBuf::from("/a/c/d")
+        );
+        assert_eq!(clean_path(Path::new("/a/../../b")), PathBuf::from("/b"));
+        assert_eq!(clean_path(Path::new("a/../b")), PathBuf::from("b"));
+    }
 
     #[test]
     fn expand_home_leaves_plain_path() {

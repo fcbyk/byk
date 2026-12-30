@@ -189,5 +189,5 @@ def test_clear_is_completed_with_description(runner):
 def test_resolve_rejects_clear(runner):
     result = runner.run("alias.resolve", "file", "alias@ops", "clear")
 
-    assert result.returncode == 0
-    assert "Alias not found" in result.stdout
+    assert result.returncode == 1
+    assert "alias file not found" in result.stderr

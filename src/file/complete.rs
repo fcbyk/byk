@@ -5,11 +5,11 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::file::scope::{Scope, source_of};
 use crate::model::PathLayout;
-use crate::model::Scope;
 use crate::resolve::validate_filename;
 
-use crate::completion::address::complete_address;
+use super::address::complete_address;
 use crate::file::io::path::Target;
 use crate::file::source::Forge;
 use crate::file::spec::{
@@ -109,6 +109,21 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     describe_verb(candidate).or_else(|| describe_option(candidate))
 }
 
+/// 目标补全（`work@demo` / `alias@ops`）的描述：对应的别名文件展示路径。
+pub(crate) fn describe_target(candidate: &str, layout: &PathLayout) -> Option<String> {
+    let (scope, stem) = Scope::parse(candidate)?;
+    if stem.contains('.') {
+        return None;
+    }
+    let source = source_of(layout, &scope)?;
+    let path = if stem.is_empty() {
+        source.dir.join(".byk.json")
+    } else {
+        source.dir.join(format!("{stem}.byk.json"))
+    };
+    Some(crate::utils::path::display_path(&path))
+}
+
 /// 补全 clone/merge/link 的来源参数，以及 `init --link` 的值。
 ///
 /// 作用域形态给别名文件候选；其他形态返回空，让 shell 回退到路径补全。
@@ -192,7 +207,7 @@ fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
     };
     let typed = &partial[..partial.len() - rest.len()];
 
-    let Some(source) = layout.source_of(&scope) else {
+    let Some(source) = source_of(layout, &scope) else {
         return Vec::new();
     };
 

@@ -20,7 +20,7 @@ const MAX_HEADER_WIDTH: usize = 100;
 pub(super) fn alias_id(resolved: &ResolvedAlias, key: &str) -> String {
     let base = match &resolved.source_path {
         Some(path) => format!("({})", display_path(path)),
-        None => resolved.source.clone(),
+        None => "(unknown)".to_string(),
     };
     if key.is_empty() {
         base
@@ -59,10 +59,9 @@ mod tests {
     use crate::model::{AliasValue, to_alias_definition};
     use std::path::PathBuf;
 
-    fn resolved(source_path: Option<&str>, source: &str) -> ResolvedAlias {
+    fn resolved(source_path: Option<&str>) -> ResolvedAlias {
         ResolvedAlias {
             definition: to_alias_definition(&AliasValue::Str("echo hi".into())),
-            source: source.into(),
             source_path: source_path.map(PathBuf::from),
             paths: Vec::new(),
         }
@@ -70,7 +69,7 @@ mod tests {
 
     #[test]
     fn alias_id_uses_file_path_and_key() {
-        let resolved = resolved(Some("/opt/byk/ops.byk.json"), "alias@ops");
+        let resolved = resolved(Some("/opt/byk/ops.byk.json"));
         assert_eq!(
             alias_id(&resolved, "dev.build"),
             "(/opt/byk/ops.byk.json).dev.build"
@@ -79,10 +78,10 @@ mod tests {
     }
 
     #[test]
-    fn alias_id_falls_back_to_source_when_path_is_missing() {
-        let resolved = resolved(None, "alias@ops");
-        assert_eq!(alias_id(&resolved, "dev.build"), "alias@ops.dev.build");
-        assert_eq!(alias_id(&resolved, ""), "alias@ops");
+    fn alias_id_marks_unknown_when_path_is_missing() {
+        let resolved = resolved(None);
+        assert_eq!(alias_id(&resolved, "dev.build"), "(unknown).dev.build");
+        assert_eq!(alias_id(&resolved, ""), "(unknown)");
     }
 
     #[test]
