@@ -201,7 +201,7 @@ pub(super) fn execute_direct_impl(
 ) -> ! {
     let (final_command, _) = parse_alias_arguments_with_mapping(command, args, &[]);
     if announce {
-        eprintln!("> {}\n", final_command);
+        super::announce::command(&final_command);
     }
     run_command(&final_command, working_dir, custom_paths, alias_stack);
 }

@@ -42,7 +42,7 @@ pub fn run_file(address: &FileAddress, tokens: &[String], layout: &PathLayout) -
 }
 
 fn finish(hit: resolve::LookupMatch) -> CommandResult {
-    execution::execute_alias(&hit.resolved, &hit.remaining, &hit.display_source);
+    execution::execute_alias(&hit.resolved, &hit.remaining, &hit.key);
     Ok(Outcome::Done)
 }
 

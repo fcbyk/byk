@@ -11,6 +11,7 @@ use crate::model::{Command, Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
 use crate::utils::quote;
 
+mod announce;
 mod chain;
 mod environment;
 mod interactive;
@@ -32,12 +33,14 @@ use runner::{execute_direct_impl, run_exec, run_sequence};
 ///
 /// 入口先做调用链检查：命中重入就报错退出，不把一行配置笔误变成上千个进程的
 /// 进程链。`silent` 也压不住这条错误——它本来就是用来解释「命令为什么卡住」的。
-pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: &str) {
+/// `key` 是命中的别名路径（点连接），与来源文件路径一起组成唯一身份。
+pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], key: &str) {
     let definition = resolved.definition.clone();
+    let identity = announce::alias_id(resolved, key);
 
     let chain = match push_identity(
         &inherited_stack(),
-        display_source,
+        &identity,
         definition.recursive || env_truthy(ENV_ALLOW_RECURSION),
     ) {
         Ok(chain) => chain,
@@ -71,7 +74,7 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
 
     let announce = should_announce(mode);
     if announce {
-        eprintln!("\n> {} {}", display_source, working_dir.display());
+        announce::header(&identity, &working_dir);
     }
 
     match command {
@@ -87,7 +90,7 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
             }
             let argv = resolve_exec_argv(&template, args);
             if announce {
-                eprintln!("> {}\n", quote::join(&argv));
+                announce::command(&quote::join(&argv));
             }
             run_exec(&argv, &working_dir, &custom_paths, &alias_stack);
         }
@@ -114,6 +117,9 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
             }
         }
         Command::Sequence(paths) => {
+            if announce {
+                announce::command(&format!("-> {}", paths.join(", ")));
+            }
             run_sequence(&paths, &resolved.source, &alias_stack);
         }
     }

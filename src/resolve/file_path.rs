@@ -13,7 +13,6 @@ use crate::resolve::{
 pub(crate) enum FilePathTarget {
     Leaf {
         resolved: ResolvedAlias,
-        display_source: String,
         /// 命中的别名路径，点连接（`dev.build`）；文件标签由调用方补。
         key: String,
         remaining: Vec<String>,
@@ -55,12 +54,11 @@ pub(crate) fn resolve_file_path(
 
     for (i, token) in tokens.iter().enumerate() {
         if is_alias_value(current) {
-            let (resolved, display_source, key) =
+            let (resolved, key) =
                 build_leaf(file, current, &consumed, group_cwd, group_mode, group_paths)
                     .ok_or(FilePathError::Invalid)?;
             return Ok(FilePathTarget::Leaf {
                 resolved,
-                display_source,
                 key,
                 remaining: tokens[i..].to_vec(),
             });
@@ -100,12 +98,11 @@ pub(crate) fn resolve_file_path(
     }
 
     if is_alias_value(current) {
-        let (resolved, display_source, key) =
+        let (resolved, key) =
             build_leaf(file, current, &consumed, group_cwd, group_mode, group_paths)
                 .ok_or(FilePathError::Invalid)?;
         return Ok(FilePathTarget::Leaf {
             resolved,
-            display_source,
             key,
             remaining: Vec::new(),
         });
@@ -134,15 +131,6 @@ fn child_keys(object: &serde_json::Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// 文件标签与路径段拼成点号形式：`work@ops.deploy.prod`。
-fn path_joined(file: &AliasFile, consumed: &[String]) -> String {
-    if consumed.is_empty() {
-        file.label.clone()
-    } else {
-        format!("{}.{}", file.label, consumed.join("."))
-    }
-}
-
 fn build_leaf(
     file: &AliasFile,
     current: &Value,
@@ -150,7 +138,7 @@ fn build_leaf(
     group_cwd: Option<&str>,
     group_mode: Option<Mode>,
     group_paths: Option<Vec<String>>,
-) -> Option<(ResolvedAlias, String, String)> {
+) -> Option<(ResolvedAlias, String)> {
     let value = to_alias_value(current)?;
     let effective_cwd = group_cwd.or(file.inherited_cwd.as_deref());
     let effective_mode = group_mode.or(file.inherited_mode);
@@ -169,7 +157,6 @@ fn build_leaf(
             source_path: Some(file.path.clone()),
             paths: effective_paths,
         },
-        path_joined(file, consumed),
         consumed.join("."),
     ))
 }
@@ -205,7 +192,7 @@ fn build_group_children(
         child_consumed.push(key.clone());
 
         if is_alias_value(value) {
-            let Some((resolved, _, _)) = build_leaf(
+            let Some((resolved, _)) = build_leaf(
                 file,
                 value,
                 &child_consumed,

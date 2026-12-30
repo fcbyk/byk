@@ -62,7 +62,6 @@ pub(crate) fn parse_file_address(layout: &PathLayout, value: &str) -> Option<Fil
 pub enum ScopedLookup {
     Found {
         resolved: ResolvedAlias,
-        display_source: String,
         /// 命中的别名路径，点连接；不包含文件标签与参数。
         key: String,
         remaining: Vec<String>,
@@ -172,12 +171,10 @@ pub fn resolve_file(layout: &PathLayout, address: &FileAddress, tokens: &[String
     match resolve_file_path(&file, tokens) {
         Ok(FilePathTarget::Leaf {
             resolved,
-            display_source,
             key,
             remaining,
         }) => ScopedLookup::Found {
             resolved,
-            display_source,
             key,
             remaining,
         },

@@ -13,8 +13,6 @@ pub struct LookupMatch {
     pub resolved: ResolvedAlias,
     /// 命中的别名路径，点连接（`dev.build`）；不含文件标签与参数。
     pub key: String,
-    /// 文件标签与路径的点号拼接（`work@ops.dev.build`），用于执行提示行。
-    pub display_source: String,
     /// 叶子之后的剩余参数。
     pub remaining: Vec<String>,
 }
@@ -133,15 +131,9 @@ pub fn lookup(layout: &PathLayout, tokens: &[String]) -> Result<LookupMatch, Loo
     match resolve_merged_path(&merged, tokens) {
         MergedResolution::Hit(hit) => {
             let key = hit.consumed.join(".");
-            let display_source = if key.is_empty() {
-                hit.resolved.source.clone()
-            } else {
-                format!("{}.{}", hit.resolved.source, key)
-            };
             Ok(LookupMatch {
                 resolved: hit.resolved.clone(),
                 key,
-                display_source,
                 remaining: hit.remaining,
             })
         }
@@ -164,13 +156,11 @@ pub fn lookup_file(
     match resolve_file(layout, address, tokens) {
         ScopedLookup::Found {
             resolved,
-            display_source,
             key,
             remaining,
         } => Ok(LookupMatch {
             resolved,
             key,
-            display_source,
             remaining,
         }),
         ScopedLookup::Group { path, children } => Err(LookupFailure::Group { path, children }),

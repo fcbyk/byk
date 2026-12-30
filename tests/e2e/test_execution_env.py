@@ -235,8 +235,22 @@ def test_preamble_goes_to_stderr_not_stdout(runner):
     r = runner.run("hi", tty_stderr=True)
     assert r.returncode == 0
     assert r.stdout == "hello\n"
-    assert "> alias@env.hi" in r.stderr
+    assert "> (~/.byk/alias/env.byk.json).hi" in r.stderr
     assert "> echo hello" in r.stderr
+
+
+def test_preamble_moves_cwd_to_next_line_when_header_is_too_long(runner):
+    """第一行超过显示宽度上限时，cwd 下移一行并缩进两格"""
+    runner.prepare_alias_json("long", {"hi": "echo hello"})
+    long_dir = runner.home / ("d" * 80)
+    long_dir.mkdir(parents=True)
+    r = runner.run("hi", cwd=str(long_dir), tty_stderr=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "hello\n"
+    assert (
+        f"> (~/.byk/alias/long.byk.json).hi\n  {long_dir.resolve()}\n> echo hello\n"
+        in r.stderr
+    )
 
 
 def test_mode_silent_alias_level(runner):
