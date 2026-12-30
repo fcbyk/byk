@@ -170,6 +170,10 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "alias.resolve(path: string, ...args: string[])" in r.stdout
     assert "解析一个别名文件里的别名但不执行" in r.stdout
+    assert "alias.ref\n" in r.stdout
+    assert "通过 ref 访问别名基础目录下的别名文件" in r.stdout
+    assert "alias.anon(...args: string[])" in r.stdout
+    assert "运行别名基础目录下匿名文件里的别名" in r.stdout
 
     r = runner.run("cli.hash.help")
     assert r.returncode == 0, r.stderr

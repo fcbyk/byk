@@ -5,6 +5,7 @@
 //! 所以不区分对象节点和方法节点。对象树与别名查找、引用体系互不相干。
 
 pub(crate) mod alias;
+pub(crate) mod alias_anon;
 pub(crate) mod alias_base;
 pub(crate) mod alias_paths;
 pub(crate) mod alias_ref;
@@ -132,19 +133,30 @@ pub(crate) static ALIAS_RUN: Node = Node {
     children: &[],
 };
 
-/// `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
+/// `ref` / `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
 ///
-/// 子节点由 base 目录里的文件在运行时决定，不在静态 `children` 里；
-/// dispatch 与补全遇到它之后的一段时单独解析成 stem。
-pub(crate) static ALIAS_REF: Node = Node {
+/// 自身是对象（不可调用、没有 help 函数）；子节点由 base 目录里的文件在运行时决定，
+/// 不在静态 `children` 里，dispatch 与补全遇到它之后的一段时单独解析成 stem。
+pub(crate) static REF: Node = Node {
     name: "ref",
     description: Text::new(
-        "Run an alias file in the alias base directory\nalias.ref.<name> runs <name>.byk.json; alias.ref runs the anonymous file .byk.json",
-        "运行别名基础目录下的别名文件\nalias.ref.<name> 运行 <name>.byk.json；alias.ref 运行匿名文件 .byk.json",
+        "Access alias files in the alias base directory through ref\nref.<name> runs <name>.byk.json",
+        "通过 ref 访问别名基础目录下的别名文件\nref.<name> 运行 <name>.byk.json",
+    ),
+    call: None,
+    children: &[],
+};
+
+/// `alias.anon`：运行别名基础目录下匿名文件里的别名。
+pub(crate) static ALIAS_ANON: Node = Node {
+    name: "anon",
+    description: Text::new(
+        "Run an alias from the anonymous alias file in the base directory",
+        "运行别名基础目录下匿名文件里的别名",
     ),
     call: Some(Callable {
-        params: alias_ref::PARAMS,
-        run: alias_ref::run,
+        params: alias_anon::PARAMS,
+        run: alias_anon::run,
     }),
     children: &[],
 };
@@ -504,7 +516,8 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_PATHS,
         &ALIAS_FILE,
         &ALIAS_RUN,
-        &ALIAS_REF,
+        &REF,
+        &ALIAS_ANON,
     ],
 };
 
@@ -538,7 +551,7 @@ pub(crate) static CLI: Node = Node {
 };
 
 /// 全局对象表；顺序即错误提示里的可选列表。
-pub(crate) static ROOTS: &[&Node] = &[&CLI, &ALIAS];
+pub(crate) static ROOTS: &[&Node] = &[&CLI, &ALIAS, &REF];
 
 /// 一段名字的匹配结果：精确或唯一前缀命中、多个前缀候选、完全没命中。
 pub(crate) enum Match {
@@ -657,7 +670,7 @@ fn dispatch(
 
     let mut index = 1;
     while let Some(segment) = segments.get(index) {
-        if std::ptr::eq(current, &ALIAS_REF) {
+        if std::ptr::eq(current, &REF) {
             return dispatch_ref(&path, segment, &segments[index + 1..], args, layout);
         }
         if segment.is_empty() {
@@ -693,7 +706,7 @@ fn dispatch(
     }
 }
 
-/// `alias.ref` 下的动态段：下一段就是 base 目录里的文件名主干，之后不能再下钻。
+/// `ref` 下的动态段：下一段就是 base 目录里的文件名主干，之后不能再下钻。
 fn dispatch_ref(
     path: &[&'static str],
     stem: &str,
@@ -718,14 +731,8 @@ fn dispatch_ref(
     alias_ref::run_stem(stem, args, layout)
 }
 
-/// 点路径落在 `alias.ref` 下的目标：匿名文件或某个文件名主干。
-pub(crate) enum RefPath {
-    Anonymous,
-    Named(String),
-}
-
-/// 按与 dispatch 相同的匹配规则解析点路径；不是 ref 路径（或 stem 后还有段）返回 `None`。
-pub(crate) fn resolve_ref_path(segments: &[String]) -> Option<RefPath> {
+/// 点路径落在 `ref` / `alias.ref` 下时取文件名主干；不是 ref 路径或 stem 后还有段返回 `None`。
+pub(crate) fn resolve_ref_stem(segments: &[String]) -> Option<String> {
     if segments.iter().any(|segment| segment.is_empty()) {
         return None;
     }
@@ -735,18 +742,18 @@ pub(crate) fn resolve_ref_path(segments: &[String]) -> Option<RefPath> {
     };
     let mut iter = segments.iter().skip(1);
     while let Some(segment) = iter.next() {
-        if std::ptr::eq(current, &ALIAS_REF) {
+        if std::ptr::eq(current, &REF) {
             if iter.next().is_some() || !crate::resolve::validate_filename(segment) {
                 return None;
             }
-            return Some(RefPath::Named(segment.clone()));
+            return Some(segment.clone());
         }
         match match_node(current.children, segment) {
             Match::One(child) => current = child,
             _ => return None,
         }
     }
-    std::ptr::eq(current, &ALIAS_REF).then_some(RefPath::Anonymous)
+    None
 }
 
 fn available(nodes: &[&Node]) -> String {
@@ -953,7 +960,7 @@ mod tests {
     fn unknown_root_object_lists_global_objects() {
         assert_eq!(
             run(&segments(&["dev", "lint"]), &[], &layout()).err(),
-            Some("Unknown object: dev\nAvailable objects: cli, alias".to_string())
+            Some("Unknown object: dev\nAvailable objects: cli, alias, ref".to_string())
         );
     }
 
@@ -965,7 +972,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, list, paths, file, run, ref"
+                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, list, paths, file, run, ref, anon"
                     .to_string()
             )
         );
@@ -1000,7 +1007,7 @@ mod tests {
     fn empty_first_segment_is_a_missing_object_name() {
         assert_eq!(
             run(&segments(&["", "foo"]), &[], &layout()).err(),
-            Some("Missing object name before .\nAvailable objects: cli, alias".to_string())
+            Some("Missing object name before .\nAvailable objects: cli, alias, ref".to_string())
         );
     }
 
@@ -1185,44 +1192,59 @@ mod tests {
     }
 
     #[test]
-    fn ref_segment_is_validated_as_a_file_stem() {
+    fn ref_is_an_object_with_dynamic_children() {
+        assert_eq!(
+            run(&segments(&["ref"]), &[], &layout()).err(),
+            Some("ref is an object, not a function".to_string())
+        );
+        assert_eq!(
+            run(&segments(&["alias", "ref"]), &[], &layout()).err(),
+            Some("alias.ref is an object, not a function".to_string())
+        );
+        assert_eq!(
+            run(&segments(&["ref", ""]), &[], &layout()).err(),
+            Some("Missing property name after ref.".to_string())
+        );
         assert_eq!(
             run(&segments(&["alias", "ref", ""]), &[], &layout()).err(),
             Some("Missing property name after alias.ref.".to_string())
         );
         assert_eq!(
-            run(&segments(&["alias", "ref", "a/b"]), &[], &layout()).err(),
+            run(&segments(&["ref", "a/b"]), &[], &layout()).err(),
             Some(
                 "Invalid file name: \"a/b\"\nHint: file name may contain only ASCII letters, digits, `-`, `_`, or CJK ideographs"
                     .to_string()
             )
         );
         assert_eq!(
-            run(&segments(&["alias", "ref", "hello", "byk"]), &[], &layout()).err(),
+            run(&segments(&["ref", "hello", "byk"]), &[], &layout()).err(),
             Some(
-                "Unknown property: byk (on alias.ref.hello)\nHint: alias.ref.hello has no properties; write arguments after a space"
+                "Unknown property: byk (on ref.hello)\nHint: ref.hello has no properties; write arguments after a space"
                     .to_string()
             )
         );
     }
 
     #[test]
-    fn ref_path_resolves_anonymous_and_named_targets() {
-        assert!(matches!(
-            resolve_ref_path(&segments(&["alias", "ref"])),
-            Some(RefPath::Anonymous)
-        ));
-        assert!(matches!(
-            resolve_ref_path(&segments(&["cli", "alias", "ref"])),
-            Some(RefPath::Anonymous)
-        ));
-        assert!(matches!(
-            resolve_ref_path(&segments(&["alias", "ref", "ops"])),
-            Some(RefPath::Named(stem)) if stem == "ops"
-        ));
-        assert!(resolve_ref_path(&segments(&["alias", "ref", "a/b"])).is_none());
-        assert!(resolve_ref_path(&segments(&["alias", "ref", "ops", "dev"])).is_none());
-        assert!(resolve_ref_path(&segments(&["alias", "run"])).is_none());
-        assert!(resolve_ref_path(&segments(&["alias", "re"])).is_none());
+    fn ref_stem_resolves_at_every_mount() {
+        assert_eq!(
+            resolve_ref_stem(&segments(&["ref", "ops"])),
+            Some("ops".to_string())
+        );
+        assert_eq!(
+            resolve_ref_stem(&segments(&["alias", "ref", "ops"])),
+            Some("ops".to_string())
+        );
+        assert_eq!(
+            resolve_ref_stem(&segments(&["cli", "alias", "ref", "ops"])),
+            Some("ops".to_string())
+        );
+        assert_eq!(resolve_ref_stem(&segments(&["ref"])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["alias", "ref"])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["ref", ""])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["ref", "a/b"])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["ref", "ops", "dev"])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["alias", "run"])), None);
+        assert_eq!(resolve_ref_stem(&segments(&["alias", "re"])), None);
     }
 }

@@ -327,7 +327,7 @@ pub struct AliasFile {
     pub aliases: serde_json::Map<String, serde_json::Value>,
     /// 实际文档路径（链接文件指向目标文档）
     pub path: PathBuf,
-    /// 别名基础目录里的入口文件名主干（`alias.ref.<stem>` 用）；链接文件保留入口名
+    /// 别名基础目录里的入口文件名主干（`ref.<stem>` 用）；链接文件保留入口名
     pub stem: String,
     /// 文件级 --cwd，所有子别名自动继承（除非自行指定）
     pub inherited_cwd: Option<String>,

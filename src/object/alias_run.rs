@@ -20,7 +20,7 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
     run_file_at(&path, parsed.rest(), layout)
 }
 
-/// 按已定位的文件路径执行：锁门禁与文件级查找共用一份实现，`alias.ref` 也走这里。
+/// 按已定位的文件路径执行：锁门禁与文件级查找共用一份实现，`ref` 与 `alias.anon` 也走这里。
 pub(super) fn run_file_at(
     path: &std::path::Path,
     args: &[String],

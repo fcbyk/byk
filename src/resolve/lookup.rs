@@ -104,9 +104,9 @@ impl LookupFailure {
                 let alias_path = path.split('.').collect::<Vec<_>>().join(" ");
                 for source in sources {
                     let target = if source.is_empty() {
-                        "alias.ref".to_string()
+                        "alias.anon".to_string()
                     } else {
-                        format!("alias.ref.{source}")
+                        format!("ref.{source}")
                     };
                     message.push_str(&format!("\n  byk {target} {alias_path}"));
                 }
@@ -298,15 +298,15 @@ mod tests {
             sources: vec!["work".into(), "run".into()],
         };
         let message = failure.message();
-        assert!(message.contains("byk alias.ref.run deploy"), "{message}");
-        assert!(message.contains("byk alias.ref.work deploy"), "{message}");
+        assert!(message.contains("byk ref.run deploy"), "{message}");
+        assert!(message.contains("byk ref.work deploy"), "{message}");
 
         let anonymous = LookupFailure::AliasAmbiguous {
             path: "dev.build".into(),
             sources: vec![String::new(), "run".into()],
         };
         let message = anonymous.message();
-        assert!(message.contains("byk alias.ref dev build"), "{message}");
-        assert!(message.contains("byk alias.ref.run dev build"), "{message}");
+        assert!(message.contains("byk alias.anon dev build"), "{message}");
+        assert!(message.contains("byk ref.run dev build"), "{message}");
     }
 }

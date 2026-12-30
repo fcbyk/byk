@@ -13,9 +13,9 @@ use super::ResolvedCompletion;
 use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::{
-    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_REF, ALIAS_RUN, CHECK, COMMAND_CURL, HASH_LOCK,
-    HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, RESOLVE, ROOTS, RefPath,
-    SKILL_INSTALL, match_node, resolve_node, resolve_ref_path,
+    ALIAS_ANON, ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, CHECK, COMMAND_CURL, HASH_LOCK,
+    HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, REF, RESOLVE, ROOTS,
+    SKILL_INSTALL, match_node, resolve_node, resolve_ref_stem,
 };
 
 /// 第一词是否走对象模式。
@@ -32,10 +32,10 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
         return path_completion(first, layout);
     }
 
-    // `alias.ref` 的子节点来自 base 目录里的文件，按路径单独解析。
+    // `ref` 的子节点来自 base 目录里的文件，按路径单独解析。
     let segments: Vec<String> = first.split('.').map(str::to_string).collect();
-    if let Some(target) = resolve_ref_path(&segments) {
-        return ref_completion(target, &args[1..], layout);
+    if let Some(stem) = resolve_ref_stem(&segments) {
+        return file_keys_completion(&stem, &args[1..], layout);
     }
 
     // 第一词已经敲完：按对象路径找到函数，再按它的参数形态补全。
@@ -48,6 +48,9 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
     }
     if std::ptr::eq(node, &ALIAS_RUN) {
         return resolve_command_completion(words, layout);
+    }
+    if std::ptr::eq(node, &ALIAS_ANON) {
+        return file_keys_completion("", words, layout);
     }
     if std::ptr::eq(node, &RESOLVE) {
         return resolve_command_completion(words, layout);
@@ -112,8 +115,8 @@ fn path_completion(current: &str, layout: &PathLayout) -> ResolvedCompletion {
         };
     }
 
-    // `alias.ref.` 之后补 base 目录里已有的文件名主干；匿名文件就是 `alias.ref` 本身，不列 `.`。
-    if std::ptr::eq(node, &ALIAS_REF) {
+    // `ref.` / `alias.ref.` 之后补 base 目录里已有的文件名主干。
+    if std::ptr::eq(node, &REF) {
         return ref_targets_completion(parent, partial, layout);
     }
 
@@ -166,10 +169,11 @@ fn file_completion(words: &[String], layout: &PathLayout) -> ResolvedCompletion 
     result
 }
 
-/// `alias.ref.<partial>`：列 base 目录里已有的文件名主干，候选保留用户已敲的父路径。
+/// `ref.<partial>` / `alias.ref.<partial>`：列 base 目录里已有的文件名主干，候选保留用户已敲的父路径。
 fn ref_targets_completion(parent: &str, partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let mut result = empty();
     for candidate in crate::file::complete::complete(&[], partial, layout) {
+        // 匿名文件由 `alias.anon` 负责，不在 ref 的子节点里。
         if candidate == "." {
             continue;
         }
@@ -183,16 +187,12 @@ fn ref_targets_completion(parent: &str, partial: &str, layout: &PathLayout) -> R
     result
 }
 
-/// `alias.ref` / `alias.ref.<name>` 之后补对应文件里的别名 key。
-fn ref_completion(target: RefPath, words: &[String], layout: &PathLayout) -> ResolvedCompletion {
+/// `ref.<name>` / `alias.anon` 之后补对应文件里的别名 key；`stem` 为空表示匿名文件。
+fn file_keys_completion(stem: &str, words: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, previous)) = split_current(words) else {
         return empty();
     };
-    let stem = match target {
-        RefPath::Anonymous => String::new(),
-        RefPath::Named(stem) => stem,
-    };
-    let path = crate::file::io::path::target_path(&layout.alias_dir(), &stem);
+    let path = crate::file::io::path::target_path(&layout.alias_dir(), stem);
     keys_completion(&path, previous, partial, layout)
 }
 

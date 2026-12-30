@@ -1,20 +1,11 @@
-//! `cli.alias.ref`：按文件名主干引用别名基础目录里的别名文件。
+//! `ref` / `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
 //!
-//! `alias.ref.<name>` 运行 `<base>/<name>.byk.json`，`alias.ref` 运行匿名文件
-//! `<base>/.byk.json`；参数原样转发，执行路径与 `alias.run <文件路径>` 相同。
+//! `ref.<name>` 运行 `<base>/<name>.byk.json`；匿名文件由 `alias.anon` 负责。
 
-use super::params::{Param, Parsed};
 use crate::model::PathLayout;
 use crate::outcome::CommandResult;
 
-pub(super) const PARAMS: &[Param] = &[Param::rest("args", "string[]")];
-
-/// `alias.ref [args...]`：运行匿名文件。
-pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
-    run_stem("", parsed.rest(), layout)
-}
-
-/// 运行 base 目录下指定 stem 的别名文件；`stem` 为空表示匿名文件。
+/// 运行 base 目录下指定 stem 的别名文件。
 pub(super) fn run_stem(stem: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     let path = crate::file::io::path::target_path(&layout.alias_dir(), stem);
     super::alias_run::run_file_at(&path, args, layout)
@@ -34,25 +25,6 @@ mod tests {
         let alias_dir = temp.path().join("alias");
         fs::create_dir_all(&alias_dir).unwrap();
         PathLayout::from_dirs(temp.path().to_path_buf(), alias_dir)
-    }
-
-    fn parse(values: &[&str]) -> Parsed {
-        crate::object::params::parse("alias.ref", PARAMS, &args(values)).unwrap()
-    }
-
-    #[test]
-    fn rest_arguments_are_kept_verbatim() {
-        let parsed = parse(&["dev", "build", "--env", "prod"]);
-        assert_eq!(parsed.rest(), &args(&["dev", "build", "--env", "prod"]));
-    }
-
-    #[test]
-    fn anonymous_ref_requires_the_anonymous_file() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = layout(&temp);
-        let error = run(&parse(&["build"]), &layout).err().unwrap();
-        assert!(error.starts_with("Alias file not found:"), "{error}");
-        assert!(error.contains(".byk.json"), "{error}");
     }
 
     #[test]

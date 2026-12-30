@@ -190,17 +190,29 @@ def test_same_name_in_two_files_is_a_conflict(runner):
     r = runner.run("hello")
     assert r.returncode != 0
     assert 'Alias "hello" exists in multiple files' in r.stderr
-    assert "byk alias.ref.g hello" in r.stderr
-    assert "byk alias.ref.p hello" in r.stderr
+    assert "byk ref.g hello" in r.stderr
+    assert "byk ref.p hello" in r.stderr
 
-    # 各取所需：用 alias.ref 指定文件
-    local = runner.run("alias.ref.p", "hello")
+    # 各取所需：用 ref 指定文件
+    local = runner.run("ref.p", "hello")
     assert local.returncode == 0, local.stderr
     assert "local-hi" in local.stdout
 
-    global_one = runner.run("alias.ref.g", "hello")
+    global_one = runner.run("ref.g", "hello")
     assert global_one.returncode == 0, global_one.stderr
     assert "alias-hi" in global_one.stdout
+
+
+def test_conflict_hint_uses_anon_for_anonymous_file(runner):
+    """匿名文件参与冲突时提示 alias.anon"""
+    runner.prepare_alias_json("", {"hello": "echo anon"})
+    runner.prepare_alias_json("p", {"hello": "echo named"})
+
+    r = runner.run("hello")
+
+    assert r.returncode != 0
+    assert "byk alias.anon hello" in r.stderr
+    assert "byk ref.p hello" in r.stderr
 
 
 def test_groups_merge_children_across_files(runner):
@@ -234,8 +246,8 @@ def test_group_and_leaf_at_the_same_path_conflict(runner):
         result = runner.run(*args)
         assert result.returncode != 0
         assert 'Alias "dev" exists in multiple files' in result.stderr
-        assert "byk alias.ref.g dev" in result.stderr
-        assert "byk alias.ref.p dev" in result.stderr
+        assert "byk ref.g dev" in result.stderr
+        assert "byk ref.p dev" in result.stderr
 
     dashboard = runner.run()
     assert dashboard.returncode == 0, dashboard.stderr

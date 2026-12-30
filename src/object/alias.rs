@@ -56,17 +56,18 @@ mod tests {
             text.contains("alias.run(path: string, ...args: string[])"),
             "{text}"
         );
-        assert!(text.contains("alias.ref(...args: string[])"), "{text}");
+        assert!(text.contains("alias.ref\n"), "{text}");
         assert!(
-            text.contains("Run an alias file in the alias base directory"),
+            text.contains("Access alias files in the alias base directory through ref"),
             "{text}"
         );
+        assert!(text.contains("ref.<name> runs <name>.byk.json"), "{text}");
+        assert!(text.contains("alias.anon(...args: string[])"), "{text}");
         assert!(
-            text.contains(
-                "alias.ref.<name> runs <name>.byk.json; alias.ref runs the anonymous file .byk.json"
-            ),
+            text.contains("Run an alias from the anonymous alias file in the base directory"),
             "{text}"
         );
+        assert!(!text.contains("alias.ref("), "{text}");
         assert!(!text.contains("alias.domain"), "{text}");
     }
 
