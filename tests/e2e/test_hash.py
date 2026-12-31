@@ -16,7 +16,7 @@ def read_config(runner):
 
 
 def enable_lock(runner):
-    r = runner.run("cli.hash.lock")
+    r = runner.run("alias.hash.lock")
     assert r.returncode == 0, r.stderr
     return r
 
@@ -49,15 +49,15 @@ def test_lock_creates_directory_lock_file_without_config_state(runner, tmp_path)
     assert re.fullmatch(
         r"ALIAS DIR: ~/\.byk/alias \(locked [0-9a-f]{7}\)", line
     ), line
-    r = runner.run("cli.hash.status")
+    r = runner.run("alias.hash.status")
     assert r.returncode == 0, r.stderr
     assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(\d{6}-\d{4}\)", r.stdout.strip()), r.stdout
 
-    r = runner.run("cli.hash.lock")
+    r = runner.run("alias.hash.lock")
     assert r.returncode == 1
     assert "Lock file already exists" in r.stderr
-    assert "cli.hash.update" in r.stderr
-    assert "cli.hash.remove" in r.stderr
+    assert "alias.hash.update" in r.stderr
+    assert "alias.hash.remove" in r.stderr
 
 
 def test_lock_refuses_directory_without_alias_files(runner, tmp_path):
@@ -65,7 +65,7 @@ def test_lock_refuses_directory_without_alias_files(runner, tmp_path):
     alias_dir.mkdir(parents=True, exist_ok=True)
     (alias_dir / "notes.txt").write_text("hi", encoding="utf-8")
 
-    r = runner.run("cli.hash.lock")
+    r = runner.run("alias.hash.lock")
     assert r.returncode == 1
     assert "No alias files to lock" in r.stderr
     assert not lock_file(runner).exists()
@@ -77,20 +77,20 @@ def test_lock_refuses_existing_invalid_lock_file_and_update_repairs(runner, tmp_
     enable_lock(runner)
     lock_file(runner).write_text("{not json", encoding="utf-8")
 
-    r = runner.run("cli.hash.lock")
+    r = runner.run("alias.hash.lock")
     assert r.returncode == 1
     assert "Lock file already exists" in r.stderr
     assert "ALIAS DIR: ~/.byk/alias (verification failed)" in dir_line(runner, tmp_path)
 
-    r = runner.run("cli.hash.update")
+    r = runner.run("alias.hash.update")
     assert r.returncode == 1
     assert "without confirmation; pass true for yes" in r.stderr
     assert lock_file(runner).read_text(encoding="utf-8") == "{not json"
 
-    r = runner.run("cli.hash.update", "yes=true")
+    r = runner.run("alias.hash.update", "yes=true")
     assert r.returncode == 0, r.stderr
     assert "Lock updated:" in r.stderr
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
 
 
@@ -105,7 +105,7 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     (runner.byk_dir / "alias" / "new.byk.json").write_text("{}", encoding="utf-8")
     (runner.byk_dir / "alias" / "old.byk.json").unlink()
 
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 1
     assert "Integrity verification failed!" in r.stdout
     assert "Modified:\n  - ops.byk.json" in r.stdout
@@ -113,8 +113,8 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     assert "Added:\n  - new.byk.json" in r.stdout
     assert "Expected total: " in r.stdout
     assert "Current total: " in r.stdout
-    assert "cli.hash.update" in r.stdout
-    assert "cli.hash.remove" in r.stdout
+    assert "alias.hash.update" in r.stdout
+    assert "alias.hash.remove" in r.stdout
     assert lock_file(runner).read_bytes() == lock_before
 
     line = dir_line(runner, tmp_path)
@@ -125,7 +125,7 @@ def test_verify_matching_lock_prints_full_details(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     enable_lock(runner)
 
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
     assert re.search(r"Hash: [0-9a-f]{64}\n", r.stdout)
     assert re.search(r"Time: \d{6}-\d{4}\n", r.stdout)
@@ -134,9 +134,9 @@ def test_verify_matching_lock_prints_full_details(runner, tmp_path):
     assert "matches byk.config.json" not in r.stdout
     assert "ops.byk.json" in r.stdout
 
-    r = runner.run("cli.hash.verify", str(tmp_path), "extra")
+    r = runner.run("alias.hash.verify", str(tmp_path), "extra")
     assert r.returncode == 1
-    assert 'cli.hash.verify takes at most 1 argument (path), got extra "extra"' in r.stderr
+    assert 'alias.hash.verify takes at most 1 argument (path), got extra "extra"' in r.stderr
 
 
 def test_strict_lock_validation_rejects_bad_structure(runner, tmp_path):
@@ -180,7 +180,7 @@ def test_strict_lock_validation_rejects_bad_structure(runner, tmp_path):
         data = json.loads(original)
         mutate(data)
         lock_file(runner).write_text(json.dumps(data), encoding="utf-8")
-        r = runner.run("cli.hash.verify")
+        r = runner.run("alias.hash.verify")
         assert r.returncode == 1, r.stdout
         assert "Lock file verification failed:" in r.stdout
         assert expected in r.stdout, r.stdout
@@ -192,14 +192,14 @@ def test_strict_lock_validation_rejects_bad_structure(runner, tmp_path):
     assert "Alias execution blocked: the lock file could not be verified." in r.stderr
     assert "It may be invalid or changed by another program." in r.stderr
 
-    r = runner.run("cli.hash.update", "yes=true")
+    r = runner.run("alias.hash.update", "yes=true")
     assert r.returncode == 0, r.stderr
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
 
 
 def test_hash_help_and_completion(runner, tmp_path):
-    r = runner.run("cli.hash.help")
+    r = runner.run("alias.hash.help")
     assert r.returncode == 0, r.stderr
     assert "hash.status(path?: string)" in r.stdout
     assert "hash.lock(path?: string)" in r.stdout
@@ -210,39 +210,39 @@ def test_hash_help_and_completion(runner, tmp_path):
     for verb in ("lock", "update", "remove", "verify", "status"):
         assert verb in r.stdout
 
-    r = runner.run("cli.hash.status")
+    r = runner.run("alias.hash.status")
     assert r.returncode == 0, r.stderr
     assert "Hash: unlocked" in r.stdout
     assert "lock" not in read_config(runner)
 
-    r = runner.run("cli.hash.help", "-h")
+    r = runner.run("alias.hash.help", "-h")
     assert r.returncode == 1
-    assert 'cli.hash.help takes no arguments, got "-h"' in r.stderr
+    assert 'alias.hash.help takes no arguments, got "-h"' in r.stderr
 
-    r = runner.run("cli.hash.nope", "-h")
+    r = runner.run("alias.hash.nope", "-h")
     assert r.returncode == 1
-    assert "Unknown property: nope (on cli.hash)" in r.stderr
+    assert "Unknown property: nope (on alias.hash)" in r.stderr
 
-    r = runner.run("cli.completion.candidates", "cli.hash.")
+    r = runner.run("cli.completion.candidates", "alias.hash.")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "cli.hash.help",
-        "cli.hash.lock",
-        "cli.hash.remove",
-        "cli.hash.status",
-        "cli.hash.update",
-        "cli.hash.verify",
+        "alias.hash.help",
+        "alias.hash.lock",
+        "alias.hash.remove",
+        "alias.hash.status",
+        "alias.hash.update",
+        "alias.hash.verify",
     ]
 
     r = runner.run(
-        "cli.completion.candidates", "--with-descriptions", "cli.hash.lo"
+        "cli.completion.candidates", "--with-descriptions", "alias.hash.lo"
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "cli.hash.lock\tCreate the hash lock file in a directory"
+        "alias.hash.lock\tCreate the hash lock file in a directory"
     ]
 
-    r = runner.run("cli.completion.candidates", "cli.hash.update", "dir", "t")
+    r = runner.run("cli.completion.candidates", "alias.hash.update", "dir", "t")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["true"]
 
@@ -263,9 +263,9 @@ def test_global_alias_route_blocks_before_resolution_but_help_and_version_work(
     assert r.stdout == ""
     assert "Alias execution blocked: protected files changed (1 modified)." in r.stderr
     assert "may have been modified or tampered with by another program" in r.stderr
-    assert "Run `byk cli.hash.verify ~/.byk/alias` for details." in r.stderr
-    assert "byk cli.hash.update ~/.byk/alias" in r.stderr
-    assert "byk cli.hash.remove ~/.byk/alias" in r.stderr
+    assert "Run `byk alias.hash.verify ~/.byk/alias` for details." in r.stderr
+    assert "byk alias.hash.update ~/.byk/alias" in r.stderr
+    assert "byk alias.hash.remove ~/.byk/alias" in r.stderr
     assert "rebuild" not in r.stderr and "unlock" not in r.stderr
     assert "Modified:\n" not in r.stderr
 
@@ -306,10 +306,10 @@ def test_global_alias_route_blocks_before_resolution_but_help_and_version_work(
         assert "Hash:" not in r.stdout
 
     # 对象模式不拦截，可查看与修复。
-    r = runner.run("cli.hash.status")
+    r = runner.run("alias.hash.status")
     assert r.returncode == 0, r.stderr
     assert "(conflict)" in r.stdout
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 1
     assert "Modified:\n  - ops.byk.json" in r.stdout
     r = runner.run("alias.list", cwd=str(tmp_path))
@@ -319,7 +319,7 @@ def test_global_alias_route_blocks_before_resolution_but_help_and_version_work(
     r = runner.run("alias.check", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
 
-    r = runner.run("cli.hash.update", "yes=true")
+    r = runner.run("alias.hash.update", "yes=true")
     assert r.returncode == 0, r.stderr
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -374,10 +374,10 @@ def test_lock_in_another_directory_does_not_affect_the_base(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     assert "hi" in r.stdout
     assert "ALIAS DIR: ~/.byk/alias (unlocked)" in dir_line(runner, tmp_path)
-    r = runner.run("cli.hash.status")
+    r = runner.run("alias.hash.status")
     assert r.returncode == 0, r.stderr
     assert "Hash: unlocked" in r.stdout
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
     assert r.stdout == "Hash: unlocked\n"
 
@@ -409,13 +409,13 @@ def test_update_and_remove_confirmation(runner, tmp_path):
     r = enable_lock(runner)
     assert "Lock created:" in r.stderr
 
-    r = runner.run("cli.hash.update")
+    r = runner.run("alias.hash.update")
     assert r.returncode == 1
     assert "without confirmation; pass true for yes" in r.stderr
     assert lock_file(runner).exists()
 
     ansi = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-    r = runner.run_in_terminal("cli.hash.update", keys=b"no\r")
+    r = runner.run_in_terminal("alias.hash.update", keys=b"no\r")
     assert r.returncode == 0
     text = ansi.sub("", r.stderr)
     assert "Rebuild the lock file from the current files?" in text
@@ -423,18 +423,18 @@ def test_update_and_remove_confirmation(runner, tmp_path):
     assert "Confirmation does not match. Cancelled." in text
     assert lock_file(runner).exists()
 
-    r = runner.run_in_terminal("cli.hash.update", keys=b"update\r")
+    r = runner.run_in_terminal("alias.hash.update", keys=b"update\r")
     assert r.returncode == 0
     assert "Lock updated:" in ansi.sub("", r.stderr)
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
 
-    r = runner.run("cli.hash.remove")
+    r = runner.run("alias.hash.remove")
     assert r.returncode == 1
     assert "without confirmation; pass true for yes" in r.stderr
     assert lock_file(runner).exists()
 
-    r = runner.run_in_terminal("cli.hash.remove", keys=b"remove\r")
+    r = runner.run_in_terminal("alias.hash.remove", keys=b"remove\r")
     assert r.returncode == 0
     text = ansi.sub("", r.stderr)
     assert "Remove the lock file?" in text
@@ -442,7 +442,7 @@ def test_update_and_remove_confirmation(runner, tmp_path):
     assert "Removed" in text
     assert not lock_file(runner).exists()
 
-    r = runner.run("cli.hash.remove", "yes=true")
+    r = runner.run("alias.hash.remove", "yes=true")
     assert r.returncode == 0, r.stderr
     assert "No lock file to remove" in r.stderr
 
@@ -452,20 +452,20 @@ def test_update_refuses_empty_directory_after_all_aliases_deleted(runner, tmp_pa
     enable_lock(runner)
     (runner.byk_dir / "alias" / "ops.byk.json").unlink()
 
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 1
     assert "Deleted:\n  - ops.byk.json" in r.stdout
 
-    r = runner.run("cli.hash.update", "yes=true")
+    r = runner.run("alias.hash.update", "yes=true")
     assert r.returncode == 1
     assert "No alias files to lock" in r.stderr
-    assert "cli.hash.remove" in r.stderr
+    assert "alias.hash.remove" in r.stderr
     assert lock_file(runner).exists()
 
-    r = runner.run("cli.hash.remove", "yes=true")
+    r = runner.run("alias.hash.remove", "yes=true")
     assert r.returncode == 0, r.stderr
     assert not lock_file(runner).exists()
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
     assert "Hash: unlocked" in r.stdout
 
@@ -478,7 +478,7 @@ def test_legacy_config_lock_and_old_lock_file_are_ignored(runner, tmp_path):
     old.write_text("{bad", encoding="utf-8")
 
     assert "ALIAS DIR: ~/.byk/alias (unlocked)" in dir_line(runner, tmp_path)
-    r = runner.run("cli.hash.verify")
+    r = runner.run("alias.hash.verify")
     assert r.returncode == 0, r.stdout
     assert "Hash: unlocked" in r.stdout
     r = runner.run("build", cwd=str(tmp_path))
@@ -493,38 +493,38 @@ def test_hash_functions_accept_an_explicit_directory(runner, tmp_path):
     custom_lock = custom / ".byk-lock"
     base_lock = lock_file(runner)
 
-    r = runner.run("cli.hash.lock", str(custom))
+    r = runner.run("alias.hash.lock", str(custom))
     assert r.returncode == 0, r.stderr
     assert custom_lock.exists()
     assert not base_lock.exists()
 
-    r = runner.run("cli.hash.status", str(custom))
+    r = runner.run("alias.hash.status", str(custom))
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().startswith("Hash: locked ")
-    assert runner.run("cli.hash.status").stdout.strip() == "Hash: unlocked"
+    assert runner.run("alias.hash.status").stdout.strip() == "Hash: unlocked"
 
-    r = runner.run("cli.hash.verify", str(custom))
+    r = runner.run("alias.hash.verify", str(custom))
     assert r.returncode == 0, r.stdout
     assert "Lock file: " in r.stdout
     assert str(custom) in r.stdout
 
     ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
-    r = runner.run("cli.hash.verify", str(custom))
+    r = runner.run("alias.hash.verify", str(custom))
     assert r.returncode == 1
     assert "Modified:\n  - ops.byk.json" in r.stdout
-    assert "cli.hash.update" in r.stdout
+    assert "alias.hash.update" in r.stdout
     assert str(custom) in r.stdout
 
-    r = runner.run("cli.hash.update", str(custom), "yes=true")
+    r = runner.run("alias.hash.update", str(custom), "yes=true")
     assert r.returncode == 0, r.stderr
-    r = runner.run("cli.hash.verify", str(custom))
+    r = runner.run("alias.hash.verify", str(custom))
     assert r.returncode == 0, r.stdout
 
     # 传别名文件路径时锁定它所在的目录。
-    r = runner.run("cli.hash.remove", str(custom), "yes=true")
+    r = runner.run("alias.hash.remove", str(custom), "yes=true")
     assert r.returncode == 0, r.stderr
     assert not custom_lock.exists()
-    r = runner.run("cli.hash.lock", str(ops))
+    r = runner.run("alias.hash.lock", str(ops))
     assert r.returncode == 0, r.stderr
     assert custom_lock.exists()
     assert not base_lock.exists()
@@ -532,11 +532,11 @@ def test_hash_functions_accept_an_explicit_directory(runner, tmp_path):
 
 def test_hash_path_rejects_missing_and_empty_values(runner):
     missing = runner.home / "missing"
-    r = runner.run("cli.hash.lock", str(missing))
+    r = runner.run("alias.hash.lock", str(missing))
     assert r.returncode == 1
     assert "path not found:" in r.stderr
 
-    r = runner.run("cli.hash.verify", "")
+    r = runner.run("alias.hash.verify", "")
     assert r.returncode == 1
     assert "path must not be empty" in r.stderr
 
@@ -546,17 +546,17 @@ def test_locked_directory_blocks_alias_run_and_hints_its_directory(runner, tmp_p
     custom.mkdir()
     ops = custom / "ops.byk.json"
     ops.write_text(json.dumps({"build": "echo hi"}), encoding="utf-8")
-    assert runner.run("cli.hash.lock", str(custom)).returncode == 0
+    assert runner.run("alias.hash.lock", str(custom)).returncode == 0
     ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
 
     r = runner.run("alias.run", str(ops), "build")
     assert r.returncode == 1
     assert "Alias execution blocked: protected files changed (1 modified)." in r.stderr
-    assert f"byk cli.hash.verify {custom}" in r.stderr
-    assert f"byk cli.hash.update {custom}" in r.stderr
-    assert f"byk cli.hash.remove {custom}" in r.stderr
+    assert f"byk alias.hash.verify {custom}" in r.stderr
+    assert f"byk alias.hash.update {custom}" in r.stderr
+    assert f"byk alias.hash.remove {custom}" in r.stderr
 
-    r = runner.run("cli.hash.update", str(custom), "yes=true")
+    r = runner.run("alias.hash.update", str(custom), "yes=true")
     assert r.returncode == 0, r.stderr
     r = runner.run("alias.run", str(ops), "build")
     assert r.returncode == 0, r.stderr

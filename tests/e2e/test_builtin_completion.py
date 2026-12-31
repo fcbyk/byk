@@ -446,12 +446,12 @@ def test_modifying_without_a_startup_file_fails(runner):
 
 def test_candidates_protocol_via_double_dash(runner):
     result = completion_cmd(
-        runner, "candidates", "--with-descriptions", "--", "cli.hash.lo"
+        runner, "candidates", "--with-descriptions", "--", "alias.hash.lo"
     )
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "cli.hash.lock\tCreate the hash lock file in a directory"
+        "alias.hash.lock\tCreate the hash lock file in a directory"
     ]
 
 

@@ -116,7 +116,7 @@ mod tests {
         let error = run(&parsed, &layout(&temp)).err().unwrap();
         assert!(error.contains("Alias execution blocked"), "{error}");
         assert!(
-            error.contains(&format!("byk cli.hash.update {}", dir.display())),
+            error.contains(&format!("byk alias.hash.update {}", dir.display())),
             "{error}"
         );
     }

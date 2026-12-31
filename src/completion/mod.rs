@@ -1078,7 +1078,6 @@ mod tests {
                 "cli.alias",
                 "cli.command",
                 "cli.completion",
-                "cli.hash",
                 "cli.help",
                 "cli.lang",
                 "cli.main",
@@ -1089,7 +1088,7 @@ mod tests {
         );
         // 对象节点补完不加空格（用户自己敲点），可调用叶子正常加空格
         assert!(resolved.no_space.contains("cli.alias"));
-        assert!(resolved.no_space.contains("cli.hash"));
+        assert!(resolved.no_space.contains("cli.alias"));
         assert!(!resolved.no_space.contains("cli.help"));
         assert!(!resolved.no_space.contains("cli.lang"));
     }
@@ -1128,7 +1127,7 @@ mod tests {
         let env = TestEnv::new();
         assert_eq!(candidates(&words(&["c.sk"]), &env.layout), vec!["c.skill"]);
         let root = candidates(&words(&["c."]), &env.layout);
-        assert!(root.contains(&"c.hash".to_string()));
+        assert!(root.contains(&"c.alias".to_string()));
         assert!(root.contains(&"c.help".to_string()));
         // shell 按当前词前缀过滤，候选必须保留用户已敲的缩写父路径
         assert!(root.iter().all(|candidate| candidate.starts_with("c.")));
@@ -1182,17 +1181,17 @@ mod tests {
             vec!["json"]
         );
         // 第一参数是 path，交给 shell 文件补全；yes 仍是第二参数的布尔值。
-        let resolved = resolve_completion(&words(&["cli.hash.update", ""]), &env.layout);
+        let resolved = resolve_completion(&words(&["cli.alias.hash.update", ""]), &env.layout);
         assert!(resolved.files_fallback);
         assert_eq!(resolved.candidates, vec!["path=", "yes="]);
-        let resolved = resolve_completion(&words(&["cli.hash.update", "t"]), &env.layout);
+        let resolved = resolve_completion(&words(&["cli.alias.hash.update", "t"]), &env.layout);
         assert!(resolved.files_fallback);
         assert!(resolved.candidates.is_empty());
         assert_eq!(
-            candidates(&words(&["cli.hash.update", "dir", "t"]), &env.layout),
+            candidates(&words(&["cli.alias.hash.update", "dir", "t"]), &env.layout),
             vec!["true"]
         );
-        let resolved = resolve_completion(&words(&["cli.hash.lock", ""]), &env.layout);
+        let resolved = resolve_completion(&words(&["cli.alias.hash.lock", ""]), &env.layout);
         assert!(resolved.files_fallback);
         assert_eq!(resolved.candidates, vec!["path="]);
         assert_eq!(
@@ -1221,19 +1220,21 @@ mod tests {
             vec!["format=json"]
         );
         // 命名参数先占槽，位置 token 只填剩余槽位
-        let resolved =
-            resolve_completion(&words(&["cli.hash.update", "yes=true", ""]), &env.layout);
+        let resolved = resolve_completion(
+            &words(&["cli.alias.hash.update", "yes=true", ""]),
+            &env.layout,
+        );
         assert!(resolved.files_fallback);
         assert_eq!(resolved.candidates, vec!["path="]);
         assert!(
             candidates(
-                &words(&["cli.hash.update", "yes=true", "yes="]),
+                &words(&["cli.alias.hash.update", "yes=true", "yes="]),
                 &env.layout
             )
             .is_empty()
         );
         assert_eq!(
-            candidates(&words(&["cli.hash.update", "true", ""]), &env.layout),
+            candidates(&words(&["cli.alias.hash.update", "true", ""]), &env.layout),
             vec!["true", "false", "yes="]
         );
     }

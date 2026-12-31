@@ -77,7 +77,7 @@ def test_preview_help_lists_the_signature(runner):
 
 def test_preview_is_blocked_by_a_broken_lock(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    assert runner.run("cli.hash.lock").returncode == 0
+    assert runner.run("alias.hash.lock").returncode == 0
     ops = runner.byk_dir / "alias" / "ops.byk.json"
     ops.write_text('{"build": "echo changed"}', encoding="utf-8")
 

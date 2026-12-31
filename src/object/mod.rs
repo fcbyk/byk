@@ -425,7 +425,7 @@ static PROXY_GITHUB: Node = Node {
     children: &[],
 };
 
-/// `cli.hash`：完整性哈希锁对象。自身不可调用，只有函数属性。
+/// `alias.hash`：完整性哈希锁对象。自身不可调用，只有函数属性。
 pub(crate) static HASH: Node = Node {
     name: "hash",
     description: Text::new(
@@ -535,6 +535,7 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_RUN,
         &REF,
         &ALIAS_ANON,
+        &HASH,
     ],
 };
 
@@ -562,7 +563,6 @@ pub(crate) static CLI: Node = Node {
         &SKILL,
         &COMMAND,
         &PROXY,
-        &HASH,
         &ALIAS,
     ],
 };
@@ -1085,7 +1085,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, dir, check, resolve, preview, list, paths, file, run, ref, anon"
+                "Unknown property: nope (on alias)\nAvailable properties: help, dir, check, resolve, preview, list, paths, file, run, ref, anon, hash"
                     .to_string()
             )
         );
@@ -1096,7 +1096,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["cli", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on cli)\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, hash, alias"
+                "Unknown property: nope (on cli)\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, alias"
                     .to_string()
             )
         );
@@ -1108,7 +1108,7 @@ mod tests {
             assert_eq!(
                 run(&segments(parts), &[], &layout()).err(),
                 Some(
-                    "Missing property name after cli.\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, hash, alias"
+                    "Missing property name after cli.\nAvailable properties: help, main, lang, paths, completion, skill, command, proxy, alias"
                         .to_string()
                 ),
                 "{parts:?}"

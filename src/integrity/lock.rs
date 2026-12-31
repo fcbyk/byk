@@ -1,4 +1,4 @@
-//! `cli.hash` 的生成、更新、删除与校验，作用于指定目录（默认别名目录）。
+//! `alias.hash` 的生成、更新、删除与校验，作用于指定目录（默认别名目录）。
 //!
 //! 锁文件存在即锁、不存在即未锁；这里只负责状态读写与提示输出，
 //! 参数解析、帮助与确认文案在对象层。
@@ -14,7 +14,7 @@ use crate::prompt::Confirmation;
 use crate::utils::json;
 use crate::utils::path::display_path;
 
-/// 非终端确认提示的跳过方式，对应 `cli.hash.*` 的 `yes` 参数。
+/// 非终端确认提示的跳过方式，对应 `alias.hash.*` 的 `yes` 参数。
 const SKIP_HINT: (&str, &str) = ("pass true for yes", "yes 传 true");
 
 /// 创建锁文件；目录里必须有别名文件，已有锁文件时报错。
@@ -259,8 +259,8 @@ mod tests {
         lock(&dir).unwrap();
         let error = lock(&dir).unwrap_err();
         assert!(error.contains("already exists"), "{error}");
-        assert!(error.contains("cli.hash.update"), "{error}");
-        assert!(error.contains("cli.hash.remove"), "{error}");
+        assert!(error.contains("alias.hash.update"), "{error}");
+        assert!(error.contains("alias.hash.remove"), "{error}");
 
         let temp = tempfile::tempdir().unwrap();
         let empty = temp.path().join("empty");
@@ -303,7 +303,7 @@ mod tests {
 
         let error = update(true, &dir).unwrap_err();
         assert!(error.contains("No alias files to lock"), "{error}");
-        assert!(error.contains("cli.hash.remove"), "{error}");
+        assert!(error.contains("alias.hash.remove"), "{error}");
         assert!(integrity::lock_path(&dir).exists());
         remove(true, &dir).unwrap();
         assert!(!integrity::lock_path(&dir).exists());

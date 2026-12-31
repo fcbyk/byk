@@ -33,7 +33,7 @@ pub(crate) fn command_hint(function: &str, dir: &Path) -> String {
                 )
         });
     let arg = if bare { shown } else { quote::quote(&shown) };
-    format!("byk cli.hash.{function} {arg}")
+    format!("byk alias.hash.{function} {arg}")
 }
 
 fn short(hash: &str) -> &str {
@@ -291,7 +291,7 @@ fn lock_file_failure_block(dir: &Path) -> String {
     )
 }
 
-/// 别名执行入口被拦截时的简洁文案；完整差异交给 `byk cli.hash.verify`。
+/// 别名执行入口被拦截时的简洁文案；完整差异交给 `byk alias.hash.verify`。
 pub(crate) fn route_block(result: &CheckResult, dir: &Path) -> Option<String> {
     match result {
         CheckResult::Off => None,
@@ -317,7 +317,7 @@ pub(crate) fn route_block(result: &CheckResult, dir: &Path) -> Option<String> {
     }
 }
 
-/// `byk cli.hash.verify` 的输出与退出码。
+/// `byk alias.hash.verify` 的输出与退出码。
 pub(crate) fn verify_report(result: &CheckResult, dir: &Path) -> (String, i32) {
     match result {
         CheckResult::Off => (tr!("Hash: unlocked\n", "哈希: 未锁定\n").to_string(), 0),
@@ -438,9 +438,9 @@ mod tests {
             text.contains("the lock file could not be verified."),
             "{text}"
         );
-        assert!(text.contains("byk cli.hash.verify"), "{text}");
-        assert!(text.contains("byk cli.hash.update"), "{text}");
-        assert!(text.contains("byk cli.hash.remove"), "{text}");
+        assert!(text.contains("byk alias.hash.verify"), "{text}");
+        assert!(text.contains("byk alias.hash.update"), "{text}");
+        assert!(text.contains("byk alias.hash.remove"), "{text}");
         assert!(text.contains(&display_path(&dir)), "{text}");
         assert!(!text.contains("rebuild"), "{text}");
         assert!(!text.contains("unlock"), "{text}");
@@ -450,11 +450,11 @@ mod tests {
     fn command_hint_keeps_home_tilde_unquoted_and_quotes_spaces() {
         assert_eq!(
             command_hint("update", Path::new("/home/user/.byk/alias")),
-            "byk cli.hash.update /home/user/.byk/alias"
+            "byk alias.hash.update /home/user/.byk/alias"
         );
         assert_eq!(
             command_hint("remove", Path::new("/tmp/my dir")),
-            "byk cli.hash.remove '/tmp/my dir'"
+            "byk alias.hash.remove '/tmp/my dir'"
         );
     }
 }

@@ -177,7 +177,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "alias.anon(...args: string[])" in r.stdout
     assert "运行别名目录下匿名文件里的别名" in r.stdout
 
-    r = runner.run("cli.hash.help")
+    r = runner.run("alias.hash.help")
     assert r.returncode == 0, r.stderr
     assert "hash.lock(path?: string)" in r.stdout
     assert "hash.update(path?: string, yes: boolean = false)" in r.stdout

@@ -1,4 +1,4 @@
-//! `cli.hash` 对象的函数：参数校验后转发到共享核心。
+//! `alias.hash` 对象的函数：参数校验后转发到共享核心。
 
 use std::path::PathBuf;
 
@@ -112,17 +112,19 @@ mod tests {
 
     fn call_lock(values: &[&str], layout: &PathLayout) -> CommandResult {
         let parsed =
-            crate::object::params::parse("cli.hash.lock", PATH_ONLY_PARAMS, &args(values))?;
+            crate::object::params::parse("cli.alias.hash.lock", PATH_ONLY_PARAMS, &args(values))?;
         lock(&parsed, layout)
     }
 
     fn call_update(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed = crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &args(values))?;
+        let parsed =
+            crate::object::params::parse("cli.alias.hash.update", UPDATE_PARAMS, &args(values))?;
         update(&parsed, layout)
     }
 
     fn call_remove(values: &[&str], layout: &PathLayout) -> CommandResult {
-        let parsed = crate::object::params::parse("cli.hash.remove", REMOVE_PARAMS, &args(values))?;
+        let parsed =
+            crate::object::params::parse("cli.alias.hash.remove", REMOVE_PARAMS, &args(values))?;
         remove(&parsed, layout)
     }
 
@@ -145,26 +147,30 @@ mod tests {
 
     #[test]
     fn zero_argument_functions_refuse_arguments() {
-        let error = crate::object::params::parse("cli.hash.help", &[], &args(&["extra"]))
+        let error = crate::object::params::parse("cli.alias.hash.help", &[], &args(&["extra"]))
             .err()
             .unwrap();
-        assert_eq!(error, "cli.hash.help takes no arguments, got \"extra\"");
+        assert_eq!(
+            error,
+            "cli.alias.hash.help takes no arguments, got \"extra\""
+        );
     }
 
     #[test]
     fn path_defaults_to_none_and_yes_defaults_to_false() {
-        let parsed = crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &[]).unwrap();
+        let parsed =
+            crate::object::params::parse("cli.alias.hash.update", UPDATE_PARAMS, &[]).unwrap();
         assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("yes"), "false");
 
         let parsed =
-            crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &args(&["./dir"]))
+            crate::object::params::parse("cli.alias.hash.update", UPDATE_PARAMS, &args(&["./dir"]))
                 .unwrap();
         assert_eq!(parsed.get("path"), Some("./dir"));
         assert_eq!(parsed.value("yes"), "false");
 
         let parsed = crate::object::params::parse(
-            "cli.hash.update",
+            "cli.alias.hash.update",
             UPDATE_PARAMS,
             &args(&["./dir", "true"]),
         )
@@ -172,13 +178,17 @@ mod tests {
         assert_eq!(parsed.get("path"), Some("./dir"));
         assert_eq!(parsed.value("yes"), "true");
 
-        let parsed =
-            crate::object::params::parse("cli.hash.update", UPDATE_PARAMS, &args(&["yes=true"]))
-                .unwrap();
+        let parsed = crate::object::params::parse(
+            "cli.alias.hash.update",
+            UPDATE_PARAMS,
+            &args(&["yes=true"]),
+        )
+        .unwrap();
         assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("yes"), "true");
 
-        let parsed = crate::object::params::parse("cli.hash.remove", REMOVE_PARAMS, &[]).unwrap();
+        let parsed =
+            crate::object::params::parse("cli.alias.hash.remove", REMOVE_PARAMS, &[]).unwrap();
         assert_eq!(parsed.get("path"), None);
         assert_eq!(parsed.value("yes"), "false");
     }
@@ -200,23 +210,23 @@ mod tests {
     fn extra_arguments_are_rejected() {
         assert_eq!(
             crate::object::params::parse(
-                "cli.hash.update",
+                "cli.alias.hash.update",
                 UPDATE_PARAMS,
                 &args(&["/tmp", "true", "more"])
             )
             .err()
             .unwrap(),
-            "cli.hash.update takes at most 2 arguments (path, yes), got extra \"more\""
+            "cli.alias.hash.update takes at most 2 arguments (path, yes), got extra \"more\""
         );
         assert_eq!(
             crate::object::params::parse(
-                "cli.hash.remove",
+                "cli.alias.hash.remove",
                 REMOVE_PARAMS,
                 &args(&["/tmp", "true", "more"])
             )
             .err()
             .unwrap(),
-            "cli.hash.remove takes at most 2 arguments (path, yes), got extra \"more\""
+            "cli.alias.hash.remove takes at most 2 arguments (path, yes), got extra \"more\""
         );
     }
 
@@ -285,7 +295,7 @@ mod tests {
     fn status_prints_the_current_lock_state_line() {
         let (_temp, layout) = fixture();
         let parsed =
-            crate::object::params::parse("cli.hash.status", PATH_ONLY_PARAMS, &[]).unwrap();
+            crate::object::params::parse("cli.alias.hash.status", PATH_ONLY_PARAMS, &[]).unwrap();
 
         assert!(matches!(status(&parsed, &layout), Ok(Outcome::Done)));
         assert_eq!(
@@ -304,7 +314,7 @@ mod tests {
         assert!(strip_ansi(&report::hash_line(&layout.alias_dir())).starts_with("Hash: locked "));
 
         let parsed =
-            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &[]).unwrap();
+            crate::object::params::parse("cli.alias.hash.verify", PATH_ONLY_PARAMS, &[]).unwrap();
         assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
 
         assert!(matches!(
@@ -340,24 +350,33 @@ mod tests {
             "Hash: unlocked"
         );
 
-        let parsed =
-            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
-                .unwrap();
+        let parsed = crate::object::params::parse(
+            "cli.alias.hash.verify",
+            PATH_ONLY_PARAMS,
+            &args(&[dir_arg]),
+        )
+        .unwrap();
         assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
 
         fs::write(other.join("ops.byk.json"), r#"{"build":"echo changed"}"#).unwrap();
-        let parsed =
-            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
-                .unwrap();
+        let parsed = crate::object::params::parse(
+            "cli.alias.hash.verify",
+            PATH_ONLY_PARAMS,
+            &args(&[dir_arg]),
+        )
+        .unwrap();
         assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Exit(1))));
 
         assert!(matches!(
             call_update(&[dir_arg, "true"], &layout),
             Ok(Outcome::Done)
         ));
-        let parsed =
-            crate::object::params::parse("cli.hash.verify", PATH_ONLY_PARAMS, &args(&[dir_arg]))
-                .unwrap();
+        let parsed = crate::object::params::parse(
+            "cli.alias.hash.verify",
+            PATH_ONLY_PARAMS,
+            &args(&[dir_arg]),
+        )
+        .unwrap();
         assert!(matches!(verify(&parsed, &layout), Ok(Outcome::Done)));
 
         assert!(matches!(
