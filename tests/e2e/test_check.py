@@ -16,8 +16,8 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[2].startswith("BYK v")
     assert lines[3] == "Docs https://cli.fcbyk.com"
     assert lines[4] == "-----------------------------"
-    assert lines[6] == "Hash: unlocked"
-    assert lines[8] == "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..."
+    assert lines[6] == "ALIAS DIR: ~/.byk/alias (unlocked)"
+    assert lines[8] == "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..."
     # 全局选项只剩帮助与版本，`--scope` 已撤
     assert "work@<name>" not in result.stdout
     assert "--scope" not in result.stdout

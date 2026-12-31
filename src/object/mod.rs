@@ -6,7 +6,7 @@
 
 pub(crate) mod alias;
 pub(crate) mod alias_anon;
-pub(crate) mod alias_base;
+pub(crate) mod alias_dir;
 pub(crate) mod alias_paths;
 pub(crate) mod alias_ref;
 pub(crate) mod alias_run;
@@ -113,8 +113,8 @@ static ALIAS_LIST: Node = Node {
 pub(crate) static ALIAS_PATHS: Node = Node {
     name: "paths",
     description: Text::new(
-        "Print paths of alias files in a directory\npath: directory to scan, or a file whose directory is scanned (default: the alias base directory)\nformat: text prints text, json prints JSON",
-        "打印一个目录中的别名文件路径\npath：要扫描的目录，或文件（扫描其所在目录，默认别名基础目录）\nformat：text 输出文本，json 输出 JSON",
+        "Print paths of alias files in a directory\npath: directory to scan, or a file whose directory is scanned (default: the alias directory)\nformat: text prints text, json prints JSON",
+        "打印一个目录中的别名文件路径\npath：要扫描的目录，或文件（扫描其所在目录，默认别名目录）\nformat：text 输出文本，json 输出 JSON",
     ),
     call: Some(Callable {
         params: alias_paths::PARAMS,
@@ -149,26 +149,26 @@ pub(crate) static ALIAS_RUN: Node = Node {
     children: &[],
 };
 
-/// `ref` / `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
+/// `ref` / `alias.ref`：按文件名主干引用别名目录里的别名文件。
 ///
-/// 自身是对象（不可调用、没有 help 函数）；子节点由 base 目录里的文件在运行时决定，
+/// 自身是对象（不可调用、没有 help 函数）；子节点由 别名目录里的文件在运行时决定，
 /// 不在静态 `children` 里，dispatch 与补全遇到它之后的一段时单独解析成 stem。
 pub(crate) static REF: Node = Node {
     name: "ref",
     description: Text::new(
-        "Access alias files in the alias base directory through ref\nref.<name> runs <name>.byk.json",
-        "通过 ref 访问别名基础目录下的别名文件\nref.<name> 运行 <name>.byk.json",
+        "Access alias files in the alias directory through ref\nref.<name> runs <name>.byk.json",
+        "通过 ref 访问别名目录下的别名文件\nref.<name> 运行 <name>.byk.json",
     ),
     call: None,
     children: &[],
 };
 
-/// `alias.anon`：运行别名基础目录下匿名文件里的别名。
+/// `alias.anon`：运行别名目录下匿名文件里的别名。
 pub(crate) static ALIAS_ANON: Node = Node {
     name: "anon",
     description: Text::new(
-        "Run an alias from the anonymous alias file in the base directory",
-        "运行别名基础目录下匿名文件里的别名",
+        "Run an alias from the anonymous alias file in the alias directory",
+        "运行别名目录下匿名文件里的别名",
     ),
     call: Some(Callable {
         params: alias_anon::PARAMS,
@@ -190,15 +190,15 @@ static LANG: Node = Node {
     children: &[],
 };
 
-pub(crate) static ALIAS_BASE: Node = Node {
-    name: "base",
+pub(crate) static ALIAS_DIR: Node = Node {
+    name: "dir",
     description: Text::new(
-        "Show or set the alias base directory\nThe merge space scans only this directory; with no argument, prints the current value\npath: directory to use as the alias base (default: ~/.byk/alias)",
-        "查看或设置别名基础目录\n合并空间只扫描这个目录；无参数时打印当前值\npath：作为别名基础目录的目录（默认 ~/.byk/alias）",
+        "Show or set the alias directory\nThe merge space scans only this directory; with no argument, prints the current value\npath: directory to use as the alias directory (default: ~/.byk/alias)",
+        "查看或设置别名目录\n合并空间只扫描这个目录；无参数时打印当前值\npath：作为别名目录的目录（默认 ~/.byk/alias）",
     ),
     call: Some(Callable {
-        params: alias_base::PARAMS,
-        run: alias_base::run,
+        params: alias_dir::PARAMS,
+        run: alias_dir::run,
     }),
     children: &[],
 };
@@ -206,8 +206,8 @@ pub(crate) static ALIAS_BASE: Node = Node {
 pub(crate) static CHECK: Node = Node {
     name: "check",
     description: Text::new(
-        "Check alias files for problems; exits 1 when there are problems\npath: directory to check, or a file whose directory is checked (default: alias base directory)\nformat: text prints the text report, json prints JSON",
-        "检查别名文件的问题；有问题时退出 1\npath：要检查的目录，或文件（检查其所在目录，默认别名基础目录）\nformat：text 输出文本报告，json 输出 JSON",
+        "Check alias files for problems; exits 1 when there are problems\npath: directory to check, or a file whose directory is checked (default: alias directory)\nformat: text prints the text report, json prints JSON",
+        "检查别名文件的问题；有问题时退出 1\npath：要检查的目录，或文件（检查其所在目录，默认别名目录）\nformat：text 输出文本报告，json 输出 JSON",
     ),
     call: Some(Callable {
         params: check::PARAMS,
@@ -429,8 +429,8 @@ static PROXY_GITHUB: Node = Node {
 pub(crate) static HASH: Node = Node {
     name: "hash",
     description: Text::new(
-        "Integrity hash lock object (defaults to the alias base directory)",
-        "完整性哈希锁对象（默认作用于别名基础目录）",
+        "Integrity hash lock object (defaults to the alias directory)",
+        "完整性哈希锁对象（默认作用于别名目录）",
     ),
     call: None,
     children: &[
@@ -456,8 +456,8 @@ static HASH_HELP: Node = Node {
 pub(crate) static HASH_STATUS: Node = Node {
     name: "status",
     description: Text::new(
-        "Show a directory's hash lock status\npath: directory to inspect (default: the alias base directory)",
-        "查看指定目录的哈希锁状态\npath：要查看的目录（默认别名基础目录）",
+        "Show a directory's hash lock status\npath: directory to inspect (default: the alias directory)",
+        "查看指定目录的哈希锁状态\npath：要查看的目录（默认别名目录）",
     ),
     call: Some(Callable {
         params: hash::PATH_ONLY_PARAMS,
@@ -469,8 +469,8 @@ pub(crate) static HASH_STATUS: Node = Node {
 pub(crate) static HASH_LOCK: Node = Node {
     name: "lock",
     description: Text::new(
-        "Create the hash lock file in a directory\npath: directory to lock (default: the alias base directory)",
-        "在指定目录创建哈希锁文件\npath：要锁定的目录（默认别名基础目录）",
+        "Create the hash lock file in a directory\npath: directory to lock (default: the alias directory)",
+        "在指定目录创建哈希锁文件\npath：要锁定的目录（默认别名目录）",
     ),
     call: Some(Callable {
         params: hash::PATH_ONLY_PARAMS,
@@ -482,8 +482,8 @@ pub(crate) static HASH_LOCK: Node = Node {
 pub(crate) static HASH_UPDATE: Node = Node {
     name: "update",
     description: Text::new(
-        "Rebuild a directory's hash lock file from the current alias files\npath: directory to update (default: the alias base directory)\nyes: skip confirmation",
-        "按当前别名文件重建指定目录的哈希锁文件\npath：要更新的目录（默认别名基础目录）\nyes：跳过确认",
+        "Rebuild a directory's hash lock file from the current alias files\npath: directory to update (default: the alias directory)\nyes: skip confirmation",
+        "按当前别名文件重建指定目录的哈希锁文件\npath：要更新的目录（默认别名目录）\nyes：跳过确认",
     ),
     call: Some(Callable {
         params: hash::UPDATE_PARAMS,
@@ -495,8 +495,8 @@ pub(crate) static HASH_UPDATE: Node = Node {
 pub(crate) static HASH_REMOVE: Node = Node {
     name: "remove",
     description: Text::new(
-        "Delete a directory's hash lock file\npath: directory to unlock (default: the alias base directory)\nyes: skip confirmation",
-        "删除指定目录的哈希锁文件\npath：要解除锁定的目录（默认别名基础目录）\nyes：跳过确认",
+        "Delete a directory's hash lock file\npath: directory to unlock (default: the alias directory)\nyes: skip confirmation",
+        "删除指定目录的哈希锁文件\npath：要解除锁定的目录（默认别名目录）\nyes：跳过确认",
     ),
     call: Some(Callable {
         params: hash::REMOVE_PARAMS,
@@ -508,8 +508,8 @@ pub(crate) static HASH_REMOVE: Node = Node {
 pub(crate) static HASH_VERIFY: Node = Node {
     name: "verify",
     description: Text::new(
-        "Verify a directory's alias files and print lock details\npath: directory to verify (default: the alias base directory)",
-        "校验指定目录的别名文件并打印锁详情\npath：要校验的目录（默认别名基础目录）",
+        "Verify a directory's alias files and print lock details\npath: directory to verify (default: the alias directory)",
+        "校验指定目录的别名文件并打印锁详情\npath：要校验的目录（默认别名目录）",
     ),
     call: Some(Callable {
         params: hash::PATH_ONLY_PARAMS,
@@ -525,7 +525,7 @@ pub(crate) static ALIAS: Node = Node {
     call: None,
     children: &[
         &ALIAS_HELP,
-        &ALIAS_BASE,
+        &ALIAS_DIR,
         &CHECK,
         &RESOLVE,
         &ALIAS_PREVIEW,
@@ -732,7 +732,7 @@ fn dispatch(
     }
 }
 
-/// `ref` 下的动态段：下一段是 base 目录里的文件名主干；再下一段是文件对象命令。
+/// `ref` 下的动态段：下一段是 别名目录里的文件名主干；再下一段是文件对象命令。
 fn dispatch_ref(
     path: &[&'static str],
     stem: &str,
@@ -1085,7 +1085,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, preview, list, paths, file, run, ref, anon"
+                "Unknown property: nope (on alias)\nAvailable properties: help, dir, check, resolve, preview, list, paths, file, run, ref, anon"
                     .to_string()
             )
         );

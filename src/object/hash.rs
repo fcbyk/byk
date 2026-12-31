@@ -23,14 +23,14 @@ pub(super) const REMOVE_PARAMS: &[Param] = &[
 
 pub(super) fn help(_parsed: &Parsed, _layout: &PathLayout) -> CommandResult {
     let note = trf!(
-        "Hash operations default to the alias base directory (configured by alias.base); pass path to target another directory",
-        "哈希操作默认作用于别名基础目录（由 alias.base 配置）；传 path 可指定其他目录"
+        "Hash operations default to the alias directory (configured by alias.dir); pass path to target another directory",
+        "哈希操作默认作用于别名目录（由 alias.dir 配置）；传 path 可指定其他目录"
     );
     write_stdout(help::render_with_note(&HASH, &note).as_bytes())?;
     Ok(Outcome::Done)
 }
 
-/// 目标目录：省略 `path` 取别名基础目录，与 `alias.check` / `alias.paths` 同规则。
+/// 目标目录：省略 `path` 取别名目录，与 `alias.check` / `alias.paths` 同规则。
 fn target_dir(path: Option<&str>, layout: &PathLayout) -> Result<PathBuf, String> {
     match path {
         None => Ok(layout.alias_dir()),
@@ -254,16 +254,16 @@ mod tests {
         let text = strip_ansi(&help::render_with_note(
             &HASH,
             &trf!(
-                "Hash operations default to the alias base directory (configured by alias.base); pass path to target another directory",
-                "哈希操作默认作用于别名基础目录（由 alias.base 配置）；传 path 可指定其他目录"
+                "Hash operations default to the alias directory (configured by alias.dir); pass path to target another directory",
+                "哈希操作默认作用于别名目录（由 alias.dir 配置）；传 path 可指定其他目录"
             ),
         ));
 
         assert!(
-            text.starts_with("# Hash operations default to the alias base directory"),
+            text.starts_with("# Hash operations default to the alias directory"),
             "{text}"
         );
-        assert!(text.contains("alias base directory"), "{text}");
+        assert!(text.contains("alias directory"), "{text}");
         assert!(text.contains("hash.help()"), "{text}");
         assert!(text.contains("hash.status(path?: string)"), "{text}");
         assert!(text.contains("hash.lock(path?: string)"), "{text}");

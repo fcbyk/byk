@@ -9,8 +9,8 @@
       "description": "别名设置。",
       "type": "object",
       "properties": {
-        "base": {
-          "description": "别名基础目录：合并空间只扫描这个目录，用 `byk alias.base` 查看或修改。必须是绝对路径，默认 ~/.byk/alias。",
+        "dir": {
+          "description": "别名目录：合并空间只扫描这个目录，用 `byk alias.dir` 查看或修改。必须是绝对路径，默认 ~/.byk/alias。",
           "type": "string"
         }
       },

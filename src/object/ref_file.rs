@@ -8,7 +8,7 @@ use crate::file::spec::{VERBS, Verb, VerbInfo};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
 
-/// 一个别名文件对象：base 目录里的命名文件，或匿名文件。
+/// 一个别名文件对象：别名目录里的命名文件，或匿名文件。
 #[derive(Clone, Debug)]
 pub(crate) enum FileObject {
     Named(String),

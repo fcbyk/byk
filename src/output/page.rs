@@ -15,8 +15,8 @@ use crate::resolve;
 use crate::utils::display;
 
 const USAGE: Text = Text::new(
-    "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...",
-    "byk [选项] [别名 [子别名]...] [参数]...",
+    "byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...",
+    "byk [选项] [别名] [子别名]... [参数]...",
 );
 
 pub fn run(layout: &PathLayout) -> i32 {
@@ -45,7 +45,7 @@ fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String
     let mut lines = vec![String::new()];
     lines.extend(banner::lines(problems));
     lines.push(String::new());
-    lines.push(crate::integrity::report::hash_line(&layout.alias_dir()));
+    lines.push(crate::integrity::report::dir_line(&layout.alias_dir()));
     lines.push(String::new());
 
     let options = option_rows();
@@ -209,6 +209,27 @@ mod tests {
         assert!(lines[lines.len() - 2].contains("Print help"));
         // 末尾仍留一个空行：提示符不贴着最后一条选项
         assert_eq!(lines.last().unwrap(), "");
+    }
+
+    #[test]
+    fn page_shows_the_dir_line_with_alias_dir_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let layout = layout_at(tmp.path());
+        let lines = plain(&page_at(&layout, tmp.path()));
+
+        let base = lines
+            .iter()
+            .find(|line| line.starts_with("ALIAS DIR: "))
+            .unwrap_or_else(|| panic!("no BASE line in {lines:?}"));
+        assert_eq!(
+            base,
+            &format!(
+                "ALIAS DIR: {} (unlocked)",
+                crate::utils::path::display_path(&layout.alias_dir())
+            )
+        );
+        assert!(position(&lines, "BYK v") < position(&lines, "ALIAS DIR:"));
+        assert!(position(&lines, "ALIAS DIR:") < position(&lines, "Usage:"));
     }
 
     #[test]

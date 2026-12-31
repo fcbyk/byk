@@ -211,6 +211,13 @@ impl Config {
         leaf.read(stored).ok().map(|value| leaf.render(&value))
     }
 
+    /// 读取任意点号路径上的字符串值，不经过 schema；仅供旧配置键兼容。
+    pub(crate) fn raw_text(&self, path: &str) -> Option<String> {
+        let segments: Vec<String> = path.split('.').map(str::to_string).collect();
+        let stored = lookup(&self.object, &segments)?;
+        stored.as_str().map(str::to_string)
+    }
+
     /// 静态叶子的有效值：缺键、手写的值读不懂，都给默认值。
     fn cannot_write(&self) -> String {
         trf!(

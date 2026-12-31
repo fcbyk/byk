@@ -66,7 +66,7 @@ pub(crate) fn complete_verb(
     }
 }
 
-/// 补全别名基础目录里已存在的别名文件 stem；匿名文件显示为 `.`。
+/// 补全别名目录里已存在的别名文件 stem；匿名文件显示为 `.`。
 pub(crate) fn complete_base_stems(partial: &str, layout: &PathLayout) -> Vec<String> {
     let mut candidates = alias_file_tokens(&layout.alias_dir());
     candidates.retain(|candidate| candidate.starts_with(partial));
@@ -114,7 +114,7 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     describe_verb(candidate).or_else(|| describe_option(candidate))
 }
 
-/// 目标补全的描述：base 目录里对应别名文件的展示路径。
+/// 目标补全的描述：别名目录里对应别名文件的展示路径。
 pub(crate) fn describe_target(candidate: &str, layout: &PathLayout) -> Option<String> {
     let stem = match candidate {
         "." => "",

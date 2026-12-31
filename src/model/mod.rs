@@ -5,6 +5,6 @@ mod paths;
 mod types;
 
 pub(crate) use config::Config;
-pub(crate) use paths::ALIAS_BASE_SETTING;
+pub(crate) use paths::ALIAS_DIR_SETTING;
 pub use paths::PathLayout;
 pub use types::*;

@@ -1,4 +1,4 @@
-"""E2E —— alias.anon：运行别名基础目录下匿名文件里的别名"""
+"""E2E —— alias.anon：运行别名目录下匿名文件里的别名"""
 
 
 def test_anon_runs_anonymous_file(runner):
@@ -52,7 +52,7 @@ def test_anon_help_lists_signature_and_description(runner):
 
     assert r.returncode == 0, r.stderr
     assert "alias.anon(...args: string[])" in r.stdout
-    assert "Run an alias from the anonymous alias file in the base directory" in r.stdout
+    assert "Run an alias from the anonymous alias file in the alias directory" in r.stdout
 
 
 def test_anon_completes_anonymous_file_keys(runner):

@@ -33,7 +33,7 @@ pub(crate) const ROOT: Node = Node::Group {
         (
             "alias",
             Node::Group {
-                children: &[("base", Node::Leaf(Leaf::Path))],
+                children: &[("dir", Node::Leaf(Leaf::Path))],
             },
         ),
         (
@@ -352,14 +352,14 @@ mod tests {
     fn static_leaves_are_found_by_path() {
         assert!(static_leaf("net.github").is_some());
         assert!(static_leaf("lang").is_some());
-        assert!(static_leaf("alias.base").is_some());
+        assert!(static_leaf("alias.dir").is_some());
         assert!(static_leaf("net").is_none());
         assert!(static_leaf("domains").is_none());
     }
 
     #[test]
     fn path_leaves_accept_any_non_empty_string() {
-        let leaf = match resolve("alias.base").unwrap() {
+        let leaf = match resolve("alias.dir").unwrap() {
             Target::Leaf { leaf, .. } => leaf,
             other => panic!("expected leaf, got {other:?}"),
         };

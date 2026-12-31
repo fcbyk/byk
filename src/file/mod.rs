@@ -1,7 +1,7 @@
 //! `byk alias.file`：改一个任意路径的别名文件。
 //!
 //! 目标是别名文件路径（可省略 `.byk.json`，目录表示其下的 `.byk.json`）。
-//! `ref.<name>` / `alias.anon` 的文件命令复用同一套动词实现，只是目标换成了 base 目录里的文件。
+//! `ref.<name>` / `alias.anon` 的文件命令复用同一套动词实现，只是目标换成了 别名目录里的文件。
 
 pub(crate) mod complete;
 pub(crate) mod io;

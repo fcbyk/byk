@@ -153,12 +153,13 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert r.returncode == 0, r.stderr
     assert "用法:" in r.stdout
     assert "选项:" in r.stdout
-    assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
+    assert "用法: byk [选项] [别名] [子别名]... [参数]..." in r.stdout
+    assert "别名目录: ~/.byk/alias" in r.stdout
 
     r = runner.run("alias.file")
     assert r.returncode == 0, r.stderr
     assert "用法: byk alias.file <目标> [选项] [命令] [参数]..." in r.stdout
-    assert "基础目录:" not in r.stdout
+    assert "别名目录:" not in r.stdout
     assert "别名文件路径；可省略 .byk.json，目录表示其下的 .byk.json" in r.stdout
 
     r = runner.run("alias.file", runner.alias_file("ops"), "set", "-h")
@@ -172,9 +173,9 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "alias.resolve(path: string, ...args: string[])" in r.stdout
     assert "解析一个别名文件里的别名但不执行" in r.stdout
     assert "alias.ref\n" in r.stdout
-    assert "通过 ref 访问别名基础目录下的别名文件" in r.stdout
+    assert "通过 ref 访问别名目录下的别名文件" in r.stdout
     assert "alias.anon(...args: string[])" in r.stdout
-    assert "运行别名基础目录下匿名文件里的别名" in r.stdout
+    assert "运行别名目录下匿名文件里的别名" in r.stdout
 
     r = runner.run("cli.hash.help")
     assert r.returncode == 0, r.stderr

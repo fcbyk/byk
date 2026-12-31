@@ -1,4 +1,4 @@
-//! `cli.alias.anon`：运行别名基础目录下匿名文件里的别名。
+//! `cli.alias.anon`：运行别名目录下匿名文件里的别名。
 //!
 //! 等价于 `alias.run <base>/.byk.json [args...]`，参数原样转发。
 

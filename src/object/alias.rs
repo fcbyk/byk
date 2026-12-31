@@ -37,7 +37,7 @@ mod tests {
         let text = strip_ansi(&help::render(&ALIAS));
 
         assert!(text.contains("alias.help()"), "{text}");
-        assert!(text.contains("alias.base(path?: string)"), "{text}");
+        assert!(text.contains("alias.dir(path?: string)"), "{text}");
         assert!(
             text.contains("alias.check(path?: string, format: text | json = text)"),
             "{text}"
@@ -59,13 +59,13 @@ mod tests {
         );
         assert!(text.contains("alias.ref\n"), "{text}");
         assert!(
-            text.contains("Access alias files in the alias base directory through ref"),
+            text.contains("Access alias files in the alias directory through ref"),
             "{text}"
         );
         assert!(text.contains("ref.<name> runs <name>.byk.json"), "{text}");
         assert!(text.contains("alias.anon(...args: string[])"), "{text}");
         assert!(
-            text.contains("Run an alias from the anonymous alias file in the base directory"),
+            text.contains("Run an alias from the anonymous alias file in the alias directory"),
             "{text}"
         );
         assert!(!text.contains("alias.ref("), "{text}");

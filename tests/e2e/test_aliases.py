@@ -168,7 +168,7 @@ def test_dash_prefixed_legacy_entries_are_ignored(runner):
 
 
 def test_local_file_is_not_in_the_merged_space(runner):
-    """合并空间只扫别名基础目录；当前目录的文件要用 alias.run 显式执行"""
+    """合并空间只扫别名目录；当前目录的文件要用 alias.run 显式执行"""
     work = runner.home / "proj"
     work.mkdir(parents=True, exist_ok=True)
     (work / "p.byk.json").write_text('{"hello": "echo local-hi"}', encoding="utf-8")
@@ -183,7 +183,7 @@ def test_local_file_is_not_in_the_merged_space(runner):
 
 
 def test_same_name_in_two_files_is_a_conflict(runner):
-    """基础目录里两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
+    """别名目录里两个文件定义同一个叶子时不再互相覆盖，裸调用报错并列出来源"""
     g = runner.prepare_alias_file("g", '{"hello": "echo alias-hi"}')
     p = runner.prepare_alias_file("p", '{"hello": "echo local-hi"}')
 

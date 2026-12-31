@@ -103,7 +103,7 @@ fn render_alias_files(files: &[PathBuf]) -> String {
 
 /// 输出指定目录中扫描到的别名文件路径（文本或 JSON）；对象模式 `cli.alias.paths` 使用。
 ///
-/// 省略路径时扫描当前别名基础目录。
+/// 省略路径时扫描当前别名目录。
 pub(crate) fn report_alias_files(
     json: bool,
     path: Option<&str>,

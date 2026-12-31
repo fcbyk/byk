@@ -23,7 +23,7 @@ pub(super) const PARAMS: &[Param] = &[
     Param::with_default("format", "text | json", "text"),
 ];
 
-/// 检查指定路径（目录，或取其所在目录的文件）；省略路径时检查别名基础目录。
+/// 检查指定路径（目录，或取其所在目录的文件）；省略路径时检查别名目录。
 ///
 /// `format`：`text`（默认）输出文本报告，`json` 输出 JSON 报告；退出码透传 check。
 pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_the_alias_base_directory() {
+    fn defaults_to_the_alias_directory() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("base");
         std::fs::create_dir_all(&base).unwrap();

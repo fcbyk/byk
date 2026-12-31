@@ -1,4 +1,4 @@
-"""E2E —— ref / alias.ref：按文件名主干运行别名基础目录里的别名文件"""
+"""E2E —— ref / alias.ref：按文件名主干运行别名目录里的别名文件"""
 
 
 def test_ref_named_file_runs_alias(runner):
@@ -133,7 +133,7 @@ def test_ref_help_lists_object_and_description(runner):
     assert r.returncode == 0, r.stderr
     assert "alias.ref\n" in r.stdout
     assert "alias.ref(" not in r.stdout
-    assert "Access alias files in the alias base directory through ref" in r.stdout
+    assert "Access alias files in the alias directory through ref" in r.stdout
     assert "ref.<name> runs <name>.byk.json" in r.stdout
 
 

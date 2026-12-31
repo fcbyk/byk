@@ -1,11 +1,11 @@
-//! `ref` / `alias.ref`：按文件名主干引用别名基础目录里的别名文件。
+//! `ref` / `alias.ref`：按文件名主干引用别名目录里的别名文件。
 //!
 //! `ref.<name>` 运行 `<base>/<name>.byk.json`；匿名文件由 `alias.anon` 负责。
 
 use crate::model::PathLayout;
 use crate::outcome::CommandResult;
 
-/// 运行 base 目录下指定 stem 的别名文件。
+/// 运行 别名目录下指定 stem 的别名文件。
 pub(super) fn run_stem(stem: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     let path = crate::file::io::path::target_path(&layout.alias_dir(), stem);
     let entry = format!("ref.{stem}");

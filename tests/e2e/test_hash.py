@@ -21,10 +21,10 @@ def enable_lock(runner):
     return r
 
 
-def hash_line(runner, tmp_path):
+def dir_line(runner, tmp_path):
     result = runner.run("-h", cwd=str(tmp_path))
     assert result.returncode == 0, result.stderr
-    lines = [line for line in result.stdout.splitlines() if line.startswith("Hash: ")]
+    lines = [line for line in result.stdout.splitlines() if line.startswith("ALIAS DIR: ")]
     assert len(lines) == 1, result.stdout
     return lines[0]
 
@@ -45,11 +45,13 @@ def test_lock_creates_directory_lock_file_without_config_state(runner, tmp_path)
     assert "work" not in data["files"]
     assert "run.byk.json" not in data["files"]
 
-    line = hash_line(runner, tmp_path)
-    assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(\d{6}-\d{4}\)", line), line
+    line = dir_line(runner, tmp_path)
+    assert re.fullmatch(
+        r"ALIAS DIR: ~/\.byk/alias \(locked [0-9a-f]{7}\)", line
+    ), line
     r = runner.run("cli.hash.status")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == line
+    assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(\d{6}-\d{4}\)", r.stdout.strip()), r.stdout
 
     r = runner.run("cli.hash.lock")
     assert r.returncode == 1
@@ -67,7 +69,7 @@ def test_lock_refuses_directory_without_alias_files(runner, tmp_path):
     assert r.returncode == 1
     assert "No alias files to lock" in r.stderr
     assert not lock_file(runner).exists()
-    assert "Hash: unlocked" in hash_line(runner, tmp_path)
+    assert "ALIAS DIR: ~/.byk/alias (unlocked)" in dir_line(runner, tmp_path)
 
 
 def test_lock_refuses_existing_invalid_lock_file_and_update_repairs(runner, tmp_path):
@@ -78,7 +80,7 @@ def test_lock_refuses_existing_invalid_lock_file_and_update_repairs(runner, tmp_
     r = runner.run("cli.hash.lock")
     assert r.returncode == 1
     assert "Lock file already exists" in r.stderr
-    assert "Hash: verification failed" in hash_line(runner, tmp_path)
+    assert "ALIAS DIR: ~/.byk/alias (verification failed)" in dir_line(runner, tmp_path)
 
     r = runner.run("cli.hash.update")
     assert r.returncode == 1
@@ -115,8 +117,8 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     assert "cli.hash.remove" in r.stdout
     assert lock_file(runner).read_bytes() == lock_before
 
-    line = hash_line(runner, tmp_path)
-    assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(conflict\)", line), line
+    line = dir_line(runner, tmp_path)
+    assert re.fullmatch(r"ALIAS DIR: ~/\.byk/alias \(conflict [0-9a-f]{7}\)", line), line
 
 
 def test_verify_matching_lock_prints_full_details(runner, tmp_path):
@@ -183,7 +185,7 @@ def test_strict_lock_validation_rejects_bad_structure(runner, tmp_path):
         assert "Lock file verification failed:" in r.stdout
         assert expected in r.stdout, r.stdout
         assert "Modified:" not in r.stdout
-        assert "Hash: verification failed" in hash_line(runner, tmp_path)
+        assert "ALIAS DIR: ~/.byk/alias (verification failed)" in dir_line(runner, tmp_path)
 
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 1
@@ -291,15 +293,16 @@ def test_global_alias_route_blocks_before_resolution_but_help_and_version_work(
     r = runner.run("-h", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "Usage:" in r.stdout
-    assert re.search(r"Hash: locked [0-9a-f]{20} \(conflict\)", r.stdout)
+    assert re.search(r"ALIAS DIR: ~/\.byk/alias \(conflict [0-9a-f]{7}\)", r.stdout)
     r = runner.run(cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "Usage:" in r.stdout
-    assert re.search(r"Hash: locked [0-9a-f]{20} \(conflict\)", r.stdout)
+    assert re.search(r"ALIAS DIR: ~/\.byk/alias \(conflict [0-9a-f]{7}\)", r.stdout)
     for flag in ("-V", "--version"):
         r = runner.run(flag, cwd=str(tmp_path))
         assert r.returncode == 0, r.stderr
         assert "byk" in r.stdout
+        assert "ALIAS DIR:" not in r.stdout
         assert "Hash:" not in r.stdout
 
     # 对象模式不拦截，可查看与修复。
@@ -347,7 +350,7 @@ def test_lock_only_guards_the_base_directory(runner, tmp_path):
     assert help_page.returncode == 0, help_page.stderr
     assert "global" in help_page.stdout
     assert "local" not in help_page.stdout
-    assert "Hash: locked " in help_page.stdout
+    assert "ALIAS DIR: ~/.byk/alias (locked " in help_page.stdout
 
     aliases = runner.run("alias.list", cwd=str(tmp_path))
     assert aliases.returncode == 0, aliases.stderr
@@ -370,7 +373,7 @@ def test_lock_in_another_directory_does_not_affect_the_base(runner, tmp_path):
     r = runner.run("build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "hi" in r.stdout
-    assert "Hash: unlocked" in hash_line(runner, tmp_path)
+    assert "ALIAS DIR: ~/.byk/alias (unlocked)" in dir_line(runner, tmp_path)
     r = runner.run("cli.hash.status")
     assert r.returncode == 0, r.stderr
     assert "Hash: unlocked" in r.stdout
@@ -474,7 +477,7 @@ def test_legacy_config_lock_and_old_lock_file_are_ignored(runner, tmp_path):
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_text("{bad", encoding="utf-8")
 
-    assert "Hash: unlocked" in hash_line(runner, tmp_path)
+    assert "ALIAS DIR: ~/.byk/alias (unlocked)" in dir_line(runner, tmp_path)
     r = runner.run("cli.hash.verify")
     assert r.returncode == 0, r.stdout
     assert "Hash: unlocked" in r.stdout

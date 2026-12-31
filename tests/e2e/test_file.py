@@ -161,7 +161,7 @@ def test_main_help_has_no_command_option_section(runner):
     result = runner.run("-h", cwd=str(runner.home))
 
     assert result.returncode == 0
-    assert "Usage: byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout
+    assert "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..." in result.stdout
     assert "-c <COMMAND>" not in result.stdout
     assert "--scope" not in result.stdout
     # 空合并空间整段不出

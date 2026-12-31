@@ -1,4 +1,4 @@
-//! `cli.alias.base`：查看或设置合并空间的别名基础目录，读写配置里的 `alias.base` 项。
+//! `cli.alias.dir`：查看或设置合并空间的别名目录，读写配置里的 `alias.dir` 项。
 //!
 //! 无参数打印当前生效的目录；带参数校验并写入配置，打印确认行。与 `cli.lang` 同形。
 
@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::params::{Param, Parsed};
 use crate::i18n::trf;
-use crate::model::{ALIAS_BASE_SETTING, PathLayout};
+use crate::model::{ALIAS_DIR_SETTING, PathLayout};
 use crate::outcome::{CommandResult, Outcome};
 use crate::utils::io::write_stdout;
 use crate::utils::path::{clean_path, expand_home};
@@ -21,7 +21,7 @@ pub(super) fn run(parsed: &Parsed, layout: &PathLayout) -> CommandResult {
         }
         Some(path) => {
             let value = write_value(layout, path)?;
-            eprintln!("base = {value}");
+            eprintln!("dir = {value}");
         }
     }
     Ok(Outcome::Done)
@@ -31,10 +31,10 @@ fn read_value(layout: &PathLayout) -> String {
     path_text(&layout.alias_dir())
 }
 
-/// 校验并写入基础目录；目录必须已存在，相对路径按当前目录转成绝对路径保存。
+/// 校验并写入别名目录；目录必须已存在，相对路径按当前目录转成绝对路径保存。
 fn write_value(layout: &PathLayout, raw: &str) -> Result<String, String> {
     let normalized = normalize_base(raw)?;
-    super::setting::write(ALIAS_BASE_SETTING, layout, &normalized)
+    super::setting::write(ALIAS_DIR_SETTING, layout, &normalized)
 }
 
 fn normalize_base(raw: &str) -> Result<String, String> {
@@ -102,7 +102,7 @@ mod tests {
     }
 
     #[test]
-    fn setter_writes_the_absolute_base_to_config() {
+    fn setter_writes_the_absolute_dir_to_config() {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
         let target = temp.path().join("custom");
@@ -113,10 +113,7 @@ mod tests {
 
         let saved: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(layout.config_path()).unwrap()).unwrap();
-        assert_eq!(
-            saved["alias"]["base"],
-            serde_json::json!(path_text(&target))
-        );
+        assert_eq!(saved["alias"]["dir"], serde_json::json!(path_text(&target)));
     }
 
     #[test]

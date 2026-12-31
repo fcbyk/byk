@@ -1,4 +1,4 @@
-//! 文件目标定位：`Target` 可以来自别名基础目录的文件名主干（`ref.<name>` /
+//! 文件目标定位：`Target` 可以来自别名目录的文件名主干（`ref.<name>` /
 //! `alias.anon`），也可以来自任意别名文件路径（`alias.file`）。
 
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ pub(crate) struct Target {
 }
 
 impl Target {
-    /// 按文件名主干定位别名基础目录里的目标；空 stem 为匿名文件。
+    /// 按文件名主干定位别名目录里的目标；空 stem 为匿名文件。
     pub(crate) fn for_stem(layout: &PathLayout, stem: &str) -> Self {
         let path = target_path(&layout.alias_dir(), stem);
         let invocation = if stem.is_empty() {
@@ -99,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn base_target_resolves_inside_the_alias_base() {
+    fn base_target_resolves_inside_the_alias_dir() {
         let layout = PathLayout::from_dirs(PathBuf::from("/root"), PathBuf::from("/root/alias"));
         let named = Target::for_stem(&layout, "ops");
         assert_eq!(named.path, PathBuf::from("/root/alias/ops.byk.json"));

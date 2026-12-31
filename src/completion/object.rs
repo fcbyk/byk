@@ -14,7 +14,7 @@ use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::ref_file::{FileCommand, command_names, describe_command};
 use crate::object::{
-    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_PREVIEW, ALIAS_RUN, CHECK, COMMAND_CURL,
+    ALIAS_DIR, ALIAS_FILE, ALIAS_PATHS, ALIAS_PREVIEW, ALIAS_RUN, CHECK, COMMAND_CURL,
     FileObjectPath, HASH_LOCK, HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match,
     Node, REF, RESOLVE, ROOTS, SKILL_INSTALL, match_node, resolve_file_object_path, resolve_node,
 };
@@ -441,7 +441,7 @@ fn is_path_param(node: &'static Node, param: &str) -> bool {
     param == "path"
         && (std::ptr::eq(node, &SKILL_INSTALL)
             || std::ptr::eq(node, &ALIAS_PATHS)
-            || std::ptr::eq(node, &ALIAS_BASE)
+            || std::ptr::eq(node, &ALIAS_DIR)
             || std::ptr::eq(node, &CHECK)
             || std::ptr::eq(node, &HASH_STATUS)
             || std::ptr::eq(node, &HASH_LOCK)

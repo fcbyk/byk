@@ -11,7 +11,7 @@ use crate::i18n::trf;
 pub(crate) const EMPTY_ALIAS_FILE: &[u8] = b"{}\n";
 
 pub(crate) fn destination(target: &Target) -> Result<PathBuf, String> {
-    // 别名基础目录可能还不存在；目标始终落在 base 下，直接确保其父目录存在。
+    // 别名目录可能还不存在；目标始终落在 base 下，直接确保其父目录存在。
     if let Some(dir) = target.path.parent() {
         fs::create_dir_all(dir).map_err(|e| {
             trf!(

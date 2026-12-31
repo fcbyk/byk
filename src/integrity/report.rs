@@ -15,6 +15,9 @@ use super::{
 
 const HASH_PREFIX_LEN: usize = 20;
 
+/// 主帮助页的 `ALIAS DIR:` 行只露短哈希；完整哈希留给 `hash status` / `hash verify`。
+const DIR_HASH_PREFIX_LEN: usize = 7;
+
 /// 提示里可直接复制的 hash 子命令：带上目标目录，`~` 前缀保持可展开。
 pub(crate) fn command_hint(function: &str, dir: &Path) -> String {
     let shown = display_path(dir);
@@ -36,6 +39,38 @@ pub(crate) fn command_hint(function: &str, dir: &Path) -> String {
 fn short(hash: &str) -> &str {
     let end = hash.len().min(HASH_PREFIX_LEN);
     &hash[..end]
+}
+
+fn dir_short(hash: &str) -> &str {
+    let end = hash.len().min(DIR_HASH_PREFIX_LEN);
+    &hash[..end]
+}
+
+/// 主帮助页的 `ALIAS DIR:` 行：别名目录与哈希状态。
+///
+/// 标签走 i18n：英文 `ALIAS DIR:`，中文 `别名目录:`；状态词沿用 `hash_line` 的枚举，但不带时间戳。
+pub(crate) fn dir_line(dir: &Path) -> String {
+    let label = tr!("ALIAS DIR:", "别名目录:").green().bold();
+    let status = match check_dir(dir) {
+        CheckResult::Off => tr!("unlocked", "未锁定").to_string(),
+        CheckResult::LockFileFailed(_) => {
+            tr!("verification failed", "校验失败").yellow().to_string()
+        }
+        CheckResult::Verified(verified) if verified.consistent => {
+            let total = verified
+                .current_total
+                .as_deref()
+                .unwrap_or(&verified.lock.total);
+            format!("{} {}", tr!("locked", "已锁定"), dir_short(total))
+        }
+        CheckResult::Verified(verified) => match verified.current_total.as_deref() {
+            Some(total) => format!("{} {}", tr!("conflict", "冲突"), dir_short(total))
+                .yellow()
+                .to_string(),
+            None => tr!("conflict", "冲突").yellow().to_string(),
+        },
+    };
+    format!("{} {} ({})", label, display_path(dir), status)
 }
 
 /// 主帮助页的 `Hash:` 行；关闭时不算任何哈希，锁文件校验失败时短路。
@@ -354,6 +389,43 @@ mod tests {
         fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
         let conflict = strip_ansi(&hash_line(&layout.alias_dir()));
         assert!(conflict.ends_with("(conflict)"), "{conflict}");
+    }
+
+    #[test]
+    fn dir_line_shows_path_and_states_without_timestamp() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("alias");
+        fs::create_dir_all(&dir).unwrap();
+        let ops = dir.join("ops.byk.json");
+        fs::write(&ops, r#"{"build":"echo hi"}"#).unwrap();
+
+        let expected_path = display_path(&dir);
+        assert_eq!(
+            strip_ansi(&dir_line(&dir)),
+            format!("ALIAS DIR: {expected_path} (unlocked)")
+        );
+
+        let (_, bytes) = super::super::snapshot_bytes(&dir, 1_800_000_000).unwrap();
+        fs::write(lock_path(&dir), bytes).unwrap();
+        let locked = strip_ansi(&dir_line(&dir));
+        let prefix = format!("ALIAS DIR: {expected_path} (locked ");
+        assert!(locked.starts_with(&prefix), "{locked}");
+        let hash = locked[prefix.len()..].trim_end_matches(')');
+        assert_eq!(hash.len(), DIR_HASH_PREFIX_LEN, "{locked}");
+        assert!(hash.chars().all(|ch| ch.is_ascii_hexdigit()), "{locked}");
+
+        fs::write(&ops, r#"{"build":"echo changed"}"#).unwrap();
+        let conflict = strip_ansi(&dir_line(&dir));
+        let prefix = format!("ALIAS DIR: {expected_path} (conflict ");
+        assert!(conflict.starts_with(&prefix), "{conflict}");
+        let hash = conflict[prefix.len()..].trim_end_matches(')');
+        assert_eq!(hash.len(), DIR_HASH_PREFIX_LEN, "{conflict}");
+
+        fs::write(lock_path(&dir), b"{not json").unwrap();
+        assert_eq!(
+            strip_ansi(&dir_line(&dir)),
+            format!("ALIAS DIR: {expected_path} (verification failed)")
+        );
     }
 
     #[test]
