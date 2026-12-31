@@ -1,73 +1,74 @@
 ---
-title: Resolve
-description: byk alias.resolve / alias.legacyResolve —— 别名会执行什么，但不执行
+title: 解析
+description: byk alias.resolve / alias.preview —— 别名会运行什么，但不运行
 ---
 
-# Resolve
+# 解析
 
-`byk alias.resolve` 打印一个别名的最终命令、工作目录、PATH 前缀与执行方式，但不执行任何东西：只读，不跑别名，也不写磁盘。
-
-```bash
-byk alias.resolve dev build --env staging
-byk alias.legacyResolve work@run.build --env staging
-byk alias.resolve -- -deploy
-```
-
-`alias.resolve(...args)` 的参数与 `byk <args>` 相同：寻址规则与命令行一致——空格逐词下钻、最长前缀、遇叶子即停，剩下的词是参数——并在合并空间里查找。全局选项（`-h`、`-V`）、对象路径以及其他非别名路由不解析，输出 JSON 字符串 `"not an alias"`。
-
-`alias.legacyResolve(...args)` 用旧式点号键解析单个文件：第一个词是 `DOMAIN@NAME.alias.path`（第一个 `.` 把文件 key 与别名路径分开），其余词是别名参数。要**运行**单个文件里的别名用 [`alias.run`](/docs/cli/commands)；只解析单个文件时，`alias.legacyResolve` 是唯一写法：
+`byk alias.resolve` 打印别名最终会运行的命令、工作目录、PATH 前缀与执行模式，但不运行任何东西。它只读：不执行别名，也不写磁盘。
 
 ```bash
-byk alias.legacyResolve work@run.build    # 解析 ./run.byk.json 的 build
-byk alias.legacyResolve alias@ops.dev.build
+byk alias.resolve ./run.byk.json dev build --env staging
+byk alias.resolve ~/.byk/alias/ops.byk.json deploy prod
+byk alias.preview dev build --env staging
 ```
 
-`alias.resolve work@run.build` **不会**解析这个 key：第一个词含点，属于对象路径而不是别名，结果是 `"not an alias"`。
+`alias.resolve(path, ...args)` 第一个参数是文件路径，之后是别名路径与参数。路径规则与 [`alias.run`](/docs/cli/commands) 一致：`~` 展开，相对路径以当前目录为基准，可省略 `.byk.json`，目录表示其下的 `.byk.json`。文件内的寻址与命令行一致——按空格下钻、最长前缀优先、停在叶子上、剩下的是参数。
 
-以 `-` 开头的别名可以寻址；用 `--` 结束选项解析，例如 `byk alias.resolve -- -deploy`。固定元数据名称（如 `--cwd`）不能作为别名路径。根级 `$schema` 会被忽略，其他 `$` 开头的 key 是普通别名。
+`alias.preview(...args)` 接收与 `byk <args>` 相同的词，在合并空间里查找，回答「这条命令行会运行什么」。全局选项（`-h`、`-V`）、对象路径与其他非别名路由不解析：它们打印 JSON 字符串 `"not an alias"`。
+
+```bash
+byk alias.preview dev build      # 合并空间，即别名目录
+byk alias.preview -- -deploy      # 以 - 开头的别名，不运行
+byk alias.resolve ./ops.byk.json -deploy
+```
+
+旧的 `域名@名字.key` 点号写法已不存在：文件路径与别名路径分别作为独立的词传入。
 
 ## 结果
 
-命中时始终是 JSON，字段见下表。未命中、非别名路由或落到分组时，输出带原因的 **JSON 字符串**（例如 `"Alias not found: nope"`、`"not an alias"`），退出码仍为 0；只有 `legacyResolve` 的用法错误（缺 key、key 不含 `.`、作用域非法）退出 1。
+命中时总是 JSON，字段见下表。未命中、非别名路由或落在分组上时打印一个**JSON 字符串**说明原因（例如 `"Alias not found: nope"`、`"Alias not found in ~/.byk/alias/ops.byk.json: deploy prd"` 或 `"not an alias"`），退出码仍是 0；路径错误（文件缺失、路径为空）退出 1。
 
-| 字段 | 说明 |
+| 字段 | 含义 |
 |------|------|
-| `key` | 命中别名在文件内的路径（不含作用域的值与参数），点连接：`build`、`dev.build` |
-| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
-| `sourcePath` | 该别名文件的绝对路径；仅少数无来源的场合为 `null` |
-| `command` | shell 别名：非交互时是占位符已按参数解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`），交互时是**未解析的模板**；直接执行别名：按 shell 规则引用的展示文本；顺序执行别名不输出该字段 |
-| `argv` | 仅直接执行别名（`[1, program, args...]`）输出：解析后的 argv 数组，`argv[0]` 是程序；其他别名不输出该字段 |
-| `sequence` | 仅顺序执行别名（`[2, alias.path, ...]` 或 `[3, alias.path, ...]`）输出：目标别名路径数组，不带编号 `2`；编号 `3` 已展开成当前分组下的完整路径；其他别名不输出该字段 |
-| `cwd` | 执行时的工作目录（绝对路径） |
-| `paths` | 实际前置到 `PATH` 的目录 |
+| `key` | 文件内命中的别名路径（不含参数），以点连接：`build`、`dev.build` |
+| `source` | 别名文件路径的展示形态，家目录缩为 `~` |
+| `sourcePath` | 该别名文件的绝对路径；只有极少数无来源场景为 `null` |
+| `command` | shell 别名：非交互模式下占位符已替换的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互模式下是**未替换的模板**。直接执行别名是经 shell 引用的展示形态。顺序别名没有这个字段 |
+| `argv` | 只有直接执行别名（`[1, program, args...]`）才有：解析后的 argv 数组，`argv[0]` 是程序；其他别名没有这个字段 |
+| `sequence` | 只有顺序别名（`[2, alias.path, ...]` 或 `[3, alias.path, ...]`）才有：去掉模式位 `2` 的目标别名路径，模式 `3` 已展开为相对所在分组的完整路径；其他别名没有这个字段 |
+| `cwd` | 别名将在其中运行的工作目录（绝对路径） |
+| `paths` | 实际加到 `PATH` 前面的目录 |
 | `mode` | `normal` / `interactive` / `silent` |
-| `interactive` | `mode == "interactive"` 的派生布尔，保留给只认布尔值的调用方 |
-| `description` | 当前语言下的 `--desc`，未设置为 `null` |
+| `interactive` | 由 `mode == "interactive"` 派生的布尔值，兼容只认布尔的调用方 |
+| `description` | 当前语言下的 `--desc`，或 `null` |
 
-两个字段的语义值得单独说清，插件的正确性基本都压在它们身上：
+有两个字段需要单独解释，因为插件的正确性依赖它们：
 
-- **`command` 在 `interactive` 时是模板**（shell 别名）。交互别名的占位符值要问用户，而无终端时 byk 无法代答，所以原样返回 `deploy --env {env}` 并置 `mode: "interactive"`。调用方要么自己交互，要么把请求交回终端里的 byk；直接执行这个字符串等于跳过确认。直接执行别名的 `argv` 始终按传入的 CLI 参数解析（逐项提示只发生在 byk 里），需要交互时同样应把请求交回 byk。
-- **直接执行别名优先用 `argv`**。它是不经过 shell 的精确参数表，直接起进程即可（不要拼成命令行再交给 shell）；`command` 只是展示/旧调用方的兜底渲染。
-- **顺序执行别名只输出 `sequence`**，没有 `command` / `argv`。它不能由插件直接执行，应交给 byk 本体按顺序运行；byk 不存在时报错。
-- **`paths` 是生效值，不是配置值**。它来自 `--paths`，已绝对化（相对条目以别名文件所在目录为基准）、只保留真实存在的目录；`${cwd_node_bin}` 展开后的目录也在其中。文件里写了但目录不存在的条目不会出现。
+- **`mode` 为 `interactive` 时 `command` 是模板**（shell 别名）。占位符的值得问人，byk 没有终端就无法替人回答，所以原样返回 `deploy --env {env}`，`mode: "interactive"`。调用方要么自己提问，要么把请求交回终端里的 byk；直接执行那个字符串会跳过确认。直接执行别名的 `argv` 始终由传入的命令行参数解析而来（提问只发生在 byk 内部），所以交互式的也应当交回 byk。
+- **直接执行别名优先用 `argv`。** 它是精确、无 shell 的参数表：直接用它 spawn 进程，不要拼成命令行交给 shell；`command` 只是展示/兼容形态。
+- **顺序别名只输出 `sequence`**，没有 `command` / `argv`。插件不得直接执行它们：交给 byk 二进制按顺序运行；找不到 byk 时报错。
+- **`paths` 是生效值，不是配置值。** 它来自 `--paths`：条目会被绝对化（相对路径以别名文件目录为基准），不存在的目录被丢弃，`${cwd_node_bin}` 会解析进列表。文件里写了但指向不存在的目录不会出现。
 
-```json title="byk alias.legacyResolve work@i.int"
+```json title="byk alias.resolve ~/.byk/alias/i.byk.json int"
 {
   "key": "int",
-  "source": "work@i",
-  "sourcePath": "/Users/you/proj/i.byk.json",
+  "source": "~/.byk/alias/i.byk.json",
+  "sourcePath": "/Users/you/.byk/alias/i.byk.json",
   "command": "deploy --env {env}",
-  "cwd": "/Users/you/proj",
-  "paths": ["/Users/you/proj/scripts"],
+  "cwd": "/Users/you/work/proj",
+  "paths": ["/Users/you/work/proj/scripts"],
   "mode": "interactive",
   "interactive": true,
   "description": null
 }
 ```
 
+`alias.preview` 对合并空间命中返回完全相同的结构，包括定义它的文件的 `source` / `sourcePath`。
+
 ## 版本与兼容
 
-字段可能随版本增加。写集成时：
+字段会随时间增加。集成时：
 
-- 解析 JSON 时容忍未知字段，字段只会增加
-- 动手前用 `byk -V` 确认版本，旧版本上没有这些函数会直接以退出码 1 失败
+- 解析 JSON 时容忍未知字段；字段只会增加
+- 先检查 `byk -V`——没有这些函数的版本会以退出码 1 失败

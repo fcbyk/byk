@@ -5,20 +5,21 @@ description: byk alias.check — alias file diagnostics that exit 1 on problems
 
 # Check
 
-`byk alias.check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk alias.check` scans one directory — the alias directory by default — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
-byk alias.check                # text report
-byk alias.check format=json    # the same data, structured
+byk alias.check                      # the alias directory
+byk alias.check ./proj               # another directory
+byk alias.check ./proj format=json   # the same data, structured
 ```
 
-`format` is `text` by default and accepts `text` or `json`; the positional form `byk alias.check json` is equivalent.
+`path` defaults to the alias directory; a file path means its directory. `format` is `text` by default and accepts `text` or `json`; the positional form `byk alias.check ./proj json` is equivalent. A missing path, an empty path, or an unreadable directory is an error and exits 1.
 
 ## Exit code
 
 **Problems decide the exit code, not the output shape**: 0 when there are none, 1 otherwise. `format=json` gives callers `items`, but it does not turn the verdict into success, so both forms work directly in CI. Usage errors (an extra argument, an invalid `format` value) exit 1 too.
 
-With no problems the text report is `Scanned N alias files; no problems.`; if configuration warnings went to stderr, the sentence narrows to `no problems in alias files.`
+With no problems the text report is `Scanned N alias files; no problems.`
 
 ## Text form
 
@@ -30,7 +31,7 @@ Scanned 2 alias files; 1 has problems (1 error).
   error: cannot load link target /Users/you/.byk/alias/missing.byk.json
 ```
 
-`Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `--mode`, and `--var`. It only looks at configuration and takes no alias argument.
+`Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `--mode`, and `--var`. It only looks at files and takes no alias argument.
 
 ## JSON form
 
@@ -39,16 +40,15 @@ Scanned 2 alias files; 1 has problems (1 error).
   "scanned": 2,
   "errors": 1,
   "warnings": 1,
-  "configWarnings": [],
   "items": [
     {
       "level": "error",
-      "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+      "path": "/Users/you/.byk/alias/gone.byk.json",
+      "message": "cannot load link target /Users/you/.byk/alias/missing.byk.json: cannot read file: No such file or directory (os error 2)"
     },
     {
       "level": "warning",
-      "path": "/Users/you/proj/env.byk.json",
+      "path": "/Users/you/.byk/alias/env.byk.json",
       "message": "--mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
     }
   ]
@@ -59,13 +59,10 @@ Scanned 2 alias files; 1 has problems (1 error).
 |-------|---------|
 | `scanned` | Number of candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks |
 | `errors` / `warnings` | Item counts, so a caller can badge without walking the list |
-| `configWarnings` | Entries in `byk.config.json` that were skipped (the text form prints them on stderr) |
 | `items[].level` | `error` (file or alias unusable) or `warning` (still usable, but suspicious) |
 | `items[].path` | Absolute path of the file the problem belongs to |
 | `items[].message` | Same text the human-readable report prints |
 
-`configWarnings` entries count toward the exit code too, so a `format=json` 0 is the same verdict as a text 0.
-
 ## Scan scope
 
-The scan is not recursive, exactly like execution: it covers the process working directory plus each file domain, so an editor plugin runs one request per directory it wants covered.
+The scan is not recursive, exactly like execution: it covers the one directory you name (or the alias directory), so an editor plugin runs one request per directory it wants covered.

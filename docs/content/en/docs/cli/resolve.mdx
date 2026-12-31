@@ -1,6 +1,6 @@
 ---
 title: Resolve
-description: byk alias.resolve / alias.legacyResolve — what an alias would run, without running it
+description: byk alias.resolve / alias.preview — what an alias would run, without running it
 ---
 
 # Resolve
@@ -8,32 +8,31 @@ description: byk alias.resolve / alias.legacyResolve — what an alias would run
 `byk alias.resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
 
 ```bash
-byk alias.resolve dev build --env staging
-byk alias.legacyResolve work@run.build --env staging
-byk alias.resolve -- -deploy
+byk alias.resolve ./run.byk.json dev build --env staging
+byk alias.resolve ~/.byk/alias/ops.byk.json deploy prod
+byk alias.preview dev build --env staging
 ```
 
-`alias.resolve(...args)` takes the same arguments as `byk <args>`: addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments — and looks in the merged space. Global options (`-h`, `-V`), object paths, and other non-alias routes are not resolved: they print the JSON string `"not an alias"`.
+`alias.resolve(path, ...args)` takes a file path first, then the alias path and arguments. The path follows the same rules as [`alias.run`](/docs/cli/commands): `~` expands, relative paths resolve from the current directory, `.byk.json` may be omitted, and a directory means its `.byk.json`. Addressing inside the file matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments.
 
-`alias.legacyResolve(...args)` resolves a single file through the old dotted key: the first word is `DOMAIN@NAME.alias.path` (the first `.` separates the file key from the alias path), and any further words are alias arguments. To **run** an alias from one file use [`alias.run`](/docs/cli/commands); to resolve from one file, `alias.legacyResolve` is the only spelling:
+`alias.preview(...args)` takes the same words as `byk <args>` and looks in the merged space, so it answers "what would this exact command line run". Global options (`-h`, `-V`), object paths, and other non-alias routes are not resolved: they print the JSON string `"not an alias"`.
 
 ```bash
-byk alias.legacyResolve work@run.build    # resolve ./run.byk.json's build
-byk alias.legacyResolve alias@ops.dev.build
+byk alias.preview dev build      # merged space, the alias directory
+byk alias.preview -- -deploy      # dash-prefixed aliases, without running them
+byk alias.resolve ./ops.byk.json -deploy
 ```
 
-`alias.resolve work@run.build` does **not** resolve that key: its first word contains a dot, so it is an object path, not an alias, and the result is `"not an alias"`.
-
-Aliases starting with `-` can be addressed; use `--` to end option parsing, e.g. `byk alias.resolve -- -deploy`. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases.
+There is no legacy dotted `DOMAIN@NAME.key` form any more: pass the file path and the alias path as separate words.
 
 ## Result
 
-A hit is always JSON, with the fields listed below. A miss, a non-alias route, or landing on a group prints a **JSON string** with the reason instead (for example `"Alias not found: nope"` or `"not an alias"`) and still exits 0; only malformed `legacyResolve` usage (missing key, key without a `.`, invalid scope) exits 1.
+A hit is always JSON, with the fields listed below. A miss, a non-alias route, or landing on a group prints a **JSON string** with the reason instead (for example `"Alias not found: nope"`, `"Alias not found in ~/.byk/alias/ops.byk.json: deploy prd"`, or `"not an alias"`) and still exits 0; path errors (missing file, empty path) exit 1.
 
 | Field | Meaning |
 |-------|---------|
-| `key` | The matched alias path inside the file (scope value and arguments excluded), dot-joined: `build`, `dev.build` |
-| `source` | The file key that matched, e.g. `work@run` / `alias@ops` |
+| `key` | The matched alias path inside the file (arguments excluded), dot-joined: `build`, `dev.build` |
+| `source` | Display form of the alias file path, with the home directory shown as `~` |
 | `sourcePath` | Absolute path of that alias file; `null` only in the rare sourceless case |
 | `command` | Shell aliases: the final command with placeholders resolved when non-interactive (arguments are already quoted for the shell, so it can go straight to `sh -c`), or **the unresolved template** when interactive. Direct-exec aliases: a shell-quoted display rendering. Sequence aliases omit this field |
 | `argv` | Emitted only for direct-exec aliases (`[1, program, args...]`): the resolved argv array with `argv[0]` as the program; other aliases omit this field |
@@ -51,19 +50,21 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk alias.legacyResolve work@i.int"
+```json title="byk alias.resolve ~/.byk/alias/i.byk.json int"
 {
   "key": "int",
-  "source": "work@i",
-  "sourcePath": "/Users/you/proj/i.byk.json",
+  "source": "~/.byk/alias/i.byk.json",
+  "sourcePath": "/Users/you/.byk/alias/i.byk.json",
   "command": "deploy --env {env}",
-  "cwd": "/Users/you/proj",
-  "paths": ["/Users/you/proj/scripts"],
+  "cwd": "/Users/you/work/proj",
+  "paths": ["/Users/you/work/proj/scripts"],
   "mode": "interactive",
   "interactive": true,
   "description": null
 }
 ```
+
+`alias.preview` returns exactly the same body for a merged-space hit, including `source` / `sourcePath` of the file that defined it.
 
 ## Versions and compatibility
 

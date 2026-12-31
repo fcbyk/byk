@@ -1,24 +1,25 @@
 ---
-title: Check
-description: byk alias.check —— 检查别名文件的问题，有问题就退出 1
+title: 检查
+description: byk alias.check —— 别名文件诊断，有问题时退出码 1
 ---
 
-# Check
+# 检查
 
-`byk alias.check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk alias.check` 扫描一个目录——默认是别名目录——并逐文件报告问题。它只读：不执行别名，也不写磁盘。
 
 ```bash
-byk alias.check                # 文本报告
-byk alias.check format=json    # 同一份数据的结构化形态
+byk alias.check                      # 别名目录
+byk alias.check ./proj               # 另一个目录
+byk alias.check ./proj format=json   # 同样的数据，结构化
 ```
 
-`format` 默认是 `text`，可取值 `text` 或 `json`；位置写法 `byk alias.check json` 等价。
+`path` 默认是别名目录；传文件路径则取其所在目录。`format` 默认 `text`，接受 `text` 或 `json`；位置写法 `byk alias.check ./proj json` 等价。路径不存在、路径为空或目录读不了都是错误，退出 1。
 
 ## 退出码
 
-**有没有问题决定退出码，与输出形态无关**：没有问题返回 0，否则返回 1。`format=json` 让调用方读 `items`，但不会把判决改成成功，所以两种形态都能直接进 CI。用法错误（多余参数、`format` 取值非法）同样返回 1。
+**决定退出码的是问题，而不是输出形态**：没有问题 0，有问题 1。`format=json` 给调用方 `items`，但不会把结论变成成功，所以两种形态都能直接进 CI。用法错误（多一个参数、`format` 取值非法）同样退出 1。
 
-没有问题时的文本报告是 `Scanned N alias files; no problems.`；如果有设置文件的告警走了 stderr，这句话会收窄成 `no problems in alias files.`。
+没有问题时文本报告是 `Scanned N alias files; no problems.`
 
 ## 文本形态
 
@@ -30,7 +31,7 @@ Scanned 2 alias files; 1 has problems (1 error).
   error: cannot load link target /Users/you/.byk/alias/missing.byk.json
 ```
 
-`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
+`Scanned` 统计遇到的候选 `*.byk.json` 条目，包括非法文件名与坏符号链接。覆盖文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名键、链接文件、非法文件名、坏符号链接、`--mode` 与 `--var`。它只看文件，不接受别名参数。
 
 ## JSON 形态
 
@@ -39,16 +40,15 @@ Scanned 2 alias files; 1 has problems (1 error).
   "scanned": 2,
   "errors": 1,
   "warnings": 1,
-  "configWarnings": [],
   "items": [
     {
       "level": "error",
-      "path": "/Users/you/proj/gone.byk.json",
-      "message": "cannot load link target /Users/you/proj/missing.byk.json: cannot read file: No such file or directory (os error 2)"
+      "path": "/Users/you/.byk/alias/gone.byk.json",
+      "message": "cannot load link target /Users/you/.byk/alias/missing.byk.json: cannot read file: No such file or directory (os error 2)"
     },
     {
       "level": "warning",
-      "path": "/Users/you/proj/env.byk.json",
+      "path": "/Users/you/.byk/alias/env.byk.json",
       "message": "--mode must be one of normal|interactive|silent, got \"activ\" (treated as normal)"
     }
   ]
@@ -57,15 +57,12 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 | 字段 | 含义 |
 |------|------|
-| `scanned` | 遇到的候选 `*.byk.json` 目录项数量，包括非法文件名与断链符号链接 |
-| `errors` / `warnings` | 条目数量，调用方不必遍历列表就能出徽标 |
-| `configWarnings` | `byk.config.json` 里被跳过的条目（文本形态把它们打在 stderr） |
-| `items[].level` | `error`（文件或别名不可用）或 `warning`（仍可用但可疑） |
+| `scanned` | 遇到的候选 `*.byk.json` 条目数，包括非法文件名与坏符号链接 |
+| `errors` / `warnings` | 条目计数，调用方不必遍历列表就能做徽标 |
+| `items[].level` | `error`（文件或别名不可用）或 `warning`（可用但可疑） |
 | `items[].path` | 问题所属文件的绝对路径 |
-| `items[].message` | 与人读报告里完全相同的文本 |
-
-`configWarnings` 里的条目同样计入退出码，所以 `format=json` 的 0 与文本形态的 0 是同一个判决。
+| `items[].message` | 与人类可读报告相同的文本 |
 
 ## 扫描范围
 
-扫描和正常执行一样不递归：只覆盖进程工作目录与每个文件域，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+扫描不递归，与执行一致：只覆盖你指定的一个目录（或别名目录），编辑器插件想覆盖多个目录就按目录各发一次请求。

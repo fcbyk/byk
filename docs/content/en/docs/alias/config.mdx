@@ -278,7 +278,7 @@ A file-level `--cwd` is inherited by every child alias. If one alias needs to re
 | `interactive` | Print the hint lines, ask for each placeholder, then confirm with a single y/n key |
 | `silent` | Say nothing even on a terminal (a pipe already gets nothing) |
 
-Before running, byk prints two lines to **stderr**: the matched alias as `<file key>.<alias path>` (plus the working directory), then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
+Before running, byk prints two lines to **stderr**: the matched alias as `(<alias file path>).<alias path>` (plus the working directory), then the resolved command. Arguments never appear on the first line. They belong there because they are commentary for a human, not data to be piped:
 
 - `byk build > log.txt` and `byk build | grep error` receive only the command's own output;
 - when stderr is not a terminal (redirected with `2>`, CI, editor tasks) the two lines are skipped entirely;
@@ -286,7 +286,7 @@ Before running, byk prints two lines to **stderr**: the matched alias as `<file 
 
 ```bash
 byk build
-# > work@.build /project
+# > (~/.byk/alias/run.byk.json).build /project
 #
 # > go build -o bin/api ./cmd/api
 #
@@ -369,10 +369,10 @@ Interactive and silent are the two extremes of one axis: interactive has to show
 
 `--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
 
-byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
+byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `(<alias file path>).<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
 
 ```text
-Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
+Error: alias recursion detected: (~/.byk/alias/dev.byk.json).build -> (~/.byk/alias/dev.byk.json).release -> (~/.byk/alias/dev.byk.json).build
 ```
 
 The **whole chain** is printed, not just the endpoints — which level looped back is the thing worth locating. Chains deeper than 32 levels are stopped as well: that backstop exists for wrappers that scrub the environment (`env -i byk build`), where the trail cannot survive and depth is all that is left.
@@ -389,7 +389,7 @@ Deliberate self-invocation (`FOO=1 byk build`, `sudo byk serve`) needs an explic
 ```
 
 ```bash
-BYK_ALLOW_RECURSION=1 byk build   # temporary, alias domain
+BYK_ALLOW_RECURSION=1 byk build   # temporary, any alias
 ```
 
 Opting in only disables the "same alias re-entered" check; the depth limit still applies.
@@ -580,7 +580,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and the **root of every file domain** (the default one is `~/.byk/alias/`), neither recursively. Extra domains are registered with [`alias.domain.add`](/docs/cli/config#file-domains) and are read the same way.
+byk scans the **alias directory** — `~/.byk/alias/` by default, set with `byk alias.dir` — non-recursively, and merges every valid `*.byk.json` there. The current working directory is not part of the merged space: a project file runs by path with [`alias.run`](#file-scope).
 
 ### File Naming
 
@@ -602,7 +602,7 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 ### Directory Layout
 
 ```tree
-# alias domain
+# alias directory (the merged space)
 ~/.byk/alias/
 ├── alias.byk.json
 ├── work.byk.json
@@ -610,7 +610,7 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 ```
 
 ```tree
-# current directory
+# a project directory, addressed by path
 ./
 ├── run.byk.json
 ├── release.byk.json
@@ -625,7 +625,7 @@ When the root is a **path string**, the file is a link file: a pointer to anothe
 "~/proj/web/run.byk.json"
 ```
 
-The link file gives up its own identity: the `work@` / `alias@` prefix and its key stay with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
+The link file gives up its own identity: its key stays with the link file, while the aliases and every declaration come from the target — and relative paths resolve against the **target's** directory. The same bundle therefore behaves identically whether it is scanned directly or reached through a link.
 
 ```json title="~/proj/web/run.byk.json"
 {
@@ -636,8 +636,9 @@ The link file gives up its own identity: the `work@` / `alias@` prefix and its k
 ```
 
 ```bash
-byk build           # runs node build.js inside ~/proj/web
-byk alias.run alias@ops build # goes through the link's key
+byk build                          # runs node build.js inside ~/proj/web
+byk alias.run ~/.byk/alias/ops.byk.json build  # goes through the link's key
+byk ref.ops build                  # the same, in shorthand
 ```
 
 | Rule | Behavior |
@@ -645,8 +646,8 @@ byk alias.run alias@ops build # goes through the link's key
 | Path base | Relative paths resolve against the **link file's** directory; `~` and `${...}` work |
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be a string; that is an error and the file is skipped |
-| Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
-| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `alias.run` only |
+| Identity | The key comes from the link file; aliases and declarations from the target |
+| `--private` | Still honoured: a target with `true` pulls the link out of the merged space, leaving `alias.run` and `ref.<name>` only |
 
 :::note
 A missing target or broken JSON only skips that one file — other aliases keep working.
@@ -657,7 +658,7 @@ A missing target or broken JSON only skips that one file — other aliases keep 
 All merged files share a single key space and have equal standing — no file overrides another.
 
 - **Groups are unioned.** Children of the same group from different files all appear.
-- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk alias.run <file address> <key>`.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk alias.run <path> <key>`, `byk ref.<name> <key>`, or `byk alias.anon <key>`.
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
@@ -665,13 +666,13 @@ A group's `--desc` survives only while the group comes from a single file. As so
 
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
-:::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`byk alias.run work@f` and `byk alias.run alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
+:::note Links into the alias directory
+A link file in the alias directory that points at another file is still one entry: the link's key is the one that merges, and the target contributes aliases and declarations. The target itself is not scanned again, so nothing is merged twice.
 :::
 
 ### Visibility
 
-`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `byk alias.run <file address>`.
+`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `byk alias.run <path>` or the shorthand `byk ref.<name>`.
 
 Like `--cwd` and `--mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -685,7 +686,7 @@ Like `--cwd` and `--mode`, it has three levels of inheritance: file → group �
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk alias.run work@run scratch deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk alias.run ./run.byk.json scratch deploy` (or `byk ref.run scratch deploy` in the alias directory) reaches it.
 
 To keep a whole file out of the merged space, put `--private` at the file root:
 
@@ -726,21 +727,20 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 
 | Syntax | Description |
 |--------|-------------|
-| `byk alias.run work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk alias.run alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
-| `byk alias.run work@ build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk alias.run alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
+| `byk alias.run ./release.byk.json build` | `build` from `release.byk.json` in the current directory |
+| `byk alias.run ~/.byk/alias/release.byk.json build` | `build` from the alias directory |
+| `byk alias.run . build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk ref.release build` / `byk alias.anon build` | shorthand for the alias directory's `release.byk.json` / `.byk.json` |
 
-`alias.run` takes the file address as its first argument and swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
+`alias.run` takes the file path as its first argument and swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments. `~` expands, relative paths resolve from the current directory, `.byk.json` may be omitted, and a directory means its `.byk.json`.
 
 Conventions:
 
 - Pure file routing, no fallback
-- A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
-- File not found → `Alias file not found: work@release`
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk alias.check` hint
-- Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
-- Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
+- File not found → `Alias file not found: ./release`, plus `Also tried: ./release.byk.json`
+- File exists but cannot be loaded → `Alias file cannot be loaded: ./release.byk.json`, with the reason and a `byk alias.check` hint
+- Missing path → `Alias not found in ~/.byk/alias/release.byk.json: deploy prd`, plus the keys that could replace the last segment
+- Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed. Inside `alias.run` they are ordinary words (`byk alias.run ./ops.byk.json -deploy`); for the merged space, end CLI option parsing with `byk -- -deploy`
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
 - `alias.run` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file

@@ -1,18 +1,19 @@
 ---
 title: Config
-description: byk's settings file — cli.lang, cli.proxy.github, alias.domain.*, and extra file domains
+description: byk's settings file — cli.lang, cli.proxy.github, alias.dir
 ---
 
 # Config
 
-byk's own settings live in `~/.byk/cli/byk.config.json`. The file is read at startup and can be edited directly; the settings used from the command line have object functions: `byk cli.lang`, `byk cli.proxy.github`, and `byk alias.domain.*`. The old `byk -c config` verb family (`list` / `get` / `set` / `unset` / `edit`) has been removed — there is no generic getter or setter any more.
+byk's own settings live in `~/.byk/cli/byk.config.json`. The file is read at startup and can be edited directly; the settings used from the command line have object functions: `byk cli.lang`, `byk cli.proxy.github`, and `byk alias.dir`. The old `byk -c config` verb family (`list` / `get` / `set` / `unset` / `edit`) has been removed — there is no generic getter or setter any more.
 
 ```bash
 byk cli.lang                    # current language
 byk cli.lang zh                 # set the display language
 byk cli.proxy.github            # current GitHub channel
 byk cli.proxy.github ghproxy    # read GitHub files through gh-proxy
-byk alias.domain.list           # every file domain
+byk alias.dir                   # the directory the merged space scans
+byk alias.dir ~/aliases         # move it
 ```
 
 The settings file is named `byk.*.json` — `byk.config.json` — while alias files are `*.byk.json`; the two never match each other. `byk cli.paths` prints its location (`Config:` line; `config` field in `format=json`).
@@ -21,10 +22,11 @@ The settings file is named `byk.*.json` — `byk.config.json` — while alias fi
 
 | Address | Object function | Values | Default | Purpose |
 |---------|-----------------|--------|---------|---------|
+| `alias.dir` | `byk alias.dir [path]` | any absolute directory | `~/.byk/alias` | The directory the merged space scans; `alias.run` / `ref` / `alias.anon` and `alias.check` / `alias.paths` / `alias.hash` default to it |
 | `lang` | `byk cli.lang [code]` | `auto` / `en` / `zh` | `auto` | Language of byk's messages, help pages and settings descriptions |
 | `net.github` | `byk cli.proxy.github [mode]` | `direct` / `ghproxy` | `direct` | The channel used to reach GitHub files |
 
-With no argument both functions print the current value as a bare word (`auto`, `direct`), safe for `$(...)`; with an argument they validate and write, reporting the change on stderr. An invalid value fails with the accepted list:
+With no argument each function prints the current value as a bare word (`auto`, `direct`, `/Users/you/.byk/alias`), safe for `$(...)`; with an argument they validate and write, reporting the change on stderr. An invalid value fails with the accepted list:
 
 ```text
 $ byk cli.lang fr
@@ -38,56 +40,37 @@ Expected: auto, en, zh
 
 One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always go direct — a mirror never sees them.
 
+## The alias directory
+
+`alias.dir` decides what the merged space scans. `byk alias.dir <path>` validates the directory (it must exist), expands `~`, turns a relative path into an absolute one, and writes it to the settings file; with no argument it prints the effective directory.
+
+```bash
+byk alias.dir ~/work/aliases      # move the merged space there
+byk alias.run ./run.byk.json build # project files stay project files
+byk ref.ops build                  # ~/work/aliases/ops.byk.json
+```
+
+Hand-written relative values are not used: a relative `alias.dir` falls back to the default `~/.byk/alias`. The old key `alias.base` is still read when `alias.dir` is absent, so an existing configuration keeps working; the next `byk alias.dir` write uses the new name.
+
 ## The file
 
 ```json title="~/.byk/cli/byk.config.json"
 {
-  "net": { "github": "ghproxy" },
-  "domains": {
-    "alias": { "path": "/Users/me/.byk/alias", "merge": true },
-    "proj": { "path": "/Users/me/work/proj", "merge": true }
-  }
+  "alias": { "dir": "/Users/me/aliases" },
+  "lang": "auto",
+  "net": { "github": "ghproxy" }
 }
 ```
 
 - A missing file is normal — every key falls back to its default, no error.
 - Unreadable content (broken JSON, a non-object top level) prints one warning and falls back to defaults; **writes are refused**, so the part we cannot read is never overwritten. A broken config must not take `-h` down with it, and one write must not burn what is left of it either.
-- Writes are atomic and keep every key they read — at every level, including fields inside a domain entry that this version does not know yet.
+- Writes are atomic and keep every key they read — at every level, including keys this version does not know yet.
 - Booleans and integers are written as native JSON (`true`, `5`); strings (`"true"`, `"5"`) are accepted when reading.
 - Keys are written back in alphabetical order, so a hand-written order gets normalized.
 - `byk cli.paths` names this file on its `Config:` line, and `byk cli.paths format=json` gives it as the `config` field.
-
-## File domains
-
-Besides `work@` and `alias@`, any directory can be registered as a domain and addressed as `<domain>@<file>`. Domains are managed with the `alias.domain` object:
-
-| Function | What it does |
-|----------|--------------|
-| `alias.domain.list [format]` | List every domain: name, root, merge state; `format=json` prints `{ "<name>": { "path", "merge" } }` |
-| `alias.domain.add <name> <path> [merge]` | Register a new domain; the directory must already exist; `merge` defaults to `false` |
-| `alias.domain.set <name> [path=<path>] [merge=<bool>]` | Change a registered domain; at least one of `path` / `merge` is required |
-| `alias.domain.remove <name>` | Unregister a domain; files stay on disk |
-
-```bash
-byk alias.domain.add proj ~/work/proj     # register; the directory must exist
-byk alias.run proj@run dev                # `dev` from run.byk.json in proj
-byk alias.domain.set proj merge=true      # also answer bare lookups
-byk alias.domain.list                     # name, root, merge
-byk alias.domain.remove proj              # unregister; files stay on disk
-```
-
-The domain name starts with a lowercase letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. `path` expands `~` and must point at an existing directory — a typo fails right away instead of leaving a domain that silently holds nothing. `alias.domain.add` refuses an already registered name (`Hint: use domain.set to change it`); `alias.domain.set` refuses an unknown one (`Hint: use domain.add to register it`), so a typo fails instead of quietly creating an empty domain.
-
-**Merging**: a newly registered domain stays **out** of bare lookups; its files are reachable through `alias.run <domain>@<file>` only. `alias.domain.set <name> merge=true` lets `byk <key>` find them too. Once in the merged space, every file domain has the same standing as `work` and `alias`: groups are unioned, and a leaf defined by more than one file becomes a conflict that blocks bare calls until you pick a file with `alias.run`.
-
-**Roots**: `path` is required on `add`; on `set`, passing `path=` moves the root, and `merge=` toggles membership. The default domain (`alias`) always joins bare lookups — `merge=false` is refused (`The default domain "alias" always joins bare lookups`). `alias.domain.set alias path=<path>` moves its root, and `alias.domain.remove alias` drops the override, putting the root back at `~/.byk/alias`.
-
-Hand-written entries that do not fit (a bad name, a missing `path`, a relative path, `domains` not being an object) are skipped with a warning, and `byk alias.check` counts them in its exit code. `byk alias.check` scans domains that do not merge too.
 
 ## Completion
 
 - `byk cli.lang ` completes `zh`, `en`, `auto`, and `code=`;
 - `byk cli.proxy.github ` completes `direct`, `ghproxy`, and `mode=`;
-- `byk alias.domain.list ` completes `text`, `json`, and `format=`;
-- `alias.paths domain`, `alias.domain.remove name`, and `alias.domain.set name` complete registered domains (`remove` excludes the default `alias`; the others include it);
-- `alias.domain.add path` and `alias.domain.set path` hand off to the shell's native file completion.
+- `alias.dir path`, `alias.check path`, `alias.paths path`, and the `alias.hash` path parameters hand off to the shell's native file completion.

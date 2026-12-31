@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, object mode (`byk cli.*` / `byk alias.*`, `byk alias.run`), `--` terminator, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, object mode (`byk cli.*` / `byk alias.*` / `byk ref.*`, `byk alias.run <path>`), `--` terminator, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk cli.skill.install` overwrites this file; delete this line to keep local edits -->
 
@@ -18,34 +18,38 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 - The remote docs state their version in `https://cli.fcbyk.com/llms.txt`; when it differs, behavior may differ too.
 - `byk -h`, `byk cli.help`, and `byk alias.help` describe the installed binary and always win over the docs.
 
-## Two entry points
+## Entry points
 
 | Form | Meaning |
 |---|---|
-| `byk <alias...> [args]` | Run an alias from the merged space |
+| `byk <alias...> [args]` | Run an alias from the merged space (the alias directory) |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
-| `byk alias.run <domain@file> <alias...> [args]` | Run an alias from one file only |
-| `byk cli.*` / `byk alias.*` | Run byk's own commands as object functions, e.g. `byk cli.help`, `byk alias.check format=json` |
+| `byk alias.run <path> <alias...> [args]` | Run an alias from one file, given by path |
+| `byk ref.<name> <alias...> [args]` | Run an alias from `<alias dir>/<name>.byk.json` |
+| `byk alias.anon <alias...> [args]` | Run an alias from `<alias dir>/.byk.json` |
+| `byk cli.*` / `byk alias.*` / `byk ref.*` | Run byk's own commands as object functions, e.g. `byk cli.help`, `byk alias.check format=json` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. A first word containing `.` is an object path, not an alias; object functions claim no alias names: `byk file x` is an alias lookup, `byk alias.file x` edits files. The old `-c <builtin>` and global `--scope` entry points are gone (`byk -c ...` / `byk --scope ...` report `Unknown option`). Every object has a `.help` child: `byk cli.help`, `byk alias.help`, `byk cli.hash.help`, `byk alias.domain.help`.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. A first word containing `.` is an object path, not an alias; object functions claim no alias names: `byk file x` is an alias lookup, `byk alias.file x` edits a file. The old `-c <builtin>` and global `--scope` entry points are gone (`byk -c ...` / `byk --scope ...` report `Unknown option`). Every object with a `help` child answers `byk <object>.help` (`byk cli.help`, `byk alias.help`, `byk alias.hash.help`).
 
 ## Running
 
-The merged space is the current directory plus `~/.byk/alias/` (plus registered domains), scanned non-recursively. Every file has equal standing.
+The merged space is the alias directory — `~/.byk/alias/` by default, changed with `byk alias.dir [path]`. It is scanned non-recursively and every file has equal standing. The current working directory is **not** scanned: a project file runs by path with `alias.run`.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk alias.run work@run build` — one file only: `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
-- `byk alias.run work@run` with no alias path lists the file's aliases; landing on a group lists its children.
+- `byk alias.run ./run.byk.json dev build` — one file only. The path is a normal path: `~` expands, relative paths resolve from the current directory, `.byk.json` may be omitted, and a directory means its `.byk.json`.
+- `byk alias.run ./run.byk.json` with no alias path lists the file's aliases; landing on a group lists its children.
+- `byk ref.ops deploy prod` — the same as `alias.run ~/.byk/alias/ops.byk.json deploy prod`, without typing the path. `byk alias.anon build` is the anonymous form.
+- File commands are dot children of the file object: `byk ref.ops.set build --cmd "make"`, `byk ref.ops.json`, `byk ref.ops.help`; `byk alias.anon.init` creates the anonymous file. A space instead of a dot runs an alias: `byk ref.ops init` means "run the alias named `init`".
 
 ## Alias files
 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
 - Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk alias.file` verbs the same path is written with dots (`dev.build`).
-- Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
+- Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order, `3` runs them relative to the containing group; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
-- Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
-- The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `byk alias.run <domain@file> <key>` picks one.
+- Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key; aliases and declarations come from the target.
+- The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run, suggesting `byk ref.<stem> <key>` / `byk alias.anon <key>`; that form picks one file.
 
 ## `--` fields
 
@@ -103,29 +107,33 @@ Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip
 Prefer the object functions for small edits; they keep the JSON valid:
 
 ```bash
-byk alias.file alias@ops init
-byk alias.file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
-byk alias.file alias@ops json
-byk alias.check                  # exit 1 when there are problems
-byk alias.check format=json      # structured report
-byk alias.resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
-byk alias.resolve -- -deploy     # resolve a key starting with -
-byk alias.legacyResolve work@run.build  # resolve one file by dotted key
-byk alias.paths                  # every scanned alias file: key and absolute path
-byk alias.paths format=json      # key → path map
+byk alias.file ~/.byk/alias/ops.byk.json init   # or: byk ref.ops.init
+byk ref.ops.set build --cmd "go build -o bin/api ./cmd/api" --mode normal
+byk ref.ops.json                                # print the file
+byk alias.file ./run.byk.json path              # absolute path of any alias file
+byk alias.check                                 # check the alias directory; exit 1 on problems
+byk alias.check ./run.byk.json                  # check the directory holding one file
+byk alias.check format=json                     # structured report
+byk alias.resolve ./run.byk.json build          # JSON: command, cwd, mode, ... (one file)
+byk alias.resolve ./ops.byk.json -deploy        # dash-prefixed keys are ordinary arguments here
+byk alias.preview dev build                     # resolved-space JSON, exactly what byk <args> would run
+byk alias.preview -- -deploy                    # same as byk -- -deploy, without running it
+byk alias.paths                                 # alias files in the alias directory, one path per line
+byk alias.paths ./proj format=json              # paths in another directory, as a JSON array
+byk alias.dir                                   # the directory the merged space scans
 ```
 
-`alias.resolve` takes the same arguments as `byk <args>` and walks the merged space; use `--` before a key starting with `-`. `alias.legacyResolve <domain@file>.<alias.path>` resolves one file without running it (`alias.run` executes). `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk alias.check`.
+`alias.run(path, ...args)` and `alias.resolve(path, ...args)` take the file path first, then the alias path and arguments. `alias.preview(...args)` takes the same words as `byk` and prints the same JSON contract; non-alias routes (help, version, options, object paths) print the JSON string `"not an alias"`. `alias.file` takes any alias file path; use `ref.<name>` / `alias.anon` only for the alias directory. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk alias.check`.
 
 ## Pitfalls
 
-1. Scans are non-recursive: running inside a subdirectory does not see the project root's `*.byk.json`.
+1. Scans are non-recursive and cover the alias directory only: a `*.byk.json` in a project is invisible to `byk <key>` — run it with `alias.run <path>`, or copy it into the alias directory (`byk ref.<name>.clone <path>`).
 2. An illegally named file (`aaa.bbb.byk.json`) is skipped without any error.
 3. A leaf and a group at the same path block the whole subtree, including tokens below it.
 4. A missing placeholder value silently disappears — no error.
-5. `--private` only hides aliases from the merged space; `alias.run` still reaches them.
+5. `--private` only hides aliases from the merged space; `alias.run` and `ref.<name>` still reach them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk cli.hash.lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk cli.hash.lock rebuild`; while locked `work@` leaves the merged space.
+7. If the integrity hash lock is on (`byk alias.hash.lock`), editing protected alias files in that directory blocks alias execution until `byk alias.hash.update <dir> yes=true`; `byk alias.hash.status` / `verify` / `remove` inspect or clear it. The lock file is `.byk-lock`.
 
 ## Docs
 
@@ -133,5 +141,5 @@ Details live remotely; fetch only the page you need:
 
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
-- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/object.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
-- Installed binary: `byk -h`, `byk cli.help`, `byk alias.help`, `byk alias.file -h`, `byk alias.file alias@ops set -h`
+- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/object.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/hash.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
+- Installed binary: `byk -h`, `byk cli.help`, `byk alias.help`, `byk alias.file -h`, `byk alias.file <path> set -h`

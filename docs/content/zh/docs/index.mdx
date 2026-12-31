@@ -41,28 +41,28 @@ byk cli.completion.install
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.byk/alias/` 时不必开编辑器：`byk alias.file alias@hello init` 建文件，`byk alias.file alias@hello set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
+项目里这份手写最直接。想放进别名目录 `~/.byk/alias/` 时不必开编辑器：`byk ref.hello.init` 建文件，`byk ref.hello.set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
 
 执行：
 
 ```bash
-byk hello
+byk alias.run ./hello.byk.json hello
 ```
 
-当前目录里的 `*.byk.json` 默认参与合并，和 `alias` 目录地位平等——`cd` 进项目就能直接调用，不用写任何声明。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `byk alias.run` 指定文件。
+合并空间就是别名目录（默认 `~/.byk/alias/`，用 `byk alias.dir` 改），不递归扫描。项目文件留在项目里：按路径寻址，或 `byk ref.hello.clone ./hello.byk.json` 复制进别名目录后，在任何地方 `byk hello`。同名分组取并集；同一个叶子被两个文件定义就是冲突，显示为 `multiple sources #clash`，裸调用被拦住，需要用 `byk ref.<名字>` 或 `byk alias.run` 指定文件。
 
-只在一个文件里找别名时，用 `byk alias.run <域名@文件> <路径...>`（`work@` 是当前目录，`alias@` 是 `alias` 目录）：
+只在一个文件里找别名时，用 `byk alias.run <路径> <路径...>`，或别名目录的简写 `byk ref.<名字>` / `byk alias.anon`：
 
 ```bash
-byk alias.run work@hello hello
+byk ref.hello hello
 ```
 
-文件地址之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。只写 `work@` 指向当前目录的匿名 `.byk.json`；`byk alias.domain.list` 列出全部域。如果某段别名只想被 `alias.run` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
+文件路径之后的路径用空格寻址，和合并空间同一套规则（最长前缀、遇叶子即停），区别只是根换成了这一个文件。可省略 `.byk.json`，目录表示其下的 `.byk.json`。如果某段别名只想被 `alias.run` 调用、不要出现在合并路径里，在对应位置写 `"--private": true`。详见 [别名配置 - 可见性](/docs/alias/config#可见性)。
 
 ## 一个命令是怎么执行的
 
 1. byk 只看第一个 token：`-h` / `-V`；否则第一个词含 `.` 时按对象路径处理，其余一律按别名路径查找
-2. 对象路径在 `cli` / `alias` 下解析并调用对应函数——见 [对象模式](/docs/cli/object)
+2. 对象路径在 `cli` / `alias` / `ref` 下解析并调用对应函数——见 [对象模式](/docs/cli/object)
 3. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 4. 替换变量（`${byk_dir}` / `${file_dir}` 与 `--var`），解析参数占位符
 5. 在 `--cwd` 下执行命令；未命中则列出候选并退出 1
@@ -70,14 +70,14 @@ byk alias.run work@hello hello
 ## 接下来的阅读顺序
 
 - [概述](/docs/cli/commands) —— 选项、别名查找、对象模式与匹配顺序
-- [对象模式](/docs/cli/object) —— `cli.*` / `alias.*` 路径、函数调用、命名参数、帮助与补全
+- [对象模式](/docs/cli/object) —— `cli.*` / `alias.*` / `ref.*` 路径、函数调用、命名参数、帮助与补全
 - [Check](/docs/cli/check) —— `byk alias.check`：检查别名文件，有问题就退出 1
-- [File](/docs/cli/file) —— `byk alias.file <目标> <命令>`：改一个别名文件
+- [File](/docs/cli/file) —— `byk alias.file <路径> <命令>`：改一个别名文件
 - [List](/docs/cli/list) —— `byk alias.list [limit]`：合并空间里的全部别名
-- [Paths](/docs/cli/paths) —— `byk cli.paths` / `byk alias.paths`：byk 使用的目录与扫描到的别名文件
-- [Resolve](/docs/cli/resolve) —— `byk alias.resolve <键>`：别名会执行什么
-- [Config](/docs/cli/config) —— `byk cli.lang`、`byk cli.proxy.github`、`byk alias.domain.*`：设置项与额外的文件域
-- [Hash](/docs/cli/hash) —— `byk cli.hash`：别名文件完整性哈希锁
+- [Paths](/docs/cli/paths) —— `byk cli.paths` / `byk alias.paths`：byk 使用的目录与一个目录里的别名文件
+- [Resolve](/docs/cli/resolve) —— `byk alias.resolve <路径>` / `byk alias.preview`：别名会执行什么
+- [Config](/docs/cli/config) —— `byk cli.lang`、`byk cli.proxy.github`、`byk alias.dir`：设置项与别名目录
+- [Hash](/docs/cli/hash) —— `byk alias.hash`：别名文件完整性哈希锁
 - [Completion](/docs/cli/completion) —— `byk cli.completion`：安装补全与注册脚本
 - [Curl](/docs/cli/curl) —— `byk cli.command.curl`：按 byk 的代理选择运行系统 curl
 - [快速开始](/docs/alias/start) —— 三分钟写出第一个别名文件

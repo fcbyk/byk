@@ -26,14 +26,14 @@ Create `run.byk.json` in your project root:
 ### Run It Directly
 
 ```bash
-byk build
-byk test
-byk deploy            # interactive: asks for env first, confirms, then runs
+byk alias.run ./run.byk.json build
+byk alias.run ./run.byk.json test
+byk alias.run ./run.byk.json deploy            # interactive: asks for env first, confirms, then runs
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory. So short names work the moment you enter the directory; if a name exists in both, it is a conflict and `byk <key>` asks you to pick a file.
+The merged space is the alias directory (`~/.byk/alias/` by default), so a project file is run by path. `alias.run` takes the file first and then walks that file exactly like the merged space: `.byk.json` may be omitted, a directory means its `.byk.json`, and short names work the same way.
 
-### Keep It Out of the Directory
+### Keep It Out of the Merged Space
 
 Some files belong to a single script and shouldn't show up under a merged-space path. Add `--private: true`:
 
@@ -45,18 +45,18 @@ Some files belong to a single script and shouldn't show up under a merged-space 
 ```
 
 ```bash
-byk dev                  # not found
-byk alias.run work@run dev # the only way to call it
+byk dev                            # not found
+byk alias.run ./run.byk.json dev   # the only way to call it
 ```
 
-### Make It Available in Your Home Directory
+### Make It Available Everywhere
 
 ```bash
-byk alias.file alias@run clone work@run # copy ./run.byk.json into ~/.byk/alias/
+byk ref.run.clone ./run.byk.json   # copy ./run.byk.json to ~/.byk/alias/run.byk.json
 byk dev
 ```
 
-A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in the project becomes a conflict instead of silently overriding it.
+A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` are available in any directory; a same-named alias in another file there becomes a conflict instead of silently overriding it.
 
 ### Going Further
 

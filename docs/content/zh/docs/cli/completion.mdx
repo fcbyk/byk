@@ -141,9 +141,9 @@ Unsupported shell: nushell
 
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是这样调用它的；选项只解析到第一个载荷词或 `--` 为止，`--` 之后即使以 `-` 开头也当作候选词，所以脚本总是把词放在 `--` 后面。
 
-- **顶层**：空词只列合并别名；以 `-` 开头的词补全局选项（`--version`、`-V`、`--help`、`-h`）。文件地址不在第一词的位置，它只跟在 `alias.run` 或 `alias.file` 之后。合并空间的分组前缀按空格补子项。
-- **对象模式**：第一个词含 `.` 时，补解析到的节点的直接子节点（`cli.alias`、`cli.hash`……），候选不带尾点。对象节点与 `name=` 候选前面带 `\x02`，告诉 shell 补完不加空格；zsh 与 bash 会处理，fish 与 PowerShell 会剥掉该标记。固定签名函数补值（`byk cli.lang ` → `zh`、`en`、`auto`、`code=`；`byk cli.lang code=z` → `code=zh`），`alias.paths domain` / `alias.domain.remove name` / `alias.domain.set name` 补动态域名，路径参数输出一行 `\x01files` 让 shell 接原生文件补全。
-- **剩余参数函数**：`alias.file` 有自己的文件语法（目标、动词、选项、来源文件、已有 key）；`alias.run` 先补文件地址再补该文件的 key；`alias.legacyResolve` 补点号形式 `DOMAIN@NAME.key`；`alias.resolve` 与 `cli.main` 交给顶层补全；`cli.command.curl` 在 zsh 里通过 `--delegate` 交给 curl 的补全。
+- **顶层**：空词只列合并别名；以 `-` 开头的词补全局选项（`--version`、`-V`、`--help`、`-h`）。文件路径不在第一词的位置，它只跟在 `alias.run`、`alias.resolve` 或 `alias.file` 之后。合并空间的分组前缀按空格补子项。
+- **对象模式**：第一个词含 `.` 时，补解析到的节点的直接子节点（`cli.alias`、`cli.hash`……），候选不带尾点。对象节点与 `name=` 候选前面带 `\x02`，告诉 shell 补完不加空格；zsh 与 bash 会处理，fish 与 PowerShell 会剥掉该标记。固定签名函数补值（`byk cli.lang ` → `zh`、`en`、`auto`、`code=`；`byk cli.lang code=z` → `code=zh`），`byk ref.` 补别名目录里的文件名，`byk ref.ops.` 补该文件的命令，路径参数输出一行 `\x01files` 让 shell 接原生文件补全。
+- **剩余参数函数**：`alias.file` 有自己的文件语法（目标路径、动词、选项、来源文件、已有 key）；`alias.run` 与 `alias.resolve` 先补文件路径再补该文件的 key；`alias.preview` 与 `cli.main` 交给顶层补全；`cli.command.curl` 在 zsh 里通过 `--delegate` 交给 curl 的补全。
 
 带 `--with-descriptions` 时，别名条目、对象路径、文件动词/选项与 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
@@ -151,7 +151,7 @@ Unsupported shell: nushell
 $ byk cli.completion.candidates -- grp ''
 inner
 
-$ byk cli.completion.candidates --after-space alias.run alias@ops dev
+$ byk cli.completion.candidates --after-space alias.run ~/.byk/alias/ops.byk.json dev
 build
 test
 
@@ -183,7 +183,7 @@ if (Get-Command byk -ErrorAction SilentlyContinue) { byk cli.completion.script p
 # End of byk cli completions
 ```
 
-PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合并别名、对象路径与参数值，以及 `file` / `run` / `legacyResolve` 的语法；传给目标命令的参数照旧不动。
+PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合并别名、对象路径与参数值，以及 `file` / `run` / `resolve` 的语法；传给目标命令的参数照旧不动。
 
 :::note Windows PowerShell 5.1 与单横线
 5.1 只有在词以 `--` 开头时才把候选交给补全脚本：`byk --p<TAB>` 有结果，而 `byk -`、`byk -h` 会走它自己的参数补全分支，什么都补不出来。别名补全不受影响。

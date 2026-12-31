@@ -1,30 +1,32 @@
 ---
-title: Config
-description: byk 的设置文件 —— cli.lang、cli.proxy.github、alias.domain.* 与额外的文件域
+title: 配置
+description: byk 的设置文件 —— cli.lang、cli.proxy.github、alias.dir
 ---
 
-# Config
+# 配置
 
-byk 自己的设置保存在 `~/.byk/cli/byk.config.json`。文件在启动时读取，可以直接编辑；命令行里常用的设置提供对象函数：`byk cli.lang`、`byk cli.proxy.github` 与 `byk alias.domain.*`。旧的 `byk -c config` 动词组（`list` / `get` / `set` / `unset` / `edit`）已移除——不再有通用的读取或写入命令。
+byk 自己的设置放在 `~/.byk/cli/byk.config.json`。文件在启动时读取，也可以直接编辑；命令行里的设置入口是对象函数：`byk cli.lang`、`byk cli.proxy.github` 与 `byk alias.dir`。旧的 `byk -c config` 系列（`list` / `get` / `set` / `unset` / `edit`）已移除——不再有通用读写入口。
 
 ```bash
 byk cli.lang                    # 当前语言
 byk cli.lang zh                 # 设置显示语言
 byk cli.proxy.github            # 当前 GitHub 通道
-byk cli.proxy.github ghproxy    # 之后 GitHub 文件都经 gh-proxy 取
-byk alias.domain.list           # 所有文件域
+byk cli.proxy.github ghproxy    # 经 gh-proxy 读取 GitHub 文件
+byk alias.dir                   # 合并空间扫描的目录
+byk alias.dir ~/aliases         # 改到别处
 ```
 
-设置文件命名成 `byk.*.json`——`byk.config.json`；别名文件则是 `*.byk.json`，两类名字不会互相命中。`byk cli.paths` 会打印它的位置（`Config:` 一行；`format=json` 里的 `config` 字段）。
+设置文件命名是 `byk.*.json`——`byk.config.json`——而别名文件是 `*.byk.json`，两者永不互相匹配。`byk cli.paths` 会打印它的位置（`Config:` 行；`format=json` 里的 `config` 字段）。
 
 ## 设置项
 
-| 地址 | 对象函数 | 取值 | 默认 | 作用 |
+| 地址 | 对象函数 | 取值 | 默认 | 用途 |
 |------|----------|------|------|------|
-| `lang` | `byk cli.lang [code]` | `auto` / `en` / `zh` | `auto` | byk 的提示文案、帮助页与设置说明使用的语言 |
-| `net.github` | `byk cli.proxy.github [mode]` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件时走的通道 |
+| `alias.dir` | `byk alias.dir [path]` | 任意绝对目录 | `~/.byk/alias` | 合并空间扫描的目录；`alias.run` / `ref` / `alias.anon` 与 `alias.check` / `alias.paths` / `alias.hash` 默认都用它 |
+| `lang` | `byk cli.lang [code]` | `auto` / `en` / `zh` | `auto` | byk 消息、帮助页与设置说明的语言 |
+| `net.github` | `byk cli.proxy.github [mode]` | `direct` / `ghproxy` | `direct` | 访问 GitHub 文件的通道 |
 
-两个函数不带参数时都打印当前值的裸词（`auto`、`direct`），可以直接进 `$(...)`；带参数时校验后写入，结果提示写 stderr。取值不合法时报错并列出可接受的值：
+不带参数时每个函数以裸词打印当前值（`auto`、`direct`、`/Users/you/.byk/alias`），可安全用于 `$(...)`；带参数时校验并写入，变更提示写 stderr。取值非法时报错并给出可接受列表：
 
 ```text
 $ byk cli.lang fr
@@ -32,62 +34,43 @@ Invalid value for lang: "fr"
 Expected: auto, en, zh
 ```
 
-`lang` 在启动时读一次；缺省或取值不认识时回落到 `auto`。`auto` 跟随 Unix 的 locale 环境变量——依次看 `LC_ALL`、`LC_MESSAGES`、`LANG`，都没有时用 `en`；Windows 没有这些变量，`auto` 即 `en`。显式写 `en` 或 `zh` 会覆盖环境。
+`lang` 只在启动时读一次；未设置或无法识别的值回落 `auto`。`auto` 跟随 Unix 语言环境——依次看 `LC_ALL`、`LC_MESSAGES`、`LANG`，都没有时用 `en`；Windows 没有这些变量，`auto` 即 `en`。显式写 `en` 或 `zh` 会覆盖环境。
 
-`net.github` 只影响**读写 GitHub 文件的请求**：`clone` 的来源与 `tap:` 索引。它不改写 URL 里写的地址——镜像只在请求那一刻套用，所以同一份文件换台机器不用改。
+`net.github` 只影响**读写 GitHub 文件的请求**：`clone` 来源与 `tap:` 索引。它从不改写你写的 URL——镜像在请求时套用，所以同一份文件换机器不用改写。
 
-一条边界：带凭证的地址（`?token=…`、`user:pass@host`）一律直连，镜像看不到它们。
+一个边界：带凭据的地址（`?token=…`、`user:pass@host`）始终直连——镜像永远看不到它们。
+
+## 别名目录
+
+`alias.dir` 决定合并空间扫描什么。`byk alias.dir <路径>` 会校验目录（必须存在）、展开 `~`、把相对路径转成绝对路径后写入设置文件；不带参数时打印生效目录。
+
+```bash
+byk alias.dir ~/work/aliases      # 把合并空间移过去
+byk alias.run ./run.byk.json build # 项目文件仍是项目文件
+byk ref.ops build                  # ~/work/aliases/ops.byk.json
+```
+
+手写相对路径不会被采用：相对 `alias.dir` 回落到默认 `~/.byk/alias`。旧键 `alias.base` 在 `alias.dir` 缺失时仍会读取，已有配置照常可用；下一次 `byk alias.dir` 写入使用新名字。
 
 ## 文件
 
 ```json title="~/.byk/cli/byk.config.json"
 {
-  "net": { "github": "ghproxy" },
-  "domains": {
-    "alias": { "path": "/Users/me/.byk/alias", "merge": true },
-    "proj": { "path": "/Users/me/work/proj", "merge": true }
-  }
+  "alias": { "dir": "/Users/me/aliases" },
+  "lang": "auto",
+  "net": { "github": "ghproxy" }
 }
 ```
 
-- 文件不存在是正常状态，全部键用默认值，不报错。
-- 内容读不懂（坏 JSON、顶层不是对象）时打一行警告并全部回退到默认值；**写入会被拒绝**，免得把读不懂的那部分覆盖掉。配置坏了不该连 `-h` 都打不开，但也不该被一次写入烧掉。
-- 写入是原子的，并且保留读到的全部键——每一层都保留，包括域条目里当前版本不认识的字段。
-- 布尔与整数写 JSON 原生类型（`true`、`5`），读的时候也认字符串（`"true"`、`"5"`）。
-- 键按字母顺序写回，手写的顺序会被规范化。
-- `byk cli.paths` 的 `Config:` 一行就是这个文件的位置，`byk cli.paths format=json` 里对应 `config` 字段。
-
-## 文件域
-
-除了 `work@` 与 `alias@`，还能把任意目录登记成一个域，之后用 `<域名>@<文件名>` 调用它。域由 `alias.domain` 对象管理：
-
-| 函数 | 作用 |
-|------|------|
-| `alias.domain.list [format]` | 列出所有域：名字、根目录、合并状态；`format=json` 输出 `{ "<名字>": { "path", "merge" } }` |
-| `alias.domain.add <名字> <路径> [merge]` | 登记新域；目录必须已存在；`merge` 默认 `false` |
-| `alias.domain.set <名字> [path=<路径>] [merge=<布尔>]` | 修改已登记的域；`path` / `merge` 至少要给一个 |
-| `alias.domain.remove <名字>` | 注销域；磁盘上的文件不动 |
-
-```bash
-byk alias.domain.add proj ~/work/proj     # 登记；目录必须已存在
-byk alias.run proj@run dev                # proj 目录里 run.byk.json 的 dev
-byk alias.domain.set proj merge=true      # 同时参与裸调用
-byk alias.domain.list                     # 名字、根目录、合并状态
-byk alias.domain.remove proj              # 注销；磁盘上的文件不动
-```
-
-域名以小写字母开头，后接小写字母、数字、`-`、`_`；`work` 保留。`path` 会展开 `~`，且必须是已经存在的目录——打错字当场报错，而不是变成一个「一个文件都没有」的空域。`alias.domain.add` 拒绝已登记的名字（`Hint: use domain.set to change it`）；`alias.domain.set` 拒绝未知域（`Hint: use domain.add to register it`），所以打错字不会悄悄建一个空域。
-
-**合并**：新登记的域**不参与**裸调用，只能用 `alias.run <域名>@<文件>` 调用；`alias.domain.set <名字> merge=true` 才让 `byk <key>` 也能命中。进入合并空间后，各文件域与 `work`、`alias` 地位平等：分组取并集，叶子被多个文件定义就是冲突，裸调用被拦住，直到用 `alias.run <域名>@<文件> <key>` 指定其中一份。
-
-**根目录**：`add` 必须给 `path`；`set` 传 `path=` 移动根目录，传 `merge=` 切换合并状态。默认域（`alias`）始终参与裸调用——写 `merge=false` 会被拒绝（`The default domain "alias" always joins bare lookups`）。`alias.domain.set alias path=<路径>` 改它的根；`alias.domain.remove alias` 删掉这条覆盖，根回到 `~/.byk/alias`。
-
-手写坏了的条目（名字不合法、缺 `path`、相对路径、`domains` 不是对象）会被跳过并给一行警告，`byk alias.check` 会把它算进退出码。`byk alias.check` 连不参与合并的域一起扫。
+- 文件缺失是正常的——每个键都回落默认值，不报错。
+- 内容不可读（JSON 损坏、顶层不是对象）时打印一次警告并回落默认值；**写入被拒绝**，读不懂的部分绝不会被覆盖。坏配置不能把 `-h` 一起拖垮，一次写入也不该烧掉剩下的部分。
+- 写入是原子的，并保留读到的每一个键——每一层都保留，包括这个版本还不认识的键。
+- 布尔与整数写成原生 JSON（`true`、`5`）；读取时也接受字符串（`"true"`、`"5"`）。
+- 键按字母序写回，手写的顺序会被规范化。
+- `byk cli.paths` 的 `Config:` 行会写出这个文件，`format=json` 里是 `config` 字段。
 
 ## 补全
 
 - `byk cli.lang ` 补 `zh`、`en`、`auto` 与 `code=`；
 - `byk cli.proxy.github ` 补 `direct`、`ghproxy` 与 `mode=`；
-- `byk alias.domain.list ` 补 `text`、`json` 与 `format=`；
-- `alias.paths domain`、`alias.domain.remove name`、`alias.domain.set name` 补已登记的域（`remove` 排除默认域 `alias`，其余包含）；
-- `alias.domain.add path`、`alias.domain.set path` 交给 shell 原生文件补全。
+- `alias.dir path`、`alias.check path`、`alias.paths path` 与 `alias.hash` 的路径参数交给 shell 原生文件补全。

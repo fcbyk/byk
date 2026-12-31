@@ -1,6 +1,6 @@
 ---
 title: Object Mode
-description: byk's object CLI — cli.* and alias.* dot paths, function calls, named arguments, help, and completion
+description: byk's object CLI — cli.*, alias.*, and ref.* dot paths, function calls, named arguments, help, and completion
 ---
 
 # Object Mode
@@ -11,10 +11,10 @@ Besides aliases and the two global options, byk exposes its own commands as an o
 byk cli.help
 byk cli.lang zh
 byk alias.check format=json
-byk alias.run work@ops build
+byk ref.ops build
 ```
 
-There are two roots: `cli` and `alias`. `alias` is the same object as `cli.alias`, so every alias function is reachable from both (`alias.check` and `cli.alias.check` are the same function). Objects and functions never claim alias names: `byk cli` is an ordinary alias lookup, while `byk cli.` enters object mode.
+There are three roots: `cli`, `alias`, and `ref`. `alias` is the same object as `cli.alias`, and `ref` is the same object as `alias.ref`, so every alias function is reachable from both (`alias.check` and `cli.alias.check` are the same function). Objects and functions never claim alias names: `byk cli` is an ordinary alias lookup, while `byk cli.` enters object mode.
 
 ## Paths and abbreviations
 
@@ -25,7 +25,7 @@ byk c.la zh                    # cli.lang
 byk cli.sk.install ~/.claude/skills  # cli.skill.install
 ```
 
-An ambiguous segment lists the matching names; an unknown one reports `Unknown property` with the available properties. The first segment must be `cli` or `alias`. A word without a dot is never treated as an object path.
+An ambiguous segment lists the matching names; an unknown one reports `Unknown property` with the available properties. The first segment must be `cli`, `alias`, or `ref`. A word without a dot is never treated as an object path.
 
 ## Calling functions
 
@@ -36,13 +36,13 @@ byk cli.lang                  # read the current value
 byk cli.lang zh               # set it
 byk alias.check json          # positional argument
 byk alias.check format=json   # named argument
-byk cli.hash.lock mode=rebuild yes=true
+byk alias.hash.update yes=true
 ```
 
 - **Positional arguments** fill the parameters in declaration order. Optional parameters may be omitted; defaults apply.
 - **Named arguments** use `name=value`. They may appear in any order and occupy the parameter's slot; positional tokens fill the remaining slots in order. Named arguments are available on fixed-signature functions only.
-- **Values**: enumerations are written as-is (`text` / `json`, `zh` / `en` / `auto`, `reuse` / `rebuild`, …), booleans are `true` / `false`, numbers are plain digits.
-- **Rest parameters** (`...args`) are positional only: the function passes every word after the path to its own command-line parser. `alias.file`, `alias.run`, `alias.legacyResolve`, `alias.resolve`, `cli.main`, and `cli.command.curl` are such functions; see their pages for their grammars.
+- **Values**: enumerations are written as-is (`text` / `json`, `zh` / `en` / `auto`, `true` / `false`), booleans are `true` / `false`, numbers are plain digits.
+- **Rest parameters** (`...args`) are positional only: the function passes every word after the path to its own command-line parser. `alias.file`, `alias.run`, `alias.resolve`, `alias.preview`, `cli.main`, and `cli.command.curl` are such functions; see their pages for their grammars.
 
 Invalid values fail with a message naming the parameter and its accepted values:
 
@@ -54,16 +54,16 @@ Expected: auto, en, zh
 
 ## Help
 
-Every object and function has a `help` child; `byk <path>.help` prints the subtree:
+Objects that group functions have a `help` child; `byk <path>.help` prints the subtree:
 
 ```bash
 byk cli.help          # top-level cli tree
 byk alias.help        # alias functions (same as cli.alias.help)
-byk cli.hash.help     # hash functions and signatures
-byk alias.domain.help # domain functions
+byk alias.hash.help   # hash functions and signatures
+byk ref.ops.help      # commands for one alias file
 ```
 
-The page lists each function's signature, description, and parameter notes. `-h` / `--help` is not an object option: on a fixed-signature function it is parsed as a value and fails validation (`byk cli.hash.lock -h` is an error). Rest-parameter functions keep their own `-h` because their words go to their own parser (`byk alias.file -h` works).
+The page lists each function's signature, description, and parameter notes. Fixed-signature functions have no `help` child of their own — `byk alias.check.help` is an `Unknown property` error; read the parent page instead. `-h` / `--help` is not an object option: on a fixed-signature function it is parsed as a value and fails validation (`byk alias.hash.lock -h` is an error). Rest-parameter functions pass their words to their own parser, so it depends on that parser: `alias.file` and `cli.command.curl` answer `-h` themselves, while `alias.run`, `alias.resolve`, and `alias.preview` treat `-h` as data (`byk alias.preview -h` prints `"not an alias"`).
 
 An object with children is not callable by itself: `byk cli.skill` reports `cli.skill is an object, not a function`; call a child or `.help`.
 
@@ -76,21 +76,21 @@ An object with children is not callable by itself: `byk cli.skill` reports `cli.
 | `cli.skill` | `install(path, force?)`, `print()`, `help()` | [Skill](/docs/cli/skill) |
 | `cli.command` | `curl(...args)`, `help()` | [Curl](/docs/cli/curl) |
 | `cli.proxy` | `github(mode?)`, `help()` | [Config](/docs/cli/config) |
-| `cli.hash` | `status()`, `lock(mode?, yes?)`, `unlock(mode?, yes?)`, `verify()`, `help()` | [Hash](/docs/cli/hash) |
-| `alias` (= `cli.alias`) | `help()`, `check(format?)`, `list(limit?)`, `paths(domain?, format?)`, `resolve(...args)`, `legacyResolve(...args)`, `file(...args)`, `run(scope, ...args)` | [Check](/docs/cli/check), [List](/docs/cli/list), [Paths](/docs/cli/paths), [Resolve](/docs/cli/resolve), [File](/docs/cli/file) |
-| `alias.domain` | `list(format?)`, `add(name, path, merge?)`, `remove(name)`, `set(name, path?, merge?)`, `help()` | [Config](/docs/cli/config) |
+| `alias` (= `cli.alias`) | `help()`, `dir(path?)`, `check(path?, format?)`, `resolve(path, ...args)`, `preview(...args)`, `list(limit?)`, `paths(path?, format?)`, `file(...args)`, `run(path, ...args)`, `ref`, `anon(...args)`, `hash` | [Check](/docs/cli/check), [List](/docs/cli/list), [Paths](/docs/cli/paths), [Resolve](/docs/cli/resolve), [File](/docs/cli/file), [Config](/docs/cli/config) |
+| `alias.hash` | `status(path?)`, `lock(path?)`, `update(path?, yes?)`, `remove(path?, yes?)`, `verify(path?)`, `help()` | [Hash](/docs/cli/hash) |
+| `ref` (= `alias.ref`) | Not callable: `ref.<name>` runs `<alias dir>/<name>.byk.json`, and its dot children are that file's commands | [File](/docs/cli/file) |
+| `alias.anon` | `anon(...args)` runs `<alias dir>/.byk.json`; its dot children (`alias.anon.set`, `alias.anon.json`, …) are that file's commands | [File](/docs/cli/file) |
 
-`byk cli.help` and `byk alias.help` are the authoritative signatures; this table is only a map.
+`byk cli.help` and `byk alias.help` are the authoritative signatures; this table is only a map. `ref.<name>.help` and `alias.anon.help` list the file commands.
 
 ## Completion
 
 Object mode completes in the supported shells:
 
-- **Paths**: after `byk cli.` or `byk cli.hash.` the candidates are the direct children only (`cli.alias`, `cli.hash`, …). A candidate is the name without a trailing dot; object nodes are marked no-space, so after accepting `cli.hash` the cursor stays at the end and typing `.` + Tab descends another level. Abbreviated parent paths are kept as typed (`byk c.hash.` → `c.hash.lock`).
+- **Paths**: after `byk cli.` or `byk cli.alias.` the candidates are the direct children only (`cli.alias`, `cli.completion`, …). A candidate is the name without a trailing dot; object nodes are marked no-space, so after accepting `cli.alias` the cursor stays at the end and typing `.` + Tab descends another level. Abbreviated parent paths are kept as typed (`byk c.comp.` → `c.completion.install`). `byk ref.` completes the alias directory's file stems, and `byk ref.ops.` completes that file's commands.
 - **Values**: after a function path, enumeration and boolean parameters complete their values (`byk cli.lang ` → `zh`, `en`, `auto`, `code=`); named parameter names complete as `name=` (no space after); `byk cli.lang code=` completes full tokens `code=zh`, `code=en`, `code=auto`; `byk cli.lang code=z` → `code=zh`.
-- **Domain values**: `alias.paths domain`, `alias.domain.remove name`, and `alias.domain.set name` complete registered domains (remove excludes the default `alias`; the others include it).
-- **Path values**: path parameters of `cli.skill.install`, `alias.domain.add`, and `alias.domain.set` hand off to the shell's native file completion; named `path=...` values are not delegated.
-- **Rest-parameter functions**: `alias.file` completes its own target/verb/option/source grammar; `alias.run` completes the file address and then that file's keys; `alias.legacyResolve` completes the dotted `DOMAIN@NAME.key` form; `alias.resolve` and `cli.main` delegate to top-level completion; `cli.command.curl` delegates to curl's completion in zsh.
+- **Path values**: the `path` parameters of `cli.skill.install`, `alias.dir`, `alias.check`, `alias.paths`, and the `alias.hash` functions hand off to the shell's native file completion; named `path=...` values are not delegated.
+- **Rest-parameter functions**: `alias.file` completes the file path, then that file's verbs, options, and keys; `alias.run` and `alias.resolve` complete the file path and then that file's keys; `alias.preview` and `cli.main` delegate to top-level completion; `cli.command.curl` delegates to curl's completion in zsh.
 
 `byk <TAB>` itself still offers merged aliases only; `byk -<TAB>` offers the global options. Object paths appear only after a dot has been typed.
 
@@ -100,17 +100,17 @@ The old `-c <command>` and global `--scope` entry points are removed; `byk -c ..
 
 | Old | New |
 |---|---|
-| `byk -c check [--json]` | `byk alias.check [format=json]` |
+| `byk -c check [--json]` | `byk alias.check [path] [format=json]` |
 | `byk -c list [COUNT]` | `byk alias.list [limit]` |
-| `byk -c file <target> <command>` | `byk alias.file <target> <command>` |
+| `byk -c file <target> <command>` | `byk alias.file <path> <command>` |
 | `byk -c paths [--json]` | `byk cli.paths [format=json]` |
-| `byk -c paths alias-files [DOMAIN] [--json]` | `byk alias.paths [domain] [format=json]` |
-| `byk -c resolve <key> [args...]` | `byk alias.resolve <key> [args...]` |
-| `byk -c resolve --scope <file> <key>` | `byk alias.run <file> <key>` to run, or `byk alias.legacyResolve <file>.<key>` to resolve only |
+| `byk -c paths alias-files [DOMAIN] [--json]` | `byk alias.paths [path] [format=json]` |
+| `byk -c resolve <key> [args...]` | `byk alias.preview <key> [args...]`, or `byk alias.resolve <path> <key> [args...]` |
+| `byk -c resolve --scope <file> <key>` | `byk alias.resolve <file> <key>` |
 | `byk --scope <file> <path...> [args...]` | `byk alias.run <file> <path...> [args...]` |
-| `byk -c hash lock [--new] [--yes\|-y]` | `byk cli.hash.lock [mode=reuse\|rebuild] [yes=true]` |
-| `byk -c hash unlock [--remove] [--yes\|-y]` | `byk cli.hash.unlock [mode=keep\|remove] [yes=true]` |
-| `byk -c hash verify` | `byk cli.hash.verify` |
+| `byk -c hash lock [--new] [--yes\|-y]` | `byk alias.hash.lock` / `byk alias.hash.update [yes=true]` |
+| `byk -c hash unlock [--remove] [--yes\|-y]` | `byk alias.hash.remove [yes=true]` |
+| `byk -c hash verify` | `byk alias.hash.verify` |
 | `byk -c completion [status\|install\|uninstall]` | `byk cli.completion.status` / `.install` / `.uninstall` |
 | `byk -c completion <shell>` | `byk cli.completion.script <shell>` |
 | `byk -c completion candidates ...` | `byk cli.completion.candidates ...` |
@@ -119,10 +119,8 @@ The old `-c <command>` and global `--scope` entry points are removed; `byk -c ..
 | `byk -c skill stdout` | `byk cli.skill.print` |
 | `byk -c config get/set/unset lang ...` | `byk cli.lang [code]` |
 | `byk -c config get/set/unset net.github ...` | `byk cli.proxy.github [mode]` |
-| `byk -c config set --new domains.<name>.path <path>` | `byk alias.domain.add <name> <path>` |
-| `byk -c config set domains.<name>.merge <bool>` | `byk alias.domain.set <name> merge=<bool>` |
-| `byk -c config set domains.<name>.path <path>` | `byk alias.domain.set <name> path=<path>` |
-| `byk -c config unset domains.<name>` | `byk alias.domain.remove <name>` |
-| `byk -c config list` | `byk alias.domain.list` plus `byk cli.lang` / `byk cli.proxy.github` |
+| `byk -c config set --new domains.<name>.path <path>` | removed — `byk alias.run <path>` addresses any directory |
+| `byk -c config set domains.<name>.merge <bool>` | removed — the merged space is the alias directory |
+| `byk -c config unset domains.<name>` | removed — `byk alias.dir` sets the one scanned directory |
 
-The generic `byk -c config list / get / set / unset / edit` verbs are gone: settings live in `~/.byk/cli/byk.config.json` (shown by `byk cli.paths`), which can be edited directly; the settings used from the CLI have the object functions listed above.
+The generic `byk -c config list / get / set / unset / edit` verbs are gone: settings live in `~/.byk/cli/byk.config.json` (shown by `byk cli.paths`), which can be edited directly; the settings used from the CLI are `byk cli.lang`, `byk cli.proxy.github`, and `byk alias.dir`.

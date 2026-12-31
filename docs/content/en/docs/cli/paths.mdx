@@ -1,11 +1,11 @@
 ---
 title: Paths
-description: byk cli.paths and alias.paths — the directories byk uses and the scanned alias files
+description: byk cli.paths and alias.paths — the directories byk uses and the alias files in one directory
 ---
 
 # Paths
 
-`byk cli.paths` prints the three directories byk uses inside its CLI home — nothing else:
+`byk cli.paths` prints the three locations byk uses inside its CLI home — nothing else:
 
 ```text title="byk cli.paths"
 CLI Home: /Users/you/.byk
@@ -14,8 +14,8 @@ Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` is byk's home directory, `~/.byk`
-- `Alias` is where the default alias domain keeps its files; a `domains.alias.path` setting can move it
-- `Config` is the settings file behind `byk cli.lang`, `byk cli.proxy.github`, and `byk alias.domain.*`
+- `Alias` is the directory the merged space scans; `byk alias.dir <path>` moves it, and the default is `~/.byk/alias`
+- `Config` is the settings file behind `byk cli.lang`, `byk cli.proxy.github`, and `byk alias.dir`
 
 Without arguments it does not scan alias files and does not report the current directory. It never creates anything either: the values only answer "where is it".
 
@@ -33,28 +33,39 @@ The fields match the text labels one-to-one, so `byk cli.paths format=json` is t
 
 ## Alias files
 
-`byk alias.paths [domain] [format]` scans alias files and prints each one's key and absolute path, one per line, grouped by domain (named domains first, then `work`, separated by a line of dashes). An optional domain limits the output to that domain; an unknown domain is an error listing the accepted names.
+`byk alias.paths [path] [format]` lists the alias files in **one directory**: every `*.byk.json` with a valid name, one absolute path per line, sorted by file name. Without `path` it scans the alias directory; a file path means its directory.
 
 ```text title="byk alias.paths"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
-work@hello: /Users/you/proj/hello.byk.json
+/Users/you/.byk/alias/.byk.json
+/Users/you/.byk/alias/ops.byk.json
+/Users/you/.byk/alias/tools.byk.json
 ```
-
-`format=json` prints a `key → path` map: the domain's map when `domain` is given, or an object keyed by domain name when omitted. Empty domains are skipped.
 
 ```bash
-byk alias.paths                    # every scanned alias file
-byk alias.paths alias              # only the alias domain
-byk alias.paths format=json        # structured map keyed by domain
-byk alias.paths alias format=json  # structured map for one domain
+byk alias.paths                    # the alias directory
+byk alias.paths ./proj             # alias files in ./proj
+byk alias.paths ./proj/run.byk.json # its directory, i.e. ./proj
+byk alias.paths ./proj format=json # the same list as a JSON array
 ```
+
+`format=json` is a plain array of absolute paths — there is no key map, since a file's keys are not read here:
+
+```json title="byk alias.paths format=json"
+[
+  "/Users/you/proj/run.byk.json",
+  "/Users/you/proj/tools.byk.json"
+]
+```
+
+An empty directory prints nothing on stdout (in a terminal it also notes `no alias files found in <dir>` on stderr) and exits 0. A missing path, an empty path, or a directory that cannot be read is an error and exits 1; invalid `format` values are errors too.
 
 ## One alias file's path
 
 `cli.paths` and `alias.paths` take no alias names. For the absolute path of one alias file, use [File](/docs/cli/file)'s `path` verb:
 
 ```bash
-byk alias.file alias@ops path
+byk alias.file ~/.byk/alias/ops.byk.json path
+byk ref.ops.path
 ```
 
-Arguments other than `format` (and `domain` for `alias.paths`), or invalid `format` values, are errors and exit 1.
+`path` does not require the file to exist.

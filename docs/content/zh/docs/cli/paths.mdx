@@ -1,11 +1,11 @@
 ---
-title: Paths
-description: byk cli.paths 与 alias.paths —— byk 使用的目录与扫描到的别名文件
+title: 路径
+description: byk cli.paths 与 alias.paths —— byk 使用的目录，以及一个目录里的别名文件
 ---
 
-# Paths
+# 路径
 
-`byk cli.paths` 打印 byk 在 CLI 主目录里使用的三个目录，仅此而已：
+`byk cli.paths` 打印 byk CLI 家目录里的三个位置，仅此而已：
 
 ```text title="byk cli.paths"
 CLI Home: /Users/you/.byk
@@ -14,10 +14,10 @@ Config: /Users/you/.byk/cli/byk.config.json
 ```
 
 - `CLI Home` 是 byk 的家目录 `~/.byk`
-- `Alias` 是默认别名域的根目录，可用 `domains.alias.path` 改到别处
-- `Config` 是 `byk cli.lang`、`byk cli.proxy.github` 与 `byk alias.domain.*` 背后的设置文件
+- `Alias` 是合并空间扫描的目录；`byk alias.dir <路径>` 可以改，默认 `~/.byk/alias`
+- `Config` 是 `byk cli.lang`、`byk cli.proxy.github` 与 `byk alias.dir` 背后的设置文件
 
-不带参数时，它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——三个值只回答「在哪」。
+不带参数时它不扫别名文件，也不报告当前目录，并且什么都不创建：这些值只回答「在哪里」。
 
 ## JSON
 
@@ -29,32 +29,43 @@ Config: /Users/you/.byk/cli/byk.config.json
 }
 ```
 
-字段与文本标签一一对应，脚本要结构化数据就用 `byk cli.paths format=json`。`format` 取 `text`（默认）或 `json`。
+字段与文本标签一一对应，脚本里用 `byk cli.paths format=json`。`format` 接受 `text`（默认）与 `json`。
 
 ## 别名文件
 
-`byk alias.paths [domain] [format]` 扫描别名文件，按域分组逐行输出每个文件的 key 与绝对路径（命名域在前，`work` 在后，组间用一行横线分隔）。可接一个域名只看该域；未知域名报错并列出可选域名。
+`byk alias.paths [path] [format]` 列出**一个目录**里的别名文件：名字合法的 `*.byk.json`，每行一个绝对路径，按文件名排序。不给 `path` 时扫别名目录；传文件路径则取其所在目录。
 
 ```text title="byk alias.paths"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
-work@hello: /Users/you/proj/hello.byk.json
+/Users/you/.byk/alias/.byk.json
+/Users/you/.byk/alias/ops.byk.json
+/Users/you/.byk/alias/tools.byk.json
 ```
-
-`format=json` 输出 `key → path` 映射：给 `domain` 时是该域的映射，省略时是以域名为键的对象。空域会跳过。
 
 ```bash
-byk alias.paths                    # 全部扫描到的别名文件
-byk alias.paths alias              # 只看 alias 域
-byk alias.paths format=json        # 以域名为键的结构化映射
-byk alias.paths alias format=json  # 单个域的结构化映射
+byk alias.paths                    # 别名目录
+byk alias.paths ./proj             # ./proj 里的别名文件
+byk alias.paths ./proj/run.byk.json # 它的目录，即 ./proj
+byk alias.paths ./proj format=json # 同样的列表，JSON 数组
 ```
 
-## 取一个别名文件的路径
+`format=json` 是绝对路径的普通数组——没有键映射，因为这里不读文件里的键：
 
-`cli.paths` 与 `alias.paths` 不接受别名名字。要某个别名文件的绝对路径，用 [File](/docs/cli/file) 的 `path` 动词：
+```json title="byk alias.paths format=json"
+[
+  "/Users/you/proj/run.byk.json",
+  "/Users/you/proj/tools.byk.json"
+]
+```
+
+空目录在 stdout 上什么都不打印（在终端里还会往 stderr 提示 `no alias files found in <目录>`），退出 0。路径不存在、路径为空或目录读不了都是错误，退出 1；`format` 取值非法同样是错误。
+
+## 单个别名文件的路径
+
+`cli.paths` 与 `alias.paths` 不接受别名名字。单个别名文件的绝对路径用[文件](/docs/cli/file)的 `path` 命令：
 
 ```bash
-byk alias.file alias@ops path
+byk alias.file ~/.byk/alias/ops.byk.json path
+byk ref.ops.path
 ```
 
-除 `format`（以及 `alias.paths` 的 `domain`）之外的参数，或非法的 `format` 取值，都是错误，退出码 1。
+`path` 不要求文件存在。
