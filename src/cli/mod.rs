@@ -3,18 +3,27 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
+use crate::builtin::file::spec::split_method;
+
 /// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`-c`、文件地址、别名。
 ///
 /// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余是别名或文件地址。
 /// 文件地址靠 `@` 识别——别名 key 禁止 `@`，所以首词含 `@` 不可能是合法别名。
+/// 文件地址后接 `.方法`（`alias@ops.set`）是文件对象方法；文件名与域名都不能
+/// 含 `.`，所以 `@` 后第一个 `.` 就是方法分隔符。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Route {
     /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk <DOMAIN@NAME> ...`：第一个词是文件地址，其余词只在该文件里查找。
-    Scope { file: String, args: Vec<String> },
+    /// `byk <DOMAIN@NAME> ...`：第一个词是文件地址，其余词只在该文件里查找；
+    /// `method` 是 `DOMAIN@NAME.method` 里的方法名（尾点给出空方法）。
+    Scope {
+        file: String,
+        method: Option<String>,
+        args: Vec<String>,
+    },
     /// `byk -c` 没跟命令名：打内置命令表与这个选项的用法。
     CommandUsage,
     /// `-c <name>`：名字只在内置命令表里找，不回落到别名。
@@ -65,15 +74,18 @@ impl Cli {
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
             },
-            // 首词含 `@` 即文件地址；地址后的 `--` 与 `-c <name> --` 一样只是分隔符。
+            // 首词含 `@` 即文件地址；点后面是文件对象方法。
+            // 地址后的 `--` 与 `-c <name> --` 一样只是分隔符。
             Some(word) if word.contains('@') => {
+                let (file, method) = split_method(word);
                 let rest = &args[1..];
                 let args = match rest.first().map(String::as_str) {
                     Some("--") => rest[1..].to_vec(),
                     _ => rest.to_vec(),
                 };
                 Route::Scope {
-                    file: word.to_string(),
+                    file: file.to_string(),
+                    method: method.map(str::to_string),
                     args,
                 }
             }
@@ -131,6 +143,7 @@ mod tests {
             parse(&["work@hello", "aaa", "bbb"]),
             Route::Scope {
                 file: "work@hello".into(),
+                method: None,
                 args: vec!["aaa".into(), "bbb".into()],
             }
         );
@@ -139,6 +152,7 @@ mod tests {
             parse(&["alias@ops", "--", "dev", "build"]),
             Route::Scope {
                 file: "alias@ops".into(),
+                method: None,
                 args: vec!["dev".into(), "build".into()],
             }
         );
@@ -146,7 +160,55 @@ mod tests {
             parse(&["work@"]),
             Route::Scope {
                 file: "work@".into(),
+                method: None,
                 args: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn dot_after_the_address_routes_to_a_file_method() {
+        assert_eq!(
+            parse(&["alias@ops.set", "clean", "--cmd", "go clean -cache"]),
+            Route::Scope {
+                file: "alias@ops".into(),
+                method: Some("set".into()),
+                args: vec!["clean".into(), "--cmd".into(), "go clean -cache".into()],
+            }
+        );
+        assert_eq!(
+            parse(&["alias@ops.json"]),
+            Route::Scope {
+                file: "alias@ops".into(),
+                method: Some("json".into()),
+                args: vec![],
+            }
+        );
+        // 匿名文件也能用方法：`work@.init`
+        assert_eq!(
+            parse(&["work@.init"]),
+            Route::Scope {
+                file: "work@".into(),
+                method: Some("init".into()),
+                args: vec![],
+            }
+        );
+        // 尾点是空方法，由文件层当 `.help` 处理
+        assert_eq!(
+            parse(&["alias@ops."]),
+            Route::Scope {
+                file: "alias@ops".into(),
+                method: Some(String::new()),
+                args: vec![],
+            }
+        );
+        // 地址后的 `--` 在方法形态里同样只是分隔符
+        assert_eq!(
+            parse(&["alias@ops.set", "--", "clean", "--cmd", "x"]),
+            Route::Scope {
+                file: "alias@ops".into(),
+                method: Some("set".into()),
+                args: vec!["clean".into(), "--cmd".into(), "x".into()],
             }
         );
     }

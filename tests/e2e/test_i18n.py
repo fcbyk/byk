@@ -161,13 +161,13 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "选项:" in r.stdout
     assert "用法: byk [选项] [别名 [子别名]...] [参数]..." in r.stdout
 
-    r = runner.run("-c", "file")
+    r = runner.run("alias@ops.help")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c file <目标> [选项] [命令] [参数]..." in r.stdout
+    assert "用法: byk alias@ops.<命令> [选项] [参数]..." in r.stdout
 
-    r = runner.run("-c", "file", "alias@ops", "set", "-h")
+    r = runner.run("alias@ops.set", "-h")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk -c file alias@ops set [选项] [键]" in r.stdout
+    assert "用法: byk alias@ops.set [选项] [键]" in r.stdout
 
     r = runner.run("-c", "config", "get", "-h")
     assert r.returncode == 0, r.stderr
@@ -188,7 +188,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "补全:" in r.stdout
     assert "用法: byk -c completion [选项] [命令 | <shell>]" in r.stdout
 
-    r = runner.run("-c", "file", "nope@x", "bogus")
+    r = runner.run("nope@x.bogus")
     assert r.returncode == 1
     assert "未知域：" in r.stderr
 

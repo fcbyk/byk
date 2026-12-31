@@ -55,14 +55,14 @@ byk -c hash verify             # 校验并打印详细差异
 `hash` 只负责检查和拦截别名执行，不阻止任何内置命令修改别名文件或配置，也不会自动刷新锁：
 
 ```bash
-byk -c file alias@ops set build --cmd "make build"  # 改完文件后哈希与锁不一致
+byk alias@ops.set build --cmd "make build"  # 改完文件后哈希与锁不一致
 byk -c hash verify                                  # 显示差异，退出 1
 byk -c hash lock --new --yes                        # 接受当前内容，重建锁文件
 ```
 
 ## 校验点与拦截
 
-普通命令、`-V` 以及所有内置命令（`check` / `config` / `completion` / `file` / `hash` / `list` / `paths` / `resolve` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
+普通命令、`-V` 以及所有内置命令（`check` / `config` / `completion` / `hash` / `list` / `paths` / `resolve` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：
 
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。

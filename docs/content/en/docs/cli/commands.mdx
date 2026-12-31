@@ -16,7 +16,7 @@ byk's command line has two paths:
 Usage: byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-Options are recognized in the first token only. A first word containing `@` is a **file address** (`work@file`); any other first word is an alias path. Alias keys can never contain `@`, so the two forms never collide. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `curl` runs curl through byk's proxy settings, `file` edits alias files, `hash` manages the integrity hash lock, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup.
+Options are recognized in the first token only. A first word containing `@` is a **file address** (`work@file`); any other first word is an alias path. Alias keys can never contain `@`, so the two forms never collide. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `curl` runs curl through byk's proxy settings, `hash` manages the integrity hash lock, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are reached only through `-c`, so they claim no name and take no part in alias lookup.
 
 ## Options
 
@@ -67,13 +67,12 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`check`, `config`, `completion`, `curl`, `file`, `hash`, `list`, `paths`, `resolve`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists.
+`check`, `config`, `completion`, `curl`, `hash`, `list`, `paths`, `resolve`, and `skill` are not aliases and claim no names: the only way in is `-c`, and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists. Alias files are edited with file-object methods (`byk alias@ops.set ...`) — see [File](/docs/cli/file).
 
 | Command | What it does |
 |---------|--------------|
 | `byk -c check [--json]` | Checks alias files and exits 1 on problems — see [Check](/docs/cli/check) |
 | `byk -c config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
-| `byk -c file <target> <command>` | Edits one alias file — see [File](/docs/cli/file) |
 | `byk -c completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk -c curl [args...]` | Runs curl through byk's proxy settings, passing every argument through — see [Curl](/docs/cli/curl) |
 | `byk -c hash <command>` | Manages the integrity hash lock for alias files and domain config — see [Hash](/docs/cli/hash) |
@@ -82,14 +81,14 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk -c resolve [DOMAIN@NAME] <key> [args...]` | Shows what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
 | `byk -c skill <command>` | Installs or prints the embedded agent skill — see [Skill](/docs/cli/skill) |
 
-- An address and a command are separated by spaces: `byk -c file alias@ops.init` reports `Unknown target`; `byk alias@ops.init` is looked up as an alias.
-- `-h` works before or after a command: `byk -c file -h` lists the address forms and the commands, `byk -c file alias@ops -h` lists the commands for that one file, `byk -c config -h` lists that command's verbs, and `byk -c config set -h` shows that verb's usage. `completion` and `resolve` layer the same way; `check` takes only its own options.
+- A dot after the file address is a file method: `byk alias@ops.init` creates the file, while `byk alias@ops init` runs an alias named `init` in that file. `byk alias@ops.` or `byk alias@ops.help` prints the file's method index.
+- `-h` works after a command or method: `byk -c config -h` lists that command's verbs, `byk -c config set -h` shows that verb's usage, and `byk alias@ops.set -h` shows the `set` method. `completion` and `resolve` layer the same way; `check` takes only its own options.
 - Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `-c config` reaches the settings. An alias called `config` or `completion` still runs.
-- completion follows the same split: a bare first word offers the merged aliases only; after `-c` come the command names, and after that the command's own grammar (`file ` offers addresses, `completion ` offers its commands and shell names).
+- completion follows the same split: a bare first word offers the merged aliases, file addresses, and file methods after the dot; after `-c` come the command names, and after that the command's own grammar (`completion ` offers its commands and shell names).
 
 ### Running a builtin with `-c`
 
-`-c` takes the command name, and every word after it belongs to that command: `byk -c resolve dev`, `byk -c file alias@ops set build --cmd "echo hi"`.
+`-c` takes the command name, and every word after it belongs to that command: `byk -c resolve dev`, `byk -c config set lang zh`.
 
 A command name may be abbreviated to a unique prefix — `byk -c p` runs `paths`, `byk -c res` runs `resolve`; an ambiguous prefix such as `byk -c co` reports `Ambiguous builtin: co (matches: config, completion)` and asks for the full name. A name that misses never falls back to an alias lookup; it reports `Unknown builtin: <name>` and points at the list:
 
@@ -211,7 +210,7 @@ The first word after `byk` is treated as an alias, with only the three global op
 | `-V` / `--version` | Option |
 | `-c` | Option |
 
-Everything else is free — even words like `version`, `paths`, `file`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Built-in commands claim no name, so an alias called `file` and `-c file` are two different things. Alias keys cannot contain `@`: a first word containing `@` is always a file address, and a key containing `@` is reported and ignored when the file is scanned.
+Everything else is free — even words like `version`, `paths`, `file`, or `resolve` work as aliases, including words starting with `-` (call a top-level one with `byk -- -name`). Built-in commands claim no name. Alias keys cannot contain `@`: a first word containing `@` is always a file address, and a key containing `@` is reported and ignored when the file is scanned. After the address, a `.` picks a file method and a space addresses aliases inside the file.
 
 ## Match Order
 
@@ -219,7 +218,7 @@ When you run `byk <word...>`, the following order applies — the first match wi
 
 1. A global option — only in the first token; `-c` consumes its value too
 2. After `-c`: the name is resolved against the built-in table (exact name first, then a unique prefix); a miss reports `Unknown builtin`, and an ambiguous prefix lists the matches
-3. A first token containing `@` — a file address: walk that one file by space-separated words
+3. A first token containing `@` — a file address: with a `.` after the address it is a file method (`alias@ops.set`); otherwise walk that one file by space-separated words
 4. Otherwise aliases in the merged space, walked by space-separated words
 
 When nothing matches, byk prints `Unrecognized command or alias: <word>` along with candidate suggestions and exits with code 1.
@@ -228,10 +227,10 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 
 Completion follows the same two paths:
 
-- a bare first word offers the merged aliases, the file addresses (`work@`, `alias@`, every registered domain), and the global options;
-- after a file address it offers only that file's keys;
-- after `-c` it offers the builtin names, then that command's own grammar: `-c file ` offers the addresses (`work@`, `alias@`, registered domains), and `-c resolve ` offers its options until the key.
+- a bare first word offers the merged aliases, the file addresses (`work@`, `alias@`, every registered domain), and the global options; after the dot it offers file methods (`alias@ops.init`, ...);
+- after a file address it offers only that file's keys (or the method's own grammar after a dot);
+- after `-c` it offers the builtin names, then that command's own grammar: `-c resolve ` offers its options until the key.
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}`, `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk -c completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 
-The generated scripts call `byk -c completion candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File - Completion](/docs/cli/file#completion) for the file grammar.
+The generated scripts call `byk -c completion candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File - Completion](/docs/cli/file#completion) for the file-method grammar.

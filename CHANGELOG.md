@@ -3,6 +3,7 @@
 ### Breaking Changes
 
 - **Global routing**: `--scope <DOMAIN@NAME>` is removed — `byk --scope work@file key` → `byk work@file key`; a first token containing `@` is the file address, `--scope` is now an unknown option, the `--scope` usage page and domain list are removed, and `-c resolve` takes the file address as its first argument instead of `--scope <file>`
+- **File methods**: the `file` builtin is removed — `byk -c file alias@ops set clean --cmd ...` → `byk alias@ops.set clean --cmd ...`; a `.` after the file address picks a file method (`init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `help`), a space still addresses aliases inside the file, `byk alias@ops.help` / `byk alias@ops.` prints the method index, and `-c file` reports `Unknown builtin: file`
 
 ### Features
 

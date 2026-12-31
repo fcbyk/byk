@@ -75,8 +75,8 @@ mod imp {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let prefix = scope.token();
                 return Err(trf!(
-                    "File not found: {}\nHint: create it with `byk -c file {}{} init --link {}`",
-                    "文件不存在：{}\n提示：用 `byk -c file {}{} init --link {}` 创建它",
+                    "File not found: {}\nHint: create it with `byk {}{}.init --link {}`",
+                    "文件不存在：{}\n提示：用 `byk {}{}.init --link {}` 创建它",
                     path.display(),
                     prefix,
                     stem,
@@ -276,7 +276,7 @@ mod imp {
             .unwrap_err();
 
             assert!(err.starts_with("File not found:"));
-            assert!(err.contains("byk -c file alias@tools init --link"), "{err}");
+            assert!(err.contains("byk alias@tools.init --link"), "{err}");
         }
 
         #[test]

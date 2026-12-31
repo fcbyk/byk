@@ -25,9 +25,10 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk <domain@file> <alias...>` | Run an alias from one file only |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `resolve`, `skill` |
+| `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `help` |
+| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `hash`, `list`, `paths`, `resolve`, `skill` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
 
 ## Running
 
@@ -40,7 +41,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 
 - File name: letters, digits, `-`, `_`, CJK only. No `.`, `@`, `/`, spaces — an illegal name is skipped silently.
 - `run.byk.json` has file key `run`; `.byk.json` is the anonymous form.
-- Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); inside `byk -c file` verbs the same path is written with dots (`dev.build`).
+- Root is an object. Nested objects are groups addressed by spaces (`byk dev build`); in file methods (`byk alias@ops.set`) the same path is written with dots (`dev.build`).
 - Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
@@ -99,12 +100,12 @@ Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip
 
 ## Editing and verifying
 
-Prefer the builtin for small edits; it keeps the JSON valid:
+Prefer file methods for small edits; they keep the JSON valid:
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" --mode normal
-byk -c file alias@ops json
+byk alias@ops.init
+byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api" --mode normal
+byk alias@ops.json
 byk -c check                  # exit 1 when there are problems
 byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk -c resolve -- -deploy     # resolve a key starting with -
@@ -130,4 +131,4 @@ Details live remotely; fetch only the page you need:
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
 - One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
-- Installed binary: `byk -h`, `byk -c file -h`, `byk -c file alias@ops set -h`
+- Installed binary: `byk -h`, `byk alias@ops.help`, `byk alias@ops.set -h`

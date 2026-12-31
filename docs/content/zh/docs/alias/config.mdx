@@ -63,7 +63,7 @@ type AliasFileJSON =
 - key **不能包含** `@`、`.` 或空格，违规则该条目被忽略，`byk -c check` 会报告
 - 普通 key 可以以 `-` 开头；固定元数据名称（如 `--cmd`、`--cwd`）保留为元数据字段，不能作为别名 key
 - 支持中文 key 名
-- 嵌套分组（object）用空格访问（`byk dev build`）；`byk -c file` 的 `set` / `remove` 等动词里，key 路径仍用点号（`dev.build`）
+- 嵌套分组（object）用空格访问（`byk dev build`）；`byk alias@ops.set` / `byk alias@ops.remove` 这类文件方法里，key 路径仍用点号（`dev.build`）
 
 ### 系统字段
 

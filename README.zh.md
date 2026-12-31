@@ -4,12 +4,13 @@
 
 > 一个别名执行器。命令写进 `*.byk.json`，用短名字调用它们。
 
-byk 只有两件事：
+byk 只有三件事：
 
 - `byk <别名...>` —— 执行别名
+- `byk <域名@文件>.<方法> ...` —— 改一个别名文件（`init`、`set`、`json`、`help` 等）
 - `byk -c <内置命令>` —— 运行内置命令；内置命令只能经 `-c` 进入，不占用别名名字
 
-选项：`-h` 帮助，`-V` 版本，`-c` 只跑一个内置命令。首词含 `@` 是文件地址（`work@run`），只从那个文件里执行别名。一个二进制，一套配置格式。
+选项：`-h` 帮助，`-V` 版本，`-c` 只跑一个内置命令。首词含 `@` 是文件地址（`work@run`），只从那个文件里执行别名；地址后的 `.` 选文件方法（`work@run.set`）。一个二进制，一套配置格式。
 
 ## 快速开始
 
@@ -39,12 +40,12 @@ byk deploy
 想在任何目录都能用，把文件放进 `~/.byk/alias/`。那里不方便随手开编辑器，就让 byk 自己改（`alias@` 就是 `alias` 目录）：
 
 ```bash
-byk -c file alias@ops init
-byk -c file alias@ops set clean --cmd "go clean -cache"
-byk -c file alias@ops json
+byk alias@ops.init
+byk alias@ops.set clean --cmd "go clean -cache"
+byk alias@ops.json
 ```
 
-项目里已经有现成的，`byk -c file alias@run clone work@run` 可以直接复制过去。
+项目里已经有现成的，`byk alias@run.clone work@run` 可以直接复制过去。
 
 ## 安装
 

@@ -73,8 +73,8 @@ export const i18nSource = {
     en: 'Copy an alias file from a local path, a URL, or GitHub with ',
   },
   homeFeat2Token: {
-    zh: 'byk -c file alias@ops clone github:user/repo',
-    en: 'byk -c file alias@ops clone github:user/repo',
+    zh: 'byk alias@ops.clone github:user/repo',
+    en: 'byk alias@ops.clone github:user/repo',
   },
   homeFeat2DescB: {
     zh: '。',

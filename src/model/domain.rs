@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::scope::Scope;
-use crate::i18n::tr;
 use crate::i18n::trf;
 
 /// 默认域的名字：CLI 别名目录。改这个名字只影响用户可见写法——代码里没有第二处硬编码。
@@ -18,20 +17,6 @@ pub(crate) const DEFAULT_DOMAIN: &str = "alias";
 
 /// `byk.config.json` 里登记额外域的键。
 pub(crate) const DOMAINS_KEY: &str = "domains";
-
-/// 一行的域说明：帮助的 `Domains:` 段与首词补全共用，避免两处文案漂移。
-///
-/// `work` 是结构性内置域，`is_default` 只对命名域有意义。
-pub(crate) fn domain_description(name: &str, is_default: bool) -> &'static str {
-    match name {
-        "work" => tr!(
-            "Alias files in the current directory",
-            "当前目录下的别名文件"
-        ),
-        _ if is_default => tr!("Alias files under the CLI home", "CLI 主目录下的别名文件"),
-        _ => tr!("Configured file domain", "已配置的文件域"),
-    }
-}
 
 /// 名字是否合法：小写字母开头，后接小写字母、数字、`-`、`_`。
 ///
@@ -199,10 +184,6 @@ impl Domains {
             by_name,
             default: name.to_string(),
         }
-    }
-
-    pub(crate) fn default_name(&self) -> &str {
-        &self.default
     }
 
     pub(crate) fn default_scope(&self) -> Scope {

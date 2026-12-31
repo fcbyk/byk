@@ -1,39 +1,39 @@
 ---
 title: File
-description: byk -c file — create, edit, clone, merge, link, and inspect one alias file
+description: byk <file address>.<method> — create, edit, clone, merge, link, and inspect one alias file
 ---
 
 # File
 
-`byk -c file` manages one alias file: creating it, editing what is in it, copying it, and inspecting it. It never runs an alias — aliases run as `byk <file address> <key>`, or through the merged space:
+A file address followed by a dot and a method (`byk alias@ops.set ...`) manages one alias file: creating it, editing what is in it, copying it, and inspecting it. It never runs an alias — aliases run as `byk <file address> <key>`, or through the merged space:
 
 ```bash
-byk -c file work@file command [args...]  # current directory
-byk -c file alias@file command [args...] # alias directory ~/.byk/alias/
+byk work@file.<method> [args...]  # current directory
+byk alias@file.<method> [args...] # alias directory ~/.byk/alias/
 ```
 
-`file` is one of byk's built-in commands, reached through `-c` only, and it takes its own commands. The first word after it is the target — always an alias file — and the second is the command. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
+The dot picks the file-object method; a space addresses aliases inside the file. File names and domains cannot contain `.`, and alias keys cannot contain `@`, so the two never collide: `byk alias@ops.set` is the `set` method, `byk alias@ops set` runs an alias named `set`. There is no `file` builtin — these methods are the only way to edit an alias file. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
 
 ```bash
-byk -c file alias@ops init                         # create ~/.byk/alias/ops.byk.json
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api" # add the build alias
-byk -c file alias@ops json                         # inspect the file
-byk -c file alias@ops -h                           # list all commands
+byk alias@ops.init                         # create ~/.byk/alias/ops.byk.json
+byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api" # add the build alias
+byk alias@ops.json                         # inspect the file
+byk alias@ops.help                         # list all methods
 ```
 
 ## Addressing
 
 | Form | Target file |
 |------|-------------|
-| `file work@ops` | `./ops.byk.json` in the current directory |
-| `file alias@ops` | `~/.byk/alias/ops.byk.json` |
-| `file work@` | anonymous file `./.byk.json` |
-| `file alias@` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
+| `byk work@ops.<method>` | `./ops.byk.json` in the current directory |
+| `byk alias@ops.<method>` | `~/.byk/alias/ops.byk.json` |
+| `byk work@.<method>` | anonymous file `./.byk.json` |
+| `byk alias@.<method>` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names. `config`, `tap`, and `completion` are not domains either — they are not targets at all, only commands of their own.
-- A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed.
-- Anything but a file address — `byk -c file ops`, `byk -c file alias@ops.build` — is refused with `Unknown target`.
-- A missing command, `-h`, or `--help` prints this file's command help; `byk -c file` without a target lists the address forms and the commands.
+- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names.
+- A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed. Because a file name cannot contain `.`, the first `.` after `@` is always the method separator.
+- An unknown method lists the available ones (`Unknown command: "..."`). A malformed address — `byk @ops.init`, `byk nope@ops.init` — reports an unknown or ambiguous domain before any method runs. `byk ops.init` has no `@` and is an ordinary alias lookup.
+- With no dot, `byk alias@ops` still lists the aliases in that file; `byk alias@ops.help` or a trailing dot `byk alias@ops.` prints the method index. `-h` / `--help` after a method prints that method's help.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (a JSON string); edit the link target instead. `clear` empties the link file itself.
 - When a command that requires the file finds it missing but the other side (current or alias directory) has a file with the same name, the error suggests switching the prefix; `path` does not require the file to exist.
@@ -60,8 +60,8 @@ byk -c file alias@ops -h                           # list all commands
 ### `init`
 
 ```bash
-byk -c file alias@ops init                   # create an empty file {}
-byk -c file work@ops init --link work@shared # link to ./shared.byk.json
+byk alias@ops.init                   # create an empty file {}
+byk work@ops.init --link work@shared # link to ./shared.byk.json
 ```
 
 - Contents are always `{}` plus a trailing newline; an existing file is never overwritten.
@@ -73,8 +73,8 @@ byk -c file work@ops init --link work@shared # link to ./shared.byk.json
 ### `destroy`
 
 ```bash
-byk -c file alias@ops destroy       # interactive confirmation
-byk -c file alias@ops destroy --yes # skip confirmation
+byk alias@ops.destroy       # interactive confirmation
+byk alias@ops.destroy --yes # skip confirmation
 ```
 
 - Deletes the addressed file. Interactive confirmation asks you to type the file name; non-TTY environments must pass `--yes`.
@@ -83,7 +83,7 @@ byk -c file alias@ops destroy --yes # skip confirmation
 ### `clear`
 
 ```bash
-byk -c file alias@ops clear --yes
+byk alias@ops.clear --yes
 ```
 
 - Resets the file to `{}`. An already-empty file only reports `Already empty` and is left alone.
@@ -96,16 +96,16 @@ byk -c file alias@ops clear --yes
 ### `set`
 
 ```bash
-byk -c file alias@ops set <key> [options...] # edit one alias
-byk -c file alias@ops set [options...]       # edit file-level metadata
+byk alias@ops.set <key> [options...] # edit one alias
+byk alias@ops.set [options...]       # edit file-level metadata
 ```
 
 The first argument is treated as the alias key unless it is a known metadata option; dots express group paths, and missing intermediate groups are created automatically. A key starting with `-` can be written directly in the key position, while fixed metadata names remain reserved for metadata options.
 
 ```bash
-byk -c file alias@ops set build --cmd "go build -o bin/api ./cmd/api"
-byk -c file alias@ops set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
-byk -c file alias@ops set build --unset mode
+byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api"
+byk alias@ops.set web.deploy --cmd "deploy.sh" --cwd ./web --mode interactive
+byk alias@ops.set build --unset mode
 ```
 
 Alias options:
@@ -131,7 +131,7 @@ File-root options (no key):
 | `--unset <fields>` | Remove metadata; combine `paths,cwd,mode` |
 
 ```bash
-byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
+byk alias@ops.set --paths ./bin --paths ~/tools/bin --private
 ```
 
 - Adding metadata to a string or array alias converts it to the `{ "--cmd": ... }` object form; removing the extra metadata folds it back to the original string or array.
@@ -141,8 +141,8 @@ byk -c file alias@ops set --paths ./bin --paths ~/tools/bin --private
 ### `remove`
 
 ```bash
-byk -c file alias@ops remove build
-byk -c file alias@ops remove web.deploy
+byk alias@ops.remove build
+byk alias@ops.remove web.deploy
 ```
 
 - Removes an alias or an entire subtree by dotted path.
@@ -155,9 +155,9 @@ byk -c file alias@ops remove web.deploy
 ### `json`
 
 ```bash
-byk -c file alias@ops json            # validate, then print raw bytes
-byk -c file alias@ops json --no-check # print raw bytes without validation
-byk -c file alias@ops json --expand   # expand variables and pretty-print
+byk alias@ops.json            # validate, then print raw bytes
+byk alias@ops.json --no-check # print raw bytes without validation
+byk alias@ops.json --expand   # expand variables and pretty-print
 ```
 
 - The default validates JSON but prints the **exact original bytes**: no reordering and no added newline.
@@ -169,7 +169,7 @@ byk -c file alias@ops json --expand   # expand variables and pretty-print
 ### `path`
 
 ```bash
-byk -c file alias@ops path
+byk alias@ops.path
 # /Users/me/.byk/alias/ops.byk.json
 ```
 
@@ -178,7 +178,7 @@ Prints the absolute path. The file does not need to exist, and the command takes
 ### `rename`
 
 ```bash
-byk -c file alias@ops rename tools
+byk alias@ops.rename tools
 ```
 
 - Renames within the same domain (`work@` only affects the current directory, `alias@` only the alias one).
@@ -188,9 +188,9 @@ byk -c file alias@ops rename tools
 ### `--help` / `-h`
 
 ```bash
-byk -c file alias@ops -h           # command index
-byk -c file alias@ops set -h       # usage and options for set
-byk -c file alias@ops set build -h # also shows help for set
+byk alias@ops.help         # method index (same as `byk alias@ops.`)
+byk alias@ops.set -h       # usage and options for set
+byk alias@ops.set build -h # also shows help for set
 ```
 
 The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, `(broken symlink)` when a symlink's target is missing, or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
@@ -200,19 +200,19 @@ The index first says whether this is a work- or alias-domain alias file and poin
 ### `clone <source>`
 
 ```bash
-byk -c file alias@ops clone work@shared
-byk -c file alias@ops clone ~/src/tool.byk.json
-byk -c file alias@ops clone ~/src/tool      # resolved as tool.byk.json
-byk -c file alias@ops clone ./tools/release # release.byk.json in a subdirectory
-byk -c file alias@ops clone ./tools/        # tools/.byk.json
-byk -c file alias@ops clone .               # the current directory's .byk.json
-byk -c file alias@ops clone https://example.com/tool.byk.json
-byk -c file alias@ops clone github:user/repo                     # the repository root .byk.json
-byk -c file alias@ops clone github:user/repo@main/tools/release.byk.json
-byk -c file alias@ops clone github:user/repo@release/1.2#tools/release.byk.json
-byk -c file alias@ops clone gitee:user/repo       # read from Gitee
-byk -c file alias@ops clone tap:user/repo/build # resolve `build` from byk.tap.json
-byk -c file alias@ops clone tap:user/repo@v1/build
+byk alias@ops.clone work@shared
+byk alias@ops.clone ~/src/tool.byk.json
+byk alias@ops.clone ~/src/tool      # resolved as tool.byk.json
+byk alias@ops.clone ./tools/release # release.byk.json in a subdirectory
+byk alias@ops.clone ./tools/        # tools/.byk.json
+byk alias@ops.clone .               # the current directory's .byk.json
+byk alias@ops.clone https://example.com/tool.byk.json
+byk alias@ops.clone github:user/repo                     # the repository root .byk.json
+byk alias@ops.clone github:user/repo@main/tools/release.byk.json
+byk alias@ops.clone github:user/repo@release/1.2#tools/release.byk.json
+byk alias@ops.clone gitee:user/repo       # read from Gitee
+byk alias@ops.clone tap:user/repo/build # resolve `build` from byk.tap.json
+byk alias@ops.clone tap:user/repo@v1/build
 ```
 
 Sources:
@@ -290,8 +290,8 @@ Local path resolution:
 A repository can publish many alias files without keeping them all at the root: `tap:` reads a routing table named `byk.tap.json` from the repository root. `clone tap:` copies one entry into a new file.
 
 ```bash
-byk -c file alias@ops clone tap:user/repo/build
-byk -c file alias@ops clone tap:user/repo@v1/build
+byk alias@ops.clone tap:user/repo/build
+byk alias@ops.clone tap:user/repo@v1/build
 ```
 
 The index is a flat JSON object. A non-`$` value is either a pointer string or an inline alias-file object; keys starting with `$` or using a fixed metadata name (such as `--cmd`) are reserved for metadata and never match:
@@ -322,9 +322,9 @@ The index is a flat JSON object. A non-`$` value is either a pointer string or a
 ### `merge <source>`
 
 ```bash
-byk -c file alias@ops merge work@shared
-byk -c file alias@ops merge ./tools/release
-byk -c file alias@ops merge tap:user/repo/build
+byk alias@ops.merge work@shared
+byk alias@ops.merge ./tools/release
+byk alias@ops.merge tap:user/repo/build
 ```
 
 - Merges the source's **top-level aliases** into the addressed file. This is a file merge, unrelated to the runtime merged space. The destination must already exist and be an object alias file: a missing file suggests `init`, and a link file is refused.
@@ -339,7 +339,7 @@ byk -c file alias@ops merge tap:user/repo/build
 ### `link <target>`
 
 ```bash
-byk -c file alias@ops link work@shared
+byk alias@ops.link work@shared
 ```
 
 - Rewrites the addressed file into a link string pointing at the target's canonical absolute path.
@@ -351,9 +351,9 @@ byk -c file alias@ops link work@shared
 
 ## Completion
 
-Completion for `byk -c file` covers:
+Completion for file methods covers:
 
-- file names after `work@` / `alias@`, and commands after the file address and a space;
-- options after a command (for example `set --`), including `--help` / `-h`;
+- file names after `work@` / `alias@`, and method names after the dot (`byk alias@ops.<TAB>` offers `alias@ops.init`, ...);
+- options after a method (for example `alias@ops.set --`), including `--help` / `-h`;
 - existing key paths after `remove` (read from the target file; link files are not completed);
 - source arguments for `clone`, `link`, and `init --link` (alias files starting with `work@`).

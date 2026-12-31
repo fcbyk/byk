@@ -16,7 +16,7 @@ byk 的命令行只有两条路：
 Usage: byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]...
 ```
 
-选项只在第一个 token 识别。首词含 `@` 就是**文件地址**（`work@文件`）；其余首词一律是别名路径。别名 key 禁止 `@`，两种形态不会撞车。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`file` 改别名文件、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
+选项只在第一个 token 识别。首词含 `@` 就是**文件地址**（`work@文件`）；其余首词一律是别名路径。别名 key 禁止 `@`，两种形态不会撞车。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`hash` 管完整性哈希锁、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）只能经 `-c` 进入，所以它们不占任何名字、也不参与别名查找。
 
 ## 选项
 
@@ -67,13 +67,12 @@ installed at /opt/homebrew/bin/byk
 
 ## 内置命令
 
-`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。
+`check`、`config`、`completion`、`curl`、`hash`、`list`、`paths`、`resolve`、`skill` 不是别名，也不占名字：唯一的入口是 `-c`，各自解释自己的语法。`byk file ...` 是一次普通的别名查找，找不到叫 `file` 的别名就报 `Unrecognized command or alias`。别名文件用文件对象方法修改（`byk alias@ops.set ...`）——见 [File](/docs/cli/file)。
 
 | 命令 | 作用 |
 |------|------|
 | `byk -c check [--json]` | 检查别名文件，有问题就退出 1——见 [Check](/docs/cli/check) |
 | `byk -c config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
-| `byk -c file <目标> <命令>` | 改一个别名文件——见 [File](/docs/cli/file) |
 | `byk -c completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk -c curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
 | `byk -c hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
@@ -82,14 +81,14 @@ installed at /opt/homebrew/bin/byk
 | `byk -c resolve [DOMAIN@NAME] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
 | `byk -c skill <命令>` | 安装或打印内嵌的 agent skill——见 [Skill](/docs/cli/skill) |
 
-- 地址与命令之间用空格，不是点号：`byk -c file alias@ops.init` 报 `Unknown target`；`byk alias@ops.init` 才会当成别名查找。
-- `-h` 在命令前后都能用：`byk -c file -h` 列地址写法与命令，`byk -c file alias@ops -h` 列这个文件的命令，`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
+- 文件地址后面的点号是文件方法：`byk alias@ops.init` 创建文件，`byk alias@ops init` 则运行该文件里叫 `init` 的别名。`byk alias@ops.` 或 `byk alias@ops.help` 显示文件的方法索引。
+- `-h` 在命令或方法之后都能用：`byk -c config -h` 列该命令的动词，`byk -c config set -h` 显示该动词的用法，`byk alias@ops.set -h` 显示 `set` 方法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `-c config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
-- 补全遵循同一套分层：第一个词只补合并别名；`-c ` 之后补命令名，选定后只补该命令自己的语法（`file ` 之后是地址，`completion ` 之后是它的命令与 shell 名）。
+- 补全遵循同一套分层：第一个词补合并别名、文件地址，点后补文件方法；`-c ` 之后补命令名，选定后只补该命令自己的语法（`completion ` 之后是它的命令与 shell 名）。
 
 ### 运行内置命令 `-c`
 
-`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c file alias@ops set build --cmd "echo hi"`。
+`-c` 后面跟命令名，其余词归那个命令自己解释：`byk -c resolve dev`、`byk -c config set lang zh`。
 
 命令名可以缩写成唯一前缀——`byk -c p` 运行 `paths`，`byk -c res` 运行 `resolve`；有歧义的前缀如 `byk -c co` 报 `Ambiguous builtin: co (matches: config, completion)` 并要求写出完整名称。名字不命中时不回到别名查找，报 `Unknown builtin: <名字>` 并指向清单：
 
@@ -211,7 +210,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 | `-V` / `--version` | 选项 |
 | `-c` | 选项 |
 
-除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字，叫 `file` 的别名与 `-c file` 是两件事。别名 key 不能含 `@`：首词含 `@` 一律按文件地址处理，含 `@` 的 key 在扫描文件时就会报错并忽略。
+除此之外都是自由的——连 `version`、`paths`、`file`、`resolve` 这样的词也能当别名，以 `-` 开头的 key 也可以（顶层调用用 `byk -- -名字`）。内置命令不占名字。别名 key 不能含 `@`：首词含 `@` 一律按文件地址处理，含 `@` 的 key 在扫描文件时就会报错并忽略。地址之后，点号选文件方法，空格选文件里的别名。
 
 ## 匹配顺序
 
@@ -219,7 +218,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 1. 全局选项——只看第一个 token；`-c` 连它的值一起吃掉
 2. `-c` 之后：名字在内置命令表里解析（全名优先，再试唯一前缀），不命中报 `Unknown builtin`，前缀有歧义时列出匹配项
-3. 首词含 `@`——文件地址：只在这个文件里按空格逐词下钻
+3. 首词含 `@`——文件地址：地址后带 `.` 时是文件方法（`alias@ops.set`），否则只在这个文件里按空格逐词下钻
 4. 否则在合并空间里按空格逐词下钻
 
 全部未命中时，输出 `Unrecognized command or alias: <word>`，并附上候选建议，退出码 1。
@@ -228,10 +227,10 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 补全跟着这两条路走：
 
-- 第一个词补合并别名、文件地址（`work@`、`alias@`、所有注册域）与全局选项；
-- 选定文件地址后只补那个文件里的 key；
-- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c file ` 之后补地址（`work@`、`alias@`、注册域），`-c resolve ` 在 key 之前补它的选项。
+- 第一个词补合并别名、文件地址（`work@`、`alias@`、所有注册域）与全局选项；点后补文件方法（`alias@ops.init` 等）；
+- 选定文件地址后只补那个文件里的 key（带点时按方法自己的语法补）；
+- `-c ` 之后补内置命令名，选定后按那个命令自己的语法补：`-c resolve ` 在 key 之前补它的选项。
 
 zsh 还有一层：叶子命令以 `${args}` / `${...args}` 结尾时，`byk <路径> <参数…>` 会先换成目标命令再补。写成 `"hello": "git branch ${args}"`，`byk hello <TAB>` 就等于 `git branch <TAB>`。只有目标自己带补全函数时才交出去：`"sprout": "sprout ${args}"` 这种 zsh 无从可补，接手只会退回补当前目录的文件。参数透传是执行时的同一套规则，所以补出来的候选能直接回车执行。`{name}`、`${N}` 的取值位置不固定，不委派；目标是 byk 自己时（`"comp": "byk -c completion ${...args}"`）也不交给 shell，由 byk 按后面的词自己补，四个 shell 都一样；其他命令只有 zsh 委派。byk 自己一个候选都没有时就到此为止，也不回退去补文件。
 
-生成的脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)，`file` 的语法见 [File - 补全](/docs/cli/file#补全)。
+生成的脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`。注册方式与输出契约见 [Completion](/docs/cli/completion)，文件方法的语法见 [File - 补全](/docs/cli/file#补全)。

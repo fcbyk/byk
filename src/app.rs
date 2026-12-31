@@ -22,18 +22,24 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             None => output::version::run(),
         },
 
-        // 首词是文件地址：换掉查找的根，只查这一个文件。
-        Route::Scope { file, args } => match resolve::parse_scope(layout, file) {
-            Some((scope, stem)) => {
-                let check = integrity::check_scope(layout, &scope, &stem);
-                if let Some(message) = integrity::report::scope_block(&check) {
-                    eprintln!("{message}");
-                    1
-                } else {
-                    let file_key = build_file_key(&stem, &scope);
-                    finish(alias::run_scoped(&file_key, args, layout))
+        // 首词是文件地址：点后面是文件对象方法，没点则换掉查找的根。
+        Route::Scope { file, method, args } => match resolve::parse_scope(layout, file) {
+            Some((scope, stem)) => match method {
+                Some(method) => finish(
+                    builtin::file::run_method(&scope, &stem, method, args, layout)
+                        .map(|()| Outcome::Done),
+                ),
+                None => {
+                    let check = integrity::check_scope(layout, &scope, &stem);
+                    if let Some(message) = integrity::report::scope_block(&check) {
+                        eprintln!("{message}");
+                        1
+                    } else {
+                        let file_key = build_file_key(&stem, &scope);
+                        finish(alias::run_scoped(&file_key, args, layout))
+                    }
                 }
-            }
+            },
             None => {
                 eprintln!("{}", resolve::scope_error(layout, file));
                 1

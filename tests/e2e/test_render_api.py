@@ -112,7 +112,7 @@ def test_api_paths_rejects_positional_arguments(runner):
     r = runner.run("-c", "paths", "root")
     assert r.returncode == 1
     assert "takes no arguments" in r.stderr
-    assert "byk -c file <target> path" in r.stderr
+    assert "byk <target>.path" in r.stderr
     assert r.stdout == ""
 
     extra = runner.run("-c", "paths", "--json", "root")
@@ -171,21 +171,22 @@ def test_api_complete_with_descriptions_flags(runner):
     assert "-c\tRun a builtin command" in lines
 
 
-def test_api_complete_with_descriptions_file_command_verbs(runner):
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@ops", "")
+def test_api_complete_with_descriptions_file_methods(runner):
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "alias@ops.")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "init\tCreate this alias file",
-        "destroy\tDelete this alias file",
-        "clear\tReset this alias file to an empty object",
-        "set\tCreate or update an alias",
-        "remove\tRemove an alias or group",
-        "json\tShow this alias file's JSON",
-        "path\tPrint this alias file's absolute path",
-        "rename\tRename this alias file",
-        "clone\tCopy a local or remote alias file into this file",
-        "merge\tMerge another alias file's top-level aliases into this file",
-        "link\tPoint this file at another alias file",
+        "alias@ops.init\tCreate this alias file",
+        "alias@ops.destroy\tDelete this alias file",
+        "alias@ops.clear\tReset this alias file to an empty object",
+        "alias@ops.set\tCreate or update an alias",
+        "alias@ops.remove\tRemove an alias or group",
+        "alias@ops.json\tShow this alias file's JSON",
+        "alias@ops.path\tPrint this alias file's absolute path",
+        "alias@ops.rename\tRename this alias file",
+        "alias@ops.clone\tCopy a local or remote alias file into this file",
+        "alias@ops.merge\tMerge another alias file's top-level aliases into this file",
+        "alias@ops.link\tPoint this file at another alias file",
+        "alias@ops.help\tShow help for this alias file or a command",
     ]
 
 
@@ -229,7 +230,7 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
 def test_api_complete_at_prefix(runner):
     """alias@ 前缀只返回文件命名空间候选"""
     runner.prepare_alias_json("r", {"alpha": "echo a"})
-    r = runner.run("-c", "completion", "candidates", "-c", "file", "alias@")
+    r = runner.run("-c", "completion", "candidates", "alias@")
     assert r.returncode == 0, r.stderr
     lines = [line for line in r.stdout.split("\n") if line]
     assert lines, "expected at least one alias@ candidate"
@@ -239,7 +240,7 @@ def test_api_complete_at_prefix(runner):
 def test_api_complete_file_keys_include_source_path(runner):
     """文件作用域候选附带别名文件路径，家目录显示为 ~"""
     runner.prepare_alias_json("ops", {"build": "echo hi"})
-    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "-c", "file", "alias@")
+    r = runner.run("-c", "completion", "candidates", "--with-descriptions", "alias@")
     assert r.returncode == 0, r.stderr
     assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
 
@@ -250,7 +251,7 @@ def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):
         json.dumps({"build": "echo hi"}), encoding="utf-8"
     )
     r = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "-c", "file", "work@p", cwd=str(tmp_path)
+        "-c", "completion", "candidates", "--with-descriptions", "work@p", cwd=str(tmp_path)
     )
     assert r.returncode == 0, r.stderr
     assert f"work@p\t{tmp_path}/p.byk.json" in r.stdout.splitlines()

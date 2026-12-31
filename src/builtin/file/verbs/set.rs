@@ -344,8 +344,8 @@ mod imp {
     ) -> Result<(PathBuf, Option<String>), String> {
         let prefix = scope.token();
         let hint = trf!(
-            "Hint: create it with `byk -c file {}{} init`",
-            "提示：用 `byk -c file {}{} init` 创建它",
+            "Hint: create it with `byk {}{}.init`",
+            "提示：用 `byk {}{}.init` 创建它",
             prefix,
             stem
         );
@@ -1031,7 +1031,7 @@ mod tests {
         .unwrap_err();
 
         assert!(err.starts_with("File not found:"));
-        assert!(err.contains("alias@ops init"));
+        assert!(err.contains("alias@ops.init"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
-//! 内置命令：`check`、`config`、`completion`、`curl`、`file`、`hash`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`curl`、`hash`、`list`、`paths`、`resolve`、`skill`。
 //!
 //! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`check` 检查别名文件；`file` 只改别名文件；`config` 改 byk 设置；
+//! 去找。`check` 检查别名文件；`config` 改 byk 设置；
 //! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
 //! shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；`list` 列出合并
 //! 空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会
@@ -53,13 +53,6 @@ const COMMANDS: &[(&str, Text)] = &[
         Text {
             en: "run curl through byk's proxy settings",
             zh: "按 byk 的代理设置运行 curl",
-        },
-    ),
-    (
-        "file",
-        Text {
-            en: "edit alias files",
-            zh: "编辑别名文件",
         },
     ),
     (
@@ -149,7 +142,7 @@ pub(crate) fn ambiguous_name(name: &str) -> Option<Vec<&'static str>> {
     (matches.len() > 1).then_some(matches)
 }
 
-/// 补全说明：命令名自己（`file` → `edit byk's files`）。
+/// 补全说明：命令名自己（`hash` → `manage the alias integrity hash lock`）。
 pub(crate) fn describe_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
@@ -164,7 +157,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "completion" => completion::describe(candidate),
         "config" => config::describe(candidate),
         "curl" => curl::describe(candidate),
-        "file" => file::describe(candidate),
         "hash" => hash::describe(candidate),
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
@@ -202,7 +194,6 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "completion" => completion::run(args, layout).map(|()| Outcome::Done),
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "curl" => curl::run(args),
-        "file" => file::run(args, layout).map(|()| Outcome::Done),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
@@ -235,7 +226,6 @@ mod tests {
             "config",
             "completion",
             "curl",
-            "file",
             "hash",
             "list",
             "paths",
@@ -262,7 +252,6 @@ mod tests {
                 "config",
                 "completion",
                 "curl",
-                "file",
                 "hash",
                 "list",
                 "paths",
@@ -298,7 +287,6 @@ mod tests {
             ("con", "config"),
             ("com", "completion"),
             ("cu", "curl"),
-            ("f", "file"),
             ("h", "hash"),
             ("l", "list"),
             ("p", "paths"),
@@ -348,7 +336,6 @@ mod tests {
     #[test]
     fn descriptions_come_from_the_same_table() {
         assert_eq!(describe_name("completion"), Some("manage shell completion"));
-        assert_eq!(describe_name("file"), Some("edit alias files"));
         assert_eq!(describe_name("config"), Some("edit byk's settings"));
         assert_eq!(
             describe_name("paths"),

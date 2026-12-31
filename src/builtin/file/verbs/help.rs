@@ -9,9 +9,11 @@ use serde_json::Value;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, unknown_verb_message};
+use crate::builtin::file::spec::{
+    OPTIONS, VERBS, Verb, VerbInfo, is_help_flag, unknown_verb_message,
+};
 use crate::i18n::{tr, trf};
-use crate::model::{PathLayout, Scope, domain_description};
+use crate::model::{PathLayout, Scope};
 use crate::output::help::help_options;
 use crate::output::table;
 
@@ -23,59 +25,15 @@ pub(crate) fn run(
 ) -> Result<String, String> {
     match args {
         [] => Ok(render_index(scope, stem, layout)),
+        [command] if is_help_flag(command) => Ok(render_index(scope, stem, layout)),
         [command] => render_command(scope, stem, command, layout),
         _ => Err(tr!("help takes at most one command", "help 最多接收一个命令名").to_string()),
     }
 }
 
-/// 没给目标时的那一页：怎么寻址一个别名文件，别名文件的命令清单也在这里。
-pub(crate) fn page(layout: &PathLayout) -> String {
-    let commands: Vec<(String, String)> = VERBS
-        .iter()
-        .map(|info| (info.name.to_string(), info.description.get().to_string()))
-        .collect();
-
-    let mut output = String::from("\n");
-    output.push_str(tr!(
-        "Manage an alias file: create it, edit what is in it, and inspect it.\n\n",
-        "管理别名文件：创建、编辑其中的内容并查看它。\n\n"
-    ));
-    output.push_str(&trf!(
-        "{} byk -c file <TARGET> [OPTIONS] [COMMAND] [ARGS]...\n\n",
-        "{} byk -c file <目标> [选项] [命令] [参数]...\n\n",
-        tr!("Usage:", "用法:").green().bold()
-    ));
-    output.push_str(&table::section(
-        tr!("Targets:", "目标:"),
-        &file_rows(layout),
-    ));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
-    output.push('\n');
-    output
-}
-
-/// 可用的文件地址：`work` 与每个注册域，说明与帮助的 `Domains:` 段同源。
-fn file_rows(layout: &PathLayout) -> Vec<(String, String)> {
-    let default = layout.domains().default_name();
-    let mut rows = vec![(
-        format!("{}@<name>", Scope::Work.name()),
-        domain_description("work", false).to_string(),
-    )];
-    rows.extend(layout.domains().names().map(|name| {
-        (
-            format!("{}@<name>", name),
-            domain_description(name, name == default).to_string(),
-        )
-    }));
-    rows
-}
-
-/// 帮助里的目标写法：`byk -c file alias@ops`。
+/// 帮助里的目标写法：`byk alias@ops`，方法名接在点后面。
 fn base(scope: &Scope, stem: &str) -> String {
-    format!("byk -c file {}{}", scope.token(), stem)
+    format!("byk {}{}", scope.token(), stem)
 }
 
 /// `FilePath:` 的值：绝对路径，附带存在状态（未创建 / 断链 / 链接文件）。
@@ -116,8 +74,8 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
 
     let mut output = String::from("\n");
     output.push_str(&trf!(
-        "Commands for this alias file. Run `{} <command> -h` for details.\n\n",
-        "这个别名文件的命令。运行 `{} <命令> -h` 查看详情。\n\n",
+        "Commands for this alias file. Run `{}.<command> -h` for details.\n\n",
+        "这个别名文件的命令。运行 `{}.<命令> -h` 查看详情。\n\n",
         base
     ));
     output.push_str(&trf!(
@@ -127,8 +85,8 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
         target_line(scope, stem, layout)
     ));
     output.push_str(&trf!(
-        "{} {} [OPTIONS] [COMMAND] [ARGS]...\n",
-        "{} {} [选项] [命令] [参数]...\n",
+        "{} {}.<command> [OPTIONS] [ARGS]...\n",
+        "{} {}.<命令> [选项] [参数]...\n",
         tr!("Usage:", "用法:").green().bold(),
         base
     ));
@@ -165,7 +123,7 @@ fn render_verb(base: &str, info: &VerbInfo, target: &str, layout: &PathLayout) -
         .collect();
 
     let mut usage = format!(
-        "{} {} {} {}",
+        "{} {}.{} {}",
         tr!("Usage:", "用法:").green().bold(),
         base,
         info.name,
@@ -306,10 +264,10 @@ mod tests {
         let text = strip_ansi(&run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap());
 
         assert!(text.starts_with(
-            "\nCommands for this alias file. Run `byk -c file alias@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk alias@ops.<command> -h` for details.\n\nFilePath: "
         ));
         assert!(text.contains(
-            "ops.byk.json (not created yet)\nUsage: byk -c file alias@ops [OPTIONS] [COMMAND] [ARGS]...\n\n"
+            "ops.byk.json (not created yet)\nUsage: byk alias@ops.<command> [OPTIONS] [ARGS]...\n\n"
         ));
         assert!(text.contains("Options:\n  --help, -h  Show this help\n"));
         assert!(text.contains("Commands:\n"));
@@ -328,7 +286,7 @@ mod tests {
             )
         );
         assert!(text.contains("  link     Point this file at another alias file\n"));
-        assert!(!text.contains("  help "));
+        assert!(text.contains("Show help for this alias file or a command"));
         assert!(text.ends_with("\n\n"));
     }
 
@@ -382,7 +340,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nCreate or update an alias\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk -c file alias@ops set [OPTIONS] [key]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk alias@ops.set [OPTIONS] [key]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h"));
         assert!(text.contains("Show this help"));
         assert!(text.contains("  --cmd <command>"));
@@ -405,7 +363,7 @@ mod tests {
         );
 
         assert!(text.starts_with("\nPrint this alias file's absolute path\n\nFilePath: "));
-        assert!(text.contains("\nUsage: byk -c file alias@ops path [OPTIONS]\n\nOptions:\n"));
+        assert!(text.contains("\nUsage: byk alias@ops.path [OPTIONS]\n\nOptions:\n"));
         assert!(text.contains("  --help, -h  Show this help"));
     }
 
@@ -420,7 +378,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(rename.contains("Usage: byk -c file alias@ops rename [OPTIONS] <new-name>"));
+        assert!(rename.contains("Usage: byk alias@ops.rename [OPTIONS] <new-name>"));
 
         let link = strip_ansi(
             &run(
@@ -431,7 +389,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(link.contains("Usage: byk -c file alias@ops link [OPTIONS] <target>"));
+        assert!(link.contains("Usage: byk alias@ops.link [OPTIONS] <target>"));
 
         let clone = strip_ansi(
             &run(
@@ -442,7 +400,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(clone.contains("Usage: byk -c file alias@ops clone [OPTIONS] <source>"));
+        assert!(clone.contains("Usage: byk alias@ops.clone [OPTIONS] <source>"));
 
         let init = strip_ansi(
             &run(
@@ -453,7 +411,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(init.contains("Usage: byk -c file alias@ops init [OPTIONS]"));
+        assert!(init.contains("Usage: byk alias@ops.init [OPTIONS]"));
 
         let remove = strip_ansi(
             &run(
@@ -464,7 +422,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(remove.contains("Usage: byk -c file alias@ops remove [OPTIONS] <key>"));
+        assert!(remove.contains("Usage: byk alias@ops.remove [OPTIONS] <key>"));
     }
 
     #[test]
@@ -479,7 +437,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk -c file alias@ops clone [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk alias@ops.clone [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("work@name, alias@name"));
         assert!(text.contains("github:<spec>"));
@@ -509,7 +467,7 @@ mod tests {
             .unwrap(),
         );
 
-        assert!(text.contains("Usage: byk -c file alias@ops merge [OPTIONS] <source>"));
+        assert!(text.contains("Usage: byk alias@ops.merge [OPTIONS] <source>"));
         assert!(text.contains("\nSources:\n"));
         assert!(text.contains("github:<spec>"));
         assert!(text.contains("tap:<user>/<repo>"));
@@ -519,17 +477,17 @@ mod tests {
     fn local_and_anonymous_prefix() {
         let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
-            "\nCommands for this alias file. Run `byk -c file work@ops <command> -h` for details.\n\nFilePath: "
+            "\nCommands for this alias file. Run `byk work@ops.<command> -h` for details.\n\nFilePath: "
         ));
-        assert!(local.contains("Usage: byk -c file work@ops [OPTIONS]"));
+        assert!(local.contains("Usage: byk work@ops.<command> [OPTIONS] [ARGS]..."));
         assert!(local.contains("  init     Create this alias file"));
 
         let anonymous =
             strip_ansi(&run(&Scope::Named("alias".into()), "", &[], &layout()).unwrap());
-        assert!(anonymous.contains("Usage: byk -c file alias@ [OPTIONS]"));
+        assert!(anonymous.contains("Usage: byk alias@.<command> [OPTIONS] [ARGS]..."));
 
         let local_set = strip_ansi(&run(&Scope::Work, "ops", &args(&["set"]), &layout()).unwrap());
-        assert!(local_set.contains("Usage: byk -c file work@ops set [OPTIONS] [key]"));
+        assert!(local_set.contains("Usage: byk work@ops.set [OPTIONS] [key]"));
 
         let anonymous_set = strip_ansi(
             &run(
@@ -540,7 +498,7 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(anonymous_set.contains("Usage: byk -c file alias@ set [OPTIONS] [key]"));
+        assert!(anonymous_set.contains("Usage: byk alias@.set [OPTIONS] [key]"));
     }
 
     #[test]
@@ -555,9 +513,8 @@ mod tests {
 
         assert!(err.starts_with("Unknown command: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
         ));
-        assert!(!err.contains(", help"));
     }
 
     #[test]

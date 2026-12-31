@@ -1,4 +1,4 @@
-//! `byk -c file` 的补全候选：目标、动词、选项、来源文件与已有 key。
+//! 文件对象方法的补全候选：方法名、选项、来源文件与已有 key。
 
 use std::fs;
 use std::path::Path;
@@ -11,44 +11,53 @@ use crate::resolve::validate_filename;
 
 use crate::builtin::file::io::path::resolve_target;
 use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{HELP_FLAGS, OPTIONS, VERBS, Verb, split_head};
-use crate::completion::address::complete_address;
+use crate::builtin::file::spec::{HELP_FLAGS, OPTIONS, VERBS, Verb};
 
-/// 补全 `byk -c file <target> ...`。
+/// 补全方法名：`byk alias@ops.<method>` 里点之后的部分。
+pub(crate) fn complete_verbs(partial: &str) -> Vec<String> {
+    VERBS
+        .iter()
+        .map(|info| info.name)
+        .filter(|name| name.starts_with(partial))
+        .map(str::to_string)
+        .collect()
+}
+
+/// 补全 `byk <地址>.<方法> <args...>` 里方法之后的词。
 ///
-/// `args` 是 `file` 之后的完整词（不含当前词），`partial` 是当前词。
-/// 返回 `None` 表示这些词不归 `file` 解释，调用方继续按别名补全。
-pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
-    // 还没给目标：补文件地址
-    let Some(token) = args.first() else {
-        return Some(complete_address(partial, layout));
-    };
-
-    let (scope, stem) = split_head(layout, token)?;
+/// `verb_args` 是方法之后的完整词（不含当前词），`partial` 是当前词。
+pub(crate) fn complete_args(
+    scope: &Scope,
+    stem: &str,
+    method: &str,
+    verb_args: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> Vec<String> {
     if !validate_filename(stem) {
-        return Some(Vec::new());
+        return Vec::new();
     }
-
-    // 刚敲完文件地址：补动词；`-` 开头则补帮助开关
-    if args.len() == 1 {
-        if partial.starts_with('-') {
-            return Some(help_flags(partial));
+    let verb = if method.is_empty() {
+        Verb::Help
+    } else {
+        match Verb::parse(method) {
+            Some(verb) => verb,
+            None => return Vec::new(),
         }
-        return Some(verb_candidates(partial));
-    }
-
-    let verb = match Verb::parse(&args[1]) {
-        Some(verb) => verb,
-        None => return Some(Vec::new()),
     };
-    let verb_args = &args[2..];
     let arg_index = verb_args.len();
 
-    let candidates = match verb {
-        Verb::Help => Vec::new(),
+    match verb {
+        Verb::Help => {
+            if arg_index == 0 {
+                complete_verbs(partial)
+            } else {
+                Vec::new()
+            }
+        }
         Verb::Remove | Verb::Set => {
             if arg_index == 0 && !partial.starts_with('-') {
-                existing_keys(&scope, stem, partial, layout)
+                existing_keys(scope, stem, partial, layout)
             } else {
                 options(verb, partial).unwrap_or_default()
             }
@@ -63,18 +72,7 @@ pub(crate) fn complete(args: &[String], partial: &str, layout: &PathLayout) -> O
             }
         }
         _ => options(verb, partial).unwrap_or_default(),
-    };
-
-    Some(candidates)
-}
-
-fn verb_candidates(partial: &str) -> Vec<String> {
-    VERBS
-        .iter()
-        .map(|info| info.name)
-        .filter(|name| name.starts_with(partial))
-        .map(str::to_string)
-        .collect()
+    }
 }
 
 /// `-h` / `--help` 是每个命令都有的帮助开关。
@@ -243,6 +241,7 @@ fn collect_alias_keys(object: &Map<String, Value>, prefix: &str, out: &mut Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builtin::file::spec::split_method;
 
     fn words(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
@@ -255,35 +254,20 @@ mod tests {
         (temp, layout)
     }
 
-    #[test]
-    fn complete_targets_before_the_target() {
-        let (_temp, layout) = fixture();
-        assert_eq!(
-            complete(&words(&[]), "", &layout),
-            Some(vec!["work@".to_string(), "alias@".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&[]), "w", &layout),
-            Some(vec!["work@".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&[]), "a", &layout),
-            Some(vec!["alias@".to_string()])
-        );
-        // `config` / `tap` / `completion` 不再是 `file` 的目标
-        assert_eq!(complete(&words(&[]), "c", &layout), Some(Vec::new()));
-        assert_eq!(complete(&words(&[]), "nope", &layout), Some(Vec::new()));
-    }
-
-    #[test]
-    fn complete_file_keys_after_the_domain_token() {
-        let (_temp, layout) = fixture();
-        fs::write(layout.alias_dir().join("release.byk.json"), "{}").unwrap();
-
-        assert_eq!(
-            complete(&words(&[]), "alias@r", &layout),
-            Some(vec!["alias@release".to_string()])
-        );
+    /// 旧测试的调用形态：首词是地址（或带方法的 `地址.方法`），其余词是方法参数。
+    fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
+        let first = args.first().map(String::as_str).unwrap_or("alias@ops");
+        let (file, inline_method) = split_method(first);
+        let (scope, stem) = layout.domains().parse(file)?;
+        let rest = args.get(2..).unwrap_or(&[]);
+        let (method, verb_args) = match (inline_method, args.get(1)) {
+            (Some(method), _) => (method, rest),
+            (None, Some(method)) => (method.as_str(), rest),
+            (None, None) => ("", rest),
+        };
+        Some(complete_args(
+            &scope, stem, method, verb_args, partial, layout,
+        ))
     }
 
     #[test]
@@ -302,7 +286,8 @@ mod tests {
                 "rename".to_string(),
                 "clone".to_string(),
                 "merge".to_string(),
-                "link".to_string()
+                "link".to_string(),
+                "help".to_string()
             ])
         );
         assert_eq!(
@@ -317,24 +302,24 @@ mod tests {
             complete(&words(&["work@"]), "i", &layout),
             Some(vec!["init".to_string()])
         );
-        assert_eq!(
-            complete(&words(&["alias@ops"]), "--", &layout),
-            Some(vec!["--help".to_string()])
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops"]), "-", &layout),
-            Some(vec!["--help".to_string(), "-h".to_string()])
-        );
     }
 
     #[test]
-    fn complete_ignores_dotted_tokens() {
+    fn complete_ignores_unknown_methods() {
         let (_temp, layout) = fixture();
-        // 点号形式是别名路径，不由 `file` 解释
-        assert_eq!(complete(&words(&["alias@ops.init"]), "", &layout), None);
         assert_eq!(
-            complete(&words(&["alias@ops", "explode"]), "", &layout),
+            complete(&words(&["alias@ops.explode"]), "", &layout),
             Some(Vec::new())
+        );
+        // 方法之后的词没有候选
+        assert_eq!(
+            complete(&words(&["alias@ops.init"]), "", &layout),
+            Some(Vec::new())
+        );
+        // `.help` 之后补方法名
+        assert_eq!(
+            complete(&words(&["alias@ops.help"]), "se", &layout),
+            Some(vec!["set".to_string()])
         );
     }
 

@@ -101,26 +101,26 @@ def test_descriptions_land_in_tooltips(runner):
     assert complete(runner, "byk --h", field="ToolTip") == ["Print help"]
 
 
-def test_completes_file_verbs_after_the_key(runner):
-    """`byk -c file alias@ops <TAB>` 补动词：5.1 传不了空参数，脚本改用 `--after-space`"""
+def test_completes_file_methods_after_the_address(runner):
+    """`byk alias@ops.<TAB>` 补方法；`byk alias@ops.set <TAB>` 补该文件的 key"""
     runner.prepare_alias_json("ops", {"build": "echo b", "web": {"deploy": "echo d"}})
 
-    assert complete(runner, "byk -c file ") == ["work@", "alias@"]
-    assert complete(runner, "byk -c file alias@ops ") == [
-        "init",
-        "destroy",
-        "clear",
-        "set",
-        "remove",
-        "json",
-        "path",
-        "rename",
-        "clone",
-        "merge",
-        "link",
+    assert complete(runner, "byk alias@ops.") == [
+        "alias@ops.init",
+        "alias@ops.destroy",
+        "alias@ops.clear",
+        "alias@ops.set",
+        "alias@ops.remove",
+        "alias@ops.json",
+        "alias@ops.path",
+        "alias@ops.rename",
+        "alias@ops.clone",
+        "alias@ops.merge",
+        "alias@ops.link",
+        "alias@ops.help",
     ]
-    assert complete(runner, "byk -c file alias@ops r") == ["remove", "rename"]
-    assert "build" in complete(runner, "byk -c file alias@ops set ")
+    assert complete(runner, "byk alias@ops.r") == ["alias@ops.remove", "alias@ops.rename"]
+    assert "build" in complete(runner, "byk alias@ops.set ")
 
 
 def test_completes_builtin_command_verbs_after_the_name(runner):

@@ -63,7 +63,7 @@ Alias metadata fields use fixed names such as `--cmd`, `--cwd`, and `--mode`. Or
 - A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c check` reports them
 - Ordinary keys may start with `-`; fixed metadata names (such as `--cmd` and `--cwd`) are reserved as metadata fields and cannot be alias keys
 - Chinese key names are supported
-- Nested groups (objects) are addressed with spaces (`byk dev build`); inside `byk -c file` verbs such as `set` / `remove`, a key path still uses dots (`dev.build`)
+- Nested groups (objects) are addressed with spaces (`byk dev build`); in file methods such as `byk alias@ops.set` / `byk alias@ops.remove`, a key path still uses dots (`dev.build`)
 
 ```json title="chinese-keys.byk.json"
 {

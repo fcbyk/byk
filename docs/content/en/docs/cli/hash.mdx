@@ -55,14 +55,14 @@ Confirmation rules:
 `hash` only checks and intercepts alias execution. It never prevents built-in commands from editing alias files or config, and never refreshes itself automatically:
 
 ```bash
-byk -c file alias@ops set build --cmd "make build"  # now out of sync with the lock
+byk alias@ops.set build --cmd "make build"  # now out of sync with the lock
 byk -c hash verify                                  # prints differences, exits 1
 byk -c hash lock --new --yes                        # accept current files, rebuild
 ```
 
 ## Checkpoints and interception
 
-Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `file` / `hash` / `list` / `paths` / `resolve` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
+Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `hash` / `list` / `paths` / `resolve` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.

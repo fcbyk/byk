@@ -45,8 +45,8 @@ impl Origin {
 pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String> {
     match classify(spec)? {
         SourceKind::Url(_) | SourceKind::Forge(..) => Err(trf!(
-            "Remote source is not supported here: {}\nHint: use `byk -c file <file> clone <url>` for URLs",
-            "这里不支持远程来源：{}\n提示：URL 请用 `byk -c file <文件> clone <url>`",
+            "Remote source is not supported here: {}\nHint: use `byk <file>.clone <url>` for URLs",
+            "这里不支持远程来源：{}\n提示：URL 请用 `byk <文件>.clone <url>`",
             spec
         )),
         SourceKind::Local => load_local(spec, layout).map(|(path, _)| path),
@@ -971,12 +971,12 @@ mod tests {
         let err = resolve("https://example.com/tool.byk.json", &layout(&temp)).unwrap_err();
 
         assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
+        assert!(err.contains("use `byk <file>.clone <url>` for URLs"));
 
         // 前缀来源同样是远程，链接只接本地文件
         let err = resolve("github:aaa/bb", &layout(&temp)).unwrap_err();
         assert!(err.starts_with("Remote source is not supported here:"));
-        assert!(err.contains("use `byk -c file <file> clone <url>` for URLs"));
+        assert!(err.contains("use `byk <file>.clone <url>` for URLs"));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! `byk -c file`：改一个别名文件。
+//! 文件对象方法：`byk <文件地址>.<方法>` 改一个别名文件。
 //!
 //! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名按文件地址
 //! 执行；这里只管文件本身。
@@ -10,37 +10,63 @@ pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;
 
-use crate::builtin::file::spec::{Invocation, Verb, is_help_flag, parse};
+use crate::builtin::file::spec::{Invocation, Verb, is_help_flag, unknown_verb_message};
 use crate::i18n::{tr, trf};
-use crate::model::PathLayout;
+use crate::model::{PathLayout, Scope};
 use crate::utils::io::write_stdout;
 
 use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
 
-/// 补全说明：本命令的动词或选项。
-pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
-    spec::describe_verb(candidate).or_else(|| spec::describe_option(candidate))
-}
-
-/// 补全说明：某个选项在 `file` 里的意思（`--paths` 在别处也出现过，含义不同）。
+/// 补全说明：某个选项在文件方法里的意思（`--paths` 在别处也出现过，含义不同）。
 pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
     spec::describe_option(candidate)
 }
 
-/// 分发一次 `byk -c file <target> [command] [args...]`。
-pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
-    let Some((token, rest)) = args.split_first() else {
-        // 没给目标：这一页讲怎么寻址一个别名文件，具体命令留给给了目标的那一页
-        return write_stdout(help::page(layout).as_bytes());
+/// 分发一次 `byk <地址>.<方法> [args...]`；地址已由路由层解析并校验。
+///
+/// 空方法（尾点）与 `.help` 同义：显示这个文件的管理页。
+pub(crate) fn run_method(
+    scope: &Scope,
+    stem: &str,
+    method: &str,
+    args: &[String],
+    layout: &PathLayout,
+) -> Result<(), String> {
+    let verb = if method.is_empty() {
+        Verb::Help
+    } else {
+        let Some(verb) = Verb::parse(method) else {
+            return Err(unknown_method_message(scope, stem, method));
+        };
+        verb
     };
-    if is_help_flag(token) {
-        return write_stdout(help::page(layout).as_bytes());
-    }
 
-    match parse(layout, token, rest) {
-        Ok(invocation) => dispatch(&invocation, layout),
-        Err(error) => Err(error.render(token, layout)),
-    }
+    // `-h` / `--help` 出现在方法之后：显示那个方法的帮助，而不是把它当参数
+    let (verb, args) = if verb != Verb::Help && args.iter().any(|arg| is_help_flag(arg)) {
+        (Verb::Help, vec![method.to_string()])
+    } else {
+        (verb, args.to_vec())
+    };
+
+    dispatch(
+        &Invocation {
+            scope: scope.clone(),
+            stem: stem.to_string(),
+            verb,
+            args,
+        },
+        layout,
+    )
+}
+
+/// 未知方法：列出可用方法，并提示文件里的别名用空格寻址。
+fn unknown_method_message(scope: &Scope, stem: &str, method: &str) -> String {
+    trf!(
+        "{}\nHint: to run an alias from this file, use {} <key>",
+        "{}\n提示：要运行这个文件里的别名，请用 {} <key>",
+        unknown_verb_message(method),
+        format!("{}{}", scope.token(), stem)
+    )
 }
 
 fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
