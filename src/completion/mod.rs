@@ -1500,6 +1500,21 @@ mod tests {
     }
 
     #[test]
+    fn preview_delegates_to_top_level_completion() {
+        let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"hello": "echo hi"}));
+
+        assert!(
+            candidates(&words(&["alias.preview", "he"]), &env.layout)
+                .contains(&"hello".to_string())
+        );
+        assert_eq!(
+            candidates(&words(&["alias.preview", "--v"]), &env.layout),
+            vec!["--version"]
+        );
+    }
+
+    #[test]
     fn curl_function_delegates_to_curl_for_zsh() {
         assert_eq!(
             object::delegation_target(&words(&["cli.command.curl", "--"])),

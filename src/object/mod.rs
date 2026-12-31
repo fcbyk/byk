@@ -21,6 +21,7 @@ pub(crate) mod list;
 pub(crate) mod main;
 pub(crate) mod params;
 pub(crate) mod paths;
+pub(crate) mod preview;
 pub(crate) mod proxy;
 pub(crate) mod ref_file;
 pub(crate) mod resolve;
@@ -78,6 +79,20 @@ pub(crate) static RESOLVE: Node = Node {
     call: Some(Callable {
         params: resolve::PARAMS,
         run: resolve::run,
+    }),
+    children: &[],
+};
+
+/// `cli.alias.preview`：参数与 `byk <args>` 相同，只输出解析结果不执行。
+pub(crate) static ALIAS_PREVIEW: Node = Node {
+    name: "preview",
+    description: Text::new(
+        "Resolve what byk <args> would run, without running it\nargs: same as byk <args>; routes that are not aliases print the JSON string \"not an alias\"",
+        "解析 byk <args> 会执行什么，但不执行\nargs：与 byk <args> 相同；非别名路由输出 JSON 字符串 \"not an alias\"",
+    ),
+    call: Some(Callable {
+        params: preview::PARAMS,
+        run: preview::run,
     }),
     children: &[],
 };
@@ -513,6 +528,7 @@ pub(crate) static ALIAS: Node = Node {
         &ALIAS_BASE,
         &CHECK,
         &RESOLVE,
+        &ALIAS_PREVIEW,
         &ALIAS_LIST,
         &ALIAS_PATHS,
         &ALIAS_FILE,
@@ -1069,7 +1085,7 @@ mod tests {
         assert_eq!(
             run(&segments(&["alias", "nope"]), &[], &layout()).err(),
             Some(
-                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, list, paths, file, run, ref, anon"
+                "Unknown property: nope (on alias)\nAvailable properties: help, base, check, resolve, preview, list, paths, file, run, ref, anon"
                     .to_string()
             )
         );

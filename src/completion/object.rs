@@ -14,9 +14,9 @@ use crate::model::{Description, PathLayout};
 use crate::object::params::{Param, split_named};
 use crate::object::ref_file::{FileCommand, command_names, describe_command};
 use crate::object::{
-    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_RUN, CHECK, COMMAND_CURL, FileObjectPath, HASH_LOCK,
-    HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match, Node, REF, RESOLVE, ROOTS,
-    SKILL_INSTALL, match_node, resolve_file_object_path, resolve_node,
+    ALIAS_BASE, ALIAS_FILE, ALIAS_PATHS, ALIAS_PREVIEW, ALIAS_RUN, CHECK, COMMAND_CURL,
+    FileObjectPath, HASH_LOCK, HASH_REMOVE, HASH_STATUS, HASH_UPDATE, HASH_VERIFY, MAIN, Match,
+    Node, REF, RESOLVE, ROOTS, SKILL_INSTALL, match_node, resolve_file_object_path, resolve_node,
 };
 
 /// 第一词是否走对象模式。
@@ -53,7 +53,7 @@ pub(super) fn complete(args: &[String], layout: &PathLayout) -> ResolvedCompleti
     if std::ptr::eq(node, &RESOLVE) {
         return resolve_command_completion(words, layout);
     }
-    if std::ptr::eq(node, &MAIN) {
+    if std::ptr::eq(node, &MAIN) || std::ptr::eq(node, &ALIAS_PREVIEW) {
         // 参数与 `byk <args>` 相同：直接把补全交给主语法。
         return super::resolve_completion(words, layout);
     }

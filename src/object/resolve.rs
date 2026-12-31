@@ -59,8 +59,8 @@ struct ResolveResponse {
     description: Option<String>,
 }
 
-/// 把一次命中的解析结果渲染成 JSON。
-fn response_json(hit: &crate::resolve::LookupMatch) -> Result<String, String> {
+/// 把一次命中的解析结果渲染成 JSON；`alias.preview` 复用同一份字段契约。
+pub(super) fn response_json(hit: &crate::resolve::LookupMatch) -> Result<String, String> {
     let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
 
     let source = hit
@@ -86,8 +86,8 @@ fn response_json(hit: &crate::resolve::LookupMatch) -> Result<String, String> {
     json::pretty_line(&response)
 }
 
-/// 把一段文本按 JSON 字符串输出（带引号与转义）。
-fn json_string(text: &str) -> Result<String, String> {
+/// 把一段文本按 JSON 字符串输出（带引号与转义）；`alias.preview` 共用。
+pub(super) fn json_string(text: &str) -> Result<String, String> {
     json::pretty_line(&text)
 }
 

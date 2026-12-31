@@ -46,6 +46,7 @@ mod tests {
             text.contains("alias.resolve(path: string, ...args: string[])"),
             "{text}"
         );
+        assert!(text.contains("alias.preview(...args: string[])"), "{text}");
         assert!(text.contains("alias.list(limit?: number)"), "{text}");
         assert!(
             text.contains("alias.paths(path?: string, format: text | json = text)"),
