@@ -17,14 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Calls {@code byk -c resolve} and parses its JSON response.
- *
- * Falls back to the 0.12.0 spelling {@code byk -c print resolve --json} so
- * users still on the released CLI keep resolve instead of the raw-command
- * warning. The older bare {@code byk print resolve} form no longer exists —
- * builtins became reachable only through {@code -c} in 0.12.0.
- */
+/** Calls {@code byk -c resolve} and parses its JSON response. */
 final class BykResolve {
 
     record Result(String command, List<String> argv, List<String> sequence,
@@ -33,32 +26,20 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
-        List<String> resolveArgs = new ArrayList<>(List.of("-c", "resolve", "--scope", address.scope()));
+        List<String> args = new ArrayList<>(List.of(binary.toString(), "-c", "resolve", address.scope()));
         if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
-            resolveArgs.add("--");
+            args.add("--");
         }
-        resolveArgs.addAll(address.words());
-        List<String> legacyArgs = new ArrayList<>(List.of("-c", "print", "resolve", "--json", "--scope", address.scope()));
-        legacyArgs.addAll(address.words());
-        List<List<String>> argSets = List.of(resolveArgs, legacyArgs);
-        for (List<String> prefix : argSets) {
-            List<String> args = new ArrayList<>();
-            args.add(binary.toString());
-            args.addAll(prefix);
-            String output = capture(args, cwd, 15);
-            if (output == null) {
-                continue;
-            }
-            try {
-                Result result = parse(output);
-                if (result != null) {
-                    return result;
-                }
-            } catch (RuntimeException ignored) {
-                // not JSON — try the next spelling
-            }
+        args.addAll(address.words());
+        String output = capture(args, cwd, 15);
+        if (output == null) {
+            return null;
         }
-        return null;
+        try {
+            return parse(output);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     static Result parse(String json) {

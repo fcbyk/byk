@@ -142,7 +142,7 @@ def test_api_paths_help(runner):
 
 
 def test_api_complete_lists_aliases(runner):
-    """complete 输出候选，一行一个；首词只有别名，没有文件地址"""
+    """complete 输出候选，一行一个；首词是别名与文件地址"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
     r = runner.run("-c", "completion", "candidates", "")
     assert r.returncode == 0, r.stderr
@@ -150,8 +150,8 @@ def test_api_complete_lists_aliases(runner):
     assert "alpha" in lines
     assert "beta" in lines
     assert "file" not in lines
-    # 文件地址只跟在 `--scope` / `-c file` 之后
-    assert not any("@" in line for line in lines)
+    assert "work@" in lines
+    assert "alias@" in lines
 
 
 def test_api_complete_default_has_no_descriptions(runner):
@@ -168,7 +168,7 @@ def test_api_complete_with_descriptions_flags(runner):
     lines = r.stdout.splitlines()
     assert "--help\tPrint help" in lines
     assert "--version\tPrint version" in lines
-    assert "--scope\tRun aliases from one file only" in lines
+    assert "-c\tRun a builtin command" in lines
 
 
 def test_api_complete_with_descriptions_file_command_verbs(runner):
@@ -209,13 +209,13 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
 
 
 def test_api_complete_scoped_keys(runner):
-    """`--scope` 之后只补该文件的 key，一层一层来"""
+    """文件地址之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
-    r = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "alias@ops")
+    r = runner.run("-c", "completion", "candidates", "--after-space", "alias@ops")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "dev"]
 
-    nested = runner.run("-c", "completion", "candidates", "--after-space", "--scope", "alias@ops", "dev")
+    nested = runner.run("-c", "completion", "candidates", "--after-space", "alias@ops", "dev")
     assert nested.returncode == 0, nested.stderr
     assert nested.stdout.splitlines() == ["start"]
 

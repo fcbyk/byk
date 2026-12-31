@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Breaking Changes
+
+- **Global routing**: `--scope <DOMAIN@NAME>` is removed — `byk --scope work@file key` → `byk work@file key`; a first token containing `@` is the file address, `--scope` is now an unknown option, the `--scope` usage page and domain list are removed, and `-c resolve` takes the file address as its first argument instead of `--scope <file>`
+
 ### Features
 
 - **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `resolve` emits the expanded `sequence` paths

@@ -31,7 +31,7 @@ def test_a_registered_domain_is_addressable(runner, tmp_path):
     added = register(runner, "proj", directory)
     assert added.returncode == 0, added.stderr
 
-    scoped = runner.run("--scope", "proj@run", "dev", cwd=str(tmp_path))
+    scoped = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert scoped.returncode == 0, scoped.stderr
     assert "from-domain" in scoped.stdout
 
@@ -65,10 +65,10 @@ def test_same_name_in_two_domains_is_a_conflict(runner, tmp_path):
     bare = runner.run("dev", cwd=str(tmp_path))
     assert bare.returncode != 0
     assert 'Alias "dev" exists in multiple files' in bare.stderr
-    assert "byk --scope proj@run dev" in bare.stderr
-    assert "byk --scope work@ dev" in bare.stderr
+    assert "byk proj@run dev" in bare.stderr
+    assert "byk work@ dev" in bare.stderr
 
-    exact = runner.run("--scope", "proj@run", "dev", cwd=str(tmp_path))
+    exact = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert exact.returncode == 0, exact.stderr
     assert "from-domain" in exact.stdout
 

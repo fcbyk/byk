@@ -1,4 +1,4 @@
-//! 文件作用域执行：`--scope <domain@file>` 只在一个别名文件里找别名。
+//! 文件作用域执行：`<domain@file>` 文件地址只在一个别名文件里找别名。
 
 use std::io;
 use std::path::PathBuf;
@@ -13,15 +13,40 @@ use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 /// 建议最多给这么多条，再多就是噪声。
 const MAX_SUGGESTIONS: usize = 5;
 
-/// `--scope` 的值 → `(域, 文件名)`；文件名按现有规则校验。
+/// 文件地址 → `(域, 文件名)`；文件名按现有规则校验。
 pub(crate) fn parse_scope(layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
     let (scope, stem) = layout.domains().parse(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
-/// `--scope` 的值 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
+/// 文件地址 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
 pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
     parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
+}
+
+/// 文件地址解析失败时的报错：区分歧义前缀、未知域与格式错误。
+pub(crate) fn scope_error(layout: &PathLayout, value: &str) -> String {
+    if let Some((head, matches)) = layout.domains().ambiguous_prefix(value) {
+        return trf!(
+            "Ambiguous domain {:?}: matches {} (use the full name)",
+            "域名 {:?} 有歧义：匹配 {}（请写全名）",
+            head,
+            matches.join(", ")
+        );
+    }
+    if let Some(head) = layout.domains().unknown_prefix(value) {
+        return trf!(
+            "Unknown domain: {} (available: {})",
+            "未知域：{}（可用：{}）",
+            head,
+            layout.domains().tokens()
+        );
+    }
+    trf!(
+        "Invalid file address: {} (expected DOMAIN@NAME, e.g. work@hello)",
+        "无效文件地址：{}（应为 DOMAIN@NAME，例如 work@hello）",
+        value
+    )
 }
 
 /// 文件作用域查找结果。
@@ -35,7 +60,7 @@ pub enum ScopedLookup {
     },
     /// 命中的是分组：不执行，交给终端列子别名。
     Group {
-        /// 用法行里的路径，形如 `--scope work@ops deploy`。
+        /// 用法行里的路径，形如 `work@ops deploy`。
         path: String,
         children: MergedConfig,
     },
@@ -173,12 +198,12 @@ pub fn resolve_scoped(layout: &PathLayout, file_key: &str, tokens: &[String]) ->
     }
 }
 
-/// 分组页的用法行：`--scope work@ops deploy`；空路径时只剩文件本身。
+/// 分组页的用法行：`work@ops deploy`；空路径时只剩文件本身。
 fn usage_path(file_key: &str, segments: &[String]) -> String {
     if segments.is_empty() {
-        format!("--scope {}", file_key)
+        file_key.to_string()
     } else {
-        format!("--scope {} {}", file_key, segments.join(" "))
+        format!("{} {}", file_key, segments.join(" "))
     }
 }
 

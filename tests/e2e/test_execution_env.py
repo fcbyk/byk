@@ -264,9 +264,9 @@ def test_mode_silent_group_level_inherited(runner):
 
 
 def test_mode_silent_applies_to_scope(runner):
-    """`--scope` 调用同样受 --mode 影响"""
+    """文件地址调用同样受 --mode 影响"""
     runner.prepare_alias_json("env", {"--mode": "silent", "hi": "echo hello"})
-    r = runner.run("--scope", "alias@env", "hi")
+    r = runner.run("alias@env", "hi")
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "hello"
 

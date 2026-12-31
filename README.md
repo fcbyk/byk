@@ -9,7 +9,7 @@ byk has two things and nothing else:
 - `byk <alias...>` — runs an alias
 - `byk -c <builtin>` — runs a built-in command; built-ins are reached only through `-c` and do not occupy alias names
 
-Options: `-h` help, `-V` version, `--scope` one alias file only, `-c` one builtin. One binary, one config format.
+Options: `-h` help, `-V` version, `-c` one builtin. A first word containing `@` is a file address (`work@run`) and runs an alias from that one file. One binary, one config format.
 
 ## Quick Start
 

@@ -327,7 +327,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
 
     ops.write_text("{not json", encoding="utf-8")
     # 目标文件自身的哈希不匹配：解析前就被拦截，不报 JSON 解析错。
-    r = runner.run("--scope", "alias@ops", "build", cwd=str(tmp_path))
+    r = runner.run("alias@ops", "build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert r.stdout == ""
     assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
@@ -337,12 +337,12 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     assert "invalid JSON" not in r.stderr and "Failed to parse" not in r.stderr
 
     # 分组帮助/列表也在加载目标文件前校验并拦截。
-    r = runner.run("--scope", "alias@ops", "-h", cwd=str(tmp_path))
+    r = runner.run("alias@ops", "-h", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch)." in r.stderr
 
     # 其他文件匹配：不受 ops/全局冲突影响。
-    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    r = runner.run("alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "x" in r.stdout
 
@@ -350,7 +350,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     (runner.byk_dir / "alias" / "new.byk.json").write_text(
         json.dumps({"y": "echo y"}), encoding="utf-8"
     )
-    r = runner.run("--scope", "alias@new", "y", cwd=str(tmp_path))
+    r = runner.run("alias@new", "y", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: alias: new.byk.json is not recorded in the lock file." in r.stderr
     assert "The file exists on disk, but the lock file has no record of it." in r.stderr
@@ -359,7 +359,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
 
     # 锁文件被篡改：非 work scope 也拦截。
     lock_file(runner).write_bytes(lock_file(runner).read_bytes() + b" ")
-    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    r = runner.run("alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: the lock file could not be verified." in r.stderr
     assert "It may be missing, invalid, or changed by another program." in r.stderr
@@ -371,7 +371,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     config["lock"] = hashlib.sha256(raw).hexdigest()
     config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
-    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    r = runner.run("alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
 
 
@@ -380,14 +380,14 @@ def test_scope_route_distinguishes_absent_and_deleted_files(runner, tmp_path):
     enable_lock(runner)
 
     # 从未创建过、锁里也没有：不当作完整性冲突，走普通查找报文件不存在。
-    r = runner.run("--scope", "alias@ghost", "x", cwd=str(tmp_path))
+    r = runner.run("alias@ghost", "x", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias file not found: alias@ghost" in r.stderr
     assert "Alias execution blocked" not in r.stderr
 
     # 锁里有记录、磁盘上被删除：报告缺失，而不是修改或篡改。
     (runner.byk_dir / "alias" / "ops.byk.json").unlink()
-    r = runner.run("--scope", "alias@ops", "build", cwd=str(tmp_path))
+    r = runner.run("alias@ops", "build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: alias: ops.byk.json is missing from disk." in r.stderr
     assert "The file is recorded in the lock file but no longer exists on disk." in r.stderr
@@ -407,11 +407,11 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
     work_file.write_text(json.dumps({"local": "echo work-changed"}), encoding="utf-8")
     lock_file(runner).write_text("{bad", encoding="utf-8")
 
-    r = runner.run("--scope", "work@run", "local", cwd=str(tmp_path))
+    r = runner.run("work@run", "local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "work-changed" in r.stdout
 
-    r = runner.run("--scope", "alias@other", "x", cwd=str(tmp_path))
+    r = runner.run("alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: the lock file could not be verified." in r.stderr
 
@@ -435,7 +435,7 @@ def test_lock_excludes_work_from_merged_space_and_unlock_restores(runner, tmp_pa
     assert r.returncode == 1
     assert "Alias not found" in r.stderr
 
-    r = runner.run("--scope", "work@run", "local", cwd=str(tmp_path))
+    r = runner.run("work@run", "local", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "work-local" in r.stdout
 
@@ -474,7 +474,7 @@ def test_non_work_private_alias_semantics_are_preserved(runner, tmp_path):
     assert r.returncode == 1
     r = runner.run("public", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    r = runner.run("--scope", "alias@priv", "secret", cwd=str(tmp_path))
+    r = runner.run("alias@priv", "secret", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert "secret" in r.stdout
 

@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, --scope, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -24,7 +24,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 |---|---|
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
-| `byk --scope <domain@file> <alias...>` | Run an alias from one file only |
+| `byk <domain@file> <alias...>` | Run an alias from one file only |
 | `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `file`, `hash`, `list`, `paths`, `resolve`, `skill` |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup, `byk -c file x` edits files. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
@@ -34,7 +34,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 The merged space is the current directory plus `~/.byk/alias/` (plus registered domains), scanned non-recursively. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk --scope work@run build` — one file only: `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
+- `byk work@run build` — one file only: a first word containing `@` is a file address; `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
 
 ## Alias files
 
@@ -44,7 +44,7 @@ The merged space is the current directory plus `~/.byk/alias/` (plus registered 
 - Leaf value: a command string, a command array (mode tag `0` joins strings with one space, `1` runs directly, `2` runs other aliases in this file in order; omitting the tag defaults to `0`), or an object carrying `--cmd`.
 - Keys cannot contain `@`, `.` or spaces; keys may start with `-` (fixed metadata names such as `--cmd` stay reserved). Root `$schema` is ignored, while other `$`-prefixed names are aliases. A top-level key starting with `-` is called as `byk -- -name`.
 - Link file: the root is a path string, e.g. `"~/proj/web/run.byk.json"`. The link keeps its key and domain prefix; aliases and declarations come from the target.
-- The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `--scope` picks one.
+- The same leaf defined by two files is a conflict: `byk <key>` lists the sources and refuses to run; `byk <domain@file> <key>` picks one.
 
 ## `--` fields
 
@@ -119,7 +119,7 @@ byk -c paths alias-files      # every scanned alias file: key and absolute path
 2. An illegally named file (`aaa.bbb.byk.json`) is skipped without any error.
 3. A leaf and a group at the same path block the whole subtree, including tokens below it.
 4. A missing placeholder value silently disappears — no error.
-5. `--private` only hides aliases from the merged space; `--scope` still reaches them.
+5. `--private` only hides aliases from the merged space; a file address still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
 7. If the integrity hash lock is on (`byk -c hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk -c hash lock --new`; while locked `work@` leaves the merged space.
 

@@ -97,9 +97,9 @@ function hasBykFileSuffix(filename: string): boolean {
 
 // ── Alias lookup ───────────────────────────────────────────────────
 
-/** An alias addressed by a `--scope` file key plus space-separated words. */
+/** An alias addressed by a file key (`DOMAIN@NAME`) plus space-separated words. */
 interface AliasAddress {
-  /** The file key for `--scope`, e.g. `work@run` or `work@` for `.byk.json`. */
+  /** The file key, e.g. `work@run` or `work@` for `.byk.json`. */
   scope: string;
   /** The alias path inside that file, one word per nested group. */
   words: string[];
@@ -123,7 +123,7 @@ function addressText(address: AliasAddress): string {
 /**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips reserved metadata fields (--cmd, --cwd, etc.).
- * @param scope  The file key for `--scope`, e.g. "work@run" or "work@"
+ * @param scope  The file key, e.g. "work@run" or "work@"
  */
 function flattenAliases(
   obj: Record<string, unknown>,
@@ -1041,7 +1041,7 @@ function runAliasTask(address: AliasAddress, cwd: string) {
     cwd,
     env: { [pathEnvKey()]: buildPath() },
   };
-  const command = ['byk', '--scope', address.scope, ...address.words].join(' ');
+  const command = ['byk', address.scope, ...address.words].join(' ');
 
   // PowerShell treats @ as the splat operator — escape every @ with a backtick.
   // cmd.exe, bash, zsh don't need this, and backtick would be literal there.
@@ -1100,44 +1100,31 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/**
- * Call `byk -c resolve --scope <file> <key>` (JSON is the only output) and parse it.
- *
- * Falls back to the older `-c print resolve --json` spelling so a bundled
- * 0.12.0 binary — where `resolve` still lives under the `print` builtin —
- * keeps working. The bare `byk print resolve` form used before was removed in
- * 0.12.0, when builtins became reachable only through `-c`.
- */
+/** Call `byk -c resolve <file> <key>` (JSON is the only output) and parse it. */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   const resolveWords =
     address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
-  const argSets: string[][] = [
-    ['-c', 'resolve', '--scope', address.scope, ...resolveWords],
-    ['-c', 'print', 'resolve', '--json', '--scope', address.scope, ...address.words],
-  ];
-  for (const args of argSets) {
-    let stdout: string;
-    try {
-      const result = spawnSync('byk', args, {
-        cwd,
-        env: { ...process.env, [pathEnvKey()]: buildPath() },
-        encoding: 'utf-8',
-        timeout: 15000,
-        windowsHide: true,
-      });
-      if (result.error || result.status !== 0) continue;
-      stdout = result.stdout;
-    } catch {
-      continue;
-    }
-
-    try {
-      return JSON.parse(stdout) as ResolveResult;
-    } catch {
-      // not JSON — try the next spelling
-    }
+  const args = ['-c', 'resolve', address.scope, ...resolveWords];
+  let stdout: string;
+  try {
+    const result = spawnSync('byk', args, {
+      cwd,
+      env: { ...process.env, [pathEnvKey()]: buildPath() },
+      encoding: 'utf-8',
+      timeout: 15000,
+      windowsHide: true,
+    });
+    if (result.error || result.status !== 0) return null;
+    stdout = result.stdout;
+  } catch {
+    return null;
   }
-  return null;
+
+  try {
+    return JSON.parse(stdout) as ResolveResult;
+  } catch {
+    return null;
+  }
 }
 
 /** CJK ideograph blocks — mirrors `CJK_IDEOGRAPH_RANGES` in Rust. */
@@ -1314,7 +1301,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.
  *
- * Interactive aliases fall back to `byk --scope work@file key`; when the byk
+ * Interactive aliases fall back to `byk work@file key`; when the byk
  * binary predates the resolve request — or is missing entirely — it falls back
  * to running the raw config value. Nothing about this path waits on a byk
  * process.
@@ -1566,7 +1553,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- Commands ---
 
-  // Right-click: precisely run the alias under the cursor (byk --scope work@file key)
+  // Right-click: precisely run the alias under the cursor (byk work@file key)
   context.subscriptions.push(
     vscode.commands.registerCommand('byk.runAtCursor', () => {
       const editor = vscode.window.activeTextEditor;

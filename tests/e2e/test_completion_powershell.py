@@ -59,8 +59,8 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    # 第一词只有别名：内置命令要 `-c` 才进得去
-    assert complete(runner, "byk ") == ["deploy", "destroy", "hello"]
+    # 第一词是别名与文件地址：内置命令要 `-c` 才进得去
+    assert complete(runner, "byk ") == ["deploy", "destroy", "hello", "work@", "alias@"]
 
 
 def test_stops_after_the_first_word(runner):
@@ -81,8 +81,16 @@ def test_completes_group_children_after_space(runner):
     assert complete(runner, "byk web ") == ["deploy", "dev"]
 
 
+def test_completes_file_addresses(runner):
+    """首词文件地址：补到 @ 为止，之后只补该文件的 key"""
+    runner.prepare_alias_json("ops", {"build": "echo b"})
+
+    assert complete(runner, "byk alias@o") == ["alias@ops"]
+    assert complete(runner, "byk alias@ops ") == ["build"]
+
+
 def test_completes_alias_options(runner):
-    assert complete(runner, "byk --s") == ["--scope"]
+    assert complete(runner, "byk --s") == []
     # `--command` 撤了，只剩 `-c`；短选项不按 `--` 前缀补
     assert complete(runner, "byk --c") == []
     # `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们

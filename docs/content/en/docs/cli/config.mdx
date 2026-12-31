@@ -83,7 +83,7 @@ Besides `work@` and `alias@`, any directory can be registered as a domain and ad
 ```bash
 byk -c config set --new domains.proj.path ~/work/proj  # the directory must exist
 
-byk --scope proj@run dev                     # `dev` from run.byk.json in proj
+byk proj@run dev                           # `dev` from run.byk.json in proj
 byk -c config set domains.proj.merge true  # also answer bare lookups
 byk -c config list                         # root, file count, merge
 byk -c config unset domains.proj           # unregister; files stay on disk
@@ -91,7 +91,7 @@ byk -c config unset domains.proj           # unregister; files stay on disk
 
 The middle segment is the domain name; the last one is its field: `domains.<name>.path` / `.merge`. A name starts with a lowercase letter, then lowercase letters, digits, `-` or `_`; `work` is reserved. Without `--new` the domain must already be registered — a typo fails right away instead of quietly creating an empty domain.
 
-**Merging**: a newly registered domain stays **out** of bare lookups; its files are reachable through `--scope <domain>@<file>` only. `set domains.<name>.merge true` lets `byk <key>` find them too. Once in the merged space, every file domain has the same standing as `work` and `alias`: groups are unioned, and a leaf defined by more than one file becomes a conflict that blocks bare calls until you pick a file with `--scope`.
+**Merging**: a newly registered domain stays **out** of bare lookups; its files are reachable through `<domain>@<file>` only. `set domains.<name>.merge true` lets `byk <key>` find them too. Once in the merged space, every file domain has the same standing as `work` and `alias`: groups are unioned, and a leaf defined by more than one file becomes a conflict that blocks bare calls until you pick a file with a file address.
 
 **Roots**: `~` expands, and the directory must already exist — a typo fails right away instead of leaving a domain that silently holds nothing. `path` is required: `unset domains.<name>.path` is refused, and `unset domains.<name>` unregisters the domain.
 

@@ -125,8 +125,8 @@ export const i18nSource = {
     en: 'No guessing conflicts',
   },
   homeWhy2BodyA: {
-    zh: '同一个叶子被两个文件定义时不会替你挑一个——列出全部来源并拒绝执行，要指定就加',
-    en: 'A leaf defined by two files is never picked for you — every source is listed and the call is refused; to choose one, add',
+    zh: '同一个叶子被两个文件定义时不会替你挑一个——列出全部来源并拒绝执行，要指定就把文件地址写在最前面：',
+    en: 'A leaf defined by two files is never picked for you — every source is listed and the call is refused; to choose one, put the file address first:',
   },
   homeWhy2BodyB: {
     zh: '。',

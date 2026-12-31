@@ -46,7 +46,7 @@ Some files belong to a single script and shouldn't show up under a merged-space 
 
 ```bash
 byk dev                  # not found
-byk --scope work@run dev # the only way to call it
+byk work@run dev         # the only way to call it
 ```
 
 ### Make It Available in Your Home Directory
@@ -60,9 +60,9 @@ A plain `cp run.byk.json ~/.byk/alias/` works too. Files under `~/.byk/alias/` a
 
 ### Going Further
 
-- [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, file scope
+- [Alias Configuration](./config.mdx) — fields, inheritance, conflicts, file addresses
 - [Placeholders](./placeholders.mdx) — placeholder syntax and argument consumption rules
-- [Overview](/docs/cli/commands) — `-h` / `-V` / `--scope`, alias lookup, reserved words
+- [Overview](/docs/cli/commands) — `-h` / `-V` / file addresses, alias lookup, reserved words
 - [File](/docs/cli/file) — `byk -c file <target> <command>`: edit an alias file
 - [Resolve](/docs/cli/resolve) — `byk -c resolve`: what an alias would run, without running it
 

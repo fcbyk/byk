@@ -251,7 +251,7 @@ fn note_for(name: &str, merge: bool) -> String {
     if name == DEFAULT_DOMAIN {
         parts.push(tr!("default domain (root changeable)", "默认域（根可改）").to_string());
     } else if !merge {
-        parts.push(tr!("file-scoped calls only", "仅限 --scope 调用").to_string());
+        parts.push(tr!("file-scoped calls only", "仅限文件地址调用").to_string());
     }
     parts.join(", ")
 }

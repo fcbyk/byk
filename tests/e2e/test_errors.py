@@ -44,21 +44,21 @@ def test_unknown_alias_reports_and_exits_1(runner):
 
 
 def test_scope_missing_file(runner):
-    r = runner.run("--scope", "work@nofile", "build")
+    r = runner.run("work@nofile", "build")
     assert r.returncode == 1
     assert "Alias file not found" in r.stderr
 
 
 def test_scope_missing_key(runner):
     runner.prepare_alias_json("known", {"other": "echo x"})
-    r = runner.run("--scope", "alias@known", "build")
+    r = runner.run("alias@known", "build")
     assert r.returncode == 1
     assert "Alias not found in alias@known: build" in r.stderr
 
 
 def test_scope_reports_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("--scope", "alias@broken", "build")
+    r = runner.run("alias@broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
@@ -74,19 +74,19 @@ def test_run_accepts_dollar_and_dash_prefixed_aliases(runner):
         },
     )
 
-    r = runner.run("--scope", "alias@ops", "$custom")
+    r = runner.run("alias@ops", "$custom")
     assert r.returncode == 0, r.stderr
     assert "custom" in r.stdout
 
-    dash = runner.run("--scope", "alias@ops", "--dash")
+    dash = runner.run("alias@ops", "--dash")
     assert dash.returncode == 0, dash.stderr
     assert "dash" in dash.stdout
 
-    missing = runner.run("--scope", "alias@ops", "--custom")
+    missing = runner.run("alias@ops", "--custom")
     assert missing.returncode == 1
     assert "Alias not found in alias@ops: --custom" in missing.stderr
 
-    ok = runner.run("--scope", "alias@ops", "build")
+    ok = runner.run("alias@ops", "build")
     assert ok.returncode == 0, ok.stderr
     assert "hi" in ok.stdout
 

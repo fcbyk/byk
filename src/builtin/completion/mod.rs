@@ -654,6 +654,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let real = temp.path().join("zshrc");
         std::fs::write(&real, "x\n").unwrap();
+        #[cfg(unix)]
         let link = temp.path().join(".zshrc");
         #[cfg(unix)]
         std::os::unix::fs::symlink(&real, &link).unwrap();

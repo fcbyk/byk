@@ -36,8 +36,8 @@ impl UsageError {
     pub(crate) fn render(&self, token: &str, layout: &PathLayout) -> String {
         match self {
             Self::UnknownVerb(verb) => trf!(
-                "{}\nHint: to run an alias from this file, use --scope {} <key>",
-                "{}\n提示：要运行这个文件里的别名，请用 --scope {} <key>",
+                "{}\nHint: to run an alias from this file, use {} <key>",
+                "{}\n提示：要运行这个文件里的别名，请用 {} <key>",
                 unknown_verb_message(verb),
                 token
             ),

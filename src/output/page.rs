@@ -1,9 +1,8 @@
-//! `byk` 的三页输出：整页帮助、`--scope` 用法、直接执行分组时的子别名清单。
+//! `byk` 的两页输出：整页帮助、直接执行分组时的子别名清单。
 //!
 //! 裸 `byk` 与 `-h` 输出一字不差。内容随目录与机器变化，都要扫别名文件，
 //! 所以这一页不是常量。只打快照，不刷新、不发网络请求——管道里跑同样安全。
 //! 顶部的框在本模块的 [`super::banner`]，条目渲染与 `byk <group>` 共用 [`super::list`]。
-//! 域清单不在这里：域只是 `--scope` 的取值，跟着那个选项一起出现。
 
 use colored::Colorize;
 
@@ -11,14 +10,13 @@ use super::banner;
 use super::list;
 use super::table;
 use crate::i18n::{Text, tr, trf};
-use crate::model::{DEFAULT_DOMAIN, MergedConfig, PathLayout, domain_description};
+use crate::model::{MergedConfig, PathLayout};
 use crate::resolve;
 use crate::utils::display;
-use crate::utils::path::display_path;
 
 const USAGE: Text = Text::new(
-    "byk [OPTIONS] [ALIAS [SUB_ALIAS]...] [ARGS]...",
-    "byk [选项] [别名 [子别名]...] [参数]...",
+    "byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]...",
+    "byk [选项] [DOMAIN@NAME] [别名 [子别名]...] [参数]...",
 );
 
 pub fn run(layout: &PathLayout) -> i32 {
@@ -73,52 +71,9 @@ fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String
     lines
 }
 
-/// `byk --scope` 没跟文件：这个选项的用法，加上它能取的值。
-///
-/// 域清单只在这里出现：`-h` 里没有它，域已经只是 `--scope` 的取值。
-pub(crate) fn render_scope_usage(layout: &PathLayout) -> i32 {
-    for line in scope_page(layout) {
-        println!("{line}");
-    }
-    1
-}
-
-fn scope_page(layout: &PathLayout) -> Vec<String> {
-    let domains = domain_rows(layout);
-    let label_width = domains
-        .iter()
-        .map(|(label, _)| label.len())
-        .max()
-        .unwrap_or(0);
-    let terminal_width = display::get_terminal_width() as usize;
-
-    let mut lines = vec![String::new()];
-    lines.extend(table::usage_lines(
-        tr!(
-            "byk --scope <DOMAIN@NAME> [ALIAS [SUB_ALIAS]...] [ARGS]...",
-            "byk --scope <DOMAIN@NAME> [别名 [子别名]...] [参数]..."
-        ),
-        terminal_width,
-    ));
-    lines.push(String::new());
-    lines.push(tr!("Domains:", "域:").green().bold().to_string());
-    lines.extend(table::two_column(&domains, label_width, terminal_width));
-    lines.push(String::new());
-    lines.push(
-        tr!(
-            "Aliases come from that file only; without --scope, from the merged space.",
-            "别名只来自该文件；不带 --scope 时来自合并空间。"
-        )
-        .into(),
-    );
-    lines.push(String::new());
-
-    lines
-}
-
 /// `byk -c` 没跟命令名：这个选项的用法，加上内置命令表。
 ///
-/// 与 `--scope` 那页同构，但没给名字不是错误——这一页是来找「有什么」的，退出码 0。
+/// 没给名字不是错误——这一页是来找「有什么」的，退出码 0。
 /// 命令表由调用方传进来，output 不认识 builtin。
 pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
     for line in command_page(commands) {
@@ -160,49 +115,11 @@ fn option_rows() -> Vec<(String, String)> {
     [
         ("--version, -V", tr!("Print version", "打印版本")),
         ("--help, -h", tr!("Print help", "打印帮助")),
-        (
-            "--scope <DOMAIN@NAME>",
-            tr!("Run aliases from one file only", "只在一个文件里运行别名"),
-        ),
         ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
     .collect()
-}
-
-/// `Domains:` 的每一行：`work` 与注册域，与寻址顺序一致。
-///
-/// 注册域写它的根目录，比一句抽象描述有用；默认域仍写那句话，除非根被改到了别处——
-/// 那时再说 "under the CLI home" 就是在撒谎。不参与合并的注册域标 `(file-scoped)`，
-/// 解释下面为什么要按文件寻址才能拿到它的别名；`work` / `alias` 天生合并，不用标。
-fn domain_rows(layout: &PathLayout) -> Vec<(String, String)> {
-    let mut rows = vec![(label("work"), domain_description("work", false).to_string())];
-
-    for domain in layout.domains().iter() {
-        let mut description = if domain.name == DEFAULT_DOMAIN && !alias_root_moved(layout) {
-            domain_description(DEFAULT_DOMAIN, true).to_string()
-        } else {
-            display_path(&domain.root)
-        };
-        if !domain.merge {
-            description.push_str(tr!(" (file-scoped)", "（仅限 --scope 调用）"));
-        }
-        rows.push((label(&domain.name), description));
-    }
-
-    rows
-}
-
-/// 域名后接 `@<name>`：`@` 是域名与文件名的分隔符，单独列域时也得带上。
-fn label(name: &str) -> String {
-    format!("{name}@<name>")
-}
-
-/// 默认域的根被改到别处才算覆盖：写回同一个值不该改变这一页。
-fn alias_root_moved(layout: &PathLayout) -> bool {
-    let default_root = layout.root_dir.join(DEFAULT_DOMAIN);
-    layout.domains().root(DEFAULT_DOMAIN) != Some(default_root.as_path())
 }
 
 /// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
@@ -263,6 +180,7 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::DEFAULT_DOMAIN;
     use std::path::Path;
 
     fn strip_ansi(s: &str) -> String {
@@ -292,12 +210,6 @@ mod tests {
         PathLayout::from_dirs(root.to_path_buf(), root.join(DEFAULT_DOMAIN))
     }
 
-    /// 写一份设置文件，供 `from_dirs` 读入域表。
-    fn write_config(root: &Path, document: &str) {
-        std::fs::create_dir_all(root.join("cli")).unwrap();
-        std::fs::write(root.join("cli").join("byk.config.json"), document).unwrap();
-    }
-
     fn plain(lines: &[String]) -> Vec<String> {
         lines.iter().map(|line| strip_ansi(line)).collect()
     }
@@ -324,7 +236,6 @@ mod tests {
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
-        // 域清单搬到了 `--scope` 那一页，帮助页里不该再出现
         assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
     }
 
@@ -339,18 +250,6 @@ mod tests {
         assert!(lines[lines.len() - 2].contains("Run a builtin command"));
         // 末尾仍留一个空行：提示符不贴着最后一条选项
         assert_eq!(lines.last().unwrap(), "");
-    }
-
-    #[test]
-    fn scope_page_lists_the_domains_it_accepts() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = layout_at(tmp.path());
-        let lines = plain(&scope_page(&layout));
-
-        assert!(lines[1].starts_with("Usage: byk --scope <DOMAIN@NAME>"));
-        assert!(position(&lines, "Domains:") > 1);
-        assert!(lines.iter().any(|line| line.starts_with("  work@<name>")));
-        assert!(lines.iter().any(|line| line.starts_with("  alias@<name>")));
     }
 
     #[test]
@@ -383,62 +282,6 @@ mod tests {
         assert_eq!(lines[0], "");
         assert!(lines[2].starts_with("BYK v"));
         assert!(lines.iter().any(|line| line.starts_with("Usage: byk")));
-    }
-
-    #[test]
-    fn domain_rows_cover_the_builtins_in_address_order() {
-        let tmp = tempfile::tempdir().unwrap();
-        let layout = layout_at(tmp.path());
-        let labels: Vec<String> = domain_rows(&layout)
-            .into_iter()
-            .map(|(label, _)| label)
-            .collect();
-
-        assert_eq!(labels, ["work@<name>", "alias@<name>"]);
-    }
-
-    #[test]
-    fn registered_domains_show_their_path() {
-        let tmp = tempfile::tempdir().unwrap();
-        let proj = tmp.path().join("proj");
-        std::fs::create_dir(&proj).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"proj": {{"path": "{}"}}}}}}"#,
-                // 正斜杠才是落盘形态：Windows 反斜杠会在 JSON 里被当成转义符
-                display_path(&proj)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        assert_eq!(rows[1].0, "alias@<name>");
-        assert_eq!(rows[1].1, "Alias files under the CLI home");
-        assert_eq!(rows[2].0, "proj@<name>");
-        assert_eq!(rows[2].1, format!("{} (file-scoped)", display_path(&proj)));
-        assert_eq!(rows.len(), 3);
-    }
-
-    #[test]
-    fn moving_the_default_domain_switches_it_to_a_path() {
-        let tmp = tempfile::tempdir().unwrap();
-        let moved = tmp.path().join("dotfiles");
-        std::fs::create_dir(&moved).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"alias": {{"path": "{}"}}}}}}"#,
-                display_path(&moved)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        assert_eq!(rows[1].0, "alias@<name>");
-        assert_eq!(rows[1].1, display_path(&moved));
     }
 
     #[test]
@@ -509,10 +352,7 @@ mod tests {
                 .and_then(|line| line.find(needle))
                 .unwrap()
         };
-        assert_eq!(
-            column("Print version"),
-            column("Run aliases from one file only")
-        );
+        assert_eq!(column("Print version"), column("Run a builtin command"));
     }
 
     /// 造一份只含顶层叶子的合并空间，供别名段的测试用。
@@ -591,35 +431,5 @@ mod tests {
             plain(&alias_lines(&merged)),
             vec!["Aliases:", "  file    echo hi", "  sprout  echo hi"]
         );
-    }
-
-    #[test]
-    fn domains_outside_the_merged_space_are_marked() {
-        let tmp = tempfile::tempdir().unwrap();
-        let loose = tmp.path().join("loose");
-        let joined = tmp.path().join("joined");
-        std::fs::create_dir(&loose).unwrap();
-        std::fs::create_dir(&joined).unwrap();
-        write_config(
-            tmp.path(),
-            &format!(
-                r#"{{"domains": {{"loose": "{}", "joined": {{"path": "{}", "merge": true}}}}}}"#,
-                display_path(&loose),
-                display_path(&joined)
-            ),
-        );
-
-        let layout = layout_at(tmp.path());
-        let rows = domain_rows(&layout);
-
-        let row = |name: &str| {
-            rows.iter()
-                .find(|(label, _)| label == &format!("{name}@<name>"))
-                .map(|(_, desc)| desc.clone())
-                .unwrap()
-        };
-        assert!(row("loose").ends_with("(file-scoped)"), "{}", row("loose"));
-        assert!(!row("joined").contains("file-scoped"));
-        assert!(!row("alias").contains("file-scoped"));
     }
 }

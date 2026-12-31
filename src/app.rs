@@ -3,7 +3,7 @@
 use crate::alias;
 use crate::builtin;
 use crate::cli::{Cli, Route};
-use crate::i18n::{tr, trf};
+use crate::i18n::trf;
 use crate::integrity;
 use crate::model::{PathLayout, build_file_key};
 use crate::outcome::{CommandResult, Outcome};
@@ -22,8 +22,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
             None => output::version::run(),
         },
 
-        // `--scope` 换掉查找的根：给了文件就只查它，没给就报用法。
-        Route::ScopeUsage => output::page::render_scope_usage(layout),
+        // 首词是文件地址：换掉查找的根，只查这一个文件。
         Route::Scope { file, args } => match resolve::parse_scope(layout, file) {
             Some((scope, stem)) => {
                 let check = integrity::check_scope(layout, &scope, &stem);
@@ -36,14 +35,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
                 }
             }
             None => {
-                eprintln!(
-                    "{}",
-                    trf!(
-                        "Invalid scope: {} (expected DOMAIN@NAME, e.g. work@hello)",
-                        "无效作用域：{}（应为 DOMAIN@NAME，例如 work@hello）",
-                        file
-                    )
-                );
+                eprintln!("{}", resolve::scope_error(layout, file));
                 1
             }
         },
@@ -51,16 +43,6 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         // `-c` 是内置命令的唯一入口，名字不命中就报错，回落由 `builtin` 自己拒绝。
         Route::CommandUsage => output::page::render_command_usage(&builtin::all()),
         Route::Command { name, args } => finish(builtin::run(name, args, layout)),
-        Route::Conflict => {
-            eprintln!(
-                "{}",
-                tr!(
-                    "--scope and -c cannot be combined",
-                    "--scope 与 -c 不能同时使用"
-                )
-            );
-            1
-        }
 
         Route::UnknownOption { option } => {
             eprintln!("{}", trf!("Unknown option: {}", "未知选项：{}", option));

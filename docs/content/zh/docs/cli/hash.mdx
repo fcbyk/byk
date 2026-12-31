@@ -67,11 +67,11 @@ byk -c hash lock --new --yes                        # 接受当前内容，重�
 - `byk -h` / 裸 `byk`：只用于渲染 `Hash:` 行；锁文件校验失败时短路，不计算总哈希。
 - `byk -c hash verify`：完整校验。
 - **全局合并空间路由**（`Route::Alias`，任何裸别名或分组调用）：进入路由即完整校验，**不先查找别名、不先解析别名文件**；不通过就拦截并退出 1，分组帮助/列表同样适用。
-- **`--scope` 非 `work` 路由**：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。磁盘与锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found`。
-- **`--scope work@...`**：任何情况都不校验、不拦截，直接加载。
-- `--scope` 值本身非法时照旧报 `Invalid scope`，不进入校验。
+- **文件地址非 `work` 路由**（`Route::Scope`）：在加载和解析目标别名文件之前，只校验锁文件防篡改与目标文件自身（链接文件含目标）的哈希；不计算总哈希、不检查其他文件或 `domains` 配置，也不先判断目标是叶子还是分组。磁盘与锁文件都没有目标文件时不拦截，交给普通查找报 `Alias file not found`。
+- **`work@...` 文件地址**：任何情况都不校验、不拦截，直接加载。
+- 文件地址本身非法时照旧报 `Invalid file address` / `Unknown domain` / `Ambiguous domain`，不进入校验。
 
-锁开启后，`work@` 整体退出全局合并空间：裸别名查找、`-h` 别名列表、`byk -c list` 与补全都不含当前目录的 `work@` 文件；`--scope work@...` 仍可精确调用，`unlock` 后恢复。非 `work` 域的 `--private` 保留原语义。
+锁开启后，`work@` 整体退出全局合并空间：裸别名查找、`-h` 别名列表、`byk -c list` 与补全都不含当前目录的 `work@` 文件；`work@...` 文件地址仍可精确调用，`unlock` 后恢复。非 `work` 域的 `--private` 保留原语义。
 
 ### `-h` 的 Hash 行
 
@@ -117,7 +117,7 @@ If the lock file or the lock setting was changed legitimately, run `byk -c hash 
 To disable the lock, run `byk -c hash unlock`.
 ```
 
-`--scope` 非 `work` 拦截时同样是简洁说明，不输出完整差异：
+文件地址非 `work` 拦截时同样是简洁说明，不输出完整差异：
 
 ```text
 Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).

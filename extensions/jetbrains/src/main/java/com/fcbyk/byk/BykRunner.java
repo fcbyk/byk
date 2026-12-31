@@ -145,13 +145,13 @@ final class BykRunner {
     }
 
     private static void runBykInConsole(Project project, BykAliases.Address address, Path fileDir, Path binary) {
-        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "--scope", address.scope());
+        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), address.scope());
         for (String word : address.words()) {
             commandLine.addParameter(word);
         }
         commandLine.withWorkDirectory(fileDir.toFile());
         commandLine.withEnvironment(shellEnvironment());
-        runInConsole(project, address.label(), "byk --scope " + address.label(), commandLine, null);
+        runInConsole(project, address.label(), "byk " + address.label(), commandLine, null);
     }
 
     private static void runDirectInConsole(Project project, String command, Path cwd, List<String> paths,

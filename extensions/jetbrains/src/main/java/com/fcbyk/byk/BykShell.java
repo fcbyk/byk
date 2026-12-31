@@ -10,7 +10,7 @@ final class BykShell {
     static String command(String shellPath, String executable, String scope, List<String> words) {
         StringBuilder command = new StringBuilder();
         command.append(quote(executable, shellPath))
-                .append(" --scope ")
+                .append(' ')
                 .append(quote(scope, shellPath));
         for (String word : words) {
             command.append(' ').append(quote(word, shellPath));

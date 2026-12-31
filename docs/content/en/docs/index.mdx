@@ -49,27 +49,27 @@ Run it:
 byk hello
 ```
 
-`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with `--scope`.
+`*.byk.json` files in the current directory are merged in by default, on equal footing with the alias directory — `cd` into a project and its aliases just work, no declaration required. Groups are unioned across files; a leaf defined by two files is a conflict, shown as `multiple sources #clash` and blocked for bare calls until you pick a file with a file address.
 
-To look aliases up in one file only, add `--scope <domain@file>` (`work@` is the current directory, `alias@` the alias directory):
+To look aliases up in one file only, put its file address `<domain@file>` first (`work@` is the current directory, `alias@` the alias directory):
 
 ```bash
-byk --scope work@hello hello
+byk work@hello hello
 ```
 
-The path after `--scope` is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory, and `byk --scope` without a file lists every domain. If a subtree should only be reachable through `--scope` and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
+The path after the file address is addressed with spaces, exactly like the merged space (longest prefix, stop at a leaf); only the root changes. A bare `work@` addresses the anonymous `.byk.json` in the current directory. If a subtree should only be reachable through a file address and never appear under the merged path, add `"--private": true` there. See [Alias Configuration - Visibility](/docs/alias/config#visibility).
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `--scope` / `-c`, otherwise it is always an alias path
-2. `--scope` consumes its value (`domain@file`); everything after it is looked up in that one file — `-c` consumes the command name, and what follows belongs to that built-in command
+1. byk looks at the first token only: `-h` / `-V` / `-c`, otherwise a file address when it contains `@`, or an alias path
+2. `-c` consumes the command name, and what follows belongs to that built-in command; a file address (`domain@file`) as the first token looks up everything after it in that one file
 3. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 4. Variables (`${byk_dir}` / `${file_dir}` and `--var`) are substituted, then argument placeholders are resolved
 5. The command executes under `--cwd`; on a miss, candidates are listed and byk exits 1
 
 ## Where to Read Next
 
-- [Overview](/docs/cli/commands) — options, alias lookup, `--scope`, built-in commands, and match order
+- [Overview](/docs/cli/commands) — options, alias lookup, file addresses, built-in commands, and match order
 - [Check](/docs/cli/check) — `byk -c check`: alias file diagnostics that exit 1 on problems
 - [File](/docs/cli/file) — `byk -c file <target> <command>`: edit one alias file
 - [List](/docs/cli/list) — `byk -c list [COUNT]`: every alias in the merged space
@@ -80,5 +80,5 @@ The path after `--scope` is addressed with spaces, exactly like the merged space
 - [Completion](/docs/cli/completion) — `byk -c completion`: install completion and print registration scripts
 - [Curl](/docs/cli/curl) — `byk -c curl`: run the system curl with byk's proxy selection
 - [Quick Start](/docs/alias/start) — write your first alias file in three minutes
-- [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file scope
+- [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file addresses
 - [Placeholders](/docs/alias/placeholders) — placeholder syntax and argument consumption rules

@@ -46,7 +46,7 @@ byk deploy            # 交互：先问 env，确认后再执行
 
 ```bash
 byk dev                          # 找不到
-byk --scope work@run dev         # 只能这样用
+byk work@run dev                 # 只能这样用
 ```
 
 ### 想让它在家目录也能用
@@ -60,9 +60,9 @@ byk dev
 
 ### 进阶
 
-- [别名配置](./config.mdx) — 字段、继承、冲突、文件作用域
+- [别名配置](./config.mdx) — 字段、继承、冲突、文件地址
 - [参数处理](./placeholders.mdx) — 占位符与参数消耗规则
-- [概述](/docs/cli/commands) — `-h` / `-V` / `--scope`、别名查找与保留字
+- [概述](/docs/cli/commands) — `-h` / `-V` / 文件地址、别名查找与保留字
 - [File](/docs/cli/file) — `byk -c file <目标> <命令>`：改别名文件、设置与 shell
 - [Resolve](/docs/cli/resolve) — `byk -c resolve`：别名会执行什么，但不执行
 

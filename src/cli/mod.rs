@@ -3,25 +3,22 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`--scope`、`-c`、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`-c`、文件地址、别名。
 ///
-/// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余一律是别名。
+/// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余是别名或文件地址。
+/// 文件地址靠 `@` 识别——别名 key 禁止 `@`，所以首词含 `@` 不可能是合法别名。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Route {
     /// `byk` / `byk -h`；`extra` 是选项后多写的词，由调用方拒绝。
     Help { extra: Vec<String> },
     /// `byk -V`；`extra` 同上。
     Version { extra: Vec<String> },
-    /// `byk --scope` 没跟文件：打域清单与这个选项的用法。
-    ScopeUsage,
-    /// `--scope <file>` 换掉查找的根，其余词交给别名。
+    /// `byk <DOMAIN@NAME> ...`：第一个词是文件地址，其余词只在该文件里查找。
     Scope { file: String, args: Vec<String> },
     /// `byk -c` 没跟命令名：打内置命令表与这个选项的用法。
     CommandUsage,
     /// `-c <name>`：名字只在内置命令表里找，不回落到别名。
     Command { name: String, args: Vec<String> },
-    /// 两个带值的全局选项同时出现：`--scope` 与 `-c` 都指定在哪运行，互斥。
-    Conflict,
     /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
     UnknownOption { option: String },
     /// 默认路由：合并空间按空格寻址。
@@ -50,25 +47,8 @@ impl Cli {
             Some("-h" | "--help") => Route::Help {
                 extra: args[1..].to_vec(),
             },
-            // 带值的全局选项：值以 `-` 开头不是文件名，按没给值处理，
-            // 免得 `byk --scope --help` 变成一条查文件的错误。
-            Some("--scope") => match args.get(1) {
-                Some(value) if !value.starts_with('-') => match args.get(2).map(String::as_str) {
-                    Some("-c") => Route::Conflict,
-                    Some("--") => Route::Scope {
-                        file: value.clone(),
-                        args: args[3..].to_vec(),
-                    },
-                    _ => Route::Scope {
-                        file: value.clone(),
-                        args: args[2..].to_vec(),
-                    },
-                },
-                _ => Route::ScopeUsage,
-            },
-            // 和 `--scope` 同一套取值规矩：以 `-` 开头的不是命令名，按没给处理。
+            // 以 `-` 开头的不是命令名，按没给处理。
             Some("-c") => match args.get(1).map(String::as_str) {
-                Some("--scope") => Route::Conflict,
                 Some("--") => match args.get(2) {
                     Some(name) if !name.starts_with('-') => Route::Command {
                         name: name.clone(),
@@ -85,6 +65,18 @@ impl Cli {
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
             },
+            // 首词含 `@` 即文件地址；地址后的 `--` 与 `-c <name> --` 一样只是分隔符。
+            Some(word) if word.contains('@') => {
+                let rest = &args[1..];
+                let args = match rest.first().map(String::as_str) {
+                    Some("--") => rest[1..].to_vec(),
+                    _ => rest.to_vec(),
+                };
+                Route::Scope {
+                    file: word.to_string(),
+                    args,
+                }
+            }
             Some(_) => Route::Alias {
                 words: args.to_vec(),
             },
@@ -134,32 +126,54 @@ mod tests {
     }
 
     #[test]
-    fn scope_takes_one_value_and_leaves_the_rest() {
+    fn address_in_the_first_token_routes_to_one_file() {
         assert_eq!(
-            parse(&["--scope", "work@hello", "aaa", "bbb"]),
+            parse(&["work@hello", "aaa", "bbb"]),
             Route::Scope {
                 file: "work@hello".into(),
                 args: vec!["aaa".into(), "bbb".into()],
             }
         );
-    }
-
-    #[test]
-    fn scope_without_value_is_usage() {
-        assert_eq!(parse(&["--scope"]), Route::ScopeUsage);
-    }
-
-    #[test]
-    fn scope_value_that_looks_like_an_option_is_usage() {
-        assert_eq!(parse(&["--scope", "--help"]), Route::ScopeUsage);
-    }
-
-    #[test]
-    fn scope_is_not_recognized_after_the_first_token() {
+        // 地址后的 `--` 只是分隔符，不进入别名路径
         assert_eq!(
-            parse(&["hello", "--scope", "work@hello"]),
+            parse(&["alias@ops", "--", "dev", "build"]),
+            Route::Scope {
+                file: "alias@ops".into(),
+                args: vec!["dev".into(), "build".into()],
+            }
+        );
+        assert_eq!(
+            parse(&["work@"]),
+            Route::Scope {
+                file: "work@".into(),
+                args: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn at_sign_after_the_first_token_is_an_argument() {
+        assert_eq!(
+            parse(&["hello", "work@hello"]),
             Route::Alias {
-                words: vec!["hello".into(), "--scope".into(), "work@hello".into()]
+                words: vec!["hello".into(), "work@hello".into()]
+            }
+        );
+    }
+
+    #[test]
+    fn scope_option_is_gone() {
+        assert_eq!(
+            parse(&["--scope", "work@hello"]),
+            Route::UnknownOption {
+                option: "--scope".into()
+            }
+        );
+        assert_eq!(
+            parse(&["-c", "resolve", "--scope", "work@hello"]),
+            Route::Command {
+                name: "resolve".into(),
+                args: vec!["--scope".into(), "work@hello".into()],
             }
         );
     }
@@ -198,6 +212,13 @@ mod tests {
             parse(&["--", "hello", "--help"]),
             Route::Alias {
                 words: vec!["hello".into(), "--help".into()]
+            }
+        );
+        // `--` 之后按字面别名处理，不识别文件地址
+        assert_eq!(
+            parse(&["--", "work@hello"]),
+            Route::Alias {
+                words: vec!["work@hello".into()]
             }
         );
     }
@@ -247,7 +268,7 @@ mod tests {
     #[test]
     fn command_option_without_a_name_is_usage() {
         assert_eq!(parse(&["-c"]), Route::CommandUsage);
-        // 值以 `-` 开头按没给处理，与 `--scope --help` 同一套规矩
+        // 值以 `-` 开头按没给处理
         assert_eq!(parse(&["-c", "--help"]), Route::CommandUsage);
         assert_eq!(parse(&["-c", "-c"]), Route::CommandUsage);
     }
@@ -260,22 +281,6 @@ mod tests {
             Route::Command {
                 name: "nope".into(),
                 args: vec![],
-            }
-        );
-    }
-
-    #[test]
-    fn command_and_scope_are_mutually_exclusive() {
-        assert_eq!(
-            parse(&["--scope", "work@hello", "-c", "print"]),
-            Route::Conflict
-        );
-        assert_eq!(parse(&["-c", "--scope", "work@hello"]), Route::Conflict);
-        // 别名参数里出现 `-c` 不算冲突：选项只在第一个 token 识别
-        assert_eq!(
-            parse(&["hello", "-c", "print"]),
-            Route::Alias {
-                words: vec!["hello".into(), "-c".into(), "print".into()]
             }
         );
     }

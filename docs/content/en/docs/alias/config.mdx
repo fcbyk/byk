@@ -1,6 +1,6 @@
 ---
 title: Alias Configuration
-description: Field definitions, inheritance rules, file organization, conflicts, visibility, and file-scope execution for aliases
+description: Field definitions, inheritance rules, file organization, conflicts, visibility, and file-address execution for aliases
 ---
 
 import { Tab, Tabs } from '@rspress/core/theme';
@@ -87,7 +87,7 @@ byk 开发 测试
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
 | `--recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
-| `--private` | boolean | Keep this subtree out of the merged space, reachable only through `--scope` (inheritable), defaults to `false` — see [Visibility](#visibility) |
+| `--private` | boolean | Keep this subtree out of the merged space, reachable only through a file address (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `--clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
 
 :::note
@@ -156,7 +156,7 @@ byk commit msg "fix bug" -a --amend
 
 #### Sequence arrays
 
-When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk --scope <this file> <target>` call.
+When the first element is the parsing mode tag `2`, the remaining elements are **alias paths in this file**, run in order; each target starts an independent byk child process, equivalent to a normal `byk <this file> <target>` call.
 
 ```json title="dev.byk.json"
 {
@@ -637,7 +637,7 @@ The link file gives up its own identity: the `work@` / `alias@` prefix and its k
 
 ```bash
 byk build           # runs node build.js inside ~/proj/web
-byk --scope alias@ops build # goes through the link's key
+byk alias@ops build # goes through the link's key
 ```
 
 | Rule | Behavior |
@@ -646,7 +646,7 @@ byk --scope alias@ops build # goes through the link's key
 | Target format | Must be a `*.byk.json` with a valid name (letters, digits, `-`, `_` or CJK ideographs); `link` refuses anything else and the scan skips it |
 | One level | The target may not itself be a string; that is an error and the file is skipped |
 | Identity | Key and `work@` / `alias@` prefix come from the link; everything else from the target |
-| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving `--scope` only |
+| `--private` | Still honoured: a target with `true` pulls the link out of the merged namespace, leaving a file address only |
 
 :::note
 A missing target or broken JSON only skips that one file — other aliases keep working.
@@ -657,7 +657,7 @@ A missing target or broken JSON only skips that one file — other aliases keep 
 All merged files share a single key space and have equal standing — no file overrides another.
 
 - **Groups are unioned.** Children of the same group from different files all appear.
-- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk --scope <file address> <key>`.
+- **A leaf defined twice is a conflict.** The path stays visible as `multiple sources #clash`, but `byk <key>` refuses to run it and lists every file that defines it. Reach a specific copy with `byk <file address> <key>`.
 - **A leaf and a group at the same path conflict too.** The whole path is blocked, including tokens below it.
 - A conflicted node blocks everything below it; the error names the first conflicted node it reaches, e.g. `byk aaa bbb ccc` reports `aaa.bbb` and never looks at `ccc`.
 
@@ -666,12 +666,12 @@ A group's `--desc` survives only while the group comes from a single file. As so
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`--scope work@f` and `--scope alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
+When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
 :::
 
 ### Visibility
 
-`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with `--scope <file address>`.
+`--private: true` keeps a subtree **out of the merged space**; it stays reachable by naming the file with a file address.
 
 Like `--cwd` and `--mode`, it has three levels of inheritance: file → group → alias, with the closest level winning. A child can set `false` to expose its subtree again.
 
@@ -685,7 +685,7 @@ Like `--cwd` and `--mode`, it has three levels of inheritance: file → group �
 }
 ```
 
-`byk shared` still works; `byk scratch deploy` is not found and only `byk --scope work@run scratch deploy` reaches it.
+`byk shared` still works; `byk scratch deploy` is not found and only `byk work@run scratch deploy` reaches it.
 
 To keep a whole file out of the merged space, put `--private` at the file root:
 
@@ -697,7 +697,7 @@ To keep a whole file out of the merged space, put `--private` at the file root:
 ```
 
 :::note
-`--private` only affects the merged space; `--scope` always reaches the alias, including ones inside a private group.
+`--private` only affects the merged space; a file address always reaches the alias, including ones inside a private group.
 :::
 
 ### Cloning
@@ -722,16 +722,16 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 `--clone` only governs `byk  clone`. `cp`, git, and fetching the file by other means still see the original bytes — it is a declaration, not encryption.
 :::
 
-### File Scope
+### File Address
 
 | Syntax | Description |
 |--------|-------------|
-| `byk --scope work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk --scope alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
-| `byk --scope work@ build` | `build` from the anonymous `.byk.json` in the current directory |
-| `byk --scope alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
+| `byk work@release build` | `build` from `release.byk.json` in the current directory |
+| `byk alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
+| `byk work@ build` | `build` from the anonymous `.byk.json` in the current directory |
+| `byk alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
 
-`--scope` swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
+A first token containing `@` is a file address (`domain@file`); alias keys cannot contain `@`, so the two never collide. It swaps the lookup root only; addressing works exactly like the merged space — descend by spaces, longest prefix wins, stop at a leaf, and the remaining words become arguments.
 
 Conventions:
 
@@ -743,4 +743,4 @@ Conventions:
 - Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
 - All of these exit with code 1
 - With no path it lists every alias in the file; landing on a group lists its sub-aliases instead of executing
-- `--scope` changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file
+- A file address changes the lookup range only, not the execution environment: `--cwd` still resolves against the alias file

@@ -67,11 +67,11 @@ Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk -c hash verify`: full verification.
 - **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
-- **`--scope` non-`work` route**: before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
-- **`--scope work@...`**: never checked or intercepted, loaded directly.
-- An invalid `--scope` value still reports `Invalid scope` and never reaches the check.
+- **File-address non-`work` route** (`Route::Scope`): before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or check the `domains` config hash, and does not first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
+- **`work@...` file address**: never checked or intercepted, loaded directly.
+- An invalid file address still reports `Invalid file address` / `Unknown domain` / `Ambiguous domain` and never reaches the check.
 
-While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk -c list`, and completion omit current-directory `work@` files. `--scope work@...` still calls them directly, and `unlock` restores the original behavior. `--private` in non-`work` domains keeps its original meaning.
+While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk -c list`, and completion omit current-directory `work@` files. `work@...` file addresses still call them directly, and `unlock` restores the original behavior. `--private` in non-`work` domains keeps its original meaning.
 
 ### The `Hash:` line in `-h`
 
@@ -117,7 +117,7 @@ If the lock file or the lock setting was changed legitimately, run `byk -c hash 
 To disable the lock, run `byk -c hash unlock`.
 ```
 
-A blocked `--scope` non-`work` call is equally concise and prints no full diff:
+A blocked file-address non-`work` call is equally concise and prints no full diff:
 
 ```text
 Alias execution blocked: alias: ops.byk.json failed the integrity check (hash mismatch).

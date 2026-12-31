@@ -44,7 +44,7 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
     assert index.read_text().endswith("\n")
     assert runner.run("hello", cwd=str(elsewhere)).stdout.strip() == "hi"
     assert runner.run("where", cwd=str(elsewhere)).stdout.strip() == "yes"
-    assert runner.run("--scope", "alias@tools", "hello", cwd=str(elsewhere)).stdout.strip() == "hi"
+    assert runner.run("alias@tools", "hello", cwd=str(elsewhere)).stdout.strip() == "hi"
 
 
 def test_init_link_works_in_local_scope(runner, tmp_path):
@@ -55,8 +55,8 @@ def test_init_link_works_in_local_scope(runner, tmp_path):
     index = tmp_path / "tools.byk.json"
     assert result.returncode == 0, result.stderr
     assert link_target(index) == os.path.realpath(source)
-    assert runner.run("--scope", "work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
-    assert runner.run("--scope", "work@tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("work@tools", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
+    assert runner.run("work@tool", "hello", cwd=str(tmp_path)).stdout.strip() == "hi"
 
     # 链接和目标文件都在当前目录：同一份内容只合并一次，裸调用照常可用
     bare = runner.run("hello", cwd=str(tmp_path))

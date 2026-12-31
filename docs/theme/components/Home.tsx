@@ -299,7 +299,7 @@ export function BykHome() {
             </div>
             <p>
               {t('homeWhy2BodyA')}{' '}
-              <span className="b-ic">--scope</span>
+              <span className="b-ic">work@run</span>
               {t('homeWhy2BodyB')}
             </p>
           </div>
