@@ -19,7 +19,7 @@ Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
        byk .<COMMAND> [ARGS]...
 ```
 
-Options are recognized in the first token only. A first word containing `@` is a **file address** (`work@file`); a first word starting with `.` is a **built-in command** (`byk .check`); any other first word is an alias path. Alias keys can never contain `@` or `.`, so the three forms never collide. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `curl` runs curl through byk's proxy settings, `hash` manages the integrity hash lock, `help` lists them, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are hidden from the help page: `byk .help` (or `byk .`) lists them.
+Options are recognized in the first token only. A first word containing `@` is a **file address** (`work@file`); a first word starting with `.` is a **built-in command** (`byk .check`); any other first word is an alias path. Alias keys can never contain `@` or `.`, so the three forms never collide. Built-in commands (`check` diagnoses alias files, `config` edits byk's settings, `completion` manages shell completion, `curl` runs curl through byk's proxy settings, `hash` manages the integrity hash lock, `help` shows topics, `list` prints the merged aliases, `paths` prints byk's directories, `resolve` shows what an alias would run, `skill` installs the agent skill) are hidden from the quick help page: `byk .help` (or `byk .`) lists commands and concept guides, and `byk .help <topic>` explains one.
 
 ## Options
 
@@ -32,7 +32,7 @@ Options are recognized in the first token only. A first word containing `@` is a
 
 `--` is the option terminator, recognized by the main CLI while parsing global options; for example `byk -- -deploy` treats `-deploy` as an alias path, `byk -- work@ops` is a literal alias lookup rather than a file address, and `byk -- .check` is a literal alias lookup rather than a built-in command. `byk .resolve` also supports `--` in its own option parsing to address aliases starting with `-`. Other built-ins do not automatically support `--`; whether they do depends on each command's own grammar.
 
-`-h` and bare `byk` print the same page: banner, usage, options, and top-level aliases (capped at 20; see `byk .list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
+`-h` and bare `byk` print the same quick page: banner, one usage line, options, a pointer to `byk .help`, and top-level aliases (capped at 20; see `byk .list` for the rest). Both scan alias files, so the page follows the directory and the machine — it is not a constant. The first line of `-V` is always `byk <version> (<commit> <build date>) [<platform>]`, so you can safely grab the version with `byk -V | head -1`.
 
 ```bash title="byk"
 -----------------------------
@@ -43,8 +43,6 @@ Docs https://cli.fcbyk.com
 Hash: unlocked
 
 Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
-       byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...
-       byk .<COMMAND> [ARGS]...
 
 Options:
   --version, -V  Print version
@@ -54,9 +52,11 @@ Aliases:
   dev     Alias group #10
   docs    open the project docs
   git     Alias group #4
+
+More help: byk .help <command | concept>
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only a file address reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this page at all: they are hidden, come in through a leading `.`, and their names are free for aliases. Run `byk .help` for the list. Past 20 aliases the table stops and ends with a `...` row pointing at `byk .list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only a file address reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this page at all: they are hidden, come in through a leading `.`, and their names are free for aliases. Run `byk .help` for the topic list. Past 20 aliases the table stops and ends with a `...` row pointing at `byk .list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
 
 ```bash title="-V"
 $ byk -V
@@ -77,7 +77,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk .completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk .curl [args...]` | Runs curl through byk's proxy settings, passing every argument through — see [Curl](/docs/cli/curl) |
 | `byk .hash <command>` | Manages the integrity hash lock for alias files and domain config — see [Hash](/docs/cli/hash) |
-| `byk .help` | Lists the built-in commands; `byk .` is the same page |
+| `byk .help [TOPIC]` | Lists commands and concept guides, or explains one topic; `byk .` is the same index page |
 | `byk .list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
 | `byk .paths [--json]` | Prints the directories byk uses under its CLI home — see [Paths](/docs/cli/paths) |
 | `byk .resolve [DOMAIN@NAME] <key> [args...]` | Shows what an alias would run, without running it — see [Resolve](/docs/cli/resolve) |
@@ -86,7 +86,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 - A dot after the file address is a file method: `byk alias@ops.init` creates the file, while `byk alias@ops init` runs an alias named `init` in that file. `byk alias@ops.` or `byk alias@ops.help` prints the file's method index.
 - `-h` works after a command or method: `byk .config -h` lists that command's verbs, `byk .config set -h` shows that verb's usage, and `byk alias@ops.set -h` shows the `set` method. `completion` and `resolve` layer the same way; `check` takes only its own options.
 - Built-in commands still claim no names: `byk config` is an ordinary alias lookup, and only `byk .config` reaches the settings. An alias called `config` or `completion` still runs.
-- completion follows the same split: a bare first word offers the merged aliases, file addresses, and file methods after the dot; a leading `.` offers the built-in command names (`byk .co` → `.config`, `.completion`), then that command's own grammar. Empty input does not list the hidden commands.
+- completion follows the same split: a bare first word offers the merged aliases, file addresses, and file methods after the dot; a leading `.` offers the built-in command names (`byk .co` → `.config`, `.completion`), then that command's own grammar; `.help ` offers the help topics. Empty input does not list the hidden commands.
 
 ### Running a builtin with `.`
 
@@ -99,26 +99,34 @@ $ byk .nope
 Unknown command: nope (run `byk .help` to list them)
 ```
 
-`byk .help` (or `byk .`) lists the built-in commands; it takes no arguments for now:
+`byk .help` (or `byk .`) lists the help topics: the built-in commands and a few concept guides. `byk .help <topic>` explains one — a command (`byk .help check` is the same page as `byk .check -h`) or a concept (`domain`, `file`, `alias`). A topic may be abbreviated to a unique prefix; an unknown or ambiguous one is reported.
 
 ```bash
 $ byk .help
 
-Usage: byk .<COMMAND> [ARGS]...
+Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
+       byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...
+       byk .<COMMAND> [ARGS]...
+       byk .help [TOPIC]
 
 Commands:
   check       check alias files for problems
   config      edit byk's settings
   completion  manage shell completion
   curl        run curl through byk's proxy settings
-  hash        manage the integrity hash lock
+  hash        manage the alias integrity hash lock
   list        list aliases in the merge space
   paths       print the directories byk uses
   resolve     show what an alias would run
   skill       install or print the agent skill
-  help        show the builtin commands
+  help        show help topics (commands and concepts)
 
-Each command explains its own arguments: byk .<COMMAND> -h
+Concepts:
+  domain  domains: work / alias / registered, and file addresses
+  file    alias files and file methods
+  alias   alias lookup, the merged space, and conflicts
+
+Show a topic: byk .help <command | concept>
 ```
 
 ## Running Aliases

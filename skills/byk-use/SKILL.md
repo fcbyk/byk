@@ -16,7 +16,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 
 - `byk -V` — the version you are actually driving.
 - The remote docs state their version in `https://cli.fcbyk.com/llms.txt`; when it differs, behavior may differ too.
-- `byk -h` and `byk .help` / `byk .<builtin> -h` describe the installed binary and always win over the docs.
+- `byk -h`, `byk .help`, `byk .help <topic>`, and `byk .<builtin> -h` describe the installed binary and always win over the docs. `byk .help` lists commands and concepts (`domain`, `file`, `alias`); `byk .help check` equals `byk .check -h`.
 
 ## Entry points
 
@@ -28,7 +28,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `help` |
 | `byk .<builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `curl`, `hash`, `help`, `list`, `paths`, `resolve`, `skill` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists the builtins; a unique prefix works (`byk .p` → `.paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists help topics — built-in commands and concepts (`domain`, `file`, `alias`); `byk .help <topic>` explains one, and a unique prefix works. A builtin name may be abbreviated (`byk .p` → `.paths`); ambiguous prefixes list the matches.
 
 ## Running
 

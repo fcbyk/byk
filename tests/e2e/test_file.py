@@ -162,9 +162,10 @@ def test_main_help_has_no_command_section(runner):
 
     assert result.returncode == 0
     assert "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..." in result.stdout
-    assert "byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]..." in result.stdout
-    assert "byk .<COMMAND> [ARGS]..." in result.stdout
-    # 内置命令隐藏：帮助页不列命令表，也没有 -c 选项
+    assert "More help: byk .help <command | concept>" in result.stdout
+    # 快速帮助只留一行主用法；文件地址与点命令的说明在 `.help` 里
+    assert "byk <DOMAIN@NAME>" not in result.stdout
+    assert "byk .<COMMAND>" not in result.stdout
     assert "Commands:" not in result.stdout
     assert "-c" not in result.stdout
     assert "Aliases:" not in result.stdout

@@ -2,7 +2,7 @@
 //!
 //! 它们以 `.` 开头的首词进入（`byk .check`），不占普通词：别名 key 禁止 `.`，
 //! 所以 `.` 开头的词不可能是别名。`check` 检查别名文件；`config` 改 byk 设置；
-//! `hash` 管完整性哈希锁；`help` 列全部内置命令；`skill` 装内嵌的 agent skill；
+//! `hash` 管完整性哈希锁；`help` 列出帮助主题（命令与概念）；`skill` 装内嵌的 agent skill；
 //! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；
 //! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地
 //! 显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
@@ -13,15 +13,15 @@ pub(crate) mod config;
 pub(crate) mod curl;
 pub(crate) mod file;
 pub(crate) mod hash;
+pub(crate) mod help;
 pub(crate) mod list;
 pub(crate) mod paths;
 pub(crate) mod resolve;
 pub(crate) mod skill;
 
-use crate::i18n::{Text, tr, trf};
+use crate::i18n::{Text, trf};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
-use crate::output;
 
 /// 全部内置命令；顺序即补全顺序。
 ///
@@ -94,8 +94,8 @@ const COMMANDS: &[(&str, Text)] = &[
     (
         "help",
         Text {
-            en: "show the builtin commands",
-            zh: "显示内置命令列表",
+            en: "show help topics (commands and concepts)",
+            zh: "显示帮助主题（命令与概念）",
         },
     ),
 ];
@@ -170,6 +170,7 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "paths" => paths::describe(candidate),
         "resolve" => resolve::describe(candidate),
         "skill" => skill::describe(candidate),
+        "help" => help::describe(candidate),
         _ => None,
     }
 }
@@ -204,21 +205,6 @@ pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandRe
     }
 }
 
-/// `.help`：内置命令表。这个阶段不收参数，`-h` / `--help` 与不带参数同义。
-fn help_command(args: &[String]) -> CommandResult {
-    match args {
-        [] => {
-            output::page::render_command_usage(&all());
-            Ok(Outcome::Done)
-        }
-        [only] if only == "-h" || only == "--help" => {
-            output::page::render_command_usage(&all());
-            Ok(Outcome::Done)
-        }
-        _ => Err(tr!("help takes no arguments", "help 不接受参数").to_string()),
-    }
-}
-
 fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResult {
     match command {
         "check" => check::run(args, layout).map(Outcome::from_code),
@@ -226,7 +212,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "curl" => curl::run(args),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
-        "help" => help_command(args),
+        "help" => help::run(args, layout),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),

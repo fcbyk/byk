@@ -69,7 +69,7 @@ def test_command_section_lists_aliases_only(runner, tmp_path):
 
 
 def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
-    """`file` / `resolve` 只在 `-c` 之后：帮助页只把入口写在选项里"""
+    """内置命令隐藏：帮助页只留 `.help` 提示，不列命令表"""
     runner.prepare_alias_json("demo", {"hello": "echo hello"})
     runner.set_config({"command": {"add": True, "remove": True}})
 
@@ -78,7 +78,7 @@ def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
     assert r.returncode == 0
     assert listed_commands(r.stdout) == ["hello"]
     assert "Commands:" not in r.stdout
-    assert ".help" not in r.stdout
+    assert ".check" not in r.stdout
 
 
 def test_scope_option_and_domain_list_are_gone(runner, tmp_path):
@@ -88,8 +88,9 @@ def test_scope_option_and_domain_list_are_gone(runner, tmp_path):
     assert "work@<name>" not in page.stdout
     assert "--scope" not in page.stdout
     assert "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..." in page.stdout
-    assert "byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]..." in page.stdout
-    assert "byk .<COMMAND> [ARGS]..." in page.stdout
+    assert "More help: byk .help <command | concept>" in page.stdout
+    assert "byk <DOMAIN@NAME>" not in page.stdout
+    assert "byk .<COMMAND>" not in page.stdout
 
     r = runner.run("--scope", cwd=str(tmp_path))
     assert r.returncode == 1
@@ -112,10 +113,10 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
 
 
 def test_without_aliases_the_block_is_absent(runner, tmp_path):
-    """一条别名都没有：别名段整段不出现，页面停在选项，末尾留一个空行"""
+    """一条别名都没有：别名段整段不出现，页面停在 `.help` 提示，末尾留一个空行"""
     r = runner.run(cwd=str(tmp_path))
 
     assert r.returncode == 0
     assert "Aliases:" not in r.stdout
-    assert r.stdout.endswith("Print help\n\n")
+    assert r.stdout.endswith("More help: byk .help <command | concept>\n\n")
 

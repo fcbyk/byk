@@ -158,8 +158,15 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "用法:" in r.stdout
     assert "选项:" in r.stdout
     assert "用法: byk [选项] [别名] [子别名]... [参数]..." in r.stdout
-    assert "byk <DOMAIN@NAME> [别名] [子别名]... [参数]..." in r.stdout
-    assert "byk .<命令> [参数]..." in r.stdout
+    assert "更多帮助：byk .help <命令 | 概念>" in r.stdout
+    assert "byk <DOMAIN@NAME>" not in r.stdout
+
+    r = runner.run(".help")
+    assert r.returncode == 0, r.stderr
+    assert "byk .help [主题]" in r.stdout
+    assert "命令:" in r.stdout
+    assert "概念:" in r.stdout
+    assert "查看某个主题：byk .help <命令 | 概念>" in r.stdout
 
     r = runner.run("alias@ops.help")
     assert r.returncode == 0, r.stderr

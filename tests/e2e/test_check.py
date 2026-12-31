@@ -18,8 +18,8 @@ def test_dashboard_banner_stays_clean_without_problems(runner, tmp_path):
     assert lines[4] == "-----------------------------"
     assert lines[6] == "Hash: unlocked"
     assert lines[8] == "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..."
-    assert lines[9] == "       byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]..."
-    assert lines[10] == "       byk .<COMMAND> [ARGS]..."
+    assert lines[9] == ""
+    assert lines[10] == "Options:"
     # 域清单已撤：帮助页不再列域，也没有 --scope 与 -c 选项
     assert "Domains:" not in result.stdout
     assert "work@<name>" not in result.stdout

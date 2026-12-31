@@ -19,7 +19,7 @@ Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
        byk .<COMMAND> [ARGS]...
 ```
 
-选项只在第一个 token 识别。首词含 `@` 就是**文件地址**（`work@文件`）；首词以 `.` 开头就是**内置命令**（`byk .check`）；其余首词一律是别名路径。别名 key 禁止 `@` 与 `.`，三种形态不会撞车。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`hash` 管完整性哈希锁、`help` 列出内置命令、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）不出现在帮助页里，`byk .help`（或 `byk .`）列出全部。
+选项只在第一个 token 识别。首词含 `@` 就是**文件地址**（`work@文件`）；首词以 `.` 开头就是**内置命令**（`byk .check`）；其余首词一律是别名路径。别名 key 禁止 `@` 与 `.`，三种形态不会撞车。内置命令（`check` 检查别名文件、`config` 改 byk 设置、`completion` 管 shell 补全、`curl` 按 byk 的代理设置运行系统 curl、`hash` 管完整性哈希锁、`help` 显示帮助主题、`list` 打印合并空间的别名、`paths` 打印 byk 使用的目录、`resolve` 显示别名会执行什么、`skill` 装 agent skill）不出现在快速帮助页里；`byk .help`（或 `byk .`）列出命令与概念指南，`byk .help <主题>` 展开其中一个。
 
 ## 选项
 
@@ -32,7 +32,7 @@ Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
 
 `--` 是选项终止符，主 CLI 在全局选项解析时支持它；例如 `byk -- -deploy` 会把 `-deploy` 当作别名路径，`byk -- work@ops` 是字面别名查找、不识别文件地址，`byk -- .check` 也是字面别名查找、不识别内置命令。`byk .resolve` 也在自己的选项解析中支持 `--`，用于寻址以 `-` 开头的别名。其他内置命令不因此自动支持 `--`，是否支持由各命令自己的语法决定。
 
-`-h` 与裸 `byk` 是同一页：banner、用法、选项与顶层别名清单（别名最多 20 条，其余见 `byk .list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
+`-h` 与裸 `byk` 是同一页快速帮助：banner、一行主用法、选项、指向 `byk .help` 的提示，以及顶层别名清单（别名最多 20 条，其余见 `byk .list`）。两者都要扫别名文件，所以这一页随目录与机器变化，不是常量。`-V` 第一行固定为 `byk <版本> (<commit> <构建日期>) [<平台>]`，可以安全地用 `byk -V | head -1` 取版本号。
 
 ```bash title="byk"
 -----------------------------
@@ -43,8 +43,6 @@ Docs https://cli.fcbyk.com
 Hash: unlocked
 
 Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
-       byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...
-       byk .<COMMAND> [ARGS]...
 
 Options:
   --version, -V  Print version
@@ -54,9 +52,11 @@ Aliases:
   dev     Alias group #10
   docs    open the project docs
   git     Alias group #4
+
+More help: byk .help <command | concept>
 ```
 
-`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用文件地址调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里、也不在这页上：它们是隐藏的，从 `.` 开头进入，名字可以被别名随便用。要看清单运行 `byk .help`。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk .list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
+`Aliases:` 下面是**合并空间**里的顶层条目，标了 `--private: true` 的别名不列，因为它们本来就只能用文件地址调。分组只占一行（`Alias group #N`，或它的 `--desc`），`#N` 只统计直接子别名；叶子显示命令或描述，设了 `--cwd` 的后面附上生效目录。内置命令不在这张表里、也不在这页上：它们是隐藏的，从 `.` 开头进入，名字可以被别名随便用。要看主题清单运行 `byk .help`。别名超过 20 条时表格在这里收住，末行以 `...` 指向 `byk .list` 看全量清单。没有可列的东西时这一段整段不打印，页面停在选项上。
 
 ```bash title="-V"
 $ byk -V
@@ -77,7 +77,7 @@ installed at /opt/homebrew/bin/byk
 | `byk .completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk .curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
 | `byk .hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
-| `byk .help` | 列出内置命令；`byk .` 同一页 |
+| `byk .help [主题]` | 列出命令与概念指南，或展开一个主题；`byk .` 同一索引页 |
 | `byk .list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk .paths [--json]` | 打印 byk 在 CLI 主目录里使用的目录——见 [Paths](/docs/cli/paths) |
 | `byk .resolve [DOMAIN@NAME] <键> [参数...]` | 显示别名会执行什么，但不执行——见 [Resolve](/docs/cli/resolve) |
@@ -86,7 +86,7 @@ installed at /opt/homebrew/bin/byk
 - 文件地址后面的点号是文件方法：`byk alias@ops.init` 创建文件，`byk alias@ops init` 则运行该文件里叫 `init` 的别名。`byk alias@ops.` 或 `byk alias@ops.help` 显示文件的方法索引。
 - `-h` 在命令或方法之后都能用：`byk .config -h` 列该命令的动词，`byk .config set -h` 显示该动词的用法，`byk alias@ops.set -h` 显示 `set` 方法。`completion`、`resolve` 的分层一样；`check` 只有自己的选项。
 - 内置命令仍然不占名字：`byk config` 是一次普通的别名查找，只有 `byk .config` 才进设置；叫 `config` 或 `completion` 的别名照样能跑。
-- 补全遵循同一套分层：第一个词补合并别名、文件地址，点后补文件方法；以 `.` 开头补内置命令名（`byk .co` → `.config`、`.completion`），选定后只补该命令自己的语法。空输入不列这些隐藏命令。
+- 补全遵循同一套分层：第一个词补合并别名、文件地址，点后补文件方法；以 `.` 开头补内置命令名（`byk .co` → `.config`、`.completion`），选定后只补该命令自己的语法；`.help ` 之后补帮助主题。空输入不列这些隐藏命令。
 
 ### 运行内置命令 `.`
 
@@ -99,12 +99,15 @@ $ byk .nope
 Unknown command: nope (run `byk .help` to list them)
 ```
 
-`byk .help`（或 `byk .`）列出内置命令表，这个阶段不收参数：
+`byk .help`（或 `byk .`）列出帮助主题：内置命令与几个概念指南。`byk .help <主题>` 展开其中一个——命令（`byk .help check` 与 `byk .check -h` 同一页）或概念（`domain`、`file`、`alias`）。主题可以缩写成唯一前缀；未知或有歧义时会报错。
 
 ```bash
 $ byk .help
 
-Usage: byk .<COMMAND> [ARGS]...
+Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...
+       byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...
+       byk .<COMMAND> [ARGS]...
+       byk .help [TOPIC]
 
 Commands:
   check       check alias files for problems
@@ -116,9 +119,14 @@ Commands:
   paths       print the directories byk uses
   resolve     show what an alias would run
   skill       install or print the agent skill
-  help        show the builtin commands
+  help        show help topics (commands and concepts)
 
-Each command explains its own arguments: byk .<COMMAND> -h
+Concepts:
+  domain  domains: work / alias / registered, and file addresses
+  file    alias files and file methods
+  alias   alias lookup, the merged space, and conflicts
+
+Show a topic: byk .help <command | concept>
 ```
 
 ## 执行别名

@@ -258,6 +258,7 @@ fn builtin_candidates(
         "config" => Some(builtin::config::complete(args, partial, layout)),
         "curl" => Some(builtin::curl::complete(args, partial)),
         "hash" => Some(builtin::hash::complete(args, partial)),
+        "help" => Some(builtin::help::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
         "resolve" => Some(builtin::resolve::complete(args, partial)),

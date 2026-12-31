@@ -162,6 +162,28 @@ def test_api_complete_default_has_no_descriptions(runner):
     assert not any("\t" in line for line in lines)
 
 
+def test_api_complete_help_topics(runner):
+    """`.help ` 之后补主题（命令 + 概念）；`.help <topic> ` 之后没有候选"""
+    r = runner.run(".completion", "candidates", "--after-space", ".help")
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    for name in ("check", "help", "domain", "file", "alias"):
+        assert name in lines
+
+    described = runner.run(
+        ".completion", "candidates", "--with-descriptions", "--after-space", ".help"
+    )
+    assert "domain\tdomains: work / alias / registered, and file addresses" in described.stdout.splitlines()
+
+    prefix = runner.run(".completion", "candidates", ".help", "dom")
+    assert prefix.returncode == 0, prefix.stderr
+    assert prefix.stdout.splitlines() == ["domain"]
+
+    done = runner.run(".completion", "candidates", "--after-space", ".help", "domain")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == []
+
+
 def test_api_complete_with_descriptions_flags(runner):
     r = runner.run(".completion", "candidates", "--with-descriptions", "-")
     assert r.returncode == 0, r.stderr

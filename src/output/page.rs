@@ -15,8 +15,14 @@ use crate::resolve;
 use crate::utils::display;
 
 const USAGE: Text = Text::new(
-    "byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk .<COMMAND> [ARGS]...",
-    "byk [选项] [别名] [子别名]... [参数]...\nbyk <DOMAIN@NAME> [别名] [子别名]... [参数]...\nbyk .<命令> [参数]...",
+    "byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...",
+    "byk [选项] [别名] [子别名]... [参数]...",
+);
+
+/// `.help` 索引页的用法：把三种形态与 `.help` 自己一起列全。
+const HELP_USAGE: Text = Text::new(
+    "byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk .<COMMAND> [ARGS]...\nbyk .help [TOPIC]",
+    "byk [选项] [别名] [子别名]... [参数]...\nbyk <DOMAIN@NAME> [别名] [子别名]... [参数]...\nbyk .<命令> [参数]...\nbyk .help [主题]",
 );
 
 pub fn run(layout: &PathLayout) -> i32 {
@@ -67,49 +73,63 @@ fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String
         lines.extend(aliases);
     }
     lines.push(String::new());
+    lines.push(
+        tr!(
+            "More help: byk .help <command | concept>",
+            "更多帮助：byk .help <命令 | 概念>"
+        )
+        .dimmed()
+        .to_string(),
+    );
+    lines.push(String::new());
 
     lines
 }
 
-/// `byk .help`（或 `byk .`）：内置命令表。
+/// `byk .help`（或 `byk .`）：帮助主题索引——完整用法、内置命令与概念。
 ///
-/// 这一页是来找「有什么」的，退出码 0。命令表由调用方传进来，
+/// 这一页是来找「有什么」的，退出码 0。命令与概念表由调用方传进来，
 /// output 不认识 builtin。
-pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
-    for line in command_page(commands) {
+pub(crate) fn render_help_index(commands: &[(&str, &str)], concepts: &[(&str, &str)]) -> i32 {
+    for line in help_page(commands, concepts) {
         println!("{line}");
     }
     0
 }
 
-fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
-    // 用法行已经带了点，清单里只列命令名：再写一遍点会被误读成 `byk ..check`
-    let rows: Vec<(String, String)> = commands
-        .iter()
-        .map(|(name, description)| (name.to_string(), description.to_string()))
-        .collect();
-    let label_width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
+fn help_page(commands: &[(&str, &str)], concepts: &[(&str, &str)]) -> Vec<String> {
     let terminal_width = display::get_terminal_width() as usize;
 
     let mut lines = vec![String::new()];
-    lines.extend(table::usage_lines(
-        tr!("byk .<COMMAND> [ARGS]...", "byk .<命令> [参数]..."),
-        terminal_width,
-    ));
+    lines.extend(table::usage_lines(HELP_USAGE.get(), terminal_width));
     lines.push(String::new());
+    // 清单只列主题名：用法行已经带了点，再写一遍会被误读成 `byk ..check`
     lines.push(tr!("Commands:", "命令:").green().bold().to_string());
-    lines.extend(table::two_column(&rows, label_width, terminal_width));
+    lines.extend(section_rows(commands, terminal_width));
+    lines.push(String::new());
+    lines.push(tr!("Concepts:", "概念:").green().bold().to_string());
+    lines.extend(section_rows(concepts, terminal_width));
     lines.push(String::new());
     lines.push(
         tr!(
-            "Each command explains its own arguments: byk .<COMMAND> -h",
-            "每个命令自行说明参数：byk .<命令> -h"
+            "Show a topic: byk .help <command | concept>",
+            "查看某个主题：byk .help <命令 | 概念>"
         )
         .into(),
     );
     lines.push(String::new());
 
     lines
+}
+
+/// 一节的 `名字 + 说明` 两列表；列宽按这一节自己的最长名字算。
+fn section_rows(entries: &[(&str, &str)], terminal_width: usize) -> Vec<String> {
+    let rows: Vec<(String, String)> = entries
+        .iter()
+        .map(|(name, description)| (name.to_string(), description.to_string()))
+        .collect();
+    let label_width = rows.iter().map(|(label, _)| label.len()).max().unwrap_or(0);
+    table::two_column(&rows, label_width, terminal_width)
 }
 
 fn option_rows() -> Vec<(String, String)> {
@@ -236,6 +256,7 @@ mod tests {
 
         assert!(position(&lines, "Usage:") < position(&lines, "Options:"));
         assert!(position(&lines, "Options:") < position(&lines, "Aliases:"));
+        assert!(position(&lines, "Aliases:") < position(&lines, "More help:"));
         assert!(!lines.iter().any(|line| line.starts_with("Domains:")));
     }
 
@@ -247,30 +268,44 @@ mod tests {
         let lines = plain(&page_at(&layout, tmp.path()));
 
         assert!(!lines.iter().any(|line| line.starts_with("Aliases:")));
-        assert!(lines[lines.len() - 2].contains("Print help"));
-        // 末尾仍留一个空行：提示符不贴着最后一条选项
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("More help: byk .help"))
+        );
+        // 末尾仍留一个空行：提示符不贴着最后一行
         assert_eq!(lines.last().unwrap(), "");
     }
 
     #[test]
-    fn command_page_lists_every_builtin() {
+    fn help_page_lists_commands_and_concepts() {
         const TEST_BUILTINS: &[(&str, &str)] = &[
             ("completion", "manage shell completion"),
-            ("file", "edit byk's files"),
-            ("print", "print what byk knows"),
+            ("help", "show help topics"),
         ];
-        let lines = plain(&command_page(TEST_BUILTINS));
+        const TEST_CONCEPTS: &[(&str, &str)] = &[("domain", "domains and addresses")];
+        let lines = plain(&help_page(TEST_BUILTINS, TEST_CONCEPTS));
 
         assert_eq!(lines[0], "");
-        assert!(lines[1].starts_with("Usage: byk .<COMMAND> [ARGS]..."));
+        assert!(lines[1].starts_with("Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..."));
+        assert!(lines[2].starts_with("       byk <DOMAIN@NAME>"));
+        assert!(lines[3].starts_with("       byk .<COMMAND> [ARGS]..."));
+        assert!(lines[4].starts_with("       byk .help [TOPIC]"));
         assert!(position(&lines, "Commands:") > 1);
-        for name in ["completion", "file", "print"] {
+        assert!(position(&lines, "Concepts:") > position(&lines, "Commands:"));
+        for name in ["completion", "help"] {
             assert!(
                 lines
                     .iter()
                     .any(|line| line.starts_with(&format!("  {name} ")))
             );
         }
+        assert!(lines.iter().any(|line| line.starts_with("  domain ")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("byk .help <command | concept>"))
+        );
     }
 
     #[test]
