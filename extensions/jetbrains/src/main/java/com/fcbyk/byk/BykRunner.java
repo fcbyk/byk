@@ -145,13 +145,15 @@ final class BykRunner {
     }
 
     private static void runBykInConsole(Project project, BykAliases.Address address, Path fileDir, Path binary) {
-        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "alias.run", address.scope());
+        GeneralCommandLine commandLine = new GeneralCommandLine(binary.toString(), "alias.run", address.filePath());
         for (String word : address.words()) {
             commandLine.addParameter(word);
         }
         commandLine.withWorkDirectory(fileDir.toFile());
         commandLine.withEnvironment(shellEnvironment());
-        runInConsole(project, address.label(), "byk alias.run " + address.label(), commandLine, null);
+        String echo = "byk alias.run " + address.filePath()
+                + (address.words().isEmpty() ? "" : " " + String.join(" ", address.words()));
+        runInConsole(project, address.label(), echo, commandLine, null);
     }
 
     private static void runDirectInConsole(Project project, String command, Path cwd, List<String> paths,
@@ -248,7 +250,7 @@ final class BykRunner {
                     // fall back to POSIX quoting
                 }
             }
-            String command = BykShell.command(shellPath, binary.toString(), address.scope(), address.words());
+            String command = BykShell.command(shellPath, binary.toString(), address.filePath(), address.words());
             widget.sendCommandToExecute(command);
         } catch (Exception e) {
             BykNotifications.error(project, "无法在终端中运行：" + e.getMessage());

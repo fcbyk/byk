@@ -5,6 +5,17 @@
   "description": "Schema for byk's settings file, ~/.byk/cli/byk.config.json",
   "type": "object",
   "properties": {
+    "alias": {
+      "description": "别名设置。",
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "别名基础目录：合并空间只扫描这个目录，用 `byk alias.base` 查看或修改。必须是绝对路径，默认 ~/.byk/alias。",
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
     "lang": {
       "description": "界面语言：auto 跟随 LC_ALL / LC_MESSAGES / LANG（都没有时用 en），en 英文，zh 中文。默认 auto。",
       "type": "string",
@@ -30,46 +41,7 @@
         }
       },
       "additionalProperties": true
-    },
-    "domains": {
-      "description": "文件域：每个键是域名（小写字母开头，后接小写字母、数字、- 或 _；work 保留），值是根目录或带 path / merge 的对象。",
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "string",
-            "description": "只给根目录的简写：path 取这个值，merge 为 false。"
-          },
-          {
-            "$ref": "#/$defs/Domain"
-          }
-        ]
-      }
-    },
-    "lock": {
-      "description": "完整性哈希锁状态：保存锁文件原始字节的 SHA-256，由 `byk cli.hash.lock` / `byk cli.hash.unlock` 管理，不要手工编辑。",
-      "type": "string"
     }
   },
-  "additionalProperties": true,
-  "$defs": {
-    "Domain": {
-      "title": "File Domain",
-      "type": "object",
-      "properties": {
-        "path": {
-          "description": "域的根目录，必须已经存在，支持 ~ 展开。",
-          "type": "string"
-        },
-        "merge": {
-          "description": "为 true 时该域的文件参与裸调用（byk <key>）；默认只支持 <域>@<文件> 精确调用。默认域的 merge 恒为 true。",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "path"
-      ],
-      "additionalProperties": true
-    }
-  }
+  "additionalProperties": true
 }

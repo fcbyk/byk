@@ -15,7 +15,7 @@ public class BykAliasTest extends BasePlatformTestCase {
     private BykAliases.Hit hitAtCaret() {
         JsonFile file = (JsonFile) myFixture.getFile();
         int offset = myFixture.getEditor().getCaretModel().getOffset();
-        return BykAliases.findAtCaret(file, offset, "work@test");
+        return BykAliases.findAtCaret(file, offset, "/proj/test.byk.json");
     }
 
     private JsonValue valueOf(String property) {
@@ -31,9 +31,9 @@ public class BykAliasTest extends BasePlatformTestCase {
                 "{\n  \"build\": \"go <caret>build\"\n}");
         BykAliases.Hit hit = hitAtCaret();
         assertNotNull(hit);
-        assertEquals("work@test", hit.address().scope());
+        assertEquals("/proj/test.byk.json", hit.address().filePath());
         assertEquals(List.of("build"), hit.address().words());
-        assertEquals("work@test build", hit.address().label());
+        assertEquals("build", hit.address().label());
         assertTrue(hit.value() instanceof JsonStringLiteral);
     }
 
@@ -67,7 +67,7 @@ public class BykAliasTest extends BasePlatformTestCase {
         BykAliases.Hit hit = hitAtCaret();
         assertNotNull(hit);
         assertEquals(List.of("danger", "drop"), hit.address().words());
-        assertEquals("work@test danger drop", hit.address().label());
+        assertEquals("danger drop", hit.address().label());
     }
 
     public void testGroupLineIsNotRunnable() {
@@ -113,9 +113,9 @@ public class BykAliasTest extends BasePlatformTestCase {
     public void testFlattenExecArrayAlias() {
         myFixture.configureByText("test.byk.json",
                 "{\n  \"run\": [1, \"cargo\", \"run\"]\n}");
-        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
+        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "/proj/test.byk.json");
         assertEquals(1, items.size());
-        assertEquals("work@test run", items.get(0).label());
+        assertEquals("run", items.get(0).label());
         assertEquals("cargo run", items.get(0).description());
     }
 
@@ -138,17 +138,17 @@ public class BykAliasTest extends BasePlatformTestCase {
                         + "    \"backup\": { \"--cmd\": \"rsync -a ./ {dest}\", \"--mode\": \"silent\" }\n"
                         + "  }\n"
                         + "}");
-        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
+        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "/proj/test.byk.json");
         assertEquals(5, items.size());
-        assertEquals("work@test build", items.get(0).label());
+        assertEquals("build", items.get(0).label());
         assertEquals("go build", items.get(0).description());
-        assertEquals("work@test multi", items.get(1).label());
+        assertEquals("multi", items.get(1).label());
         assertEquals("echo hi", items.get(1).description());
-        assertEquals("work@test deploy", items.get(2).label());
+        assertEquals("deploy", items.get(2).label());
         assertEquals("部署  cwd:./app  interactive", items.get(2).description());
-        assertEquals("work@test danger drop", items.get(3).label());
+        assertEquals("danger drop", items.get(3).label());
         assertEquals("rm -rf {path}", items.get(3).description());
-        assertEquals("work@test danger backup", items.get(4).label());
+        assertEquals("danger backup", items.get(4).label());
         assertEquals("rsync -a ./ {dest}  silent", items.get(4).description());
     }
 
@@ -186,21 +186,21 @@ public class BykAliasTest extends BasePlatformTestCase {
                         + "    \"-x\": \"echo nested\"\n"
                         + "  }\n"
                         + "}");
-        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "work@test");
+        List<BykAliases.Item> items = BykAliases.flatten((JsonFile) myFixture.getFile(), "/proj/test.byk.json");
         assertEquals(2, items.size());
-        assertEquals("work@test -deploy", items.get(0).label());
+        assertEquals("-deploy", items.get(0).label());
         assertEquals("echo hi", items.get(0).description());
-        assertEquals("work@test group -x", items.get(1).label());
+        assertEquals("group -x", items.get(1).label());
         assertEquals("echo nested", items.get(1).description());
     }
 
-    public void testFileKey() {
-        assertEquals("work@run", BykAliases.fileKey("run.byk.json"));
-        assertEquals("work@", BykAliases.fileKey(".byk.json"));
-        assertEquals("work@工具", BykAliases.fileKey("工具.byk.json"));
-        assertNull(BykAliases.fileKey("aaa.bbb.byk.json"));
-        assertNull(BykAliases.fileKey("byk.tap.json"));
-        assertNull(BykAliases.fileKey("run.json"));
+    public void testAddressPath() {
+        assertEquals("/proj/run.byk.json", BykAliases.addressPath("/proj/run.byk.json"));
+        assertEquals("/proj/.byk.json", BykAliases.addressPath("/proj/.byk.json"));
+        assertEquals("/proj/工具.byk.json", BykAliases.addressPath("/proj/工具.byk.json"));
+        assertNull(BykAliases.addressPath("/proj/aaa.bbb.byk.json"));
+        assertNull(BykAliases.addressPath("/proj/byk.tap.json"));
+        assertNull(BykAliases.addressPath("/proj/run.json"));
     }
 
     public void testRawCommand() {
@@ -264,7 +264,7 @@ public class BykAliasTest extends BasePlatformTestCase {
     public void testResolveParsing() {
         BykResolve.Result result = BykResolve.parse("{\n"
                 + "  \"key\": \"deploy\",\n"
-                + "  \"source\": \"work@run\",\n"
+                + "  \"source\": \"/proj/run.byk.json\",\n"
                 + "  \"sourcePath\": \"/proj/run.byk.json\",\n"
                 + "  \"command\": \"deploy --env staging\",\n"
                 + "  \"cwd\": \"/proj\",\n"
@@ -283,7 +283,7 @@ public class BykAliasTest extends BasePlatformTestCase {
 
         BykResolve.Result exec = BykResolve.parse("{\n"
                 + "  \"key\": \"run\",\n"
-                + "  \"source\": \"work@run\",\n"
+                + "  \"source\": \"/proj/run.byk.json\",\n"
                 + "  \"command\": \"cargo run --release\",\n"
                 + "  \"argv\": [\"cargo\", \"run\", \"--release\"],\n"
                 + "  \"cwd\": \"/proj\",\n"
@@ -307,7 +307,7 @@ public class BykAliasTest extends BasePlatformTestCase {
 
         BykResolve.Result sequence = BykResolve.parse("{\n"
                 + "  \"key\": \"dev.all\",\n"
-                + "  \"source\": \"work@run\",\n"
+                + "  \"source\": \"/proj/run.byk.json\",\n"
                 + "  \"sequence\": [\"dev.lint\", \"dev.test\"],\n"
                 + "  \"cwd\": \"/proj\",\n"
                 + "  \"paths\": [],\n"
@@ -325,8 +325,8 @@ public class BykAliasTest extends BasePlatformTestCase {
         assertEquals("'it''s'", BykShell.quote("it's", "powershell.exe"));
         assertEquals("'it''s'", BykShell.quote("it's", "C:\\Program Files\\PowerShell\\7\\pwsh.exe"));
         assertEquals("\"a b\"", BykShell.quote("a b", "C:\\Windows\\System32\\cmd.exe"));
-        assertEquals("'/opt/byk' alias.run 'work@run' 'dev' 'build'",
-                BykShell.command("/bin/zsh", "/opt/byk", "work@run", List.of("dev", "build")));
+        assertEquals("'/opt/byk' alias.run '/proj/run.byk.json' 'dev' 'build'",
+                BykShell.command("/bin/zsh", "/opt/byk", "/proj/run.byk.json", List.of("dev", "build")));
     }
 
     public void testResolveCwd() {

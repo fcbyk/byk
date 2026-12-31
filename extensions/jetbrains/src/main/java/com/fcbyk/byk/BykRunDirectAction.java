@@ -13,13 +13,13 @@ public class BykRunDirectAction extends BykAliasAction {
         if (context == null || !(context.psiFile instanceof JsonFile jsonFile)) {
             return;
         }
-        String scope = BykAliases.fileKey(context.virtualFile.getName());
-        if (scope == null) {
+        String filePath = BykAliases.addressPath(context.virtualFile.getPath());
+        if (filePath == null) {
             BykNotifications.error(context.project, "不是有效的 .byk.json 文件：" + context.virtualFile.getName());
             return;
         }
         int offset = context.caretOffset();
-        BykAliases.Hit hit = offset < 0 ? null : BykAliases.findAtCaret(jsonFile, offset, scope);
+        BykAliases.Hit hit = offset < 0 ? null : BykAliases.findAtCaret(jsonFile, offset, filePath);
         if (hit == null) {
             BykNotifications.info(context.project, "当前行没有可执行的别名");
             return;

@@ -7,11 +7,11 @@ final class BykShell {
 
     private BykShell() {}
 
-    static String command(String shellPath, String executable, String scope, List<String> words) {
+    static String command(String shellPath, String executable, String filePath, List<String> words) {
         StringBuilder command = new StringBuilder();
         command.append(quote(executable, shellPath))
                 .append(" alias.run ")
-                .append(quote(scope, shellPath));
+                .append(quote(filePath, shellPath));
         for (String word : words) {
             command.append(' ').append(quote(word, shellPath));
         }

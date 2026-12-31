@@ -18,11 +18,10 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Calls {@code byk alias.legacyResolve} and parses its JSON response.
+ * Calls {@code byk alias.resolve <file path> <alias...>} and parses its JSON response.
  *
- * The legacy dotted key is the only spelling that resolves a file-scoped alias
- * without running it: {@code alias.resolve} walks the merged space only, and
- * {@code alias.run} executes.
+ * {@code alias.resolve} resolves an alias inside one file without running it:
+ * {@code alias.preview} walks the merged space, and {@code alias.run} executes.
  */
 final class BykResolve {
 
@@ -34,8 +33,9 @@ final class BykResolve {
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
         List<String> args = new ArrayList<>();
         args.add(binary.toString());
-        args.add("alias.legacyResolve");
-        args.add(address.scope() + "." + String.join(".", address.words()));
+        args.add("alias.resolve");
+        args.add(address.filePath());
+        args.addAll(address.words());
         String output = capture(args, cwd, 15);
         if (output == null) {
             return null;

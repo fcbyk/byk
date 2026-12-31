@@ -145,4 +145,8 @@ def test_config_schema_uses_current_path_and_settings():
 
     assert "~/.byk/cli/byk.config.json" in schema["description"]
     assert schema["properties"]["lang"]["enum"] == ["auto", "en", "zh"]
-    assert schema["properties"]["lock"]["type"] == "string"
+    assert schema["properties"]["alias"]["properties"]["base"]["type"] == "string"
+    assert schema["properties"]["net"]["properties"]["github"]["enum"] == [
+        "direct",
+        "ghproxy",
+    ]

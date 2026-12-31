@@ -25,7 +25,7 @@
       "type": "object",
       "properties": {
         "--private": {
-          "description": "为 true 时不进入合并空间，只能通过 `byk alias.run work@文件名 key`（`alias` 域是 `byk alias.run alias@文件名 key`）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
+          "description": "为 true 时不进入合并空间，只能通过 `byk alias.run <文件路径> key` 精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
         "--clone": {
@@ -110,7 +110,7 @@
           ]
         },
         "--private": {
-          "description": "为 true 时不进入合并空间，只能精确调用；子级自动继承，写 false 可重新暴露。",
+          "description": "为 true 时不进入合并空间，只能用 `byk alias.run <文件路径> key` 精确调用；子级自动继承，写 false 可重新暴露。",
           "type": "boolean"
         },
         "--clone": {
@@ -138,7 +138,7 @@
           }
         },
         "--desc": {
-          "description": "描述文本，在帮助页中替代命令映射显示；字符串中英文共用，或写成 { zh, en } 对象按界面语言取用。仅对当前别名生效，不可继承。",
+          "description": "描述文本，在帮助页与列表里替代命令映射显示；字符串中英文共用，或写成 { zh, en } 对象按界面语言取用。写在哪一层就描述哪一层（别名或分组），不可继承。",
           "oneOf": [
             {
               "type": "string"

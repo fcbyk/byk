@@ -97,10 +97,10 @@ function hasBykFileSuffix(filename: string): boolean {
 
 // ── Alias lookup ───────────────────────────────────────────────────
 
-/** An alias addressed by a file key plus space-separated words. */
+/** An alias addressed by its alias file path plus space-separated words. */
 interface AliasAddress {
-  /** The file key, e.g. `work@run` or `work@` for `.byk.json`. */
-  scope: string;
+  /** Absolute path of the alias file. */
+  filePath: string;
   /** The alias path inside that file, one word per nested group. */
   words: string[];
 }
@@ -115,19 +115,19 @@ interface AliasHit extends AliasAddress {
   value: unknown;
 }
 
-/** Human-readable form of an address, e.g. `work@run dev build`. */
+/** Human-readable form of an address — the alias path itself, e.g. `dev build`. */
 function addressText(address: AliasAddress): string {
-  return `${address.scope} ${address.words.join(' ')}`;
+  return address.words.join(' ');
 }
 
 /**
  * Flatten all runnable aliases in a single .byk.json file.
  * Skips reserved metadata fields (--cmd, --cwd, etc.).
- * @param scope  The file key, e.g. "work@run" or "work@"
+ * @param filePath  Absolute path of the alias file
  */
 function flattenAliases(
   obj: Record<string, unknown>,
-  scope: string,
+  filePath: string,
   prefix: string[] = [],
 ): AliasItem[] {
   const items: AliasItem[] = [];
@@ -139,18 +139,18 @@ function flattenAliases(
 
     if (typeof value === 'string') {
       items.push({
-        label: addressText({ scope, words }),
+        label: addressText({ filePath, words }),
         description: value,
-        scope,
+        filePath,
         words,
       });
     } else if (Array.isArray(value)) {
       const cmd = commandArrayText(value);
       if (cmd) {
         items.push({
-          label: addressText({ scope, words }),
+          label: addressText({ filePath, words }),
           description: cmd,
-          scope,
+          filePath,
           words,
         });
       }
@@ -164,13 +164,13 @@ function flattenAliases(
       const mode = readMode(v['--mode']);
       if (mode !== 'normal') parts.push(mode);
       items.push({
-        label: addressText({ scope, words }),
+        label: addressText({ filePath, words }),
         description: parts.join('  '),
-        scope,
+        filePath,
         words,
       });
     } else if (isGroup(value)) {
-      items.push(...flattenAliases(value as Record<string, unknown>, scope, words));
+      items.push(...flattenAliases(value as Record<string, unknown>, filePath, words));
     }
   }
 
@@ -186,7 +186,7 @@ function getAliasAtCursor(
   document: vscode.TextDocument,
   lineNumber: number,
   colNumber: number,
-  fileKey: string,
+  filePath: string,
 ): AliasHit | null {
   // Collect all keys on the cursor line, pick the nearest one to the left
   let bestPath = '';
@@ -215,7 +215,7 @@ function getAliasAtCursor(
   const execPath = parts.join('.');
 
   const value = resolvePath(config, execPath);
-  const address = { scope: fileKey, words: execPath.split('.') };
+  const address = { filePath, words: execPath.split('.') };
   if (typeof value === 'string') return { ...address, value };
   if (commandArrayText(value) !== null) return { ...address, value };
   if (typeof value === 'object' && value !== null && !Array.isArray(value) && '--cmd' in value) return { ...address, value };
@@ -894,11 +894,9 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk alias.check format=json` scans the working directory and the alias
-// dir — the same two places the CLI reads — and returns scan problems
-// as JSON. The scan is not recursive, so results are kept per directory
-// and merged by file: two directories that both scan the alias dir
-// report the same items.
+// `byk alias.check <dir> format=json` scans that directory and returns
+// scan problems as JSON. The scan is not recursive, so results are kept
+// per directory and merged by file.
 
 interface CheckItem {
   level: 'error' | 'warning';
@@ -923,7 +921,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk alias.check format=json` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk alias.check <root> format=json` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -935,7 +933,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['alias.check', 'format=json'], {
+      child = spawn('byk', ['alias.check', root, 'format=json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -948,16 +946,14 @@ function callCheck(root: string): Promise<CheckResponse | null> {
     let stdout = '';
     const timer = setTimeout(() => child.kill(), 15000);
     child.stdout?.on('data', (chunk) => { stdout += chunk; });
-    // An older CLI that cannot run `alias.check` exits 1 with a message on
-    // stderr; this feature is absent, not broken, so stay silent.
     child.stderr?.resume();
     child.on('error', () => { clearTimeout(timer); finish(null); });
-    child.on('close', (code) => {
+    child.on('close', () => {
       clearTimeout(timer);
-      if (code !== 0) {
-        finish(null);
-        return;
-      }
+      // `alias.check` exits 1 when it found problems, and that payload is
+      // exactly what the Problems panel needs. Only unparseable output means
+      // the command is absent (an older CLI writes nothing to stdout) or
+      // broken, so stay silent in that case.
       try {
         const payload = JSON.parse(stdout) as CheckResponse;
         finish(Array.isArray(payload.items) ? payload : null);
@@ -1035,19 +1031,27 @@ function renderDiagnostics(): void {
 
 // ── Run Alias ──────────────────────────────────────────────────────
 
+/** Quote one argument for the shell a task runs under. */
+function quoteShellArg(value: string, shellPath: string): string {
+  if (/powershell|pwsh/i.test(shellPath)) return `'${value.replace(/'/g, "''")}'`;
+  if (/^cmd(\.exe)?$/i.test(path.basename(shellPath))) return `"${value.replace(/"/g, '""')}"`;
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 /** Run an alias as a VS Code Task — preserves task output formatting. */
 function runAliasTask(address: AliasAddress, cwd: string) {
   const options: vscode.ShellExecutionOptions = {
     cwd,
     env: { [pathEnvKey()]: buildPath() },
   };
-  const command = ['byk', 'alias.run', address.scope, ...address.words].join(' ');
 
-  // PowerShell treats @ as the splat operator — escape every @ with a backtick.
-  // cmd.exe, bash, zsh don't need this, and backtick would be literal there.
+  // The alias file is addressed by its path, which may contain spaces, so
+  // every argument after the object path is quoted for the task's shell.
+  // Quoting also keeps PowerShell from treating `@` as the splat operator.
   const shellPath = vscode.env.shell || '';
-  const isPowerShell = /powershell|pwsh/i.test(shellPath);
-  const cmd = isPowerShell ? command.replace(/@/g, '`@') : command;
+  const cmd = ['byk', 'alias.run', address.filePath, ...address.words]
+    .map((part, index) => (index < 2 ? part : quoteShellArg(part, shellPath)))
+    .join(' ');
 
   const task = new vscode.Task(
     { type: 'byk' },
@@ -1101,17 +1105,16 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
 }
 
 /**
- * Call `byk alias.legacyResolve <scope>.<key>` (JSON is the only output) and parse it.
+ * Call `byk alias.resolve <file path> <alias...>` (JSON is the only output)
+ * and parse it.
  *
- * The legacy dotted key is the only spelling that resolves a file-scoped alias
- * without running it: `alias.resolve` walks the merged space only, and
- * `alias.run` executes.
+ * `alias.resolve` resolves an alias inside one file without running it —
+ * `alias.preview` walks the merged space, and `alias.run` executes.
  */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
-  const key = `${address.scope}.${address.words.join('.')}`;
   let stdout: string;
   try {
-    const result = spawnSync('byk', ['alias.legacyResolve', key], {
+    const result = spawnSync('byk', ['alias.resolve', address.filePath, ...address.words], {
       cwd,
       env: { ...process.env, [pathEnvKey()]: buildPath() },
       encoding: 'utf-8',
@@ -1163,24 +1166,18 @@ function validateStem(stem: string): boolean {
 }
 
 /**
- * The `work@file` address prefix for the file behind `uri` — `work@stem`, or
- * `work@` for the anonymous `.byk.json`.
+ * The alias file path behind `uri`.
  *
- * Derived from the filename, never from a byk process. The key is a pure
- * function of the name (`build_file_key` in Rust is the same rule), so asking
- * the CLI for it only made a missing binary fatal — including for run-direct,
- * whose whole point is to work without the CLI.
+ * `alias.run` / `alias.resolve` address a file by its path, so the path is
+ * passed straight through — no byk process is needed to derive it, which is
+ * what keeps run-direct usable without the CLI.
  *
- * `work@` is enough because every task runs with its cwd set to the file's
- * directory; that directory is the work domain, so the file is found there
- * even when it also lives in the alias directory.
- *
- * Filename rules are mirrored rather than delegated: `validate_filename`
- * decides what the CLI can load, and the Problems panel still reports invalid
- * names through `alias.check format=json`. Here the same rule only decides whether the
+ * Filename rules are still mirrored: `validate_filename` decides what the CLI
+ * can load, and the Problems panel reports invalid names through
+ * `alias.check <dir> format=json`. Here the same rule only decides whether the
  * editor can address the file at all.
  */
-function aliasFileKey(uri: vscode.Uri): string | null {
+function aliasFilePath(uri: vscode.Uri): string | null {
   const name = path.basename(uri.fsPath);
   const suffix = '.byk.json';
   const stem = name.endsWith(suffix) ? name.slice(0, -suffix.length) : null;
@@ -1189,7 +1186,7 @@ function aliasFileKey(uri: vscode.Uri): string | null {
     vscode.window.showErrorMessage(`Not a valid .byk.json file: ${name}`);
     return null;
   }
-  return stem ? `work@${stem}` : 'work@';
+  return uri.fsPath;
 }
 
 /** Read `--mode` as a valid mode, ignoring anything unrecognised. */
@@ -1302,12 +1299,12 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk alias.legacyResolve` (read-only, exits immediately) to get the
- * resolved command, then executes it directly — so byk.exe is never resident
- * while the alias runs. This avoids the Windows file lock that blocks an
- * alias from rebuilding byk.exe itself.
+ * Calls `byk alias.resolve <file> <alias...>` (read-only, exits immediately)
+ * to get the resolved command, then executes it directly — so byk.exe is
+ * never resident while the alias runs. This avoids the Windows file lock that
+ * blocks an alias from rebuilding byk.exe itself.
  *
- * Interactive aliases fall back to `byk alias.run work@file key`; when
+ * Interactive aliases fall back to `byk alias.run <file> <alias...>`; when
  * resolution fails — or the byk binary is missing entirely — it falls back
  * to running the raw config value. Nothing about this path waits on a byk
  * process.
@@ -1559,7 +1556,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- Commands ---
 
-  // Right-click: precisely run the alias under the cursor (byk alias.run work@file key)
+  // Right-click: precisely run the alias under the cursor (byk alias.run <file> <key>)
   context.subscriptions.push(
     vscode.commands.registerCommand('byk.runAtCursor', () => {
       const editor = vscode.window.activeTextEditor;
@@ -1576,8 +1573,8 @@ export function activate(context: vscode.ExtensionContext) {
 
       const document = editor.document;
       const filename = path.basename(document.fileName);
-      const fileKey = aliasFileKey(document.uri);
-      if (!fileKey) return;
+      const filePath = aliasFilePath(document.uri);
+      if (!filePath) return;
 
       const cwd = path.dirname(document.fileName);
       const lineNumber = editor.selection.active.line;
@@ -1591,7 +1588,7 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      const hit = getAliasAtCursor(config, document, lineNumber, colNumber, fileKey);
+      const hit = getAliasAtCursor(config, document, lineNumber, colNumber, filePath);
       if (!hit) {
         vscode.window.showInformationMessage('当前行没有可执行的别名');
         return;
@@ -1609,8 +1606,8 @@ export function activate(context: vscode.ExtensionContext) {
 
       const document = editor.document;
       const filename = path.basename(document.fileName);
-      const fileKey = aliasFileKey(document.uri);
-      if (!fileKey) return;
+      const filePath = aliasFilePath(document.uri);
+      if (!filePath) return;
 
       const cwd = path.dirname(document.fileName);
       const lineNumber = editor.selection.active.line;
@@ -1624,7 +1621,7 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      const hit = getAliasAtCursor(config, document, lineNumber, colNumber, fileKey);
+      const hit = getAliasAtCursor(config, document, lineNumber, colNumber, filePath);
       if (!hit) {
         vscode.window.showInformationMessage('当前行没有可执行的别名');
         return;
@@ -1664,8 +1661,8 @@ export function activate(context: vscode.ExtensionContext) {
       }
 
       const filename = path.basename(fileUri.fsPath);
-      const fileKey = aliasFileKey(fileUri);
-      if (!fileKey) return;
+      const filePath = aliasFilePath(fileUri);
+      if (!filePath) return;
 
       let config: Record<string, unknown>;
       try {
@@ -1675,7 +1672,7 @@ export function activate(context: vscode.ExtensionContext) {
         return;
       }
 
-      const aliases = flattenAliases(config, fileKey);
+      const aliases = flattenAliases(config, filePath);
       if (aliases.length === 0) {
         vscode.window.showInformationMessage('No aliases found');
         return;
@@ -1687,7 +1684,7 @@ export function activate(context: vscode.ExtensionContext) {
       picker.items = aliases.map((a) => ({
         label: a.label,
         description: a.description,
-        scope: a.scope,
+        filePath: a.filePath,
         words: a.words,
       }));
       picker.show();

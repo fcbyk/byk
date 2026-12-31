@@ -19,9 +19,10 @@ import java.util.Set;
 /** Reads runnable aliases and their addresses out of a byk alias file's JSON PSI. */
 final class BykAliases {
 
-    record Address(String scope, List<String> words) {
+    record Address(String filePath, List<String> words) {
+        /** Display form — the alias path itself, e.g. {@code run dev}. */
         String label() {
-            return scope + " " + String.join(" ", words);
+            return String.join(" ", words);
         }
     }
 
@@ -44,16 +45,21 @@ final class BykAliases {
         return name != null && METADATA_KEYS.contains(name);
     }
 
-    /** The file key for a filename, or null when the name is not a usable alias file. */
-    static String fileKey(String fileName) {
-        if (fileName == null || !fileName.endsWith(SUFFIX)) {
+    /**
+     * The alias file path when its name is usable, or null otherwise.
+     *
+     * {@code alias.run} / {@code alias.resolve} address a file by its path, so
+     * the path is passed straight through; the filename rule only decides
+     * whether the CLI can load the file at all.
+     */
+    static String addressPath(String filePath) {
+        if (filePath == null || !filePath.endsWith(SUFFIX)) {
             return null;
         }
+        int slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+        String fileName = filePath.substring(slash + 1);
         String stem = fileName.substring(0, fileName.length() - SUFFIX.length());
-        if (!validateStem(stem)) {
-            return null;
-        }
-        return stem.isEmpty() ? "work@" : "work@" + stem;
+        return validateStem(stem) ? filePath : null;
     }
 
     /** Mirror of the CLI's filename rule: empty, or letters/digits/'-'/'_'/CJK only. */
@@ -95,7 +101,7 @@ final class BykAliases {
     }
 
     /** The runnable alias under the caret, or null on a group, metadata field, or empty spot. */
-    static Hit findAtCaret(JsonFile file, int offset, String scope) {
+    static Hit findAtCaret(JsonFile file, int offset, String filePath) {
         if (offset < 0) {
             return null;
         }
@@ -136,14 +142,14 @@ final class BykAliases {
         if (words == null || words.isEmpty()) {
             return null;
         }
-        return new Hit(new Address(scope, List.copyOf(words)), value);
+        return new Hit(new Address(filePath, List.copyOf(words)), value);
     }
 
     /** All runnable aliases in a file, flattened with nested groups. */
-    static List<Item> flatten(JsonFile file, String scope) {
+    static List<Item> flatten(JsonFile file, String filePath) {
         List<Item> items = new ArrayList<>();
         if (file.getTopLevelValue() instanceof JsonObject root) {
-            collect(root, scope, List.of(), true, items, preferChinese());
+            collect(root, filePath, List.of(), true, items, preferChinese());
         }
         return items;
     }
@@ -172,7 +178,7 @@ final class BykAliases {
                 : "";
     }
 
-    private static void collect(JsonObject object, String scope, List<String> prefix, boolean root,
+    private static void collect(JsonObject object, String filePath, List<String> prefix, boolean root,
                                 List<Item> items, boolean preferZh) {
         for (JsonProperty prop : object.getPropertyList()) {
             String key = prop.getName();
@@ -182,7 +188,7 @@ final class BykAliases {
             List<String> words = new ArrayList<>(prefix);
             words.add(key);
             JsonValue value = prop.getValue();
-            Address address = new Address(scope, List.copyOf(words));
+            Address address = new Address(filePath, List.copyOf(words));
 
             if (value instanceof JsonStringLiteral literal) {
                 items.add(new Item(address.label(), literal.getValue(), address));
@@ -213,7 +219,7 @@ final class BykAliases {
                     }
                     items.add(new Item(address.label(), String.join("  ", parts), address));
                 } else {
-                    collect(child, scope, words, false, items, preferZh);
+                    collect(child, filePath, words, false, items, preferZh);
                 }
             }
         }

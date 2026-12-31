@@ -20,12 +20,12 @@ public class BykRunListAction extends BykAliasAction {
         if (context == null || !(context.psiFile instanceof JsonFile jsonFile)) {
             return;
         }
-        String scope = BykAliases.fileKey(context.virtualFile.getName());
-        if (scope == null) {
+        String filePath = BykAliases.addressPath(context.virtualFile.getPath());
+        if (filePath == null) {
             BykNotifications.error(context.project, "不是有效的 .byk.json 文件：" + context.virtualFile.getName());
             return;
         }
-        List<BykAliases.Item> items = BykAliases.flatten(jsonFile, scope);
+        List<BykAliases.Item> items = BykAliases.flatten(jsonFile, filePath);
         if (items.isEmpty()) {
             BykNotifications.info(context.project, "没有找到可执行的别名");
             return;
