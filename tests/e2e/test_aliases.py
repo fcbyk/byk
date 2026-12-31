@@ -151,7 +151,7 @@ def test_invalid_var_name_warns(runner):
     assert r.stderr == ""
     assert "ok" in r.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 1
     assert "9bad" in check.stdout
 
@@ -276,7 +276,7 @@ def test_retired_builtin_names_are_not_checked(runner):
     assert r.returncode == 0, r.stderr
     assert "/x" in r.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 0
     assert "no longer a built-in" not in check.stdout
 
@@ -302,7 +302,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
     assert r.returncode == 0
     assert r.stdout.splitlines() == [
         "",
-        "Usage: byk ops [SUB_ALIAS] [ARGS]...",
+        "Usage: byk ops [SUB_ALIAS]... [ARGS]...",
         "",
         "Sub Aliases:",
         "  cov  echo cov",
@@ -320,7 +320,7 @@ def test_group_invocation_lists_sub_aliases(runner, tmp_path):
     assert nested.returncode == 0
     assert nested.stdout.splitlines() == [
         "",
-        "Usage: byk ops sub [SUB_ALIAS] [ARGS]...",
+        "Usage: byk ops sub [SUB_ALIAS]... [ARGS]...",
         "",
         "Sub Aliases:",
         "  deep  echo deep",

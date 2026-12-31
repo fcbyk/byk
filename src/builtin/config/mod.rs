@@ -1,4 +1,4 @@
-//! `byk -c config`：byk 的设置文件，落在 `~/.byk/cli/byk.config.json`。
+//! `byk .config`：byk 的设置文件，落在 `~/.byk/cli/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（`net.github`、`domains.proj.path`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。
@@ -220,13 +220,11 @@ fn set(layout: &PathLayout, args: &[String]) -> Result<(), String> {
 
     let target = resolve(positional[0], layout.domains(), Intent::Write { create })?;
     if create && target.field().map(|field| field.name) != Some("path") {
-        return Err(
-            tr!(
-                "--new needs a path\nHint: `byk -c config set --new domains.<name>.path <path>`",
-                "--new 需要指定的字段是 path\n提示：`byk -c config set --new domains.<name>.path <path>`"
-            )
-            .to_string(),
-        );
+        return Err(tr!(
+            "--new needs a path\nHint: `byk .config set --new domains.<name>.path <path>`",
+            "--new 需要指定的字段是 path\n提示：`byk .config set --new domains.<name>.path <path>`"
+        )
+        .to_string());
     }
 
     let mut config = Config::load(&layout.config_path());

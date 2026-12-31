@@ -1,21 +1,21 @@
 ---
 title: Resolve
-description: byk -c resolve — what an alias would run, without running it
+description: byk .resolve — what an alias would run, without running it
 ---
 
 # Resolve
 
-`byk -c resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
+`byk .resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
 
 ```bash
-byk -c resolve dev build --env staging
-byk -c resolve work@run build --env staging
-byk -c resolve -- -deploy
+byk .resolve dev build --env staging
+byk .resolve work@run build --env staging
+byk .resolve -- -deploy
 ```
 
 Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. A first token containing `@` is a file address and looks in that file only; without it, the lookup runs in the merged space.
 
-Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk -c resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
+Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk .resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
 
 The result is always JSON, with the fields listed below.
 
@@ -40,7 +40,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk -c resolve work@i int"
+```json title="byk .resolve work@i int"
 {
   "key": "int",
   "source": "work@i",

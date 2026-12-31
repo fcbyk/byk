@@ -70,18 +70,18 @@ impl State {
 pub(crate) fn snippet(shell: &str) -> String {
     // PowerShell 的块不是 POSIX 语法：检查命令用 Get-Command，求值用 Invoke-Expression；
     // 外部命令的输出是行数组，得先 Out-String 聚成一份脚本文本。
-    // 每条 body 都吞掉生成命令的 stderr：旧版 byk 没有 `-c completion`（或接口不同），
+    // 每条 body 都吞掉生成命令的 stderr：旧版 byk 没有 `.completion`（或接口不同），
     // 会把「无法识别的命令/选项」打到 stderr；补全是可选项，启动 shell 不该为此报错。
     let body = match shell {
         "pwsh" | "powershell" => format!(
-            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk -c completion {shell} 2>$null | Out-String | Invoke-Expression }}"
+            "if (Get-Command byk -ErrorAction SilentlyContinue) {{ byk .completion {shell} 2>$null | Out-String | Invoke-Expression }}"
         ),
         // fish 不支持 `<(...)` 进程替换，也没有 `then`：把脚本接进 `source` 的 stdin
         "fish" => format!(
-            "if command -v byk >/dev/null 2>&1\n    byk -c completion {shell} 2>/dev/null | source\nend"
+            "if command -v byk >/dev/null 2>&1\n    byk .completion {shell} 2>/dev/null | source\nend"
         ),
         _ => format!(
-            "if command -v byk >/dev/null 2>&1; then source <(byk -c completion {shell} 2>/dev/null); fi"
+            "if command -v byk >/dev/null 2>&1; then source <(byk .completion {shell} 2>/dev/null); fi"
         ),
     };
     format!("{BEGIN}\n{body}\n{END}")
@@ -334,9 +334,9 @@ mod tests {
     use super::*;
 
     const ZSH: &str =
-        "if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi";
+        "if command -v byk >/dev/null 2>&1; then source <(byk .completion zsh 2>/dev/null); fi";
     const FISH: &str =
-        "if command -v byk >/dev/null 2>&1\n    byk -c completion fish 2>/dev/null | source\nend";
+        "if command -v byk >/dev/null 2>&1\n    byk .completion fish 2>/dev/null | source\nend";
 
     #[test]
     fn missing_on_empty_file() {
@@ -392,7 +392,7 @@ mod tests {
         assert_eq!(
             snippet("zsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi\n\
+             if command -v byk >/dev/null 2>&1; then source <(byk .completion zsh 2>/dev/null); fi\n\
              # End of byk cli completions"
         );
     }
@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(
             snippet("pwsh"),
             "# The following lines have been added by byk to enable byk cli completions.\n\
-             if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion pwsh 2>$null | Out-String | Invoke-Expression }\n\
+             if (Get-Command byk -ErrorAction SilentlyContinue) { byk .completion pwsh 2>$null | Out-String | Invoke-Expression }\n\
              # End of byk cli completions"
         );
         assert!(
@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn ensure_replaces_an_outdated_block_in_place() {
         let old = format!(
-            "export A=1\n\n{BEGIN}\nif command -v byk >/dev/null 2>&1; then source <(byk -c print completion zsh); fi\n{END}\nexport B=2\n"
+            "export A=1\n\n{BEGIN}\nif command -v byk >/dev/null 2>&1; then source <(byk .print completion zsh); fi\n{END}\nexport B=2\n"
         );
         let updated = ensure(&old, "zsh").unwrap();
         assert_eq!(

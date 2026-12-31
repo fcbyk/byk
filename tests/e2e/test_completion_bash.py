@@ -14,7 +14,7 @@ import pytest
 SCRIPT = """set -u
 export HOME='__HOME__'
 cd '__CWD__'
-eval "$(byk -c completion bash)"
+eval "$(byk .completion bash)"
 
 run() {
     id=$1
@@ -37,7 +37,8 @@ run split_key_no_empty 'byk work@' byk work @
 run split_methods 'byk alias@ops.' byk alias @ ops.
 run split_method_prefix 'byk alias@ops.se' byk alias @ ops.se
 run split_method_keys 'byk work@demo.set ' byk work @ demo.set ''
-run split_builtin 'byk -c config ' byk -c config ''
+run split_builtin 'byk .config ' byk .config ''
+run split_dot 'byk .co' byk .co
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
@@ -106,6 +107,7 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     assert cases["split_method_prefix"] == "@ops.set"
     assert cases["split_method_keys"] == "build web web.deploy"
     assert cases["split_builtin"] == "list get set unset edit"
+    assert cases["split_dot"] == ".config .completion"
     assert cases["split_flags"] == "--version --help"
     # 别名只补第一个词：结尾空词位置没有候选
     assert cases["split_alias_leaf"] == ""

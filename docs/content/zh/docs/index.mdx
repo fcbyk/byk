@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 安装脚本只负责把二进制放进 `PATH`。补全单独装一次：
 
 ```bash
-byk -c completion install
+byk .completion install
 ```
 
 ## 快速开始
@@ -61,8 +61,8 @@ byk work@hello hello
 
 ## 一个命令是怎么执行的
 
-1. byk 只看第一个 token：`-h` / `-V` / `-c`；否则含 `@` 就是文件地址，不含就是别名路径
-2. `-c` 连命令名一起吃掉，之后归那个内置命令自己解释；首词是文件地址（`域名@文件`）时，之后的词只在这个文件里找别名
+1. byk 只看第一个 token：`-h` / `-V`；否则以 `.` 开头就是内置命令，含 `@` 就是文件地址，不含就是别名路径
+2. 首词 `.命令` 运行内置命令（`byk .help` 列出全部）；首词是文件地址（`域名@文件`）时，之后的词只在这个文件里找别名
 3. 否则在合并后的别名空间里按空格逐词下钻（最长前缀，遇叶子即停），多余词作为参数
 4. 替换变量（`${byk_dir}` / `${file_dir}` 与 `--var`），解析参数占位符
 5. 在 `--cwd` 下执行命令；未命中则列出候选并退出 1
@@ -70,15 +70,15 @@ byk work@hello hello
 ## 接下来的阅读顺序
 
 - [概述](/docs/cli/commands) —— 选项、别名查找、文件地址、内置命令与匹配顺序
-- [Check](/docs/cli/check) —— `byk -c check`：检查别名文件，有问题就退出 1
+- [Check](/docs/cli/check) —— `byk .check`：检查别名文件，有问题就退出 1
 - [File](/docs/cli/file) —— `byk <地址>.<方法>`：改一个别名文件
-- [List](/docs/cli/list) —— `byk -c list [数量]`：合并空间里的全部别名
-- [Paths](/docs/cli/paths) —— `byk -c paths [alias-files] [--json]`：byk 使用的目录与扫描到的别名文件
-- [Resolve](/docs/cli/resolve) —— `byk -c resolve <键>`：别名会执行什么
-- [Config](/docs/cli/config) —— `byk -c config`：设置项与额外的文件域
-- [Hash](/docs/cli/hash) —— `byk -c hash`：别名文件完整性哈希锁
-- [Completion](/docs/cli/completion) —— `byk -c completion`：安装补全与注册脚本
-- [Curl](/docs/cli/curl) —— `byk -c curl`：按 byk 的代理选择运行系统 curl
+- [List](/docs/cli/list) —— `byk .list [数量]`：合并空间里的全部别名
+- [Paths](/docs/cli/paths) —— `byk .paths [alias-files] [--json]`：byk 使用的目录与扫描到的别名文件
+- [Resolve](/docs/cli/resolve) —— `byk .resolve <键>`：别名会执行什么
+- [Config](/docs/cli/config) —— `byk .config`：设置项与额外的文件域
+- [Hash](/docs/cli/hash) —— `byk .hash`：别名文件完整性哈希锁
+- [Completion](/docs/cli/completion) —— `byk .completion`：安装补全与注册脚本
+- [Curl](/docs/cli/curl) —— `byk .curl`：按 byk 的代理选择运行系统 curl
 - [快速开始](/docs/alias/start) —— 三分钟写出第一个别名文件
 - [别名配置](/docs/alias/config) —— 字段、继承、冲突、文件地址
 - [参数处理](/docs/alias/placeholders) —— 占位符与参数消耗规则

@@ -1,4 +1,4 @@
-//! `byk -c resolve`：别名解析后的完整信息，供人核对、供编辑器直接执行。
+//! `byk .resolve`：别名解析后的完整信息，供人核对、供编辑器直接执行。
 //!
 //! 只读：从不运行别名、从不写磁盘。解析结果始终以 JSON 输出。
 
@@ -16,8 +16,8 @@ use crate::utils::io::write_stdout;
 use crate::utils::json;
 
 const USAGE: Text = Text::new(
-    "byk -c resolve [OPTIONS] [DOMAIN@NAME] <key> [args...]",
-    "byk -c resolve [选项] [DOMAIN@NAME] <键> [参数...]",
+    "byk .resolve [OPTIONS] [DOMAIN@NAME] <key> [args...]",
+    "byk .resolve [选项] [DOMAIN@NAME] <键> [参数...]",
 );
 
 /// 别名解析后的完整信息，供编辑器/插件直接执行。
@@ -102,8 +102,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let (scope, words, end_of_options) = split_args(layout, args)?;
     if !end_of_options && let Some(flag) = words.first().filter(|word| word.starts_with('-')) {
         return Err(trf!(
-            "Unknown option: {}\nHint: run `byk -c resolve -h`",
-            "未知选项：{}\n提示：运行 `byk -c resolve -h`",
+            "Unknown option: {}\nHint: run `byk .resolve -h`",
+            "未知选项：{}\n提示：运行 `byk .resolve -h`",
             flag
         ));
     }

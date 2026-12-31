@@ -1,15 +1,15 @@
 ---
 title: Check
-description: byk -c check —— 检查别名文件的问题，有问题就退出 1
+description: byk .check —— 检查别名文件的问题，有问题就退出 1
 ---
 
 # Check
 
-`byk -c check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk .check` 扫描工作目录与每个文件域——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
 
 ```bash
-byk -c check          # 文本报告
-byk -c check --json   # 同一份数据的结构化形态
+byk .check          # 文本报告
+byk .check --json   # 同一份数据的结构化形态
 ```
 
 ## 退出码
@@ -21,7 +21,7 @@ byk -c check --json   # 同一份数据的结构化形态
 ## 文本形态
 
 ```text
-$ byk -c check
+$ byk .check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
@@ -32,7 +32,7 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## JSON 形态
 
-```json title="byk -c check --json"
+```json title="byk .check --json"
 {
   "scanned": 2,
   "errors": 1,

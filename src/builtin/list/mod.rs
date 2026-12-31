@@ -1,4 +1,4 @@
-//! `byk -c list`：列出合并空间里的别名。
+//! `byk .list`：列出合并空间里的别名。
 //!
 //! 默认全量输出；给一个数字只留前 N 条，并指向无参调用看完整清单。
 //! 只有文本形态：这是给人读的清单，没有 JSON 形态。
@@ -12,7 +12,7 @@ use crate::output::list;
 use crate::resolve;
 use crate::utils::io::write_stdout;
 
-const USAGE: Text = Text::new("byk -c list [COUNT]", "byk -c list [数量]");
+const USAGE: Text = Text::new("byk .list [COUNT]", "byk .list [数量]");
 
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
     match candidate {
@@ -46,8 +46,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     }
     if first.starts_with('-') {
         return Err(trf!(
-            "Unknown option: {}\nHint: run `byk -c list -h`",
-            "未知选项：{}\n提示：运行 `byk -c list -h`",
+            "Unknown option: {}\nHint: run `byk .list -h`",
+            "未知选项：{}\n提示：运行 `byk .list -h`",
             first
         ));
     }
@@ -89,8 +89,8 @@ fn print_aliases(limit: Option<usize>, layout: &PathLayout) -> Result<(), String
             "  {}  {}\n",
             "...".dimmed(),
             tr!(
-                "run `byk -c list` to see all aliases",
-                "运行 `byk -c list` 查看全部别名"
+                "run `byk .list` to see all aliases",
+                "运行 `byk .list` 查看全部别名"
             )
             .dimmed()
         ));
@@ -103,8 +103,8 @@ fn parse_count(token: &str) -> Result<usize, String> {
     match token.parse::<usize>() {
         Ok(count) if count > 0 => Ok(count),
         _ => Err(trf!(
-            "Invalid count: {}\nHint: pass a positive integer, e.g. `byk -c list 100`",
-            "无效数量：{}\n提示：传一个正整数，如 `byk -c list 100`",
+            "Invalid count: {}\nHint: pass a positive integer, e.g. `byk .list 100`",
+            "无效数量：{}\n提示：传一个正整数，如 `byk .list 100`",
             token
         )),
     }

@@ -330,11 +330,11 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
     runner.prepare_alias_json("src", {"build": "echo hi"})
     (tmp_path / "local.byk.json").write_text("{}", encoding="utf-8")
 
-    alias_only = runner.run("-c", "completion", "candidates", "alias@ops.clone", "alias@")
+    alias_only = runner.run(".completion", "candidates", "alias@ops.clone", "alias@")
     local_only = runner.run(
-        "-c", "completion", "candidates", "alias@ops.clone", "work@", cwd=str(tmp_path)
+        ".completion", "candidates", "alias@ops.clone", "work@", cwd=str(tmp_path)
     )
-    path_partial = runner.run("-c", "completion", "candidates", "alias@ops.clone", "./")
+    path_partial = runner.run(".completion", "candidates", "alias@ops.clone", "./")
 
     assert alias_only.returncode == 0
     assert alias_only.stdout.splitlines() == ["alias@src"]
@@ -346,8 +346,8 @@ def test_clone_source_completion_lists_alias_files(runner, tmp_path):
 def test_link_and_init_link_complete_sources(runner):
     runner.prepare_alias_json("src", {"build": "echo hi"})
 
-    link = runner.run("-c", "completion", "candidates", "alias@ops.link", "alias@")
-    init = runner.run("-c", "completion", "candidates", "alias@ops.init", "--link", "alias@")
+    link = runner.run(".completion", "candidates", "alias@ops.link", "alias@")
+    init = runner.run(".completion", "candidates", "alias@ops.init", "--link", "alias@")
 
     assert link.returncode == 0
     assert link.stdout.splitlines() == ["alias@src"]
@@ -446,7 +446,7 @@ def test_clone_github_direct_failure_suggests_cdn(runner, tmp_path):
     assert "curl failed (exit 35)" in result.stderr
     assert "Recv failure: Connection reset by peer" in result.stderr
     assert "cannot reach GitHub directly" in result.stderr
-    assert "byk -c config set net.github ghproxy" in result.stderr
+    assert "byk .config set net.github ghproxy" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_clone_other_host_direct_failure_has_no_cdn_hint(runner, tmp_path):
@@ -647,7 +647,7 @@ def test_clone_mirror_failure_suggests_going_direct(runner, tmp_path):
     result = runner.run("alias@ops.clone", "github:aaa/bb", env=env)
 
     assert result.returncode == 1
-    assert "byk -c config set net.github direct" in result.stderr
+    assert "byk .config set net.github direct" in result.stderr
 
 def test_clone_credentials_bypass_the_mirror(runner, tmp_path):
     url = "https://raw.githubusercontent.com/u/r/HEAD/tool.byk.json?token=secret"
@@ -770,11 +770,11 @@ def curl_urls(log):
 
 
 def test_clone_source_prefixes_are_completed(runner):
-    prefixes = runner.run("-c", "completion", "candidates", "alias@ops.clone", "git")
-    short = runner.run("-c", "completion", "candidates", "alias@ops.clone", "-g")
-    long = runner.run("-c", "completion", "candidates", "alias@ops.clone", "--")
+    prefixes = runner.run(".completion", "candidates", "alias@ops.clone", "git")
+    short = runner.run(".completion", "candidates", "alias@ops.clone", "-g")
+    long = runner.run(".completion", "candidates", "alias@ops.clone", "--")
     both = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "alias@ops.clone", "-"
+        ".completion", "candidates", "--with-descriptions", "alias@ops.clone", "-"
     )
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
@@ -795,7 +795,7 @@ def test_clone_rejects_unknown_option(runner):
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 def test_resolve_rejects_clone(runner):
-    result = runner.run("-c", "resolve", "file", "alias@ops", "clone")
+    result = runner.run(".resolve", "file", "alias@ops", "clone")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr

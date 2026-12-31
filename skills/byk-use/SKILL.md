@@ -1,8 +1,8 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, -c builtins, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, `.builtin` commands, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json or byk.tap.json, which are not alias files.
 ---
-<!-- managed by byk {{version}} ({{build}}): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
+<!-- managed by byk {{version}} ({{build}}): `byk .skill install` overwrites this file; delete this line to keep local edits -->
 
 # byk-use
 
@@ -10,15 +10,15 @@ An alias runner: commands live in `*.byk.json`, you call them by short names.
 
 ## Version first
 
-The first comment records the byk build that generated this file. If `byk -V` reports another version or commit, this copy is stale — run `byk -c skill install` again.
+The first comment records the byk build that generated this file. If `byk -V` reports another version or commit, this copy is stale — run `byk .skill install` again.
 
 Remote docs can lag behind the installed binary. Check both before trusting details:
 
 - `byk -V` — the version you are actually driving.
 - The remote docs state their version in `https://cli.fcbyk.com/llms.txt`; when it differs, behavior may differ too.
-- `byk -h` and `byk -c <builtin> -h` describe the installed binary and always win over the docs.
+- `byk -h` and `byk .help` / `byk .<builtin> -h` describe the installed binary and always win over the docs.
 
-## Two entry points
+## Entry points
 
 | Form | Meaning |
 |---|---|
@@ -26,9 +26,9 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk <domain@file> <alias...>` | Run an alias from one file only |
 | `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `help` |
-| `byk -c <builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `hash`, `list`, `paths`, `resolve`, `skill` |
+| `byk .<builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `curl`, `hash`, `help`, `list`, `paths`, `resolve`, `skill` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through `-c`: `byk file x` is an alias lookup. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. A unique prefix works after `-c` (`byk -c p` → `paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists the builtins; a unique prefix works (`byk .p` → `.paths`); ambiguous prefixes list the matches.
 
 ## Running
 
@@ -87,7 +87,7 @@ An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings wit
 - Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
-- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk -c resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk .resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
 
 ## Variables
 
@@ -106,13 +106,13 @@ Prefer file methods for small edits; they keep the JSON valid:
 byk alias@ops.init
 byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api" --mode normal
 byk alias@ops.json
-byk -c check                  # exit 1 when there are problems
-byk -c resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
-byk -c resolve -- -deploy     # resolve a key starting with -
-byk -c paths alias-files      # every scanned alias file: key and absolute path
+byk .check                  # exit 1 when there are problems
+byk .resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
+byk .resolve -- -deploy     # resolve a key starting with -
+byk .paths alias-files      # every scanned alias file: key and absolute path
 ```
 
-`resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk -c check`.
+`resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk .check`.
 
 ## Pitfalls
 
@@ -122,7 +122,7 @@ byk -c paths alias-files      # every scanned alias file: key and absolute path
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; a file address still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk -c hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk -c hash lock --new`; while locked `work@` leaves the merged space.
+7. If the integrity hash lock is on (`byk .hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
 
 ## Docs
 

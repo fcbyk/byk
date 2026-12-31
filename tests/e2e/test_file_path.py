@@ -55,14 +55,14 @@ def test_path_rejects_arguments(runner):
 
 
 def test_path_is_completed_with_description(runner):
-    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "alias@ops.p")
+    result = runner.run(".completion", "candidates", "--with-descriptions", "alias@ops.p")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
 
 
 def test_resolve_rejects_path(runner):
-    result = runner.run("-c", "resolve", "file", "alias@ops", "path")
+    result = runner.run(".resolve", "file", "alias@ops", "path")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr

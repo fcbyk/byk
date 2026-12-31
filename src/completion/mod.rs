@@ -31,7 +31,7 @@ pub fn generate(shell: &str) -> Result<(), String> {
 
 /// 输出补全候选，一行一个。
 ///
-/// `with_descriptions` 为 true 时，内置选项、`file` 的动词和文件 key 在候选后
+/// `with_descriptions` 为 true 时，内置选项、文件方法与文件 key 在候选后
 /// 追加 tab 分隔的描述；文件 key 的描述是别名文件路径，别名候选的描述是命令或
 /// 分组摘要（与帮助里的别名列表一致）。
 ///
@@ -91,8 +91,8 @@ struct ResolvedCompletion {
 
 /// 动态描述：文件 key 给别名文件路径，内置命令的候选给各自的说明。
 ///
-/// 说明只能按「问的是哪个目标」来查：`config` 与 `work@ops` 都有 `set`，
-/// 前者改设置、后者改别名。命令只在 `-c` 之后出现，所以上下文从那里往后数。
+/// 说明只能按「问的是哪个目标」来查：`.config` 与 `work@ops` 都有 `set`，
+/// 前者改设置、后者改别名。命令只在首词以 `.` 开头时出现，上下文从那里数。
 fn dynamic_descriptions(
     args: &[String],
     candidates: &[String],
@@ -100,8 +100,10 @@ fn dynamic_descriptions(
 ) -> HashMap<String, String> {
     let mut descriptions = file_key_descriptions(candidates, layout);
 
-    if let Some(words) = command_words(args)
-        && let Some(command) = words.first().and_then(|token| builtin::resolve_name(token))
+    if let Some(command) = args
+        .first()
+        .and_then(|first| first.strip_prefix('.'))
+        .and_then(builtin::resolve_name)
     {
         for candidate in candidates {
             if let Some(description) = builtin::describe(command, candidate) {
@@ -157,9 +159,8 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
     match candidate {
         "--help" | "-h" => Some(tr!("Print help", "打印帮助")),
         "--version" | "-V" => Some(tr!("Print version", "打印版本")),
-        "-c" => Some(tr!("Run a builtin command", "运行内置命令")),
         _ if prefer_file_option => builtin::file::describe_option(candidate),
-        _ => builtin::describe_name(candidate),
+        _ => candidate.strip_prefix('.').and_then(builtin::describe_name),
     }
 }
 
@@ -181,7 +182,8 @@ fn format_candidate(
 
 /// 解析补全：产出候选与别名摘要描述，合并树只加载一次。
 ///
-/// 第一个词是别名时只在第一词位置补；`-c` 之后按那个内置命令自己的语法补。
+/// 第一个词是别名时只在第一词位置补；首词是 `.command` 时按那个内置命令
+/// 自己的语法补。
 fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletion {
     let Some((partial, prev)) = args.split_last() else {
         // 无参数：焦点在第一个词
@@ -202,9 +204,9 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
         return address_completion(first, &prev[1..], partial, layout);
     }
 
-    // `-c` 之后：先补命令名，选定后按那个命令自己的语法补
-    if command_words(prev).is_some() {
-        return command_completion(prev, partial, layout);
+    // 首词以 `.` 开头：已选定的内置命令，按它自己的语法补参数
+    if let Some(first) = prev.first().filter(|word| word.starts_with('.')) {
+        return command_completion(first, &prev[1..], partial, layout);
     }
 
     if let Some((candidates, descriptions)) = merged_path_completion(prev, partial, layout) {
@@ -219,44 +221,28 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
     }
 }
 
-/// `-c` 之后的词；第一词不是 `-c` 时返回 `None`。
-fn command_words(args: &[String]) -> Option<&[String]> {
-    match args.first().map(String::as_str) {
-        Some("-c") => Some(&args[1..]),
-        _ => None,
-    }
-}
-
-/// `-c` 的补全：第一层是命令名，之后是那个命令自己的语法。
-fn command_completion(prev: &[String], partial: &str, layout: &PathLayout) -> ResolvedCompletion {
-    let Some(words) = command_words(prev) else {
+/// `.command` 之后的补全：按那个内置命令自己的语法补参数。
+fn command_completion(
+    first: &str,
+    args: &[String],
+    partial: &str,
+    layout: &PathLayout,
+) -> ResolvedCompletion {
+    let Some(command) = builtin::resolve_name(&first[1..]) else {
         return empty();
     };
 
-    let Some(name) = words.first() else {
-        return ResolvedCompletion {
-            candidates: builtin::all()
-                .iter()
-                .map(|(name, _)| (*name).to_string())
-                .filter(|name| name.starts_with(partial))
-                .collect(),
-            descriptions: HashMap::new(),
-        };
-    };
-
-    match builtin::resolve_name(name).and_then(|command| {
-        let args = &words[1..];
-        if command == "resolve" && args.iter().any(|arg| arg == "--") {
-            Some(merged_top_level_completion(partial, layout).candidates)
-        } else {
-            builtin_candidates(command, args, partial, layout)
+    let candidates = if command == "resolve" && args.iter().any(|arg| arg == "--") {
+        merged_top_level_completion(partial, layout).candidates
+    } else {
+        match builtin_candidates(command, args, partial, layout) {
+            Some(candidates) => candidates,
+            None => return empty(),
         }
-    }) {
-        Some(candidates) => ResolvedCompletion {
-            candidates,
-            descriptions: HashMap::new(),
-        },
-        None => empty(),
+    };
+    ResolvedCompletion {
+        candidates,
+        descriptions: HashMap::new(),
     }
 }
 
@@ -389,6 +375,11 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         return None;
     }
 
+    // 首词以 `.` 开头是内置命令，由 byk 自己补，不交给 shell
+    if prev.first().is_some_and(|first| first.starts_with('.')) {
+        return None;
+    }
+
     let (tokens, scoped) = match prev.first() {
         Some(first) if first.contains('@') => {
             let (file, method) = split_method(first);
@@ -400,8 +391,7 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         }
         _ => (prev, None),
     };
-    // 第一词是 `-c` 时由 byk 自己补，不交给 shell
-    if tokens.is_empty() || command_words(tokens).is_some() {
+    if tokens.is_empty() {
         return None;
     }
 
@@ -497,10 +487,10 @@ fn same_dir(dir: &std::path::Path) -> bool {
     canonical(dir) == canonical(&cwd)
 }
 
-const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h", "-c"];
+const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h"];
 
-/// 顶层补全：全局开关、顶级别名（合并树 key）与文件地址（`work@` / `alias@`）。
-/// 内置命令只从 `-c` 之后补。
+/// 顶层补全：全局开关、顶级别名（合并树 key）、文件地址（`work@` / `alias@`）
+/// 与以 `.` 开头的内置命令。空输入不列内置命令——它们是隐藏的，敲了 `.` 才出。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
         return ResolvedCompletion {
@@ -508,6 +498,17 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
                 .iter()
                 .filter(|f| f.starts_with(partial))
                 .map(|f| f.to_string())
+                .collect(),
+            descriptions: HashMap::new(),
+        };
+    }
+
+    if let Some(prefix) = partial.strip_prefix('.') {
+        return ResolvedCompletion {
+            candidates: builtin::all()
+                .iter()
+                .filter(|(name, _)| name.starts_with(prefix))
+                .map(|(name, _)| format!(".{name}"))
                 .collect(),
             descriptions: HashMap::new(),
         };
@@ -595,7 +596,7 @@ const ZSH: &str = r##"_byk() {
     local -a lines target items
     local line value desc tab=$'\t'
 
-    lines=( ${(f)"$(byk -c completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
+    lines=( ${(f)"$(byk .completion candidates --delegate --with-descriptions -- "${(@)words[2,CURRENT]}" 2>/dev/null)"} )
 
     if (( ${#lines} )) && [[ ${lines[1]} == $'\x01'delegate ]]; then
         target=( "${(@)lines[2,-1]}" )
@@ -678,7 +679,7 @@ fn print_bash() {
     [[ -n $cur ]] && words+=("$cur")
     cur=""
     (( ${{#words[@]}} )) && cur="${{words[${{#words[@]}}-1]}}"
-    COMPREPLY=($(compgen -W "$(byk -c completion candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
+    COMPREPLY=($(compgen -W "$(byk .completion candidates -- "${{words[@]}}" 2>/dev/null)" -- "$cur"))
     # readline 从最后一个词分隔符（Git Bash 里是 @）开始替换；候选里重复的前缀
     # 要摘掉，否则 `work@` + `work@config` 会变成 `work@work@config`
     local prefix=""
@@ -703,7 +704,7 @@ fn print_fish() {
         r##"function _byk_completions
     set -l words (commandline -cp | string split ' ')
     set -e words[1]
-    byk -c completion candidates -- "$words" 2>/dev/null
+    byk .completion candidates -- "$words" 2>/dev/null
 end
 
 complete -c byk -f -a "(_byk_completions)"
@@ -728,7 +729,7 @@ const POWERSHELL: &str = r##"if (Get-Command byk -ErrorAction SilentlyContinue) 
         $switched = $previous.CodePage -ne 65001
         if ($switched) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
         try {
-            $arguments = @('-c', 'completion', 'candidates', '--with-descriptions')
+            $arguments = @('.completion', 'candidates', '--with-descriptions')
             # An empty wordToComplete means the cursor sits after a space. 5.1 drops
             # empty arguments to native commands, so let the backend append the word.
             if ($wordToComplete -eq '') { $arguments += '--after-space' }
@@ -820,10 +821,11 @@ mod tests {
         let env = TestEnv::new();
         let completions = get_completions("", &env.layout);
 
-        // 第一词不再有命令：内置命令只从 `-c` 之后补
+        // 内置命令以 `.` 开头，空输入不列：它们是隐藏的
         for name in ["add", "file", "print", "remove"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
+        assert!(!completions.iter().any(|c| c.starts_with('.')));
         // 文件地址是第一词形态：`work@` / `alias@` 与别名并列
         assert!(completions.contains(&"work@".to_string()));
         assert!(completions.contains(&"alias@".to_string()));
@@ -862,61 +864,69 @@ mod tests {
     }
 
     #[test]
-    fn command_option_completes_builtin_names() {
+    fn dot_completes_builtin_names() {
         let env = TestEnv::new();
-        let resolved = resolve_completion(&words(&["-c", ""]), &env.layout);
+        let resolved = resolve_completion(&words(&["."]), &env.layout);
 
-        assert!(resolved.candidates.contains(&"hash".to_string()));
-        assert!(resolved.candidates.contains(&"completion".to_string()));
+        assert!(resolved.candidates.contains(&".hash".to_string()));
+        assert!(resolved.candidates.contains(&".completion".to_string()));
+        assert!(resolved.candidates.contains(&".help".to_string()));
         assert!(!resolved.candidates.contains(&"add".to_string()));
-        // `file` 撤了：文件操作走 `alias@ops.<method>`，不在 `-c` 表里
-        assert!(!resolved.candidates.contains(&"file".to_string()));
-        assert_eq!(describe_in("-c", false), Some("Run a builtin command"));
+        // `file` 撤了：文件操作走 `alias@ops.<method>`，不在命令表里
+        assert!(!resolved.candidates.contains(&".file".to_string()));
+        // 空输入不列内置命令：它们是隐藏的
+        assert!(
+            !get_completions("", &env.layout)
+                .iter()
+                .any(|c| c.starts_with('.'))
+        );
+        assert_eq!(
+            describe_in(".check", false),
+            Some("check alias files for problems")
+        );
+        assert_eq!(describe_in("check", false), None);
     }
 
     #[test]
-    fn command_option_hands_the_rest_to_the_named_builtin() {
+    fn dot_command_hands_the_rest_to_the_named_builtin() {
         let env = TestEnv::new();
-        let completions = candidates(&words(&["-c", "config", ""]), &env.layout);
+        let completions = candidates(&words(&["config", ""]), &env.layout);
 
-        // `config` 之后是它自己的语法，不回到别名查找
+        // `.config` 之后是它自己的语法，不回到别名查找
         assert!(!completions.is_empty());
-        for name in ["config", "completion"] {
+        for name in [".config", ".completion"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
     }
 
     #[test]
-    fn command_option_completes_builtin_names_by_unique_prefix() {
+    fn dot_completes_builtin_names_by_prefix() {
         let env = TestEnv::new();
-        let completions = candidates(&["-c".to_string(), "h".to_string()], &env.layout);
+        let completions = candidates(&[".r".to_string()], &env.layout);
 
-        assert_eq!(completions, vec!["hash".to_string()]);
+        assert_eq!(completions, vec![".resolve".to_string()]);
     }
 
     #[test]
-    fn command_option_hands_the_rest_to_a_uniquely_prefixed_builtin() {
+    fn dot_command_hands_the_rest_to_a_uniquely_prefixed_builtin() {
         let env = TestEnv::new();
-        let completions = candidates(
-            &["-c".to_string(), "con".to_string(), String::new()],
-            &env.layout,
-        );
+        let completions = candidates(&[".con".to_string(), String::new()], &env.layout);
 
-        // `con` 唯一前缀命中 `config`，之后照常补它自己的语法
+        // `.con` 唯一前缀命中 `.config`，之后照常补它自己的语法
         assert!(!completions.is_empty());
     }
 
     #[test]
     fn removed_file_builtin_has_no_candidates() {
         let env = TestEnv::new();
-        assert!(candidates(&words(&["-c", "file", ""]), &env.layout).is_empty());
-        assert!(candidates(&words(&["-c", "f", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&[".file", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&[".f", ""]), &env.layout).is_empty());
     }
 
     #[test]
-    fn command_option_has_no_second_layer_for_a_disabled_builtin() {
+    fn dot_command_has_no_second_layer_for_an_unknown_command() {
         let env = TestEnv::new();
-        assert!(candidates(&words(&["-c", "add", ""]), &env.layout).is_empty());
+        assert!(candidates(&words(&[".add", ""]), &env.layout).is_empty());
     }
 
     #[test]
@@ -1109,30 +1119,29 @@ mod tests {
     }
 
     #[test]
-    fn nested_alias_bare_dot_returns_empty() {
-        // 前导点号没有路径前缀，不产生候选。
+    fn leading_dot_completes_builtin_commands() {
+        // 首词以 `.` 开头是内置命令；点后没有匹配的命令就是空
         let env = TestEnv::new();
         env.add_alias_file(
             "default",
             &json!({"git": {"tag": "git tag"}, "dev": "cargo run"}),
         );
-        assert!(get_completions(".", &env.layout).is_empty());
+        assert!(get_completions(".", &env.layout).contains(&".check".to_string()));
         assert!(get_completions(".g", &env.layout).is_empty());
-        assert!(candidates(&words(&["."]), &env.layout).is_empty());
         assert!(candidates(&words(&[".gi"]), &env.layout).is_empty());
     }
 
     /// 把命令行词表转成 `complete` 收到的 `args`。
     ///
-    /// 第一词是命令名时自动补上 `-c`：内置命令只从那儿进入，各用例照写它自己的语法。
+    /// 第一词是命令名时自动加上 `.` 前缀：内置命令以 `.` 开头，各用例照写它自己的语法。
     fn words(list: &[&str]) -> Vec<String> {
         let mut args = Vec::new();
-        if list
-            .first()
-            .and_then(|word| builtin::parse_name(word))
-            .is_some()
+        if let Some(first) = list.first()
+            && builtin::parse_name(first).is_some()
         {
-            args.push("-c".to_string());
+            args.push(format!(".{first}"));
+            args.extend(list[1..].iter().map(|s| s.to_string()));
+            return args;
         }
         args.extend(list.iter().map(|s| s.to_string()));
         args
@@ -1229,11 +1238,11 @@ mod tests {
     #[test]
     fn get_completions_offer_only_live_global_flags() {
         let env = TestEnv::new();
-        // `--scope` 撤了：只剩版本、帮助与 `-c`
+        // `--scope` 撤了：只剩版本与帮助
         assert!(get_completions("--s", &env.layout).is_empty());
-        // `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们
+        // `--paths` / `--check` 移到了 `byk .paths` / `byk .check`：第一词位置不再有它们
         assert!(get_completions("--p", &env.layout).is_empty());
-        // `--command` 撤了，只剩 `-c`：两个前缀都不该冒出候选
+        // `--command` 撤了，`-c` 也撤了：两个前缀都不该冒出候选
         assert!(get_completions("--c", &env.layout).is_empty());
         assert!(get_completions("--co", &env.layout).is_empty());
     }
@@ -1481,10 +1490,10 @@ mod tests {
 
     #[test]
     fn builtin_command_names_carry_descriptions() {
-        assert_eq!(describe_in("config", false), Some("edit byk's settings"));
+        assert_eq!(describe_in(".config", false), Some("edit byk's settings"));
         assert_eq!(
-            format_candidate("config", true, false, None),
-            "config\tedit byk's settings"
+            format_candidate(".config", true, false, None),
+            ".config\tedit byk's settings"
         );
     }
 
@@ -1506,7 +1515,8 @@ mod tests {
     #[test]
     fn builtin_descriptions_follow_the_addressed_command() {
         let env = TestEnv::new();
-        let config = dynamic_descriptions(&words(&["config", ""]), &words(&["list"]), &env.layout);
+        let config =
+            dynamic_descriptions(&words(&["config", ""]), &["list".to_string()], &env.layout);
         assert_eq!(
             config.get("list").map(String::as_str),
             Some("Show every setting")
@@ -1538,8 +1548,8 @@ mod tests {
         // 动词说明来自 `file` 的上下文，不在这张静态表里
         assert_eq!(format_candidate("init", true, false, None), "init");
         assert_eq!(
-            format_candidate("-c", true, false, None),
-            "-c\tRun a builtin command"
+            format_candidate(".check", true, false, None),
+            ".check\tcheck alias files for problems"
         );
         // 同名不同义：`file set --paths` 要拿到 `file` 自己的说明
         assert_eq!(
@@ -1637,15 +1647,15 @@ mod tests {
 
     #[test]
     fn delegate_to_byk_resolves_inside() {
-        // `byk csh <TAB>` 等同 `byk -c completion <TAB>`：byk 的命令行只能原地补
+        // `byk csh <TAB>` 等同 `byk .completion <TAB>`：byk 的命令行只能原地补
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"csh": "byk -c completion ${...args}"}));
+        env.add_alias_file("tools", &json!({"csh": "byk .completion ${...args}"}));
 
         let args = words(&["csh", ""]);
         let target = delegation_target(&args, &env.layout).expect("target");
-        assert_eq!(target, words(&["byk", "-c", "completion"]));
+        assert_eq!(target, vec!["byk".to_string(), ".completion".to_string()]);
         let inner = byk_target_words(&target, &args).expect("inner words");
-        assert_eq!(inner, words(&["-c", "completion", ""]));
+        assert_eq!(inner, words(&["completion", ""]));
         assert_eq!(
             candidates(&inner, &env.layout),
             vec![

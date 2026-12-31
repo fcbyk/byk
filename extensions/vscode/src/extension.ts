@@ -894,7 +894,7 @@ function resolvedBinary(): string | null {
 
 // ── Alias File Diagnostics (Problems panel) ────────────────────────
 //
-// `byk -c check --json` scans the working directory and the alias
+// `byk .check --json` scans the working directory and the alias
 // dir — the same two places the CLI reads — and returns scan problems
 // as JSON. The scan is not recursive, so results are kept per directory
 // and merged by file: two directories that both scan the alias dir
@@ -923,7 +923,7 @@ const checkTimers = new Map<string, NodeJS.Timeout>();
 
 let diagnostics: vscode.DiagnosticCollection | undefined;
 
-/** Call `byk -c check --json` in `root` and parse the JSON. Null on any failure. */
+/** Call `byk .check --json` in `root` and parse the JSON. Null on any failure. */
 function callCheck(root: string): Promise<CheckResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -935,7 +935,7 @@ function callCheck(root: string): Promise<CheckResponse | null> {
 
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('byk', ['-c', 'check', '--json'], {
+      child = spawn('byk', ['.check', '--json'], {
         cwd: root,
         env: { ...process.env, [pathEnvKey()]: buildPath() },
         windowsHide: true,
@@ -1100,11 +1100,11 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/** Call `byk -c resolve <file> <key>` (JSON is the only output) and parse it. */
+/** Call `byk .resolve <file> <key>` (JSON is the only output) and parse it. */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   const resolveWords =
     address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
-  const args = ['-c', 'resolve', address.scope, ...resolveWords];
+  const args = ['.resolve', address.scope, ...resolveWords];
   let stdout: string;
   try {
     const result = spawnSync('byk', args, {
@@ -1171,7 +1171,7 @@ function validateStem(stem: string): boolean {
  *
  * Filename rules are mirrored rather than delegated: `validate_filename`
  * decides what the CLI can load, and the Problems panel still reports invalid
- * names through `-c check --json`. Here the same rule only decides whether the
+ * names through `.check --json`. Here the same rule only decides whether the
  * editor can address the file at all.
  */
 function aliasFileKey(uri: vscode.Uri): string | null {
@@ -1296,7 +1296,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk -c resolve` (read-only, exits immediately) to get the
+ * Calls `byk .resolve` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.

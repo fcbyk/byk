@@ -77,7 +77,8 @@ def test_builtin_commands_do_not_show_up_as_aliases(runner, tmp_path):
 
     assert r.returncode == 0
     assert listed_commands(r.stdout) == ["hello"]
-    assert "-c <COMMAND>" in r.stdout
+    assert "Commands:" not in r.stdout
+    assert ".help" not in r.stdout
 
 
 def test_scope_option_and_domain_list_are_gone(runner, tmp_path):
@@ -86,7 +87,9 @@ def test_scope_option_and_domain_list_are_gone(runner, tmp_path):
     assert "Domains:" not in page.stdout
     assert "work@<name>" not in page.stdout
     assert "--scope" not in page.stdout
-    assert "Usage: byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]..." in page.stdout
+    assert "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..." in page.stdout
+    assert "byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]..." in page.stdout
+    assert "byk .<COMMAND> [ARGS]..." in page.stdout
 
     r = runner.run("--scope", cwd=str(tmp_path))
     assert r.returncode == 1
@@ -94,7 +97,7 @@ def test_scope_option_and_domain_list_are_gone(runner, tmp_path):
 
 
 def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
-    """两个入口都只列 20 条，超出部分指向全量的 `-c list`"""
+    """两个入口都只列 20 条，超出部分指向全量的 `byk .list`"""
     runner.prepare_alias_json("many", {f"a{i:02d}": f"echo {i}" for i in range(25)})
 
     help_page = runner.run("-h", cwd=str(tmp_path))
@@ -104,8 +107,8 @@ def test_both_entries_cap_at_twenty_aliases(runner, tmp_path):
     assert "a19" in dashboard.stdout
     assert "a24" not in help_page.stdout
     assert "a24" not in dashboard.stdout
-    assert "run `byk -c list` to see all aliases" in help_page.stdout
-    assert "run `byk -c list` to see all aliases" in dashboard.stdout
+    assert "run `byk .list` to see all aliases" in help_page.stdout
+    assert "run `byk .list` to see all aliases" in dashboard.stdout
 
 
 def test_without_aliases_the_block_is_absent(runner, tmp_path):
@@ -114,5 +117,5 @@ def test_without_aliases_the_block_is_absent(runner, tmp_path):
 
     assert r.returncode == 0
     assert "Aliases:" not in r.stdout
-    assert r.stdout.endswith("Run a builtin command\n\n")
+    assert r.stdout.endswith("Print help\n\n")
 

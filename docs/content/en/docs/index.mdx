@@ -28,7 +28,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 The install script puts the binary on `PATH`. Completion is installed separately, once:
 
 ```bash
-byk -c completion install
+byk .completion install
 ```
 
 ## Quick Start
@@ -61,8 +61,8 @@ The path after the file address is addressed with spaces, exactly like the merge
 
 ## How a Command Runs
 
-1. byk looks at the first token only: `-h` / `-V` / `-c`, otherwise a file address when it contains `@`, or an alias path
-2. `-c` consumes the command name, and what follows belongs to that built-in command; a file address (`domain@file`) as the first token looks up everything after it in that one file
+1. byk looks at the first token only: `-h` / `-V`, otherwise a built-in command when it starts with `.`, a file address when it contains `@`, or an alias path
+2. a `.command` first token runs a built-in command (`byk .help` lists them); a file address (`domain@file`) as the first token looks up everything after it in that one file
 3. Otherwise the merged space is walked by space-separated words — longest prefix, stopping at a leaf; extra words become arguments
 4. Variables (`${byk_dir}` / `${file_dir}` and `--var`) are substituted, then argument placeholders are resolved
 5. The command executes under `--cwd`; on a miss, candidates are listed and byk exits 1
@@ -70,15 +70,15 @@ The path after the file address is addressed with spaces, exactly like the merge
 ## Where to Read Next
 
 - [Overview](/docs/cli/commands) — options, alias lookup, file addresses, built-in commands, and match order
-- [Check](/docs/cli/check) — `byk -c check`: alias file diagnostics that exit 1 on problems
+- [Check](/docs/cli/check) — `byk .check`: alias file diagnostics that exit 1 on problems
 - [File](/docs/cli/file) — `byk <address>.<method>`: edit one alias file
-- [List](/docs/cli/list) — `byk -c list [COUNT]`: every alias in the merged space
-- [Paths](/docs/cli/paths) — `byk -c paths [alias-files] [--json]`: the directories byk uses and the scanned alias files
-- [Resolve](/docs/cli/resolve) — `byk -c resolve <key>`: what an alias would run
-- [Config](/docs/cli/config) — `byk -c config`: settings and extra file domains
-- [Hash](/docs/cli/hash) — `byk -c hash`: alias file integrity hash lock
-- [Completion](/docs/cli/completion) — `byk -c completion`: install completion and print registration scripts
-- [Curl](/docs/cli/curl) — `byk -c curl`: run the system curl with byk's proxy selection
+- [List](/docs/cli/list) — `byk .list [COUNT]`: every alias in the merged space
+- [Paths](/docs/cli/paths) — `byk .paths [alias-files] [--json]`: the directories byk uses and the scanned alias files
+- [Resolve](/docs/cli/resolve) — `byk .resolve <key>`: what an alias would run
+- [Config](/docs/cli/config) — `byk .config`: settings and extra file domains
+- [Hash](/docs/cli/hash) — `byk .hash`: alias file integrity hash lock
+- [Completion](/docs/cli/completion) — `byk .completion`: install completion and print registration scripts
+- [Curl](/docs/cli/curl) — `byk .curl`: run the system curl with byk's proxy selection
 - [Quick Start](/docs/alias/start) — write your first alias file in three minutes
 - [Alias Configuration](/docs/alias/config) — fields, inheritance, conflicts, file addresses
 - [Placeholders](/docs/alias/placeholders) — placeholder syntax and argument consumption rules

@@ -165,14 +165,14 @@ def test_destroy_rejects_extra_arguments(runner):
 
 
 def test_destroy_command_still_completes(runner):
-    result = runner.run("-c", "completion", "candidates", "alias@ops.")
+    result = runner.run(".completion", "candidates", "alias@ops.")
 
     assert result.returncode == 0
     assert "alias@ops.destroy" in result.stdout.splitlines()
 
 
 def test_destroy_yes_option_is_completed(runner):
-    result = runner.run("-c", "completion", "candidates", "alias@ops.destroy", "--")
+    result = runner.run(".completion", "candidates", "alias@ops.destroy", "--")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["--help", "--yes"]
@@ -180,7 +180,7 @@ def test_destroy_yes_option_is_completed(runner):
 
 def test_destroy_yes_option_is_completed_with_description(runner):
     result = runner.run(
-        "-c", "completion", "candidates", "--with-descriptions", "alias@ops.destroy", "--"
+        ".completion", "candidates", "--with-descriptions", "alias@ops.destroy", "--"
     )
 
     assert result.returncode == 0
@@ -193,7 +193,7 @@ def test_destroy_yes_option_is_completed_with_description(runner):
 def test_resolve_rejects_destroy_without_deleting(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run("-c", "resolve", "file", "alias@ops", "destroy")
+    result = runner.run(".resolve", "file", "alias@ops", "destroy")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr

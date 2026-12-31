@@ -1,4 +1,4 @@
-//! `byk -c paths`：byk 在 CLI 主目录里用的三个位置。
+//! `byk .paths`：byk 在 CLI 主目录里用的三个位置。
 //!
 //! 只回答「在哪」：不扫别名文件、不创建任何东西。单个别名文件的路径走
 //! `byk <目标>.path`，所以这里不接受任何名字。
@@ -16,7 +16,7 @@ use crate::resolve;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-const USAGE: Text = Text::new("byk -c paths [OPTIONS]", "byk -c paths [选项]");
+const USAGE: Text = Text::new("byk .paths [OPTIONS]", "byk .paths [选项]");
 
 /// `paths` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
 #[derive(Serialize)]
@@ -87,8 +87,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         let domain = extras.first().copied();
         if let Some(flag) = domain.filter(|word| word.starts_with('-')) {
             return Err(trf!(
-                "Unknown option: {}\nHint: run `byk -c paths -h`",
-                "未知选项：{}\n提示：运行 `byk -c paths -h`",
+                "Unknown option: {}\nHint: run `byk .paths -h`",
+                "未知选项：{}\n提示：运行 `byk .paths -h`",
                 flag
             ));
         }
@@ -98,8 +98,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     if let Some(extra) = extras.first() {
         if extra.starts_with('-') {
             return Err(trf!(
-                "Unknown option: {}\nHint: run `byk -c paths -h`",
-                "未知选项：{}\n提示：运行 `byk -c paths -h`",
+                "Unknown option: {}\nHint: run `byk .paths -h`",
+                "未知选项：{}\n提示：运行 `byk .paths -h`",
                 extra
             ));
         }

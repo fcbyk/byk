@@ -1,18 +1,18 @@
 ---
 title: Completion
-description: byk -c completion —— 查看、安装或摘掉 shell 补全，输出注册脚本与补全协议
+description: byk .completion —— 查看、安装或摘掉 shell 补全，输出注册脚本与补全协议
 ---
 
 # Completion
 
-`byk -c completion` 管理 shell 补全：查看当前 shell 的状态、把补全装进它的启动文件或摘掉，或者输出任意受支持 shell 的注册脚本。`install` / `uninstall` 是唯一会改**别人的文件**的内置动作，所以写入规矩比 `config` 更严。
+`byk .completion` 管理 shell 补全：查看当前 shell 的状态、把补全装进它的启动文件或摘掉，或者输出任意受支持 shell 的注册脚本。`install` / `uninstall` 是唯一会改**别人的文件**的内置动作，所以写入规矩比 `config` 更严。
 
 ```bash
-byk -c completion                 # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
-byk -c completion install         # 装进当前 shell 的启动文件
-byk -c completion uninstall       # 摘掉
-byk -c completion zsh             # 输出 zsh 的注册脚本
-byk -c completion candidates -- <词...>  # 脚本运行时用的补全协议
+byk .completion                 # 等同 -h：当前 shell、会改哪个文件、补全装没装，连同用法一屏
+byk .completion install         # 装进当前 shell 的启动文件
+byk .completion uninstall       # 摘掉
+byk .completion zsh             # 输出 zsh 的注册脚本
+byk .completion candidates -- <词...>  # 脚本运行时用的补全协议
 ```
 
 | 命令 | 作用 |
@@ -29,13 +29,13 @@ byk -c completion candidates -- <词...>  # 脚本运行时用的补全协议
 不带参数与 `-h` 是同一屏，输出逐字节相同：先回答当前 shell 是什么、会改哪个文件、补全装没装，再接用法、选项与命令表。
 
 ```bash
-$ byk -c completion
+$ byk .completion
 
 Shell: zsh (from parent process)
 FilePath: /Users/coke/.zshrc
 Completion: installed (lines 3-5)
 
-Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]
+Usage: byk .completion [OPTIONS] [COMMAND | <shell>]
 
 Options:
   --help, -h  Show this help
@@ -58,8 +58,8 @@ Shells:
 `install` 把带标记的块写进当前 shell 的启动文件，`uninstall` 把它摘掉：
 
 ```bash
-byk -c completion install
-byk -c completion uninstall
+byk .completion install
+byk .completion uninstall
 ```
 
 `install` 的几种结果：
@@ -75,9 +75,9 @@ byk -c completion uninstall
 `install` / `uninstall` 不接收 shell 参数：它总是修改运行 byk 的那个 shell 的启动文件。写了别的 shell 会被拒绝，并告诉你去哪儿跑：
 
 ```bash
-$ byk -c completion install bash
+$ byk .completion install bash
 `install` takes no arguments: it always updates the startup file of the shell running byk
-Hint: run `byk -c completion install` from bash to change bash completion
+Hint: run `byk .completion install` from bash to change bash completion
 ```
 
 理由是这类错配**不会报错**：在 zsh 里把补全写进 `.bash_profile`，眼前这个终端毫无反应，也没有任何提示告诉你装错了地方。要装 bash 的补全就在 bash 里跑一次——「我改的是哪个文件」因此永远只有一个答案。
@@ -108,24 +108,24 @@ Shell: zsh (from parent process)
 
 ## 其他 shell：cmd、sh
 
-补全生成器覆盖 `zsh`、`bash`、`fish` 和 PowerShell（`pwsh` / Windows PowerShell 5.1）。在别的 shell 里跑 `byk -c completion` 不算出错——它照实回答「当前 shell 没有指向任何文件」：
+补全生成器覆盖 `zsh`、`bash`、`fish` 和 PowerShell（`pwsh` / Windows PowerShell 5.1）。在别的 shell 里跑 `byk .completion` 不算出错——它照实回答「当前 shell 没有指向任何文件」：
 
 ```bash
-$ byk -c completion
+$ byk .completion
 
 Shell: sh (from $SHELL)
 FilePath: (none)
 Completion: not available
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 
-Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]
+Usage: byk .completion [OPTIONS] [COMMAND | <shell>]
 ...
 ```
 
 这一屏仍然列 Usage 与命令表，退出码 0：`<shell>` 的注册脚本与 `candidates` 不依赖当前 shell，换了 shell 也能输出。只有真去 `install` / `uninstall` 才失败，退出码 1，文案是上面两句：
 
 ```bash
-$ byk -c completion install
+$ byk .completion install
 No startup file for sh (from $SHELL)
 Only zsh, bash, fish and PowerShell have a startup file byk can edit
 ```
@@ -134,11 +134,11 @@ Only zsh, bash, fish and PowerShell have a startup file byk can edit
 
 ## 输出注册脚本 `<shell>`
 
-`byk -c completion <shell>` 只把该 shell 的注册脚本写到 stdout，不读环境、不改文件：
+`byk .completion <shell>` 只把该 shell 的注册脚本写到 stdout，不读环境、不改文件：
 
 ```bash
-source <(byk -c completion zsh)   # 临时在当前 zsh 里启用
-byk -c completion bash > ~/.local/share/bash-completion/completions/byk
+source <(byk .completion zsh)   # 临时在当前 zsh 里启用
+byk .completion bash > ~/.local/share/bash-completion/completions/byk
 ```
 
 shell 名只认 `zsh`、`bash`、`fish`、`powershell`（`pwsh` 等价于 `powershell`）；其他名字退出 1 并列出支持的四个：
@@ -148,7 +148,7 @@ Unsupported shell: nushell
   Supported: zsh, bash, fish, powershell
 ```
 
-注册脚本在 Tab 时调用 `byk -c completion candidates -- <词...>`，见下面的补全协议。
+注册脚本在 Tab 时调用 `byk .completion candidates -- <词...>`，见下面的补全协议。
 
 ## 补全协议 `candidates`
 
@@ -156,15 +156,15 @@ Unsupported shell: nushell
 
 把命令行上已经敲下的词原样传进去，返回候选，一行一个。生成的补全脚本就是这样调用它的；选项只解析到第一个载荷词或 `--` 为止，`--` 之后即使以 `-` 开头也当作候选词，所以脚本总是把词放在 `--` 后面。
 
-空输入补合并别名、文件地址（`work@`、`alias@`、所有注册域）与内置命令。合并空间的分组前缀按空格补子项；文件地址之后只补那个文件里的 key。文件方法在点后补（`byk alias@ops.<TAB>` 给出 `alias@ops.init` 等）；方法之后，`remove` / `set` 补文件里已有的 key，`clone` / `link` / `init --link` 补来源文件。`byk -c resolve` 在 key 之前补它的选项，`byk -c completion` 补命令名与 shell 名。
+空输入补合并别名与文件地址（`work@`、`alias@`、所有注册域）；首词以 `.` 开头补隐藏的内置命令（`.check` 等）。合并空间的分组前缀按空格补子项；文件地址之后只补那个文件里的 key。文件方法在点后补（`byk alias@ops.<TAB>` 给出 `alias@ops.init` 等）；方法之后，`remove` / `set` 补文件里已有的 key，`clone` / `link` / `init --link` 补来源文件。`byk .resolve` 在 key 之前补它的选项，`byk .completion` 补命令名与 shell 名。
 
 带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
 
 ```bash
-$ byk -c completion candidates -- grp ''
+$ byk .completion candidates -- grp ''
 inner
 
-$ byk -c completion candidates -- alias@ops dev
+$ byk .completion candidates -- alias@ops dev
 build
 test
 ```
@@ -177,11 +177,11 @@ test
 
 ## 补全是怎么接上的
 
-`byk -c completion install` 写进启动文件的是这样一段带标记的块：
+`byk .completion install` 写进启动文件的是这样一段带标记的块：
 
 ```bash
 # The following lines have been added by byk to enable byk cli completions.
-if command -v byk >/dev/null 2>&1; then source <(byk -c completion zsh 2>/dev/null); fi
+if command -v byk >/dev/null 2>&1; then source <(byk .completion zsh 2>/dev/null); fi
 # End of byk cli completions
 ```
 
@@ -189,7 +189,7 @@ PowerShell 的块语法不同，`$PROFILE` 里长这样：
 
 ```powershell
 # The following lines have been added by byk to enable byk cli completions.
-if (Get-Command byk -ErrorAction SilentlyContinue) { byk -c completion powershell 2>$null | Out-String | Invoke-Expression }
+if (Get-Command byk -ErrorAction SilentlyContinue) { byk .completion powershell 2>$null | Out-String | Invoke-Expression }
 # End of byk cli completions
 ```
 
@@ -211,5 +211,5 @@ PowerShell 这边补全覆盖全局选项与 byk 自己解释的参数——合�
 安装脚本不再自动写这一行（与 pip 一样，只负责把二进制放好）。装完自己开一次：
 
 ```bash
-byk -c completion install
+byk .completion install
 ```

@@ -121,7 +121,7 @@ def test_rename_refuses_dangling_symlink_target(runner, tmp_path):
 
 
 def test_rename_is_completed_with_description(runner):
-    result = runner.run("-c", "completion", "candidates", "--with-descriptions", "alias@ops.r")
+    result = runner.run(".completion", "candidates", "--with-descriptions", "alias@ops.r")
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
@@ -131,7 +131,7 @@ def test_rename_is_completed_with_description(runner):
 
 
 def test_resolve_rejects_rename(runner):
-    result = runner.run("-c", "resolve", "file", "alias@ops", "rename")
+    result = runner.run(".resolve", "file", "alias@ops", "rename")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr

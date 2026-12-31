@@ -1,15 +1,15 @@
 ---
 title: Check
-description: byk -c check — alias file diagnostics that exit 1 on problems
+description: byk .check — alias file diagnostics that exit 1 on problems
 ---
 
 # Check
 
-`byk -c check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk .check` scans the working directory and every file domain — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
-byk -c check          # text report
-byk -c check --json   # the same data, structured
+byk .check          # text report
+byk .check --json   # the same data, structured
 ```
 
 ## Exit code
@@ -21,7 +21,7 @@ With no problems the text report is `Scanned N alias files; no problems.`; if co
 ## Text form
 
 ```text
-$ byk -c check
+$ byk .check
 Scanned 2 alias files; 1 has problems (1 error).
 
 /Users/you/.byk/alias/gone.byk.json
@@ -32,7 +32,7 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## JSON form
 
-```json title="byk -c check --json"
+```json title="byk .check --json"
 {
   "scanned": 2,
   "errors": 1,

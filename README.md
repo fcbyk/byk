@@ -4,13 +4,14 @@
 
 > An alias runner. Commands live in `*.byk.json`, you call them by short names.
 
-byk has three things and nothing else:
+byk has four things and nothing else:
 
 - `byk <alias...>` — runs an alias
+- `byk <domain@file> ...` — runs an alias from one file
 - `byk <domain@file>.<method> ...` — edits one alias file (`init`, `set`, `json`, `help`, ...)
-- `byk -c <builtin>` — runs a built-in command; built-ins are reached only through `-c` and do not occupy alias names
+- `byk .<builtin> ...` — runs a built-in command (`byk .help` lists them); built-ins are reached only through a leading `.` and do not occupy alias names
 
-Options: `-h` help, `-V` version, `-c` one builtin. A first word containing `@` is a file address (`work@run`) and runs an alias from that one file; a `.` after it picks a file method (`work@run.set`). One binary, one config format.
+Options: `-h` help, `-V` version. A first word containing `@` is a file address (`work@run`) and runs an alias from that one file; a `.` after it picks a file method (`work@run.set`); a first word starting with `.` is a built-in command (`byk .check`). One binary, one config format.
 
 ## Quick Start
 

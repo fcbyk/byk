@@ -137,9 +137,9 @@ def test_unknown_command_lists_available_commands(runner):
 
 
 def test_methods_are_completed(runner):
-    verbs = runner.run("-c", "completion", "candidates", "alias@ops.")
-    prefix = runner.run("-c", "completion", "candidates", "alias@ops.h")
-    options = runner.run("-c", "completion", "candidates", "alias@ops.set", "--")
+    verbs = runner.run(".completion", "candidates", "alias@ops.")
+    prefix = runner.run(".completion", "candidates", "alias@ops.h")
+    options = runner.run(".completion", "candidates", "alias@ops.set", "--")
 
     assert verbs.returncode == 0
     assert "alias@ops.help" in verbs.stdout.splitlines()
@@ -151,7 +151,7 @@ def test_methods_are_completed(runner):
 
 
 def test_resolve_rejects_help_flag(runner):
-    result = runner.run("-c", "resolve", "file", "alias@ops", "-h")
+    result = runner.run(".resolve", "file", "alias@ops", "-h")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr

@@ -15,8 +15,8 @@ use crate::resolve;
 use crate::utils::display;
 
 const USAGE: Text = Text::new(
-    "byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]...",
-    "byk [选项] [DOMAIN@NAME] [别名 [子别名]...] [参数]...",
+    "byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]...\nbyk .<COMMAND> [ARGS]...",
+    "byk [选项] [别名] [子别名]... [参数]...\nbyk <DOMAIN@NAME> [别名] [子别名]... [参数]...\nbyk .<命令> [参数]...",
 );
 
 pub fn run(layout: &PathLayout) -> i32 {
@@ -71,10 +71,10 @@ fn page_with(layout: &PathLayout, loaded: &resolve::LoadedAliases) -> Vec<String
     lines
 }
 
-/// `byk -c` 没跟命令名：这个选项的用法，加上内置命令表。
+/// `byk .help`（或 `byk .`）：内置命令表。
 ///
-/// 没给名字不是错误——这一页是来找「有什么」的，退出码 0。
-/// 命令表由调用方传进来，output 不认识 builtin。
+/// 这一页是来找「有什么」的，退出码 0。命令表由调用方传进来，
+/// output 不认识 builtin。
 pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
     for line in command_page(commands) {
         println!("{line}");
@@ -83,6 +83,7 @@ pub(crate) fn render_command_usage(commands: &[(&str, &str)]) -> i32 {
 }
 
 fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
+    // 用法行已经带了点，清单里只列命令名：再写一遍点会被误读成 `byk ..check`
     let rows: Vec<(String, String)> = commands
         .iter()
         .map(|(name, description)| (name.to_string(), description.to_string()))
@@ -92,7 +93,7 @@ fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
 
     let mut lines = vec![String::new()];
     lines.extend(table::usage_lines(
-        tr!("byk -c [COMMAND] [ARGS]...", "byk -c [命令] [参数]..."),
+        tr!("byk .<COMMAND> [ARGS]...", "byk .<命令> [参数]..."),
         terminal_width,
     ));
     lines.push(String::new());
@@ -101,8 +102,8 @@ fn command_page(commands: &[(&str, &str)]) -> Vec<String> {
     lines.push(String::new());
     lines.push(
         tr!(
-            "Each command explains its own arguments: byk -c <COMMAND> -h",
-            "每个命令自行说明参数：byk -c <命令> -h"
+            "Each command explains its own arguments: byk .<COMMAND> -h",
+            "每个命令自行说明参数：byk .<命令> -h"
         )
         .into(),
     );
@@ -115,7 +116,6 @@ fn option_rows() -> Vec<(String, String)> {
     [
         ("--version, -V", tr!("Print version", "打印版本")),
         ("--help, -h", tr!("Print help", "打印帮助")),
-        ("-c <COMMAND>", tr!("Run a builtin command", "运行内置命令")),
     ]
     .into_iter()
     .map(|(label, desc)| (label.to_string(), desc.to_string()))
@@ -125,7 +125,7 @@ fn option_rows() -> Vec<(String, String)> {
 /// `-h` 的别名段最多列这么多条；超出时指向 `list`，那一页才是全量清单。
 const HELP_ALIAS_LIMIT: usize = 20;
 
-/// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk -c`。
+/// 别名段：这一页只有合并空间，内置命令不在其中——它们归 `byk .help`。
 ///
 /// 空态整段不出：没有别名时连标题都不打，页面只剩 banner、用法与选项三块。
 fn alias_lines(merged: &MergedConfig) -> Vec<String> {
@@ -142,8 +142,8 @@ fn alias_lines(merged: &MergedConfig) -> Vec<String> {
             "  {}  {}",
             "...".dimmed(),
             tr!(
-                "run `byk -c list` to see all aliases",
-                "运行 `byk -c list` 查看全部别名"
+                "run `byk .list` to see all aliases",
+                "运行 `byk .list` 查看全部别名"
             )
             .dimmed()
         ));
@@ -160,8 +160,8 @@ pub(crate) fn render_group(path: &str, children: &MergedConfig) {
 
     println!();
     let usage = trf!(
-        "byk {} [SUB_ALIAS] [ARGS]...",
-        "byk {} [子别名] [参数]...",
+        "byk {} [SUB_ALIAS]... [ARGS]...",
+        "byk {} [子别名]... [参数]...",
         path
     );
     for line in table::usage_lines(&usage, display::get_terminal_width() as usize) {
@@ -247,7 +247,7 @@ mod tests {
         let lines = plain(&page_at(&layout, tmp.path()));
 
         assert!(!lines.iter().any(|line| line.starts_with("Aliases:")));
-        assert!(lines[lines.len() - 2].contains("Run a builtin command"));
+        assert!(lines[lines.len() - 2].contains("Print help"));
         // 末尾仍留一个空行：提示符不贴着最后一条选项
         assert_eq!(lines.last().unwrap(), "");
     }
@@ -262,7 +262,7 @@ mod tests {
         let lines = plain(&command_page(TEST_BUILTINS));
 
         assert_eq!(lines[0], "");
-        assert!(lines[1].starts_with("Usage: byk -c [COMMAND] [ARGS]..."));
+        assert!(lines[1].starts_with("Usage: byk .<COMMAND> [ARGS]..."));
         assert!(position(&lines, "Commands:") > 1);
         for name in ["completion", "file", "print"] {
             assert!(
@@ -352,7 +352,7 @@ mod tests {
                 .and_then(|line| line.find(needle))
                 .unwrap()
         };
-        assert_eq!(column("Print version"), column("Run a builtin command"));
+        assert_eq!(column("Print version"), column("Print help"));
     }
 
     /// 造一份只含顶层叶子的合并空间，供别名段的测试用。
@@ -405,7 +405,7 @@ mod tests {
             lines
                 .last()
                 .unwrap()
-                .contains("run `byk -c list` to see all aliases")
+                .contains("run `byk .list` to see all aliases")
         );
     }
 
@@ -419,7 +419,7 @@ mod tests {
 
         // 标题 + 20 条别名
         assert_eq!(lines.len(), 21);
-        assert!(!lines.iter().any(|line| line.contains("byk -c list")));
+        assert!(!lines.iter().any(|line| line.contains("byk .list")));
     }
 
     #[test]

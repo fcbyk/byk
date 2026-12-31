@@ -96,14 +96,14 @@ def test_file_help_prints_the_command_table(runner):
 
 def test_file_builtin_is_gone(runner):
     for args in (
-        ["-c", "file"],
-        ["-c", "file", "-h"],
-        ["-c", "file", "alias@ops"],
-        ["-c", "file", "alias@ops", "init"],
+        [".file"],
+        [".file", "-h"],
+        [".file", "alias@ops"],
+        [".file", "alias@ops", "init"],
     ):
         result = runner.run(*args)
         assert result.returncode == 1
-        assert "Unknown builtin: file" in result.stderr
+        assert "Unknown command: file (run `byk .help` to list them)" in result.stderr
 
 
 def test_bare_file_token_runs_nothing(runner):
@@ -141,7 +141,7 @@ def test_help_flag_after_verb_shows_verb_help(runner):
 def test_complete_offers_verbs_after_file_token(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
 
-    verbs = runner.run("-c", "completion", "candidates", "alias@ops.")
+    verbs = runner.run(".completion", "candidates", "alias@ops.")
 
     assert verbs.returncode == 0
     assert "alias@ops.init" in verbs.stdout.splitlines()
@@ -150,18 +150,21 @@ def test_complete_offers_verbs_after_file_token(runner):
 
 
 def test_resolve_rejects_the_file_command_without_creating_file(runner):
-    result = runner.run("-c", "resolve", "file", "alias@ops", "init")
+    result = runner.run(".resolve", "file", "alias@ops", "init")
 
     assert result.returncode == 1
     assert "Alias not found" in result.stderr
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 
-def test_main_help_offers_the_command_option_not_a_command_section(runner):
+def test_main_help_has_no_command_section(runner):
     result = runner.run("-h", cwd=str(runner.home))
 
     assert result.returncode == 0
-    assert "Usage: byk [OPTIONS] [DOMAIN@NAME] [ALIAS [SUB_ALIAS]...] [ARGS]..." in result.stdout
-    assert "-c <COMMAND>" in result.stdout
-    # 空合并空间整段不出：内置命令只出现在选项里，占不到别名段
+    assert "Usage: byk [OPTIONS] [ALIAS] [SUB_ALIAS]... [ARGS]..." in result.stdout
+    assert "byk <DOMAIN@NAME> [ALIAS] [SUB_ALIAS]... [ARGS]..." in result.stdout
+    assert "byk .<COMMAND> [ARGS]..." in result.stdout
+    # 内置命令隐藏：帮助页不列命令表，也没有 -c 选项
+    assert "Commands:" not in result.stdout
+    assert "-c" not in result.stdout
     assert "Aliases:" not in result.stdout

@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Calls {@code byk -c resolve} and parses its JSON response. */
+/** Calls {@code byk .resolve} and parses its JSON response. */
 final class BykResolve {
 
     record Result(String command, List<String> argv, List<String> sequence,
@@ -26,7 +26,7 @@ final class BykResolve {
     private BykResolve() {}
 
     static Result resolve(Path binary, BykAliases.Address address, Path cwd) {
-        List<String> args = new ArrayList<>(List.of(binary.toString(), "-c", "resolve", address.scope()));
+        List<String> args = new ArrayList<>(List.of(binary.toString(), ".resolve", address.scope()));
         if (!address.words().isEmpty() && address.words().get(0).startsWith("-")) {
             args.add("--");
         }

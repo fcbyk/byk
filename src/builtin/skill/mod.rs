@@ -1,4 +1,4 @@
-//! `byk -c skill`：把内嵌的 agent skill 写到磁盘，或原样打印。
+//! `byk .skill`：把内嵌的 agent skill 写到磁盘，或原样打印。
 //!
 //! skill 正文编进二进制，与 CLI 同版本发布；`install` 只写一个文件
 //! `<root>/byk-use/SKILL.md`，不碰别的东西。
@@ -26,12 +26,9 @@ const MANAGED_PREFIX: &str = "<!-- managed by byk";
 const SKILL_DIR: &str = "byk-use";
 const SKILL_FILE: &str = "SKILL.md";
 
-const BASE: &str = "byk -c skill";
+const BASE: &str = "byk .skill";
 
-const USAGE: Text = Text::new(
-    "byk -c skill [OPTIONS] [COMMAND]",
-    "byk -c skill [选项] [命令]",
-);
+const USAGE: Text = Text::new("byk .skill [OPTIONS] [COMMAND]", "byk .skill [选项] [命令]");
 
 /// 已注册的动词；顺序即帮助与补全顺序。
 pub(crate) const VERBS: &[VerbInfo] = &[
@@ -226,8 +223,8 @@ fn parse_install(args: &[String]) -> Result<(String, bool), String> {
             "--force" => force = true,
             other if other.starts_with('-') => {
                 return Err(trf!(
-                    "Unknown option: {}\nHint: run `byk -c skill install -h`",
-                    "未知选项：{}\n提示：运行 `byk -c skill install -h`",
+                    "Unknown option: {}\nHint: run `byk .skill install -h`",
+                    "未知选项：{}\n提示：运行 `byk .skill install -h`",
                     other
                 ));
             }
@@ -245,8 +242,8 @@ fn parse_install(args: &[String]) -> Result<(String, bool), String> {
 
     let Some(root) = root else {
         return Err(trf!(
-            "Missing target\nUsage: byk -c skill install [OPTIONS] <dir>\nHint: pass a directory such as ~/.claude/skills",
-            "缺少目标\n用法: byk -c skill install [选项] <目录>\n提示：传一个目录，如 ~/.claude/skills"
+            "Missing target\nUsage: byk .skill install [OPTIONS] <dir>\nHint: pass a directory such as ~/.claude/skills",
+            "缺少目标\n用法: byk .skill install [选项] <目录>\n提示：传一个目录，如 ~/.claude/skills"
         ));
     };
     Ok((root, force))
@@ -304,8 +301,8 @@ fn expect_no_args(args: &[String], verb: &str) -> Result<(), String> {
 
 fn unknown_command(command: &str) -> String {
     trf!(
-        "Unknown skill command: {:?}\nHint: run `byk -c skill -h`",
-        "未知 skill 命令：{:?}\n提示：运行 `byk -c skill -h`",
+        "Unknown skill command: {:?}\nHint: run `byk .skill -h`",
+        "未知 skill 命令：{:?}\n提示：运行 `byk .skill -h`",
         command
     )
 }
@@ -602,7 +599,7 @@ mod tests {
         assert!(text.starts_with("\nSkill: byk-use "), "{text}");
         assert!(text.contains("(embedded)"), "{text}");
         assert!(
-            text.contains("Usage: byk -c skill [OPTIONS] [COMMAND]"),
+            text.contains("Usage: byk .skill [OPTIONS] [COMMAND]"),
             "{text}"
         );
         assert!(text.contains("  install  "), "{text}");
@@ -615,7 +612,7 @@ mod tests {
         let text = strip_ansi(&verb_help(info));
 
         assert!(
-            text.contains("Usage: byk -c skill install [OPTIONS] <dir>"),
+            text.contains("Usage: byk .skill install [OPTIONS] <dir>"),
             "{text}"
         );
         assert!(text.contains("Writes <dir>/byk-use/SKILL.md"), "{text}");

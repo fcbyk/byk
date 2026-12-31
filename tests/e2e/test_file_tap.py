@@ -169,7 +169,7 @@ def test_clone_tap_lists_available_keys(runner, tmp_path):
 
 
 def test_tap_builtin_is_gone(runner):
-    result = runner.run("-c", "tap", "list")
+    result = runner.run(".tap", "list")
 
     assert result.returncode == 1
-    assert "Unknown builtin: tap" in result.stderr
+    assert "Unknown command: tap (run `byk .help` to list them)" in result.stderr

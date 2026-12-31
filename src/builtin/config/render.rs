@@ -1,4 +1,4 @@
-//! `byk -c config` 的输出：一屏设置、domains 表、JSON 与帮助页。
+//! `byk .config` 的输出：一屏设置、domains 表、JSON 与帮助页。
 
 use std::path::Path;
 
@@ -13,11 +13,11 @@ use crate::output::help::{VerbInfo, help_options};
 use crate::output::table;
 use crate::utils::display::get_display_width;
 
-const BASE: &str = "byk -c config";
+const BASE: &str = "byk .config";
 
 const USAGE: Text = Text::new(
-    "byk -c config [OPTIONS] [COMMAND] [ARGS]...",
-    "byk -c config [选项] [命令] [参数]...",
+    "byk .config [OPTIONS] [COMMAND] [ARGS]...",
+    "byk .config [选项] [命令] [参数]...",
 );
 
 /// 裸调用与 `list` 的一屏：设置在前，域表在后。

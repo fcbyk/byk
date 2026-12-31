@@ -1,4 +1,4 @@
-//! `byk -c hash`：别名文件完整性哈希锁的开锁、关锁、重建与校验。
+//! `byk .hash`：别名文件完整性哈希锁的开锁、关锁、重建与校验。
 
 use std::fs;
 use std::io;
@@ -16,10 +16,7 @@ use crate::utils::io::write_stdout;
 use crate::utils::json;
 use crate::utils::path::display_path;
 
-const USAGE: Text = Text::new(
-    "byk -c hash [COMMAND [OPTIONS]]",
-    "byk -c hash [命令 [选项]]",
-);
+const USAGE: Text = Text::new("byk .hash [COMMAND [OPTIONS]]", "byk .hash [命令 [选项]]");
 
 const VERBS: &[(&str, Text)] = &[
     (
@@ -125,8 +122,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
             Ok(code)
         }
         other => Err(trf!(
-            "Unknown hash command: {:?}\nHint: run `byk -c hash -h`",
-            "未知 hash 命令：{:?}\n提示：运行 `byk -c hash -h`",
+            "Unknown hash command: {:?}\nHint: run `byk .hash -h`",
+            "未知 hash 命令：{:?}\n提示：运行 `byk .hash -h`",
             other
         )),
     }
@@ -229,8 +226,8 @@ fn help(layout: &PathLayout) -> String {
     output.push_str(&format!(
         "{}\n",
         tr!(
-            "Bare `byk -c hash` shows this page.",
-            "直接运行 `byk -c hash` 即显示本页。"
+            "Bare `byk .hash` shows this page.",
+            "直接运行 `byk .hash` 即显示本页。"
         )
         .dimmed()
     ));
@@ -299,8 +296,8 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
     let mut conflicted = false;
     let bytes = match integrity::inspect_lock_file(layout).map_err(|reason| {
         trf!(
-            "Invalid lock file: {}\nHint: run `byk -c hash lock --new` to rebuild it.",
-            "锁文件无效：{}\n提示：运行 `byk -c hash lock --new` 重建它。",
+            "Invalid lock file: {}\nHint: run `byk .hash lock --new` to rebuild it.",
+            "锁文件无效：{}\n提示：运行 `byk .hash lock --new` 重建它。",
             reason
         )
     })? {
@@ -308,8 +305,8 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
             if !verified.consistent {
                 if !yes {
                     return Err(tr!(
-                        "The existing lock file already conflicts with the current alias files.\nHint: run `byk -c hash lock --new` to regenerate it, or add `--yes` to enable it anyway.",
-                        "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk -c hash lock --new` 重新生成，或加 `--yes` 仍要开启。"
+                        "The existing lock file already conflicts with the current alias files.\nHint: run `byk .hash lock --new` to regenerate it, or add `--yes` to enable it anyway.",
+                        "现有锁文件已与当前别名文件冲突。\n提示：运行 `byk .hash lock --new` 重新生成，或加 `--yes` 仍要开启。"
                     )
                     .to_string());
                 }
@@ -347,8 +344,8 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
         eprintln!(
             "{}",
             tr!(
-                "Warning: the current alias files conflict with the adopted lock file; run `byk -c hash lock --new` to accept them.",
-                "警告：当前别名文件与沿用的锁文件冲突；运行 `byk -c hash lock --new` 接受当前文件。"
+                "Warning: the current alias files conflict with the adopted lock file; run `byk .hash lock --new` to accept them.",
+                "警告：当前别名文件与沿用的锁文件冲突；运行 `byk .hash lock --new` 接受当前文件。"
             )
         );
     }

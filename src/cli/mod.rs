@@ -5,10 +5,11 @@
 
 use crate::builtin::file::spec::split_method;
 
-/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、`-c`、文件地址、别名。
+/// 一次调用的形态。优先级按解析顺序固定：帮助、版本、内置命令、文件地址、别名。
 ///
-/// 第一个词没有命令这一档：内置命令只经 `-c` 进入，其余是别名或文件地址。
-/// 文件地址靠 `@` 识别——别名 key 禁止 `@`，所以首词含 `@` 不可能是合法别名。
+/// 第一个词没有命令这一档：内置命令以 `.` 开头（`byk .check`），其余是别名或
+/// 文件地址。别名 key 禁止 `.` 与 `@`，所以 `.` 与 `@` 都是结构上空的命名空间：
+/// 首词以 `.` 开头是内置命令，含 `@` 是文件地址，两者不可能是合法别名。
 /// 文件地址后接 `.方法`（`alias@ops.set`）是文件对象方法；文件名与域名都不能
 /// 含 `.`，所以 `@` 后第一个 `.` 就是方法分隔符。
 #[derive(Debug, PartialEq, Eq)]
@@ -24,9 +25,8 @@ pub(crate) enum Route {
         method: Option<String>,
         args: Vec<String>,
     },
-    /// `byk -c` 没跟命令名：打内置命令表与这个选项的用法。
-    CommandUsage,
-    /// `-c <name>`：名字只在内置命令表里找，不回落到别名。
+    /// `byk .<COMMAND> [ARGS]...`：第一个词以 `.` 开头，`.` 后面是内置命令名；
+    /// 空命令（`byk .`）由命令层当 `.help` 处理。
     Command { name: String, args: Vec<String> },
     /// 未知的前置选项；用 `--` 可把后续词作为别名路径。
     UnknownOption { option: String },
@@ -56,26 +56,16 @@ impl Cli {
             Some("-h" | "--help") => Route::Help {
                 extra: args[1..].to_vec(),
             },
-            // 以 `-` 开头的不是命令名，按没给处理。
-            Some("-c") => match args.get(1).map(String::as_str) {
-                Some("--") => match args.get(2) {
-                    Some(name) if !name.starts_with('-') => Route::Command {
-                        name: name.clone(),
-                        args: args[3..].to_vec(),
-                    },
-                    _ => Route::CommandUsage,
-                },
-                Some(name) if !name.starts_with('-') => Route::Command {
-                    name: name.to_string(),
-                    args: args[2..].to_vec(),
-                },
-                _ => Route::CommandUsage,
-            },
             Some(word) if word.starts_with('-') => Route::UnknownOption {
                 option: word.to_string(),
             },
+            // 首词以 `.` 开头即内置命令；点后的名字与其余词原样交给命令层。
+            Some(word) if word.starts_with('.') => Route::Command {
+                name: word[1..].to_string(),
+                args: args[1..].to_vec(),
+            },
             // 首词含 `@` 即文件地址；点后面是文件对象方法。
-            // 地址后的 `--` 与 `-c <name> --` 一样只是分隔符。
+            // 地址后的 `--` 与 `.command --` 一样只是分隔符。
             Some(word) if word.contains('@') => {
                 let (file, method) = split_method(word);
                 let rest = &args[1..];
@@ -214,6 +204,45 @@ mod tests {
     }
 
     #[test]
+    fn leading_dot_routes_to_a_builtin_command() {
+        assert_eq!(
+            parse(&[".check", "--json"]),
+            Route::Command {
+                name: "check".into(),
+                args: vec!["--json".into()],
+            }
+        );
+        assert_eq!(
+            parse(&[".resolve", "work@ops", "build", "--env", "staging"]),
+            Route::Command {
+                name: "resolve".into(),
+                args: vec![
+                    "work@ops".into(),
+                    "build".into(),
+                    "--env".into(),
+                    "staging".into()
+                ],
+            }
+        );
+        // 点后为空：命令层当 `.help`
+        assert_eq!(
+            parse(&["."]),
+            Route::Command {
+                name: String::new(),
+                args: vec![],
+            }
+        );
+        // 点后的名字按第一个点切开，后面的参数不影响路由
+        assert_eq!(
+            parse(&[".help", "domain"]),
+            Route::Command {
+                name: "help".into(),
+                args: vec!["domain".into()],
+            }
+        );
+    }
+
+    #[test]
     fn at_sign_after_the_first_token_is_an_argument() {
         assert_eq!(
             parse(&["hello", "work@hello"]),
@@ -224,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn scope_option_is_gone() {
+    fn command_option_is_gone() {
         assert_eq!(
             parse(&["--scope", "work@hello"]),
             Route::UnknownOption {
@@ -232,17 +261,22 @@ mod tests {
             }
         );
         assert_eq!(
-            parse(&["-c", "resolve", "--scope", "work@hello"]),
-            Route::Command {
-                name: "resolve".into(),
-                args: vec!["--scope".into(), "work@hello".into()],
+            parse(&["-c", "resolve", "work@hello"]),
+            Route::UnknownOption {
+                option: "-c".into()
+            }
+        );
+        assert_eq!(
+            parse(&["-c"]),
+            Route::UnknownOption {
+                option: "-c".into()
             }
         );
     }
 
     #[test]
     fn builtin_names_are_plain_words_now() {
-        // 第一个词不再有命令这一档：`file` 只有在 `-c` 之后才是命令
+        // 第一个词不以 `.` 开头就不是命令
         assert_eq!(
             parse(&["file", "alias@ops", "init"]),
             Route::Alias {
@@ -250,16 +284,16 @@ mod tests {
             }
         );
         assert_eq!(
-            parse(&["add", "hello"]),
+            parse(&["check", "--json"]),
             Route::Alias {
-                words: vec!["add".into(), "hello".into()]
+                words: vec!["check".into(), "--json".into()]
             }
         );
     }
 
     #[test]
     fn unknown_leading_options_are_not_aliases() {
-        // `--paths` / `--check` 撤了：它们并进了 `-c` 的内置命令，不再有第二种形态
+        // `--paths` / `--check` 撤了：它们并进了内置命令，不再有第二种形态
         assert_eq!(
             parse(&["--paths"]),
             Route::UnknownOption {
@@ -276,11 +310,17 @@ mod tests {
                 words: vec!["hello".into(), "--help".into()]
             }
         );
-        // `--` 之后按字面别名处理，不识别文件地址
+        // `--` 之后按字面别名处理，不识别文件地址与内置命令
         assert_eq!(
             parse(&["--", "work@hello"]),
             Route::Alias {
                 words: vec!["work@hello".into()]
+            }
+        );
+        assert_eq!(
+            parse(&["--", ".check"]),
+            Route::Alias {
+                words: vec![".check".into()]
             }
         );
     }
@@ -306,43 +346,12 @@ mod tests {
     }
 
     #[test]
-    fn command_option_names_a_builtin_explicitly() {
-        assert_eq!(
-            parse(&["-c", "print", "resolve", "dev"]),
-            Route::Command {
-                name: "print".into(),
-                args: vec!["resolve".into(), "dev".into()],
-            }
-        );
-    }
-
-    #[test]
     fn unknown_long_options_are_not_aliases() {
-        // 只剩 `-c`：`--command` 回到普通词，与 `--paths` 一样不再有第二种形态
+        // `--command` 回到普通词，与 `--paths` 一样不再有第二种形态
         assert_eq!(
             parse(&["--command", "paths"]),
             Route::UnknownOption {
                 option: "--command".into()
-            }
-        );
-    }
-
-    #[test]
-    fn command_option_without_a_name_is_usage() {
-        assert_eq!(parse(&["-c"]), Route::CommandUsage);
-        // 值以 `-` 开头按没给处理
-        assert_eq!(parse(&["-c", "--help"]), Route::CommandUsage);
-        assert_eq!(parse(&["-c", "-c"]), Route::CommandUsage);
-    }
-
-    #[test]
-    fn command_option_leaves_unknown_names_to_the_command_route() {
-        // 认不认这个名字是内置命令表的事，解析层不判断
-        assert_eq!(
-            parse(&["-c", "nope"]),
-            Route::Command {
-                name: "nope".into(),
-                args: vec![],
             }
         );
     }

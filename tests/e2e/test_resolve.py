@@ -1,11 +1,11 @@
-"""E2E —— `byk -c resolve`：空格寻址，首词文件地址限定文件"""
+"""E2E —— `byk .resolve`：空格寻址，首词文件地址限定文件"""
 
 import json
 
 
 def test_resolve_merged_key(runner):
     runner.prepare_alias_json("r", {"build": "echo built"})
-    r = runner.run("-c", "resolve", "build")
+    r = runner.run(".resolve", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "build"
@@ -21,17 +21,17 @@ def test_resolve_refuses_a_conflicted_key(runner, tmp_path):
     work.mkdir()
     (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
 
-    r = runner.run("-c", "resolve", "hello", cwd=str(work))
+    r = runner.run(".resolve", "hello", cwd=str(work))
     assert r.returncode == 1
     assert "multiple files" in r.stderr
 
-    scoped = runner.run("-c", "resolve", "work@p", "hello", cwd=str(work))
+    scoped = runner.run(".resolve", "work@p", "hello", cwd=str(work))
     assert scoped.returncode == 0, scoped.stderr
 
 
 def test_resolve_merged_nested_key(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
-    r = runner.run("-c", "resolve", "dev", "build")
+    r = runner.run(".resolve", "dev", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "dev.build"
@@ -40,7 +40,7 @@ def test_resolve_merged_nested_key(runner):
 
 def test_resolve_address_comes_before_the_key(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
-    r = runner.run("-c", "resolve", "alias@r", "dev", "build")
+    r = runner.run(".resolve", "alias@r", "dev", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "dev.build"
@@ -50,14 +50,14 @@ def test_resolve_address_comes_before_the_key(runner):
 
 def test_resolve_rejects_the_dotted_file_key(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo nested"}})
-    r = runner.run("-c", "resolve", "alias@r.dev.build")
+    r = runner.run(".resolve", "alias@r.dev.build")
     assert r.returncode == 1
     assert "Invalid file address" in r.stderr
 
 
 def test_resolve_scoped_key(runner):
     runner.prepare_alias_json("r", {"build": "echo built"})
-    r = runner.run("-c", "resolve", "alias@r", "build")
+    r = runner.run(".resolve", "alias@r", "build")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["key"] == "build"
@@ -69,7 +69,7 @@ def test_resolve_scoped_local_key(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
     (work / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
-    r = runner.run("-c", "resolve", "work@p", "hello", cwd=str(work))
+    r = runner.run(".resolve", "work@p", "hello", cwd=str(work))
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["command"] == "echo local"
@@ -79,7 +79,7 @@ def test_resolve_scoped_local_key(runner, tmp_path):
 def test_resolve_does_not_execute(runner):
     marker = runner.home / "marker.txt"
     runner.prepare_alias_json("r", {"run": f"echo ran > {marker}"})
-    r = runner.run("-c", "resolve", "alias@r", "run")
+    r = runner.run(".resolve", "alias@r", "run")
     assert r.returncode == 0, r.stderr
     assert "ran" in json.loads(r.stdout)["command"]
     assert not marker.exists(), "resolve 不应执行命令"
@@ -87,7 +87,7 @@ def test_resolve_does_not_execute(runner):
 
 def test_resolve_placeholder_with_args(runner):
     runner.prepare_alias_json("r", {"greet": "echo {name}"})
-    r = runner.run("-c", "resolve", "alias@r", "greet", "name", "Alice")
+    r = runner.run(".resolve", "alias@r", "greet", "name", "Alice")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["command"] == "echo Alice"
 
@@ -97,7 +97,7 @@ def test_resolve_interactive_returns_template(runner):
         "r",
         {"deploy": {"--cmd": "echo {env}", "--mode": "interactive", "--desc": "部署"}},
     )
-    r = runner.run("-c", "resolve", "deploy")
+    r = runner.run(".resolve", "deploy")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["mode"] == "interactive"
@@ -108,14 +108,14 @@ def test_resolve_interactive_returns_template(runner):
 
 def test_resolve_reports_mode_inherited(runner):
     runner.prepare_alias_json("r", {"--mode": "silent", "build": "echo built"})
-    r = runner.run("-c", "resolve", "build")
+    r = runner.run(".resolve", "build")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["mode"] == "silent"
 
 
 def test_resolve_private_alias(runner):
     runner.prepare_alias_json("r", {"--private": True, "secret": "echo private"})
-    r = runner.run("-c", "resolve", "alias@r", "secret")
+    r = runner.run(".resolve", "alias@r", "secret")
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["command"] == "echo private"
 
@@ -126,12 +126,12 @@ def test_resolve_scope_bypasses_a_conflict(runner, tmp_path):
         json.dumps({"build": "echo local"}), encoding="utf-8"
     )
 
-    scoped = runner.run("-c", "resolve", "work@ops", "build", cwd=str(tmp_path))
+    scoped = runner.run(".resolve", "work@ops", "build", cwd=str(tmp_path))
     assert scoped.returncode == 0, scoped.stderr
     assert json.loads(scoped.stdout)["command"] == "echo local"
 
     # 合并空间里同名叶子冲突，API 不静默挑一份
-    merged = runner.run("-c", "resolve", "build", cwd=str(tmp_path))
+    merged = runner.run(".resolve", "build", cwd=str(tmp_path))
     assert merged.returncode == 1
     assert "multiple files" in merged.stderr
 
@@ -140,32 +140,32 @@ def test_resolve_anonymous_and_abbreviated_scopes(runner, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
     (work / ".byk.json").write_text('{"build": "echo anon"}', encoding="utf-8")
-    anon = runner.run("-c", "resolve", "work@", "build", cwd=str(work))
+    anon = runner.run(".resolve", "work@", "build", cwd=str(work))
     assert anon.returncode == 0, anon.stderr
     assert json.loads(anon.stdout)["command"] == "echo anon"
 
     runner.prepare_alias_json("r", {"build": "echo alias"})
-    short = runner.run("-c", "resolve", "a@r", "build")
+    short = runner.run(".resolve", "a@r", "build")
     assert short.returncode == 0, short.stderr
     assert json.loads(short.stdout)["source"] == "alias@r"
 
 
 def test_resolve_group_is_not_executable(runner):
     runner.prepare_alias_json("r", {"dev": {"build": "echo b"}})
-    r = runner.run("-c", "resolve", "alias@r", "dev")
+    r = runner.run(".resolve", "alias@r", "dev")
     assert r.returncode == 1
     assert "Not an executable alias" in r.stderr
 
 
 def test_resolve_missing_file(runner):
-    r = runner.run("-c", "resolve", "alias@missing", "build")
+    r = runner.run(".resolve", "alias@missing", "build")
     assert r.returncode == 1
     assert "Alias file not found" in r.stderr
 
 
 def test_resolve_unloadable_file(runner):
     runner.prepare_alias_file("broken", "{not json")
-    r = runner.run("-c", "resolve", "alias@broken", "build")
+    r = runner.run(".resolve", "alias@broken", "build")
     assert r.returncode == 1
     assert "Alias file cannot be loaded" in r.stderr
     assert "invalid JSON" in r.stderr
@@ -173,51 +173,51 @@ def test_resolve_unloadable_file(runner):
 
 def test_resolve_rejects_dash_prefixed_key(runner):
     runner.prepare_alias_json("r", {"build": "echo b"})
-    r = runner.run("-c", "resolve", "alias@r", "--custom")
+    r = runner.run(".resolve", "alias@r", "--custom")
     assert r.returncode == 1
     assert "Unknown option" in r.stderr
 
 
 def test_resolve_unknown_alias_fails(runner):
-    r = runner.run("-c", "resolve", "nope")
+    r = runner.run(".resolve", "nope")
     assert r.returncode == 1
     assert "Alias not found: nope" in r.stderr
 
 
 def test_resolve_never_reaches_a_builtin(runner):
     # 名字不再被内置命令占用：这里只是一个找不到的别名
-    r = runner.run("-c", "resolve", "file", "alias@r", "init")
+    r = runner.run(".resolve", "file", "alias@r", "init")
     assert r.returncode == 1
     assert "Alias not found" in r.stderr
 
 
 def test_resolve_requires_key(runner):
-    r = runner.run("-c", "resolve", "work@p")
+    r = runner.run(".resolve", "work@p")
     assert r.returncode == 1
     assert "missing" in r.stderr.lower()
 
 
 def test_resolve_rejects_the_removed_scope_option(runner):
-    r = runner.run("-c", "resolve", "--scope", "alias@r", "build")
+    r = runner.run(".resolve", "--scope", "alias@r", "build")
     assert r.returncode == 1
     assert "Unknown option: --scope" in r.stderr
 
 
 def test_resolve_without_args_is_the_help_page(runner):
-    bare = runner.run("-c", "resolve")
+    bare = runner.run(".resolve")
     assert bare.returncode == 0, bare.stderr
-    assert bare.stdout == runner.run("-c", "resolve", "-h").stdout
-    assert "Usage: byk -c resolve [OPTIONS] [DOMAIN@NAME] <key> [args...]" in bare.stdout
+    assert bare.stdout == runner.run(".resolve", "-h").stdout
+    assert "Usage: byk .resolve [OPTIONS] [DOMAIN@NAME] <key> [args...]" in bare.stdout
     assert "DOMAIN@NAME" in bare.stdout
     assert "--scope" not in bare.stdout
 
-    extra = runner.run("-c", "resolve", "-h", "build")
+    extra = runner.run(".resolve", "-h", "build")
     assert extra.returncode == 1
     assert "help takes no arguments" in extra.stderr
 
 
 def test_resolve_rejects_unknown_options(runner):
-    r = runner.run("-c", "resolve", "--bogus", "build")
+    r = runner.run(".resolve", "--bogus", "build")
     assert r.returncode == 1
     assert "Unknown option: --bogus" in r.stderr
     assert r.stdout == ""

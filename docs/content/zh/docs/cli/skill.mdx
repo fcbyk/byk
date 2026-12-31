@@ -1,16 +1,16 @@
 ---
 title: Skill
-description: byk -c skill —— 把内嵌的 agent skill 装进一个 skills 根目录，或打印它
+description: byk .skill —— 把内嵌的 agent skill 装进一个 skills 根目录，或打印它
 ---
 
 # Skill
 
-`byk -c skill` 把 byk 的 agent skill 带在二进制里：`install` 写进一个 skills 目录，`stdout` 直接打印。这份 skill 讲怎么跑别名、怎么写别名配置，以及远程文档在哪里。
+`byk .skill` 把 byk 的 agent skill 带在二进制里：`install` 写进一个 skills 目录，`stdout` 直接打印。这份 skill 讲怎么跑别名、怎么写别名配置，以及远程文档在哪里。
 
 ```bash
-byk -c skill                           # 帮助，附带内嵌版本
-byk -c skill install ~/.claude/skills  # 落在 ~/.claude/skills/byk-use/SKILL.md
-byk -c skill stdout > SKILL.md         # 原样输出到 stdout
+byk .skill                           # 帮助，附带内嵌版本
+byk .skill install ~/.claude/skills  # 落在 ~/.claude/skills/byk-use/SKILL.md
+byk .skill stdout > SKILL.md         # 原样输出到 stdout
 ```
 
 ## install
@@ -29,17 +29,17 @@ byk -c skill stdout > SKILL.md         # 原样输出到 stdout
 标记是 frontmatter 之后的第一行：
 
 ```markdown
-<!-- managed by byk 0.12.0 (26b0577f0 2026-12-16): `byk -c skill install` overwrites this file; delete this line to keep local edits -->
+<!-- managed by byk 0.12.0 (26b0577f0 2026-12-16): `byk .skill install` overwrites this file; delete this line to keep local edits -->
 ```
 
 删掉它，文件就变成用户内容，之后的 install 会停在拒绝上。目录里已经有 `SKILL.md` 时会被拒绝——那说明它本身就是一个 skill 目录，改传它的父目录。
 
 ## stdout
 
-`stdout` 逐字节输出内嵌文件：不加颜色、不加额外换行。`install` 的提示都走 stderr，所以 `byk -c skill stdout > SKILL.md` 和管道里只有内容。
+`stdout` 逐字节输出内嵌文件：不加颜色、不加额外换行。`install` 的提示都走 stderr，所以 `byk .skill stdout > SKILL.md` 和管道里只有内容。
 
 正文是英文，也不随 `lang` 设置切换：它是给 agent 的产物，不是界面文案。
 
 ## 版本
 
-第一行注释记录生成它的构建：byk 版本、提交与构建日期。与 `byk -V` 对照，不一致就说明这份副本过期了，重跑 `byk -c skill install` 即可刷新。远程文档也可能滞后——skill 里已写明两者冲突时以 `byk -h` 为准。
+第一行注释记录生成它的构建：byk 版本、提交与构建日期。与 `byk -V` 对照，不一致就说明这份副本过期了，重跑 `byk .skill install` 即可刷新。远程文档也可能滞后——skill 里已写明两者冲突时以 `byk -h` 为准。

@@ -60,7 +60,7 @@ Alias metadata fields use fixed names such as `--cmd`, `--cwd`, and `--mode`. Or
 
 ### Key Naming Rules
 
-- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk -c check` reports them
+- A key **cannot contain** `@`, `.`, or a space; violating entries are ignored, and `byk .check` reports them
 - Ordinary keys may start with `-`; fixed metadata names (such as `--cmd` and `--cwd`) are reserved as metadata fields and cannot be alias keys
 - Chinese key names are supported
 - Nested groups (objects) are addressed with spaces (`byk dev build`); in file methods such as `byk alias@ops.set` / `byk alias@ops.remove`, a key path still uses dots (`dev.build`)
@@ -136,7 +136,7 @@ When the first element is the parsing mode tag `1`, the array is not joined into
 - A placeholder that resolves to empty renders as an empty string and the element is kept (an explicit `""` also stays as an empty argument); with no placeholders the alias accepts no arguments, and extra CLI words are dropped just like shell aliases
 - The program is looked up by OS rules, and `--paths` prefixes apply to `PATH`. On Windows bare names only append `.exe`: `.cmd` / `.bat` shims such as `npm` / `pnpm` need the explicit extension (e.g. `npm.cmd`), and cmd builtins (`echo`, `dir`, `cd`, ...) require the shell string form
 - `--mode: interactive` works too: placeholders (including `${args}` / `${...args}`) are prompted one by one, then the resolved argv is confirmed and executed
-- `byk -c resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
+- `byk .resolve` emits the resolved `argv` array; `command` still carries a shell-quoted display rendering
 
 **`@` expansion**: when an element is exactly `@` plus a **single** placeholder, it expands as an array — each array element becomes its own argv item, and an empty array drops the whole element. In every other case (extra characters, several placeholders, an unknown `${name}`) `@` stays literal and placeholders are substituted normally.
 
@@ -170,7 +170,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 }
 ```
 
-- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk -c resolve`; a root-level alias is just `"lint"`
+- Paths are written from the **file root** with `.` separators, matching the `key` field of `byk .resolve`; a root-level alias is just `"lint"`
 - Resolution is limited to this file's own alias tree: no cross-file references, no merged-space conflicts, and `--private` aliases in the same file can be called
 - Targets must be executable leaves, not groups, and **not another sequence alias** (nesting is not supported, and self-references are rejected too)
 - Each target runs as a normal call: its own `--cwd`, `--paths`, `--mode`, and placeholder rules apply; it receives no extra arguments
@@ -179,7 +179,7 @@ When the first element is the parsing mode tag `2`, the remaining elements are *
 - Child processes inherit the current terminal: interactive aliases prompt normally, cancelling one (exit `0`) continues to the next target, and Ctrl+C terminates both parent and current child, stopping the whole sequence
 - Each step is an independent byk call, so edits to the file during a sequence are visible to later steps
 - An empty array, mode `2` with no paths, an empty path, a missing target, a group target, or a target that is itself mode `2` is reported and the alias is ignored
-- `byk -c resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
+- `byk .resolve` emits `sequence` (without the leading mode tag) for a sequence alias and omits `command` / `argv`; editor plugins must hand `sequence` aliases to byk instead of executing them directly
 
 #### Relative sequence arrays
 
@@ -738,7 +738,7 @@ Conventions:
 - Pure file routing, no fallback
 - A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, `a@` for `alias@`; the file name and key are never abbreviated
 - File not found → `Alias file not found: work@release`
-- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk -c check` hint
+- File exists but cannot be loaded → `Alias file cannot be loaded: work@release`, with the reason and a `byk .check` hint
 - Missing path → `Alias not found in work@release: deploy prd`, plus the keys that could replace the last segment
 - Fixed metadata names (such as `--cwd`) cannot be a path segment; other keys starting with `-` can be addressed, using `--` to end CLI option parsing for a top-level call
 - All of these exit with code 1

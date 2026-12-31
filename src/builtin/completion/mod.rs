@@ -1,4 +1,4 @@
-//! `byk -c completion`：当前 shell 的补全集成。
+//! `byk .completion`：当前 shell 的补全集成。
 //!
 //! 状态页与 `-h` 同一屏；`install` / `uninstall` 只改运行 byk 的那个 shell 的
 //! 启动文件；`<shell>` 纯输出注册脚本；`candidates` 是脚本运行时的补全协议。
@@ -22,8 +22,8 @@ use crate::output::table;
 use crate::utils::io::write_stdout;
 
 const USAGE: Text = Text::new(
-    "byk -c completion [OPTIONS] [COMMAND | <shell>]",
-    "byk -c completion [选项] [命令 | <shell>]",
+    "byk .completion [OPTIONS] [COMMAND | <shell>]",
+    "byk .completion [选项] [命令 | <shell>]",
 );
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
@@ -267,7 +267,7 @@ fn candidates_help() -> String {
     ];
 
     let mut output = format!(
-        "\n{}\n\n{} byk -c completion candidates [OPTIONS] -- <words...>\n\n",
+        "\n{}\n\n{} byk .completion candidates [OPTIONS] -- <words...>\n\n",
         tr!(
             "Print completion candidates for the generated shell scripts.",
             "为生成的 shell 补全脚本输出候选。"
@@ -362,8 +362,8 @@ fn expect_no_args(command: &str, args: &[String]) -> Result<(), String> {
         Some(shell) => Err(format!(
             "{base}\n{}",
             trf!(
-                "Hint: run `byk -c completion {0}` from {1} to change {1} completion",
-                "提示：在 {1} 里运行 `byk -c completion {0}` 来修改 {1} 的补全",
+                "Hint: run `byk .completion {0}` from {1} to change {1} completion",
+                "提示：在 {1} 里运行 `byk .completion {0}` 来修改 {1} 的补全",
                 command,
                 shell.name()
             )
@@ -702,7 +702,7 @@ mod tests {
     fn help_lists_commands_and_shells() {
         let text = strip_ansi(&render_help(""));
 
-        assert!(text.contains("Usage: byk -c completion [OPTIONS] [COMMAND | <shell>]"));
+        assert!(text.contains("Usage: byk .completion [OPTIONS] [COMMAND | <shell>]"));
         assert!(text.contains("  install "), "{text}");
         assert!(text.contains("  uninstall "), "{text}");
         assert!(text.contains("  candidates "), "{text}");

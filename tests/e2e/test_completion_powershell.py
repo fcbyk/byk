@@ -13,7 +13,7 @@ import subprocess
 import pytest
 
 # 用成员枚举代替 ForEach-Object，模板里就不必跟 PowerShell 的 `{}` 打交道
-SCRIPT = """byk -c completion powershell | Out-String | Invoke-Expression
+SCRIPT = """byk .completion powershell | Out-String | Invoke-Expression
 $line = '__LINE__'
 $result = TabExpansion2 $line $line.Length
 ($result.CompletionMatches.__FIELD__ -join "`n")
@@ -59,7 +59,7 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    # 第一词是别名与文件地址：内置命令要 `-c` 才进得去
+    # 第一词是别名与文件地址：内置命令以 `.` 开头，空输入不列
     assert complete(runner, "byk ") == ["deploy", "destroy", "hello", "work@", "alias@"]
 
 
@@ -89,11 +89,32 @@ def test_completes_file_addresses(runner):
     assert complete(runner, "byk alias@ops ") == ["build"]
 
 
+def test_completes_builtin_commands_after_dot(runner):
+    """首词以 `.` 开头补内置命令；候选带点，空输入不列"""
+    assert complete(runner, "byk .co") == [".config", ".completion"]
+    assert complete(runner, "byk .") == [
+        ".check",
+        ".config",
+        ".completion",
+        ".curl",
+        ".hash",
+        ".list",
+        ".paths",
+        ".resolve",
+        ".skill",
+        ".help",
+    ]
+    assert complete(runner, "byk .h", field="ToolTip") == [
+        "manage the alias integrity hash lock",
+        "show the builtin commands",
+    ]
+
+
 def test_completes_alias_options(runner):
     assert complete(runner, "byk --s") == []
-    # `--command` 撤了，只剩 `-c`；短选项不按 `--` 前缀补
+    # `--command` 与 `-c` 都撤了；短选项不按 `--` 前缀补
     assert complete(runner, "byk --c") == []
-    # `--paths` / `--check` 移到了 `byk -c paths` / `byk -c check`：第一词位置不再有它们
+    # `--paths` / `--check` 移到了 `byk .paths` / `byk .check`：第一词位置不再有它们
     assert complete(runner, "byk --p") == []
 
 
@@ -124,7 +145,7 @@ def test_completes_file_methods_after_the_address(runner):
 
 
 def test_completes_builtin_command_verbs_after_the_name(runner):
-    assert complete(runner, "byk -c config ") == [
+    assert complete(runner, "byk .config ") == [
         "list",
         "get",
         "set",

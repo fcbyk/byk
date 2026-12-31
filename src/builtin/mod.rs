@@ -1,11 +1,11 @@
-//! 内置命令：`check`、`config`、`completion`、`curl`、`hash`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`curl`、`hash`、`help`、`list`、`paths`、`resolve`、`skill`。
 //!
-//! 它们不占第一词：唯一的入口是全局选项 `-c`，名字不在里面的就当别名
-//! 去找。`check` 检查别名文件；`config` 改 byk 设置；
-//! `hash` 管完整性哈希锁；`skill` 装内嵌的 agent skill；`completion` 管当前
-//! shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；`list` 列出合并
-//! 空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地显示别名会
-//! 执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! 它们以 `.` 开头的首词进入（`byk .check`），不占普通词：别名 key 禁止 `.`，
+//! 所以 `.` 开头的词不可能是别名。`check` 检查别名文件；`config` 改 byk 设置；
+//! `hash` 管完整性哈希锁；`help` 列全部内置命令；`skill` 装内嵌的 agent skill；
+//! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；
+//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地
+//! 显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -18,13 +18,14 @@ pub(crate) mod paths;
 pub(crate) mod resolve;
 pub(crate) mod skill;
 
-use crate::i18n::{Text, trf};
+use crate::i18n::{Text, tr, trf};
 use crate::model::PathLayout;
 use crate::outcome::{CommandResult, Outcome};
+use crate::output;
 
 /// 全部内置命令；顺序即补全顺序。
 ///
-/// 表而不是裸 `match`：`byk -c` 的清单、补全、分发都要同一份名单，
+/// 表而不是裸 `match`：`byk .help` 的清单、补全、分发都要同一份名单，
 /// 各写一遍迟早会不一致。
 const COMMANDS: &[(&str, Text)] = &[
     (
@@ -90,9 +91,16 @@ const COMMANDS: &[(&str, Text)] = &[
             zh: "安装或打印 agent skill",
         },
     ),
+    (
+        "help",
+        Text {
+            en: "show the builtin commands",
+            zh: "显示内置命令列表",
+        },
+    ),
 ];
 
-/// 全部命令与一句话说明：`byk -c` 的清单与补全共用。
+/// 全部命令与一句话说明：`byk .help` 的清单与补全共用。
 pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
     COMMANDS
         .iter()
@@ -100,7 +108,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// 名字在不在表里。`-c` 与补全用它判断一个词是不是命令名。
+/// 名字在不在表里。`.command` 与补全用它判断一个词是不是命令名。
 pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
     COMMANDS
         .iter()
@@ -108,7 +116,7 @@ pub(crate) fn parse_name(name: &str) -> Option<&'static str> {
         .map(|(command, _)| *command)
 }
 
-/// `-c` 的命名解析：全名优先，没命中再按最小唯一前缀。
+/// `.command` 的命名解析：全名优先，没命中再按最小唯一前缀。
 ///
 /// 与域名的规矩一致：写了全名就命中自己，不跟更长的名字抢前缀；歧义与未知
 /// 都返回 `None`，由 [`ambiguous_name`] 区分两者。
@@ -166,25 +174,48 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
     }
 }
 
-/// `-c` 点名的调用：只在表里找，找不到就报错，不交给别名。
+/// `.command` 点名的调用：只在表里找，找不到就报错，不交给别名。
 ///
-/// 名字之后不回退：用户已经明说要内置命令，回落到别名就是在替他改主意。
+/// 名字之后不回退：用户已经明说是内置命令，回落到别名就是在替他改主意。
+/// 空名字（`byk .`）与 `.help` 同义。
 pub(crate) fn run(name: &str, args: &[String], layout: &PathLayout) -> CommandResult {
+    if name.is_empty() {
+        return dispatch("help", &[], layout);
+    }
     match resolve_name(name) {
         Some(command) => dispatch(command, args, layout),
         None => match ambiguous_name(name) {
             Some(matches) => Err(trf!(
-                "Ambiguous builtin: {} (matches: {})\nHint: write the full name",
-                "内置命令有歧义：{}（匹配：{}）\n提示：写出完整名称",
+                "Ambiguous command: {} (matches: {})\nHint: write the full name",
+                "命令有歧义：{}（匹配：{}）\n提示：写出完整名称",
                 name,
-                matches.join(", ")
+                matches
+                    .iter()
+                    .map(|name| format!(".{name}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )),
             None => Err(trf!(
-                "Unknown builtin: {} (run `byk -c` to list them)",
-                "未知内置命令：{}（运行 `byk -c` 查看列表）",
+                "Unknown command: {} (run `byk .help` to list them)",
+                "未知命令：{}（运行 `byk .help` 查看列表）",
                 name
             )),
         },
+    }
+}
+
+/// `.help`：内置命令表。这个阶段不收参数，`-h` / `--help` 与不带参数同义。
+fn help_command(args: &[String]) -> CommandResult {
+    match args {
+        [] => {
+            output::page::render_command_usage(&all());
+            Ok(Outcome::Done)
+        }
+        [only] if only == "-h" || only == "--help" => {
+            output::page::render_command_usage(&all());
+            Ok(Outcome::Done)
+        }
+        _ => Err(tr!("help takes no arguments", "help 不接受参数").to_string()),
     }
 }
 
@@ -195,6 +226,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "config" => config::run(args, layout).map(|()| Outcome::Done),
         "curl" => curl::run(args),
         "hash" => hash::run(args, layout).map(Outcome::from_code),
+        "help" => help_command(args),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
         "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
@@ -231,6 +263,7 @@ mod tests {
             "paths",
             "resolve",
             "skill",
+            "help",
         ] {
             assert_eq!(parse_name(name), Some(name));
         }
@@ -256,7 +289,8 @@ mod tests {
                 "list",
                 "paths",
                 "resolve",
-                "skill"
+                "skill",
+                "help"
             ]
         );
     }
@@ -269,7 +303,10 @@ mod tests {
         let Err(error) = run("nope", &[], &layout) else {
             panic!("an unknown name must not run");
         };
-        assert_eq!(error, "Unknown builtin: nope (run `byk -c` to list them)");
+        assert_eq!(
+            error,
+            "Unknown command: nope (run `byk .help` to list them)"
+        );
     }
 
     #[test]
@@ -287,7 +324,8 @@ mod tests {
             ("con", "config"),
             ("com", "completion"),
             ("cu", "curl"),
-            ("h", "hash"),
+            ("ha", "hash"),
+            ("he", "help"),
             ("l", "list"),
             ("p", "paths"),
             ("r", "resolve"),
@@ -312,6 +350,8 @@ mod tests {
             ambiguous_name("c"),
             Some(vec!["check", "config", "completion", "curl"])
         );
+        assert_eq!(resolve_name("h"), None);
+        assert_eq!(ambiguous_name("h"), Some(vec!["hash", "help"]));
         assert_eq!(resolve_name("co"), None);
         assert_eq!(ambiguous_name("co"), Some(vec!["config", "completion"]));
         // 全名与唯一前缀都不是歧义
@@ -329,7 +369,7 @@ mod tests {
         };
         assert_eq!(
             error,
-            "Ambiguous builtin: co (matches: config, completion)\nHint: write the full name"
+            "Ambiguous command: co (matches: .config, .completion)\nHint: write the full name"
         );
     }
 

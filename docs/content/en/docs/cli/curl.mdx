@@ -1,21 +1,21 @@
 ---
 title: Curl
-description: byk -c curl — run the system curl with byk's proxy selection
+description: byk .curl — run the system curl with byk's proxy selection
 ---
 
 # Curl
 
-`byk -c curl` is a thin wrapper around the system `curl`: it picks a proxy the same way byk's other network requests do, places the proxy arguments in front of your arguments, and passes everything else through unchanged.
+`byk .curl` is a thin wrapper around the system `curl`: it picks a proxy the same way byk's other network requests do, places the proxy arguments in front of your arguments, and passes everything else through unchanged.
 
 ```bash
-byk -c curl -sSL https://example.com
-byk -c curl -x http://127.0.0.1:9000 https://example.com   # your own -x comes last and wins
+byk .curl -sSL https://example.com
+byk .curl -x http://127.0.0.1:9000 https://example.com   # your own -x comes last and wins
 ```
 
 ## Arguments and pass-through
 
-- Every word after `-c curl` belongs to curl: URLs, options, stdin/stdout/stderr, and the exit code are passed through as-is. A non-zero curl exit code becomes byk's exit code; on Unix a curl killed by a signal exits with `128 + signal` (other platforms exit 1).
-- `curl` has no byk options or completion candidates of its own: `byk -c curl -h` prints curl's own help, not byk's.
+- Every word after `.curl` belongs to curl: URLs, options, stdin/stdout/stderr, and the exit code are passed through as-is. A non-zero curl exit code becomes byk's exit code; on Unix a curl killed by a signal exits with `128 + signal` (other platforms exit 1).
+- `curl` has no byk options or completion candidates of its own: `byk .curl -h` prints curl's own help, not byk's.
 - When `curl` cannot be started (not found on `PATH`), byk prints `Failed to run curl: <reason>` to stderr and exits 1.
 
 ## Proxy selection

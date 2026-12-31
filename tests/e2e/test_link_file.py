@@ -105,7 +105,7 @@ def test_link_array_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 1
     assert "not an array" in check.stdout
 
@@ -120,7 +120,7 @@ def test_link_empty_array_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 1
     assert "not an array" in check.stdout
 
@@ -141,7 +141,7 @@ def test_link_chain_is_rejected(runner):
     assert linked.returncode == 0, linked.stderr
     assert "from-bundle" in linked.stdout
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 1
     assert "limited to one level" in check.stdout
 
@@ -156,7 +156,7 @@ def test_link_missing_target_reports_error(runner):
     assert "still-works" in r.stdout
     assert r.stderr == ""
 
-    check = runner.run("-c", "check")
+    check = runner.run(".check")
     assert check.returncode == 1
     assert "cannot load link target" in check.stdout
 

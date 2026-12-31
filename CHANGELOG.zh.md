@@ -2,8 +2,9 @@
 
 ### 破坏性变更
 
-- **全局路由**: 移除 `--scope <DOMAIN@NAME>` —— `byk --scope work@文件 key` → `byk work@文件 key`；首词含 `@` 即文件地址，`--scope` 变成未知选项，`--scope` 用法页与域清单一并移除，`-c resolve` 改用首词文件地址而非 `--scope <文件>`
-- **文件方法**: 撤掉 `file` 内置命令 —— `byk -c file alias@ops set clean --cmd ...` → `byk alias@ops.set clean --cmd ...`；文件地址后的 `.` 选文件方法（`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`help`），空格仍用于文件里的别名，`byk alias@ops.help` / `byk alias@ops.` 显示方法索引，`-c file` 报 `Unknown builtin: file`
+- **全局路由**: 移除 `--scope <DOMAIN@NAME>` —— `byk --scope work@文件 key` → `byk work@文件 key`；首词含 `@` 即文件地址，`--scope` 变成未知选项，`--scope` 用法页与域清单一并移除，`.resolve` 改用首词文件地址而非 `--scope <文件>`
+- **文件方法**: 撤掉 `file` 内置命令 —— `byk -c file alias@ops set clean --cmd ...` → `byk alias@ops.set clean --cmd ...`；文件地址后的 `.` 选文件方法（`init`、`destroy`、`clear`、`set`、`remove`、`json`、`path`、`rename`、`clone`、`merge`、`link`、`help`），空格仍用于文件里的别名，`byk alias@ops.help` / `byk alias@ops.` 显示方法索引，`byk .file` 报 `Unknown command: file`
+- **点号内置命令**: 移除 `-c <命令>` —— `byk -c check` → `byk .check`、`byk -c resolve ...` → `byk .resolve ...`；首词以 `.` 开头即内置命令（`byk .` 与 `byk .help` 同义），`-c` 变成未知选项，`-h` 去掉 `-c` 选项行、用法改为三行，`byk .help` 列出内置命令（此阶段不收参数），补全只在首词以 `.` 开头时给出 `.命令` 候选
 
 ### 新功能
 

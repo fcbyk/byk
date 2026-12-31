@@ -1,4 +1,4 @@
-//! `byk -c check`：扫描别名文件，按文件汇总问题。
+//! `byk .check`：扫描别名文件，按文件汇总问题。
 //!
 //! 文本与 `--json` 是同一份数据的两种形态：两者都按有没有问题决定退出码，
 //! `--json` 不会把问题变成成功。stdout 只放报告，设置文件的告警走 stderr。
@@ -17,7 +17,7 @@ use crate::utils::display::get_display_width;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-const USAGE: Text = Text::new("byk -c check [OPTIONS]", "byk -c check [选项]");
+const USAGE: Text = Text::new("byk .check [OPTIONS]", "byk .check [选项]");
 
 /// `check --json` 的返回体：扫描诊断，供编辑器直接映射到问题面板。
 ///
@@ -75,8 +75,8 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<i32, String> {
         }
         return Err(if first.starts_with('-') {
             trf!(
-                "Unknown option: {}\nHint: run `byk -c check -h`",
-                "未知选项：{}\n提示：运行 `byk -c check -h`",
+                "Unknown option: {}\nHint: run `byk .check -h`",
+                "未知选项：{}\n提示：运行 `byk .check -h`",
                 first
             )
         } else {
@@ -375,7 +375,7 @@ mod tests {
     fn unknown_options_name_the_flag() {
         let error = run(&["--bogus".to_string()], &layout()).unwrap_err();
         assert!(error.contains("Unknown option: --bogus"), "{error}");
-        assert!(error.contains("byk -c check -h"), "{error}");
+        assert!(error.contains("byk .check -h"), "{error}");
     }
 
     #[test]
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn help_page_states_the_exit_rule() {
         let text = strip_ansi(&help());
-        assert!(text.contains("Usage: byk -c check [OPTIONS]"), "{text}");
+        assert!(text.contains("Usage: byk .check [OPTIONS]"), "{text}");
         assert!(text.contains("Exits 1 when there are problems"), "{text}");
         assert!(text.contains("--json"), "{text}");
     }

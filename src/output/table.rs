@@ -1,7 +1,7 @@
 //! 帮助与页面共用的两列表格。
 //!
 //! `section` 不折行，用于帮助段；`two_column` 按终端宽度折行，用于 `-h` 的
-//! 选项表与 `-c` 的命令表。标题与空态仍由调用方决定。
+//! 选项表与 `.help` 的命令表。标题与空态仍由调用方决定。
 
 use colored::Colorize;
 
@@ -32,6 +32,7 @@ pub(crate) fn section<S: AsRef<str>>(title: &str, entries: &[(String, S)]) -> St
 }
 
 /// `Usage:` 一行；终端放不下时按词折行，续行对齐到 `Usage:` 之后。
+/// `text` 里的换行是用法行分隔：首行带 `Usage:` 标签，后续行缩进到同一列。
 pub(crate) fn usage_lines(text: &str, terminal_width: usize) -> Vec<String> {
     let label = tr!("Usage:", "用法:");
     let indent_width = get_display_width(label) + 1;
@@ -40,10 +41,20 @@ pub(crate) fn usage_lines(text: &str, terminal_width: usize) -> Vec<String> {
         .max(MIN_TEXT_WIDTH);
     let indent = " ".repeat(indent_width);
 
-    let mut wrapped = crate::utils::display::wrap_to_width(text, available).into_iter();
-    let first = wrapped.next().unwrap_or_default();
-    let mut lines = vec![format!("{} {}", label.green().bold(), first)];
-    lines.extend(wrapped.map(|rest| format!("{indent}{rest}")));
+    let mut lines = Vec::new();
+    for (index, logical) in text.lines().enumerate() {
+        let mut wrapped = crate::utils::display::wrap_to_width(logical, available).into_iter();
+        let first = wrapped.next().unwrap_or_default();
+        if index == 0 {
+            lines.push(format!("{} {}", label.green().bold(), first));
+        } else {
+            lines.push(format!("{indent}{first}"));
+        }
+        lines.extend(wrapped.map(|rest| format!("{indent}{rest}")));
+    }
+    if lines.is_empty() {
+        lines.push(format!("{}", label.green().bold()));
+    }
     lines
 }
 

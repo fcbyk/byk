@@ -2,8 +2,9 @@
 
 ### Breaking Changes
 
-- **Global routing**: `--scope <DOMAIN@NAME>` is removed — `byk --scope work@file key` → `byk work@file key`; a first token containing `@` is the file address, `--scope` is now an unknown option, the `--scope` usage page and domain list are removed, and `-c resolve` takes the file address as its first argument instead of `--scope <file>`
-- **File methods**: the `file` builtin is removed — `byk -c file alias@ops set clean --cmd ...` → `byk alias@ops.set clean --cmd ...`; a `.` after the file address picks a file method (`init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `help`), a space still addresses aliases inside the file, `byk alias@ops.help` / `byk alias@ops.` prints the method index, and `-c file` reports `Unknown builtin: file`
+- **Global routing**: `--scope <DOMAIN@NAME>` is removed — `byk --scope work@file key` → `byk work@file key`; a first token containing `@` is the file address, `--scope` is now an unknown option, the `--scope` usage page and domain list are removed, and `.resolve` takes the file address as its first argument instead of `--scope <file>`
+- **File methods**: the `file` builtin is removed — `byk -c file alias@ops set clean --cmd ...` → `byk alias@ops.set clean --cmd ...`; a `.` after the file address picks a file method (`init`, `destroy`, `clear`, `set`, `remove`, `json`, `path`, `rename`, `clone`, `merge`, `link`, `help`), a space still addresses aliases inside the file, `byk alias@ops.help` / `byk alias@ops.` prints the method index, and `byk .file` reports `Unknown command: file`
+- **Dot builtins**: `-c <COMMAND>` is removed — `byk -c check` → `byk .check`, `byk -c resolve ...` → `byk .resolve ...`; a first token starting with `.` is a built-in command (`byk .` is the same as `byk .help`), `-c` is now an unknown option, the `-c` option row is removed from `-h`, the three-line usage replaces the single line, `byk .help` lists the built-in commands (no arguments for now), and completion offers `.command` candidates only after a leading `.`
 
 ### Features
 

@@ -34,7 +34,7 @@ def test_address_group_lists_sub_aliases(runner):
     )
     r = runner.run("alias@ops", "dev")
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk alias@ops dev [SUB_ALIAS] [ARGS]..." in r.stdout
+    assert "Usage: byk alias@ops dev [SUB_ALIAS]... [ARGS]..." in r.stdout
     assert "Sub Aliases:" in r.stdout
     assert "build" in r.stdout
     assert "test" in r.stdout
@@ -45,7 +45,7 @@ def test_address_file_root_lists_every_alias(runner):
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"test": "echo t"}})
     r = runner.run("alias@ops")
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk alias@ops [SUB_ALIAS] [ARGS]..." in r.stdout
+    assert "Usage: byk alias@ops [SUB_ALIAS]... [ARGS]..." in r.stdout
     assert "build" in r.stdout
     assert "dev" in r.stdout
 
@@ -55,7 +55,7 @@ def test_address_group_help_flags(runner):
     for flag in ("-h", "--help"):
         r = runner.run("alias@ops", "dev", flag)
         assert r.returncode == 0, r.stderr
-        assert "Usage: byk alias@ops dev [SUB_ALIAS] [ARGS]..." in r.stdout
+        assert "Usage: byk alias@ops dev [SUB_ALIAS]... [ARGS]..." in r.stdout
 
 
 def test_address_leaf_keeps_help_flag_as_argument(runner):
@@ -174,7 +174,7 @@ def test_dotted_form_is_gone(runner):
 
 def test_address_child_keys_are_completed(runner):
     runner.prepare_alias_json("ops", {"dev": {"build": "echo b", "test": "echo t"}})
-    r = runner.run("-c", "completion", "candidates", "--after-space", "alias@ops", "dev")
+    r = runner.run(".completion", "candidates", "--after-space", "alias@ops", "dev")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["build", "test"]
 
@@ -182,12 +182,12 @@ def test_address_child_keys_are_completed(runner):
 def test_first_word_completes_file_addresses(runner):
     runner.prepare_alias_json("ops", {"build": "echo b"})
     # 首词地址与别名并列；补到 `@` 为止，文件 key 留给下一次 TAB
-    r = runner.run("-c", "completion", "candidates", "--after-space")
+    r = runner.run(".completion", "candidates", "--after-space")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     assert "work@" in lines
     assert "alias@" in lines
 
-    r = runner.run("-c", "completion", "candidates", "alias@o")
+    r = runner.run(".completion", "candidates", "alias@o")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["alias@ops"]

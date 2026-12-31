@@ -586,8 +586,8 @@ fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
 
 fn unknown_domain(name: &str) -> String {
     trf!(
-        "Unknown domain: {:?}\nHint: `byk -c config list` shows what is registered",
-        "未知域：{:?}\n提示：用 `byk -c config list` 查看已登记的域",
+        "Unknown domain: {:?}\nHint: `byk .config list` shows what is registered",
+        "未知域：{:?}\n提示：用 `byk .config list` 查看已登记的域",
         name
     )
 }
@@ -741,7 +741,7 @@ mod tests {
         assert_eq!(read(&root), json!({}));
         assert_eq!(
             unset(&root, "domains.proj").unwrap_err(),
-            "Unknown domain: \"proj\"\nHint: `byk -c config list` shows what is registered"
+            "Unknown domain: \"proj\"\nHint: `byk .config list` shows what is registered"
         );
     }
 

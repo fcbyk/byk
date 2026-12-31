@@ -189,8 +189,8 @@ pub(crate) fn resolve(path: &str, domains: &Domains, intent: Intent) -> Result<T
     match intent {
         Intent::Read if !registered => {
             return Err(trf!(
-                "Unknown domain: {:?}\nHint: `byk -c config list` shows what is registered",
-                "未知域：{:?}\n提示：用 `byk -c config list` 查看已登记的域",
+                "Unknown domain: {:?}\nHint: `byk .config list` shows what is registered",
+                "未知域：{:?}\n提示：用 `byk .config list` 查看已登记的域",
                 name
             ));
         }

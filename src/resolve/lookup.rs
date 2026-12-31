@@ -66,8 +66,8 @@ impl LookupFailure {
                 trf!("Alias file not found: {}", "找不到别名文件：{}", file_key)
             }
             LookupFailure::FileUnavailable { file_key, reason } => trf!(
-                "Alias file cannot be loaded: {}\n  {}\nRun `byk -c check` for details.",
-                "无法加载别名文件：{}\n  {}\n详情运行 `byk -c check`。",
+                "Alias file cannot be loaded: {}\n  {}\nRun `byk .check` for details.",
+                "无法加载别名文件：{}\n  {}\n详情运行 `byk .check`。",
                 file_key,
                 reason
             ),
