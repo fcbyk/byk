@@ -168,6 +168,7 @@ fn build_leaf(
             source: file.key.clone(),
             source_path: Some(file.path.clone()),
             paths: effective_paths,
+            untrusted: file.untrusted,
         },
         path_joined(file, consumed),
         consumed.join("."),

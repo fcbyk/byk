@@ -57,13 +57,13 @@ run intact_no_domain 'byk work' byk 'work'
 
 METHODS = (
     "@ops.init @ops.destroy @ops.clear @ops.set @ops.remove @ops.json "
-    "@ops.path @ops.rename @ops.clone @ops.merge @ops.link @ops.help"
+    "@ops.path @ops.rename @ops.clone @ops.merge @ops.link @ops.trust @ops.untrust @ops.help"
 )
 
 INTACT_METHODS = (
     "alias@ops.init alias@ops.destroy alias@ops.clear alias@ops.set alias@ops.remove "
     "alias@ops.json alias@ops.path alias@ops.rename alias@ops.clone alias@ops.merge "
-    "alias@ops.link alias@ops.help"
+    "alias@ops.link alias@ops.trust alias@ops.untrust alias@ops.help"
 )
 
 

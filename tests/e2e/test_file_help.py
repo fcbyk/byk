@@ -129,7 +129,7 @@ def test_unknown_command_lists_available_commands(runner):
     assert result.returncode == 1
     assert 'Unknown method: "bogus"' in result.stderr
     assert (
-        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
+        "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, trust, untrust, help"
         in result.stderr
     )
 

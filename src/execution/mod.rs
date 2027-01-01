@@ -24,7 +24,9 @@ use self::placeholder::{collect_placeholders, resolve_exec_argv};
 
 use chain::{inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
-use interactive::{confirm_sequence, execute_interactive_exec_impl, execute_interactive_impl};
+use interactive::{
+    Gate, confirm_sequence, execute_interactive_exec_impl, execute_interactive_impl,
+};
 use runner::{execute_direct_impl, run_exec, run_sequence};
 
 /// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`--mode` 决定怎么跑
@@ -47,7 +49,29 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
 
     let command = definition.command;
     let cwd = definition.cwd;
-    let mode = definition.mode;
+    let untrusted = resolved.untrusted;
+    if untrusted && !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+        eprintln!(
+            "{}",
+            trf!(
+                "Error: untrusted alias file {} requires a terminal for confirmation\nHint: run `byk {}.trust` first",
+                "错误：不可信别名文件 {} 需要终端才能确认\n提示：先运行 `byk {}.trust`",
+                resolved
+                    .source_path
+                    .as_deref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| resolved.source.clone()),
+                resolved.source
+            )
+        );
+        exit(1);
+    }
+    // 不可信文件忽略文件/分组/别名自己的 mode，一律走交互确认
+    let mode = if untrusted {
+        Mode::Interactive
+    } else {
+        definition.mode
+    };
 
     // 相对 --paths 以配置文件所在目录为基准，与调用时的当前目录无关
     let config_dir = resolved.source_path.as_deref().and_then(|p| p.parent());
@@ -55,9 +79,30 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
     // ${cwd_node_bin} 依赖工作目录，扫描期展开不了，这里再换成绝对路径
     let runtime_paths = resolve_runtime_paths(&resolved.paths, &working_dir);
     let custom_paths = absolutize_paths(&runtime_paths, config_dir);
+    let gate = untrusted.then(|| Gate {
+        source_path: resolved.source_path.as_deref(),
+        stem: source_stem(&resolved.source),
+        cwd: &working_dir,
+        paths: &custom_paths,
+        source: &resolved.source,
+    });
 
-    let announce = should_announce(mode);
+    let announce = untrusted || should_announce(mode);
     if announce {
+        if untrusted {
+            eprintln!(
+                "{}",
+                trf!(
+                    "\n! Untrusted alias file: {}",
+                    "\n! 不可信别名文件：{}",
+                    resolved
+                        .source_path
+                        .as_deref()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| resolved.source.clone())
+                )
+            );
+        }
         eprintln!("\n> {} {}", display_source, working_dir.display());
     }
 
@@ -70,6 +115,7 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
                     &working_dir,
                     &custom_paths,
                     &alias_stack,
+                    gate.as_ref(),
                 );
             }
             let argv = resolve_exec_argv(&template, args);
@@ -88,6 +134,7 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
                     &working_dir,
                     &custom_paths,
                     &alias_stack,
+                    gate.as_ref(),
                 );
             } else {
                 execute_direct_impl(
@@ -103,15 +150,23 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
         Command::Sequence(paths) => {
             if mode == Mode::Interactive {
                 // 整串确认：取消时一个目标都不跑（子进程自己的取消语义仍是继续下一步）
-                if !confirm_sequence(&paths) {
+                if !confirm_sequence(&paths, gate.as_ref()) {
                     println!("{}", tr!("\nCancelled", "\n已取消"));
-                    exit(0);
+                    exit(if untrusted { 1 } else { 0 });
                 }
                 println!();
             }
             run_sequence(&paths, &resolved.source, &alias_stack);
         }
     }
+}
+
+/// 文件 key（`alias@hello`）里的文件 stem：`hello`；匿名文件为空串。
+fn source_stem(source: &str) -> &str {
+    source
+        .split_once('@')
+        .map(|(_, stem)| stem)
+        .unwrap_or(source)
 }
 
 /// 提示行该不该打印：别名不是 `silent`，且 stderr 落在终端上。

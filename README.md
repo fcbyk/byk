@@ -48,6 +48,8 @@ byk alias@ops.json
 
 Already have one in a project? `byk alias@run.clone work@run` copies it over.
 
+Alias files cloned or merged from a remote source are marked `--untrust: true`: they stay out of the merged space and require typing the file name in a terminal before running, until you review and trust them with `byk alias@<name>.trust` (see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config#untrusted-files)).
+
 ## Installation
 
 ```bash

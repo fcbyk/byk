@@ -35,10 +35,12 @@ On a hit, the result is a JSON object with the fields below.
 | `paths` | Directories actually prepended to `PATH` |
 | `mode` | `normal` / `interactive` / `silent` |
 | `interactive` | Derived boolean for `mode == "interactive"`, kept for callers that only know the boolean |
+| `untrusted` | The source file carries `--untrust: true`; `mode` is then forced to `interactive`, `interactive` is `true`, and `command` / `argv` / `sequence` are omitted |
 | `description` | `--desc` in the current language, or `null` |
 
-Two fields deserve their own explanation, because a plugin's correctness rests on them:
+A few fields deserve their own explanation, because a plugin's correctness rests on them:
 
+- **Untrusted files expose no directly executable fields.** When the source file is marked `--untrust: true`, `untrusted` is `true` and `command` / `argv` / `sequence` are omitted entirely; callers must not assemble a command themselves and must hand the request back to byk in a terminal for the typed-stem confirmation gate.
 - **`command` is a template when `mode` is `interactive`** (shell aliases). The placeholder values have to be asked of a human, and byk cannot answer for one without a terminal, so it returns `deploy --env {env}` untouched with `mode: "interactive"`. The caller either prompts itself or hands the request back to byk in a terminal; executing that string directly skips the confirmation. For direct-exec aliases `argv` is always resolved from the CLI arguments passed in (prompting only happens inside byk), so interactive ones should likewise be handed back to byk.
 - **Prefer `argv` for direct-exec aliases.** It is the exact, shell-free argument list: spawn the process with it directly instead of joining it into a command line for a shell; `command` is only a display/legacy rendering.
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
@@ -54,6 +56,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
   "paths": ["/Users/you/proj/scripts"],
   "mode": "interactive",
   "interactive": true,
+  "untrusted": false,
   "description": null
 }
 ```

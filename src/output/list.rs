@@ -294,6 +294,7 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         }
     }
 
@@ -308,6 +309,7 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         }
     }
 
@@ -549,6 +551,7 @@ mod tests {
                 source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
+                untrusted: false,
             }),
             ..Default::default()
         };
@@ -572,6 +575,7 @@ mod tests {
                 source: "work@test".into(),
                 source_path: None,
                 paths: Vec::new(),
+                untrusted: false,
             }),
             ..Default::default()
         };

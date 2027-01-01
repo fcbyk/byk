@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, `.builtin` commands, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--untrust/--clone/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, `.builtin` commands, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk .skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -25,7 +25,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk <alias...> [args]` | Run an alias from the merged space |
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk <domain@file> <alias...>` | Run an alias from one file only |
-| `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `help` |
+| `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `trust`, `untrust`, `help` |
 | `byk .<builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `curl`, `hash`, `help`, `list`, `paths`, `preview`, `skill` |
 
 `--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists help topics — built-in commands and concepts (`domain`, `file`, `alias`); `byk .help <topic>` explains one, and a unique prefix works. A builtin name may be abbreviated (`byk .pa` → `.paths`, `byk .pr` → `.preview`); ambiguous prefixes list the matches.
@@ -57,6 +57,7 @@ The merged space is the current directory plus `~/.fcbyk/alias/`, scanned non-re
 | `--desc` | string \| `{zh, en}` | Shown in listings, not inheritable |
 | `--paths` | string[] | Prepended to `PATH`; replaces the inherited list entirely |
 | `--private` | boolean | Keeps the subtree out of the merged space, inheritable |
+| `--untrust` | boolean | Root only: `true` marks the file untrusted — leaves the merged space (forced private), ignores every `--mode`, requires typing the file stem in a real terminal; remote `clone`/`merge` stamp it, `--trust` skips; `.trust` clears, `.untrust` writes |
 | `--clone` | boolean | `false` keeps the subtree out of `clone` copies, inheritable |
 | `--var` | object | File-level variable declarations |
 
@@ -121,7 +122,8 @@ byk .paths                  # cli paths and every scanned alias file: key and ab
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; a file address still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk .hash lock`), editing alias files in `~/.fcbyk/alias/` blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
+7. If the integrity hash lock is on (`byk .hash lock`), editing alias files in `~/.fcbyk/alias/` blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space. `.trust` / `.untrust` also edit the file and need a lock rebuild afterwards.
+8. An untrusted file (`--untrust: true`) is forced private and ignores its own `--mode`; only an exact file address reaches it, and execution needs a real terminal plus typing the file stem. Remote `clone`/`merge` stamp it (`--trust` skips); `.trust` / `.untrust` clear or set the mark. `byk .preview` reports `untrusted` and omits `command`/`argv`/`sequence` for it.
 
 ## Docs
 

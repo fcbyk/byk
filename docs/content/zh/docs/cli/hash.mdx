@@ -59,6 +59,8 @@ byk .hash verify                                  # 显示差异，退出 1
 byk .hash lock --new --yes                        # 接受当前内容，重建锁文件
 ```
 
+`.trust` / `.untrust` 同样会改写文件字节，改完后同样需要 `lock --new` 才与锁一致；锁只拦截别名执行，`.trust` 自身和其他文件方法一样不被锁拦截。
+
 ## 校验点与拦截
 
 普通命令、`-V` 以及所有内置命令（`check` / `config` / `completion` / `hash` / `list` / `paths` / `skill`）不检查完整性，不读取锁文件、不算哈希。只有以下场景会检查：

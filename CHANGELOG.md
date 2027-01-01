@@ -16,6 +16,7 @@
 ### Features
 
 - **Command arrays**: mode `3` runs `[3, alias.path, ...]` aliases in order relative to the alias's containing group — `[3, "lint", "test"]` in `dev` expands to `dev.lint`, `dev.test`; resolution is strict with no fallback to the file root, and `resolve` emits the expanded `sequence` paths
+- **Untrusted alias files**: a root `--untrust: true` marks a file untrusted — it stays out of the merged space (forced private, even against a child `--private: false`) and ignores its `--mode`, requiring a typed file-stem confirmation in a real terminal (no TTY, EOF, cancel, or mismatch exits 1). Remote `clone`/`merge` stamp `--untrust: true` and ignore the source's value; `clone --trust` / `merge --trust` skip the mark, local `clone` copies the source mark, and local `merge` from an untrusted source taints the target. New file methods `.trust` (shows aliases and settings, requires typing the stem, `--yes` skips) and `.untrust` clear or set it; `preview` adds `untrusted` and omits `command`/`argv`/`sequence` for untrusted files
 
 ## v0.13.0 (2026-12-21)
 

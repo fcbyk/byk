@@ -25,6 +25,14 @@ def test_schema_has_the_expected_definitions():
         assert name in schema["$defs"], name
 
 
+def test_untrust_is_a_root_only_boolean_field():
+    schema = load_schema()
+    untrust = schema["$defs"]["AliasFileObject"]["properties"]["--untrust"]
+
+    assert untrust["type"] == "boolean"
+    assert "--untrust" not in schema["$defs"]["AliasObject"]["properties"]
+
+
 def test_alias_object_accepts_paths():
     """--paths 现在可写在别名对象 / 分组上，schema 必须允许，否则编辑器会误报。"""
     paths = load_schema()["$defs"]["AliasObject"]["properties"]["--paths"]

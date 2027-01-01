@@ -404,6 +404,7 @@ mod tests {
                         source: "alias@test".into(),
                         source_path: None,
                         paths: Vec::new(),
+                        untrusted: false,
                     }),
                     ..Default::default()
                 },

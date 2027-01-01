@@ -46,6 +46,7 @@ type AliasFileJSON =
       "--mode"?: 'normal' | 'interactive' | 'silent';  // 文件级 / 分组级执行方式，子别名自动继承
       "--private"?: boolean;      // 文件级 / 分组级私有，子别名自动继承；私有别名不进合并空间
       "--clone"?: boolean;        // 文件级 / 分组级复制标记，子别名自动继承；false 不进 clone 的副本
+      "--untrust"?: boolean;      // 仅文件根：不可信标记；退出合并空间、忽略 --mode、执行需输入文件名确认
       "--paths"?: string[];       // 文件级 / 分组级 / 别名级 PATH 目录列表，子别名自动继承，子级整体覆盖
       "--var"?: Record<string, string | Record<string, string>>;  // 文件级变量
       [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
@@ -74,6 +75,7 @@ type AliasFileJSON =
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
 | `--private` | boolean | 不进入合并空间，只能用文件地址调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `--clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
+| `--untrust` | boolean | 仅文件根：为 `true` 时文件不可信，强制退出合并空间并忽略所有 `--mode`，执行需输入文件 stem 确认，默认 `false`，见[不可信文件](#不可信文件) |
 
 :::note
 含 `--cmd` 的 object 是别名叶子节点。只有 `--cwd` / `--mode` / `--private` / `--clone` 而没有 `--cmd` 的 object 是**带继承属性的分组**，本身不可执行。
@@ -670,6 +672,10 @@ byk alias@ops build # 走链接的 key
 `--private` 只影响合并空间；文件地址始终能调到，包括 private 分组里的别名。
 :::
 
+:::note
+`--untrust: true` 比 `--private` 更严格：整份文件强制退出合并空间，子级 `--private: false` 也不能重新暴露，见[不可信文件](#不可信文件)。
+:::
+
 ### 克隆
 
 `--clone: false` 把一段别名标成"自己的"：`clone` 永远不复制它。它只是复制期的标签，不影响合并空间、执行、补全或任何其他查找。
@@ -691,6 +697,17 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 :::note
 `--clone` 只约束 `byk  clone`。`cp`、git、用其他方式拉取文件仍然能看到原始字节——它是声明式约定，不是加密。
 :::
+
+### 不可信文件
+
+`--untrust: true` 写在文件根，表示这份文件不可信（只接受布尔值；缺省或 `false` 等同可信，非根位置会被 `byk .check` 告警并忽略）。
+
+- **强制退出合并空间**：整份文件不进入合并空间，只能用 `byk alias@名字 key` / `byk work@名字 key` 精确调用；子级写 `--private: false` 也不能重新暴露。补全、列表与合并空间查找都看不到它。
+- **忽略自带 mode**：文件 / 分组 / 别名各级的 `--mode`（包括 `silent`）全部失效，执行强制走交互确认。
+- **真终端二次确认**：提示给出路径、展开后的命令、`cwd` 与 `PATH`，要求输入文件 stem（匿名文件输入 `.byk.json`）。stdin 不是终端、EOF、取消或输错都会退出 1；`echo y | byk ...` 这类管道输入无法绕过。
+- **远程来源自动打标**：远程（URL、`github:`、`gitee:`）`clone` 一律由 byk 写入 `--untrust: true`，忽略来源里的值；远程 `merge` 会把目标文件置为不可信。`clone --trust` / `merge --trust` 跳过本次打标。本地 `clone` 原样复制来源标记（`--trust` 清除）；本地不可信来源 `merge` 在确实加入别名时给目标置 `--untrust: true`（`--trust` 跳过，目标已有的标记不会被清除）。
+- **清除与恢复**：`byk alias@名字.trust` 展示摘要并要求输入文件 stem 确认（`--yes` 跳过），然后删除字段；`byk alias@名字.untrust` 直接写回 `true`。`set` / `remove` / `merge` 不会去掉这个标记。
+- `preview` 对不可信文件返回 `untrusted: true`，并不输出 `command` / `argv` / `sequence`，详见 [Preview](/docs/cli/preview)。
 
 ### 文件地址
 

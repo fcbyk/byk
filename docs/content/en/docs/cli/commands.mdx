@@ -56,7 +56,7 @@ Aliases:
 More help: byk .help <command | concept>
 ```
 
-`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` never appear, since only a file address reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this page at all: they are hidden, come in through a leading `.`, and their names are free for aliases. Run `byk .help` for the topic list. Past 20 aliases the table stops and ends with a `...` row pointing at `byk .list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
+`Aliases:` lists the top-level entries of the **merged space**; aliases marked `--private: true` and every file marked `--untrust: true` never appear, since only a file address reaches them. A group takes one line (`Alias group #N`, or its `--desc`), and `#N` counts direct child aliases only; a leaf shows its command or description, and an alias with a `--cwd` gets its effective directory appended. Built-in commands are not on this page at all: they are hidden, come in through a leading `.`, and their names are free for aliases. Run `byk .help` for the topic list. Past 20 aliases the table stops and ends with a `...` row pointing at `byk .list` for the full list. With nothing to list the block is not printed at all — the page stops after the options.
 
 ```bash title="-V"
 $ byk -V

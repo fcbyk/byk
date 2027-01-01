@@ -388,6 +388,26 @@ fn parse_alias_file(
 
     let inherited_mode = obj.remove("--mode").map(|v| Mode::from_json(&v));
 
+    // --untrust 只在文件根生效；不可信文件不进合并空间，执行时忽略自带 mode
+    let untrusted = match obj.remove("--untrust") {
+        None => false,
+        Some(serde_json::Value::Bool(value)) => value,
+        Some(raw) => {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Warning,
+                owner,
+                doc,
+                trf!(
+                    "--untrust must be a boolean; {} is treated as false",
+                    "--untrust 必须是布尔值；{} 按 false 处理",
+                    raw
+                ),
+            );
+            false
+        }
+    };
+
     let inherited_private = match obj.remove("--private") {
         None => false,
         Some(raw) if is_valid_private(&raw) => parse_private(&raw),
@@ -483,6 +503,7 @@ fn parse_alias_file(
         inherited_mode,
         inherited_private,
         inherited_paths,
+        untrusted,
     })
 }
 
@@ -918,5 +939,45 @@ mod tests {
             ),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn untrusted_root_flag_is_consumed_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(&file, r#"{"--untrust": true, "run": "echo run"}"#).unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+        assert_eq!(result.files.len(), 1);
+        assert!(result.files[0].untrusted);
+        assert!(!result.files[0].aliases.contains_key("--untrust"));
+        assert!(result.diagnostics.is_empty());
+
+        std::fs::write(&file, r#"{"--untrust": "yes", "run": "echo run"}"#).unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+        assert!(!result.files[0].untrusted);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|item| item.message.contains("--untrust must be a boolean"))
+        );
+    }
+
+    #[test]
+    fn nested_untrust_is_warned_and_not_an_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.byk.json");
+        std::fs::write(
+            &file,
+            r#"{"group": {"--untrust": true, "run": "echo run"}}"#,
+        )
+        .unwrap();
+        let result = scan_alias_files(dir.path(), &Scope::Work, &VarTable::new());
+        assert_eq!(result.files.len(), 1);
+        assert!(!result.files[0].untrusted);
+        assert!(result.diagnostics.iter().any(|item| {
+            item.message
+                .contains("--untrust only takes effect at the file root")
+        }));
     }
 }

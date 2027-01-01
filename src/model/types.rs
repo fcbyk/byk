@@ -308,6 +308,8 @@ pub struct AliasFile {
     pub inherited_private: bool,
     /// 文件级 --paths，需要前置到 PATH 环境变量的目录列表
     pub inherited_paths: Vec<String>,
+    /// 文件级 --untrust：不可信文件不进合并空间，执行时强制确认
+    pub untrusted: bool,
 }
 
 /// 合并后叶子节点，包含来源信息。
@@ -320,6 +322,8 @@ pub struct ResolvedAlias {
     pub source_path: Option<PathBuf>,
     /// 解析后生效的 `--paths`（文件 / 分组 / 别名逐层覆盖的结果），需要前置到 PATH 环境变量
     pub paths: Vec<String>,
+    /// 来源文件带 `--untrust`：忽略自带 mode，强制二次确认且不进合并空间
+    pub untrusted: bool,
 }
 
 /// 合并配置树节点：叶子（`alias`）与分组（`children`）互斥。

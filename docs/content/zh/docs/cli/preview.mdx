@@ -35,10 +35,12 @@ byk .preview -- -deploy
 | `paths` | 实际拼到 `PATH` 前面的目录 |
 | `mode` | `normal` / `interactive` / `silent` |
 | `interactive` | 由 `mode == "interactive"` 派生的布尔值，兼容只认识布尔值的调用方 |
+| `untrusted` | 来源文件带 `--untrust: true`；此时 `mode` 固定为 `interactive`、`interactive` 为 `true`，并省略 `command` / `argv` / `sequence` |
 | `description` | 当前语言下的 `--desc`，或 `null` |
 
-有两个字段值得单独解释，插件的正确性依赖它们：
+有几个字段值得单独解释，插件的正确性依赖它们：
 
+- **不可信文件不提供可直接执行的字段。** 来源文件标记 `--untrust: true` 时，`untrusted` 为 `true`，`command` / `argv` / `sequence` 一律省略，调用方不能自己拼命令执行，必须把请求交回终端里的 byk 走确认门禁（确认要求输入文件 stem）。
 - **`mode` 为 `interactive` 时 `command` 是模板**（shell 别名）。占位符的值需要问人，byk 在没有终端时无法代答，所以会原样返回 `deploy --env {env}` 并带 `mode: "interactive"`。调用方要么自己提问，要么把请求交回终端里的 byk；直接执行这串字符串会跳过确认。直接执行别名的 `argv` 总是按传入的命令行参数解析（提问只发生在 byk 内部），所以交互式别名同样应交回 byk。
 - **直接执行别名优先用 `argv`。** 它是精确、不经 shell 的参数列表：直接用它启动进程，不要拼成命令行交给 shell；`command` 只是展示/兼容文本。
 - **顺序执行别名只输出 `sequence`**，没有 `command` / `argv`。插件不能直接执行它们：交给 byk 二进制按顺序运行，并在 byk 缺失时报错。
@@ -54,6 +56,7 @@ byk .preview -- -deploy
   "paths": ["/Users/you/proj/scripts"],
   "mode": "interactive",
   "interactive": true,
+  "untrusted": false,
   "description": null
 }
 ```

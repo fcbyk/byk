@@ -48,6 +48,8 @@ byk alias@ops.json
 
 项目里已经有现成的，`byk alias@run.clone work@run` 可以直接复制过去。
 
+从远程 `clone` 或 `merge` 进来的别名文件会带上 `--untrust: true`：它们不进入合并空间，执行前必须在终端里输入文件名确认，直到你核对后运行 `byk alias@<名字>.trust` 信任它（见[别名配置](https://cli.fcbyk.com/zh/docs/alias/config#不可信文件)）。
+
 ## 安装
 
 ```bash

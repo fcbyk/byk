@@ -38,6 +38,8 @@ struct PreviewResponse {
     /// `normal` / `interactive` / `silent`
     mode: &'static str,
     interactive: bool,
+    /// 来源文件带 `--untrust`：命令字段被省略，调用方必须交回终端 byk 确认
+    untrusted: bool,
     description: Option<String>,
 }
 
@@ -89,17 +91,32 @@ fn preview_text(args: &[String], layout: &PathLayout) -> Result<String, String> 
 
 fn response_json(hit: &resolve::LookupMatch) -> Result<String, String> {
     let rc: execution::ResolvedCommand = execution::prepare(&hit.resolved, &hit.remaining);
+    let untrusted = hit.resolved.untrusted;
+    // 不可信文件忽略自身 mode；并且不输出可直接交给子进程的 command / argv / sequence，
+    // 否则编辑器或 AI 调用方执行这些字段就绕过了确认门禁
+    let (command, argv, sequence, mode, interactive) = if untrusted {
+        (None, None, None, "interactive", true)
+    } else {
+        (
+            rc.command.clone(),
+            rc.argv.clone(),
+            rc.sequence.clone(),
+            rc.mode.as_str(),
+            rc.mode == Mode::Interactive,
+        )
+    };
     let response = PreviewResponse {
         key: hit.key.clone(),
         source: hit.resolved.source.clone(),
         source_path: hit.resolved.source_path.clone(),
-        command: rc.command,
-        argv: rc.argv,
-        sequence: rc.sequence,
+        command,
+        argv,
+        sequence,
         cwd: rc.cwd,
         paths: rc.paths,
-        mode: rc.mode.as_str(),
-        interactive: rc.mode == Mode::Interactive,
+        mode,
+        interactive,
+        untrusted,
         description: rc.description,
     };
     json::pretty_line(&response)

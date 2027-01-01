@@ -88,6 +88,7 @@ fn deep_merge_dict(
                         source: ctx.file_key.to_string(),
                         source_path: ctx.source_path.map(|p| p.to_path_buf()),
                         paths: alias_paths.clone(),
+                        untrusted: false,
                     });
                 }
 
@@ -133,6 +134,10 @@ fn deep_merge_dict(
 pub(crate) fn build_merged_aliases(files: &[AliasFile]) -> MergedConfig {
     let mut merged: MergedConfig = HashMap::new();
     for f in files {
+        // 不可信文件默认强制全局 --private：整份文件不进合并空间，子级 --private: false 也无法重新暴露
+        if f.untrusted {
+            continue;
+        }
         let ctx = MergeContext {
             file_key: &f.key,
             source_path: Some(f.path.as_path()),
@@ -478,6 +483,7 @@ mod tests {
             source: "work@test".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         }
     }
 
@@ -717,6 +723,7 @@ mod tests {
             inherited_mode: None,
             inherited_private: false,
             inherited_paths: vec!["./scripts".into(), "~/tools/bin".into()],
+            untrusted: false,
         }];
         let merged = build_merged_aliases(&files);
         let resolved = resolved(&merged, &["build"]).unwrap();
@@ -739,6 +746,7 @@ mod tests {
             inherited_mode: None,
             inherited_private: false,
             inherited_paths: Vec::new(),
+            untrusted: false,
         }];
         let merged = build_merged_aliases(&files);
         let resolved = resolved(&merged, &["build"]).unwrap();
@@ -1224,5 +1232,24 @@ mod tests {
         let (merged, _) = load_merged_aliases_at(&layout, &cwd);
         let resolved = resolved(&merged, &["build"]).expect("同一目标的两个链接不应冲突");
         assert_eq!(resolved.source, "alias@a");
+    }
+
+    #[test]
+    fn untrusted_file_stays_out_of_merged_space() {
+        let (_tmp, layout, cwd) = project();
+        fs::write(
+            layout.alias_dir().join("bad.byk.json"),
+            r#"{"--untrust": true, "run": "echo bad"}"#,
+        )
+        .unwrap();
+        fs::write(
+            layout.alias_dir().join("bad2.byk.json"),
+            r#"{"--untrust": true, "group": {"--private": false, "run": "echo bad"}}"#,
+        )
+        .unwrap();
+        let (merged, _) = load_merged_aliases_at(&layout, &cwd);
+        assert!(resolved(&merged, &["run"]).is_none());
+        assert!(resolved(&merged, &["group", "run"]).is_none());
+        assert!(merged.is_empty());
     }
 }

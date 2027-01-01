@@ -107,7 +107,8 @@ def test_remote_clone_strips_aliases_marked_clone_false(runner, tmp_path):
 
     assert result.returncode == 0
     assert read(runner.alias_dir / "ops.byk.json") == {
-        "keep": "echo keep"
+        "--untrust": True,
+        "keep": "echo keep",
     }
 
 def test_clone_alias_name(runner):
@@ -382,7 +383,7 @@ def test_clone_url_uses_curl(runner, tmp_path):
     assert result.returncode == 0
     assert url in result.stderr
     dest = runner.alias_dir / "ops.byk.json"
-    assert dest.read_bytes() == payload
+    assert read(dest) == {"--untrust": True, "z": "echo z", "a": "echo a"}
     assert args_path.read_text(encoding="utf-8").splitlines() == [
         "-fsSL",
         "--",
@@ -496,7 +497,7 @@ def test_clone_github_shorthand(runner, tmp_path):
 
     assert result.returncode == 0
     dest = runner.alias_dir / "ops.byk.json"
-    assert dest.read_bytes() == payload
+    assert read(dest) == {"--untrust": True, "build": "echo hi"}
     assert args_path.read_text(encoding="utf-8").splitlines() == [
         "-fsSL",
         "--",
@@ -574,7 +575,10 @@ def test_clone_github_bare_repo_reads_root_config(runner, tmp_path):
         "--",
         "https://raw.githubusercontent.com/aaa/bb/HEAD/.byk.json",
     ]
-    assert (runner.alias_dir / "ops.byk.json").read_bytes() == payload
+    assert read(runner.alias_dir / "ops.byk.json") == {
+        "--untrust": True,
+        "build": "echo root",
+    }
 
 def test_clone_github_bare_repo_with_ref_reads_root_config(runner, tmp_path):
     env, args_path = install_fake_curl(tmp_path, payload=b"{}")
@@ -681,7 +685,7 @@ def test_clone_gitee_shorthand(runner, tmp_path):
 
     assert result.returncode == 0
     dest = runner.alias_dir / "ops.byk.json"
-    assert dest.read_bytes() == payload
+    assert read(dest) == {"--untrust": True, "build": "echo gitee"}
     assert args_path.read_text(encoding="utf-8").splitlines() == [
         "-fsSL",
         "--",
@@ -778,10 +782,11 @@ def test_clone_source_prefixes_are_completed(runner):
 
     assert prefixes.stdout.splitlines() == ["github:", "gitee:"]
     assert short.stdout.splitlines() == []
-    assert long.stdout.splitlines() == ["--help"]
+    assert long.stdout.splitlines() == ["--help", "--trust"]
     assert both.stdout.splitlines() == [
         "--help\tPrint help",
         "-h\tPrint help",
+        "--trust\tDo not mark the cloned file as untrusted",
     ]
 
 def test_clone_rejects_unknown_option(runner):

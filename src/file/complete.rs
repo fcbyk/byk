@@ -285,6 +285,8 @@ mod tests {
                 "clone".to_string(),
                 "merge".to_string(),
                 "link".to_string(),
+                "trust".to_string(),
+                "untrust".to_string(),
                 "help".to_string()
             ])
         );
@@ -372,9 +374,16 @@ mod tests {
         assert_eq!(opts("remove", "--"), Some(vec!["--help".to_string()]));
         assert_eq!(
             opts("clone", "-"),
-            Some(vec!["--help".to_string(), "-h".to_string()])
+            Some(vec![
+                "--help".to_string(),
+                "-h".to_string(),
+                "--trust".to_string()
+            ])
         );
-        assert_eq!(opts("clone", "--"), Some(vec!["--help".to_string()]));
+        assert_eq!(
+            opts("clone", "--"),
+            Some(vec!["--help".to_string(), "--trust".to_string()])
+        );
         assert_eq!(opts("clone", "-g"), Some(Vec::new()));
         assert_eq!(opts("clone", "-t"), Some(Vec::new()));
         assert_eq!(opts("json", ""), Some(Vec::new()));

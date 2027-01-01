@@ -21,7 +21,12 @@ pub(crate) fn run(
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
     let mut source: Option<String> = None;
+    let mut trust = false;
     for arg in args {
+        if arg == "--trust" {
+            trust = true;
+            continue;
+        }
         if arg.starts_with('-') && arg != "-" {
             return Err(trf!("Unknown option: {}", "未知选项：{}", arg));
         }
@@ -32,7 +37,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     }
     let source =
         source.ok_or_else(|| tr!("clone requires a source", "clone 需要一个来源").to_string())?;
-    Ok(Options { source })
+    Ok(Options { source, trust })
 }
 
 mod imp {
@@ -60,18 +65,20 @@ mod imp {
         create::ensure_absent(&target)?;
 
         let loaded = source::load(&options.source, layout)?;
-        apply_loaded(scope, stem, &loaded, layout)
+        apply_loaded(scope, stem, &loaded, options.trust, layout)
     }
 
     pub(crate) fn apply_loaded(
         scope: &Scope,
         stem: &str,
         loaded: &source::Loaded,
+        trust: bool,
         layout: &PathLayout,
     ) -> Result<(), String> {
         let path = create::destination(scope, stem, layout)?;
         let prepared = prepare(&loaded.data, &loaded.origin)?;
-        create::create(&path, &prepared.body)?;
+        let body = stamp_origin(&prepared.body, &loaded.origin, trust)?;
+        create::create(&path, &body)?;
         eprintln!(
             "{}",
             trf!(
@@ -132,6 +139,47 @@ mod imp {
             body,
             skipped: strip.skipped,
         })
+    }
+
+    /// 远程 clone 一律由 byk 重新写入 `--untrust: true`（忽略来源字段），`--trust` 则不写；
+    /// 本地 clone 默认原样复制来源标记，`--trust` 会清掉来源的标记。
+    pub(crate) fn stamp_origin(
+        data: &[u8],
+        origin: &Origin,
+        trust: bool,
+    ) -> Result<Vec<u8>, String> {
+        let remote = matches!(origin, Origin::Url(_));
+        if !remote && !trust {
+            return Ok(data.to_vec());
+        }
+        let mut root: Value = serde_json::from_slice(data).map_err(|e| {
+            let label = crate::net::mirror::display_url(&origin.as_str());
+            trf!(
+                "Failed to parse source {}: {}",
+                "解析来源 {} 失败：{}",
+                label,
+                e
+            )
+        })?;
+        let Some(object) = root.as_object_mut() else {
+            return Ok(data.to_vec());
+        };
+        let mark_untrusted = remote && !trust;
+        let changed = if mark_untrusted {
+            if object.get("--untrust") == Some(&Value::Bool(true)) {
+                false
+            } else {
+                object.insert("--untrust".to_string(), Value::Bool(true));
+                true
+            }
+        } else {
+            object.remove("--untrust").is_some()
+        };
+        if changed {
+            Ok(json::pretty_line(&root)?.into_bytes())
+        } else {
+            Ok(data.to_vec())
+        }
     }
 
     fn encode(root: &Value) -> Result<Vec<u8>, String> {
@@ -228,6 +276,7 @@ mod imp {
     #[derive(Debug)]
     pub(crate) struct Options {
         pub(crate) source: String,
+        pub(crate) trust: bool,
     }
 }
 
@@ -563,5 +612,51 @@ mod tests {
             "Nothing to clone: every alias is marked --clone: false"
         );
         assert!(!layout.alias_dir().join("ops.byk.json").exists());
+    }
+
+    #[test]
+    fn stamp_origin_marks_remote_and_honours_trust() {
+        let remote = Origin::Url("https://example.com/a.byk.json".into());
+        let local = Origin::File(std::path::PathBuf::from("/tmp/a.byk.json"));
+
+        let marked = imp::stamp_origin(br#"{"run": "echo hi"}"#, &remote, false).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&marked).unwrap(),
+            json!({"--untrust": true, "run": "echo hi"})
+        );
+
+        // 远程来源自带的 false 会被覆盖成 true
+        let forged =
+            imp::stamp_origin(br#"{"--untrust": false, "run": "echo hi"}"#, &remote, false)
+                .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&forged).unwrap()["--untrust"],
+            json!(true)
+        );
+
+        let trusted =
+            imp::stamp_origin(br#"{"--untrust": true, "run": "echo hi"}"#, &remote, true).unwrap();
+        assert!(
+            serde_json::from_slice::<Value>(&trusted)
+                .unwrap()
+                .get("--untrust")
+                .is_none()
+        );
+
+        // 本地 clone 默认保留来源标记；--trust 清除它
+        let copied =
+            imp::stamp_origin(br#"{"--untrust": true, "run": "echo hi"}"#, &local, false).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&copied).unwrap()["--untrust"],
+            json!(true)
+        );
+        let cleared =
+            imp::stamp_origin(br#"{"--untrust": true, "run": "echo hi"}"#, &local, true).unwrap();
+        assert!(
+            serde_json::from_slice::<Value>(&cleared)
+                .unwrap()
+                .get("--untrust")
+                .is_none()
+        );
     }
 }

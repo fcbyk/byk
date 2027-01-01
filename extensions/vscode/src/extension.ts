@@ -16,6 +16,7 @@ const METADATA_KEYS = new Set([
   '--mode',
   '--desc',
   '--private',
+  '--untrust',
   '--clone',
   '--paths',
   '--var',

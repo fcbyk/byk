@@ -91,6 +91,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         }
     }
 
@@ -127,6 +128,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         };
         let rc = prepare(&resolved, &[]);
         assert_eq!(rc.mode, Mode::Interactive);
@@ -147,6 +149,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         };
         let rc = prepare(&resolved, &[]);
         assert_eq!(rc.mode, Mode::Silent);
@@ -167,6 +170,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: vec![dir.path().to_string_lossy().into_owned()],
+            untrusted: false,
         };
 
         let rc = prepare(&resolved, &[]);
@@ -193,6 +197,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: vec!["${cwd_node_bin}".into()],
+            untrusted: false,
         };
 
         let rc = prepare(&resolved, &[]);
@@ -211,6 +216,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         };
         let rc = prepare(&resolved, &["ignored".into()]);
         assert_eq!(
@@ -232,6 +238,7 @@ mod tests {
             source: "work@t".into(),
             source_path: None,
             paths: Vec::new(),
+            untrusted: false,
         };
         let rc = prepare(&resolved, &[]);
         assert!(rc.command.is_none());

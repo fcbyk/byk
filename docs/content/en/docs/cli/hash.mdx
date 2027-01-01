@@ -59,6 +59,8 @@ byk .hash verify                                  # prints differences, exits 1
 byk .hash lock --new --yes                        # accept current files, rebuild
 ```
 
+`.trust` / `.untrust` also rewrite the file bytes and likewise need `lock --new` to match the lock again; the lock only intercepts alias execution, so `.trust` itself, like the other file methods, is not blocked by it.
+
 ## Checkpoints and interception
 
 Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `hash` / `list` / `paths` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:

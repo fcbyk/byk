@@ -411,7 +411,7 @@ mod tests {
 
         assert!(err.starts_with("Unknown method: \"bogus\""));
         assert!(err.contains(
-            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
+            "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, trust, untrust, help"
         ));
     }
 

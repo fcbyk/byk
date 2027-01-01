@@ -28,7 +28,7 @@ Scanned 2 alias files; 1 has problems (1 error).
   error: cannot load link target /Users/you/.fcbyk/alias/missing.byk.json
 ```
 
-`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
+`Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`--mode`、`--untrust`（必须为布尔值且只在文件根生效）、`--var`。它只查配置本身，不带别名参数。
 
 ## JSON 形态
 

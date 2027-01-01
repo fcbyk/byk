@@ -65,6 +65,11 @@ pub(crate) fn parse_clone(raw: &serde_json::Value) -> bool {
     parse_bool(raw, true)
 }
 
+/// 解析 `--untrust`：只有字面 `true` 算不可信，其余一律可信。
+pub(crate) fn parse_untrust(raw: &serde_json::Value) -> bool {
+    matches!(raw, serde_json::Value::Bool(true))
+}
+
 fn is_valid_bool(raw: &serde_json::Value) -> bool {
     match raw {
         serde_json::Value::Bool(_) => true,
@@ -166,7 +171,15 @@ fn filter_invalid_keys_at(
 pub(crate) fn is_metadata_key(key: &str) -> bool {
     matches!(
         key,
-        "--cmd" | "--cwd" | "--mode" | "--desc" | "--paths" | "--private" | "--clone" | "--var"
+        "--cmd"
+            | "--cwd"
+            | "--mode"
+            | "--desc"
+            | "--paths"
+            | "--private"
+            | "--clone"
+            | "--var"
+            | "--untrust"
     )
 }
 

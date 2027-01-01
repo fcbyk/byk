@@ -231,10 +231,61 @@ fn format_sequence_plan(paths: &[String]) -> String {
         .join("\n")
 }
 
+/// 不可信文件的二次确认所需上下文。
+pub(super) struct Gate<'a> {
+    pub(super) source_path: Option<&'a Path>,
+    pub(super) stem: &'a str,
+    pub(super) cwd: &'a Path,
+    pub(super) paths: &'a [String],
+    pub(super) source: &'a str,
+}
+
+fn confirm_gate(gate: Option<&Gate>, command: &str) -> bool {
+    let Some(gate) = gate else {
+        return confirm_execute();
+    };
+    let path = gate.source_path.unwrap_or_else(|| Path::new(gate.source));
+    let expected = if gate.stem.is_empty() {
+        ".byk.json"
+    } else {
+        gate.stem
+    };
+    let mut note = format!(
+        "{}: {}\n  {}: {}",
+        tr!("command", "命令"),
+        command,
+        tr!("cwd", "工作目录"),
+        gate.cwd.display()
+    );
+    if !gate.paths.is_empty() {
+        note.push_str(&format!("\n  PATH: {}", gate.paths.join(", ")));
+    }
+    eprintln!();
+    eprintln!(
+        "{}",
+        tr!(
+            "This alias file is marked untrusted. Run this command?",
+            "此别名文件被标记为不可信。要执行这条命令吗？"
+        )
+    );
+    eprintln!("  {}", path.display());
+    eprintln!("  {note}");
+    eprintln!();
+    eprint!("{}", trf!("  Type {}: ", "  输入 {}： ", expected));
+    let _ = io::stdout().flush();
+    let _ = io::stderr().flush();
+    let mut input = String::new();
+    match io::stdin().read_line(&mut input) {
+        Ok(0) | Err(_) => false,
+        Ok(_) => input.trim() == expected,
+    }
+}
+
 /// 顺序执行别名的整串确认：列出全部步骤，再询问一次是否执行。
-pub(super) fn confirm_sequence(paths: &[String]) -> bool {
-    println!("{}", format_sequence_plan(paths));
-    confirm_execute()
+pub(super) fn confirm_sequence(paths: &[String], gate: Option<&Gate>) -> bool {
+    let plan = format_sequence_plan(paths);
+    println!("{}", plan);
+    confirm_gate(gate, &plan)
 }
 
 /// 读取一个按键；终端下关闭行缓冲与回显，管道下从 stdin 读一个字节。
@@ -331,6 +382,7 @@ pub(super) fn execute_interactive_exec_impl(
     working_dir: &Path,
     custom_paths: &[String],
     alias_stack: &str,
+    gate: Option<&Gate>,
 ) -> ! {
     let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
         eprintln!(
@@ -525,9 +577,9 @@ pub(super) fn execute_interactive_exec_impl(
 
     let argv = render_exec_argv(template, &values);
     println!("~ \x1b[1;32m{}\x1b[0m", join(&argv));
-    if !confirm_execute() {
+    if !confirm_gate(gate, &join(&argv)) {
         println!("{}", tr!("\nCancelled", "\n已取消"));
-        exit(0);
+        exit(u8::from(gate.is_some()) as i32);
     }
     println!();
 
@@ -541,6 +593,7 @@ pub(super) fn execute_interactive_impl(
     working_dir: &Path,
     custom_paths: &[String],
     alias_stack: &str,
+    gate: Option<&Gate>,
 ) -> ! {
     // 零占位符：模板不接受参数，多写的直接丢弃
     let no_placeholders = placeholders.is_empty();
@@ -566,9 +619,9 @@ pub(super) fn execute_interactive_impl(
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
         println!("~ \x1b[1;32m{}\x1b[0m", final_command);
 
-        if !confirm_execute() {
+        if !confirm_gate(gate, &final_command) {
             println!("{}", tr!("\nCancelled", "\n已取消"));
-            exit(0);
+            exit(u8::from(gate.is_some()) as i32);
         }
         println!();
 
@@ -774,9 +827,9 @@ pub(super) fn execute_interactive_impl(
     };
 
     println!("~ \x1b[1;32m{}\x1b[0m", final_command);
-    if !confirm_execute() {
+    if !confirm_gate(gate, &final_command) {
         println!("{}", tr!("\nCancelled", "\n已取消"));
-        exit(0);
+        exit(u8::from(gate.is_some()) as i32);
     }
     println!();
 

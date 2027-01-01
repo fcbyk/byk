@@ -15,7 +15,7 @@ use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
     FILE_DIR_VAR, HOME_VAR, VarTable, describe_issue, expand_with, is_command_array, parse_paths,
-    parse_private,
+    parse_private, parse_untrust,
 };
 use crate::utils::path::dir_of;
 
@@ -25,7 +25,8 @@ pub(crate) fn run(
     args: &[String],
     layout: &PathLayout,
 ) -> Result<(), String> {
-    let source = parse_args(args)?;
+    let options = parse_args(args)?;
+    let source = options.source;
     let key = build_file_key(stem, scope);
     let hint = Some(trf!(
         "Hint: run `byk {}.init`",
@@ -76,7 +77,21 @@ pub(crate) fn run(
         stripped: prepared.skipped,
     };
 
-    let outcome = merge_document(&mut root, &source_root, &ctx)?;
+    let remote = matches!(loaded.origin, Origin::Url(_));
+    let source_untrusted = if remote {
+        !options.trust
+    } else {
+        !options.trust && source_root.get("--untrust").is_some_and(parse_untrust)
+    };
+    let mut outcome = merge_document(&mut root, &source_root, &ctx)?;
+    if source_untrusted
+        && outcome.added_aliases > 0
+        && let Some(target) = root.as_object_mut()
+        && target.get("--untrust") != Some(&Value::Bool(true))
+    {
+        target.insert("--untrust".to_string(), Value::Bool(true));
+        outcome.changed = true;
+    }
     if outcome.changed {
         edit::store_object(&path, &root)?;
     }
@@ -84,9 +99,20 @@ pub(crate) fn run(
     Ok(())
 }
 
-fn parse_args(args: &[String]) -> Result<String, String> {
+#[derive(Debug, PartialEq, Eq)]
+struct Options {
+    source: String,
+    trust: bool,
+}
+
+fn parse_args(args: &[String]) -> Result<Options, String> {
     let mut source: Option<String> = None;
+    let mut trust = false;
     for arg in args {
+        if arg == "--trust" {
+            trust = true;
+            continue;
+        }
         if arg.starts_with('-') && arg != "-" {
             return Err(trf!("Unknown option: {}", "未知选项：{}", arg));
         }
@@ -95,7 +121,9 @@ fn parse_args(args: &[String]) -> Result<String, String> {
         }
         source = Some(arg.clone());
     }
-    source.ok_or_else(|| tr!("merge requires a source", "merge 需要一个来源").to_string())
+    let source =
+        source.ok_or_else(|| tr!("merge requires a source", "merge 需要一个来源").to_string())?;
+    Ok(Options { source, trust })
 }
 
 /// 合并时只展开来源自己的 `--var` 与 `file_dir`；`work_dir` 保持符号，
@@ -583,7 +611,17 @@ mod tests {
         );
         assert_eq!(
             parse_args(&args(&["github:a/b/k"])).unwrap(),
-            "github:a/b/k"
+            Options {
+                source: "github:a/b/k".to_string(),
+                trust: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&args(&["github:a/b/k", "--trust"])).unwrap(),
+            Options {
+                source: "github:a/b/k".to_string(),
+                trust: true,
+            }
         );
     }
 

@@ -16,7 +16,9 @@ use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope};
 use crate::utils::io::write_stdout;
 
-use verbs::{clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set};
+use verbs::{
+    clear, clone, destroy, help, init, json, link, merge, path, remove, rename, set, trust,
+};
 
 /// 补全说明：某个选项在文件方法里的意思（`--paths` 在别处也出现过，含义不同）。
 pub(crate) fn describe_option(candidate: &str) -> Option<&'static str> {
@@ -175,6 +177,46 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                 )
             );
         }),
+        Verb::Trust => trust::run_trust(scope, stem, args, layout).map(|outcome| match outcome {
+            trust::Outcome::Trusted(path) => {
+                eprintln!("{}", trf!("Trusted {}", "已信任 {}", path.display()))
+            }
+            trust::Outcome::AlreadyTrusted(path) => {
+                eprintln!(
+                    "{}",
+                    trf!("Already trusted: {}", "本来就已受信任：{}", path.display())
+                )
+            }
+            trust::Outcome::Cancelled => eprintln!("{}", tr!("Cancelled.", "已取消。")),
+            trust::Outcome::Mismatch => eprintln!(
+                "{}",
+                tr!(
+                    "Confirmation does not match. Cancelled.",
+                    "确认内容不匹配，已取消。"
+                )
+            ),
+            trust::Outcome::Untrusted(_) | trust::Outcome::AlreadyUntrusted(_) => {}
+        }),
+        Verb::Untrust => {
+            trust::run_untrust(scope, stem, args, layout).map(|outcome| match outcome {
+                trust::Outcome::Untrusted(path) => {
+                    eprintln!(
+                        "{}",
+                        trf!(
+                            "Marked {} as untrusted",
+                            "已把 {} 标记为不可信",
+                            path.display()
+                        )
+                    )
+                }
+                trust::Outcome::AlreadyUntrusted(path) => eprintln!(
+                    "{}",
+                    trf!("Already untrusted: {}", "本来就不可信：{}", path.display())
+                ),
+                trust::Outcome::Cancelled | trust::Outcome::Mismatch => {}
+                trust::Outcome::Trusted(_) | trust::Outcome::AlreadyTrusted(_) => {}
+            })
+        }
         Verb::Help => {
             help::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }

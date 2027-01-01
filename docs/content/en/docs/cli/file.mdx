@@ -54,6 +54,8 @@ byk alias@ops.help                         # list all methods
 | `clone` | Copy a local or remote alias file |
 | `merge` | Merge another alias file's top-level aliases into this file |
 | `link` | Turn the current file into a link to another file |
+| `trust` | Remove the untrusted mark from the file |
+| `untrust` | Mark the file as untrusted |
 
 ## Creating and Deleting
 
@@ -279,7 +281,8 @@ Local path resolution:
 - The result is an independent copy with no relationship to the source. Use `link` for a live reference.
 - Aliases and groups marked `--clone: false` are dropped from the copy; marked groups keep children that re-expose themselves with `--clone: true`, and the tag never appears in the result. If nothing would remain, the clone is refused before writing. A copy that strips anything, or carries a tag at all, is re-serialised with keys sorted; otherwise it is a byte-for-byte copy. `--private` does not affect cloning.
 - Remote sources require `curl`; without it you get an install hint. An HTTP error (curl exit 22) reports `Remote source request failed: <url>`, keeps `Server said: …`, and hints to check the repository, ref, and path — a directory path missing its trailing `/` also lands here — or retry if the server is rate-limiting or failing.
-- The source is a single positional value: `clone github:user/repo`, never `clone --github …`.
+- A remote source (URL, `github:`, `gitee:`) is always stamped with `--untrust: true` by byk, ignoring any mark in the source; a local source copies the source's mark as-is. Pass `--trust` to skip the mark and clear any source mark. See [Untrusted Files](/docs/alias/config#untrusted-files).
+- The source is a single positional value: `clone github:user/repo`; the only option is `--trust`, never `clone --github …`.
 
 ### `merge <source>`
 
@@ -295,6 +298,7 @@ byk alias@ops.merge ./tools/release
 - Relative `--cwd` / `--paths` — including inside copied subtrees — are made absolute against a local source's directory; `~` and `${...}` stay as written. A remote source has no local directory, so its relative values resolve against the destination and a warning says so.
 - The source's `--var` is expanded with its own `file_dir`; `${work_dir}` stays symbolic, so it keeps following the invocation directory. The `--var` table itself is not copied.
 - `--clone` is not merged. The source goes through the same clone preparation before it is copied.
+- A remote source marks the target file untrusted by default; a local source carrying `--untrust: true` also marks the target when it actually adds aliases. `--trust` skips that mark but never clears an existing one on the target.
 - A merge that adds nothing reports `Nothing to merge` and does not rewrite the file.
 
 ### `link <target>`
@@ -309,6 +313,27 @@ byk alias@ops.link work@shared
 - Pointing at itself is refused, and symlinks are not rewritten.
 - When the addressed file is missing, the error suggests `init --link`.
 - For link behaviour, path resolution, and identity rules, see [Single Link](/docs/alias/config#single-link).
+
+### `trust`
+
+```bash
+byk alias@ops.trust         # type ops to confirm and remove the untrusted mark
+byk alias@ops.trust --yes   # skip confirmation
+```
+
+- Removes the root `--untrust` field; the file uses its own `--mode` again and re-enters the merged space.
+- Before confirming it shows the alias commands plus a `--cwd` / `--mode` / `--paths` / `--private` summary and asks you to type the file name (`.byk.json` for an anonymous file); non-TTY environments need `--yes`.
+- A file without the mark reports `Already trusted` and is not rewritten; link files cannot be edited directly — trust the target file.
+- It rewrites the file bytes; with the integrity lock on, alias execution is blocked until `byk .hash lock --new` accepts the new content.
+
+### `untrust`
+
+```bash
+byk alias@ops.untrust
+```
+
+- Writes `--untrust: true` at the file root immediately without confirmation; an already-marked file reports `Already untrusted` and is not rewritten.
+- An untrusted file stays out of the merged space, ignores its `--mode`, and requires typing the file stem in a real terminal to run; `clone --trust` / `merge --trust` keep a new file from being marked. See [Untrusted Files](/docs/alias/config#untrusted-files).
 
 ## Completion
 

@@ -1350,6 +1350,8 @@ mod tests {
                 "alias@ops.clone".to_string(),
                 "alias@ops.merge".to_string(),
                 "alias@ops.link".to_string(),
+                "alias@ops.trust".to_string(),
+                "alias@ops.untrust".to_string(),
                 "alias@ops.help".to_string()
             ]
         );
@@ -1461,7 +1463,11 @@ mod tests {
         // 源已给之后仍能补其余选项
         assert_eq!(
             candidates(&words(&["alias@ops.clone", "alias@src", "-"]), &env.layout),
-            vec!["--help".to_string(), "-h".to_string()]
+            vec![
+                "--help".to_string(),
+                "-h".to_string(),
+                "--trust".to_string()
+            ]
         );
         // 第二个源不补
         assert!(

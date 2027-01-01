@@ -16,6 +16,7 @@
 ### 新功能
 
 - **命令数组**：编号 `3` 让 `[3, alias.path, ...]` 相对当前别名所在分组按顺序执行其他别名——`dev` 里的 `[3, "lint", "test"]` 展开为 `dev.lint`、`dev.test`；严格相对、不回落文件根，`resolve` 输出展开后的 `sequence` 路径
+- **不可信别名文件**：文件根 `--untrust: true` 表示文件不可信——整份文件不进合并空间（强制 private，子级 `--private: false` 也无法重新暴露），执行时忽略所有 `--mode`，要求在真终端输入文件 stem 确认（无 TTY、EOF、取消或输错都退出 1）。远程 `clone` / `merge` 强制写入 `--untrust: true` 并忽略来源的值；`clone --trust` / `merge --trust` 跳过本次打标，本地 `clone` 复制来源标记，本地不可信来源 `merge` 会把目标置为不可信。新增文件方法 `.trust`（展示别名与设置摘要，要求输入 stem，`--yes` 跳过）与 `.untrust` 清除或写入标记；`preview` 增加 `untrusted`，不可信文件省略 `command` / `argv` / `sequence`
 
 ## v0.13.0 (2026-12-21)
 

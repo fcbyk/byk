@@ -43,6 +43,20 @@ pub(super) fn validate_aliases(
 ) {
     // prefix 是完整的点号 key；顶层从文件 key 开始。
     for (key, value) in object {
+        if key == "--untrust" {
+            push_doc_diagnostic(
+                diagnostics,
+                Level::Warning,
+                owner,
+                doc,
+                trf!(
+                    "\"{}\": --untrust only takes effect at the file root; ignored",
+                    "\"{}\"：--untrust 只在文件根生效；已忽略",
+                    prefix
+                ),
+            );
+            continue;
+        }
         if crate::resolve::is_metadata_key(key) {
             continue;
         }

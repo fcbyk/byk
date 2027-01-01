@@ -29,6 +29,8 @@ pub(crate) enum Verb {
     Clone,
     Merge,
     Link,
+    Trust,
+    Untrust,
     Help,
 }
 
@@ -142,6 +144,24 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         usage: Text::new("<target>", "<目标>"),
     },
     VerbInfo {
+        name: "trust",
+        verb: Verb::Trust,
+        description: Text {
+            en: "Remove the untrusted mark from this alias file",
+            zh: "移除此别名文件的不可信标记",
+        },
+        usage: Text::new("", ""),
+    },
+    VerbInfo {
+        name: "untrust",
+        verb: Verb::Untrust,
+        description: Text {
+            en: "Mark this alias file as untrusted",
+            zh: "把此别名文件标记为不可信",
+        },
+        usage: Text::new("", ""),
+    },
+    VerbInfo {
         name: "help",
         verb: Verb::Help,
         description: Text {
@@ -211,6 +231,33 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
         description: Text {
             en: "Skip JSON validation and print raw",
             zh: "跳过 JSON 校验，按原样打印",
+        },
+    },
+    OptionInfo {
+        verb: Verb::Clone,
+        flag: "--trust",
+        syntax: "--trust",
+        description: Text {
+            en: "Do not mark the cloned file as untrusted",
+            zh: "克隆后不把文件标记为不可信",
+        },
+    },
+    OptionInfo {
+        verb: Verb::Merge,
+        flag: "--trust",
+        syntax: "--trust",
+        description: Text {
+            en: "Do not mark the target file as untrusted",
+            zh: "合并后不把目标文件标记为不可信",
+        },
+    },
+    OptionInfo {
+        verb: Verb::Trust,
+        flag: "--yes",
+        syntax: "--yes",
+        description: Text {
+            en: "Skip confirmation",
+            zh: "跳过确认",
         },
     },
     OptionInfo {
@@ -358,6 +405,14 @@ mod tests {
         assert_eq!(
             describe_verb("link"),
             Some("Point this file at another alias file")
+        );
+        assert_eq!(
+            describe_verb("trust"),
+            Some("Remove the untrusted mark from this alias file")
+        );
+        assert_eq!(
+            describe_verb("untrust"),
+            Some("Mark this alias file as untrusted")
         );
         assert_eq!(
             describe_verb("help"),

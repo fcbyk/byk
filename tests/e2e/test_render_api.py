@@ -307,6 +307,8 @@ def test_api_complete_with_descriptions_file_methods(runner):
         "alias@ops.clone\tCopy a local or remote alias file into this file",
         "alias@ops.merge\tMerge another alias file's top-level aliases into this file",
         "alias@ops.link\tPoint this file at another alias file",
+        "alias@ops.trust\tRemove the untrusted mark from this alias file",
+        "alias@ops.untrust\tMark this alias file as untrusted",
         "alias@ops.help\tShow help for this alias file or a method",
     ]
 

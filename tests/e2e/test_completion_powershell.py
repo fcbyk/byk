@@ -138,6 +138,8 @@ def test_completes_file_methods_after_the_address(runner):
         "alias@ops.clone",
         "alias@ops.merge",
         "alias@ops.link",
+        "alias@ops.trust",
+        "alias@ops.untrust",
         "alias@ops.help",
     ]
     assert complete(runner, "byk alias@ops.r") == ["alias@ops.remove", "alias@ops.rename"]

@@ -24,6 +24,11 @@
           "description": "为 true 时不进入合并空间，只能通过 `byk work@文件名 key`（`alias` 域是 `byk alias@文件名 key`）精确调用。子别名自动继承；子级写 false 可重新暴露。默认 false。",
           "type": "boolean"
         },
+        "--untrust": {
+          "description": "仅文件根：为 true 时文件不可信——整份文件强制退出合并空间（子级 --private: false 也无法重新暴露），忽略所有 --mode，执行时要求真终端输入文件 stem 确认。远程 clone/merge 自动写入（--trust 跳过），用 `byk alias@文件名.trust` 清除、`.untrust` 写入。默认 false。",
+          "type": "boolean",
+          "default": false
+        },
         "--clone": {
           "description": "为 false 时不进入 clone 的副本（整份文件默认参与复制）。子别名自动继承；子级写 true 可重新暴露。默认 true。只影响 clone，不影响合并空间与执行。",
           "type": "boolean"
