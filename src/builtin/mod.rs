@@ -261,7 +261,7 @@ mod tests {
     fn every_command_is_listed_whatever_the_settings_say() {
         // 名字不再被占用，也就没有「关着」这一说：清单与设置无关
         let temp = tempfile::tempdir().unwrap();
-        let _ = with_config(&temp, r#"{"tap": {"default": "a/b"}}"#);
+        let _ = with_config(&temp, r#"{"future": {"key": "value"}}"#);
 
         let names: Vec<&str> = all().iter().map(|(name, _)| *name).collect();
         assert_eq!(

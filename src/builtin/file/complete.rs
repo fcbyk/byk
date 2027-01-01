@@ -153,9 +153,7 @@ fn source_prefix(
         return None;
     }
 
-    let mut names: Vec<&str> = Forge::NAMES.to_vec();
-    names.push("tap");
-    let candidates: Vec<String> = names
+    let candidates: Vec<String> = Forge::NAMES
         .iter()
         .filter(|name| name.starts_with(partial))
         .map(|name| format!("{name}:"))
@@ -452,10 +450,6 @@ mod tests {
         assert_eq!(
             complete(&words(&["alias@ops", "clone", "github:a/b"]), "j", &layout),
             Some(Vec::new())
-        );
-        assert_eq!(
-            complete(&words(&["alias@ops", "clone"]), "ta", &layout),
-            Some(vec!["tap:".to_string()])
         );
         // 其他命令没有前缀补全
         assert_eq!(

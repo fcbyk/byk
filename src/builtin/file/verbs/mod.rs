@@ -14,5 +14,3 @@ pub(super) mod path;
 pub(super) mod remove;
 pub(super) mod rename;
 pub(super) mod set;
-pub(crate) mod source_load;
-pub(super) mod tap;
