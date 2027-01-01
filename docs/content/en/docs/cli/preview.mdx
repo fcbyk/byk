@@ -1,23 +1,27 @@
 ---
-title: Resolve
-description: byk .resolve — what an alias would run, without running it
+title: Preview
+description: byk .preview — what byk <args> would run, without running it
 ---
 
-# Resolve
+# Preview
 
-`byk .resolve` prints an alias's final command, working directory, PATH prefixes, and execution mode without running anything. It is read-only: no alias runs and nothing is written.
+`byk .preview <args...>` takes the same words as `byk <args...>` and prints what that command line would run, as JSON, without running anything. It is read-only: no alias runs and nothing is written.
 
 ```bash
-byk .resolve dev build --env staging
-byk .resolve work@run build --env staging
-byk .resolve -- -deploy
+byk .preview dev build --env staging
+byk .preview work@run build --env staging
+byk .preview -- -deploy
 ```
 
-Addressing matches the command line — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. A first token containing `@` is a file address and looks in that file only; without it, the lookup runs in the merged space.
+Addressing matches the command line exactly — descend by spaces, longest prefix wins, stop at a leaf, and the rest are arguments. A first token containing `@` is a file address and looks in that file only; without it, the lookup runs in the merged space. A leading `--` addresses aliases starting with `-`.
 
-Aliases starting with `-` can be addressed; use `--` in this command's option position to end option parsing, e.g. `byk .resolve -- -deploy`. `--` is not listed as an option. Fixed metadata names (such as `--cwd`) cannot be alias paths. The root `$schema` key is ignored; other `$`-prefixed names are ordinary aliases. Landing on a group is not an executable alias and exits 1 too.
+`.preview` has no options of its own: every word after it, including `-h`, goes to the same parser as `byk <args...>`, so `byk .preview -h` prints `"not an alias"`. `byk .help preview` prints this command's help page.
 
-The result is always JSON, with the fields listed below.
+Only alias routes are resolved. Anything else — no arguments, `-h`, `-V`, an unknown option, a built-in command (`.check`), a file method (`alias@ops.set`), or a bare file address (`alias@ops`) — prints the JSON string `"not an alias"` and exits 0.
+
+Lookup failures (not found, a group, a conflict, a missing or unloadable file, a bad file address) also print a JSON string carrying the same message and exit 0. The one exception is the integrity hash lock: when the lock would block execution, preview prints the same block message to stderr, writes nothing to stdout, and exits 1 — so a preview never prints a command that execution would refuse.
+
+On a hit, the result is a JSON object with the fields below.
 
 | Field | Meaning |
 |-------|---------|
@@ -40,7 +44,7 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 - **Sequence aliases emit only `sequence`**, with no `command` / `argv`. Plugins must not execute them directly: hand them to the byk binary to run in order, and report an error when byk is missing.
 - **`paths` is the effective value, not the configured one.** It comes from `--paths`: entries are absolutised (relative ones against the alias file's directory), directories that do not exist are dropped, and `${cwd_node_bin}` is resolved into the list. An entry written in the file but pointing nowhere will not appear.
 
-```json title="byk .resolve work@i int"
+```json title="byk .preview work@i int"
 {
   "key": "int",
   "source": "work@i",
@@ -59,4 +63,4 @@ Two fields deserve their own explanation, because a plugin's correctness rests o
 Fields may be added over time. When integrating:
 
 - tolerate unknown fields when parsing the JSON; fields only get added
-- check `byk -V` first — a version without `resolve` fails with exit code 1
+- check `byk -V` first — a version without `preview` reports `Unknown command: preview` and exits 1

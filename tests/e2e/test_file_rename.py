@@ -1,3 +1,4 @@
+import json
 import os
 
 
@@ -130,8 +131,8 @@ def test_rename_is_completed_with_description(runner):
     ]
 
 
-def test_resolve_rejects_rename(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "rename")
+def test_preview_reports_rename_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "rename")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

@@ -1,7 +1,7 @@
 //! 文件地址（`work@` / `alias@`）与文件对象方法的补全。
 
 use crate::builtin;
-use crate::builtin::file::spec::split_method;
+use crate::model::domain::split_method;
 use crate::model::{PathLayout, Scope};
 use crate::resolve;
 use crate::resolve::validate_filename;

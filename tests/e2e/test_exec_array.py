@@ -73,11 +73,11 @@ def test_exec_array_in_meta_object(runner):
     assert r.stdout == "meta ok\n"
 
 
-def test_exec_array_resolve_reports_resolved_argv(runner):
+def test_exec_array_preview_reports_resolved_argv(runner):
     runner.prepare_alias_json(
         "execres", {"run": [1, "cargo", "run", "{name}", "@${...args}"]}
     )
-    r = runner.run(".resolve", "run", "name", "app", "--release")
+    r = runner.run(".preview", "run", "name", "app", "--release")
     assert r.returncode == 0, r.stderr
     payload = json.loads(r.stdout)
     assert payload["argv"] == ["cargo", "run", "app", "--release"]

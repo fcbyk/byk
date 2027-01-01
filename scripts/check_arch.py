@@ -12,9 +12,10 @@ Rules:
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `file` / `hash` / `list` / `paths` / `resolve` / `skill`. It reaches output for
+  `file` / `hash` / `list` / `paths` / `preview` / `skill`. It reaches output for
   help primitives, completion for the generated scripts and candidate protocol,
-  execution for `resolve`, and net for `clone`.
+  execution for `preview`, net for `clone`, and cli for `preview` (which parses
+  its arguments with the same top-level route parser as `byk`).
 - integrity owns the alias file hash/lock file; it reads model/resolve/utils and is
   consumed by app (route checks), builtin (the lock command), and output (`-h` Lock line).
 - completion answers shell completion; it reads the builtin registry and specs.
@@ -23,7 +24,7 @@ Rules:
   it is listed here rather than hidden.
 - cli is the argument/route layer. It knows the builtin name table, so a
   registered first word becomes a typed route instead of being re-dispatched
-  in app.
+  in app; it reads model for file-address splitting.
 - app is the composition root: it wires cli, builtin, alias and output.
 - main only calls app.
 - the old ops container must not return.
@@ -49,9 +50,10 @@ ALLOWED = {
         "output",
         "resolve",
     },
-    "cli": {"builtin", "i18n"},
+    "cli": {"i18n", "model"},
     "builtin": {
         "builtin",
+        "cli",
         "completion",
         "execution",
         "i18n",

@@ -433,8 +433,8 @@ def test_set_options_are_completed_after_key_with_descriptions(runner):
     ]
 
 
-def test_resolve_rejects_set(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "set")
+def test_preview_reports_set_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "set")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

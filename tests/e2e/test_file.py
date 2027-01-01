@@ -149,11 +149,11 @@ def test_complete_offers_verbs_after_file_token(runner):
     assert "build" not in verbs.stdout.splitlines()
 
 
-def test_resolve_rejects_the_file_command_without_creating_file(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "init")
+def test_preview_reports_the_file_command_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "init")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)
     assert not (runner.byk_dir / "alias" / "ops.byk.json").exists()
 
 

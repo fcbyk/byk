@@ -239,7 +239,7 @@ fn collect_alias_keys(object: &Map<String, Value>, prefix: &str, out: &mut Vec<S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::builtin::file::spec::split_method;
+    use crate::model::domain::split_method;
 
     fn words(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()

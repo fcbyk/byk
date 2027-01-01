@@ -1,3 +1,4 @@
+import json
 import os
 
 import pytest
@@ -190,11 +191,11 @@ def test_destroy_yes_option_is_completed_with_description(runner):
     ]
 
 
-def test_resolve_rejects_destroy_without_deleting(runner):
+def test_preview_reports_destroy_as_not_an_alias(runner):
     path = runner.prepare_alias_json("ops", {})
 
-    result = runner.run(".resolve", "file", "alias@ops", "destroy")
+    result = runner.run(".preview", "file", "alias@ops", "destroy")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)
     assert path.exists()

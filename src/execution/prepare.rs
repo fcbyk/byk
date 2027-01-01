@@ -1,7 +1,7 @@
 //! 执行前准备：只解析，不执行。
 //!
 //! `execute_alias` 与 `api::resolve` 共用这里的规则，保证
-//! `byk .resolve` 的结果与真正执行时的命令、cwd、PATH 完全一致。
+//! `byk .preview` 的结果与真正执行时的命令、cwd、PATH 完全一致。
 
 use std::path::PathBuf;
 
@@ -12,7 +12,7 @@ use crate::utils::quote;
 use super::environment::{absolutize_paths, build_path_prefixes, resolve_runtime_paths};
 use super::placeholder::{parse_alias_arguments_with_mapping, resolve_exec_argv};
 
-/// 别名的解析结果（只解析、不执行），供 `byk .resolve` 使用。
+/// 别名的解析结果（只解析、不执行），供 `byk .preview` 使用。
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedCommand {
     /// 最终命令：非交互别名已按参数解析占位符，交互别名为未解析模板；
@@ -33,7 +33,7 @@ pub(crate) struct ResolvedCommand {
 }
 
 /// 解析别名但不执行：产出最终命令、工作目录与 PATH 前缀。解析逻辑与
-/// `execute_alias` 共用，保证 `resolve` 的结果与实际执行一致。
+/// `execute_alias` 共用，保证 `preview` 的结果与实际执行一致。
 ///
 /// 交互别名在无终端下确定不了占位符值，原样返回模板并置 `mode = "interactive"`，
 /// 由调用方（插件）决定回退到 byk 还是自行交互。

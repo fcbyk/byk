@@ -1100,11 +1100,11 @@ function resolvedMode(resolved: ResolveResult): AliasMode {
   return resolved.interactive ? 'interactive' : 'normal';
 }
 
-/** Call `byk .resolve <file> <key>` (JSON is the only output) and parse it. */
+/** Call `byk .preview <file> <key>` (JSON is the only output) and parse it. */
 function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   const resolveWords =
     address.words[0]?.startsWith('-') ? ['--', ...address.words] : address.words;
-  const args = ['.resolve', address.scope, ...resolveWords];
+  const args = ['.preview', address.scope, ...resolveWords];
   let stdout: string;
   try {
     const result = spawnSync('byk', args, {
@@ -1121,7 +1121,9 @@ function callResolve(address: AliasAddress, cwd: string): ResolveResult | null {
   }
 
   try {
-    return JSON.parse(stdout) as ResolveResult;
+    const parsed: unknown = JSON.parse(stdout);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return parsed as ResolveResult;
   } catch {
     return null;
   }
@@ -1296,7 +1298,7 @@ function executeDirectArgv(argv: string[], cwd: string, paths: string[], taskNam
 
 /**
  * Run the alias under the cursor WITHOUT going through byk for execution.
- * Calls `byk .resolve` (read-only, exits immediately) to get the
+ * Calls `byk .preview` (read-only, exits immediately) to get the
  * resolved command, then executes it directly — so byk.exe is never resident
  * while the alias runs. This avoids the Windows file lock that blocks an
  * alias from rebuilding byk.exe itself.

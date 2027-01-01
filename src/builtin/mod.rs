@@ -1,11 +1,11 @@
-//! 内置命令：`check`、`config`、`completion`、`curl`、`hash`、`help`、`list`、`paths`、`resolve`、`skill`。
+//! 内置命令：`check`、`config`、`completion`、`curl`、`hash`、`help`、`list`、`paths`、`preview`、`skill`。
 //!
 //! 它们以 `.` 开头的首词进入（`byk .check`），不占普通词：别名 key 禁止 `.`，
 //! 所以 `.` 开头的词不可能是别名。`check` 检查别名文件；`config` 改 byk 设置；
 //! `hash` 管完整性哈希锁；`help` 列出帮助主题（命令与概念）；`skill` 装内嵌的 agent skill；
 //! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；
-//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`resolve` 只读地
-//! 显示别名会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
+//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`preview` 只读地
+//! 显示 `byk <args>` 会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
 pub(crate) mod completion;
@@ -16,7 +16,7 @@ pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod list;
 pub(crate) mod paths;
-pub(crate) mod resolve;
+pub(crate) mod preview;
 pub(crate) mod skill;
 
 use crate::i18n::{Text, trf};
@@ -78,10 +78,10 @@ const COMMANDS: &[(&str, Text)] = &[
         },
     ),
     (
-        "resolve",
+        "preview",
         Text {
-            en: "show what an alias would run",
-            zh: "显示别名会执行什么",
+            en: "show what byk <args> would run",
+            zh: "显示 byk <参数> 会执行什么",
         },
     ),
     (
@@ -168,7 +168,6 @@ pub(crate) fn describe(command: &str, candidate: &str) -> Option<&'static str> {
         "hash" => hash::describe(candidate),
         "list" => list::describe(candidate),
         "paths" => paths::describe(candidate),
-        "resolve" => resolve::describe(candidate),
         "skill" => skill::describe(candidate),
         "help" => help::describe(candidate),
         _ => None,
@@ -215,7 +214,7 @@ fn dispatch(command: &str, args: &[String], layout: &PathLayout) -> CommandResul
         "help" => help::run(args, layout),
         "list" => list::run(args, layout).map(|()| Outcome::Done),
         "paths" => paths::run(args, layout).map(|()| Outcome::Done),
-        "resolve" => resolve::run(args, layout).map(|()| Outcome::Done),
+        "preview" => preview::run(args, layout).map(|()| Outcome::Done),
         "skill" => skill::run(args, layout).map(|()| Outcome::Done),
         other => unreachable!("unregistered built-in command: {other}"),
     }
@@ -247,7 +246,7 @@ mod tests {
             "hash",
             "list",
             "paths",
-            "resolve",
+            "preview",
             "skill",
             "help",
         ] {
@@ -274,7 +273,7 @@ mod tests {
                 "hash",
                 "list",
                 "paths",
-                "resolve",
+                "preview",
                 "skill",
                 "help"
             ]
@@ -313,8 +312,8 @@ mod tests {
             ("ha", "hash"),
             ("he", "help"),
             ("l", "list"),
-            ("p", "paths"),
-            ("r", "resolve"),
+            ("pa", "paths"),
+            ("pr", "preview"),
             ("s", "skill"),
         ] {
             assert_eq!(resolve_name(typed), Some(command), "{typed}");
@@ -326,7 +325,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = layout(&temp);
 
-        assert!(run("p", &[], &layout).is_ok());
+        assert!(run("pa", &[], &layout).is_ok());
     }
 
     #[test]
@@ -368,8 +367,8 @@ mod tests {
             Some("print the directories byk uses")
         );
         assert_eq!(
-            describe_name("resolve"),
-            Some("show what an alias would run")
+            describe_name("preview"),
+            Some("show what byk <args> would run")
         );
         assert_eq!(describe_name("sprout"), None);
     }

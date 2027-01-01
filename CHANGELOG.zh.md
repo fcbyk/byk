@@ -9,6 +9,7 @@
 - **Paths**: 移除 `alias-files` —— `byk .paths alias-files [域名]` → `byk .paths [cli|work|alias]`；裸 `byk .paths` 现在按顺序打印三段（`cli`、`work`、`alias`，段间用一行横线分隔，空文件清单跳过，不带前后空行），空的 `work` / `alias` 目标输出 `无`，`byk .paths cli` 是原来的三个目录输出，`byk .paths work` / `alias` 列出该域的别名文件，`byk .paths --json` 变成 `{ "cli": { "root", "alias", "config" }, "work": {...}, "alias": {...} }`（要原来的扁平对象用 `byk .paths cli --json`），未知目标报 `unknown target` 并列出 `cli, work, alias`
 - **文件域**: 移除自定义域及其配置——只保留固定的 `work`（当前目录）与 `alias`（`~/.byk/alias/`），两者都不能改配置或改目录；`domains` 不再是设置项（`byk .config set --new domains.<名字>.path ...` 已撤，`byk.config.json` 里的 `domains` 键会被忽略），`byk .config list` 去掉域表、`--json` 去掉 `domains` 键，`byk .check --json` 去掉 `configWarnings`，锁文件升为 version 2 且只剩别名目录的 `files` 单层表（`config` 哈希与按域分组的表移除，改配置不再使锁失效）；这两个目录之外的别名文件想要全局名字，就 link 进别名目录（`byk alias@<名字>.init --link <路径>`）
 - **Tap 索引**: 移除 `tap:` 来源前缀与 `byk.tap.json` 格式 —— `byk alias@ops.clone tap:user/repo/build` → `byk alias@ops.clone github:user/repo/path/to/build.byk.json`（或直接写 URL）；`clone` 与 `merge` 只接受本地路径、`work@`/`alias@`、URL、`github:` 与 `gitee:`，`tap:` 来源现在报 `Unknown source prefix: tap` 并列出 `github, gitee`，`byk.tap.json` 不再被识别或校验，VS Code 的 tap schema、校验注册与补全支持一并移除
+- **Preview**: `resolve` 改名为 `preview` —— `byk .resolve <键> [参数...]` → `byk .preview <参数...>`；`preview` 接收与 `byk <参数>` 完全相同的词（没有自己的选项，`-h` 交给与 `byk` 相同的解析器，所以 `byk .preview -h` 输出 `"not an alias"`；`byk .help preview` 打印其帮助页），非别名路由输出 JSON 字符串 `"not an alias"`，查找失败输出带文案的 JSON 字符串（都退出 0），哈希锁被破坏时与执行一样拦截（退出 1、stderr），补全委托给顶层补全
 
 ### 新功能
 

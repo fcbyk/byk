@@ -43,7 +43,7 @@ def test_bare_dot_lists_the_help_topics(runner):
     # 清单只列主题名：用法行已经带了点
     assert "  .check " not in r.stdout
     assert "  .file " not in r.stdout
-    for name in ("check", "completion", "config", "list", "paths", "resolve", "help"):
+    for name in ("check", "completion", "config", "list", "paths", "preview", "help"):
         assert f"  {name} " in r.stdout
     for name in ("domain", "file", "alias"):
         assert f"  {name} " in r.stdout
@@ -112,7 +112,7 @@ def test_help_takes_at_most_one_topic(runner):
 
 
 def test_command_option_is_gone(runner):
-    for args in (["-c"], ["-c", "paths"], ["-c", "resolve"]):
+    for args in (["-c"], ["-c", "paths"], ["-c", "preview"]):
         r = runner.run(*args)
         assert r.returncode == 1
         assert "Unknown option: -c" in r.stderr
@@ -128,7 +128,7 @@ def test_unknown_builtin_does_not_fall_back_to_an_alias(runner):
 
 
 def test_scope_option_is_gone(runner):
-    r = runner.run("--scope", "alias@ops", ".resolve")
+    r = runner.run("--scope", "alias@ops", ".preview")
 
     assert r.returncode == 1
     assert "Unknown option: --scope" in r.stderr

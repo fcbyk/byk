@@ -74,7 +74,7 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 - [File](https://cli.fcbyk.com/docs/cli/file)
 - [List](https://cli.fcbyk.com/docs/cli/list)
 - [Paths](https://cli.fcbyk.com/docs/cli/paths)
-- [Resolve](https://cli.fcbyk.com/docs/cli/resolve)
+- [Preview](https://cli.fcbyk.com/docs/cli/preview)
 - [Alias configuration](https://cli.fcbyk.com/docs/alias/config)
 
 ## License

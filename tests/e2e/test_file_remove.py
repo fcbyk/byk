@@ -227,8 +227,8 @@ def test_help_for_remove_shows_usage(runner):
     assert "  --help, -h  Show this help" in result.stdout
 
 
-def test_resolve_rejects_remove(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "remove")
+def test_preview_reports_remove_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "remove")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

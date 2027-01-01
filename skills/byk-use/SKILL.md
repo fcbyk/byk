@@ -26,9 +26,9 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 | `byk -- <alias...> [args]` | Run a top-level alias whose name starts with `-` |
 | `byk <domain@file> <alias...>` | Run an alias from one file only |
 | `byk <domain@file>.<method> [args...]` | Edit that alias file: `init`, `set`, `remove`, `json`, `path`, `destroy`, `clear`, `rename`, `clone`, `merge`, `link`, `help` |
-| `byk .<builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `curl`, `hash`, `help`, `list`, `paths`, `resolve`, `skill` |
+| `byk .<builtin> <args...>` | Run a builtin: `check`, `completion`, `config`, `curl`, `hash`, `help`, `list`, `paths`, `preview`, `skill` |
 
-`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists help topics — built-in commands and concepts (`domain`, `file`, `alias`); `byk .help <topic>` explains one, and a unique prefix works. A builtin name may be abbreviated (`byk .p` → `.paths`); ambiguous prefixes list the matches.
+`--` ends CLI option parsing: `byk -- -deploy` runs a top-level alias named `-deploy`. Builtins claim no alias names and are reachable only through a leading `.`: `byk file x` is an alias lookup, `byk .check` runs the builtin. Alias files are edited with file-object methods: `byk alias@ops.init`, `byk alias@ops.set clean --cmd "..."`, `byk alias@ops.json`, `byk alias@ops.help`. `byk .help` (or `byk .`) lists help topics — built-in commands and concepts (`domain`, `file`, `alias`); `byk .help <topic>` explains one, and a unique prefix works. A builtin name may be abbreviated (`byk .pa` → `.paths`, `byk .pr` → `.preview`); ambiguous prefixes list the matches.
 
 ## Running
 
@@ -83,11 +83,11 @@ An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings wit
 - Shell join (mode `0` or untagged): `["echo a &&", "echo b"]` and `[0, "echo a &&", "echo b"]` both become `echo a && echo b`. Empty arrays, a tag-only `[0]`, or non-strings are rejected.
 - Direct exec (mode `1`): `[1, program, args...]` — the rest is argv run directly without a shell.
 - Sequence (mode `2`): `[2, "dev.lint", "dev.test"]` — each element is a dot-separated alias path from this file's root. Targets run in order, each in its own byk child process; failures do not stop later targets and exit codes are combined with bitwise OR. Targets must be executable leaves in the same file and cannot themselves be mode `2` (no nesting).
-- Relative sequence (mode `3`): `[3, "lint", "test"]` inside group `dev` runs `dev.lint` then `dev.test`. Paths resolve strictly against the containing group with no fallback to the file root; dotted paths descend within that group (`sub.task`). Same target rules as mode `2`, and `resolve` emits the expanded full paths.
+- Relative sequence (mode `3`): `[3, "lint", "test"]` inside group `dev` runs `dev.lint` then `dev.test`. Paths resolve strictly against the containing group with no fallback to the file root; dotted paths descend within that group (`sub.task`). Same target rules as mode `2`, and `preview` emits the expanded full paths.
 - Each direct-exec element becomes one argv item; spaces, `$VAR`, `*`, `;`, pipes, and redirections are not interpreted by a shell.
 - Placeholders substitute verbatim inside each element, with no shell quoting or whitespace folding; `${args}` / `${...args}` / `{{key}}` in a plain element render into that one element.
 - An element that is exactly `@` plus one placeholder expands as an array (`"@${args}"`, `"@${...args}"`, `"@{{key}}"`); an empty expansion drops the element.
-- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk .resolve` returns `argv`. For sequence aliases (modes `2` and `3`) `resolve` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
+- Interactive mode prompts placeholders, confirms the resolved argv, then runs it; `byk .preview` returns `argv`. For sequence aliases (modes `2` and `3`) `preview` returns `sequence` (expanded full paths, without the mode tag) and omits `command` / `argv`; plugins must delegate those to byk.
 
 ## Variables
 
@@ -107,12 +107,12 @@ byk alias@ops.init
 byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api" --mode normal
 byk alias@ops.json
 byk .check                  # exit 1 when there are problems
-byk .resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
-byk .resolve -- -deploy     # resolve a key starting with -
+byk .preview build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
+byk .preview -- -deploy     # preview a key starting with -
 byk .paths                  # cli paths and every scanned alias file: key and absolute path
 ```
 
-`resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk .check`.
+`preview` takes the same words as `byk` and always prints JSON: an object for a hit, a string otherwise (including `not an alias`); it has no `-h` (every word, including `-h`, goes to the same parser as `byk`), and a broken lock blocks it like execution. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk .check`.
 
 ## Pitfalls
 
@@ -130,5 +130,5 @@ Details live remotely; fetch only the page you need:
 
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
-- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/resolve.md`
+- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/preview.md`
 - Installed binary: `byk -h`, `byk alias@ops.help`, `byk alias@ops.set -h`

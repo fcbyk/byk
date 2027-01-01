@@ -262,8 +262,8 @@ def test_link_is_completed_with_description(runner):
     ]
 
 
-def test_resolve_rejects_link(runner):
-    result = runner.run(".resolve", "file", "alias@tools", "link")
+def test_preview_reports_link_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@tools", "link")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

@@ -3,7 +3,7 @@
 //! 全局选项只认第一个 token；解析结果直接是一次调用的形态（[`Route`]），
 //! 调用方不再自己重新解释 `help` / `version` / `trailing` 的组合。
 
-use crate::builtin::file::spec::split_method;
+use crate::model::domain::split_method;
 
 /// 一次调用的形态。优先级按解析顺序固定：帮助、版本、内置命令、文件地址、别名。
 ///
@@ -44,7 +44,7 @@ impl Cli {
         Self::parse_from(&args)
     }
 
-    fn parse_from(args: &[String]) -> Self {
+    pub(crate) fn parse_from(args: &[String]) -> Self {
         let route = match args.first().map(String::as_str) {
             None => Route::Help { extra: Vec::new() },
             Some("--") => Route::Alias {
@@ -213,9 +213,9 @@ mod tests {
             }
         );
         assert_eq!(
-            parse(&[".resolve", "work@ops", "build", "--env", "staging"]),
+            parse(&[".preview", "work@ops", "build", "--env", "staging"]),
             Route::Command {
-                name: "resolve".into(),
+                name: "preview".into(),
                 args: vec![
                     "work@ops".into(),
                     "build".into(),
@@ -261,7 +261,7 @@ mod tests {
             }
         );
         assert_eq!(
-            parse(&["-c", "resolve", "work@hello"]),
+            parse(&["-c", "preview", "work@hello"]),
             Route::UnknownOption {
                 option: "-c".into()
             }

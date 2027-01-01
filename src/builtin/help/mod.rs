@@ -301,8 +301,47 @@ fn unknown_topic(raw: &str) -> String {
 }
 
 /// 命令主题：与 `byk .<command> -h` 同一份实现；curl 的 `-h` 会透传给 curl，
-/// 所以它在这里单独给一页。
+/// preview 的 `-h` 是预览参数，所以它们在这里单独给一页。
 fn command_help(command: &'static str, layout: &PathLayout) -> CommandResult {
+    if command == "preview" {
+        println!();
+        println!(
+            "{}",
+            tr!(
+                "Preview what byk <args...> would run, without running it.",
+                "预览 byk <参数...> 会执行什么，但不执行。"
+            )
+        );
+        println!();
+        for line in crate::output::table::usage_lines(
+            tr!("byk .preview <args...>", "byk .preview <参数...>"),
+            crate::utils::display::get_terminal_width() as usize,
+        ) {
+            println!("{line}");
+        }
+        println!();
+        let arguments = [(
+            "<args...>".to_string(),
+            tr!(
+                "Same words as byk <args...>; non-alias routes print the JSON string \"not an alias\"",
+                "与 byk <参数...> 相同；非别名路由输出 JSON 字符串 \"not an alias\""
+            ),
+        )];
+        print!(
+            "{}",
+            crate::output::table::section(tr!("Arguments:", "参数:"), &arguments)
+        );
+        println!();
+        println!(
+            "{}",
+            tr!(
+                "`.preview` has no options of its own: every word after it, including `-h`, goes to the same parser as `byk <args...>`.",
+                "`.preview` 没有自己的选项：后面的所有词（包括 `-h`）都交给与 `byk <参数...>` 相同的解析器。"
+            )
+        );
+        println!();
+        return Ok(Outcome::Done);
+    }
     if command == "curl" {
         println!();
         for line in crate::output::table::usage_lines(
@@ -359,7 +398,8 @@ mod tests {
         assert!(matches!(resolve_topic("dom"), Ok(Topic::Concept(c)) if c.name == "domain"));
         assert!(matches!(resolve_topic("ali"), Ok(Topic::Concept(c)) if c.name == "alias"));
         assert!(matches!(resolve_topic("fil"), Ok(Topic::Concept(c)) if c.name == "file"));
-        assert!(matches!(resolve_topic("p"), Ok(Topic::Command(c)) if c == "paths"));
+        assert!(matches!(resolve_topic("pa"), Ok(Topic::Command(c)) if c == "paths"));
+        assert!(matches!(resolve_topic("pr"), Ok(Topic::Command(c)) if c == "preview"));
     }
 
     #[test]

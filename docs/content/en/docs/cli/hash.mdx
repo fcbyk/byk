@@ -61,10 +61,11 @@ byk .hash lock --new --yes                        # accept current files, rebuil
 
 ## Checkpoints and interception
 
-Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `hash` / `list` / `paths` / `resolve` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
+Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / `hash` / `list` / `paths` / `skill`) perform no integrity checks: they do not read the lock file or hash files. Checks happen only in these places:
 
 - `byk -h` / bare `byk`: only to render the `Hash:` line; a failed lock file check short-circuits without computing the total hash.
 - `byk .hash verify`: full verification.
+- `byk .preview`: the same route checks as execution — merged routes run full verification, `alias@...` checks the target file, `work@...` is skipped; a blocked preview prints the same block message to stderr, nothing to stdout, and exits 1.
 - **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
 - **`alias@...` file-address route** (`Route::Scope`): before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
 - **`work@...` file address**: never checked or intercepted, loaded directly.

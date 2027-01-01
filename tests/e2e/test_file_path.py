@@ -1,3 +1,4 @@
+import json
 import os
 
 
@@ -61,8 +62,8 @@ def test_path_is_completed_with_description(runner):
     assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
 
 
-def test_resolve_rejects_path(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "path")
+def test_preview_reports_path_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "path")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

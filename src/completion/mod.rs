@@ -5,7 +5,6 @@ pub(crate) mod address;
 use std::collections::HashMap;
 
 use crate::builtin;
-use crate::builtin::file::spec::split_method;
 use crate::i18n::{tr, trf};
 use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
@@ -57,10 +56,9 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
     }
 
     // 文件对象方法的选项与别处的开关可能同名：先按文件方法自己的说明补。
-    let prefer_file_option = args
-        .first()
-        .is_some_and(|first| first.contains('@') && split_method(first).1.is_some())
-        && args.last().is_some_and(|partial| partial.starts_with('-'));
+    let prefer_file_option = args.first().is_some_and(|first| {
+        first.contains('@') && crate::model::domain::split_method(first).1.is_some()
+    }) && args.last().is_some_and(|partial| partial.starts_with('-'));
 
     let descriptions = if with_descriptions {
         let mut descriptions = dynamic_descriptions(&args, &resolved.candidates, layout);
@@ -206,6 +204,12 @@ fn resolve_completion(args: &[String], layout: &PathLayout) -> ResolvedCompletio
 
     // 首词以 `.` 开头：已选定的内置命令，按它自己的语法补参数
     if let Some(first) = prev.first().filter(|word| word.starts_with('.')) {
+        if builtin::resolve_name(&first[1..]) == Some("preview") {
+            // `.preview` 的参数与 `byk <args>` 相同：补全也直接交给主语法。
+            let mut rewritten = prev[1..].to_vec();
+            rewritten.push(partial.to_string());
+            return resolve_completion(&rewritten, layout);
+        }
         return command_completion(first, &prev[1..], partial, layout);
     }
 
@@ -232,13 +236,9 @@ fn command_completion(
         return empty();
     };
 
-    let candidates = if command == "resolve" && args.iter().any(|arg| arg == "--") {
-        merged_top_level_completion(partial, layout).candidates
-    } else {
-        match builtin_candidates(command, args, partial, layout) {
-            Some(candidates) => candidates,
-            None => return empty(),
-        }
+    let candidates = match builtin_candidates(command, args, partial, layout) {
+        Some(candidates) => candidates,
+        None => return empty(),
     };
     ResolvedCompletion {
         candidates,
@@ -261,7 +261,6 @@ fn builtin_candidates(
         "help" => Some(builtin::help::complete(args, partial)),
         "list" => Some(builtin::list::complete(args, partial)),
         "paths" => Some(builtin::paths::complete(args, partial)),
-        "resolve" => Some(builtin::resolve::complete(args, partial)),
         "skill" => Some(builtin::skill::complete(args, partial, layout)),
         "completion" => Some(builtin::completion::complete(args, partial, layout)),
         _ => None,
@@ -292,7 +291,7 @@ fn address_completion(
     partial: &str,
     layout: &PathLayout,
 ) -> ResolvedCompletion {
-    let (file, method) = split_method(first);
+    let (file, method) = crate::model::domain::split_method(first);
     let Some((scope, stem)) = crate::model::domain::parse(file) else {
         return empty();
     };
@@ -383,7 +382,7 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
 
     let (tokens, scoped) = match prev.first() {
         Some(first) if first.contains('@') => {
-            let (file, method) = split_method(first);
+            let (file, method) = crate::model::domain::split_method(first);
             // 文件对象方法不是别名查找，没有可委派的目标
             if method.is_some() {
                 return None;
@@ -903,9 +902,9 @@ mod tests {
     #[test]
     fn dot_completes_builtin_names_by_prefix() {
         let env = TestEnv::new();
-        let completions = candidates(&[".r".to_string()], &env.layout);
+        let completions = candidates(&[".pr".to_string()], &env.layout);
 
-        assert_eq!(completions, vec![".resolve".to_string()]);
+        assert_eq!(completions, vec![".preview".to_string()]);
     }
 
     #[test]

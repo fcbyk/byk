@@ -339,20 +339,6 @@ pub(crate) fn unknown_verb_message(verb: &str) -> String {
 ///
 /// 文件名与域名都不能含 `.`，所以 `@` 后第一个 `.` 就是方法分隔符；不含 `@` 的
 /// 词不是文件地址，原样返回且没有方法。`alias@ops.` 给出空方法。
-pub(crate) fn split_method(token: &str) -> (&str, Option<&str>) {
-    let Some(at) = token.find('@') else {
-        return (token, None);
-    };
-    let rest = &token[at + 1..];
-    match rest.find('.') {
-        Some(dot) => {
-            let cut = at + 1 + dot;
-            (&token[..cut], Some(&token[cut + 1..]))
-        }
-        None => (token, None),
-    }
-}
-
 pub(crate) fn describe_verb(name: &str) -> Option<&'static str> {
     VERBS
         .iter()
@@ -370,27 +356,6 @@ pub(crate) fn describe_option(flag: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn split_method_cuts_at_the_first_dot_after_at() {
-        assert_eq!(split_method("alias@ops.init"), ("alias@ops", Some("init")));
-        assert_eq!(split_method("work@ops.set"), ("work@ops", Some("set")));
-        assert_eq!(split_method("w@ops.json"), ("w@ops", Some("json")));
-        // 匿名文件：`work@.init`
-        assert_eq!(split_method("work@.init"), ("work@", Some("init")));
-        // 尾点给出空方法
-        assert_eq!(split_method("alias@ops."), ("alias@ops", Some("")));
-        // 多点：方法里带着多余的点，由调用方当未知方法报错
-        assert_eq!(
-            split_method("alias@ops.set.x"),
-            ("alias@ops", Some("set.x"))
-        );
-        // 方法名里的点与 `@` 之后无点都归地址
-        assert_eq!(split_method("alias@ops"), ("alias@ops", None));
-        // 不含 `@` 的词不是文件地址
-        assert_eq!(split_method("ops.init"), ("ops.init", None));
-        assert_eq!(split_method("file"), ("file", None));
-    }
 
     #[test]
     fn describe_file_verbs() {

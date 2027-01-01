@@ -100,7 +100,7 @@ def test_completes_builtin_commands_after_dot(runner):
         ".hash",
         ".list",
         ".paths",
-        ".resolve",
+        ".preview",
         ".skill",
         ".help",
     ]

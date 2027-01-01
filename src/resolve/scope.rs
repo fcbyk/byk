@@ -7,7 +7,7 @@ use super::file_path::{FilePathError, FilePathTarget, resolve_file_path};
 use super::scan::load_alias_file;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
-use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope, build_file_key};
+use crate::model::{AliasFile, MergedConfig, ResolvedAlias, Scope};
 use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 
 /// 建议最多给这么多条，再多就是噪声。
@@ -17,11 +17,6 @@ const MAX_SUGGESTIONS: usize = 5;
 pub(crate) fn parse_scope(_layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
     let (scope, stem) = crate::model::domain::parse(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
-}
-
-/// 文件地址 → 文件 key。域名不能省，`work@` 指当前目录的匿名文件。
-pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
-    parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
 }
 
 /// 文件地址解析失败时的报错：区分未知域与格式错误。

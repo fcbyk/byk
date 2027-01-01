@@ -134,7 +134,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "Development" in r.stdout
     assert "构建" not in r.stdout
 
-    r = runner.run(".resolve", "build", cwd=str(tmp_path))
+    r = runner.run(".preview", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "Build"
 
@@ -145,7 +145,7 @@ def test_alias_desc_follows_lang(runner, tmp_path):
     assert "开发" in r.stdout
     assert "Development" not in r.stdout
 
-    r = runner.run(".resolve", "build", cwd=str(tmp_path))
+    r = runner.run(".preview", "build", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["description"] == "构建"
 
@@ -167,6 +167,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     assert "命令:" in r.stdout
     assert "概念:" in r.stdout
     assert "查看某个主题：byk .help <命令 | 概念>" in r.stdout
+    assert "显示 byk <参数> 会执行什么" in r.stdout
 
     r = runner.run("alias@ops.help")
     assert r.returncode == 0, r.stderr
@@ -179,10 +180,6 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
     r = runner.run(".config", "get", "-h")
     assert r.returncode == 0, r.stderr
     assert "用法: byk .config get [选项] <设置项>" in r.stdout
-
-    r = runner.run(".resolve", "-h")
-    assert r.returncode == 0, r.stderr
-    assert "用法: byk .resolve [选项] <键> [参数...]" in r.stdout
 
     r = runner.run(".hash", "-h")
     assert r.returncode == 0, r.stderr

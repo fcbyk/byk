@@ -1,0 +1,66 @@
+---
+title: Preview
+description: byk .preview —— byk <参数> 会执行什么，但不执行
+---
+
+# Preview
+
+`byk .preview <参数...>` 接收与 `byk <参数...>` 相同的词，以 JSON 打印这条命令行会执行什么，但不执行任何东西：只读，不跑别名，也不写磁盘。
+
+```bash
+byk .preview dev build --env staging
+byk .preview work@run build --env staging
+byk .preview -- -deploy
+```
+
+寻址规则与命令行完全一致——空格下钻，最长前缀匹配，遇叶子即停，剩下的词作参数。首词含 `@` 是文件地址，只在该文件里查找；没有则查合并空间。开头的 `--` 用于寻址以 `-` 开头的别名。
+
+`.preview` 没有自己的选项：后面的每个词（包括 `-h`）都交给与 `byk <参数...>` 相同的解析器，所以 `byk .preview -h` 输出 `"not an alias"`。`byk .help preview` 打印该命令的帮助页。
+
+只有别名路由会被解析。其余情况——不带参数、`-h`、`-V`、未知选项、内置命令（`.check`）、文件方法（`alias@ops.set`）或裸文件地址（`alias@ops`）——都输出 JSON 字符串 `"not an alias"`，退出码 0。
+
+查找失败（找不到、命中分组、冲突、文件缺失或无法加载、文件地址非法）同样输出带对应文案的 JSON 字符串，退出码 0。唯一的例外是完整性哈希锁：锁会拦住执行时，preview 也把同样的拦截文案打到 stderr、stdout 不输出、退出码 1——preview 不会打印一条实际执行会被拒绝的命令。
+
+命中时结果是下面这些字段的 JSON 对象。
+
+| 字段 | 含义 |
+|------|------|
+| `key` | 命中的文件内别名路径（不含文件地址与参数），点连接：`build`、`dev.build` |
+| `source` | 命中的文件 key，如 `work@run` / `alias@ops` |
+| `sourcePath` | 该别名文件的绝对路径；只有极少数无来源情况为 `null` |
+| `command` | shell 别名：非交互模式下占位符已解析的最终命令（参数已按 shell 规则引用，可直接交给 `sh -c`）；交互模式下是**未解析的模板**。直接执行别名：按 shell 规则引用的展示文本。顺序执行别名不输出该字段 |
+| `argv` | 仅直接执行别名（`[1, program, args...]`）输出：解析后的 argv 数组，`argv[0]` 是程序；其他别名不输出该字段 |
+| `sequence` | 仅顺序执行别名（`[2, alias.path, ...]` 或 `[3, alias.path, ...]`）输出：目标别名路径列表，不带开头的编号 `2`，编号 `3` 已展开为相对所在分组的完整路径；其他别名不输出该字段 |
+| `cwd` | 别名执行时的工作目录（绝对路径） |
+| `paths` | 实际拼到 `PATH` 前面的目录 |
+| `mode` | `normal` / `interactive` / `silent` |
+| `interactive` | 由 `mode == "interactive"` 派生的布尔值，兼容只认识布尔值的调用方 |
+| `description` | 当前语言下的 `--desc`，或 `null` |
+
+有两个字段值得单独解释，插件的正确性依赖它们：
+
+- **`mode` 为 `interactive` 时 `command` 是模板**（shell 别名）。占位符的值需要问人，byk 在没有终端时无法代答，所以会原样返回 `deploy --env {env}` 并带 `mode: "interactive"`。调用方要么自己提问，要么把请求交回终端里的 byk；直接执行这串字符串会跳过确认。直接执行别名的 `argv` 总是按传入的命令行参数解析（提问只发生在 byk 内部），所以交互式别名同样应交回 byk。
+- **直接执行别名优先用 `argv`。** 它是精确、不经 shell 的参数列表：直接用它启动进程，不要拼成命令行交给 shell；`command` 只是展示/兼容文本。
+- **顺序执行别名只输出 `sequence`**，没有 `command` / `argv`。插件不能直接执行它们：交给 byk 二进制按顺序运行，并在 byk 缺失时报错。
+- **`paths` 是有效值，不是配置值。** 它来自 `--paths`：条目会绝对化（相对路径按别名文件目录），不存在的目录会丢弃，`${cwd_node_bin}` 会解析后进入列表。文件里写了但指向不存在位置的条目不会出现。
+
+```json title="byk .preview work@i int"
+{
+  "key": "int",
+  "source": "work@i",
+  "sourcePath": "/Users/you/proj/i.byk.json",
+  "command": "deploy --env {env}",
+  "cwd": "/Users/you/proj",
+  "paths": ["/Users/you/proj/scripts"],
+  "mode": "interactive",
+  "interactive": true,
+  "description": null
+}
+```
+
+## 版本与兼容
+
+字段可能随时间增加。接入时：
+
+- 解析 JSON 时容忍未知字段；字段只会增加
+- 动手前用 `byk -V` 确认版本，旧版本没有 `preview` 会报 `Unknown command: preview` 并以退出码 1 失败

@@ -43,6 +43,23 @@ pub(crate) fn unknown_prefix(token: &str) -> Option<&str> {
     (!head.is_empty() && head.bytes().all(|byte| byte.is_ascii_alphabetic())).then_some(head)
 }
 
+/// 文件地址里的方法分隔：`alias@ops.set` → `("alias@ops", Some("set"))`。
+///
+/// `@` 之后第一个 `.` 是方法分隔符；没有 `@` 或 `@` 后没有 `.` 时原样返回地址。
+pub(crate) fn split_method(token: &str) -> (&str, Option<&str>) {
+    let Some(at) = token.find('@') else {
+        return (token, None);
+    };
+    let rest = &token[at + 1..];
+    match rest.find('.') {
+        Some(dot) => {
+            let cut = at + 1 + dot;
+            (&token[..cut], Some(&token[cut + 1..]))
+        }
+        None => (token, None),
+    }
+}
+
 /// 帮助与报错里的完整域名列表：`work@, alias@`。
 pub(crate) fn tokens() -> String {
     Scope::ALL
@@ -94,5 +111,21 @@ mod tests {
     #[test]
     fn tokens_list_both_domains() {
         assert_eq!(tokens(), "work@, alias@");
+    }
+
+    #[test]
+    fn split_method_cuts_at_the_first_dot_after_at() {
+        assert_eq!(split_method("alias@ops.init"), ("alias@ops", Some("init")));
+        assert_eq!(split_method("work@ops.set"), ("work@ops", Some("set")));
+        assert_eq!(split_method("w@ops.json"), ("w@ops", Some("json")));
+        assert_eq!(split_method("work@.init"), ("work@", Some("init")));
+        assert_eq!(split_method("alias@ops."), ("alias@ops", Some("")));
+        assert_eq!(
+            split_method("alias@ops.set.x"),
+            ("alias@ops", Some("set.x"))
+        );
+        assert_eq!(split_method("alias@ops"), ("alias@ops", None));
+        assert_eq!(split_method("ops.init"), ("ops.init", None));
+        assert_eq!(split_method("file"), ("file", None));
     }
 }

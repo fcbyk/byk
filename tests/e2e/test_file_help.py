@@ -1,3 +1,6 @@
+import json
+
+
 def test_file_home_matches_main_help_layout(runner):
     bare = runner.run("alias@ops.help")
     long_flag = runner.run("alias@ops.help", "--help")
@@ -147,8 +150,8 @@ def test_methods_are_completed(runner):
     assert "--help" in options.stdout.splitlines()
 
 
-def test_resolve_rejects_help_flag(runner):
-    result = runner.run(".resolve", "file", "alias@ops", "-h")
+def test_preview_reports_help_flag_as_not_an_alias(runner):
+    result = runner.run(".preview", "file", "alias@ops", "-h")
 
-    assert result.returncode == 1
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)

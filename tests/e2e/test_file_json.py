@@ -220,11 +220,10 @@ def test_json_options_are_not_offered_without_dash(runner):
     assert result.stdout == ""
 
 
-def test_resolve_rejects_json_without_output(runner):
+def test_preview_reports_json_as_not_an_alias(runner):
     runner.prepare_alias_file("ops", RAW)
 
-    result = runner.run(".resolve", "file", "alias@ops", "json")
+    result = runner.run(".preview", "file", "alias@ops", "json")
 
-    assert result.returncode == 1
-    assert result.stdout == ""
-    assert "Alias not found" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert "Alias not found" in json.loads(result.stdout)
