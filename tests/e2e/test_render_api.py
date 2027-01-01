@@ -64,60 +64,157 @@ def assert_blank_padded(stdout):
     return lines
 
 
-def test_paths_prints_the_cli_home_directories(runner):
-    """裸执行只输出家目录相关的三个目录"""
-    r = runner.run(".paths")
+def plain_lines(stdout):
+    assert stdout.endswith("\n")
+    assert not stdout.endswith("\n\n")
+    assert not stdout.startswith("\n")
+    lines = stdout.splitlines()
+    assert all(lines)
+    return lines
+
+
+def test_paths_cli_prints_the_cli_home_directories(runner, tmp_path):
+    """`.paths cli` 只输出家目录相关的三个目录，不带前后空行"""
+    r = runner.run(".paths", "cli", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    lines = assert_blank_padded(r.stdout)
-    assert lines[1:-1] == [
+    assert plain_lines(r.stdout) == [
         f"CLI Home: {runner.byk_dir}",
         f"Alias: {runner.byk_dir / 'alias'}",
         f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}",
     ]
 
 
-def test_paths_lists_no_alias_files_or_workdir(runner, tmp_path):
-    """别名文件清单与工作目录都不再输出：单个文件的路径用 `file <目标> path`"""
+def test_paths_bare_prints_cli_work_and_alias_sections(runner, tmp_path):
+    """裸执行按 cli、work、alias 三段输出，段间用横线分隔"""
     runner.prepare_alias_json("g", {"build": "echo g"})
-    (tmp_path / "l.byk.json").write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
+    local = tmp_path / "l.byk.json"
+    local.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
 
     r = runner.run(".paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    lines = assert_blank_padded(r.stdout)
-    assert len(lines) == 5
-    assert not any("@" in line for line in lines)
-    assert str(tmp_path) not in r.stdout
+    lines = plain_lines(r.stdout)
+    separator = "-" * 27
+    assert lines[0] == f"CLI Home: {runner.byk_dir}"
+    assert lines[1] == f"Alias: {runner.byk_dir / 'alias'}"
+    assert lines[2] == f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}"
+    assert lines[3] == separator
+    key, path = lines[4].split(": ", 1)
+    assert key == "work@l"
+    assert os.path.realpath(path) == os.path.realpath(local)
+    assert lines[5] == separator
+    key, path = lines[6].split(": ", 1)
+    assert key == "alias@g"
+    assert os.path.realpath(path) == os.path.realpath(
+        runner.byk_dir / "alias" / "g.byk.json"
+    )
+    assert len(lines) == 7
 
 
-def test_api_paths_json(runner):
-    """`paths --json` 只有三个目录，不再有工作目录与别名文件清单"""
-    r = runner.run(".paths", "--json")
+def test_paths_bare_skips_empty_file_sections(runner, tmp_path):
+    """空的 work / alias 段会跳过，不留相邻的两条分隔线"""
+    runner.prepare_alias_json("g", {"build": "echo g"})
+
+    r = runner.run(".paths", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == {
+    lines = plain_lines(r.stdout)
+    separator = "-" * 27
+    assert sum(line == separator for line in lines) == 1
+    assert not any(line.startswith("work@") for line in lines)
+    assert lines[3] == separator
+    assert lines[4].startswith("alias@g: ")
+
+
+def test_paths_single_target(runner, tmp_path):
+    """`.paths work` / `.paths alias` 只打对应域的别名文件"""
+    runner.prepare_alias_json("g", {"build": "echo g"})
+    local = tmp_path / "l.byk.json"
+    local.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
+
+    work = runner.run(".paths", "work", cwd=str(tmp_path))
+    assert work.returncode == 0, work.stderr
+    lines = plain_lines(work.stdout)
+    assert len(lines) == 1, work.stdout
+    key, path = lines[0].split(": ", 1)
+    assert key == "work@l"
+    assert os.path.realpath(path) == os.path.realpath(local)
+
+    alias = runner.run(".paths", "alias", cwd=str(tmp_path))
+    assert alias.returncode == 0, alias.stderr
+    lines = plain_lines(alias.stdout)
+    assert len(lines) == 1, alias.stdout
+    key, path = lines[0].split(": ", 1)
+    assert key == "alias@g"
+    assert os.path.realpath(path) == os.path.realpath(
+        runner.byk_dir / "alias" / "g.byk.json"
+    )
+
+
+def test_paths_empty_target_prints_none(runner, tmp_path):
+    """目标域里没有别名文件时输出 none，而不是空白"""
+    work = runner.run(".paths", "work", cwd=str(tmp_path))
+    assert work.returncode == 0, work.stderr
+    assert work.stdout == "none\n"
+
+    alias = runner.run(".paths", "alias", cwd=str(tmp_path))
+    assert alias.returncode == 0, alias.stderr
+    assert alias.stdout == "none\n"
+
+
+def test_api_paths_json(runner, tmp_path):
+    """裸 `paths --json` 是 cli/work/alias 三段对象"""
+    runner.prepare_alias_json("g", {"build": "echo g"})
+    local = tmp_path / "l.byk.json"
+    local.write_text(json.dumps({"run": "echo l"}), encoding="utf-8")
+
+    r = runner.run(".paths", "--json", cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    assert data["cli"] == {
         "root": str(runner.byk_dir),
         "alias": str(runner.byk_dir / "alias"),
         "config": str(runner.byk_dir / "cli" / "byk.config.json"),
     }
+    assert list(data["work"]) == ["work@l"]
+    assert os.path.realpath(data["work"]["work@l"]) == os.path.realpath(local)
+    assert list(data["alias"]) == ["alias@g"]
+    assert os.path.realpath(data["alias"]["alias@g"]) == os.path.realpath(
+        runner.byk_dir / "alias" / "g.byk.json"
+    )
+
+    cli = runner.run(".paths", "cli", "--json", cwd=str(tmp_path))
+    assert cli.returncode == 0, cli.stderr
+    assert json.loads(cli.stdout) == data["cli"]
+
+    work = runner.run(".paths", "--json", "work", cwd=str(tmp_path))
+    assert work.returncode == 0, work.stderr
+    assert list(json.loads(work.stdout)) == ["work@l"]
+
+    alias = runner.run(".paths", "alias", "--json", cwd=str(tmp_path))
+    assert alias.returncode == 0, alias.stderr
+    assert list(json.loads(alias.stdout)) == ["alias@g"]
 
 
-def test_api_paths_does_not_create_dirs(runner):
+def test_api_paths_does_not_create_dirs(runner, tmp_path):
     """paths 只回答位置，不顺手创建目录"""
-    r = runner.run(".paths", "--json")
+    r = runner.run(".paths", "--json", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    assert data["work"] == {}
+    assert data["alias"] == {}
     assert not runner.byk_dir.exists()
 
 
-def test_api_paths_rejects_positional_arguments(runner):
-    """旧的 `paths <name>` 已去掉：取文件路径交给 `file <目标> path`"""
-    r = runner.run(".paths", "root")
+def test_api_paths_rejects_unknown_target(runner, tmp_path):
+    """目标只认 cli / work / alias，且最多一个"""
+    r = runner.run(".paths", "root", cwd=str(tmp_path))
     assert r.returncode == 1
-    assert "takes no arguments" in r.stderr
-    assert "byk <target>.path" in r.stderr
+    assert 'unknown target "root"' in r.stderr
+    assert "cli, work, alias" in r.stderr
     assert r.stdout == ""
 
-    extra = runner.run(".paths", "--json", "root")
+    extra = runner.run(".paths", "--json", "work", "alias", cwd=str(tmp_path))
     assert extra.returncode == 1
-    assert "only takes `--json`" in extra.stderr
+    assert "at most one target" in extra.stderr
     assert extra.stdout == ""
 
 
@@ -132,7 +229,9 @@ def test_api_paths_help(runner):
     """-h 与 --help 同页；帮助不接受参数"""
     r = runner.run(".paths", "-h")
     assert r.returncode == 0, r.stderr
-    assert "Usage: byk .paths [OPTIONS]" in r.stdout
+    assert "Usage: byk .paths [TARGET] [OPTIONS]" in r.stdout
+    for target in ("cli", "work", "alias"):
+        assert target in r.stdout
     assert "--json" in r.stdout
     assert r.stdout == runner.run(".paths", "--help").stdout
 

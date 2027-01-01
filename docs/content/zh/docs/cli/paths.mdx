@@ -1,46 +1,57 @@
 ---
 title: Paths
-description: byk .paths —— byk 在 CLI 主目录里使用的目录
+description: byk .paths —— CLI 目录，以及 work / alias 两个域里的别名文件
 ---
 
 # Paths
 
-`byk .paths` 打印 byk 在 CLI 主目录里使用的三个目录，仅此而已：
+`byk .paths` 回答 byk 的文件放在哪、会扫描哪些别名文件。不带目标时按顺序打印 `cli`、`work`、`alias` 三段，段间用一行横线分隔：
 
 ```text title="byk .paths"
 CLI Home: /Users/you/.byk
 Alias: /Users/you/.byk/alias
 Config: /Users/you/.byk/cli/byk.config.json
+---------------------------
+work@hello: /Users/you/proj/hello.byk.json
+---------------------------
+alias@ops: /Users/you/.byk/alias/ops.byk.json
 ```
 
-- `CLI Home` 是 byk 的家目录 `~/.byk`
-- `Alias` 是别名域的根目录，固定在 `~/.byk/alias`
-- `Config` 是 `byk .config` 改的设置文件
+文本输出不带前后空行。空的文件清单会跳过，所以 `work` 里没有别名文件时只出现其余段。
 
-不带 `alias-files` 时，它不扫别名文件，也不报当前目录；同样不会顺手创建任何东西——三个值只回答「在哪」。
+## 目标
+
+| 目标 | 打印内容 |
+|------|----------|
+| `cli` | byk 在 CLI 主目录里使用的三个目录：`CLI Home`、`Alias`、`Config` |
+| `work` | 当前目录的别名文件，一行一个 `key: 路径` |
+| `alias` | `~/.byk/alias/` 的别名文件，一行一个 `key: 路径` |
+
+`cli` 不扫任何文件；`work` 与 `alias` 只扫各自目录。`work` 或 `alias` 为空时输出 `无`（英文界面为 `none`）。都不递归，也不创建任何东西。
+
+- `CLI Home` 是 byk 的家目录 `~/.byk`
+- `Alias` 是别名目录，固定在 `~/.byk/alias`
+- `Config` 是 `byk .config` 改的设置文件
 
 ## JSON
 
 ```json title="byk .paths --json"
 {
-  "root": "/Users/you/.byk",
-  "alias": "/Users/you/.byk/alias",
-  "config": "/Users/you/.byk/cli/byk.config.json"
+  "cli": {
+    "root": "/Users/you/.byk",
+    "alias": "/Users/you/.byk/alias",
+    "config": "/Users/you/.byk/cli/byk.config.json"
+  },
+  "work": {
+    "work@hello": "/Users/you/proj/hello.byk.json"
+  },
+  "alias": {
+    "alias@ops": "/Users/you/.byk/alias/ops.byk.json"
+  }
 }
 ```
 
-字段与文本标签一一对应，脚本要结构化数据就用 `byk .paths --json`。
-
-## 别名文件
-
-`byk .paths alias-files [域名]` 扫描别名文件，按域分组逐行输出每个文件的 key 与绝对路径（`alias` 在前，`work` 在后，组间用一行横线分隔）。可接一个域名（`alias` 或 `work`）只看该域；未知域名报错并列出可选域名。
-
-```text title="byk .paths alias-files"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
-work@hello: /Users/you/proj/hello.byk.json
-```
-
-`--json` 输出 `key → path` 映射：给 `域名` 时是该域的映射，省略时是以域名为键的对象。空域会跳过。
+给了单个目标时只打印它那部分：`byk .paths cli --json` 是三个目录的对象（`root`、`alias`、`config`），`byk .paths work --json` / `byk .paths alias --json` 是该域的 `key → 路径` 映射。字段与文本标签一一对应。
 
 ## 取一个别名文件的路径
 
@@ -50,4 +61,4 @@ work@hello: /Users/you/proj/hello.byk.json
 byk alias@ops.path
 ```
 
-除 `alias-files [域名]`、`--json` 与 `-h` 之外的参数都是错误，退出码 1。
+目标必须精确写 `cli`、`work` 或 `alias`，且最多一个；未知目标报错并列出可选目标。`--json` 与 `-h` 写在目标前后都可以。出错退出码 1。

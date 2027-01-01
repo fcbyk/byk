@@ -1,7 +1,7 @@
-//! `byk .paths`：byk 在 CLI 主目录里用的三个位置。
+//! `byk .paths`：固定目标 `cli` / `work` / `alias` 的位置与别名文件清单。
 //!
-//! 只回答「在哪」：不扫别名文件、不创建任何东西。单个别名文件的路径走
-//! `byk <目标>.path`，所以这里不接受任何名字。
+//! 只回答「在哪」：不创建任何东西。`cli` 不扫文件；`work` / `alias` 只扫各自
+//! 目录；单个别名文件的路径走 `byk <目标>.path`。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -16,14 +16,48 @@ use crate::resolve;
 use crate::utils::io::write_stdout;
 use crate::utils::json;
 
-const USAGE: Text = Text::new("byk .paths [OPTIONS]", "byk .paths [选项]");
+const USAGE: Text = Text::new("byk .paths [TARGET] [OPTIONS]", "byk .paths [目标] [选项]");
 
-/// `paths` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
+/// 文件段之间的分隔线；段没有标题，靠 key 的 `work@` / `alias@` 前缀区分。
+const SEPARATOR: &str = "---------------------------";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Cli,
+    Work,
+    Alias,
+}
+
+impl Target {
+    const ALL: [Target; 3] = [Target::Cli, Target::Work, Target::Alias];
+
+    fn name(self) -> &'static str {
+        match self {
+            Target::Cli => "cli",
+            Target::Work => "work",
+            Target::Alias => "alias",
+        }
+    }
+
+    fn parse(word: &str) -> Option<Target> {
+        Target::ALL.into_iter().find(|target| target.name() == word)
+    }
+}
+
+/// `cli` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
 #[derive(Serialize)]
 struct PathsResponse {
     root: PathBuf,
     alias: PathBuf,
     config: PathBuf,
+}
+
+/// 裸执行的返回体：`cli`、`work`、`alias` 三段。
+#[derive(Serialize)]
+struct AllPathsResponse {
+    cli: PathsResponse,
+    work: BTreeMap<String, PathBuf>,
+    alias: BTreeMap<String, PathBuf>,
 }
 
 pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
@@ -32,41 +66,57 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
             "Print the same data as JSON instead of text",
             "以 JSON 打印同样的数据，而不是文本"
         )),
-        "alias-files" => Some(tr!(
-            "Print the absolute paths of every scanned alias file",
-            "打印每个扫描到的别名文件的绝对路径"
+        "cli" => Some(tr!(
+            "Print the CLI home, alias directory, and config file",
+            "打印 CLI 主目录、别名目录与配置文件"
+        )),
+        "work" => Some(tr!(
+            "Print the current directory's alias files",
+            "打印当前目录的别名文件"
+        )),
+        "alias" => Some(tr!(
+            "Print the alias directory's alias files",
+            "打印别名目录的别名文件"
         )),
         "--help" | "-h" => Some(tr!("Show this help", "显示此帮助")),
         _ => None,
     }
 }
 
-/// `alias-files` 是位置参数，`--json`/`-h` 是选项；`-` 开头时补本命令的选项。
-pub(crate) fn complete(_args: &[String], partial: &str) -> Vec<String> {
-    ["alias-files", "--json", "--help", "-h"]
-        .into_iter()
-        .filter(|candidate| candidate.starts_with(partial))
-        .map(str::to_string)
+/// 目标名是位置参数，`--json`/`-h` 是选项；`-` 开头时补本命令的选项。
+pub(crate) fn complete(args: &[String], partial: &str) -> Vec<String> {
+    if partial.starts_with('-') {
+        return ["--json", "--help", "-h"]
+            .into_iter()
+            .filter(|flag| flag.starts_with(partial))
+            .map(str::to_string)
+            .collect();
+    }
+    if args.iter().any(|arg| Target::parse(arg).is_some()) {
+        return Vec::new();
+    }
+    Target::ALL
+        .iter()
+        .map(|target| target.name().to_string())
+        .filter(|name| name.starts_with(partial))
         .collect()
 }
 
 pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
     let mut json = false;
-    let mut alias_files = false;
     let mut show_help = false;
-    let mut extras: Vec<&str> = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
 
     for arg in args {
         match arg.as_str() {
             "-h" | "--help" => show_help = true,
             "--json" => json = true,
-            "alias-files" => alias_files = true,
-            other => extras.push(other),
+            other => words.push(other),
         }
     }
 
     if show_help {
-        if let Some(extra) = extras.first() {
+        if let Some(extra) = words.first() {
             return Err(trf!(
                 "help takes no arguments, got {:?}",
                 "help 不接受参数，多出 {:?}",
@@ -76,57 +126,87 @@ pub(crate) fn run(args: &[String], layout: &PathLayout) -> Result<(), String> {
         return write_stdout(help().as_bytes());
     }
 
-    if alias_files {
-        if extras.len() > 1 {
-            return Err(trf!(
-                "`paths alias-files` takes at most one domain, got {}",
-                "`paths alias-files` 最多接一个域名，多出 {}",
-                extras.join(" ")
-            ));
-        }
-        let domain = extras.first().copied();
-        if let Some(flag) = domain.filter(|word| word.starts_with('-')) {
-            return Err(trf!(
-                "Unknown option: {}\nHint: run `byk .paths -h`",
-                "未知选项：{}\n提示：运行 `byk .paths -h`",
-                flag
-            ));
-        }
-        return report_alias_files(json, domain, layout);
-    }
-
-    if let Some(extra) = extras.first() {
-        if extra.starts_with('-') {
-            return Err(trf!(
-                "Unknown option: {}\nHint: run `byk .paths -h`",
-                "未知选项：{}\n提示：运行 `byk .paths -h`",
-                extra
-            ));
-        }
-        if json {
-            return Err(trf!(
-                "`paths` only takes `--json`, got an extra: {}",
-                "`paths` 只接受 `--json`，多出：{}",
-                extra
-            ));
-        }
-        // 旧的 `paths <name>` 已经去掉：取单个文件的路径交给 `file`
+    if let Some(flag) = words.first().filter(|word| word.starts_with('-')) {
         return Err(trf!(
-            "`paths` takes no arguments, got {:?}\nHint: use `byk <target>.path` for one alias file's path",
-            "`paths` 不接受参数，多出：{:?}\n提示：取单个别名文件的路径用 `byk <目标>.path`",
-            extra
+            "Unknown option: {}\nHint: run `byk .paths -h`",
+            "未知选项：{}\n提示：运行 `byk .paths -h`",
+            flag
         ));
     }
 
-    report(json, layout)
+    if words.len() > 1 {
+        return Err(trf!(
+            "`paths` takes at most one target, got {}",
+            "`paths` 最多接一个目标，多出 {}",
+            words.join(" ")
+        ));
+    }
+
+    let target = match words.first() {
+        None => None,
+        Some(word) => Some(Target::parse(word).ok_or_else(|| unknown_target(word))?),
+    };
+
+    report(json, target, layout)
 }
 
-fn report(json: bool, layout: &PathLayout) -> Result<(), String> {
+fn target_names() -> String {
+    Target::ALL
+        .iter()
+        .map(|target| target.name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn unknown_target(name: &str) -> String {
+    trf!(
+        "unknown target {:?} (expected one of: {})",
+        "未知目标 {:?}（可选：{}）",
+        name,
+        target_names()
+    )
+}
+
+fn report(json: bool, target: Option<Target>, layout: &PathLayout) -> Result<(), String> {
+    match target {
+        Some(Target::Cli) => write_cli(json, layout),
+        Some(Target::Work) => write_files(json, &alias_files(layout, Scope::Work)),
+        Some(Target::Alias) => write_files(json, &alias_files(layout, Scope::Alias)),
+        None => {
+            let cli = response(layout);
+            let work = alias_files(layout, Scope::Work);
+            let alias = alias_files(layout, Scope::Alias);
+            if json {
+                let all = AllPathsResponse { cli, work, alias };
+                write_stdout(json::pretty_line(&all)?.as_bytes())
+            } else {
+                let sections = vec![cli_lines(&cli), file_lines(&work), file_lines(&alias)];
+                write_stdout(render_sections(&sections).as_bytes())
+            }
+        }
+    }
+}
+
+fn write_cli(json: bool, layout: &PathLayout) -> Result<(), String> {
     let response = response(layout);
     if json {
         return write_stdout(json::pretty_line(&response)?.as_bytes());
     }
-    write_stdout(render(&response).as_bytes())
+    write_stdout(render_sections(&[cli_lines(&response)]).as_bytes())
+}
+
+fn write_files(json: bool, files: &BTreeMap<String, PathBuf>) -> Result<(), String> {
+    if json {
+        return write_stdout(json::pretty_line(files)?.as_bytes());
+    }
+    write_stdout(render_files(files).as_bytes())
+}
+
+fn render_files(files: &BTreeMap<String, PathBuf>) -> String {
+    if files.is_empty() {
+        return format!("{}\n", tr!("none", "无").dimmed());
+    }
+    render_sections(&[file_lines(files)])
 }
 
 fn response(layout: &PathLayout) -> PathsResponse {
@@ -137,123 +217,60 @@ fn response(layout: &PathLayout) -> PathsResponse {
     }
 }
 
-/// 三个位置一行一个；前后各一空行，与其它内置命令的报告同形。
-fn render(response: &PathsResponse) -> String {
-    let mut output = String::from("\n");
-    output.push_str(&format!(
-        "{}: {}\n",
-        tr!("CLI Home", "CLI 主目录").yellow(),
-        response.root.display()
-    ));
-    output.push_str(&format!(
-        "{}: {}\n",
-        tr!("Alias", "别名").yellow(),
-        response.alias.display()
-    ));
-    output.push_str(&format!(
-        "{}: {}\n",
-        tr!("Config", "配置").yellow(),
-        response.config.display()
-    ));
-    output.push('\n');
-    output
-}
-
-/// 一个域的一组别名文件：域名字 + `(文件 key, 绝对路径)`，组内按 key 排序。
-#[derive(Debug)]
-struct DomainGroup {
-    name: String,
-    files: Vec<(String, PathBuf)>,
-}
-
-/// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
-const SEPARATOR: &str = "---------------------------";
-
-/// 可选域名：`work` 与 `alias`。
-fn domain_names() -> Vec<String> {
-    Scope::ALL
-        .iter()
-        .map(|scope| scope.name().to_string())
+/// 一个域里扫描到的别名文件：文件 key（带 `work@` / `alias@` 前缀）→ 绝对路径。
+fn alias_files(layout: &PathLayout, scope: Scope) -> BTreeMap<String, PathBuf> {
+    let Some(root) = layout.root_of(&scope) else {
+        return BTreeMap::new();
+    };
+    resolve::list_alias_files(&root, &scope)
+        .into_iter()
         .collect()
 }
 
-fn unknown_domain(name: &str) -> String {
-    trf!(
-        "unknown domain {:?} (expected one of: {})",
-        "未知域 {:?}（可选：{}）",
-        name,
-        domain_names().join(", ")
-    )
+fn cli_lines(response: &PathsResponse) -> Vec<String> {
+    vec![
+        format!(
+            "{}: {}",
+            tr!("CLI Home", "CLI 主目录").yellow(),
+            response.root.display()
+        ),
+        format!(
+            "{}: {}",
+            tr!("Alias", "别名").yellow(),
+            response.alias.display()
+        ),
+        format!(
+            "{}: {}",
+            tr!("Config", "配置").yellow(),
+            response.config.display()
+        ),
+    ]
 }
 
-/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按 key 排序，空域跳过。
-fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
-    let mut groups = Vec::new();
-    for scope in [Scope::Alias, Scope::Work] {
-        let Some(root) = layout.root_of(&scope) else {
+fn file_lines(files: &BTreeMap<String, PathBuf>) -> Vec<String> {
+    files
+        .iter()
+        .map(|(key, path)| format!("{}: {}", key.as_str().yellow(), path.display()))
+        .collect()
+}
+
+/// 每段一行一条，段间用横线分隔，空段跳过；输出不带前后空行。
+fn render_sections(sections: &[Vec<String>]) -> String {
+    let mut output = String::new();
+    let mut first = true;
+    for lines in sections {
+        if lines.is_empty() {
             continue;
-        };
-        let files = resolve::list_alias_files(&root, &scope);
-        if !files.is_empty() {
-            groups.push(DomainGroup {
-                name: scope.name().to_string(),
-                files,
-            });
         }
-    }
-    groups
-}
-
-fn report_alias_files(json: bool, domain: Option<&str>, layout: &PathLayout) -> Result<(), String> {
-    let groups = alias_file_groups(layout);
-
-    // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
-    if let Some(name) = domain
-        && !domain_names().iter().any(|known| known == name)
-    {
-        return Err(unknown_domain(name));
-    }
-
-    if json {
-        // 单域打印该域的 map 对象；全部域则打印 `域名 -> map` 的对象。
-        return match domain {
-            Some(name) => {
-                let map: BTreeMap<String, PathBuf> = groups
-                    .iter()
-                    .find(|group| group.name == name)
-                    .map(|group| group.files.iter().cloned().collect())
-                    .unwrap_or_default();
-                write_stdout(json::pretty_line(&map)?.as_bytes())
-            }
-            None => {
-                let object: BTreeMap<String, BTreeMap<String, PathBuf>> = groups
-                    .iter()
-                    .map(|group| (group.name.clone(), group.files.iter().cloned().collect()))
-                    .collect();
-                write_stdout(json::pretty_line(&object)?.as_bytes())
-            }
-        };
-    }
-
-    let selected: Vec<&DomainGroup> = match domain {
-        None => groups.iter().collect(),
-        Some(name) => groups.iter().filter(|group| group.name == name).collect(),
-    };
-    write_stdout(render_alias_files(&selected).as_bytes())
-}
-
-/// 一组一段，从第二段起在段前用横线分隔；每段内 `key: 绝对路径` 一行一个，前后各一空行。
-fn render_alias_files(groups: &[&DomainGroup]) -> String {
-    let mut output = String::from("\n");
-    for (index, group) in groups.iter().enumerate() {
-        if index > 0 {
+        if !first {
             output.push_str(&format!("{}\n", SEPARATOR.dimmed()));
         }
-        for (key, path) in &group.files {
-            output.push_str(&format!("{}: {}\n", key.as_str().yellow(), path.display()));
+        first = false;
+        for line in lines {
+            output.push_str(line);
+            output.push('\n');
         }
     }
-    output.push('\n');
     output
 }
 
@@ -274,25 +291,38 @@ fn options() -> Vec<(String, &'static str)> {
 }
 
 fn help() -> String {
+    let targets: Vec<(String, &str)> = Target::ALL
+        .iter()
+        .map(|target| {
+            (
+                target.name().to_string(),
+                describe(target.name()).unwrap_or(""),
+            )
+        })
+        .collect();
+
     let mut output = String::from("\n");
     output.push_str(tr!(
-        "Print the directories byk uses under its CLI home.\n\nNothing is scanned and nothing is created; for one alias file's path use `byk <target>.path`.\n\n",
-        "打印 byk 在 CLI 主目录里使用的目录。\n\n不扫描别名文件，也不创建任何东西；取单个别名文件的路径用 `byk <目标>.path`。\n\n"
+        "Print the CLI directories byk uses, or list its alias files.\n\nNothing is created; for one alias file's path use `byk <target>.path`.\n\n",
+        "打印 byk 使用的 CLI 目录，或列出它的别名文件。\n\n不创建任何东西；取单个别名文件的路径用 `byk <目标>.path`。\n\n"
     ));
     output.push_str(&format!(
         "{} {}\n\n",
         tr!("Usage:", "用法:").green().bold(),
         USAGE.get()
     ));
-    output.push_str(&format!(
-        "  {}  {}\n\n",
-        "alias-files [DOMAIN]".cyan().bold(),
-        tr!(
-            "Print the absolute paths of every scanned alias file, optionally limited to one domain",
-            "打印每个扫描到的别名文件的绝对路径，可限定某个域"
-        )
-    ));
+    output.push_str(&table::section(tr!("Targets:", "目标:"), &targets));
+    output.push('\n');
     output.push_str(&table::section(tr!("Options:", "选项:"), &options()));
+    output.push('\n');
+    output.push_str(&format!(
+        "{}\n",
+        tr!(
+            "With no target, prints cli, work, and alias in order, separated by lines of dashes; empty file lists are skipped.\nAn empty work or alias target prints `none`.",
+            "不带目标时按 cli、work、alias 顺序打印，段间用一行横线分隔；空文件清单会跳过。\n目标域为空时输出 `无`。"
+        )
+        .dimmed()
+    ));
     output.push('\n');
     output
 }
@@ -348,22 +378,60 @@ mod tests {
     }
 
     #[test]
-    fn render_is_blank_padded_and_has_no_files() {
-        let text = strip_ansi(&render(&response(&layout())));
+    fn cli_section_has_no_blank_padding_and_no_files() {
+        let text = strip_ansi(&render_sections(&[cli_lines(&response(&layout()))]));
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5, "{text}");
-        assert_eq!(lines[0], "");
-        assert_eq!(lines[4], "");
-        assert_eq!(lines[1].split(':').next(), Some("CLI Home"));
-        assert_eq!(lines[2].split(':').next(), Some("Alias"));
-        assert_eq!(lines[3].split(':').next(), Some("Config"));
+        assert_eq!(lines.len(), 3, "{text}");
+        assert_eq!(lines[0].split(':').next(), Some("CLI Home"));
+        assert_eq!(lines[1].split(':').next(), Some("Alias"));
+        assert_eq!(lines[2].split(':').next(), Some("Config"));
+        assert!(text.ends_with('\n'), "{text:?}");
+        assert!(!text.ends_with("\n\n"), "{text:?}");
+        assert!(!text.starts_with('\n'), "{text:?}");
     }
 
     #[test]
-    fn positional_arguments_point_at_file_path() {
+    fn sections_skip_empty_lists_and_separate_non_empty_ones() {
+        let cli = vec!["CLI Home: /x".to_string()];
+        let work = vec!["work@hello: /w/hello.byk.json".to_string()];
+        let alias = vec!["alias@ops: /a/ops.byk.json".to_string()];
+
+        let text = strip_ansi(&render_sections(&[cli.clone(), Vec::new(), alias.clone()]));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines,
+            vec!["CLI Home: /x", SEPARATOR, "alias@ops: /a/ops.byk.json"],
+            "{text}"
+        );
+
+        let text = strip_ansi(&render_sections(&[cli, work.clone(), alias]));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 5, "{text}");
+        assert_eq!(lines[1], SEPARATOR);
+        assert_eq!(lines[3], SEPARATOR);
+
+        let text = strip_ansi(&render_sections(&[Vec::new(), work]));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines, vec!["work@hello: /w/hello.byk.json"], "{text}");
+    }
+
+    #[test]
+    fn empty_file_list_renders_none() {
+        let text = strip_ansi(&render_files(&BTreeMap::new()));
+        assert_eq!(text, "none\n");
+    }
+
+    #[test]
+    fn unknown_target_lists_the_three_targets() {
         let error = run(&args(&["root"]), &layout()).unwrap_err();
-        assert!(error.contains("takes no arguments"), "{error}");
-        assert!(error.contains("byk <target>.path"), "{error}");
+        assert!(error.contains("unknown target \"root\""), "{error}");
+        assert!(error.contains("cli, work, alias"), "{error}");
+    }
+
+    #[test]
+    fn at_most_one_target() {
+        let error = run(&args(&["work", "alias"]), &layout()).unwrap_err();
+        assert!(error.contains("at most one target"), "{error}");
     }
 
     #[test]
@@ -373,73 +441,48 @@ mod tests {
     }
 
     #[test]
-    fn json_refuses_extra_words() {
-        let error = run(&args(&["--json", "root"]), &layout()).unwrap_err();
-        assert!(error.contains("only takes `--json`"), "{error}");
-    }
-
-    #[test]
     fn help_takes_no_arguments() {
         let error = run(&args(&["-h", "extra"]), &layout()).unwrap_err();
         assert!(error.contains("help takes no arguments"), "{error}");
     }
 
     #[test]
-    fn known_options_run() {
+    fn targets_and_options_run_in_any_order() {
         let layout = layout();
-        assert!(run(&[], &layout).is_ok());
-        assert!(run(&args(&["--json"]), &layout).is_ok());
-        assert!(run(&args(&["-h"]), &layout).is_ok());
-        assert!(run(&args(&["--help"]), &layout).is_ok());
+        for words in [
+            vec![],
+            vec!["--json"],
+            vec!["cli"],
+            vec!["work"],
+            vec!["alias"],
+            vec!["--json", "cli"],
+            vec!["cli", "--json"],
+            vec!["work", "--json"],
+            vec!["--json", "work"],
+            vec!["-h"],
+            vec!["--help"],
+        ] {
+            assert!(run(&args(&words), &layout).is_ok(), "{words:?}");
+        }
     }
 
     #[test]
-    fn completion_offers_flags_and_alias_files() {
+    fn completion_offers_targets_or_flags() {
+        assert_eq!(complete(&[], ""), vec!["cli", "work", "alias"]);
+        assert_eq!(complete(&[], "a"), vec!["alias"]);
+        assert_eq!(complete(&[], "c"), vec!["cli"]);
+        assert!(complete(&[], "root").is_empty());
         assert_eq!(complete(&[], "-"), vec!["--json", "--help", "-h"]);
         assert_eq!(complete(&[], "--j"), vec!["--json"]);
-        assert_eq!(complete(&[], "alias"), vec!["alias-files"]);
-        assert!(complete(&[], "root").is_empty());
+        assert!(complete(&args(&["work"]), "").is_empty());
+        assert_eq!(
+            complete(&args(&["work"]), "-"),
+            vec!["--json", "--help", "-h"]
+        );
     }
 
     #[test]
-    fn render_alias_files_separates_domains() {
-        let groups = [
-            DomainGroup {
-                name: "alias".to_string(),
-                files: vec![(
-                    "alias@ops".to_string(),
-                    PathBuf::from("/tmp/alias/ops.byk.json"),
-                )],
-            },
-            DomainGroup {
-                name: "work".to_string(),
-                files: vec![(
-                    "work@hello".to_string(),
-                    PathBuf::from("/tmp/work/hello.byk.json"),
-                )],
-            },
-        ];
-        let selected: Vec<&DomainGroup> = groups.iter().collect();
-        let text = strip_ansi(&render_alias_files(&selected));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5, "{text}");
-        assert_eq!(lines[0], "");
-        assert_eq!(lines[4], "");
-        assert_eq!(lines[1].split(':').next(), Some("alias@ops"));
-        assert!(lines[1].ends_with("/tmp/alias/ops.byk.json"), "{text}");
-        assert_eq!(lines[2], SEPARATOR);
-        assert_eq!(lines[3].split(':').next(), Some("work@hello"));
-
-        // 单个域时没有分隔线。
-        let text = strip_ansi(&render_alias_files(&[&groups[1]]));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3, "{text}");
-        assert_eq!(lines[1].split(':').next(), Some("work@hello"));
-        assert!(!text.contains(SEPARATOR), "{text}");
-    }
-
-    #[test]
-    fn alias_file_groups_only_scan_alias_and_work() {
+    fn alias_files_lists_only_the_requested_scope() {
         let root = tempfile::tempdir().unwrap();
         let alias_dir = root.path().join("alias");
         let other_dir = root.path().join("other");
@@ -451,40 +494,11 @@ mod tests {
         std::fs::write(&hi, "{}").unwrap();
         std::fs::write(&ops, "{}").unwrap();
 
-        let cli_dir = root.path().join("cli");
-        std::fs::create_dir_all(&cli_dir).unwrap();
-        let config = json!({ "domains": { "other": other_dir.to_string_lossy() } });
-        std::fs::write(cli_dir.join("byk.config.json"), config.to_string()).unwrap();
+        let layout = PathLayout::from_dirs(root.path().to_path_buf(), alias_dir);
+        let files = alias_files(&layout, Scope::Alias);
 
-        let layout = PathLayout::from_dirs(root.path().to_path_buf(), alias_dir.clone());
-        let groups = alias_file_groups(&layout);
-
-        assert!(
-            groups.iter().any(|g| g.name == "alias"
-                && g.files == vec![("alias@hi".to_string(), hi.clone())]),
-            "{groups:?}"
-        );
-        assert!(!groups.iter().any(|g| g.name == "other"), "{groups:?}");
-    }
-
-    #[test]
-    fn alias_files_rejects_unknown_domain() {
-        let layout = layout();
-        let error = run(&args(&["alias-files", "none"]), &layout).unwrap_err();
-        assert!(error.contains("unknown domain"), "{error}");
-    }
-
-    #[test]
-    fn alias_files_option_order_is_flexible() {
-        let layout = layout();
-        assert!(run(&args(&["alias-files"]), &layout).is_ok());
-        assert!(run(&args(&["--json", "alias-files"]), &layout).is_ok());
-        assert!(run(&args(&["alias-files", "--json"]), &layout).is_ok());
-        // 域名参数可跟在 alias-files 后面，`--json` 也可夹在任意位置。
-        assert!(run(&args(&["alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["--json", "alias-files", "work"]), &layout).is_ok());
-        assert!(run(&args(&["alias-files", "work", "--json"]), &layout).is_ok());
-        // 域名最多一个，多出报错。
-        assert!(run(&args(&["alias-files", "work", "alias"]), &layout).is_err());
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert_eq!(files.get("alias@hi"), Some(&hi));
+        assert!(!files.contains_key("alias@ops"), "{files:?}");
     }
 }

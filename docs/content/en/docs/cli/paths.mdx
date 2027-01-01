@@ -1,46 +1,57 @@
 ---
 title: Paths
-description: byk .paths — the directories byk uses under its CLI home
+description: byk .paths — the CLI directories and the alias files under work and alias
 ---
 
 # Paths
 
-`byk .paths` prints the three directories byk uses inside its CLI home — nothing else:
+`byk .paths` answers where byk keeps its files and which alias files it scans. With no target it prints three sections in order — `cli`, `work`, and `alias` — separated by a line of dashes:
 
 ```text title="byk .paths"
 CLI Home: /Users/you/.byk
 Alias: /Users/you/.byk/alias
 Config: /Users/you/.byk/cli/byk.config.json
+---------------------------
+work@hello: /Users/you/proj/hello.byk.json
+---------------------------
+alias@ops: /Users/you/.byk/alias/ops.byk.json
 ```
 
-- `CLI Home` is byk's home directory, `~/.byk`
-- `Alias` is where the alias domain keeps its files; it is fixed at `~/.byk/alias`
-- `Config` is the settings file behind `byk .config`
+Text output has no leading or trailing blank lines. Empty file lists are skipped, so when `work` has no alias files only the remaining sections appear.
 
-Without `alias-files`, the command does not scan alias files and does not report the current directory. It never creates anything either: the values only answer "where is it".
+## Targets
+
+| Target | Prints |
+|--------|--------|
+| `cli` | The three directories byk uses inside its CLI home: `CLI Home`, `Alias`, and `Config` |
+| `work` | The current directory's alias files, one `key: path` per line |
+| `alias` | `~/.byk/alias/`'s alias files, one `key: path` per line |
+
+`cli` does not scan any files; `work` and `alias` scan only their own directory. An empty `work` or `alias` target prints `none`. None of them recurse, and none creates anything.
+
+- `CLI Home` is byk's home directory, `~/.byk`
+- `Alias` is the alias directory, fixed at `~/.byk/alias`
+- `Config` is the settings file behind `byk .config`
 
 ## JSON
 
 ```json title="byk .paths --json"
 {
-  "root": "/Users/you/.byk",
-  "alias": "/Users/you/.byk/alias",
-  "config": "/Users/you/.byk/cli/byk.config.json"
+  "cli": {
+    "root": "/Users/you/.byk",
+    "alias": "/Users/you/.byk/alias",
+    "config": "/Users/you/.byk/cli/byk.config.json"
+  },
+  "work": {
+    "work@hello": "/Users/you/proj/hello.byk.json"
+  },
+  "alias": {
+    "alias@ops": "/Users/you/.byk/alias/ops.byk.json"
+  }
 }
 ```
 
-The fields match the text labels one-to-one, so `byk .paths --json` is the structured form for scripts.
-
-## Alias files
-
-`byk .paths alias-files [DOMAIN]` scans alias files and prints each one's key and absolute path, one per line, grouped by domain (`alias` first, then `work`, separated by a line of dashes). An optional domain (`alias` or `work`) limits the output to that domain; an unknown domain is an error listing the accepted names.
-
-```text title="byk .paths alias-files"
-alias@ops: /Users/you/.byk/alias/ops.byk.json
-work@hello: /Users/you/proj/hello.byk.json
-```
-
-`--json` prints a `key → path` map: the domain's map when `DOMAIN` is given, or an object keyed by domain name when omitted. Empty domains are skipped.
+A single target prints only its own part: `byk .paths cli --json` is the three-directory object (`root`, `alias`, `config`), and `byk .paths work --json` / `byk .paths alias --json` is that domain's `key → path` map. The fields match the text labels one-to-one.
 
 ## One alias file's path
 
@@ -50,4 +61,4 @@ work@hello: /Users/you/proj/hello.byk.json
 byk alias@ops.path
 ```
 
-Arguments other than `alias-files [DOMAIN]`, `--json`, and `-h` are errors and exit 1.
+A target is exact (`cli`, `work`, or `alias`) and at most one may be given; an unknown target is an error listing the accepted names. `--json` and `-h` may appear before or after the target. Errors exit 1.

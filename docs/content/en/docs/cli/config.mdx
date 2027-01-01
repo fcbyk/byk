@@ -69,7 +69,7 @@ One edge: addresses carrying credentials (`?token=…`, `user:pass@host`) always
 - Unreadable content (broken JSON, a non-object top level) prints one warning and falls back to defaults; **writes are refused**, so the part we cannot read is never overwritten. A broken config must not take `-h` down with it, and one `set` must not burn what is left of it either.
 - Writes are atomic and keep every key they read — including keys this version does not know (a leftover `domains` entry, for example).
 - Keys are written back in alphabetical order, so a hand-written order gets normalized.
-- `byk .paths` names this file on its `Config:` line, and `byk .paths --json` gives it as the `config` field.
+- `byk .paths` names this file on its `Config:` line, and `byk .paths cli --json` gives it as the `config` field.
 
 ## Domains
 

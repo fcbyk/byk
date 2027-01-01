@@ -109,7 +109,7 @@ byk alias@ops.json
 byk .check                  # exit 1 when there are problems
 byk .resolve build          # JSON: command, cwd, mode, ...; direct-exec adds argv; sequence adds sequence
 byk .resolve -- -deploy     # resolve a key starting with -
-byk .paths alias-files      # every scanned alias file: key and absolute path
+byk .paths                  # cli paths and every scanned alias file: key and absolute path
 ```
 
 `resolve` always prints JSON; use `--` before a key starting with `-`. `set` rewrites a shorthand string into `{ "--cmd": ... }` once metadata is added. Structural rewrites by hand are fine, then run `byk .check`.
