@@ -17,7 +17,6 @@ const METADATA_KEYS = new Set([
   '--desc',
   '--private',
   '--clone',
-  '--recursive',
   '--paths',
   '--var',
 ]);

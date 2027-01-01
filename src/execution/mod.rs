@@ -22,7 +22,7 @@ pub(crate) use prepare::{ResolvedCommand, prepare};
 
 use self::placeholder::{collect_placeholders, resolve_exec_argv};
 
-use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
+use chain::{inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
 use interactive::{confirm_sequence, execute_interactive_exec_impl, execute_interactive_impl};
 use runner::{execute_direct_impl, run_exec, run_sequence};
@@ -30,29 +30,16 @@ use runner::{execute_direct_impl, run_exec, run_sequence};
 /// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`--mode` 决定怎么跑
 /// （`normal` 直接执行、`interactive` 逐项提示、`silent` 全静默）。
 ///
-/// 入口先做调用链检查：命中重入就报错退出，不把一行配置笔误变成上千个进程的
-/// 进程链。`silent` 也压不住这条错误——它本来就是用来解释「命令为什么卡住」的。
+/// 入口先做调用链检查：允许同一别名重复进入，超过深度上限就报错退出，不把一行
+/// 配置笔误变成上千个进程的进程链。`silent` 也压不住这条错误——它本来就是用来
+/// 解释「命令为什么卡住」的。
 pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: &str) {
     let definition = resolved.definition.clone();
 
-    let chain = match push_identity(
-        &inherited_stack(),
-        display_source,
-        definition.recursive || env_truthy(ENV_ALLOW_RECURSION),
-    ) {
+    let chain = match push_identity(&inherited_stack(), display_source) {
         Ok(chain) => chain,
         Err(err) => {
             eprintln!("{}", trf!("Error: {}", "错误：{}", err.message()));
-            if matches!(err, ChainError::Cycle { .. }) {
-                eprintln!(
-                    "{}",
-                    trf!(
-                        "Hint: if this self-invocation is intentional, add \"--recursive\": true to the alias or set {}=1",
-                        "提示：如果这次自我调用是有意的，在别名里加 \"--recursive\": true，或设置 {}=1",
-                        ENV_ALLOW_RECURSION
-                    )
-                );
-            }
             exit(1);
         }
     };

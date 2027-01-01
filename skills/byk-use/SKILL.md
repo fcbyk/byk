@@ -1,6 +1,6 @@
 ---
 name: byk-use
-description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--recursive/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, `.builtin` commands, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
+description: Use when the user runs, writes, or fixes byk aliases — any *.byk.json / .byk.json alias file, turning long commands into short `byk <name>` aliases, --cmd/--cwd/--mode/--desc/--private/--clone/--paths/--var fields, command arrays, placeholders, ${...} variables, `DOMAIN@NAME` file addresses, `--` terminator, `.builtin` commands, or errors like "Unrecognized command or alias" and alias conflicts. Not for byk.config.json, which is not an alias file.
 ---
 <!-- managed by byk {{version}} ({{build}}): `byk .skill install` overwrites this file; delete this line to keep local edits -->
 
@@ -58,7 +58,6 @@ The merged space is the current directory plus `~/.fcbyk/alias/`, scanned non-re
 | `--paths` | string[] | Prepended to `PATH`; replaces the inherited list entirely |
 | `--private` | boolean | Keeps the subtree out of the merged space, inheritable |
 | `--clone` | boolean | `false` keeps the subtree out of `clone` copies, inheritable |
-| `--recursive` | boolean | Allows re-entering the alias on the call chain, not inheritable |
 | `--var` | object | File-level variable declarations |
 
 All alias metadata fields use the `--` prefix; fixed metadata names are reserved. Ordinary alias keys may start with `-` but cannot reuse those names.

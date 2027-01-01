@@ -251,24 +251,6 @@ pub(crate) const OPTIONS: &[OptionInfo] = &[
     },
     OptionInfo {
         verb: Verb::Set,
-        flag: "--recursive",
-        syntax: "--recursive",
-        description: Text {
-            en: "Allow re-entry on the call chain",
-            zh: "允许在调用链上重入",
-        },
-    },
-    OptionInfo {
-        verb: Verb::Set,
-        flag: "--no-recursive",
-        syntax: "--no-recursive",
-        description: Text {
-            en: "Remove the recursive flag",
-            zh: "移除 recursive 标记",
-        },
-    },
-    OptionInfo {
-        verb: Verb::Set,
         flag: "--private",
         syntax: "--private",
         description: Text {

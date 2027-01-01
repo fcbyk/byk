@@ -60,8 +60,6 @@ def test_help_for_command_shows_usage_and_options(runner):
     assert "  --cwd <path>      Set the working directory" in lines
     assert "  --mode <mode>     Set the execution mode" in lines
     assert "  --desc <text>     Set the description" in lines
-    assert "  --recursive       Allow re-entry on the call chain" in lines
-    assert "  --no-recursive    Remove the recursive flag" in lines
     assert (
         "  --private         Keep this file or alias out of merged lookup" in lines
     )

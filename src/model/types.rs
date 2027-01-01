@@ -219,7 +219,7 @@ pub enum AliasValue {
     Exec(Vec<String>),
     /// 顺序执行数组：`[2, alias.path, ...]`
     Sequence(Vec<String>),
-    /// 对象格式：{ "--cmd": "...", "--cwd": "...", "--mode": "silent", "--desc": "...", "--recursive": true }
+    /// 对象格式：{ "--cmd": "...", "--cwd": "...", "--mode": "silent", "--desc": "..." }
     Meta {
         #[serde(rename = "--cmd")]
         cmd: Command,
@@ -232,10 +232,6 @@ pub enum AliasValue {
         #[serde(rename = "--desc")]
         #[serde(default, deserialize_with = "deserialize_description")]
         description: Option<Description>,
-        /// 允许该别名在调用链上重复进入，用于刻意自调用（如 `FOO=1 byk build`）
-        #[serde(rename = "--recursive")]
-        #[serde(default, deserialize_with = "deserialize_recursive")]
-        recursive: Option<bool>,
     },
 }
 
@@ -251,26 +247,6 @@ where
         .ok_or_else(|| serde::de::Error::custom("--desc must be a string or a { zh, en } object"))
 }
 
-/// `--recursive` 的宽容解析：布尔为准，`"true"` / `1` 之类也认，其余按假处理。
-///
-/// 与 `--mode` 同一套思路——字段写错不该让整条别名从命名空间里静默消失，
-/// 那比把 `--recursive` 当成 `false` 难查得多。
-fn deserialize_recursive<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = serde_json::Value::deserialize(deserializer)?;
-    Ok(Some(match raw {
-        serde_json::Value::Bool(b) => b,
-        serde_json::Value::String(s) => matches!(
-            s.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        serde_json::Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        _ => false,
-    }))
-}
-
 #[derive(Debug, Clone)]
 pub struct AliasDefinition {
     pub command: Command,
@@ -278,8 +254,6 @@ pub struct AliasDefinition {
     /// 执行方式，默认 `Mode::Normal`
     pub mode: Mode,
     pub description: Option<Description>,
-    /// 是否放行调用链上的重复进入（`--recursive`）
-    pub recursive: bool,
 }
 
 /// 把叶子值转换成可执行定义。
@@ -290,34 +264,29 @@ pub fn to_alias_definition(value: &AliasValue) -> AliasDefinition {
             cwd: None,
             mode: Mode::Normal,
             description: None,
-            recursive: false,
         },
         AliasValue::Exec(argv) => AliasDefinition {
             command: Command::Exec(argv.clone()),
             cwd: None,
             mode: Mode::Normal,
             description: None,
-            recursive: false,
         },
         AliasValue::Sequence(paths) => AliasDefinition {
             command: Command::Sequence(paths.clone()),
             cwd: None,
             mode: Mode::Normal,
             description: None,
-            recursive: false,
         },
         AliasValue::Meta {
             cmd,
             cwd,
             mode,
             description,
-            recursive,
         } => AliasDefinition {
             command: cmd.clone(),
             cwd: cwd.clone(),
             mode: mode.unwrap_or(Mode::Normal),
             description: description.clone(),
-            recursive: recursive.unwrap_or(false),
         },
     }
 }

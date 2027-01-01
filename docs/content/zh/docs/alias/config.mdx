@@ -34,7 +34,6 @@ type AliasObject = {
   "--cwd"?: string;
   "--mode"?: 'normal' | 'interactive' | 'silent';
   "--desc"?: AliasDesc;
-  "--recursive"?: boolean;
   "--private"?: boolean;
   "--clone"?: boolean;
   [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
@@ -73,7 +72,6 @@ type AliasFileJSON =
 | `--cwd` | string | 工作目录（可继承） |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | 执行方式（可继承），默认 `normal` |
 | `--desc` | string \| `{ zh?, en? }` | 仪表盘描述文本（不可继承）；对象写法按界面语言取用 |
-| `--recursive` | boolean | 放行调用链上的重复进入（不可继承），默认 `false`，见[递归保护](#递归保护) |
 | `--private` | boolean | 不进入合并空间，只能用文件地址调用（可继承），默认 `false`，见[可见性](#可见性) |
 | `--clone` | boolean | 不进入 `clone` 的副本（可继承），默认 `true`，见[克隆](#克隆) |
 
@@ -356,44 +354,19 @@ byk deploy
 不会跳过任何确认步骤——需要确认就写 `interactive`。
 :::
 
-### 递归保护
+### 递归与深度上限
 
 `--cmd` 是任意 shell 字符串，它完全可以再调用 byk —— 包括解析回自己。把 `add` 的 `--cmd` 写成
 `byk add`，每一层都会再展开同一个别名；每层都是独立进程，没有栈溢出这种天然上限，
-只有进程数一路往上涨，直到机器吃不下为止。
-
-byk 为此给调用链留了标记：执行别名前把命中的别名以 `<文件 key>.<别名路径>` 的形式压进环境变量 `BYK_ALIAS_STACK`
-（逗号分隔）交给子进程。下一层发现自己已经在链路上，就报错退出：
+所以调用链默认允许递归，但深度超过 32 层就会报错退出：
 
 ```text
-Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
+Error: alias call depth limit (32) exceeded: work@dev.a0 -> work@dev.a1 -> ... -> work@dev.loop
 ```
 
-报的是**完整链路**而不只是首尾两个名字，因为「谁绕回来的」才是要定位的东西。
-链路超过 32 层同样拦住：这一层兜底是给标记被清空的场景准备的（`env -i byk build`、
-外部包装器），标记传不下去，只能靠深度止损。
-
-刻意自调用（`FOO=1 byk build`、`sudo byk serve`）需要显式放行，两种写法等价：
-
-```json
-{
-  "build": {
-    "--cmd": "FOO=1 byk build",
-    "--recursive": true
-  }
-}
-```
-
-```bash
-BYK_ALLOW_RECURSION=1 byk build   # 临时全局放行
-```
-
-放行只取消「同一别名重入」这一项检查，深度上限照样生效。
-
-:::note
-`--recursive` 只对当前别名生效、不继承。`--mode: "silent"` 也压不住这条错误——
-它本来就是用来说明「命令为什么卡住」的。
-:::
+byk 把调用链以 `<文件 key>.<别名路径>` 的形式压进环境变量 `BYK_ALIAS_STACK`
+（逗号分隔）交给子进程，用于统计深度；不需要任何配置即可调用自身。
+`--mode: "silent"` 也压不住这条错误——它本来就是用来说明「命令为什么卡住」的。
 
 ### 描述文本
 

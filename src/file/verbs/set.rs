@@ -25,7 +25,6 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
         cwd: None,
         mode: None,
         description: None,
-        recursive: None,
         private: None,
         unset: Vec::new(),
     };
@@ -74,24 +73,6 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
                 }
                 parsed.paths.push(raw.to_string());
             }
-            "--recursive" => {
-                if parsed.recursive.is_some() {
-                    return Err(
-                        tr!("Duplicate option: --recursive", "重复的选项：--recursive").to_string(),
-                    );
-                }
-                parsed.recursive = Some(true);
-            }
-            "--no-recursive" => {
-                if parsed.recursive.is_some() {
-                    return Err(tr!(
-                        "Duplicate option: --no-recursive",
-                        "重复的选项：--no-recursive"
-                    )
-                    .to_string());
-                }
-                parsed.recursive = Some(false);
-            }
             "--private" => {
                 if parsed.private.is_some() {
                     return Err(
@@ -134,7 +115,6 @@ fn parse_args(args: &[String]) -> Result<SetArgs, String> {
         && parsed.cwd.is_none()
         && parsed.mode.is_none()
         && parsed.description.is_none()
-        && parsed.recursive.is_none()
         && parsed.private.is_none()
         && parsed.unset.is_empty()
     {
@@ -190,7 +170,6 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
             "cwd" => UnsetField::Cwd,
             "mode" => UnsetField::Mode,
             "desc" => UnsetField::Description,
-            "recursive" => UnsetField::Recursive,
             "" => {
                 return Err(tr!(
                     "Option --unset requires a field",
@@ -200,8 +179,8 @@ fn parse_unset(raw: &str) -> Result<Vec<UnsetField>, String> {
             }
             other => {
                 return Err(trf!(
-                    "Invalid unset field: {:?}\nAvailable: paths, cwd, mode, desc, recursive",
-                    "无法 unset 的字段：{:?}\n可选：paths, cwd, mode, desc, recursive",
+                    "Invalid unset field: {:?}\nAvailable: paths, cwd, mode, desc",
+                    "无法 unset 的字段：{:?}\n可选：paths, cwd, mode, desc",
                     other
                 ));
             }
@@ -225,8 +204,6 @@ fn is_metadata_option(word: &str) -> bool {
             | "--private"
             | "--no-private"
             | "--clone"
-            | "--recursive"
-            | "--no-recursive"
             | "--var"
             | "--unset"
     )
@@ -261,16 +238,7 @@ fn validate_mode(parsed: &SetArgs) -> Result<(), String> {
     if parsed.description.is_some() {
         return Err(tr!("--desc requires an alias key", "--desc 需要一个别名 key").to_string());
     }
-    if parsed.recursive.is_some() {
-        return Err(tr!(
-            "--recursive requires an alias key",
-            "--recursive 需要一个别名 key"
-        )
-        .to_string());
-    }
-    if parsed.unset.contains(&UnsetField::Description)
-        || parsed.unset.contains(&UnsetField::Recursive)
-    {
+    if parsed.unset.contains(&UnsetField::Description) {
         return Err(tr!(
             "File root supports only --unset cwd, mode, paths",
             "文件根只支持 --unset cwd、mode、paths"
@@ -287,7 +255,6 @@ fn validate_conflicts(parsed: &SetArgs) -> Result<(), String> {
             UnsetField::Cwd => parsed.cwd.is_some(),
             UnsetField::Mode => parsed.mode.is_some(),
             UnsetField::Description => parsed.description.is_some(),
-            UnsetField::Recursive => parsed.recursive.is_some(),
         };
         if conflict {
             return Err(tr!(
@@ -320,7 +287,6 @@ mod imp {
         Cwd,
         Mode,
         Description,
-        Recursive,
     }
 
     #[derive(Debug)]
@@ -331,7 +297,6 @@ mod imp {
         pub(crate) cwd: Option<String>,
         pub(crate) mode: Option<Mode>,
         pub(crate) description: Option<String>,
-        pub(crate) recursive: Option<bool>,
         pub(crate) private: Option<bool>,
         pub(crate) unset: Vec<UnsetField>,
     }
@@ -396,7 +361,7 @@ mod imp {
                 UnsetField::Paths => "--paths",
                 UnsetField::Cwd => "--cwd",
                 UnsetField::Mode => "--mode",
-                UnsetField::Description | UnsetField::Recursive => continue,
+                UnsetField::Description => continue,
             };
             object.remove(key);
         }
@@ -441,7 +406,6 @@ mod imp {
                 let wants_object = args.cwd.is_some()
                     || args.mode.is_some()
                     || args.description.is_some()
-                    || args.recursive == Some(true)
                     || args.private.is_some();
                 if wants_object {
                     let mut node = Map::new();
@@ -462,7 +426,6 @@ mod imp {
                         let has_metadata = args.cwd.is_some()
                             || args.mode.is_some()
                             || args.description.is_some()
-                            || args.recursive.is_some()
                             || args.private.is_some()
                             || !args.unset.is_empty();
                         if !has_metadata {
@@ -473,7 +436,6 @@ mod imp {
                             && args.cwd.is_none()
                             && args.mode.is_none()
                             && args.description.is_none()
-                            && args.recursive.is_none()
                             && args.private.is_none()
                         {
                             return Err(tr!(
@@ -511,7 +473,6 @@ mod imp {
         let has_metadata = args.cwd.is_some()
             || args.mode.is_some()
             || args.description.is_some()
-            || args.recursive.is_some()
             || args.private.is_some()
             || !args.unset.is_empty();
         match &args.cmd {
@@ -566,10 +527,10 @@ mod imp {
         args: &SetArgs,
         has_command: bool,
     ) -> Result<(), String> {
-        if !has_command && (args.description.is_some() || args.recursive.is_some()) {
+        if !has_command && args.description.is_some() {
             return Err(tr!(
-                "--desc and --recursive require a command; pass --cmd",
-                "--desc 和 --recursive 需要命令；请传 --cmd"
+                "--desc requires a command; pass --cmd",
+                "--desc 需要命令；请传 --cmd"
             )
             .to_string());
         }
@@ -586,13 +547,6 @@ mod imp {
         if let Some(description) = &args.description {
             node.insert("--desc".to_string(), Value::String(description.clone()));
         }
-        if let Some(recursive) = args.recursive {
-            if recursive {
-                node.insert("--recursive".to_string(), Value::Bool(true));
-            } else {
-                node.remove("--recursive");
-            }
-        }
         if let Some(private) = args.private {
             node.insert("--private".to_string(), Value::Bool(private));
         }
@@ -602,7 +556,6 @@ mod imp {
                 UnsetField::Cwd => "--cwd",
                 UnsetField::Mode => "--mode",
                 UnsetField::Description => "--desc",
-                UnsetField::Recursive => "--recursive",
             };
             node.remove(key);
         }
@@ -736,9 +689,6 @@ mod tests {
         let err = parse_args(&args(&["--desc", "x"])).unwrap_err();
         assert_eq!(err, "--desc requires an alias key");
 
-        let err = parse_args(&args(&["--recursive"])).unwrap_err();
-        assert_eq!(err, "--recursive requires an alias key");
-
         let err = parse_args(&args(&["--unset", "desc"])).unwrap_err();
         assert_eq!(err, "File root supports only --unset cwd, mode, paths");
     }
@@ -780,16 +730,8 @@ mod tests {
         let value = run_ok(
             &layout,
             &[
-                "build",
-                "--cmd",
-                "echo hi",
-                "--cwd",
-                "./web",
-                "--mode",
-                "silent",
-                "--desc",
+                "build", "--cmd", "echo hi", "--cwd", "./web", "--mode", "silent", "--desc",
                 "Build it",
-                "--recursive",
             ],
         );
 
@@ -797,7 +739,6 @@ mod tests {
         assert_eq!(value["build"]["--cwd"], json!("./web"));
         assert_eq!(value["build"]["--mode"], json!("silent"));
         assert_eq!(value["build"]["--desc"], json!("Build it"));
-        assert_eq!(value["build"]["--recursive"], json!(true));
     }
 
     #[test]
@@ -862,7 +803,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(err.contains("require a command"));
+        assert!(err.contains("requires a command"));
     }
 
     #[test]
@@ -909,20 +850,6 @@ mod tests {
         );
 
         let value = run_ok(&layout, &["build", "--unset", "mode"]);
-
-        assert_eq!(value["build"], json!("echo hi"));
-    }
-
-    #[test]
-    fn no_recursive_removes_field() {
-        let temp = tempfile::tempdir().unwrap();
-        let layout = test_layout(&temp);
-        prepare(
-            &layout,
-            r#"{"build":{"--cmd":"echo hi","--recursive":true}}"#,
-        );
-
-        let value = run_ok(&layout, &["build", "--no-recursive"]);
 
         assert_eq!(value["build"], json!("echo hi"));
     }
@@ -1091,9 +1018,6 @@ mod tests {
         let err =
             parse_args(&args(&["build", "--mode", "normal", "--mode", "silent"])).unwrap_err();
         assert!(err.starts_with("Duplicate option: --mode"));
-
-        let err = parse_args(&args(&["build", "--recursive", "--no-recursive"])).unwrap_err();
-        assert_eq!(err, "Duplicate option: --no-recursive");
     }
 
     #[test]

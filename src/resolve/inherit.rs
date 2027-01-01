@@ -18,14 +18,12 @@ pub(crate) fn apply_inherited(
             cwd,
             mode,
             description,
-            recursive,
         } => AliasValue::Meta {
             cmd,
             // 别名自己的 --cwd 优先，缺省才落回继承值
             cwd: cwd.or_else(|| inherited_cwd.map(String::from)),
             mode: mode.or(inherited_mode),
-            description, // --desc / --recursive 不继承，直接透传
-            recursive,
+            description, // --desc 不继承，直接透传
         },
         AliasValue::Str(cmd) => {
             // `Mode::Normal` 继承值就是默认态，没必要为此把纯字符串别名升级成 Meta
@@ -35,7 +33,6 @@ pub(crate) fn apply_inherited(
                     cwd: inherited_cwd.map(String::from),
                     mode: inherited_mode,
                     description: None,
-                    recursive: None,
                 }
             } else {
                 AliasValue::Str(cmd)
@@ -48,7 +45,6 @@ pub(crate) fn apply_inherited(
                     cwd: inherited_cwd.map(String::from),
                     mode: inherited_mode,
                     description: None,
-                    recursive: None,
                 }
             } else {
                 AliasValue::Exec(argv)
@@ -61,7 +57,6 @@ pub(crate) fn apply_inherited(
                     cwd: inherited_cwd.map(String::from),
                     mode: inherited_mode,
                     description: None,
-                    recursive: None,
                 }
             } else {
                 AliasValue::Sequence(paths)
@@ -151,7 +146,6 @@ mod tests {
             cwd: Some("/own".into()),
             mode: None,
             description: None,
-            recursive: None,
         };
         let result = apply_inherited(av, Some("/inherit"), None);
         match result {
@@ -169,7 +163,6 @@ mod tests {
             cwd: None,
             mode: None,
             description: None,
-            recursive: None,
         };
         let result = apply_inherited(av, Some("/inherit"), None);
         match result {
@@ -187,7 +180,6 @@ mod tests {
             cwd: None,
             mode: None,
             description: None,
-            recursive: None,
         };
         let result = apply_inherited(av, None, Some(Mode::Interactive));
         match result {
@@ -204,7 +196,6 @@ mod tests {
             cwd: None,
             mode: Some(Mode::Silent),
             description: None,
-            recursive: None,
         };
         let result = apply_inherited(av, None, Some(Mode::Interactive));
         match result {
@@ -221,7 +212,6 @@ mod tests {
             cwd: None,
             mode: Some(Mode::Normal),
             description: None,
-            recursive: None,
         };
         let result = apply_inherited(av, None, Some(Mode::Silent));
         match result {

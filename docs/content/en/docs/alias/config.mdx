@@ -34,7 +34,6 @@ type AliasObject = {
   "--cwd"?: string;
   "--mode"?: 'normal' | 'interactive' | 'silent';
   "--desc"?: AliasDesc;
-  "--recursive"?: boolean;
   "--private"?: boolean;
   "--clone"?: boolean;
   [key: string]: string | CommandArray | AliasDesc | AliasObject | boolean | undefined;
@@ -86,7 +85,6 @@ byk 开发 测试
 | `--cwd` | string | Working directory (inheritable) |
 | `--mode` | `'normal'` \| `'interactive'` \| `'silent'` | How to run the alias (inheritable), defaults to `normal` |
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
-| `--recursive` | boolean | Allow re-entering this alias on the call chain (not inheritable), defaults to `false` — see [Recursion Guard](#recursion-guard) |
 | `--private` | boolean | Keep this subtree out of the merged space, reachable only through a file address (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `--clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
 
@@ -367,38 +365,15 @@ The whole file stays quiet; only `deploy` asks for confirmation.
 Interactive and silent are the two extremes of one axis: interactive has to show what is about to run, so `silent` merely keeps byk quiet — it never skips a confirmation step. Reach for `interactive` when a command needs one.
 :::
 
-### Recursion Guard
+### Recursion and Depth Limit
 
-`--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow, only a process count that keeps climbing until the machine gives up.
-
-byk therefore leaves a trail on the call chain: before running an alias it pushes the matched alias as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process. A level that finds itself already on the chain reports and exits:
+`--cmd` is an arbitrary shell string, so it can invoke byk again — including resolving back to itself. Give the `add` alias a `--cmd` of `byk add` and every level re-expands the same alias; each level is its own process, so there is no stack to overflow. Recursion is therefore allowed by default, and execution stops with an error once the chain exceeds 32 levels:
 
 ```text
-Error: alias recursion detected: work@dev.build -> work@dev.release -> work@dev.build
+Error: alias call depth limit (32) exceeded: work@dev.a0 -> work@dev.a1 -> ... -> work@dev.loop
 ```
 
-The **whole chain** is printed, not just the endpoints — which level looped back is the thing worth locating. Chains deeper than 32 levels are stopped as well: that backstop exists for wrappers that scrub the environment (`env -i byk build`), where the trail cannot survive and depth is all that is left.
-
-Deliberate self-invocation (`FOO=1 byk build`, `sudo byk serve`) needs an explicit opt-in; these two are equivalent:
-
-```json
-{
-  "build": {
-    "--cmd": "FOO=1 byk build",
-    "--recursive": true
-  }
-}
-```
-
-```bash
-BYK_ALLOW_RECURSION=1 byk build   # temporary, alias domain
-```
-
-Opting in only disables the "same alias re-entered" check; the depth limit still applies.
-
-:::note
-`--recursive` applies to the current alias only and is not inherited. `--mode: "silent"` does not suppress this error either — explaining why a command hung is exactly what it is for.
-:::
+byk pushes the call chain as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK` environment variable (comma-separated) and hands it to the child process to track depth; no configuration is needed to call an alias from itself. `--mode: "silent"` does not suppress this error either — explaining why a command hung is exactly what it is for.
 
 ### Description Text
 

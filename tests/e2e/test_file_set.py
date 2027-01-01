@@ -39,7 +39,6 @@ def test_set_creates_meta_alias(runner):
         "silent",
         "--desc",
         "Build the web app",
-        "--recursive",
     )
 
     assert result.returncode == 0
@@ -49,7 +48,6 @@ def test_set_creates_meta_alias(runner):
             "--cwd": "./web",
             "--mode": "silent",
             "--desc": "Build the web app",
-            "--recursive": True,
         }
     }
 
@@ -106,17 +104,6 @@ def test_set_unset_collapses_back_to_string(runner):
     )
 
     result = runner.run("alias@ops.set", "build", "--unset", "mode")
-
-    assert result.returncode == 0
-    assert read(path) == {"build": "echo hi"}
-
-
-def test_set_no_recursive_removes_flag(runner):
-    path = runner.prepare_alias_json(
-        "ops", {"build": {"--cmd": "echo hi", "--recursive": True}}
-    )
-
-    result = runner.run("alias@ops.set", "build", "--no-recursive")
 
     assert result.returncode == 0
     assert read(path) == {"build": "echo hi"}
@@ -303,7 +290,6 @@ def test_set_root_rejects_alias_flags(runner):
     cases = [
         (("--cmd", "echo x"), "File root has no command"),
         (("--desc", "x"), "--desc requires an alias key"),
-        (("--recursive",), "--recursive requires an alias key"),
         (("--unset", "desc"), "File root supports only"),
     ]
     for extra, expected in cases:
@@ -393,8 +379,6 @@ def test_set_options_are_completed_with_descriptions(runner):
         "--cwd\tSet the working directory",
         "--mode\tSet the execution mode",
         "--desc\tSet the description",
-        "--recursive\tAllow re-entry on the call chain",
-        "--no-recursive\tRemove the recursive flag",
         "--private\tKeep this file or alias out of merged lookup",
         "--no-private\tExpose it to merged lookup again",
         "--unset\tRemove metadata fields",
@@ -412,8 +396,6 @@ def test_set_options_are_completed_after_key(runner):
         "--cwd",
         "--mode",
         "--desc",
-        "--recursive",
-        "--no-recursive",
         "--private",
         "--no-private",
         "--unset",
