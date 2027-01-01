@@ -170,6 +170,42 @@ def test_sequence_interactive_cancel_continues_to_next(runner):
     assert "after\n" in r.stdout
 
 
+def test_sequence_interactive_confirms_once_and_runs_all(runner):
+    runner.prepare_alias_json(
+        "seqconfirm",
+        {
+            "first": "echo ran-first",
+            "second": "echo ran-second",
+            "all": {"--cmd": [2, "first", "second"], "--mode": "interactive"},
+        },
+    )
+
+    r = runner.run("all", input="y")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("~ first\n~ second\n")
+    assert r.stdout.count("Proceed?") == 1
+    assert r.stdout.endswith("ran-first\nran-second\n")
+
+
+def test_sequence_interactive_cancel_skips_all_targets(runner):
+    runner.prepare_alias_json(
+        "seqcancel",
+        {
+            "first": "echo ran-first",
+            "second": "echo ran-second",
+            "all": {"--cmd": [2, "first", "second"], "--mode": "interactive"},
+        },
+    )
+
+    r = runner.run("all", input="n")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("~ first\n~ second\n")
+    assert r.stdout.count("Proceed?") == 1
+    assert "Cancelled" in r.stdout
+    assert "ran-first" not in r.stdout
+    assert "ran-second" not in r.stdout
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows 裸名查找只补 .exe")
 def test_sequence_child_missing_program_continues(runner):
     runner.prepare_alias_json(

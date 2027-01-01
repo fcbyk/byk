@@ -6,7 +6,7 @@
 use std::io::IsTerminal;
 use std::process::exit;
 
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::model::{Command, Mode, ResolvedAlias};
 use crate::utils::path::resolve_working_dir;
 use crate::utils::quote;
@@ -24,7 +24,7 @@ use self::placeholder::{collect_placeholders, resolve_exec_argv};
 
 use chain::{ChainError, ENV_ALLOW_RECURSION, env_truthy, inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
-use interactive::{execute_interactive_exec_impl, execute_interactive_impl};
+use interactive::{confirm_sequence, execute_interactive_exec_impl, execute_interactive_impl};
 use runner::{execute_direct_impl, run_exec, run_sequence};
 
 /// 执行别名命令。变量已在扫描期替换完，这里只剩参数占位符；`--mode` 决定怎么跑
@@ -114,6 +114,14 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
             }
         }
         Command::Sequence(paths) => {
+            if mode == Mode::Interactive {
+                // 整串确认：取消时一个目标都不跑（子进程自己的取消语义仍是继续下一步）
+                if !confirm_sequence(&paths) {
+                    println!("{}", tr!("\nCancelled", "\n已取消"));
+                    exit(0);
+                }
+                println!();
+            }
             run_sequence(&paths, &resolved.source, &alias_stack);
         }
     }

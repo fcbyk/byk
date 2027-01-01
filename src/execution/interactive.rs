@@ -222,6 +222,21 @@ fn confirm_execute() -> bool {
     }
 }
 
+/// 顺序执行别名的计划展示：每行一个目标路径，与交互模板的 `~` 前缀一致。
+fn format_sequence_plan(paths: &[String]) -> String {
+    paths
+        .iter()
+        .map(|path| format!("~ {}", path))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// 顺序执行别名的整串确认：列出全部步骤，再询问一次是否执行。
+pub(super) fn confirm_sequence(paths: &[String]) -> bool {
+    println!("{}", format_sequence_plan(paths));
+    confirm_execute()
+}
+
 /// 读取一个按键；终端下关闭行缓冲与回显，管道下从 stdin 读一个字节。
 fn read_key(interactive: bool) -> Option<char> {
     if interactive {
@@ -771,6 +786,14 @@ pub(super) fn execute_interactive_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sequence_plan_lists_each_target() {
+        let plan =
+            format_sequence_plan(&["git.查看本地标签".to_string(), "dev.fmt-check".to_string()]);
+        assert_eq!(plan, "~ git.查看本地标签\n~ dev.fmt-check");
+    }
+
     #[test]
     fn named_placeholder_valid() {
         assert!(is_named_placeholder("{name}"));
