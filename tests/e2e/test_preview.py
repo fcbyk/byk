@@ -92,7 +92,7 @@ def test_preview_private_alias(runner):
 
 
 def test_preview_conflict_is_a_json_string(runner, tmp_path):
-    runner.prepare_alias_json("g", '{"hello": "echo alias"}')
+    runner.prepare_alias_file("g", '{"hello": "echo alias"}')
     (tmp_path / "p.byk.json").write_text('{"hello": "echo local"}', encoding="utf-8")
 
     merged = runner.run(".preview", "hello", cwd=str(tmp_path))
@@ -117,7 +117,7 @@ def test_preview_miss_and_group_are_json_strings(runner):
 
     scoped_group = runner.run(".preview", "alias@r", "dev")
     assert scoped_group.returncode == 0, scoped_group.stderr
-    assert json.loads(scoped_group.stdout) == "Not an executable alias (group): dev"
+    assert json.loads(scoped_group.stdout) == "Not an executable alias (group): alias@r dev"
 
 
 def test_preview_missing_and_unloadable_file_are_json_strings(runner):

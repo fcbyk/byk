@@ -200,7 +200,7 @@ def test_set_missing_file_hints_init(runner):
 
     assert result.returncode == 1
     assert "File not found" in result.stderr
-    assert "alias@ops init" in result.stderr
+    assert "byk alias@ops.init" in result.stderr
 
 
 def test_set_invalid_json(runner):
@@ -377,7 +377,7 @@ def test_set_is_completed_with_description(runner):
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
-        "set\tCreate or update an alias"
+        "alias@ops.set\tCreate or update an alias"
     ]
 
 

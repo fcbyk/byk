@@ -444,7 +444,7 @@ def test_candidates_protocol_via_double_dash(runner):
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["completion\tmanage shell completion"]
+    assert result.stdout.splitlines() == [".completion\tmanage shell completion"]
 
 
 def test_candidates_double_dash_protects_a_help_like_word(runner):

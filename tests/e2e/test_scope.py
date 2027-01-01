@@ -151,7 +151,8 @@ def test_dotted_form_is_gone(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
     r = runner.run("alias@ops.build")
     assert r.returncode == 1
-    assert "Invalid file address" in r.stderr
+    assert 'Unknown method: "build"' in r.stderr
+    assert "Hint: to run an alias from this file, use alias@ops <key>" in r.stderr
 
 
 def test_address_child_keys_are_completed(runner):

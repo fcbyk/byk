@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-use crate::file::spec::invalid_stem_message;
 use crate::i18n::tr;
 use crate::model::{PathLayout, Scope};
+use crate::resolve::invalid_stem_message;
 use crate::resolve::validate_filename;
 
 pub(crate) fn run(

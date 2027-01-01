@@ -171,7 +171,7 @@ def test_zh_covers_help_pages_and_diagnostics(runner):
 
     r = runner.run("alias@ops.help")
     assert r.returncode == 0, r.stderr
-    assert "用法: byk alias@ops.<命令> [选项] [参数]..." in r.stdout
+    assert "用法: byk alias@ops.<方法> [选项] [参数]..." in r.stdout
 
     r = runner.run("alias@ops.set", "-h")
     assert r.returncode == 0, r.stderr

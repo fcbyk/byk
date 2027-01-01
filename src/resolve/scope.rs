@@ -19,7 +19,7 @@ pub(crate) fn parse_scope(_layout: &PathLayout, value: &str) -> Option<(Scope, S
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
-/// 文件地址解析失败时的报错：区分未知域与格式错误。
+/// 文件地址解析失败时的报错：区分未知域、非法文件名与格式错误。
 pub(crate) fn scope_error(_layout: &PathLayout, value: &str) -> String {
     if let Some(head) = crate::model::domain::unknown_prefix(value) {
         return trf!(
@@ -29,10 +29,24 @@ pub(crate) fn scope_error(_layout: &PathLayout, value: &str) -> String {
             crate::model::domain::tokens()
         );
     }
+    if let Some((_scope, stem)) = crate::model::domain::parse(value)
+        && !validate_filename(stem)
+    {
+        return invalid_stem_message(stem);
+    }
     trf!(
         "Invalid file address: {} (expected DOMAIN@NAME, e.g. work@hello)",
         "无效文件地址：{}（应为 DOMAIN@NAME，例如 work@hello）",
         value
+    )
+}
+
+/// 新手写错文件名的报错：文件地址与方法共用同一句提示。
+pub(crate) fn invalid_stem_message(stem: &str) -> String {
+    trf!(
+        "Invalid file name: {:?}\nHint: file name may contain only ASCII letters, digits, `-`, `_`, or CJK ideographs",
+        "文件名无效：{:?}\n提示：文件名只能包含 ASCII 字母、数字、`-`、`_` 或中日韩表意文字",
+        stem
     )
 }
 
@@ -243,4 +257,22 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
 
 fn split_file_key<'a>(_layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
     crate::model::domain::parse(file_key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn layout() -> PathLayout {
+        PathLayout::from_dirs(PathBuf::from("/root"), PathBuf::from("/root/alias"))
+    }
+
+    #[test]
+    fn scope_error_separates_unknown_domain_invalid_name_and_bad_address() {
+        let layout = layout();
+        assert!(scope_error(&layout, "nope@ops").starts_with("Unknown domain: nope"));
+        assert!(scope_error(&layout, "work@a/b").starts_with("Invalid file name: \"a/b\""));
+        assert!(scope_error(&layout, "@ops").starts_with("Invalid file address: @ops"));
+    }
 }

@@ -59,7 +59,9 @@ def test_path_is_completed_with_description(runner):
     result = runner.run(".completion", "candidates", "--with-descriptions", "alias@ops.p")
 
     assert result.returncode == 0
-    assert result.stdout.splitlines() == ["path\tPrint this alias file's absolute path"]
+    assert result.stdout.splitlines() == [
+        "alias@ops.path\tPrint this alias file's absolute path"
+    ]
 
 
 def test_preview_reports_path_as_not_an_alias(runner):

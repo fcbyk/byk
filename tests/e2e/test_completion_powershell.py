@@ -106,7 +106,7 @@ def test_completes_builtin_commands_after_dot(runner):
     ]
     assert complete(runner, "byk .h", field="ToolTip") == [
         "manage the alias integrity hash lock",
-        "show the builtin commands",
+        "show help topics (commands and concepts)",
     ]
 
 

@@ -110,4 +110,4 @@ def test_is_completed_with_description(runner, tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["list\tlist aliases in the merge space"]
+    assert result.stdout.splitlines() == [".list\tlist aliases in the merge space"]

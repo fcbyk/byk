@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::file::io::path::target_path;
-use crate::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
+use crate::resolve::invalid_stem_message;
 use crate::resolve::validate_filename;
 use crate::utils::path::{canonical, expand_home};
 

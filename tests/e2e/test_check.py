@@ -258,7 +258,7 @@ def test_check_is_completed_with_description(runner, tmp_path):
     )
 
     assert result.returncode == 0
-    assert result.stdout.splitlines() == ["check\tcheck alias files for problems"]
+    assert result.stdout.splitlines() == [".check\tcheck alias files for problems"]
 
 
 def test_check_help_lists_its_own_options(runner, tmp_path):

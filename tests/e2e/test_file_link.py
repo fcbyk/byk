@@ -258,7 +258,7 @@ def test_link_is_completed_with_description(runner):
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
-        "link\tPoint this file at another alias file"
+        "alias@ops.link\tPoint this file at another alias file"
     ]
 
 

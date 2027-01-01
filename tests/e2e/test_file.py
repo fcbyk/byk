@@ -87,9 +87,9 @@ def test_file_help_prints_the_command_table(runner):
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert "Usage: byk alias@ops.<command> [OPTIONS] [ARGS]..." in result.stdout
-    assert "Options:" in result.stdout
-    assert "Commands:" in result.stdout
+    assert "Methods for this alias file." in result.stdout
+    assert "Usage: byk alias@ops.<method> [OPTIONS] [ARGS]..." in result.stdout
+    assert "Methods:" in result.stdout
     assert any(line.startswith("  init ") for line in result.stdout.splitlines())
     assert "Alias not found" not in result.stderr
 
@@ -111,8 +111,9 @@ def test_bare_file_token_runs_nothing(runner):
 
     result = runner.run("alias@ops")
 
-    assert result.returncode == 1
-    assert "Alias not found: alias@ops" in result.stderr
+    assert result.returncode == 0
+    assert "Usage: byk alias@ops [SUB_ALIAS]... [ARGS]..." in result.stdout
+    assert "  build  echo build" in result.stdout
 
 
 def test_help_flags_match_the_bare_form(runner):

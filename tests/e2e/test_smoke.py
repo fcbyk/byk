@@ -53,7 +53,12 @@ def listed_commands(output):
     """`Aliases:` 段里排在最左那一列的名字"""
     lines = output.splitlines()
     idx = first_line_starting_with(lines, "Aliases:")
-    return [line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()]
+    names = []
+    for line in lines[idx + 1 :]:
+        if not line.strip():
+            break
+        names.append(line.strip().split("  ")[0])
+    return names
 
 
 def test_command_section_lists_aliases_only(runner, tmp_path):

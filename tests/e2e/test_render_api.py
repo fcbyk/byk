@@ -44,13 +44,16 @@ def test_dashboard_lists_nested_groups(runner, tmp_path):
     lines = r.stdout.splitlines()
     idx = lines.index("Aliases:")
     # 内置命令与别名按名字混排，列宽由最长的那一列决定
-    listed = [
-        line.strip().split("  ")[0] for line in lines[idx + 1 :] if line.strip()
-    ]
+    section = []
+    for line in lines[idx + 1 :]:
+        if not line.strip():
+            break
+        section.append(line)
+    listed = [line.strip().split("  ")[0] for line in section]
     # 内置命令不在这一页：别名段就是合并空间
     assert listed == ["dev"]
     # 分组只占一行：子层一个都不单独出现
-    assert not any("build" in line for line in lines[idx + 1 :]), "分组摘要独占一行"
+    assert not any("build" in line for line in section), "分组摘要独占一行"
     assert "Alias group #1" in r.stdout
     assert "#cmd" not in r.stdout
 
@@ -118,8 +121,8 @@ def test_paths_bare_skips_empty_file_sections(runner, tmp_path):
     separator = "-" * 27
     assert sum(line == separator for line in lines) == 1
     assert not any(line.startswith("work@") for line in lines)
-    assert lines[3] == separator
-    assert lines[4].startswith("alias@g: ")
+    assert lines[2] == separator
+    assert lines[3].startswith("alias@g: ")
 
 
 def test_paths_single_target(runner, tmp_path):
@@ -304,7 +307,7 @@ def test_api_complete_with_descriptions_file_methods(runner):
         "alias@ops.clone\tCopy a local or remote alias file into this file",
         "alias@ops.merge\tMerge another alias file's top-level aliases into this file",
         "alias@ops.link\tPoint this file at another alias file",
-        "alias@ops.help\tShow help for this alias file or a command",
+        "alias@ops.help\tShow help for this alias file or a method",
     ]
 
 
@@ -437,10 +440,10 @@ def test_api_complete_builtin_verbs(runner):
 
 
 def test_api_complete_builtin_names_have_descriptions(runner):
-    r = runner.run(".completion", "candidates", "--with-descriptions", ".fi")
+    r = runner.run(".completion", "candidates", "--with-descriptions", ".ch")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
-        "file\tedit alias files"
+        ".check\tcheck alias files for problems"
     ]
 
 

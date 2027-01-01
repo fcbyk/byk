@@ -91,9 +91,9 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     r = runner.run(".hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Integrity verification failed!" in r.stdout
-    assert "Modified:\n  - alias: ops.byk.json" in r.stdout
-    assert "Deleted:\n  - alias: old.byk.json" in r.stdout
-    assert "Added:\n  - alias: new.byk.json" in r.stdout
+    assert "Modified:\n  - ops.byk.json" in r.stdout
+    assert "Deleted:\n  - old.byk.json" in r.stdout
+    assert "Added:\n  - new.byk.json" in r.stdout
     assert "Execution aborted." not in r.stdout
     assert "Expected total: " in r.stdout
     assert "Current total: " in r.stdout
@@ -307,8 +307,8 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     r = runner.run(".hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Integrity verification failed!" in r.stdout
-    assert "Modified:\n  - alias: ops.byk.json" in r.stdout
-    assert "  - alias: other.byk.json" in r.stdout
+    assert "Modified:\n  - ops.byk.json" in r.stdout
+    assert "  - other.byk.json" in r.stdout
 
     r = runner.run(".hash", "lock", "--new", "--yes")
     assert r.returncode == 0, r.stderr
