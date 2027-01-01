@@ -10,7 +10,6 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::domain::{DEFAULT_DOMAIN, DOMAINS_KEY, Domains};
 use crate::i18n::trf;
 use schema::Target;
 
@@ -96,40 +95,10 @@ impl Config {
         self.warning.as_deref()
     }
 
-    pub(crate) fn raw(&self) -> &Map<String, Value> {
-        &self.object
-    }
-
     /// 一个地址的当前值；组不是值，会报错并列出子项。
-    pub(crate) fn shown(&self, target: &Target, domains: &Domains) -> Result<Shown, String> {
+    pub(crate) fn shown(&self, target: &Target) -> Result<Shown, String> {
         match target {
             Target::Leaf { segments, leaf } => Ok(self.shown_leaf(target, segments, leaf)),
-            Target::Field { name, field, .. } => self.shown_field(name, field, domains),
-            Target::Entry { name, .. } => {
-                let Some(domain) = domains.get(name) else {
-                    return Err(unknown_domain(name));
-                };
-                let value = entry_json(domain);
-                Ok(Shown {
-                    value: value.to_string(),
-                    json: value,
-                    is_default: self.entry(name).is_none(),
-                    warning: None,
-                })
-            }
-            Target::Map { .. } => {
-                let mut object = Map::new();
-                for domain in domains.iter() {
-                    object.insert(domain.name.clone(), entry_json(domain));
-                }
-                let value = Value::Object(object);
-                Ok(Shown {
-                    value: value.to_string(),
-                    json: value,
-                    is_default: false,
-                    warning: None,
-                })
-            }
             Target::Group { children, .. } => {
                 let names: Vec<String> = children
                     .iter()
@@ -146,67 +115,18 @@ impl Config {
     }
 
     /// 校验并写入；返回规范化后的展示形式。
-    pub(crate) fn set(
-        &mut self,
-        target: &Target,
-        raw: &str,
-        domains: &Domains,
-    ) -> Result<String, String> {
+    pub(crate) fn set(&mut self, target: &Target, raw: &str) -> Result<String, String> {
         if !self.usable {
             return Err(self.cannot_write());
         }
         match target {
             Target::Leaf { segments, leaf } => {
                 let value = leaf
-                    .kind
                     .parse(raw)
                     .map_err(|expected| invalid_value(target, raw, &expected))?;
                 self.insert(segments, value.clone())?;
-                Ok(leaf.kind.render(&value))
+                Ok(leaf.render(&value))
             }
-            Target::Field {
-                segments,
-                name,
-                field,
-            } => {
-                let value = field
-                    .kind
-                    .parse(raw)
-                    .map_err(|expected| invalid_value(target, raw, &expected))?;
-                if field.name == "path" {
-                    let path = value.as_str().unwrap_or_default();
-                    if !Path::new(path).is_dir() {
-                        return Err(trf!(
-                            "Not a directory: {}\nHint: the root must already exist",
-                            "不是目录：{}\n提示：根目录必须已经存在",
-                            path
-                        ));
-                    }
-                }
-                if field.name == "merge" && name == DEFAULT_DOMAIN && value == Value::Bool(false) {
-                    return Err(trf!(
-                        "The default domain {:?} always joins bare lookups\nHint: only `path` applies to it",
-                        "默认域 {:?} 总是参与裸调用\n提示：它只认 `path` 字段",
-                        name
-                    ));
-                }
-                self.insert(segments, value.clone())?;
-                self.materialize_path(name, domains);
-                self.tidy(name);
-                Ok(field.kind.render(&value))
-            }
-            Target::Entry { .. } => Err(trf!(
-                "{} is a domain, not a value\nHint: address one of its fields, e.g. {}.path",
-                "{} 是域，不是单个值\n提示：请指定它的字段，例如 {}.path",
-                target.path(),
-                target.path()
-            )),
-            Target::Map { .. } => Err(trf!(
-                "{} is a collection, not a value\nHint: address one domain, e.g. {}.proj.path",
-                "{} 是域集合，不是单个值\n提示：请指定其中一个域，例如 {}.proj.path",
-                target.path(),
-                target.path()
-            )),
             Target::Group { children, .. } => {
                 let names: Vec<String> = children
                     .iter()
@@ -230,56 +150,14 @@ impl Config {
         match target {
             Target::Leaf { segments, leaf } => {
                 self.remove(segments);
-                let default = leaf.kind.default_value(leaf.default);
+                let default = leaf.default_value();
                 Ok(trf!(
                     "{} = {} (default)",
                     "{} = {}（默认）",
                     target.path(),
-                    leaf.kind.render(&default)
+                    leaf.render(&default)
                 ))
             }
-            Target::Field {
-                segments,
-                name,
-                field,
-            } => {
-                if field.name == "path" {
-                    return Err(trf!(
-                        "domains.{0}.path is required\nHint: `unset domains.{0}` resets the whole domain",
-                        "domains.{0}.path 是必需字段\n提示：用 `unset domains.{0}` 注销整个域",
-                        name
-                    ));
-                }
-                if field.name == "merge" && name == DEFAULT_DOMAIN {
-                    return Err(trf!(
-                        "The default domain {:?} always joins bare lookups\nHint: only `path` applies to it",
-                        "默认域 {:?} 总是参与裸调用\n提示：它只认 `path` 字段",
-                        name
-                    ));
-                }
-                self.remove(segments);
-                self.tidy(name);
-                let default = if field.name == "merge" { "false" } else { "0" };
-                let default = field.kind.default_value(default);
-                Ok(trf!(
-                    "{} = {} (default)",
-                    "{} = {}（默认）",
-                    target.path(),
-                    field.kind.render(&default)
-                ))
-            }
-            Target::Entry { segments, .. } => {
-                if self.remove(segments) {
-                    Ok(trf!("Removed {}", "已移除 {}", target.path()))
-                } else {
-                    Ok(trf!("{} was not configured", "{} 未配置", target.path()))
-                }
-            }
-            Target::Map { .. } => Err(trf!(
-                "{} is a collection\nHint: `unset domains.<name>` removes one domain",
-                "{} 是域集合\n提示：用 `unset domains.<name>` 移除其中一个域",
-                target.path()
-            )),
             Target::Group { children, .. } => {
                 let names: Vec<String> = children
                     .iter()
@@ -327,27 +205,11 @@ impl Config {
         self.object.remove("lock").is_some()
     }
 
-    /// 设置里的 `domains` 子树；缺省为空对象，读不懂的整份设置报错。
-    pub(crate) fn domains_subtree(&self) -> Result<Value, String> {
-        if !self.usable {
-            return Err(trf!(
-                "{} cannot be read as a JSON object",
-                "{} 无法按 JSON 对象读取",
-                self.path.display()
-            ));
-        }
-        Ok(self
-            .object
-            .get(super::domain::DOMAINS_KEY)
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Map::new())))
-    }
-
     /// 文件里所有读不懂的值，各配一行警告。
-    pub(crate) fn value_warnings(&self, domains: &Domains) -> Vec<String> {
+    pub(crate) fn value_warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
         for (_, target) in schema::leaves() {
-            if let Ok(shown) = self.shown(&target, domains)
+            if let Ok(shown) = self.shown(&target)
                 && let Some(warning) = shown.warning
             {
                 warnings.push(warning);
@@ -362,25 +224,25 @@ impl Config {
         segments: &[String],
         leaf: &'static schema::Leaf,
     ) -> Shown {
-        let default = leaf.kind.default_value(leaf.default);
+        let default = leaf.default_value();
         let Some(stored) = lookup(&self.object, segments) else {
             return Shown {
-                value: leaf.kind.render(&default),
+                value: leaf.render(&default),
                 json: default,
                 is_default: true,
                 warning: None,
             };
         };
 
-        match leaf.kind.read(stored) {
+        match leaf.read(stored) {
             Ok(value) => Shown {
-                value: leaf.kind.render(&value),
+                value: leaf.render(&value),
                 json: value,
                 is_default: false,
                 warning: None,
             },
             Err(_) => Shown {
-                value: leaf.kind.render(&default),
+                value: leaf.render(&default),
                 json: default.clone(),
                 is_default: true,
                 warning: Some(trf!(
@@ -388,46 +250,10 @@ impl Config {
                     "警告：{} 的值无效：{}；改用默认值（{}）",
                     target.path(),
                     stored,
-                    leaf.kind.render(&default)
+                    leaf.render(&default)
                 )),
             },
         }
-    }
-
-    fn shown_field(
-        &self,
-        name: &str,
-        field: &'static schema::Field,
-        domains: &Domains,
-    ) -> Result<Shown, String> {
-        let Some(domain) = domains.get(name) else {
-            return Err(unknown_domain(name));
-        };
-        // 字符串简写等同于只写了 `path`
-        let present = match self.entry(name) {
-            Some(Value::String(_)) => field.name == "path",
-            Some(Value::Object(map)) => map.contains_key(field.name),
-            _ => false,
-        };
-
-        let (value, json) = match field.name {
-            "path" => (
-                domain.root.display().to_string(),
-                Value::String(domain.root.to_string_lossy().into_owned()),
-            ),
-            "merge" => (
-                if domain.merge { "true" } else { "false" }.to_string(),
-                Value::Bool(domain.merge),
-            ),
-            _ => unreachable!("domain fields are path and merge"),
-        };
-
-        Ok(Shown {
-            value,
-            json,
-            is_default: !present,
-            warning: None,
-        })
     }
 
     /// 一次只改一个键，其余字段原样留着。
@@ -442,17 +268,6 @@ impl Config {
             let entry = current
                 .entry(segment.clone())
                 .or_insert_with(|| Value::Object(Map::new()));
-
-            // `"proj": "/path"` 的简写：只给了根，先补成对象再往下写
-            if let Value::String(path) = entry
-                && index == 1
-                && segments[0] == DOMAINS_KEY
-            {
-                let mut fields = Map::new();
-                fields.insert("path".to_string(), Value::String(std::mem::take(path)));
-                *entry = Value::Object(fields);
-            }
-
             current = entry.as_object_mut().ok_or_else(|| {
                 trf!(
                     "{:?} must be a JSON object in the settings file; fix it first",
@@ -469,59 +284,13 @@ impl Config {
         remove_in(&mut self.object, segments)
     }
 
-    /// alias 的根有默认值：只写别的字段时，把生效的根补进去，条目才是完整的。
-    fn materialize_path(&mut self, name: &str, domains: &Domains) {
-        let Some(domain) = domains.get(name) else {
-            return;
-        };
-        let Some(entry) = self
-            .object
-            .get_mut(DOMAINS_KEY)
-            .and_then(Value::as_object_mut)
-            .and_then(|domains| domains.get_mut(name))
-            .and_then(Value::as_object_mut)
-        else {
-            return;
-        };
-        entry
-            .entry("path".to_string())
-            .or_insert_with(|| Value::String(domain.root.to_string_lossy().into_owned()));
-    }
-
-    /// 写完之后收敛成规范形式：alias 永远带 `merge: true`，其余不写 `merge: false`。
-    fn tidy(&mut self, name: &str) {
-        let Some(entry) = self
-            .object
-            .get_mut(DOMAINS_KEY)
-            .and_then(Value::as_object_mut)
-            .and_then(|domains| domains.get_mut(name))
-            .and_then(Value::as_object_mut)
-        else {
-            return;
-        };
-
-        if name == DEFAULT_DOMAIN {
-            entry.insert("merge".to_string(), Value::Bool(true));
-        } else if matches!(entry.get("merge"), Some(Value::Bool(false))) {
-            entry.remove("merge");
-        }
-    }
-
-    fn entry(&self, name: &str) -> Option<&Value> {
-        self.object.get(DOMAINS_KEY)?.as_object()?.get(name)
-    }
-
     pub(crate) fn text(&self, path: &str) -> Option<String> {
         let leaf = schema::static_leaf(path)?;
         let segments: Vec<String> = path.split('.').map(str::to_string).collect();
         let stored = lookup(&self.object, &segments)?;
-        leaf.kind
-            .read(stored)
-            .ok()
-            .map(|value| leaf.kind.render(&value))
+        leaf.read(stored).ok().map(|value| leaf.render(&value))
     }
 
-    /// 静态叶子的有效值：缺键、手写的值读不懂，都给默认值。
     fn cannot_write(&self) -> String {
         trf!(
             "{} cannot be read as a JSON object\nHint: fix or delete it before changing settings",
@@ -529,16 +298,6 @@ impl Config {
             self.path.display()
         )
     }
-}
-
-fn entry_json(domain: &super::Domain) -> Value {
-    let mut object = Map::new();
-    object.insert(
-        "path".to_string(),
-        Value::String(domain.root.to_string_lossy().into_owned()),
-    );
-    object.insert("merge".to_string(), Value::Bool(domain.merge));
-    Value::Object(object)
 }
 
 fn lookup<'a>(object: &'a Map<String, Value>, segments: &[String]) -> Option<&'a Value> {
@@ -584,18 +343,10 @@ fn invalid_value(target: &Target, raw: &str, expected: &str) -> String {
     )
 }
 
-fn unknown_domain(name: &str) -> String {
-    trf!(
-        "Unknown domain: {:?}\nHint: `byk .config list` shows what is registered",
-        "未知域：{:?}\n提示：用 `byk .config list` 查看已登记的域",
-        name
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::PathLayout;
-    use super::schema::{Intent, resolve};
+    use super::schema::resolve;
     use super::*;
     use serde_json::json;
     use std::path::PathBuf;
@@ -614,18 +365,16 @@ mod tests {
 
     fn set(root: &Path, path: &str, value: &str) -> Result<String, String> {
         let layout = layout(root);
-        // 已登记的域直接改；没登记的先按 `--new` 建
-        let target = resolve(path, layout.domains(), Intent::Write { create: false })
-            .or_else(|_| resolve(path, layout.domains(), Intent::Write { create: true }))?;
+        let target = resolve(path)?;
         let mut config = Config::load(&layout.config_path());
-        let rendered = config.set(&target, value, layout.domains())?;
+        let rendered = config.set(&target, value)?;
         persist(&config, root);
         Ok(rendered)
     }
 
     fn unset(root: &Path, path: &str) -> Result<String, String> {
         let layout = layout(root);
-        let target = resolve(path, layout.domains(), Intent::Read)?;
+        let target = resolve(path)?;
         let mut config = Config::load(&layout.config_path());
         let note = config.unset(&target)?;
         persist(&config, root);
@@ -656,8 +405,8 @@ mod tests {
 
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
-        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
-        let shown = config.shown(&target, layout.domains()).unwrap();
+        let target = resolve("net.github").unwrap();
+        let shown = config.shown(&target).unwrap();
         assert_eq!(shown.value, "ghproxy");
         assert!(!shown.is_default);
     }
@@ -668,8 +417,8 @@ mod tests {
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
 
-        let target = resolve("net.github", layout.domains(), Intent::Read).unwrap();
-        let shown = config.shown(&target, layout.domains()).unwrap();
+        let target = resolve("net.github").unwrap();
+        let shown = config.shown(&target).unwrap();
         assert_eq!(shown.value, "direct");
         assert!(shown.is_default);
     }
@@ -711,108 +460,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_domain_is_created_by_its_path() {
-        let (_temp, root) = fixture();
-        let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
-
-        set(&root, "domains.proj.path", proj.to_str().unwrap()).unwrap();
-
-        assert_eq!(
-            read(&root)["domains"]["proj"],
-            json!({"path": proj.to_string_lossy()})
-        );
-
-        // 不参与合并、优先级 0 都不写进文件
-        assert!(read(&root)["domains"]["proj"].get("merge").is_none());
-    }
-
-    #[test]
-    fn unsetting_a_domain_removes_it_and_the_empty_map() {
-        let (_temp, root) = fixture();
-        let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
-        set(&root, "domains.proj.path", proj.to_str().unwrap()).unwrap();
-
-        assert_eq!(
-            unset(&root, "domains.proj").unwrap(),
-            "Removed domains.proj"
-        );
-        assert_eq!(read(&root), json!({}));
-        assert_eq!(
-            unset(&root, "domains.proj").unwrap_err(),
-            "Unknown domain: \"proj\"\nHint: `byk .config list` shows what is registered"
-        );
-    }
-
-    #[test]
-    fn the_default_domain_writes_merge_true_and_can_be_reset() {
-        let (_temp, root) = fixture();
-
-        set(&root, "domains.alias.merge", "true").unwrap();
-        let entry = read(&root)["domains"]["alias"].clone();
-        assert_eq!(entry["merge"], json!(true));
-        assert_eq!(entry["path"], json!(root.join("alias").to_string_lossy()));
-
-        // 回默认：删掉整条，注册表重建后回到内置根
-        unset(&root, "domains.alias").unwrap();
-        assert!(read(&root).get("domains").is_none());
-        let layout = layout(&root);
-        let alias = layout.domains().get("alias").unwrap();
-        assert_eq!(alias.root, root.join("alias"));
-        assert!(alias.merge);
-    }
-
-    #[test]
-    fn unsetting_merge_drops_the_field() {
-        let (_temp, root) = fixture();
-        let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
-        set(&root, "domains.proj.path", proj.to_str().unwrap()).unwrap();
-        set(&root, "domains.proj.merge", "true").unwrap();
-
-        unset(&root, "domains.proj.merge").unwrap();
-
-        assert_eq!(
-            read(&root)["domains"]["proj"],
-            json!({"path": proj.to_string_lossy()})
-        );
-    }
-
-    #[test]
-    fn the_path_of_a_domain_cannot_be_unset() {
-        let (_temp, root) = fixture();
-        let error = unset(&root, "domains.alias.path").unwrap_err();
-        assert!(error.contains("path is required"), "{error}");
-    }
-
-    #[test]
-    fn the_default_domain_cannot_leave_bare_lookups() {
-        let (_temp, root) = fixture();
-        let error = set(&root, "domains.alias.merge", "false").unwrap_err();
-        assert!(error.contains("always joins bare lookups"), "{error}");
-    }
-
-    #[test]
-    fn a_string_shorthand_becomes_an_object_when_a_field_is_written() {
-        let (_temp, root) = fixture();
-        let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
-        fs::write(
-            config_file(&root),
-            json!({"domains": {"proj": proj.to_string_lossy()}}).to_string(),
-        )
-        .unwrap();
-
-        set(&root, "domains.proj.merge", "true").unwrap();
-
-        assert_eq!(
-            read(&root)["domains"]["proj"],
-            json!({"path": proj.to_string_lossy(), "merge": true})
-        );
-    }
-
-    #[test]
     fn unknown_keys_survive_every_write() {
         let (_temp, root) = fixture();
         fs::write(
@@ -820,19 +467,18 @@ mod tests {
             json!({
                 "future": {"key": 1},
                 "net": {"github": "direct", "note": "keep me"},
-                "domains": {"proj": {"path": "/tmp", "extra": true}}
+                "domains": {"proj": {"path": "/tmp"}}
             })
             .to_string(),
         )
         .unwrap();
 
         set(&root, "net.github", "ghproxy").unwrap();
-        set(&root, "domains.proj.merge", "true").unwrap();
 
         let after = read(&root);
         assert_eq!(after["future"]["key"], json!(1));
         assert_eq!(after["net"]["note"], json!("keep me"));
-        assert_eq!(after["domains"]["proj"]["extra"], json!(true));
+        assert_eq!(after["domains"]["proj"]["path"], json!("/tmp"));
     }
 
     #[test]
@@ -841,27 +487,9 @@ mod tests {
         let layout = layout(&root);
         let config = Config::load(&layout.config_path());
 
-        let target = resolve("net", layout.domains(), Intent::Read).unwrap();
-        let error = config.shown(&target, layout.domains()).unwrap_err();
+        let target = resolve("net").unwrap();
+        let error = config.shown(&target).unwrap_err();
         assert!(error.contains("net is a group"), "{error}");
         assert!(error.contains("net.github"), "{error}");
-    }
-
-    #[test]
-    fn domains_render_as_json_for_scripting() {
-        let (_temp, root) = fixture();
-        let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
-        set(&root, "domains.proj.path", proj.to_str().unwrap()).unwrap();
-
-        let layout = layout(&root);
-        let config = Config::load(&layout.config_path());
-        let target = resolve("domains", layout.domains(), Intent::Read).unwrap();
-        let shown = config.shown(&target, layout.domains()).unwrap();
-        let value: Value = serde_json::from_str(&shown.value).unwrap();
-
-        assert_eq!(value["proj"]["path"], json!(proj.to_string_lossy()));
-        assert_eq!(value["proj"]["merge"], json!(false));
-        assert_eq!(value["alias"]["merge"], json!(true));
     }
 }

@@ -110,13 +110,6 @@ fn diff_text(diff: &Diff) -> String {
     if let Some(section) = diff_section(tr!("Added", "已新增"), &diff.added) {
         sections.push(section);
     }
-    if diff.config_changed {
-        let mut section = tr!("Config:\n  - domains", "配置:\n  - domains").to_string();
-        if let Some(error) = &diff.config_error {
-            section.push_str(&trf!(" ({})", "（{}）", error));
-        }
-        sections.push(section);
-    }
     if sections.is_empty() && diff.total_mismatch {
         sections.push(tr!("Total:\n  - hash mismatch", "总计:\n  - 哈希不匹配").to_string());
     }
@@ -136,28 +129,23 @@ fn verified_info(verified: &Verified) -> String {
         "锁文件: {}（与 byk.config.json 匹配）\n",
         verified.lock_file_hash
     ));
-    output.push_str(&trf!("Config: {}\n", "配置: {}\n", verified.lock.config));
-    output.push_str(tr!("Domains:\n", "域:\n"));
-    for (domain, files) in &verified.lock.domains {
-        if files.is_empty() {
-            output.push_str(&trf!("  {}: (no files)\n", "  {}: （无文件）\n", domain));
-            continue;
-        }
-        output.push_str(&format!("  {}:\n", domain));
-        for (filename, record) in files {
-            match record {
-                FileRecord::Hash(hash) => {
-                    output.push_str(&format!("    {filename}  {hash}\n"));
-                }
-                FileRecord::Link {
-                    file,
-                    target,
-                    target_hash,
-                } => {
-                    output.push_str(&format!(
-                        "    {filename}  {file} -> {target} ({target_hash})\n"
-                    ));
-                }
+    output.push_str(tr!("Files:\n", "文件:\n"));
+    if verified.lock.files.is_empty() {
+        output.push_str(tr!("  (no files)\n", "  （无文件）\n"));
+    }
+    for (filename, record) in &verified.lock.files {
+        match record {
+            FileRecord::Hash(hash) => {
+                output.push_str(&format!("  {filename}  {hash}\n"));
+            }
+            FileRecord::Link {
+                file,
+                target,
+                target_hash,
+            } => {
+                output.push_str(&format!(
+                    "  {filename}  {file} -> {target} ({target_hash})\n"
+                ));
             }
         }
     }
@@ -206,9 +194,6 @@ fn diff_summary(diff: &Diff) -> String {
     }
     if !diff.added.is_empty() {
         parts.push(trf!("{} added", "{} 个已新增", diff.added.len()));
-    }
-    if diff.config_changed {
-        parts.push(tr!("domain config changed", "域配置已变更").to_string());
     }
     if parts.is_empty() && diff.total_mismatch {
         parts.push(tr!("total hash mismatch", "总哈希不匹配").to_string());
@@ -290,39 +275,25 @@ pub(crate) fn scope_block(result: &ScopeCheck) -> Option<String> {
     match result {
         ScopeCheck::Allowed => None,
         ScopeCheck::LockFileFailed => Some(lock_file_failure_block()),
-        ScopeCheck::NotRecorded {
-            label,
-            path,
-            domain_recorded,
-        } => {
-            let detail = if *domain_recorded {
+        ScopeCheck::NotRecorded { label, path } => Some(block(
+            &trf!(
+                "Alias execution blocked: {} is not recorded in the lock file.",
+                "别名执行被拦截：{} 未记录在锁文件中。",
+                label
+            ),
+            &format!(
+                "{}\n{}",
+                trf!("Path: {}", "路径：{}", display_path(path)),
                 tr!(
                     "The file exists on disk, but the lock file has no record of it.",
                     "该文件在磁盘上存在，但锁文件中没有它的记录。"
                 )
-            } else {
-                tr!(
-                    "The file exists on disk, but neither the file nor its domain is recorded in the lock file.",
-                    "该文件在磁盘上存在，但锁文件中既没有它的记录，也没有它所在域的记录。"
-                )
-            };
-            Some(block(
-                &trf!(
-                    "Alias execution blocked: {} is not recorded in the lock file.",
-                    "别名执行被拦截：{} 未记录在锁文件中。",
-                    label
-                ),
-                &format!(
-                    "{}\n{}",
-                    trf!("Path: {}", "路径：{}", display_path(path)),
-                    detail
-                ),
-                tr!(
-                    "If this file is legitimate, run `byk .hash lock --new`.",
-                    "如果这个文件是合法的，运行 `byk .hash lock --new`。"
-                ),
-            ))
-        }
+            ),
+            tr!(
+                "If this file is legitimate, run `byk .hash lock --new`.",
+                "如果这个文件是合法的，运行 `byk .hash lock --new`。"
+            ),
+        )),
         ScopeCheck::Missing { label, path } => Some(block(
             &trf!(
                 "Alias execution blocked: {} is missing from disk.",
@@ -428,7 +399,6 @@ mod tests {
         let unrecorded = ScopeCheck::NotRecorded {
             label: "alias: heyy.byk.json".into(),
             path: path.clone(),
-            domain_recorded: true,
         };
         let text = strip_ansi(&scope_block(&unrecorded).unwrap());
         assert!(
@@ -444,17 +414,6 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("added after the lock"), "{text}");
-
-        let new_domain = ScopeCheck::NotRecorded {
-            label: "extra: x.byk.json".into(),
-            path: path.clone(),
-            domain_recorded: false,
-        };
-        let text = strip_ansi(&scope_block(&new_domain).unwrap());
-        assert!(
-            text.contains("neither the file nor its domain is recorded in the lock file"),
-            "{text}"
-        );
 
         let missing = ScopeCheck::Missing {
             label: "alias: heyy.byk.json".into(),

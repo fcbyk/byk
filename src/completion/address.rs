@@ -12,8 +12,7 @@ pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String
         return complete_file_names(partial, layout);
     }
 
-    let mut tokens = vec![Scope::Work.token()];
-    tokens.extend(layout.domains().names().map(|name| format!("{}@", name)));
+    let mut tokens: Vec<String> = Scope::ALL.iter().map(Scope::token).collect();
     tokens.retain(|token| token.starts_with(partial));
     tokens
 }
@@ -22,11 +21,11 @@ pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String
 ///
 /// 只在当前词已经敲到 `@` 后的点之后才给，候选是完整首词
 /// （`alias@ops.init`），因为 shell 会从 `@` 处开始替换。
-pub(crate) fn complete_methods(partial: &str, layout: &PathLayout) -> Vec<String> {
+pub(crate) fn complete_methods(partial: &str, _layout: &PathLayout) -> Vec<String> {
     let (file, Some(method)) = split_method(partial) else {
         return Vec::new();
     };
-    let Some((_, stem)) = layout.domains().parse(file) else {
+    let Some((_, stem)) = crate::model::domain::parse(file) else {
         return Vec::new();
     };
     if !validate_filename(stem) {
@@ -40,7 +39,7 @@ pub(crate) fn complete_methods(partial: &str, layout: &PathLayout) -> Vec<String
 
 /// 补全 `domain@` 之后的文件名；候选回显用户已经敲的域前缀（`wor@` 给 `wor@build`）。
 pub(crate) fn complete_file_names(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Some((scope, rest)) = layout.domains().parse(partial) else {
+    let Some((scope, rest)) = crate::model::domain::parse(partial) else {
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];

@@ -76,7 +76,7 @@ installed at /opt/homebrew/bin/byk
 | `byk .config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk .completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk .curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
-| `byk .hash <命令>` | 管别名文件与域配置的完整性哈希锁——见 [Hash](/docs/cli/hash) |
+| `byk .hash <命令>` | 管 `~/.byk/alias/` 里别名文件的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk .help [主题]` | 列出命令与概念指南，或展开一个主题；`byk .` 同一索引页 |
 | `byk .list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk .paths [--json]` | 打印 byk 在 CLI 主目录里使用的目录——见 [Paths](/docs/cli/paths) |
@@ -122,7 +122,7 @@ Commands:
   help        show help topics (commands and concepts)
 
 Concepts:
-  domain  domains: work / alias / registered, and file addresses
+  domain  domains: work and alias, and file addresses
   file    alias files and file methods
   alias   alias lookup, the merged space, and conflicts
 
@@ -136,7 +136,7 @@ Show a topic: byk .help <command | concept>
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
 | `byk <域名@文件> <路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/`、当前目录，以及所有 `domains.<名字>.merge` 打开的文件域组成，所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用文件地址指定其中一份。
+合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成；这两个是仅有的域，都不能改配置。所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用文件地址指定其中一份。
 
 ```bash
 byk dev build                        # 合并空间路径
@@ -236,7 +236,7 @@ Windows 的自动代理配置（PAC，`AutoConfigURL`）和自动检测（WPAD�
 
 补全跟着这三种形态走：
 
-- 第一个词补合并别名、文件地址（`work@`、`alias@`、所有注册域）与全局选项；点后补文件方法（`alias@ops.init` 等）；
+- 第一个词补合并别名、文件地址（`work@`、`alias@`）与全局选项；点后补文件方法（`alias@ops.init` 等）；
 - 以 `.` 开头补隐藏的内置命令名（`.check`、`.config` 等）；空输入不列它们；
 - 选定文件地址后只补那个文件里的 key（带点时按方法自己的语法补）；
 - `.命令` 之后按那个命令自己的语法补：`.resolve ` 在 key 之前补它的选项。

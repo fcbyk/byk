@@ -30,7 +30,7 @@ byk alias@ops.help                         # 列出全部方法
 | `byk work@.<方法>` | 当前目录匿名文件 `./.byk.json` |
 | `byk alias@.<方法>` | `alias` 匿名文件 `~/.byk/alias/.byk.json` |
 
-- `work@` 与 `alias@` 是两个内置文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；注册域用自己的名字。
+- `work@` 与 `alias@` 是仅有的两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；没有其他域。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持 ASCII 字母、数字、`-`、`_` 与中日韩表意文字。文件名不含 `.`，所以 `@` 后第一个 `.` 一定是方法分隔符。
 - 未知方法会列出可用方法（`Unknown command: "..."`）。地址本身不合法时——`byk @ops.init`、`byk nope@ops.init`——在进入方法之前报未知域或歧义域。`byk ops.init` 不含 `@`，只是一次普通的别名查找。
 - 不带点时，`byk alias@ops` 仍然列出该文件的别名；`byk alias@ops.help` 或尾点 `byk alias@ops.` 显示方法索引。方法后的 `-h` / `--help` 显示该方法的帮助。

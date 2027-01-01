@@ -173,7 +173,7 @@ def test_api_complete_help_topics(runner):
     described = runner.run(
         ".completion", "candidates", "--with-descriptions", "--after-space", ".help"
     )
-    assert "domain\tdomains: work / alias / registered, and file addresses" in described.stdout.splitlines()
+    assert "domain\tdomains: work and alias, and file addresses" in described.stdout.splitlines()
 
     prefix = runner.run(".completion", "candidates", ".help", "dom")
     assert prefix.returncode == 0, prefix.stderr
@@ -368,7 +368,6 @@ def test_api_complete_system_settings(runner):
     assert r.stdout.splitlines() == [
         "lang\tInterface language",
         "net.\tHow byk reaches the network",
-        "domains.\tExtra file domains",
     ]
 
     r = runner.run(

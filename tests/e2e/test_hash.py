@@ -45,10 +45,10 @@ def test_lock_creates_lock_file_and_unlock_keeps_it(runner, tmp_path):
     assert config["lock"] == hashlib.sha256(raw).hexdigest()
 
     data = json.loads(raw)
-    assert data["version"] == 1
+    assert data["version"] == 2
     assert re.fullmatch(r"[0-9a-f]{64}", data["total"])
-    assert "ops.byk.json" in data["domains"]["alias"]
-    assert "work" not in data["domains"]
+    assert "ops.byk.json" in data["files"]
+    assert "domains" not in data
 
     line = hash_line(runner, tmp_path)
     assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(\d{6}-\d{4}\)", line), line
@@ -103,7 +103,7 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     assert re.fullmatch(r"Hash: locked [0-9a-f]{20} \(conflict\)", line), line
 
 
-def test_verify_detects_domain_config_change(runner, tmp_path):
+def test_verify_ignores_config_changes(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     enable_lock(runner)
 
@@ -117,8 +117,7 @@ def test_verify_detects_domain_config_change(runner, tmp_path):
     config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
     r = runner.run(".hash", "verify", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "Config:\n  - domains" in r.stdout
+    assert r.returncode == 0, r.stdout
 
 
 def test_lock_file_tamper_and_invalid_json(runner, tmp_path):
@@ -153,7 +152,7 @@ def test_verify_matching_lock_prints_full_details(runner, tmp_path):
     assert re.search(r"Hash: [0-9a-f]{64}\n", r.stdout)
     assert re.search(r"Time: \d{6}-\d{4}\n", r.stdout)
     assert "(matches byk.config.json)" in r.stdout
-    assert "Config: " in r.stdout
+    assert "Files:" in r.stdout
     assert "ops.byk.json" in r.stdout
 
     # `-y` 只属于 lock / unlock；verify 不接受。
@@ -364,12 +363,11 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     assert "Alias execution blocked: the lock file could not be verified." in r.stderr
     assert "It may be missing, invalid, or changed by another program." in r.stderr
 
-    # 域配置变化不影响单文件精确执行。
+    # 恢复锁文件并更新 config 里的 lock 哈希后，单文件精确执行通过。
     raw = lock_file(runner).read_bytes()[:-1]
     lock_file(runner).write_bytes(raw)
     config = read_config(runner)
     config["lock"] = hashlib.sha256(raw).hexdigest()
-    config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
     r = runner.run("alias@other", "x", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
@@ -401,8 +399,7 @@ def test_scope_work_skips_all_checks_even_when_lock_is_broken(runner, tmp_path):
     runner.prepare_alias_json("other", {"x": "echo x"})
     enable_lock(runner)
     lock = json.loads(lock_file(runner).read_bytes())
-    assert "work" not in lock["domains"]
-    assert "run.byk.json" not in lock["domains"].get("work", {})
+    assert "run.byk.json" not in lock["files"]
 
     work_file.write_text(json.dumps({"local": "echo work-changed"}), encoding="utf-8")
     lock_file(runner).write_text("{bad", encoding="utf-8")

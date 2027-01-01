@@ -322,7 +322,7 @@ fn enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
             })?
         }
         None => {
-            let (_, bytes) = integrity::snapshot_bytes(layout, &config, integrity::now_unix())?;
+            let (_, bytes) = integrity::snapshot_bytes(layout, integrity::now_unix())?;
             let text = String::from_utf8(bytes.clone())
                 .map_err(|e| trf!("Failed to render lock file: {}", "生成锁文件失败：{}", e))?;
             json::write_text_atomic(&lock_path, &text)?;
@@ -379,7 +379,7 @@ fn rebuild_and_enable(layout: &PathLayout, yes: bool) -> Result<(), String> {
         }
     }
 
-    let (_, bytes) = integrity::snapshot_bytes(layout, &config, integrity::now_unix())?;
+    let (_, bytes) = integrity::snapshot_bytes(layout, integrity::now_unix())?;
     let text = String::from_utf8(bytes.clone())
         .map_err(|e| trf!("Failed to render lock file: {}", "生成锁文件失败：{}", e))?;
     json::write_text_atomic(&lock_path, &text)?;
@@ -571,7 +571,7 @@ mod tests {
         let (text, code) = report::verify_report(&integrity::check_full(&layout));
         assert_eq!(code, 0);
         assert!(text.contains("Hash: "));
-        assert!(text.contains("Domains:"));
+        assert!(text.contains("Files:"));
     }
 
     #[test]

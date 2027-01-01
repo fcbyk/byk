@@ -126,7 +126,7 @@ fn source_args(
     if partial.starts_with('-') {
         return None;
     }
-    if layout.domains().parse(partial).is_none() {
+    if crate::model::domain::parse(partial).is_none() {
         return Some(Vec::new());
     }
     Some(source_candidates(partial, layout))
@@ -140,12 +140,12 @@ fn source_prefix(
     verb: Verb,
     args: &[String],
     partial: &str,
-    layout: &PathLayout,
+    _layout: &PathLayout,
 ) -> Option<Vec<String>> {
     if !matches!(verb, Verb::Clone | Verb::Merge)
         || partial.is_empty()
         || partial.starts_with(['-', '.', '/', '~'])
-        || layout.domains().parse(partial).is_some()
+        || crate::model::domain::parse(partial).is_some()
     {
         return None;
     }
@@ -182,7 +182,7 @@ fn existing_keys(scope: &Scope, stem: &str, partial: &str, layout: &PathLayout) 
 }
 
 fn source_candidates(partial: &str, layout: &PathLayout) -> Vec<String> {
-    let Some((scope, rest)) = layout.domains().parse(partial) else {
+    let Some((scope, rest)) = crate::model::domain::parse(partial) else {
         return Vec::new();
     };
     let typed = &partial[..partial.len() - rest.len()];
@@ -258,7 +258,7 @@ mod tests {
     fn complete(args: &[String], partial: &str, layout: &PathLayout) -> Option<Vec<String>> {
         let first = args.first().map(String::as_str).unwrap_or("alias@ops");
         let (file, inline_method) = split_method(first);
-        let (scope, stem) = layout.domains().parse(file)?;
+        let (scope, stem) = crate::model::domain::parse(file)?;
         let rest = args.get(2..).unwrap_or(&[]);
         let (method, verb_args) = match (inline_method, args.get(1)) {
             (Some(method), _) => (method, rest),

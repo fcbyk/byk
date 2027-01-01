@@ -14,8 +14,8 @@ use crate::resolve::{Diagnostic, Level, build_builtin_table, validate_filename};
 const MAX_SUGGESTIONS: usize = 5;
 
 /// 文件地址 → `(域, 文件名)`；文件名按现有规则校验。
-pub(crate) fn parse_scope(layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
-    let (scope, stem) = layout.domains().parse(value)?;
+pub(crate) fn parse_scope(_layout: &PathLayout, value: &str) -> Option<(Scope, String)> {
+    let (scope, stem) = crate::model::domain::parse(value)?;
     validate_filename(stem).then(|| (scope, stem.to_string()))
 }
 
@@ -24,22 +24,14 @@ pub fn parse_scope_value(layout: &PathLayout, value: &str) -> Option<String> {
     parse_scope(layout, value).map(|(scope, stem)| build_file_key(&stem, &scope))
 }
 
-/// 文件地址解析失败时的报错：区分歧义前缀、未知域与格式错误。
-pub(crate) fn scope_error(layout: &PathLayout, value: &str) -> String {
-    if let Some((head, matches)) = layout.domains().ambiguous_prefix(value) {
-        return trf!(
-            "Ambiguous domain {:?}: matches {} (use the full name)",
-            "域名 {:?} 有歧义：匹配 {}（请写全名）",
-            head,
-            matches.join(", ")
-        );
-    }
-    if let Some(head) = layout.domains().unknown_prefix(value) {
+/// 文件地址解析失败时的报错：区分未知域与格式错误。
+pub(crate) fn scope_error(_layout: &PathLayout, value: &str) -> String {
+    if let Some(head) = crate::model::domain::unknown_prefix(value) {
         return trf!(
             "Unknown domain: {} (available: {})",
             "未知域：{}（可用：{}）",
             head,
-            layout.domains().tokens()
+            crate::model::domain::tokens()
         );
     }
     trf!(
@@ -254,6 +246,6 @@ fn failure_reason(diagnostics: &[Diagnostic]) -> String {
     }
 }
 
-fn split_file_key<'a>(layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
-    layout.domains().parse(file_key)
+fn split_file_key<'a>(_layout: &PathLayout, file_key: &'a str) -> Option<(Scope, &'a str)> {
+    crate::model::domain::parse(file_key)
 }

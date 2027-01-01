@@ -258,10 +258,7 @@ fn scan_at(layout: &PathLayout, cwd: &Path, all: bool) -> ScannedAliases {
     if all || !layout.config().lock_enabled() {
         scans.push(scan_alias_files(cwd, &Scope::Work, &vars));
     }
-    for domain in scanned_domains(layout, all) {
-        let scope = Scope::Named(domain.name.clone());
-        scans.push(scan_alias_files(&domain.root, &scope, &vars));
-    }
+    scans.push(scan_alias_files(&layout.alias_dir(), &Scope::Alias, &vars));
 
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut seen_diagnostics: HashSet<(PathBuf, Level, String)> = HashSet::new();
@@ -308,15 +305,6 @@ fn load_report_at(layout: &PathLayout, cwd: &Path) -> LoadedAliases {
     LoadedAliases {
         merged: merge_at(&scanned.files),
         report: scanned.report,
-    }
-}
-
-// `all` 为真时连不参与合并的域一起扫（检查路径），为假时只扫参与合并的域（执行路径）。
-fn scanned_domains(layout: &PathLayout, all: bool) -> Vec<&crate::model::Domain> {
-    if all {
-        layout.domains().iter().collect()
-    } else {
-        layout.domains().merge_domains().collect()
     }
 }
 

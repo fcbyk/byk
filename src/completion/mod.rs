@@ -123,7 +123,7 @@ fn file_key_descriptions(candidates: &[String], layout: &PathLayout) -> HashMap<
     let scoped: Vec<(crate::model::Scope, &str, &String)> = candidates
         .iter()
         .filter_map(|candidate| {
-            let (scope, rest) = layout.domains().parse(candidate)?;
+            let (scope, rest) = crate::model::domain::parse(candidate)?;
             (!rest.contains('.')).then_some((scope, rest, candidate))
         })
         .collect();
@@ -255,7 +255,7 @@ fn builtin_candidates(
 ) -> Option<Vec<String>> {
     match command {
         "check" => Some(builtin::check::complete(args, partial)),
-        "config" => Some(builtin::config::complete(args, partial, layout)),
+        "config" => Some(builtin::config::complete(args, partial)),
         "curl" => Some(builtin::curl::complete(args, partial)),
         "hash" => Some(builtin::hash::complete(args, partial)),
         "help" => Some(builtin::help::complete(args, partial)),
@@ -293,7 +293,7 @@ fn address_completion(
     layout: &PathLayout,
 ) -> ResolvedCompletion {
     let (file, method) = split_method(first);
-    let Some((scope, stem)) = layout.domains().parse(file) else {
+    let Some((scope, stem)) = crate::model::domain::parse(file) else {
         return empty();
     };
     let Some(method) = method else {

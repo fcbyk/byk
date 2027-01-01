@@ -83,7 +83,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap();
+        let path = run(&Scope::Alias, "ops", &[], &layout).unwrap();
 
         assert_eq!(path, layout.alias_dir().join("ops.byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -94,7 +94,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let layout = test_layout(&temp);
 
-        let path = run(&Scope::Named("alias".into()), "", &[], &layout).unwrap();
+        let path = run(&Scope::Alias, "", &[], &layout).unwrap();
 
         assert_eq!(path, layout.alias_dir().join(".byk.json"));
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
@@ -109,7 +109,7 @@ mod tests {
         let canonical = crate::utils::path::canonical(&source);
 
         let path = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&["--link", source.to_str().unwrap()]),
             &layout,
@@ -128,7 +128,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&["--link", missing.to_str().unwrap()]),
             &layout,

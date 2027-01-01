@@ -30,7 +30,7 @@ byk alias@ops.help                         # list all methods
 | `byk work@.<method>` | anonymous file `./.byk.json` |
 | `byk alias@.<method>` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
 
-- `work@` and `alias@` are the two built-in file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; registered domains use their own names.
+- `work@` and `alias@` are the only two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; there are no other domains.
 - A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed. Because a file name cannot contain `.`, the first `.` after `@` is always the method separator.
 - An unknown method lists the available ones (`Unknown command: "..."`). A malformed address — `byk @ops.init`, `byk nope@ops.init` — reports an unknown or ambiguous domain before any method runs. `byk ops.init` has no `@` and is an ordinary alias lookup.
 - With no dot, `byk alias@ops` still lists the aliases in that file; `byk alias@ops.help` or a trailing dot `byk alias@ops.` prints the method index. `-h` / `--help` after a method prints that method's help.

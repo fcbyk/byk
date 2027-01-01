@@ -50,7 +50,7 @@ pub(crate) fn run_method(
 
     dispatch(
         &Invocation {
-            scope: scope.clone(),
+            scope: *scope,
             stem: stem.to_string(),
             verb,
             args,

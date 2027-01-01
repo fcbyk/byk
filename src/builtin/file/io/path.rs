@@ -37,12 +37,7 @@ pub(crate) fn not_found_message(
 ) -> String {
     let mut message = trf!("File not found: {}", "文件不存在：{}", target.display());
 
-    for other in std::iter::once(Scope::Work).chain(
-        layout
-            .domains()
-            .names()
-            .map(|name| Scope::Named(name.to_string())),
-    ) {
+    for other in Scope::ALL {
         if &other == scope {
             continue;
         }

@@ -14,7 +14,7 @@ mod tests {
     use super::*;
 
     fn alias() -> Scope {
-        Scope::Named("alias".into())
+        Scope::Alias
     }
 
     #[test]

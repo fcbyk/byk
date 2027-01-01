@@ -382,7 +382,7 @@ pub(crate) fn encode_segment(segment: &str) -> String {
 }
 
 fn load_local(spec: &str, layout: &PathLayout) -> Result<(PathBuf, Vec<u8>), String> {
-    if let Some((scope, stem)) = layout.domains().parse(spec) {
+    if let Some((scope, stem)) = crate::model::domain::parse(spec) {
         if !validate_filename(stem) {
             return Err(invalid_stem_message(stem));
         }

@@ -133,24 +133,6 @@ def test_address_with_an_unknown_domain_is_reported(runner):
     assert "alias@" in r.stderr
 
 
-def test_ambiguous_domain_prefix_is_reported(runner, tmp_path):
-    for name in ("abc", "abcde"):
-        (tmp_path / name).mkdir()
-    runner.set_config(
-        {
-            "domains": {
-                "abc": {"path": str(tmp_path / "abc")},
-                "abcde": {"path": str(tmp_path / "abcde")},
-            }
-        }
-    )
-    r = runner.run("ab@x", "build", cwd=str(tmp_path))
-    assert r.returncode == 1
-    assert "Ambiguous domain" in r.stderr
-    assert "abc" in r.stderr
-    assert "abcde" in r.stderr
-
-
 def test_scope_option_is_gone(runner):
     runner.prepare_alias_json("ops", {"build": "echo build"})
     r = runner.run("--scope", "alias@ops", "build")

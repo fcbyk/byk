@@ -76,7 +76,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 | `byk .config <command>` | Edits byk's settings — see [Config](/docs/cli/config) |
 | `byk .completion <command>` | Inspects, installs, or removes shell completion; prints registration scripts — see [Completion](/docs/cli/completion) |
 | `byk .curl [args...]` | Runs curl through byk's proxy settings, passing every argument through — see [Curl](/docs/cli/curl) |
-| `byk .hash <command>` | Manages the integrity hash lock for alias files and domain config — see [Hash](/docs/cli/hash) |
+| `byk .hash <command>` | Manages the integrity hash lock for alias files in `~/.byk/alias/` — see [Hash](/docs/cli/hash) |
 | `byk .help [TOPIC]` | Lists commands and concept guides, or explains one topic; `byk .` is the same index page |
 | `byk .list [COUNT]` | Prints every alias in the merged space, optionally the first COUNT — see [List](/docs/cli/list) |
 | `byk .paths [--json]` | Prints the directories byk uses under its CLI home — see [Paths](/docs/cli/paths) |
@@ -122,7 +122,7 @@ Commands:
   help        show help topics (commands and concepts)
 
 Concepts:
-  domain  domains: work / alias / registered, and file addresses
+  domain  domains: work and alias, and file addresses
   file    alias files and file methods
   alias   alias lookup, the merged space, and conflicts
 
@@ -136,7 +136,7 @@ Show a topic: byk .help <command | concept>
 | `byk <path...> [args...]` | Walk the merged alias space by space-separated words |
 | `byk <domain@file> <path...> [args...]` | Walk **one file only** by space-separated words |
 
-The merged space consists of the alias directory `~/.byk/alias/`, the current directory, and any registered file domain that opts in with `domains.<name>.merge`. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with a file address.
+The merged space consists of the alias directory `~/.byk/alias/` and the current directory; those two are the only domains and neither can be configured. Every file has equal standing. Groups are unioned; a leaf defined by more than one file is a conflict — `byk <key>` lists the files and refuses to run until you pick one with a file address.
 
 ```bash
 byk dev build                        # merged-space path
@@ -236,7 +236,7 @@ When nothing matches, byk prints `Unrecognized command or alias: <word>` along w
 
 Completion follows the same three forms:
 
-- a bare first word offers the merged aliases, the file addresses (`work@`, `alias@`, every registered domain), and the global options; after the dot it offers file methods (`alias@ops.init`, ...);
+- a bare first word offers the merged aliases, the file addresses (`work@`, `alias@`), and the global options; after the dot it offers file methods (`alias@ops.init`, ...);
 - a leading `.` offers the hidden built-in command names (`.check`, `.config`, ...); empty input does not list them;
 - after a file address it offers only that file's keys (or the method's own grammar after a dot);
 - after `.command` it offers that command's own grammar: `.resolve ` offers its options until the key.

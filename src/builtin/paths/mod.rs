@@ -169,42 +169,37 @@ struct DomainGroup {
 /// 文件分组之间的分隔线；不带标题，域靠 key 的 `<域名>@` 前缀区分。
 const SEPARATOR: &str = "---------------------------";
 
-/// 可选域名：`work` 加所有命名域。
-fn domain_names(layout: &PathLayout) -> Vec<String> {
-    let mut names = vec![Scope::Work.name().to_string()];
-    names.extend(layout.domains().names().map(str::to_string));
-    names
+/// 可选域名：`work` 与 `alias`。
+fn domain_names() -> Vec<String> {
+    Scope::ALL
+        .iter()
+        .map(|scope| scope.name().to_string())
+        .collect()
 }
 
-fn unknown_domain(name: &str, layout: &PathLayout) -> String {
+fn unknown_domain(name: &str) -> String {
     trf!(
         "unknown domain {:?} (expected one of: {})",
         "未知域 {:?}（可选：{}）",
         name,
-        domain_names(layout).join(", ")
+        domain_names().join(", ")
     )
 }
 
-/// 按域切段扫描别名文件：先命名域后当前目录，各自按 key 排序，空域跳过。
+/// 按域切段扫描别名文件：先全局别名目录后当前目录，各自按 key 排序，空域跳过。
 fn alias_file_groups(layout: &PathLayout) -> Vec<DomainGroup> {
     let mut groups = Vec::new();
-    for domain in layout.domains().iter() {
-        let scope = Scope::Named(domain.name.clone());
-        let files = resolve::list_alias_files(&domain.root, &scope);
+    for scope in [Scope::Alias, Scope::Work] {
+        let Some(root) = layout.root_of(&scope) else {
+            continue;
+        };
+        let files = resolve::list_alias_files(&root, &scope);
         if !files.is_empty() {
             groups.push(DomainGroup {
-                name: domain.name.clone(),
+                name: scope.name().to_string(),
                 files,
             });
         }
-    }
-    let workdir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let files = resolve::list_alias_files(&workdir, &Scope::Work);
-    if !files.is_empty() {
-        groups.push(DomainGroup {
-            name: Scope::Work.name().to_string(),
-            files,
-        });
     }
     groups
 }
@@ -214,9 +209,9 @@ fn report_alias_files(json: bool, domain: Option<&str>, layout: &PathLayout) -> 
 
     // 先确认域名确实存在；存在但为空则返回空，而不是报「未知域」。
     if let Some(name) = domain
-        && !domain_names(layout).iter().any(|known| known == name)
+        && !domain_names().iter().any(|known| known == name)
     {
-        return Err(unknown_domain(name, layout));
+        return Err(unknown_domain(name));
     }
 
     if json {
@@ -444,7 +439,7 @@ mod tests {
     }
 
     #[test]
-    fn alias_file_groups_keep_each_domain_apart() {
+    fn alias_file_groups_only_scan_alias_and_work() {
         let root = tempfile::tempdir().unwrap();
         let alias_dir = root.path().join("alias");
         let other_dir = root.path().join("other");
@@ -469,13 +464,7 @@ mod tests {
                 && g.files == vec![("alias@hi".to_string(), hi.clone())]),
             "{groups:?}"
         );
-        assert!(
-            groups
-                .iter()
-                .any(|g| g.name == "other"
-                    && g.files == vec![("other@ops".to_string(), ops.clone())]),
-            "{groups:?}"
-        );
+        assert!(!groups.iter().any(|g| g.name == "other"), "{groups:?}");
     }
 
     #[test]

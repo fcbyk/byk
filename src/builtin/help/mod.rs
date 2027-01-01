@@ -19,17 +19,17 @@ const CONCEPTS: &[Concept] = &[
     Concept {
         name: "domain",
         description: Text::new(
-            "domains: work / alias / registered, and file addresses",
-            "域：work / alias / 注册域与文件地址",
+            "domains: work and alias, and file addresses",
+            "域：work 与 alias，以及文件地址",
         ),
         body: Text::new(
             "\
 A domain is the part before `@` in a file address; it decides which directory
-an alias file is looked up in.
+an alias file is looked up in. There are exactly two, and neither can be
+configured or moved:
 
   work@<name>    <name>.byk.json in the current directory; work@ is ./.byk.json
   alias@<name>   files under ~/.byk/alias/; alias@ is ~/.byk/alias/.byk.json
-  <domain>@<name> a registered domain, path set by domains.<name>.path
 
 Address syntax DOMAIN@NAME:
   - the domain is mandatory; NAME may be empty (work@) for the anonymous file
@@ -39,19 +39,21 @@ Address syntax DOMAIN@NAME:
   - file names may contain letters, digits, `-`, `_`, and CJK characters only
 
 Merging:
-  - work and alias join the merged space by default; bare `byk <key>` scans them
-  - a newly registered domain stays out of the merged space until
-    `byk .config set domains.<name>.merge true`
+  - work and alias join the merged space; bare `byk <key>` scans both
+  - when the hash lock is enabled, work leaves the merged space and bare calls
+    scan only alias
   - a leaf defined by several files is a conflict; bare calls are refused until
     you pick one with a file address
 
-List registered domains with `byk .config list`.",
+To give an alias file outside these directories a global name, link it into the
+alias directory: `byk alias@<name>.init --link <path>` or
+`byk alias@<name>.link <path>`.",
             "\
 域（domain）是文件地址里 @ 前面的部分，决定别名文件从哪个目录查找。
+只有两个固定域，都不能改配置、不能改目录：
 
   work@<name>    当前目录下的 <name>.byk.json；work@ 指 ./.byk.json
   alias@<name>   ~/.byk/alias/ 下的文件；alias@ 指 ~/.byk/alias/.byk.json
-  <域名>@<name>  注册域，路径由 domains.<名字>.path 指定
 
 地址写法 DOMAIN@NAME：
   - 域名不能省；NAME 可以为空（如 work@），表示该目录下的匿名 .byk.json
@@ -60,11 +62,12 @@ List registered domains with `byk .config list`.",
   - 文件名只能含字母、数字、`-`、`_` 与中日韩字符
 
 合并：
-  - work 与 alias 默认参与合并空间，裸 byk <别名> 会同时查它们
-  - 新登记的域默认不参与合并，要用 `byk .config set domains.<名字>.merge true` 打开
+  - work 与 alias 参与合并空间，裸 byk <别名> 会同时查它们
+  - 哈希锁开启后 work 退出合并空间，裸调用只查 alias
   - 同一个叶子被多个文件定义就是冲突，裸调用会被拦住，用文件地址指定其中一份
 
-查看已登记的域：byk .config list",
+这两个目录之外的别名文件想要全局名字，就 link 进别名目录：
+`byk alias@<名字>.init --link <路径>` 或 `byk alias@<名字>.link <路径>`。",
         ),
     },
     Concept {
@@ -78,7 +81,6 @@ An alias file is a JSON object stored as <name>.byk.json; the anonymous file is
 Locations:
   - work domain: the current directory
   - alias domain: ~/.byk/alias/
-  - registered domains: the directory of domains.<name>.path
 
 File names may contain letters, digits, `-`, `_`, and CJK characters only; they
 cannot contain `.`, `@`, `/`, or spaces. An invalid name is skipped and reported
@@ -99,7 +101,6 @@ stays out of the merged space and is reachable only by file address.",
 位置：
   - work 域：当前目录
   - alias 域：~/.byk/alias/
-  - 注册域：domains.<名字>.path 指向的目录
 
 文件名只能含字母、数字、`-`、`_` 与中日韩字符，不能含 `.`、`@`、`/` 或空格；
 非法文件名会被跳过，并由 `byk .check` 报告。
@@ -133,8 +134,10 @@ Addressing:
   - landing on a group (or giving a file address alone) lists its children
 
 The merged space:
-  - work (current directory), alias (~/.byk/alias/), and registered domains
-    that opt in with `domains.<name>.merge`; every file has equal standing
+  - work (current directory) and alias (~/.byk/alias/); every file has equal
+    standing
+  - when the hash lock is enabled, work leaves the merged space and bare calls
+    scan only alias
   - groups are unioned; a leaf defined by several files is a conflict — bare
     calls list the sources and refuse to run
   - pick one with a file address to run it
@@ -157,8 +160,8 @@ ${work_dir}, and others are described in the documentation.",
   - 停在分组上（或只给文件地址）会列出子别名，不执行
 
 合并空间：
-  - 由 work（当前目录）、alias（~/.byk/alias/）与打开 merge 的注册域组成，
-    所有文件地位平等
+  - 由 work（当前目录）与 alias（~/.byk/alias/）组成，所有文件地位平等
+  - 哈希锁开启后 work 退出合并空间，裸调用只查 alias
   - 同名分组取并集；同一个叶子被多个文件定义就是冲突——裸调用会列出所有来源
     并拒绝执行
   - 用文件地址指定其中一份即可运行
@@ -396,7 +399,7 @@ mod tests {
         assert_eq!(describe("check"), Some("check alias files for problems"));
         assert_eq!(
             describe("domain"),
-            Some("domains: work / alias / registered, and file addresses")
+            Some("domains: work and alias, and file addresses")
         );
         assert_eq!(describe("nope"), None);
     }

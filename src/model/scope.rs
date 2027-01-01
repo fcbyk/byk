@@ -1,24 +1,24 @@
 //! 一次解析的结果：`@` 左边是哪个域。
 //!
-//! 用户与文档叫它「域」（domain），代码沿用 `Scope`——`Domain` 已经是注册表里
-//! 那条目录记录，两者不是一回事。
-//!
-//! 名字到根目录的映射在 [`crate::model::Domains`]；`work` 是结构性的内置域，
-//! 其余由注册表提供，名字可以随时改。`config`、`completion` 等内置命令不是域。
+//! 只有两个内置域：`work`（当前目录）与 `alias`（`~/.byk/alias`）。两者都不能改配置、
+//! 不能改目录、不能改是否合并。`config`、`completion` 等内置命令不是域。
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     /// 当前工作目录
     Work,
-    /// 命名域，如默认域 `alias`
-    Named(String),
+    /// 全局别名目录 `~/.byk/alias`
+    Alias,
 }
 
 impl Scope {
+    /// 全部内置域；顺序即帮助、报错与补全里的展示顺序。
+    pub(crate) const ALL: [Scope; 2] = [Scope::Work, Scope::Alias];
+
     pub(crate) fn name(&self) -> &str {
         match self {
             Scope::Work => "work",
-            Scope::Named(name) => name,
+            Scope::Alias => "alias",
         }
     }
 

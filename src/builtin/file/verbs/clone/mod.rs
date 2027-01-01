@@ -268,7 +268,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", content);
 
         run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -287,13 +287,7 @@ mod tests {
         let layout = test_layout(&temp);
         source_file(&layout.alias_dir(), "src.byk.json", "{\"a\": \"echo a\"}");
 
-        run(
-            &Scope::Named("alias".into()),
-            "ops",
-            &args(&["alias@src"]),
-            &layout,
-        )
-        .unwrap();
+        run(&Scope::Alias, "ops", &args(&["alias@src"]), &layout).unwrap();
 
         assert_eq!(
             fs::read_to_string(layout.alias_dir().join("ops.byk.json")).unwrap(),
@@ -311,7 +305,7 @@ mod tests {
         fs::write(&path, r#"{"keep": "echo keep"}"#).unwrap();
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -332,7 +326,7 @@ mod tests {
         let missing = temp.path().join("missing.byk.json");
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[missing.to_str().unwrap()]),
             &layout,
@@ -350,7 +344,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", r#""other.byk.json""#);
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -368,7 +362,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "{not json");
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -385,7 +379,7 @@ mod tests {
         let source = source_file(temp.path(), "src.byk.json", "42");
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,
@@ -429,17 +423,11 @@ mod tests {
         );
 
         assert_eq!(
-            run(&Scope::Named("alias".into()), "ops", &[], &layout).unwrap_err(),
+            run(&Scope::Alias, "ops", &[], &layout).unwrap_err(),
             "clone requires a source"
         );
         assert_eq!(
-            run(
-                &Scope::Named("alias".into()),
-                "ops",
-                &args(&["a", "b"]),
-                &layout
-            )
-            .unwrap_err(),
+            run(&Scope::Alias, "ops", &args(&["a", "b"]), &layout).unwrap_err(),
             "clone takes exactly one source"
         );
     }
@@ -566,7 +554,7 @@ mod tests {
         );
 
         let err = run(
-            &Scope::Named("alias".into()),
+            &Scope::Alias,
             "ops",
             &args(&[source.to_str().unwrap()]),
             &layout,

@@ -32,7 +32,7 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 
 ## Running
 
-The merged space is the current directory plus `~/.byk/alias/` (plus registered domains), scanned non-recursively. Every file has equal standing.
+The merged space is the current directory plus `~/.byk/alias/`, scanned non-recursively — those are the only two domains, and neither can be configured. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
 - `byk work@run build` — one file only: a first word containing `@` is a file address; `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
@@ -122,7 +122,7 @@ byk .paths alias-files      # every scanned alias file: key and absolute path
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; a file address still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk .hash lock`), editing protected non-`work` alias files or domain config blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
+7. If the integrity hash lock is on (`byk .hash lock`), editing alias files in `~/.byk/alias/` blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
 
 ## Docs
 
