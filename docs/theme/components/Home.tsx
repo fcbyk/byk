@@ -139,14 +139,14 @@ export function BykHome() {
                 <span className="t-p">$ </span>
                 <span className="t-c">byk alias@hi.init</span>
                 {'\n'}
-                <span className="t-x">Created ~/.byk/alias/hi.byk.json</span>
+                <span className="t-x">Created ~/.fcbyk/alias/hi.byk.json</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
                 <span className="t-c">byk alias@hi.set hello</span>{' '}
                 <span className="t-a">--cmd</span>{' '}
                 <span className="t-v">{'"echo hello world"'}</span>
                 {'\n'}
-                <span className="t-x">Set hello in ~/.byk/alias/hi.byk.json</span>
+                <span className="t-x">Set hello in ~/.fcbyk/alias/hi.byk.json</span>
                 {'\n\n'}
                 <span className="t-p">$ </span>
                 <span className="t-c">byk hello</span>
@@ -248,7 +248,7 @@ export function BykHome() {
 
           <div className="b-duo__col">
             <p className="b-duo__caption">
-              <span className="b-tag">config</span> · ~/.byk/alias/ops.byk.json
+              <span className="b-tag">config</span> · ~/.fcbyk/alias/ops.byk.json
             </p>
             <div className="b-term">
               <div className="b-term__bar">
@@ -288,7 +288,7 @@ export function BykHome() {
             </div>
             <p>
               {t('homeWhy1BodyA')}{' '}
-              <span className="b-ic">~/.byk/alias/</span>
+              <span className="b-ic">~/.fcbyk/alias/</span>
               {t('homeWhy1BodyB')}
             </p>
           </div>

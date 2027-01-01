@@ -32,9 +32,9 @@
 
   "win": {
     "--desc": "创建软链接，需要管理员权限",
-    "创建目录": "cmd /c if not exist %USERPROFILE%\\.byk\\bin mkdir %USERPROFILE%\\.byk\\bin",
+    "创建目录": "cmd /c if not exist %USERPROFILE%\\.fcbyk\\bin mkdir %USERPROFILE%\\.fcbyk\\bin",
     "创建软链接": "cmd /c scripts\\symlink-win.cmd",
-    "移除软链接": "cmd /c if exist %USERPROFILE%\\.byk\\bin\\byk.exe del %USERPROFILE%\\.byk\\bin\\byk.exe",
-    "查看软链接": "cmd /c dir /AL %USERPROFILE%\\.byk\\bin"
+    "移除软链接": "cmd /c if exist %USERPROFILE%\\.fcbyk\\bin\\byk.exe del %USERPROFILE%\\.fcbyk\\bin\\byk.exe",
+    "查看软链接": "cmd /c dir /AL %USERPROFILE%\\.fcbyk\\bin"
   }
 }

@@ -154,7 +154,7 @@ mod imp {
         fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
             PathLayout::from_dirs(
                 temp.path().to_path_buf(),
-                temp.path().join(".byk").join("alias"),
+                temp.path().join(".fcbyk").join("alias"),
             )
         }
 
@@ -205,7 +205,7 @@ mod imp {
         fn expand_substitutes_vars_and_removes_var_block() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = r#"{"--var":{"TOOLS":"${byk_dir}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
+            let raw = r#"{"--var":{"TOOLS":"${FCBYK_HOME}/tools"},"build":"cd ${file_dir} && ${TOOLS}/build.sh"}"#;
             write_file(&layout, "ops", raw);
 
             let output = apply(&Scope::Alias, "ops", Mode::Expand, &layout).unwrap();
@@ -225,7 +225,7 @@ mod imp {
         fn expand_works_for_link_file_without_following() {
             let temp = tempfile::tempdir().unwrap();
             let layout = test_layout(&temp);
-            let raw = r#""${byk_dir}/shared.byk.json""#;
+            let raw = r#""${FCBYK_HOME}/shared.byk.json""#;
             write_file(&layout, "ops", raw);
 
             let output = apply(&Scope::Alias, "ops", Mode::Expand, &layout).unwrap();

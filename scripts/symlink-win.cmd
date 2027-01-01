@@ -1,9 +1,10 @@
 @echo off
-rem Install byk for local development: symlink target\debug\byk.exe into %USERPROFILE%\.byk\bin.
+rem Install byk for local development: symlink target\debug\byk.exe into %FCBYK_HOME%\bin (default %USERPROFILE%\.fcbyk\bin).
 rem Run from anywhere. Requires Developer Mode or an elevated shell for mklink.
 setlocal
 
-set "BIN=%USERPROFILE%\.byk\bin"
+if not defined FCBYK_HOME set "FCBYK_HOME=%USERPROFILE%\.fcbyk"
+set "BIN=%FCBYK_HOME%\bin"
 set "TARGET="
 
 rem Resolve the build output to an absolute path (%~dp0 is this script's dir, with trailing slash).

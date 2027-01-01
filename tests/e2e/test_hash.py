@@ -6,11 +6,11 @@ import re
 
 
 def config_file(runner):
-    return runner.byk_dir / "cli" / "byk.config.json"
+    return runner.config_file
 
 
 def lock_file(runner):
-    return runner.byk_dir / "cli" / "byk.lock.json"
+    return runner.lock_file
 
 
 def read_config(runner):
@@ -83,10 +83,10 @@ def test_verify_detects_modified_added_deleted_and_does_not_update(runner, tmp_p
     enable_lock(runner)
     lock_before = lock_file(runner).read_bytes()
 
-    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    ops = runner.alias_dir / "ops.byk.json"
     ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
-    (runner.byk_dir / "alias" / "new.byk.json").write_text("{}", encoding="utf-8")
-    (runner.byk_dir / "alias" / "old.byk.json").unlink()
+    (runner.alias_dir / "new.byk.json").write_text("{}", encoding="utf-8")
+    (runner.alias_dir / "old.byk.json").unlink()
 
     r = runner.run(".hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 1
@@ -114,7 +114,7 @@ def test_verify_ignores_config_changes(runner, tmp_path):
     assert r.returncode == 0, r.stdout
 
     config = read_config(runner)
-    config["domains"] = {"alias": {"path": str(runner.byk_dir / "alias")}}
+    config["domains"] = {"alias": {"path": str(runner.alias_dir)}}
     config_file(runner).write_text(json.dumps(config), encoding="utf-8")
     r = runner.run(".hash", "verify", cwd=str(tmp_path))
     assert r.returncode == 0, r.stdout
@@ -209,7 +209,7 @@ def test_lock_refuses_conflicting_lock_file_without_yes(runner, tmp_path):
     enable_lock(runner)
     runner.run(".hash", "unlock", "--yes")
 
-    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    ops = runner.alias_dir / "ops.byk.json"
     ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
 
     r = runner.run(".hash", "lock", cwd=str(tmp_path))
@@ -272,9 +272,9 @@ def test_global_alias_route_blocks_before_resolution(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     runner.prepare_alias_json("other", {"x": "echo x"})
     enable_lock(runner)
-    ops = runner.byk_dir / "alias" / "ops.byk.json"
+    ops = runner.alias_dir / "ops.byk.json"
     ops.write_text(json.dumps({"build": "echo changed"}), encoding="utf-8")
-    other = runner.byk_dir / "alias" / "other.byk.json"
+    other = runner.alias_dir / "other.byk.json"
     other.write_text("not json", encoding="utf-8")
 
     r = runner.run("build", cwd=str(tmp_path))
@@ -321,8 +321,8 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     runner.prepare_alias_json("ops", {"build": "echo hi", "grp": {"sub": "echo sub"}})
     runner.prepare_alias_json("other", {"x": "echo x"})
     enable_lock(runner)
-    ops = runner.byk_dir / "alias" / "ops.byk.json"
-    other = runner.byk_dir / "alias" / "other.byk.json"
+    ops = runner.alias_dir / "ops.byk.json"
+    other = runner.alias_dir / "other.byk.json"
 
     ops.write_text("{not json", encoding="utf-8")
     # 目标文件自身的哈希不匹配：解析前就被拦截，不报 JSON 解析错。
@@ -346,7 +346,7 @@ def test_scope_route_checks_only_target_before_parsing(runner, tmp_path):
     assert "x" in r.stdout
 
     # 新增未登记文件同样拦截。
-    (runner.byk_dir / "alias" / "new.byk.json").write_text(
+    (runner.alias_dir / "new.byk.json").write_text(
         json.dumps({"y": "echo y"}), encoding="utf-8"
     )
     r = runner.run("alias@new", "y", cwd=str(tmp_path))
@@ -384,7 +384,7 @@ def test_scope_route_distinguishes_absent_and_deleted_files(runner, tmp_path):
     assert "Alias execution blocked" not in r.stderr
 
     # 锁里有记录、磁盘上被删除：报告缺失，而不是修改或篡改。
-    (runner.byk_dir / "alias" / "ops.byk.json").unlink()
+    (runner.alias_dir / "ops.byk.json").unlink()
     r = runner.run("alias@ops", "build", cwd=str(tmp_path))
     assert r.returncode == 1
     assert "Alias execution blocked: alias: ops.byk.json is missing from disk." in r.stderr

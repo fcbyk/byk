@@ -9,7 +9,7 @@ VS Code integration for [byk](https://github.com/fcbyk/byk) — run aliases from
 - **JSON validation** — validates `*.byk.json` against the alias schema and `byk.config.json` against the settings schema
 - **Problems panel** — invalid JSON, bad metadata types, and broken links in `*.byk.json` show up as diagnostics while you edit
 - **Path completion** — completes file paths in `--cwd` values and `--paths` entries
-- **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${byk_dir}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `--var` declarations, and `${args}` / `${...args}`
+- **Variable completion** — type `$` or `${` inside a string to complete the built-in variables (`${FCBYK_HOME}`, `${file_dir}`, `${cwd_node_bin}`, …), the file's `--var` declarations, and `${args}` / `${...args}`
 - **Task provider** — registers `byk` as a VS Code task type, so output lands in the task panel
 - **Bundled binary** — ships with platform binaries and uses them by default; two settings reorder the lookup when you need a system or development build instead
 
@@ -66,11 +66,11 @@ The resulting lookup order:
 | empty | `system` | `PATH` → bundled |
 
 `system` means your `PATH`, nothing more — the extension adds no install
-locations of its own. To use `~/.byk/bin`, list it in `priorityPaths`:
+locations of its own. To use `~/.fcbyk/bin`, list it in `priorityPaths`:
 
 ```jsonc
 {
-  "byk.priorityPaths": ["~/dev/byk/target/release", "~/.byk/bin"],
+  "byk.priorityPaths": ["~/dev/byk/target/release", "~/.fcbyk/bin"],
   "byk.secondarySource": "bundled"
 }
 ```
@@ -120,7 +120,7 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 - **JSON 校验** —— 按别名 schema 校验 `*.byk.json`，按设置 schema 校验 `byk.config.json`
 - **问题面板** —— `*.byk.json` 里的 JSON 错误、元数据类型错误与链接问题会作为诊断实时显示
 - **路径补全** —— 为 `--cwd` 的值和 `--paths` 的条目补全文件路径
-- **变量补全** —— 在字符串里输入 `$` 或 `${` 即可补全内置变量（`${byk_dir}`、`${file_dir}`、`${cwd_node_bin}` 等）、文件里 `--var` 声明的自定义变量，以及 `${args}` / `${...args}`
+- **变量补全** —— 在字符串里输入 `$` 或 `${` 即可补全内置变量（`${FCBYK_HOME}`、`${file_dir}`、`${cwd_node_bin}` 等）、文件里 `--var` 声明的自定义变量，以及 `${args}` / `${...args}`
 - **任务提供器** —— 把 `byk` 注册成 VS Code 的任务类型，输出落在任务面板里
 - **内置二进制** —— 随包分发各平台的二进制并默认使用；需要换成系统版本或自编译版本时，两个设置可以改变查找顺序
 
@@ -175,11 +175,11 @@ VS Code 的 [byk](https://github.com/fcbyk/byk) 集成——不用离开编辑�
 | 为空 | `bundled` | 内置 → `PATH` |
 | 为空 | `system` | `PATH` → 内置 |
 
-`system` 就是你的 `PATH`，仅此而已——插件不会自己追加任何安装位置。想用 `~/.byk/bin`，就把它写进 `priorityPaths`：
+`system` 就是你的 `PATH`，仅此而已——插件不会自己追加任何安装位置。想用 `~/.fcbyk/bin`，就把它写进 `priorityPaths`：
 
 ```jsonc
 {
-  "byk.priorityPaths": ["~/dev/byk/target/release", "~/.byk/bin"],
+  "byk.priorityPaths": ["~/dev/byk/target/release", "~/.fcbyk/bin"],
   "byk.secondarySource": "bundled"
 }
 ```

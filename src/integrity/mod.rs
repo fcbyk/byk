@@ -606,9 +606,10 @@ mod tests {
     }
 
     fn write_config(root: &Path, value: &Value) {
-        fs::create_dir_all(root.join("cli")).unwrap();
+        let cli = root.join("alias").join(".cli");
+        fs::create_dir_all(&cli).unwrap();
         fs::write(
-            root.join("cli").join("byk.config.json"),
+            cli.join("byk.config.json"),
             serde_json::to_string_pretty(value).unwrap() + "\n",
         )
         .unwrap();

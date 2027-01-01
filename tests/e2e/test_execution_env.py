@@ -74,7 +74,7 @@ def test_paths_prepends_custom_dir(runner):
 
 def test_paths_relative_to_config_file(runner):
     """相对 --paths 以配置文件所在目录为基准，而非调用时的当前目录"""
-    alias_dir = runner.byk_dir / "alias"
+    alias_dir = runner.alias_dir
     alias_dir.mkdir(parents=True, exist_ok=True)
     bin_dir = alias_dir / "bin2"
     bin_dir.mkdir(exist_ok=True)

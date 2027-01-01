@@ -5,7 +5,7 @@ description: byk .check — alias file diagnostics that exit 1 on problems
 
 # Check
 
-`byk .check` scans the working directory and `~/.byk/alias/` — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
+`byk .check` scans the working directory and `~/.fcbyk/alias/` — the same places normal execution reads — and reports the problems found per file. It is read-only: it never runs an alias and never writes to disk.
 
 ```bash
 byk .check          # text report
@@ -24,8 +24,8 @@ With no problems the text report is `Scanned N alias files; no problems.`; if co
 $ byk .check
 Scanned 2 alias files; 1 has problems (1 error).
 
-/Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+/Users/you/.fcbyk/alias/gone.byk.json
+  error: cannot load link target /Users/you/.fcbyk/alias/missing.byk.json
 ```
 
 `Scanned` counts the candidate `*.byk.json` entries encountered, including invalid file names and broken symlinks. It covers file reading, JSON parsing, root type, alias and metadata field types, invalid alias keys, link files, invalid file names, broken symlinks, `--mode`, and `--var`. It only looks at configuration and takes no alias argument.
@@ -62,4 +62,4 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## Scan scope
 
-The scan is not recursive, exactly like execution: it covers the process working directory plus the alias directory `~/.byk/alias/`, so an editor plugin runs one request per directory it wants covered.
+The scan is not recursive, exactly like execution: it covers the process working directory plus the alias directory `~/.fcbyk/alias/`, so an editor plugin runs one request per directory it wants covered.

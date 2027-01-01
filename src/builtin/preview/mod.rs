@@ -133,7 +133,7 @@ mod tests {
     }
 
     fn layout(temp: &tempfile::TempDir) -> PathLayout {
-        fs::create_dir_all(temp.path().join("cli")).unwrap();
+        fs::create_dir_all(temp.path().join("alias").join(".cli")).unwrap();
         let alias = temp.path().join("alias");
         fs::create_dir_all(&alias).unwrap();
         fs::write(

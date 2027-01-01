@@ -76,7 +76,7 @@ installed at /opt/homebrew/bin/byk
 | `byk .config <命令>` | 改 byk 的设置——见 [Config](/docs/cli/config) |
 | `byk .completion <命令>` | 查看、安装或摘掉 shell 补全，输出注册脚本——见 [Completion](/docs/cli/completion) |
 | `byk .curl [参数...]` | 按 byk 的代理设置运行系统 curl，参数原样透传——见 [Curl](/docs/cli/curl) |
-| `byk .hash <命令>` | 管 `~/.byk/alias/` 里别名文件的完整性哈希锁——见 [Hash](/docs/cli/hash) |
+| `byk .hash <命令>` | 管 `~/.fcbyk/alias/` 里别名文件的完整性哈希锁——见 [Hash](/docs/cli/hash) |
 | `byk .help [主题]` | 列出命令与概念指南，或展开一个主题；`byk .` 同一索引页 |
 | `byk .list [数量]` | 打印合并空间里的全部别名，可只留前 N 条——见 [List](/docs/cli/list) |
 | `byk .paths [目标] [--json]` | 打印 CLI 目录（`cli`）或 `work` / `alias` 里的别名文件——见 [Paths](/docs/cli/paths) |
@@ -136,12 +136,12 @@ Show a topic: byk .help <command | concept>
 | `byk <路径...> [参数...]` | 在合并后的别名空间里按空格逐词下钻并执行 |
 | `byk <域名@文件> <路径...> [参数...]` | 只在**这一个文件**里按空格逐词下钻并执行 |
 
-合并空间由 `alias` 目录 `~/.byk/alias/` 与当前目录组成；这两个是仅有的域，都不能改配置。所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用文件地址指定其中一份。
+合并空间由 `alias` 目录 `~/.fcbyk/alias/` 与当前目录组成；这两个是仅有的域，都不能改配置。所有文件地位平等。同名分组取并集；同一个叶子被多个文件定义就是冲突，`byk <key>` 会列出这些文件并拒绝执行，直到你用文件地址指定其中一份。
 
 ```bash
 byk dev build                        # 合并空间路径
 byk work@run build                   # ./run.byk.json 的 build
-byk alias@work deploy                # ~/.byk/alias/work.byk.json 的 deploy
+byk alias@work deploy                # ~/.fcbyk/alias/work.byk.json 的 deploy
 ```
 
 两种写法共用一套寻址规则：**空格下钻，最长前缀匹配，遇叶子即停，剩下的词原样作参数**。叶子与分组互斥（一个节点要么有 `--cmd` 要么有子键，见 [别名配置](/docs/alias/config)），所以「停在哪」没有歧义——不会出现某个参数被当成路径段吃掉。

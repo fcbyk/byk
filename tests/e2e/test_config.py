@@ -4,7 +4,7 @@ import json
 
 
 def write_config(runner, value):
-    path = runner.byk_dir / "cli" / "byk.config.json"
+    path = runner.config_file
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value), encoding="utf-8")
 
@@ -69,7 +69,7 @@ def test_domain_config_in_the_file_is_ignored(runner, tmp_path):
         {"domains": {"proj": {"path": str(directory), "merge": True}}},
     )
 
-    # 注册域不再存在：地址报未知域，别名目录也固定在 ~/.byk/alias
+    # 注册域不再存在：地址报未知域，别名目录也固定在 ~/.fcbyk/alias
     scoped = runner.run("proj@run", "dev", cwd=str(tmp_path))
     assert scoped.returncode == 1
     assert "Unknown domain: proj" in scoped.stderr
@@ -77,7 +77,7 @@ def test_domain_config_in_the_file_is_ignored(runner, tmp_path):
     assert "alias@" in scoped.stderr
 
     paths = runner.run(".paths", cwd=str(tmp_path))
-    assert f"Alias: {runner.byk_dir / 'alias'}" in paths.stdout
+    assert f"Alias directory: {runner.alias_dir}" in paths.stdout
 
 
 def test_the_alias_domain_cannot_be_repointed(runner, tmp_path):
@@ -89,7 +89,7 @@ def test_the_alias_domain_cannot_be_repointed(runner, tmp_path):
     write_config(runner, {"domains": {"alias": {"path": str(directory)}}})
 
     paths = runner.run(".paths", cwd=str(tmp_path))
-    assert f"Alias: {runner.byk_dir / 'alias'}" in paths.stdout
+    assert f"Alias directory: {runner.alias_dir}" in paths.stdout
 
     moved = runner.run("hi", cwd=str(tmp_path))
     assert moved.returncode != 0
@@ -107,7 +107,7 @@ def test_old_flat_keys_are_gone(runner, tmp_path):
 
 
 def test_a_broken_file_reads_as_defaults_but_refuses_writes(runner, tmp_path):
-    path = runner.byk_dir / "cli" / "byk.config.json"
+    path = runner.config_file
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{not json", encoding="utf-8")
 

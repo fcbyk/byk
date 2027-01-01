@@ -412,7 +412,7 @@ function resolvePathCompletions(
 }
 
 const BUILTIN_VARIABLES: ReadonlyArray<{ name: string; description: string }> = [
-  { name: 'byk_dir', description: '`~/.byk`：byk 的资源根目录' },
+  { name: 'FCBYK_HOME', description: '`~/.fcbyk`：byk 的资源根目录' },
   { name: 'work_dir', description: '调用 byk 时的目录，不受 `--cwd` 影响' },
   { name: 'file_dir', description: '当前别名文件所在目录' },
   {

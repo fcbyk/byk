@@ -16,7 +16,7 @@ def test_path_alias_named(runner):
     result = runner.run("alias@ops.path")
 
     line = path_line(result)
-    expected = runner.byk_dir / "alias" / "ops.byk.json"
+    expected = runner.alias_dir / "ops.byk.json"
     assert os.path.realpath(line) == os.path.realpath(expected)
 
 
@@ -33,7 +33,7 @@ def test_path_anonymous(runner, tmp_path):
     local_result = runner.run("work@.path", cwd=str(tmp_path))
 
     assert os.path.realpath(path_line(alias_result)) == os.path.realpath(
-        runner.byk_dir / "alias" / ".byk.json"
+        runner.alias_dir / ".byk.json"
     )
     assert os.path.realpath(path_line(local_result)) == os.path.realpath(
         tmp_path / ".byk.json"
@@ -41,7 +41,7 @@ def test_path_anonymous(runner, tmp_path):
 
 
 def test_path_does_not_require_file(runner):
-    assert not (runner.byk_dir / "alias" / "missing.byk.json").exists()
+    assert not (runner.alias_dir / "missing.byk.json").exists()
 
     result = runner.run("alias@missing.path")
 

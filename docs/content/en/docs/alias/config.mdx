@@ -452,11 +452,11 @@ A resolved `--cwd` is appended in parentheses only when no description is set �
 
 ### Variables
 
-Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins split by value: path variables end with `_dir` / `_bin` and hold absolute paths; command variables carry no suffix and hold shell text you can put straight into `--cmd`; `${file_stem}` is a name — it expands to the file's own stem, neither a path nor a command:
+Variables come from two places and are merged into **a single table**, substituted once during the scan phase. Built-ins split by value: path variables (`FCBYK_HOME` and those ending with `_dir` / `_bin`) hold absolute paths; command variables carry no suffix and hold shell text you can put straight into `--cmd`; `${file_stem}` is a name — it expands to the file's own stem, neither a path nor a command:
 
 | Source | Description |
 |--------|-------------|
-| Built-in | `${byk_dir}` → `~/.byk` (the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `--cwd`); `${file_dir}` → the directory holding the current alias file; `${file_stem}` → this file's own stem (`tool.byk.json` → `tool`, anonymous `.byk.json` → `@`); `${deps_dir}` → this file's dedicated dependency directory; `${deps_pip_bin}` → its venv's `bin` / `Scripts`; `${deps_npm_bin}` → its `node_modules/.bin`; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory (resolved at execution time only inside `--paths`); `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows; `${py_venv_init}` → a ready command that creates the venv; `${init_deps}` → a ready command that creates the dedicated directory and writes `.gitignore` in the `.byk_deps` container |
+| Built-in | `${FCBYK_HOME}` → `~/.fcbyk` (or the root named by the `FCBYK_HOME` environment variable; the resource root, not the binary directory); `${work_dir}` → the directory `byk` was invoked from (unaffected by `--cwd`); `${file_dir}` → the directory holding the current alias file; `${file_stem}` → this file's own stem (`tool.byk.json` → `tool`, anonymous `.byk.json` → `@`); `${deps_dir}` → this file's dedicated dependency directory; `${deps_pip_bin}` → its venv's `bin` / `Scripts`; `${deps_npm_bin}` → its `node_modules/.bin`; `${cwd_node_bin}` → `node_modules/.bin` under the alias working directory (resolved at execution time only inside `--paths`); `${python}` → the cross-platform Python command, `python3` on Unix and `python` on Windows; `${py_venv_init}` → a ready command that creates the venv; `${init_deps}` → a ready command that creates the dedicated directory and writes `.gitignore` in the `.byk_deps` container |
 | `--var` declarations | File-scoped custom variables |
 
 On a name collision, **the file declaration wins** — the value you wrote explicitly is the value you get.
@@ -473,7 +473,7 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
     }
   },
   "fetch": "curl -fsSL ${BASE}/${VER} -o /tmp/tool",
-  "log": "tail -f ${byk_dir}/logs/app.log"
+  "log": "tail -f ${FCBYK_HOME}/logs/app.log"
 }
 ```
 
@@ -484,8 +484,8 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 | Reach | File-level: applies to all string values including `--cmd` / `--cwd` / `--paths`; JSON keys are untouched |
 | Result | Path built-ins expand to absolute paths, equivalent to writing those paths directly in the config; `${work_dir}` can therefore go straight into `--cwd` to override an inherited value. Command built-ins (`${python}` / `${py_venv_init}` / `${init_deps}`) expand to command text; `${file_stem}` expands to the file's own stem (`tool` or `@`) |
 | Override | A `--var` entry with a built-in's name takes that built-in's place |
-| Self-reference | In `"byk_dir": "${byk_dir}/tools"` the right-hand side is the built-in value, yielding `~/.byk/tools` |
-| Escaping | `\${byk_dir}` is passed to the shell untouched, printing the literal `${byk_dir}` |
+| Self-reference | In `"FCBYK_HOME": "${FCBYK_HOME}/tools"` the right-hand side is the built-in value, yielding `~/.fcbyk/tools` |
+| Escaping | `\${FCBYK_HOME}` is passed to the shell untouched, printing the literal `${FCBYK_HOME}` |
 | Platform mapping | A value can be a platform map (`linux-x86_64` / `linux-arm64` / `darwin-x86_64` / `darwin-arm64` / `windows-x64`); the current platform's value is used |
 | Cross-references | Values may reference each other regardless of declaration order, for at most 8 rounds |
 | Undefined | `${XXX}` is kept as-is; `args` is reserved for placeholders and its declaration is ignored |
@@ -505,14 +505,14 @@ The syntax is uniformly `${name}`, where `name` matches `[A-Za-z_][A-Za-z0-9_]*`
 ```
 
 :::tip Why the braces are mandatory
-A bare `$byk_dir` has no terminator: there is no way to tell whether `$byk_dirfoo` means the variable `byk_dirfoo` or `byk_dir` followed by `foo`. `${byk_dir}foo` has no such ambiguity — which is also why it matches the shell syntax you already know.
+A bare `$FCBYK_HOME` has no terminator: there is no way to tell whether `$FCBYK_HOMEfoo` means the variable `FCBYK_HOMEfoo` or `FCBYK_HOME` followed by `foo`. `${FCBYK_HOME}foo` has no such ambiguity — which is also why it matches the shell syntax you already know.
 :::
 
 **Quoting is your job**: when a value contains whitespace, wrap it in quotes per shell rules; byk will not do it for you.
 
 ```json title="run.byk.json"
 {
-  "log": "tail -f \"${byk_dir}/my logs/app.log\"",
+  "log": "tail -f \"${FCBYK_HOME}/my logs/app.log\"",
   "where": "echo ${file_dir}"
 }
 ```
@@ -580,7 +580,7 @@ byk clean         # go clean -cache -testcache
 
 ## Alias Files
 
-byk reads the **current working directory** and **`~/.byk/alias/`**, neither recursively — those are the only two domains, and neither can be configured. To give an alias file elsewhere a global name, link it into the alias directory (`byk alias@<name>.init --link <path>`); see [File](/docs/cli/file).
+byk reads the **current working directory** and **`~/.fcbyk/alias/`**, neither recursively — those are the only two domains, and neither can be configured. To give an alias file elsewhere a global name, link it into the alias directory (`byk alias@<name>.init --link <path>`); see [File](/docs/cli/file).
 
 ### File Naming
 
@@ -603,7 +603,7 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 
 ```tree
 # alias domain
-~/.byk/alias/
+~/.fcbyk/alias/
 ├── alias.byk.json
 ├── work.byk.json
 └── .byk.json
@@ -621,7 +621,7 @@ Conversely, `byk.*.json` (such as `byk.config.json`) are not alias files; see [C
 
 When the root is a **path string**, the file is a link file: a pointer to another alias file:
 
-```json title="~/.byk/alias/ops.byk.json"
+```json title="~/.fcbyk/alias/ops.byk.json"
 "~/proj/web/run.byk.json"
 ```
 
@@ -666,7 +666,7 @@ A group's `--desc` survives only while the group comes from a single file. As so
 Files are pruned before merging: private nodes and empty nodes with no runnable alias do not participate.
 
 :::note Running inside the alias directory
-When the cwd happens to be `~/.byk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.byk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
+When the cwd happens to be `~/.fcbyk/alias/`, the files there belong to both the "current directory" and the "alias directory". They are scanned in both roles (`work@f` and `alias@f` both work), but they participate in the merge **only once, as the work role** — they are never merged twice. The same holds for a link file: when `~/.fcbyk/alias/sprout.byk.json` points at `~/repo/sprout/.byk.json`, both are one copy inside `~/repo/sprout`, so it merges once and `byk sprout` reports no conflict.
 :::
 
 ### Visibility
@@ -727,7 +727,7 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 | Syntax | Description |
 |--------|-------------|
 | `byk work@release build` | `build` from `release.byk.json` in the current directory |
-| `byk alias@release build` | `build` from `~/.byk/alias/release.byk.json` |
+| `byk alias@release build` | `build` from `~/.fcbyk/alias/release.byk.json` |
 | `byk work@ build` | `build` from the anonymous `.byk.json` in the current directory |
 | `byk alias@ build` | `build` from the anonymous `.byk.json` in the alias domain |
 

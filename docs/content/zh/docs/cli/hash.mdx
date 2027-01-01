@@ -1,11 +1,11 @@
 ---
 title: Hash
-description: byk .hash —— 用 SHA-256 完整性哈希锁保护 ~/.byk/alias/ 里的别名文件
+description: byk .hash —— 用 SHA-256 完整性哈希锁保护 ~/.fcbyk/alias/ 里的别名文件
 ---
 
 # Hash
 
-`byk .hash` 可选地保护 `~/.byk/alias/`（`alias` 域）里的别名文件：开锁后计算别名目录 `*.byk.json` 与链接目标的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。当前目录（`work`）的文件不受保护。
+`byk .hash` 可选地保护 `~/.fcbyk/alias/`（`alias` 域）里的别名文件：开锁后计算别名目录 `*.byk.json` 与链接目标的 SHA-256 并保存到锁文件，后续在专门的检查点重新计算并比对。当前目录（`work`）的文件不受保护。
 
 ```bash
 byk .hash lock               # 开锁：无锁文件则生成，有则沿用；无交互
@@ -16,9 +16,9 @@ byk .hash verify             # 校验并打印详细差异
 
 ## 文件与哈希
 
-- **锁文件**：`~/.byk/cli/byk.lock.json`，记录 `version`、`generated_at`、`files`、`total`。`version` 为 `2`；其他版本的锁文件按「不支持的锁版本」报错，不被采信。
-- **开关**：`~/.byk/cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开锁。`unlock` 只删除该字段，锁文件保留；`unlock --remove` 连锁文件一起删。
-- **受保护文件**：`~/.byk/alias/` 目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。`files` 以文件名为键记录每个文件。
+- **锁文件**：`~/.fcbyk/alias/.cli/byk.lock.json`，记录 `version`、`generated_at`、`files`、`total`。`version` 为 `2`；其他版本的锁文件按「不支持的锁版本」报错，不被采信。
+- **开关**：`~/.fcbyk/alias/.cli/byk.config.json` 顶层的 `lock` 字段保存锁文件**原始字节**的 SHA-256；字段存在即开锁。`unlock` 只删除该字段，锁文件保留；`unlock --remove` 连锁文件一起删。
+- **受保护文件**：`~/.fcbyk/alias/` 目录下合法的 `*.byk.json`，按文件原始字节计算；坏 JSON 也会记录字节哈希。`files` 以文件名为键记录每个文件。
 - **链接文件**：JSON 字符串链接文件同时记录指针文件自身哈希、规范化后的目标绝对路径与目标文件哈希；目标在别名目录之外也照样纳入。
 - **总哈希**：把按文件名排序的文件记录（链接文件附带目标记录）用固定分隔汇总后再算 SHA-256，`generated_at` 不参与。
 - **时间**：`generated_at` 是 Unix 时间戳，展示时按本机时区转为 `yymmdd-hhmm`。
@@ -154,7 +154,7 @@ Generated: 261215-1818
 Hint: run `byk .hash lock --new` to accept the current files, or `byk .hash unlock` (confirmation required) to disable the lock.
 ```
 
-- 文件项是 `~/.byk/alias/` 下的裸文件名，只输出非空分类；链接目标路径或哈希变化归入 `Modified`。
+- 文件项是 `~/.fcbyk/alias/` 下的裸文件名，只输出非空分类；链接目标路径或哈希变化归入 `Modified`。
 - 锁文件校验失败时 `verify` 输出 `Lock file verification failed: <路径>`、原因、期望/实际哈希与修复提示；不会解析或输出锁文件里的内容。
 - 全部一致时列出完整 `total`、生成时间、锁文件哈希，以及 `文件:` 一节里每个文件的哈希（或链接目标）记录，退出 0；有差异或锁文件失败时退出 1。
 

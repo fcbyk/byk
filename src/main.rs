@@ -35,7 +35,13 @@ fn restore_sigpipe() {}
 fn main() {
     restore_sigpipe();
 
-    let layout = PathLayout::new();
+    let layout = match PathLayout::new() {
+        Ok(layout) => layout,
+        Err(message) => {
+            eprintln!("{message}");
+            exit(1);
+        }
+    };
 
     let cli = Cli::parse();
     let code = app::run(&cli, &layout);

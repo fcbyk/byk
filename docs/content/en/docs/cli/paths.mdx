@@ -1,20 +1,19 @@
 ---
 title: Paths
-description: byk .paths — the CLI directories and the alias files under work and alias
+description: byk .paths — the home and alias directories, and the alias files under work and alias
 ---
 
 # Paths
 
-`byk .paths` answers where byk keeps its files and which alias files it scans. With no target it prints three sections in order — `cli`, `work`, and `alias` — separated by a line of dashes:
+`byk .paths` answers where byk's directories are and which alias files it scans. With no target it prints three sections in order — `cli`, `work`, and `alias` — separated by a line of dashes:
 
 ```text title="byk .paths"
-CLI Home: /Users/you/.byk
-Alias: /Users/you/.byk/alias
-Config: /Users/you/.byk/cli/byk.config.json
+Home directory: /Users/you/.fcbyk
+Alias directory: /Users/you/.fcbyk/alias
 ---------------------------
 work@hello: /Users/you/proj/hello.byk.json
 ---------------------------
-alias@ops: /Users/you/.byk/alias/ops.byk.json
+alias@ops: /Users/you/.fcbyk/alias/ops.byk.json
 ```
 
 Text output has no leading or trailing blank lines. Empty file lists are skipped, so when `work` has no alias files only the remaining sections appear.
@@ -23,35 +22,59 @@ Text output has no leading or trailing blank lines. Empty file lists are skipped
 
 | Target | Prints |
 |--------|--------|
-| `cli` | The three directories byk uses inside its CLI home: `CLI Home`, `Alias`, and `Config` |
+| `cli` | byk's home directory and alias directory: `Home directory` and `Alias directory` |
 | `work` | The current directory's alias files, one `key: path` per line |
-| `alias` | `~/.byk/alias/`'s alias files, one `key: path` per line |
+| `alias` | `~/.fcbyk/alias/`'s alias files, one `key: path` per line |
 
 `cli` does not scan any files; `work` and `alias` scan only their own directory. An empty `work` or `alias` target prints `none`. None of them recurse, and none creates anything.
 
-- `CLI Home` is byk's home directory, `~/.byk`
-- `Alias` is the alias directory, fixed at `~/.byk/alias`
-- `Config` is the settings file behind `byk .config`
+- `Home directory` is byk's root directory, `~/.fcbyk` by default
+- `Alias directory` is the alias directory, fixed at `<root>/alias`
+
+The settings file lives at `<root>/alias/.cli/byk.config.json`; `byk .config -h` prints it on the `FilePath:` line.
+
+## Home directory
+
+The root defaults to `~/.fcbyk` and can be overridden with the `FCBYK_HOME` environment variable. Alias files, dependencies, settings, and the lock live under `<root>/alias/`; the install script puts the executable in `<root>/bin/`:
+
+```text
+~/.fcbyk/
+  alias/
+    *.byk.json
+    .byk_deps/<stem>/
+    .cli/
+      byk.config.json
+      byk.lock.json
+  bin/
+    byk
+```
+
+How `FCBYK_HOME` is resolved:
+
+- Unset or empty: use `~/.fcbyk`.
+- A leading `~` is expanded; the result must be an absolute path — a relative path fails at startup instead of falling back to the default.
+- An existing non-directory fails at startup.
+- A missing directory is fine: read-only commands (`byk .paths`, `byk .check`, alias execution) treat it as an empty home and create nothing; the first write (`.config set`, `alias@x.init`, `.hash lock`, …) creates it on demand.
+- When the root comes from `FCBYK_HOME`, the `Home directory:` line ends with `(FCBYK_HOME)`.
 
 ## JSON
 
 ```json title="byk .paths --json"
 {
   "cli": {
-    "root": "/Users/you/.byk",
-    "alias": "/Users/you/.byk/alias",
-    "config": "/Users/you/.byk/cli/byk.config.json"
+    "root": "/Users/you/.fcbyk",
+    "alias": "/Users/you/.fcbyk/alias"
   },
   "work": {
     "work@hello": "/Users/you/proj/hello.byk.json"
   },
   "alias": {
-    "alias@ops": "/Users/you/.byk/alias/ops.byk.json"
+    "alias@ops": "/Users/you/.fcbyk/alias/ops.byk.json"
   }
 }
 ```
 
-A single target prints only its own part: `byk .paths cli --json` is the three-directory object (`root`, `alias`, `config`), and `byk .paths work --json` / `byk .paths alias --json` is that domain's `key → path` map. The fields match the text labels one-to-one.
+A single target prints only its own part: `byk .paths cli --json` is the home/alias directory object (`root`, `alias`), and `byk .paths work --json` / `byk .paths alias --json` is that domain's `key → path` map. The `alias` inside `cli` is the directory, not the top-level `alias` map of alias files.
 
 ## One alias file's path
 

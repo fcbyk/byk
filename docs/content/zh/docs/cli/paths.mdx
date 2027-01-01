@@ -1,20 +1,19 @@
 ---
 title: Paths
-description: byk .paths —— CLI 目录，以及 work / alias 两个域里的别名文件
+description: byk .paths —— 家目录与别名目录，以及 work / alias 两个域里的别名文件
 ---
 
 # Paths
 
-`byk .paths` 回答 byk 的文件放在哪、会扫描哪些别名文件。不带目标时按顺序打印 `cli`、`work`、`alias` 三段，段间用一行横线分隔：
+`byk .paths` 回答 byk 的目录在哪、会扫描哪些别名文件。不带目标时按顺序打印 `cli`、`work`、`alias` 三段，段间用一行横线分隔：
 
 ```text title="byk .paths"
-CLI Home: /Users/you/.byk
-Alias: /Users/you/.byk/alias
-Config: /Users/you/.byk/cli/byk.config.json
+Home directory: /Users/you/.fcbyk
+Alias directory: /Users/you/.fcbyk/alias
 ---------------------------
 work@hello: /Users/you/proj/hello.byk.json
 ---------------------------
-alias@ops: /Users/you/.byk/alias/ops.byk.json
+alias@ops: /Users/you/.fcbyk/alias/ops.byk.json
 ```
 
 文本输出不带前后空行。空的文件清单会跳过，所以 `work` 里没有别名文件时只出现其余段。
@@ -23,35 +22,59 @@ alias@ops: /Users/you/.byk/alias/ops.byk.json
 
 | 目标 | 打印内容 |
 |------|----------|
-| `cli` | byk 在 CLI 主目录里使用的三个目录：`CLI Home`、`Alias`、`Config` |
+| `cli` | byk 的家目录与别名目录：`Home directory`、`Alias directory` |
 | `work` | 当前目录的别名文件，一行一个 `key: 路径` |
-| `alias` | `~/.byk/alias/` 的别名文件，一行一个 `key: 路径` |
+| `alias` | `~/.fcbyk/alias/` 的别名文件，一行一个 `key: 路径` |
 
 `cli` 不扫任何文件；`work` 与 `alias` 只扫各自目录。`work` 或 `alias` 为空时输出 `无`（英文界面为 `none`）。都不递归，也不创建任何东西。
 
-- `CLI Home` 是 byk 的家目录 `~/.byk`
-- `Alias` 是别名目录，固定在 `~/.byk/alias`
-- `Config` 是 `byk .config` 改的设置文件
+- `Home directory` 是 byk 的家目录（根目录），默认 `~/.fcbyk`
+- `Alias directory` 是别名目录，固定在 `<root>/alias`
+
+设置文件在 `<root>/alias/.cli/byk.config.json`，位置由 `byk .config -h` 的 `FilePath:` 一行给出。
+
+## 家目录
+
+根目录默认是 `~/.fcbyk`，可以用环境变量 `FCBYK_HOME` 覆盖。别名文件、依赖、设置与锁都在 `<root>/alias/` 里，安装脚本把可执行文件放在 `<root>/bin/`：
+
+```text
+~/.fcbyk/
+  alias/
+    *.byk.json
+    .byk_deps/<stem>/
+    .cli/
+      byk.config.json
+      byk.lock.json
+  bin/
+    byk
+```
+
+`FCBYK_HOME` 的取值规则：
+
+- 未设置或为空：使用 `~/.fcbyk`。
+- 支持开头的 `~`；解析后必须是绝对路径，相对路径启动即报错退出，不回退默认值。
+- 已存在但不是目录：启动即报错退出。
+- 目录不存在不算错：读命令（`byk .paths`、`byk .check`、执行别名）把它当作空 home，不创建目录；第一次写入（`.config set`、`alias@x.init`、`.hash lock` 等）时才按需创建。
+- 根目录来自 `FCBYK_HOME` 时，`Home directory:` 一行末尾会标注 `(FCBYK_HOME)`。
 
 ## JSON
 
 ```json title="byk .paths --json"
 {
   "cli": {
-    "root": "/Users/you/.byk",
-    "alias": "/Users/you/.byk/alias",
-    "config": "/Users/you/.byk/cli/byk.config.json"
+    "root": "/Users/you/.fcbyk",
+    "alias": "/Users/you/.fcbyk/alias"
   },
   "work": {
     "work@hello": "/Users/you/proj/hello.byk.json"
   },
   "alias": {
-    "alias@ops": "/Users/you/.byk/alias/ops.byk.json"
+    "alias@ops": "/Users/you/.fcbyk/alias/ops.byk.json"
   }
 }
 ```
 
-给了单个目标时只打印它那部分：`byk .paths cli --json` 是三个目录的对象（`root`、`alias`、`config`），`byk .paths work --json` / `byk .paths alias --json` 是该域的 `key → 路径` 映射。字段与文本标签一一对应。
+给了单个目标时只打印它那部分：`byk .paths cli --json` 是家目录与别名目录的对象（`root`、`alias`），`byk .paths work --json` / `byk .paths alias --json` 是该域的 `key → 路径` 映射。`cli` 里的 `alias` 是别名目录，与顶层 `alias`（别名文件映射）不是同一个东西。
 
 ## 取一个别名文件的路径
 

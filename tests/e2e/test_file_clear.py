@@ -126,7 +126,7 @@ def test_clear_invalid_json_with_yes(runner):
 
 def test_clear_refuses_symlink(runner):
     real = runner.prepare_alias_json("real", {"build": "echo hi"})
-    link_file = runner.byk_dir / "alias" / "ops.byk.json"
+    link_file = runner.alias_dir / "ops.byk.json"
     os.symlink(real, link_file)
 
     result = runner.run("alias@ops.clear", "--yes")
@@ -138,7 +138,7 @@ def test_clear_refuses_symlink(runner):
 
 
 def test_clear_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.alias_dir / "ops.byk.json"
     path.mkdir(parents=True)
 
     result = runner.run("alias@ops.clear", "--yes")

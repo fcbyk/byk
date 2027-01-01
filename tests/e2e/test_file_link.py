@@ -36,7 +36,7 @@ def test_init_link_creates_alias_link_usable_anywhere(runner, tmp_path):
 
     result = runner.run("alias@tools.init", "--link", "work@tool", cwd=str(repo))
 
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.alias_dir / "tools.byk.json"
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
     assert "Created" in result.stderr
@@ -70,7 +70,7 @@ def test_init_link_accepts_anonymous_alias_target(runner, tmp_path):
     result = runner.run("alias@tools.init", "--link", "work@", cwd=str(tmp_path))
 
     assert result.returncode == 0, result.stderr
-    assert link_target(runner.byk_dir / "alias" / "tools.byk.json") == os.path.realpath(
+    assert link_target(runner.alias_dir / "tools.byk.json") == os.path.realpath(
         source
     )
 
@@ -93,7 +93,7 @@ def test_init_link_accepts_paths(runner, tmp_path):
         "alias@home.init", "--link", "~/home.byk.json", cwd=str(repo)
     )
 
-    alias_dir = runner.byk_dir / "alias"
+    alias_dir = runner.alias_dir
     assert relative_result.returncode == 0, relative_result.stderr
     assert absolute_result.returncode == 0, absolute_result.stderr
     assert home_result.returncode == 0, home_result.stderr
@@ -107,7 +107,7 @@ def test_init_link_refuses_missing_target(runner, tmp_path):
 
     assert result.returncode == 1
     assert "Source not found" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert not (runner.alias_dir / "tools.byk.json").exists()
 
 
 def test_init_link_refuses_non_object_target(runner, tmp_path):
@@ -118,7 +118,7 @@ def test_init_link_refuses_non_object_target(runner, tmp_path):
 
     assert result.returncode == 1
     assert "must be a JSON object" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert not (runner.alias_dir / "tools.byk.json").exists()
 
 
 def test_init_link_refuses_link_target(runner, tmp_path):
@@ -129,7 +129,7 @@ def test_init_link_refuses_link_target(runner, tmp_path):
 
     assert result.returncode == 1
     assert "is itself a link" in result.stderr
-    assert not (runner.byk_dir / "alias" / "tools.byk.json").exists()
+    assert not (runner.alias_dir / "tools.byk.json").exists()
 
 
 def test_init_link_refuses_invalid_json_target(runner, tmp_path):
@@ -165,7 +165,7 @@ def test_link_converts_empty_object(runner, tmp_path):
 
     result = runner.run("alias@tools.link", "work@tool", cwd=str(tmp_path))
 
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.alias_dir / "tools.byk.json"
     assert result.returncode == 0, result.stderr
     assert "Linked" in result.stderr
     assert link_target(index) == os.path.realpath(source)
@@ -175,7 +175,7 @@ def test_link_retargets_existing_link(runner, tmp_path):
     first = write_alias(tmp_path / "first.byk.json", {"a": "echo a"})
     second = write_alias(tmp_path / "second.byk.json", {"b": "echo b"})
     runner.run("alias@tools.init", "--link", "work@first", cwd=str(tmp_path))
-    index = runner.byk_dir / "alias" / "tools.byk.json"
+    index = runner.alias_dir / "tools.byk.json"
 
     result = runner.run("alias@tools.link", "work@second", cwd=str(tmp_path))
 
@@ -219,7 +219,7 @@ def test_link_refuses_self_link(runner, tmp_path):
 def test_link_refuses_symlink(runner, tmp_path):
     real = tmp_path / "real.byk.json"
     real.write_text("{}\n", encoding="utf-8")
-    alias_dir = runner.byk_dir / "alias"
+    alias_dir = runner.alias_dir
     alias_dir.mkdir(parents=True)
     link = alias_dir / "tools.byk.json"
     os.symlink(real, link)

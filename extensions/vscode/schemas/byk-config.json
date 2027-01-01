@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://cli.fcbyk.com/schemas/byk-config.json",
   "title": "byk CLI Config",
-  "description": "Schema for byk's settings file, ~/.byk/cli/byk.config.json",
+  "description": "Schema for byk's settings file, ~/.fcbyk/alias/.cli/byk.config.json",
   "type": "object",
   "properties": {
     "lang": {

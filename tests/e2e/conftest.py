@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 def _base_env(home: Path) -> dict[str, str]:
     """隔离 HOME 与 locale：断言不随宿主机语言变化，auto 的测试自己覆盖 LANG。"""
     env = {**os.environ, "HOME": str(home)}
-    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG", "FCBYK_HOME"):
         env.pop(key, None)
     env["LANG"] = "en_US.UTF-8"
     return env
@@ -29,7 +29,11 @@ class BykRunner:
     def __init__(self, binary: Path, home: str):
         self.binary = binary
         self.home = Path(home)
-        self.byk_dir = self.home / ".byk"
+        self.fcbyk_home = self.home / ".fcbyk"
+        self.alias_dir = self.fcbyk_home / "alias"
+        self.cli_dir = self.alias_dir / ".cli"
+        self.config_file = self.cli_dir / "byk.config.json"
+        self.lock_file = self.cli_dir / "byk.lock.json"
 
     def run(
         self,
@@ -182,9 +186,8 @@ class BykRunner:
 
     def prepare_alias_file(self, stem: str, content: str) -> Path:
         """在隔离环境中创建别名 JSON 文件"""
-        alias_dir = self.byk_dir / "alias"
-        alias_dir.mkdir(parents=True, exist_ok=True)
-        path = alias_dir / f"{stem}.byk.json"
+        self.alias_dir.mkdir(parents=True, exist_ok=True)
+        path = self.alias_dir / f"{stem}.byk.json"
         path.write_text(content, encoding="utf-8")
         return path
 
@@ -193,8 +196,8 @@ class BykRunner:
         return self.prepare_alias_file(stem, json.dumps(data, ensure_ascii=False))
 
     def set_config(self, document: dict) -> Path:
-        """写入 ~/.byk/cli/byk.config.json（域、网络通道等设置）"""
-        path = self.byk_dir / "cli" / "byk.config.json"
+        """写入 ~/.fcbyk/alias/.cli/byk.config.json（域、网络通道等设置）"""
+        path = self.config_file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         return path

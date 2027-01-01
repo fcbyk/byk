@@ -1560,9 +1560,9 @@ mod tests {
                 "alias@release",
                 true,
                 false,
-                Some("~/.byk/alias/release.byk.json")
+                Some("~/.fcbyk/alias/release.byk.json")
             ),
-            "alias@release\t~/.byk/alias/release.byk.json"
+            "alias@release\t~/.fcbyk/alias/release.byk.json"
         );
         assert_eq!(
             format_candidate("alias@release", false, false, Some("ignored")),
@@ -1690,7 +1690,7 @@ mod tests {
             &json!({
                 "--var": {"TOOL": "tool --flag"},
                 "v": "${TOOL} ${args}",
-                "dir": "${byk_dir} ${args}"
+                "dir": "${FCBYK_HOME} ${args}"
             }),
         );
 

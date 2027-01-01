@@ -1,12 +1,12 @@
-"""E2E —— 变量替换：内置 ${byk_dir}/${work_dir}/${file_dir} 与文件 --var"""
+"""E2E —— 变量替换：内置 ${FCBYK_HOME}/${work_dir}/${file_dir} 与文件 --var"""
 
 
-def test_builtin_byk_dir_expands(runner):
-    """${byk_dir} 展开为 byk 资源根（隔离 HOME 下的 .byk）"""
-    runner.prepare_alias_file("vars", '{"hi": "echo ${byk_dir}"}')
+def test_builtin_fcbyk_home_expands(runner):
+    """${FCBYK_HOME} 展开为 byk 资源根（隔离 HOME 下的 .fcbyk）"""
+    runner.prepare_alias_file("vars", '{"hi": "echo ${FCBYK_HOME}"}')
     r = runner.run("hi")
     assert r.returncode == 0
-    assert str(runner.byk_dir) in r.stdout
+    assert str(runner.fcbyk_home) in r.stdout
 
 
 def test_file_dir_points_at_alias_alias_dir(runner):
@@ -16,7 +16,7 @@ def test_file_dir_points_at_alias_alias_dir(runner):
     runner.prepare_alias_file("vars", '{"w": "echo ${file_dir}"}')
     r = runner.run("w", cwd=str(work))
     assert r.returncode == 0, r.stderr
-    assert str(runner.byk_dir / "alias") in r.stdout
+    assert str(runner.alias_dir) in r.stdout
     assert str(work) not in r.stdout
 
 
@@ -74,7 +74,7 @@ def test_bare_dollar_left_to_shell(runner):
     r = runner.run("h")
     assert r.returncode == 0
     assert "X-Y" in r.stdout
-    assert str(runner.byk_dir) not in r.stdout
+    assert str(runner.fcbyk_home) not in r.stdout
 
 
 def test_shell_var_passthrough(runner):
@@ -86,19 +86,19 @@ def test_shell_var_passthrough(runner):
 
 
 def test_escaped_brace_left_to_shell(runner):
-    """\\${byk_dir} 由 shell 输出字面量"""
-    runner.prepare_alias_file("vars", r'{"h": "echo \\${byk_dir}"}')
+    """\\${FCBYK_HOME} 由 shell 输出字面量"""
+    runner.prepare_alias_file("vars", r'{"h": "echo \\${FCBYK_HOME}"}')
     r = runner.run("h")
     assert r.returncode == 0, r.stderr
-    assert "${byk_dir}" in r.stdout
+    assert "${FCBYK_HOME}" in r.stdout
 
 
 def test_prefix_concatenation(runner):
-    """${byk_dir}aaa 是明确的前缀拼接"""
-    runner.prepare_alias_file("vars", '{"h": "echo ${byk_dir}aaa"}')
+    """${FCBYK_HOME}aaa 是明确的前缀拼接"""
+    runner.prepare_alias_file("vars", '{"h": "echo ${FCBYK_HOME}aaa"}')
     r = runner.run("h")
     assert r.returncode == 0
-    assert f"{runner.byk_dir}aaa" in r.stdout
+    assert f"{runner.fcbyk_home}aaa" in r.stdout
 
 
 def test_var_substitution_in_cmd(runner):
@@ -113,10 +113,10 @@ def test_var_substitution_in_cmd(runner):
 
 
 def test_var_overrides_builtin(runner):
-    """用户声明优先：--var 里的 byk_dir 覆盖内置值"""
+    """用户声明优先：--var 里的 FCBYK_HOME 覆盖内置值"""
     runner.prepare_alias_file(
         "vars",
-        '{"--var": {"byk_dir": "/tmp/custom-byk"}, "h": "echo ${byk_dir}"}',
+        '{"--var": {"FCBYK_HOME": "/tmp/custom-byk"}, "h": "echo ${FCBYK_HOME}"}',
     )
     r = runner.run("h")
     assert r.returncode == 0
@@ -124,14 +124,14 @@ def test_var_overrides_builtin(runner):
 
 
 def test_var_can_extend_builtin(runner):
-    """等号右边的 ${byk_dir} 指内置原值：local byk_dir = $byk_dir/tools"""
+    """等号右边的 ${FCBYK_HOME} 指内置原值：local FCBYK_HOME = $FCBYK_HOME/tools"""
     runner.prepare_alias_file(
         "vars",
-        '{"--var": {"byk_dir": "${byk_dir}/tools"}, "h": "echo ${byk_dir}"}',
+        '{"--var": {"FCBYK_HOME": "${FCBYK_HOME}/tools"}, "h": "echo ${FCBYK_HOME}"}',
     )
     r = runner.run("h")
     assert r.returncode == 0
-    assert f"{runner.byk_dir}/tools" in r.stdout
+    assert f"{runner.fcbyk_home}/tools" in r.stdout
 
 
 def test_args_placeholder_not_shadowed(runner):
@@ -269,8 +269,8 @@ def test_private_file_needs_scope(runner):
 
 
 def test_retired_builtin_names_are_not_checked(runner):
-    """退役变量检查已移除；未定义变量原样交给 shell，${byk_dir} 照常展开"""
-    runner.prepare_alias_file("vars", '{"a": "echo ${workdir}/x", "h": "echo ${byk_dir}"}')
+    """退役变量检查已移除；未定义变量原样交给 shell，${FCBYK_HOME} 照常展开"""
+    runner.prepare_alias_file("vars", '{"a": "echo ${workdir}/x", "h": "echo ${FCBYK_HOME}"}')
 
     r = runner.run("a")
     assert r.returncode == 0, r.stderr
@@ -282,7 +282,7 @@ def test_retired_builtin_names_are_not_checked(runner):
 
     h = runner.run("h")
     assert h.returncode == 0, h.stderr
-    assert str(runner.byk_dir) in h.stdout
+    assert str(runner.fcbyk_home) in h.stdout
 
 
 def test_group_invocation_lists_sub_aliases(runner, tmp_path):

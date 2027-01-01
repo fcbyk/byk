@@ -26,7 +26,7 @@ pub(crate) struct Shown {
     pub(crate) warning: Option<String>,
 }
 
-/// `~/.byk/cli/byk.config.json`。
+/// `~/.fcbyk/alias/.cli/byk.config.json`。
 pub(crate) struct Config {
     path: std::path::PathBuf,
     object: Map<String, Value>,
@@ -359,7 +359,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().to_path_buf();
         fs::create_dir_all(root.join("alias")).unwrap();
-        fs::create_dir_all(root.join("cli")).unwrap();
+        fs::create_dir_all(root.join("alias").join(".cli")).unwrap();
         (temp, root)
     }
 
@@ -382,7 +382,7 @@ mod tests {
     }
 
     fn config_file(root: &Path) -> PathBuf {
-        root.join("cli").join("byk.config.json")
+        root.join("alias").join(".cli").join("byk.config.json")
     }
 
     fn persist(config: &Config, root: &Path) {

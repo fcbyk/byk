@@ -24,8 +24,8 @@ mod tests {
 
     fn layout() -> PathLayout {
         PathLayout::from_dirs(
-            PathBuf::from("/home/me/.byk"),
-            PathBuf::from("/home/me/.byk/alias"),
+            PathBuf::from("/home/me/.fcbyk"),
+            PathBuf::from("/home/me/.fcbyk/alias"),
         )
     }
 

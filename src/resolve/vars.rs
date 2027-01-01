@@ -4,8 +4,8 @@
 //! shell 标识符）。裸 `$xx` 原样透传给 shell，`\${...}` 输出字面量，未命中或名字非法
 //! 一律原样保留、不报错。
 //!
-//! 解析分两遍，不依赖 `--var` 的书写顺序：内置名按内置原值展开（`${byk_dir}` 的右侧
-//! 指 `~/.byk`），其余按合并后的表迭代到不动点。迭代用快照而非原地替换，自引用
+//! 解析分两遍，不依赖 `--var` 的书写顺序：内置名按内置原值展开（`${FCBYK_HOME}` 的右侧
+//! 指 `~/.fcbyk`），其余按合并后的表迭代到不动点。迭代用快照而非原地替换，自引用
 //! 才不会被逐轮放大。
 
 use std::collections::{BTreeMap, HashSet};
@@ -25,6 +25,9 @@ const MAX_ROUNDS: usize = 8;
 
 /// 变量表：名字 → 替换值。
 pub type VarTable = BTreeMap<String, String>;
+
+/// CLI 根目录的变量名，与覆盖根目录的环境变量同名。
+pub const HOME_VAR: &str = "FCBYK_HOME";
 
 /// 当前别名文件所在目录的变量名。
 ///
@@ -55,11 +58,11 @@ pub const INIT_DEPS_VAR: &str = "init_deps";
 
 /// 允许被 `--var` 覆盖的内置变量名。
 ///
-/// 路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，
+/// 路径类（`FCBYK_HOME` 或 `_dir` / `_bin` 结尾）值是绝对路径；命令类不带后缀，
 /// 值是可直接放进 `--cmd` 的 shell 文本；`file_stem` 是名字类，
 /// 展开为文件自身的 stem，既非路径也非命令。
 pub const BUILTIN_NAMES: &[&str] = &[
-    "byk_dir",
+    HOME_VAR,
     "work_dir",
     FILE_DIR_VAR,
     FILE_STEM_VAR,
@@ -118,13 +121,13 @@ pub fn is_valid_var_name(name: &str) -> bool {
 
 /// 构建内置变量表。
 ///
-/// 放与文件无关的内置变量：`byk_dir`（byk 的资源根，`~/.byk`，不是二进制目录）、
+/// 放与文件无关的内置变量：`FCBYK_HOME`（byk 的资源根，默认 `~/.fcbyk`，不是二进制目录）、
 /// `work_dir`（调用 byk 时的进程工作目录，不受别名 `--cwd` 影响）与 `python`；
 /// 其余按文件位置注入。
 pub fn build_builtin_table(byk_root: &Path, work_dir: &Path) -> VarTable {
     let mut table = VarTable::new();
     table.insert(
-        "byk_dir".to_string(),
+        HOME_VAR.to_string(),
         byk_root.to_string_lossy().into_owned(),
     );
     table.insert(
@@ -167,7 +170,7 @@ pub(crate) fn inject_file_vars(vars: &mut VarTable, path: &Path) {
 /// 单遍展开：只认 `${name}`，命中则替换，其余原样保留。
 ///
 /// `\$` 被视为「交给 shell」的标记：两个字符原样输出，
-/// 由 shell 自己做转义（`\${byk_dir}` 最终打印字面量 `${byk_dir}`）。
+/// 由 shell 自己做转义（`\${FCBYK_HOME}` 最终打印字面量 `${FCBYK_HOME}`）。
 pub fn expand(input: &str, table: &VarTable) -> String {
     let mut out = String::with_capacity(input.len());
     let bytes = input.as_bytes();
@@ -281,7 +284,7 @@ fn resolve_table(
         true
     }
 
-    // 第一遍：内置名覆盖项按内置原值展开，右侧的 ${byk_dir} 指向内置值。
+    // 第一遍：内置名覆盖项按内置原值展开，右侧的 ${FCBYK_HOME} 指向内置值。
     for (name, raw) in declared {
         if !BUILTIN_NAMES.contains(&name.as_str()) || !check(name, &mut issues) {
             continue;
@@ -365,7 +368,7 @@ pub fn expand_document(
 
 /// 文档级展开：只认顶层 `--var`，不注入任何内置变量。
 ///
-/// `${byk_dir}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
+/// `${FCBYK_HOME}` / `${work_dir}` / `${file_dir}` 没有值时原样保留；
 /// `--var` 里显式声明同名变量仍按普通声明生效。`--var` 展开后同样被移除。
 #[cfg(test)]
 fn expand_document_without_builtins(value: &mut Value) -> Vec<VarIssue> {
@@ -388,7 +391,7 @@ mod tests {
 
     fn builtin() -> VarTable {
         let mut t = VarTable::new();
-        t.insert("byk_dir".into(), "/home/u/.byk".into());
+        t.insert("FCBYK_HOME".into(), "/home/u/.fcbyk".into());
         t.insert("work_dir".into(), "/home/u/invoke".into());
         t.insert("file_dir".into(), "/home/u/proj/conf".into());
         t
@@ -404,7 +407,7 @@ mod tests {
         let mut v = root;
         let issues = expand_document(
             &mut v,
-            Path::new("/home/u/.byk"),
+            Path::new("/home/u/.fcbyk"),
             Path::new("/home/u/invoke"),
             Path::new("/home/u/proj/conf.byk.json"),
         );
@@ -422,8 +425,8 @@ mod tests {
     #[test]
     fn expands_braced_builtin() {
         assert_eq!(
-            expand("ls ${byk_dir}/tools", &builtin()),
-            "ls /home/u/.byk/tools"
+            expand("ls ${FCBYK_HOME}/tools", &builtin()),
+            "ls /home/u/.fcbyk/tools"
         );
     }
 
@@ -434,13 +437,16 @@ mod tests {
 
     #[test]
     fn brace_prefix_concatenation() {
-        assert_eq!(expand("${byk_dir}aaa", &builtin()), "/home/u/.bykaaa");
+        assert_eq!(expand("${FCBYK_HOME}aaa", &builtin()), "/home/u/.fcbykaaa");
     }
 
     #[test]
     fn escaped_dollar_left_to_shell() {
         // 反斜杠保留，由 shell 处理成字面量
-        assert_eq!(expand(r"echo \${byk_dir}", &builtin()), r"echo \${byk_dir}");
+        assert_eq!(
+            expand(r"echo \${FCBYK_HOME}", &builtin()),
+            r"echo \${FCBYK_HOME}"
+        );
     }
 
     #[test]
@@ -461,8 +467,8 @@ mod tests {
     #[test]
     fn cjk_around_var_preserved() {
         assert_eq!(
-            expand("中文${byk_dir}中文", &builtin()),
-            "中文/home/u/.byk中文"
+            expand("中文${FCBYK_HOME}中文", &builtin()),
+            "中文/home/u/.fcbyk中文"
         );
     }
 
@@ -480,9 +486,9 @@ mod tests {
 
     #[test]
     fn builtin_expands_without_var_field() {
-        let (v, issues) = run(json!({"hi": "echo ${byk_dir}"}));
+        let (v, issues) = run(json!({"hi": "echo ${FCBYK_HOME}"}));
         assert!(issues.is_empty());
-        assert_eq!(v["hi"], json!("echo /home/u/.byk"));
+        assert_eq!(v["hi"], json!("echo /home/u/.fcbyk"));
     }
 
     #[test]
@@ -499,25 +505,26 @@ mod tests {
 
     #[test]
     fn user_var_overrides_builtin() {
-        let (v, issues) = run(json!({"--var": {"byk_dir": "/tmp/x"}, "hi": "echo ${byk_dir}"}));
+        let (v, issues) =
+            run(json!({"--var": {"FCBYK_HOME": "/tmp/x"}, "hi": "echo ${FCBYK_HOME}"}));
         assert!(issues.is_empty());
         assert_eq!(v["hi"], json!("echo /tmp/x"));
     }
 
     #[test]
     fn override_rhs_sees_builtin_value() {
-        // 等号右边的 ${byk_dir} 指内置原值：local byk_dir = $byk_dir/tools
+        // 等号右边的 ${FCBYK_HOME} 指内置原值：local FCBYK_HOME = $FCBYK_HOME/tools
         let (v, _) = run(json!({
-            "--var": {"byk_dir": "${byk_dir}/tools"},
-            "hi": "echo ${byk_dir}"
+            "--var": {"FCBYK_HOME": "${FCBYK_HOME}/tools"},
+            "hi": "echo ${FCBYK_HOME}"
         }));
-        assert_eq!(v["hi"], json!("echo /home/u/.byk/tools"));
+        assert_eq!(v["hi"], json!("echo /home/u/.fcbyk/tools"));
     }
 
     #[test]
     fn other_var_sees_overridden_builtin() {
         let (v, _) = run(json!({
-            "--var": {"byk_dir": "/tmp/x", "T": "${byk_dir}/t"},
+            "--var": {"FCBYK_HOME": "/tmp/x", "T": "${FCBYK_HOME}/t"},
             "hi": "echo ${T}"
         }));
         assert_eq!(v["hi"], json!("echo /tmp/x/t"));
@@ -610,16 +617,16 @@ mod tests {
     #[test]
     fn string_root_expands_builtin() {
         // 链接文件根是字符串，没有 --var，但 ${file_dir} 之类仍要展开
-        let (v, issues) = run(json!("${byk_dir}/x.json"));
+        let (v, issues) = run(json!("${FCBYK_HOME}/x.json"));
         assert!(issues.is_empty());
-        assert_eq!(v, json!("/home/u/.byk/x.json"));
+        assert_eq!(v, json!("/home/u/.fcbyk/x.json"));
     }
 
     #[test]
     fn expand_document_string_root_expands_without_var() {
-        let (v, issues) = expand_doc(json!("${byk_dir}/bin"));
+        let (v, issues) = expand_doc(json!("${FCBYK_HOME}/bin"));
         assert!(issues.is_empty());
-        assert_eq!(v, json!("/home/u/.byk/bin"));
+        assert_eq!(v, json!("/home/u/.fcbyk/bin"));
     }
 
     #[test]
@@ -655,7 +662,7 @@ mod tests {
 
     #[test]
     fn inject_file_vars_skips_non_alias_files() {
-        let mut vars = build_builtin_table(Path::new("/r/.byk"), Path::new("/r/proj"));
+        let mut vars = build_builtin_table(Path::new("/r/.fcbyk"), Path::new("/r/proj"));
         inject_file_vars(&mut vars, Path::new("/r/proj/run.json"));
 
         assert_eq!(vars[FILE_DIR_VAR], "/r/proj");
@@ -679,19 +686,22 @@ mod tests {
         let (v, issues) = expand_doc_without_builtins(json!({
             "--var": {"P": "X", "Q": "${P}/y"},
             "a": "${Q}",
-            "b": "${byk_dir} ${work_dir} ${file_dir} ${nope}",
+            "b": "${FCBYK_HOME} ${work_dir} ${file_dir} ${nope}",
         }));
         assert!(issues.is_empty());
         assert_eq!(v["a"], json!("X/y"));
-        assert_eq!(v["b"], json!("${byk_dir} ${work_dir} ${file_dir} ${nope}"));
+        assert_eq!(
+            v["b"],
+            json!("${FCBYK_HOME} ${work_dir} ${file_dir} ${nope}")
+        );
         assert!(v.get("--var").is_none());
     }
 
     #[test]
     fn without_builtins_builtin_name_is_an_ordinary_var() {
         let (v, issues) = expand_doc_without_builtins(json!({
-            "--var": {"byk_dir": "/custom"},
-            "a": "${byk_dir}/x"
+            "--var": {"FCBYK_HOME": "/custom"},
+            "a": "${FCBYK_HOME}/x"
         }));
         assert!(issues.is_empty());
         assert_eq!(v["a"], json!("/custom/x"));
@@ -707,9 +717,9 @@ mod tests {
 
     #[test]
     fn expand_document_non_object_root_expands_and_preserves_scalars() {
-        let (v, issues) = expand_doc(json!("${byk_dir}/x"));
+        let (v, issues) = expand_doc(json!("${FCBYK_HOME}/x"));
         assert!(issues.is_empty());
-        assert_eq!(v, json!("/home/u/.byk/x"));
+        assert_eq!(v, json!("/home/u/.fcbyk/x"));
 
         let (v, issues) = expand_doc(json!(42));
         assert!(issues.is_empty());
@@ -725,14 +735,14 @@ mod tests {
 
     #[test]
     fn paths_array_substituted() {
-        let (v, _) = run(json!({"--paths": ["${byk_dir}/bin"], "b": "make"}));
-        assert_eq!(v["--paths"][0], json!("/home/u/.byk/bin"));
+        let (v, _) = run(json!({"--paths": ["${FCBYK_HOME}/bin"], "b": "make"}));
+        assert_eq!(v["--paths"][0], json!("/home/u/.fcbyk/bin"));
     }
 
     #[test]
     fn build_builtin_table_values() {
-        let t = build_builtin_table(&PathBuf::from("/r/.byk"), &PathBuf::from("/r/proj"));
-        assert_eq!(t["byk_dir"], "/r/.byk");
+        let t = build_builtin_table(&PathBuf::from("/r/.fcbyk"), &PathBuf::from("/r/proj"));
+        assert_eq!(t["FCBYK_HOME"], "/r/.fcbyk");
         assert_eq!(t["work_dir"], "/r/proj");
         assert_eq!(
             t[PYTHON_VAR],
@@ -748,7 +758,8 @@ mod tests {
     fn builtin_names_are_paths_commands_or_names() {
         for name in BUILTIN_NAMES {
             assert!(
-                name.ends_with("_dir")
+                *name == HOME_VAR
+                    || name.ends_with("_dir")
                     || name.ends_with("_bin")
                     || *name == PYTHON_VAR
                     || *name == PY_VENV_INIT_VAR

@@ -4,7 +4,7 @@
 def test_command_option_runs_a_builtin(runner):
     r = runner.run(".paths")
     assert r.returncode == 0, r.stderr
-    assert "CLI Home:" in r.stdout
+    assert "Home directory:" in r.stdout
 
 
 def test_long_command_option_is_not_an_option(runner):

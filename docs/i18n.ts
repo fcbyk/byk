@@ -93,8 +93,8 @@ export const i18nSource = {
     en: 'The home copy, without an editor',
   },
   homeShowSub: {
-    zh: '项目里的别名文件手写最直接；家目录那份 ~/.byk/alias/ 用文件命令改，不必开编辑器。',
-    en: 'In a project the file is easiest to write by hand; for ~/.byk/alias/, file commands do it without an editor.',
+    zh: '项目里的别名文件手写最直接；家目录那份 ~/.fcbyk/alias/ 用文件命令改，不必开编辑器。',
+    en: 'In a project the file is easiest to write by hand; for ~/.fcbyk/alias/, file commands do it without an editor.',
   },
   homeShowCommands: {
     zh: '改文件不用手写 JSON',

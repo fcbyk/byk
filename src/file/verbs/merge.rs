@@ -14,7 +14,7 @@ use crate::file::verbs::clone;
 use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
-    FILE_DIR_VAR, VarTable, describe_issue, expand_with, is_command_array, parse_paths,
+    FILE_DIR_VAR, HOME_VAR, VarTable, describe_issue, expand_with, is_command_array, parse_paths,
     parse_private,
 };
 use crate::utils::path::dir_of;
@@ -103,7 +103,7 @@ fn parse_args(args: &[String]) -> Result<String, String> {
 fn source_vars(layout: &PathLayout, source_dir: Option<&str>) -> VarTable {
     let mut vars = VarTable::new();
     vars.insert(
-        "byk_dir".to_string(),
+        HOME_VAR.to_string(),
         layout.root_dir.to_string_lossy().into_owned(),
     );
     if let Some(dir) = source_dir {

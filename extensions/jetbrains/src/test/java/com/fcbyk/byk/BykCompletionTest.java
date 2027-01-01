@@ -16,7 +16,7 @@ public class BykCompletionTest extends BasePlatformTestCase {
         assertNotNull(elements);
         List<String> strings = myFixture.getLookupElementStrings();
         assertNotNull(strings);
-        assertContainsElements(strings, "byk_dir", "work_dir", "file_dir", "deps_dir", "init_deps", "args", "...args");
+        assertContainsElements(strings, "FCBYK_HOME", "work_dir", "file_dir", "deps_dir", "init_deps", "args", "...args");
     }
 
     public void testDeclaredVariableShadowsBuiltin() {
@@ -51,12 +51,12 @@ public class BykCompletionTest extends BasePlatformTestCase {
 
     public void testDollarWithoutBraceAddsBraces() {
         myFixture.configureByText("test.byk.json",
-                "{\n  \"--cwd\": \"$byk_<caret>\"\n}");
+                "{\n  \"--cwd\": \"$FCB<caret>\"\n}");
         LookupElement[] elements = myFixture.completeBasic();
         if (elements != null) {
             myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR);
         }
-        myFixture.checkResult("{\n  \"--cwd\": \"${byk_dir}\"\n}");
+        myFixture.checkResult("{\n  \"--cwd\": \"${FCBYK_HOME}\"\n}");
     }
 
     public void testDotsPartialReplacesWholePlaceholder() {
@@ -93,7 +93,7 @@ public class BykCompletionTest extends BasePlatformTestCase {
         myFixture.completeBasic();
         List<String> strings = myFixture.getLookupElementStrings();
         if (strings != null) {
-            assertFalse(strings.contains("byk_dir"));
+            assertFalse(strings.contains("FCBYK_HOME"));
             assertFalse(strings.contains("work_dir"));
         }
     }

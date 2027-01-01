@@ -143,6 +143,6 @@ def test_tap_schema_supports_current_alias_features():
 def test_config_schema_uses_current_path_and_settings():
     schema = load_schema(CONFIG_SCHEMA)
 
-    assert "~/.byk/cli/byk.config.json" in schema["description"]
+    assert "~/.fcbyk/alias/.cli/byk.config.json" in schema["description"]
     assert schema["properties"]["lang"]["enum"] == ["auto", "en", "zh"]
     assert schema["properties"]["lock"]["type"] == "string"

@@ -1,4 +1,4 @@
-//! `byk .config`：byk 的设置文件，落在 `~/.byk/cli/byk.config.json`。
+//! `byk .config`：byk 的设置文件，落在 `~/.fcbyk/alias/.cli/byk.config.json`。
 //!
 //! 所有设置共享一条点号地址（如 `net.github`），四个动词对它一视同仁；
 //! 地址树在 [`crate::model::config::schema`]，这里只做分发与输出。

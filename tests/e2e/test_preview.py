@@ -173,7 +173,7 @@ def test_preview_is_blocked_by_a_broken_lock(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     locked = runner.run(".hash", "lock")
     assert locked.returncode == 0, locked.stderr
-    (runner.byk_dir / "alias" / "ops.byk.json").write_text(
+    (runner.alias_dir / "ops.byk.json").write_text(
         '{"build": "echo changed"}', encoding="utf-8"
     )
 

@@ -1,11 +1,11 @@
 ---
 title: Hash
-description: byk .hash — an optional SHA-256 integrity hash lock for alias files in ~/.byk/alias/
+description: byk .hash — an optional SHA-256 integrity hash lock for alias files in ~/.fcbyk/alias/
 ---
 
 # Hash
 
-`byk .hash` optionally protects the alias files in `~/.byk/alias/` (the `alias` domain): once locked it records SHA-256 hashes of the alias directory's `*.byk.json` files and their link targets in a lock file, then recomputes and compares them at a small set of checkpoints. Files in the current directory (`work`) are not protected.
+`byk .hash` optionally protects the alias files in `~/.fcbyk/alias/` (the `alias` domain): once locked it records SHA-256 hashes of the alias directory's `*.byk.json` files and their link targets in a lock file, then recomputes and compares them at a small set of checkpoints. Files in the current directory (`work`) are not protected.
 
 ```bash
 byk .hash lock               # lock: create the file if missing, reuse it otherwise; no interaction
@@ -16,9 +16,9 @@ byk .hash verify             # verify and print full details or differences
 
 ## Files and hashes
 
-- **Lock file**: `~/.byk/cli/byk.lock.json`, storing `version`, `generated_at`, `files`, and `total`. `version` is `2`; a lock file with any other version is reported as an unsupported lock version and is not trusted.
-- **Switch**: the top-level `lock` field of `~/.byk/cli/byk.config.json` stores the SHA-256 of the lock file's **raw bytes**; its presence means locked. `unlock` removes only that field and keeps the lock file; `unlock --remove` deletes the file too.
-- **Protected files**: every valid `*.byk.json` directly under `~/.byk/alias/`, hashed from raw bytes; invalid JSON files still get their bytes recorded. `files` maps each filename to its record.
+- **Lock file**: `~/.fcbyk/alias/.cli/byk.lock.json`, storing `version`, `generated_at`, `files`, and `total`. `version` is `2`; a lock file with any other version is reported as an unsupported lock version and is not trusted.
+- **Switch**: the top-level `lock` field of `~/.fcbyk/alias/.cli/byk.config.json` stores the SHA-256 of the lock file's **raw bytes**; its presence means locked. `unlock` removes only that field and keeps the lock file; `unlock --remove` deletes the file too.
+- **Protected files**: every valid `*.byk.json` directly under `~/.fcbyk/alias/`, hashed from raw bytes; invalid JSON files still get their bytes recorded. `files` maps each filename to its record.
 - **Link files**: a JSON string link file records the pointer file hash, the canonical absolute target path, and the target file hash; targets outside the alias directory are included.
 - **Total hash**: file records sorted by filename (with link target records) joined with fixed delimiters and hashed with SHA-256; `generated_at` is not part of it.
 - **Time**: `generated_at` is a Unix timestamp, displayed in the local time zone as `yymmdd-hhmm`.
@@ -154,7 +154,7 @@ Generated: 261215-1818
 Hint: run `byk .hash lock --new` to accept the current files, or `byk .hash unlock` (confirmation required) to disable the lock.
 ```
 
-- File entries are bare filenames under `~/.byk/alias/`; only non-empty sections appear. A link target path or hash change appears under `Modified`.
+- File entries are bare filenames under `~/.fcbyk/alias/`; only non-empty sections appear. A link target path or hash change appears under `Modified`.
 - A lock file verification failure prints `Lock file verification failed: <path>`, the reason, expected/actual hashes, and the repair hint; it never parses or prints contents of the untrusted lock file.
 - When consistent it lists the full `total`, generation time, lock file hash, and a `Files:` section with each file's hash (or link target) record, exiting 0; differences or a lock file failure exit 1.
 

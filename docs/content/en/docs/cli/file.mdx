@@ -9,13 +9,13 @@ A file address followed by a dot and a method (`byk alias@ops.set ...`) manages 
 
 ```bash
 byk work@file.<method> [args...]  # current directory
-byk alias@file.<method> [args...] # alias directory ~/.byk/alias/
+byk alias@file.<method> [args...] # alias directory ~/.fcbyk/alias/
 ```
 
 The dot picks the file-object method; a space addresses aliases inside the file. File names and domains cannot contain `.`, and alias keys cannot contain `@`, so the two never collide: `byk alias@ops.set` is the `set` method, `byk alias@ops set` runs an alias named `set`. There is no `file` builtin — these methods are the only way to edit an alias file. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
 
 ```bash
-byk alias@ops.init                         # create ~/.byk/alias/ops.byk.json
+byk alias@ops.init                         # create ~/.fcbyk/alias/ops.byk.json
 byk alias@ops.set build --cmd "go build -o bin/api ./cmd/api" # add the build alias
 byk alias@ops.json                         # inspect the file
 byk alias@ops.help                         # list all methods
@@ -26,9 +26,9 @@ byk alias@ops.help                         # list all methods
 | Form | Target file |
 |------|-------------|
 | `byk work@ops.<method>` | `./ops.byk.json` in the current directory |
-| `byk alias@ops.<method>` | `~/.byk/alias/ops.byk.json` |
+| `byk alias@ops.<method>` | `~/.fcbyk/alias/ops.byk.json` |
 | `byk work@.<method>` | anonymous file `./.byk.json` |
-| `byk alias@.<method>` | anonymous file in the alias domain `~/.byk/alias/.byk.json` |
+| `byk alias@.<method>` | anonymous file in the alias domain `~/.fcbyk/alias/.byk.json` |
 
 - `work@` and `alias@` are the only two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; there are no other domains.
 - A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed. Because a file name cannot contain `.`, the first `.` after `@` is always the method separator.
@@ -68,7 +68,7 @@ byk work@ops.init --link work@shared # link to ./shared.byk.json
 - `--link <source>` creates a **link file** (a bare JSON string) holding the source's canonical absolute path.
 - The source may be `work@name` (current directory), `alias@name` (alias directory), or a path (`~` expands, relative paths resolve from the current directory). It must be an existing object alias file; a link file is rejected because links support only one level.
 - A bare local name is literal first and falls back to `.byk.json`; `.`, `..`, a trailing `/`, or a directory name reads that directory's `.byk.json` — the same local rules as `clone`.
-- Creating a file in the alias domain creates `~/.byk/alias/` when it does not exist.
+- Creating a file in the alias domain creates `~/.fcbyk/alias/` when it does not exist.
 
 ### `destroy`
 

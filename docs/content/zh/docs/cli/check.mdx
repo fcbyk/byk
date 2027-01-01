@@ -5,7 +5,7 @@ description: byk .check —— 检查别名文件的问题，有问题就退出 
 
 # Check
 
-`byk .check` 扫描工作目录与 `~/.byk/alias/`——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
+`byk .check` 扫描工作目录与 `~/.fcbyk/alias/`——和正常执行读的是同一批位置——按文件汇总发现的问题。它只读：不执行别名，也不写磁盘。
 
 ```bash
 byk .check          # 文本报告
@@ -24,8 +24,8 @@ byk .check --json   # 同一份数据的结构化形态
 $ byk .check
 Scanned 2 alias files; 1 has problems (1 error).
 
-/Users/you/.byk/alias/gone.byk.json
-  error: cannot load link target /Users/you/.byk/alias/missing.byk.json
+/Users/you/.fcbyk/alias/gone.byk.json
+  error: cannot load link target /Users/you/.fcbyk/alias/missing.byk.json
 ```
 
 `Scanned` 统计遇到的候选 `*.byk.json` 目录项，包括非法文件名和断链的符号链接。目前覆盖：文件读取、JSON 解析、根类型、别名与元数据字段类型、非法别名 key、链接文件、非法文件名、断链符号链接、`--mode`、`--var`。它只查配置本身，不带别名参数。
@@ -62,4 +62,4 @@ Scanned 2 alias files; 1 has problems (1 error).
 
 ## 扫描范围
 
-扫描和正常执行一样不递归：只覆盖进程工作目录与别名目录 `~/.byk/alias/`，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。
+扫描和正常执行一样不递归：只覆盖进程工作目录与别名目录 `~/.fcbyk/alias/`，所以编辑器插件想覆盖哪些目录，就按目录各发一次请求。

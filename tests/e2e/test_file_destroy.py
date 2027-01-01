@@ -24,7 +24,7 @@ def test_destroy_yes_removes_local_file(runner, tmp_path):
 
     assert result.returncode == 0
     assert not path.exists()
-    assert not runner.byk_dir.exists()
+    assert not runner.fcbyk_home.exists()
 
 
 def test_destroy_yes_removes_anonymous_file(runner):
@@ -44,7 +44,7 @@ def test_destroy_yes_missing_file_fails(runner):
 
 
 def test_destroy_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.alias_dir / "ops.byk.json"
     path.mkdir(parents=True)
 
     result = runner.run("alias@ops.destroy", "--yes")
@@ -135,7 +135,7 @@ def test_destroy_link_file_keeps_target(runner):
 @pytest.mark.skipif(os.name == "nt", reason="symlink creation may need privileges")
 def test_destroy_symlink_removes_link_only(runner):
     real = runner.prepare_alias_json("real", {"build": "echo hi"})
-    link = runner.byk_dir / "alias" / "ops.byk.json"
+    link = runner.alias_dir / "ops.byk.json"
     link.symlink_to(real)
 
     result = runner.run("alias@ops.destroy", "--yes")

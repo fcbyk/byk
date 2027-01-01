@@ -1,13 +1,13 @@
 //! 一次解析的结果：`@` 左边是哪个域。
 //!
-//! 只有两个内置域：`work`（当前目录）与 `alias`（`~/.byk/alias`）。两者都不能改配置、
+//! 只有两个内置域：`work`（当前目录）与 `alias`（`~/.fcbyk/alias`）。两者都不能改配置、
 //! 不能改目录、不能改是否合并。`config`、`completion` 等内置命令不是域。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     /// 当前工作目录
     Work,
-    /// 全局别名目录 `~/.byk/alias`
+    /// 全局别名目录 `~/.fcbyk/alias`
     Alias,
 }
 

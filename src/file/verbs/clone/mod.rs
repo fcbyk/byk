@@ -243,7 +243,7 @@ mod tests {
     fn test_layout(temp: &tempfile::TempDir) -> PathLayout {
         PathLayout::from_dirs(
             temp.path().to_path_buf(),
-            temp.path().join(".byk").join("alias"),
+            temp.path().join(".fcbyk").join("alias"),
         )
     }
 

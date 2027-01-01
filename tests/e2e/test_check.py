@@ -100,7 +100,7 @@ def test_check_is_silent_during_normal_execution(runner, tmp_path):
 
 
 def test_check_dedupes_files_scanned_twice(runner):
-    alias_dir = runner.byk_dir / "alias"
+    alias_dir = runner.alias_dir
     runner.prepare_alias_json("ok", {"hi": "echo hi"})
 
     result = runner.run(".check", cwd=str(alias_dir))

@@ -447,11 +447,11 @@ Aliases:
 
 ### 变量
 
-变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量里，路径类以 `_dir` / `_bin` 结尾、值是绝对路径；命令类不带后缀，值是可直接放进 `--cmd` 的 shell 文本；`${file_stem}` 是名字类，展开为文件自身的 stem，既非路径也非命令：
+变量来自两处，合并成**一张表**，扫描期一次性替换完成。内置变量里，路径类（`FCBYK_HOME` 以及以 `_dir` / `_bin` 结尾的变量）值是绝对路径；命令类不带后缀，值是可直接放进 `--cmd` 的 shell 文本；`${file_stem}` 是名字类，展开为文件自身的 stem，既非路径也非命令：
 
 | 来源 | 说明 |
 |------|------|
-| 内置 | `${byk_dir}` → `~/.byk`（资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `--cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.json` → `tool`，匿名 `.byk.json` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `--paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
+| 内置 | `${FCBYK_HOME}` → `~/.fcbyk`（或 `FCBYK_HOME` 环境变量指定的根目录；资源根，不是二进制目录）；`${work_dir}` → 调用 byk 时的目录（不受 `--cwd` 影响）；`${file_dir}` → 当前别名文件所在目录；`${file_stem}` → 该文件自身的主名（`tool.byk.json` → `tool`，匿名 `.byk.json` → `@`）；`${deps_dir}` → 该文件的专属依赖目录；`${deps_pip_bin}` → 其 venv 的 `bin` / `Scripts`；`${deps_npm_bin}` → 其 `node_modules/.bin`；`${cwd_node_bin}` → 别名工作目录下的 `node_modules/.bin`（只在 `--paths` 里由执行期解析）；`${python}` → 跨平台 Python 命令名，Unix 是 `python3`、Windows 是 `python`；`${py_venv_init}` → 建 venv 的成品命令；`${init_deps}` → 建专属目录并在 `.byk_deps` 容器写 `.gitignore` 的成品命令 |
 | `--var` 声明 | 文件级自定义变量 |
 
 同名时**文件声明覆盖内置**——显式写下的值，就是你预期的那个值。
@@ -468,7 +468,7 @@ Aliases:
     }
   },
   "fetch": "curl -fsSL ${BASE}/${VER} -o /tmp/tool",
-  "log": "tail -f ${byk_dir}/logs/app.log"
+  "log": "tail -f ${FCBYK_HOME}/logs/app.log"
 }
 ```
 
@@ -479,8 +479,8 @@ Aliases:
 | 生效范围 | 文件级，替换 `--cmd` / `--cwd` / `--paths` 等所有字符串值；JSON key 不动 |
 | 展开结果 | 路径类内置变量都会展开为绝对路径，等价于你在配置里直接写绝对路径；因此 `${work_dir}` 可以直接放进 `--cwd` 覆盖继承值。命令类变量（`${python}` / `${py_venv_init}` / `${init_deps}`）展开为命令文本；`${file_stem}` 展开为文件自身的 stem（`tool` 或 `@`） |
 | 覆盖 | `--var` 与内置同名时取 `--var` 的值 |
-| 自引用 | `"byk_dir": "${byk_dir}/tools"` 等号右边取内置原值，结果为 `~/.byk/tools` |
-| 转义 | `\${byk_dir}` 原样交给 shell，最终打印字面量 `${byk_dir}` |
+| 自引用 | `"FCBYK_HOME": "${FCBYK_HOME}/tools"` 等号右边取内置原值，结果为 `~/.fcbyk/tools` |
+| 转义 | `\${FCBYK_HOME}` 原样交给 shell，最终打印字面量 `${FCBYK_HOME}` |
 | 平台映射 | 值可为平台映射（`linux-x86_64` / `linux-arm64` / `darwin-x86_64` / `darwin-arm64` / `windows-x64`），取当前平台的值 |
 | 交叉引用 | 变量值之间可互相引用，与书写顺序无关，最多展开 8 轮 |
 | 未定义 | `${XXX}` 原样保留；`args` 是参数占位符保留名，声明会被忽略 |
@@ -500,14 +500,14 @@ Aliases:
 ```
 
 :::tip 为什么必须写花括号
-裸 `$byk_dir` 没有结束符，`$byk_dirfoo` 到底是变量 `byk_dirfoo` 还是 `byk_dir` 接上 `foo`，无法判断。`${byk_dir}foo` 没有这个歧义——这也是它和 shell 写法一致的原因。
+裸 `$FCBYK_HOME` 没有结束符，`$FCBYK_HOMEfoo` 到底是变量 `FCBYK_HOMEfoo` 还是 `FCBYK_HOME` 接上 `foo`，无法判断。`${FCBYK_HOME}foo` 没有这个歧义——这也是它和 shell 写法一致的原因。
 :::
 
 **引号自己负责**：值里含空格时按 shell 规则自己包引号，byk 不会替你加。
 
 ```json title="run.byk.json"
 {
-  "log": "tail -f \"${byk_dir}/my logs/app.log\"",
+  "log": "tail -f \"${FCBYK_HOME}/my logs/app.log\"",
   "where": "echo ${file_dir}"
 }
 ```
@@ -575,7 +575,7 @@ byk 清理            # go clean -cache -testcache
 
 ## 别名文件
 
-byk 读取**当前工作目录**与 **`~/.byk/alias/`**，都不递归——这两个是仅有的域，都不能改配置。其他位置的别名文件想要全局名字，就 link 进别名目录（`byk alias@<名字>.init --link <路径>`）；见 [File](/docs/cli/file)。
+byk 读取**当前工作目录**与 **`~/.fcbyk/alias/`**，都不递归——这两个是仅有的域，都不能改配置。其他位置的别名文件想要全局名字，就 link 进别名目录（`byk alias@<名字>.init --link <路径>`）；见 [File](/docs/cli/file)。
 
 ### 文件命名规范
 
@@ -598,7 +598,7 @@ byk 读取**当前工作目录**与 **`~/.byk/alias/`**，都不递归——这�
 
 ```tree
 # alias 域
-~/.byk/alias/
+~/.fcbyk/alias/
 ├── alias.byk.json
 ├── work.byk.json
 └── .byk.json
@@ -616,7 +616,7 @@ byk 读取**当前工作目录**与 **`~/.byk/alias/`**，都不递归——这�
 
 根是**一个路径字符串**时，这个文件是链接文件：指向另一个别名文件的指针：
 
-```json title="~/.byk/alias/ops.byk.json"
+```json title="~/.fcbyk/alias/ops.byk.json"
 "~/proj/web/run.byk.json"
 ```
 
@@ -661,7 +661,7 @@ byk alias@ops build # 走链接的 key
 合并前会先剪枝：private 节点、以及没有任何可执行别名的空节点都不参与。
 
 :::note 在 `alias` 目录里运行
-当 cwd 恰好是 `~/.byk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`work@f` 与 `alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.byk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
+当 cwd 恰好是 `~/.fcbyk/alias/` 时，那里的文件同时属于「当前目录」和「`alias` 目录」。它会以两个身份被扫描（`work@f` 与 `alias@f` 都能调到），但**只按 `work` 身份参与一次合并**，不会被合并两遍。链接文件同理：`~/.fcbyk/alias/sprout.byk.json` 指向 `~/repo/sprout/.byk.json` 时，在 `~/repo/sprout` 里两者是同一份内容，合并只发生一次，`byk sprout` 不会报冲突。
 :::
 
 ### 可见性
@@ -722,7 +722,7 @@ clone 这个文件只会得到 `shared.whoami`，`deploy` 被剔除。如果剔�
 | 语法 | 说明 |
 |------|------|
 | `byk work@release build` | 当前目录 `release.byk.json` 的 `build` |
-| `byk alias@release build` | `alias` 域 `~/.byk/alias/release.byk.json` 的 `build` |
+| `byk alias@release build` | `alias` 域 `~/.fcbyk/alias/release.byk.json` 的 `build` |
 | `byk work@ build` | 当前目录匿名文件 `.byk.json` 的 `build` |
 | `byk alias@ build` | `alias` 匿名文件 `.byk.json` 的 `build` |
 

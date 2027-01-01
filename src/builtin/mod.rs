@@ -4,7 +4,7 @@
 //! 所以 `.` 开头的词不可能是别名。`check` 检查别名文件；`config` 改 byk 设置；
 //! `hash` 管完整性哈希锁；`help` 列出帮助主题（命令与概念）；`skill` 装内嵌的 agent skill；
 //! `completion` 管当前 shell 的补全集成；`curl` 按 byk 的代理设置运行系统 curl；
-//! `list` 列出合并空间的别名；`paths` 打印 CLI 主目录里的位置；`preview` 只读地
+//! `list` 列出合并空间的别名；`paths` 打印家目录与别名目录；`preview` 只读地
 //! 显示 `byk <args>` 会执行什么。名字之后有什么、`-h` 算什么，归各自的模块定。
 
 pub(crate) mod check;
@@ -230,8 +230,9 @@ mod tests {
     }
 
     fn with_config(temp: &tempfile::TempDir, document: &str) -> PathLayout {
-        fs::create_dir_all(temp.path().join("cli")).unwrap();
-        fs::write(temp.path().join("cli").join("byk.config.json"), document).unwrap();
+        let cli = temp.path().join("alias").join(".cli");
+        fs::create_dir_all(&cli).unwrap();
+        fs::write(cli.join("byk.config.json"), document).unwrap();
         layout(temp)
     }
 

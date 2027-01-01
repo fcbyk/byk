@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn write_creates_the_parent_directory() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join(".byk").join("config.json");
+        let path = temp.path().join(".fcbyk").join("config.json");
 
         write_object(&path, &object(json!({"ui": {"banner": "never"}}))).unwrap();
 

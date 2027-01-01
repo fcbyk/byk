@@ -54,7 +54,7 @@ def test_json_does_not_follow_link_file(runner):
 def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     runner.prepare_alias_file(
         "ops",
-        '{"--var":{"TOOLS":"${byk_dir}/tools"},'
+        '{"--var":{"TOOLS":"${FCBYK_HOME}/tools"},'
         '"build":"cd ${file_dir} && ${TOOLS}/build.sh"}',
     )
 
@@ -66,7 +66,7 @@ def test_json_expand_substitutes_vars_and_removes_var_block(runner):
     data = json.loads(result.stdout)
     assert "--var" not in data
     assert data["build"] == (
-        f"cd {runner.byk_dir / 'alias'} && {runner.byk_dir / 'tools'}/build.sh"
+        f"cd {runner.alias_dir} && {runner.fcbyk_home / 'tools'}/build.sh"
     )
 
 
@@ -83,12 +83,12 @@ def test_json_expand_reports_variable_warnings(runner):
 
 def test_json_expand_does_not_follow_link_file(runner):
     runner.prepare_alias_file("shared", "not json at all")
-    runner.prepare_alias_file("ops", '"${byk_dir}/shared.byk.json"')
+    runner.prepare_alias_file("ops", '"${FCBYK_HOME}/shared.byk.json"')
 
     result = runner.run("alias@ops.json", "--expand")
 
     assert result.returncode == 0
-    assert json.loads(result.stdout) == f"{runner.byk_dir}/shared.byk.json"
+    assert json.loads(result.stdout) == f"{runner.fcbyk_home}/shared.byk.json"
 
 
 def test_json_expand_invalid_json_fails_without_output(runner):
@@ -152,7 +152,7 @@ def test_json_hints_other_scope(runner, tmp_path):
 
 
 def test_json_refuses_directory(runner):
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.alias_dir / "ops.byk.json"
     path.mkdir(parents=True)
 
     result = runner.run("alias@ops.json")
@@ -165,7 +165,7 @@ def test_json_refuses_directory(runner):
 @pytest.mark.skipif(os.name == "nt", reason="symlink creation may need privileges")
 def test_json_follows_symlink(runner):
     real = runner.prepare_alias_file("real", '{"a": "echo a"}\n')
-    link = runner.byk_dir / "alias" / "ops.byk.json"
+    link = runner.alias_dir / "ops.byk.json"
     link.symlink_to(real)
 
     result = runner.run("alias@ops.json")

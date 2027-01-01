@@ -15,7 +15,7 @@ Options: `-h` help, `-V` version. A first word containing `@` is a file address 
 
 ## Quick Start
 
-byk reads every `*.byk.json` in the **current directory** and in `~/.byk/alias/`; each key is a command you can run.
+byk reads every `*.byk.json` in the **current directory** and in `~/.fcbyk/alias/` (override the root with the `FCBYK_HOME` environment variable); each key is a command you can run.
 
 Write a `run.byk.json` in your project:
 
@@ -38,7 +38,7 @@ byk deploy
 
 `{env}` is a placeholder — `byk deploy` asks what to put there, then splices it in; `--mode: "interactive"` means it confirms before running; commands run in the directory you invoke byk from. For the other fields see [Alias Configuration](https://cli.fcbyk.com/docs/alias/config).
 
-To use it from any directory, put the file in `~/.byk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
+To use it from any directory, put the file in `~/.fcbyk/alias/`. Opening an editor there is awkward, so let byk edit it (`alias@` targets the alias directory):
 
 ```bash
 byk alias@ops.init

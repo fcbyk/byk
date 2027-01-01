@@ -21,7 +21,7 @@ final class BykVars {
 
     // Mirror extensions/vscode/src/extension.ts (BUILTIN_VARIABLES / ARGUMENT_PLACEHOLDERS).
     static final List<Variable> BUILTINS = List.of(
-            new Variable("byk_dir", "~/.byk：byk 的资源根目录"),
+            new Variable("FCBYK_HOME", "~/.fcbyk：byk 的资源根目录"),
             new Variable("work_dir", "调用 byk 时的目录，不受 --cwd 影响"),
             new Variable("file_dir", "当前别名文件所在目录"),
             new Variable("file_stem", "当前别名文件自身的主名（tool.byk.json → tool，匿名文件用 @）"),

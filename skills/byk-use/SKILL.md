@@ -32,10 +32,10 @@ Remote docs can lag behind the installed binary. Check both before trusting deta
 
 ## Running
 
-The merged space is the current directory plus `~/.byk/alias/`, scanned non-recursively — those are the only two domains, and neither can be configured. Every file has equal standing.
+The merged space is the current directory plus `~/.fcbyk/alias/`, scanned non-recursively — those are the only two domains, and neither can be configured. Every file has equal standing.
 
 - `byk dev build` — descend by space-separated words, longest prefix wins, stop at a leaf, the remaining words become arguments.
-- `byk work@run build` — one file only: a first word containing `@` is a file address; `work@<name>` for the current directory, `alias@<name>` for `~/.byk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
+- `byk work@run build` — one file only: a first word containing `@` is a file address; `work@<name>` for the current directory, `alias@<name>` for `~/.fcbyk/alias/`, `work@` / `alias@` for the anonymous `.byk.json`. A domain may be abbreviated (`w@`, `a@`); file names and alias keys never.
 
 ## Alias files
 
@@ -91,7 +91,7 @@ An array leaf or `--cmd` starts with an optional mode tag: `0` joins strings wit
 
 ## Variables
 
-`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${byk_dir}` (`~/.byk`), `${file_stem}` (file's own stem; anonymous `.byk.json` → `@`), `${cwd_node_bin}` (`node_modules/.bin` under the alias working directory, resolved at execution time only inside `--paths`), `${python}` (`python3` on Unix, `python` on Windows), plus file-level `--var` declarations. An undeclared `${...}` passes through to the shell.
+`${file_dir}` (directory of the alias file), `${work_dir}` (directory byk was invoked from), `${FCBYK_HOME}` (the CLI root, `~/.fcbyk` by default or the `FCBYK_HOME` environment variable), `${file_stem}` (file's own stem; anonymous `.byk.json` → `@`), `${cwd_node_bin}` (`node_modules/.bin` under the alias working directory, resolved at execution time only inside `--paths`), `${python}` (`python3` on Unix, `python` on Windows), plus file-level `--var` declarations. An undeclared `${...}` passes through to the shell.
 
 Dependency addresses: `${deps_dir}` (`<file-dir>/.byk_deps/<stem>`), `${deps_pip_bin}` (`${deps_dir}/.venv`'s `bin` / `Scripts`), `${deps_npm_bin}` (`${deps_dir}/node_modules/.bin`), and ready commands `${py_venv_init}` (creates the venv) and `${init_deps}` (creates the directory and writes `.gitignore`). The `$deps` field is no longer interpreted; byk only expands these variables and creates nothing itself.
 
@@ -122,7 +122,7 @@ byk .paths                  # cli paths and every scanned alias file: key and ab
 4. A missing placeholder value silently disappears — no error.
 5. `--private` only hides aliases from the merged space; a file address still reaches them.
 6. `--mode: "silent"` only suppresses byk's hint lines; it never skips an interactive confirmation.
-7. If the integrity hash lock is on (`byk .hash lock`), editing alias files in `~/.byk/alias/` blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
+7. If the integrity hash lock is on (`byk .hash lock`), editing alias files in `~/.fcbyk/alias/` blocks alias execution until `byk .hash lock --new`; while locked `work@` leaves the merged space.
 
 ## Docs
 

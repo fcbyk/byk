@@ -73,14 +73,13 @@ def plain_lines(stdout):
     return lines
 
 
-def test_paths_cli_prints_the_cli_home_directories(runner, tmp_path):
-    """`.paths cli` 只输出家目录相关的三个目录，不带前后空行"""
+def test_paths_cli_prints_home_and_alias_directories(runner, tmp_path):
+    """`.paths cli` 只输出家目录与别名目录，不带前后空行"""
     r = runner.run(".paths", "cli", cwd=str(tmp_path))
     assert r.returncode == 0, r.stderr
     assert plain_lines(r.stdout) == [
-        f"CLI Home: {runner.byk_dir}",
-        f"Alias: {runner.byk_dir / 'alias'}",
-        f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}",
+        f"Home directory: {runner.fcbyk_home}",
+        f"Alias directory: {runner.alias_dir}",
     ]
 
 
@@ -94,20 +93,19 @@ def test_paths_bare_prints_cli_work_and_alias_sections(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     lines = plain_lines(r.stdout)
     separator = "-" * 27
-    assert lines[0] == f"CLI Home: {runner.byk_dir}"
-    assert lines[1] == f"Alias: {runner.byk_dir / 'alias'}"
-    assert lines[2] == f"Config: {runner.byk_dir / 'cli' / 'byk.config.json'}"
-    assert lines[3] == separator
-    key, path = lines[4].split(": ", 1)
+    assert lines[0] == f"Home directory: {runner.fcbyk_home}"
+    assert lines[1] == f"Alias directory: {runner.alias_dir}"
+    assert lines[2] == separator
+    key, path = lines[3].split(": ", 1)
     assert key == "work@l"
     assert os.path.realpath(path) == os.path.realpath(local)
-    assert lines[5] == separator
-    key, path = lines[6].split(": ", 1)
+    assert lines[4] == separator
+    key, path = lines[5].split(": ", 1)
     assert key == "alias@g"
     assert os.path.realpath(path) == os.path.realpath(
-        runner.byk_dir / "alias" / "g.byk.json"
+        runner.alias_dir / "g.byk.json"
     )
-    assert len(lines) == 7
+    assert len(lines) == 6
 
 
 def test_paths_bare_skips_empty_file_sections(runner, tmp_path):
@@ -145,7 +143,7 @@ def test_paths_single_target(runner, tmp_path):
     key, path = lines[0].split(": ", 1)
     assert key == "alias@g"
     assert os.path.realpath(path) == os.path.realpath(
-        runner.byk_dir / "alias" / "g.byk.json"
+        runner.alias_dir / "g.byk.json"
     )
 
 
@@ -170,15 +168,14 @@ def test_api_paths_json(runner, tmp_path):
     assert r.returncode == 0, r.stderr
     data = json.loads(r.stdout)
     assert data["cli"] == {
-        "root": str(runner.byk_dir),
-        "alias": str(runner.byk_dir / "alias"),
-        "config": str(runner.byk_dir / "cli" / "byk.config.json"),
+        "root": str(runner.fcbyk_home),
+        "alias": str(runner.alias_dir),
     }
     assert list(data["work"]) == ["work@l"]
     assert os.path.realpath(data["work"]["work@l"]) == os.path.realpath(local)
     assert list(data["alias"]) == ["alias@g"]
     assert os.path.realpath(data["alias"]["alias@g"]) == os.path.realpath(
-        runner.byk_dir / "alias" / "g.byk.json"
+        runner.alias_dir / "g.byk.json"
     )
 
     cli = runner.run(".paths", "cli", "--json", cwd=str(tmp_path))
@@ -201,7 +198,7 @@ def test_api_paths_does_not_create_dirs(runner, tmp_path):
     data = json.loads(r.stdout)
     assert data["work"] == {}
     assert data["alias"] == {}
-    assert not runner.byk_dir.exists()
+    assert not runner.fcbyk_home.exists()
 
 
 def test_api_paths_rejects_unknown_target(runner, tmp_path):
@@ -363,7 +360,7 @@ def test_api_complete_file_keys_include_source_path(runner):
     runner.prepare_alias_json("ops", {"build": "echo hi"})
     r = runner.run(".completion", "candidates", "--with-descriptions", "alias@")
     assert r.returncode == 0, r.stderr
-    assert "alias@ops\t~/.byk/alias/ops.byk.json" in r.stdout.splitlines()
+    assert "alias@ops\t~/.fcbyk/alias/ops.byk.json" in r.stdout.splitlines()
 
 
 def test_api_complete_local_file_key_includes_absolute_path(runner, tmp_path):

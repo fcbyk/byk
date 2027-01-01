@@ -21,7 +21,7 @@ def test_merge_adds_new_aliases_and_skips_existing_keys(runner, tmp_path):
     assert "Merged" in result.stderr
     assert "Added 1 alias" in result.stderr
     assert "Skipped 1 existing alias: keep" in result.stderr
-    assert read(runner.byk_dir / "alias" / "ops.byk.json") == {
+    assert read(runner.alias_dir / "ops.byk.json") == {
         "keep": "echo keep",
         "new": "echo new",
     }
@@ -47,7 +47,7 @@ def test_merge_sinks_file_level_properties_for_a_local_source(runner, tmp_path):
     result = runner.run("alias@ops.merge", str(source))
 
     assert result.returncode == 0
-    assert read(runner.byk_dir / "alias" / "ops.byk.json")["build"] == {
+    assert read(runner.alias_dir / "ops.byk.json")["build"] == {
         "--cmd": "cargo build",
         "--cwd": str(project / "web"),
         "--paths": [str(project / "bin")],
@@ -65,7 +65,7 @@ def test_merge_neutralizes_target_file_level_defaults(runner, tmp_path):
     result = runner.run("alias@ops.merge", str(source))
 
     assert result.returncode == 0
-    assert read(runner.byk_dir / "alias" / "ops.byk.json")["run"] == {
+    assert read(runner.alias_dir / "ops.byk.json")["run"] == {
         "--cmd": "echo run",
         "--cwd": "${work_dir}",
         "--private": False,
@@ -82,7 +82,7 @@ def test_merge_is_idempotent(runner, tmp_path):
 
     first = runner.run("alias@ops.merge", str(source))
     assert first.returncode == 0
-    path = runner.byk_dir / "alias" / "ops.byk.json"
+    path = runner.alias_dir / "ops.byk.json"
     before = path.read_text(encoding="utf-8")
 
     second = runner.run("alias@ops.merge", str(source))
@@ -103,7 +103,7 @@ def test_merge_empty_source_reports_no_aliases(runner, tmp_path):
     assert "Nothing to merge:" in result.stderr
     assert f"{source} has no aliases" in result.stderr
     assert "already exists" not in result.stderr
-    assert read(runner.byk_dir / "alias" / "ops.byk.json") == {"run": "echo run"}
+    assert read(runner.alias_dir / "ops.byk.json") == {"run": "echo run"}
 
 
 def test_merge_requires_an_existing_object_file(runner, tmp_path):

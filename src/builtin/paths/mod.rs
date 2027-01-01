@@ -1,7 +1,7 @@
 //! `byk .paths`：固定目标 `cli` / `work` / `alias` 的位置与别名文件清单。
 //!
-//! 只回答「在哪」：不创建任何东西。`cli` 不扫文件；`work` / `alias` 只扫各自
-//! 目录；单个别名文件的路径走 `byk <目标>.path`。
+//! 只回答「在哪」：不创建任何东西。`cli` 打印家目录与别名目录；`work` / `alias`
+//! 只扫各自目录；单个别名文件的路径走 `byk <目标>.path`。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -44,12 +44,11 @@ impl Target {
     }
 }
 
-/// `cli` 的返回体：CLI 主目录下的三个位置，字段名与文本标签一一对应。
+/// `cli` 的返回体：家目录与别名目录，字段名与文本标签一一对应。
 #[derive(Serialize)]
 struct PathsResponse {
     root: PathBuf,
     alias: PathBuf,
-    config: PathBuf,
 }
 
 /// 裸执行的返回体：`cli`、`work`、`alias` 三段。
@@ -67,8 +66,8 @@ pub(crate) fn describe(candidate: &str) -> Option<&'static str> {
             "以 JSON 打印同样的数据，而不是文本"
         )),
         "cli" => Some(tr!(
-            "Print the CLI home, alias directory, and config file",
-            "打印 CLI 主目录、别名目录与配置文件"
+            "Print the home directory and alias directory",
+            "打印家目录与别名目录"
         )),
         "work" => Some(tr!(
             "Print the current directory's alias files",
@@ -180,7 +179,11 @@ fn report(json: bool, target: Option<Target>, layout: &PathLayout) -> Result<(),
                 let all = AllPathsResponse { cli, work, alias };
                 write_stdout(json::pretty_line(&all)?.as_bytes())
             } else {
-                let sections = vec![cli_lines(&cli), file_lines(&work), file_lines(&alias)];
+                let sections = vec![
+                    cli_lines(&cli, layout.home_from_env()),
+                    file_lines(&work),
+                    file_lines(&alias),
+                ];
                 write_stdout(render_sections(&sections).as_bytes())
             }
         }
@@ -192,7 +195,7 @@ fn write_cli(json: bool, layout: &PathLayout) -> Result<(), String> {
     if json {
         return write_stdout(json::pretty_line(&response)?.as_bytes());
     }
-    write_stdout(render_sections(&[cli_lines(&response)]).as_bytes())
+    write_stdout(render_sections(&[cli_lines(&response, layout.home_from_env())]).as_bytes())
 }
 
 fn write_files(json: bool, files: &BTreeMap<String, PathBuf>) -> Result<(), String> {
@@ -213,7 +216,6 @@ fn response(layout: &PathLayout) -> PathsResponse {
     PathsResponse {
         root: layout.root_dir.clone(),
         alias: layout.alias_dir(),
-        config: layout.config_path(),
     }
 }
 
@@ -227,22 +229,18 @@ fn alias_files(layout: &PathLayout, scope: Scope) -> BTreeMap<String, PathBuf> {
         .collect()
 }
 
-fn cli_lines(response: &PathsResponse) -> Vec<String> {
+fn cli_lines(response: &PathsResponse, home_from_env: bool) -> Vec<String> {
+    let root = if home_from_env {
+        format!("{} (FCBYK_HOME)", response.root.display())
+    } else {
+        response.root.display().to_string()
+    };
     vec![
+        format!("{}: {}", tr!("Home directory", "家目录").yellow(), root),
         format!(
             "{}: {}",
-            tr!("CLI Home", "CLI 主目录").yellow(),
-            response.root.display()
-        ),
-        format!(
-            "{}: {}",
-            tr!("Alias", "别名").yellow(),
+            tr!("Alias directory", "别名目录").yellow(),
             response.alias.display()
-        ),
-        format!(
-            "{}: {}",
-            tr!("Config", "配置").yellow(),
-            response.config.display()
         ),
     ]
 }
@@ -303,8 +301,8 @@ fn help() -> String {
 
     let mut output = String::from("\n");
     output.push_str(tr!(
-        "Print the CLI directories byk uses, or list its alias files.\n\nNothing is created; for one alias file's path use `byk <target>.path`.\n\n",
-        "打印 byk 使用的 CLI 目录，或列出它的别名文件。\n\n不创建任何东西；取单个别名文件的路径用 `byk <目标>.path`。\n\n"
+        "Print byk's home and alias directories, or list its alias files.\n\nNothing is created; for one alias file's path use `byk <target>.path`.\n\n",
+        "打印 byk 的家目录与别名目录，或列出它的别名文件。\n\n不创建任何东西；取单个别名文件的路径用 `byk <目标>.path`。\n\n"
     ));
     output.push_str(&format!(
         "{} {}\n\n",
@@ -318,8 +316,8 @@ fn help() -> String {
     output.push_str(&format!(
         "{}\n",
         tr!(
-            "With no target, prints cli, work, and alias in order, separated by lines of dashes; empty file lists are skipped.\nAn empty work or alias target prints `none`.",
-            "不带目标时按 cli、work、alias 顺序打印，段间用一行横线分隔；空文件清单会跳过。\n目标域为空时输出 `无`。"
+            "With no target, prints cli (home and alias directories), work, and alias in order, separated by lines of dashes; empty file lists are skipped.\nAn empty work or alias target prints `none`.",
+            "不带目标时按 cli（家目录与别名目录）、work、alias 顺序打印，段间用一行横线分隔；空文件清单会跳过。\n目标域为空时输出 `无`。"
         )
         .dimmed()
     ));
@@ -364,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn response_matches_the_three_labels() {
+    fn response_matches_the_two_labels() {
         let layout = layout();
         let value = serde_json::to_value(response(&layout)).unwrap();
         assert_eq!(
@@ -372,27 +370,36 @@ mod tests {
             json!({
                 "root": layout.root_dir,
                 "alias": layout.alias_dir(),
-                "config": layout.config_path(),
             })
         );
     }
 
     #[test]
     fn cli_section_has_no_blank_padding_and_no_files() {
-        let text = strip_ansi(&render_sections(&[cli_lines(&response(&layout()))]));
+        let text = strip_ansi(&render_sections(&[cli_lines(&response(&layout()), false)]));
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3, "{text}");
-        assert_eq!(lines[0].split(':').next(), Some("CLI Home"));
-        assert_eq!(lines[1].split(':').next(), Some("Alias"));
-        assert_eq!(lines[2].split(':').next(), Some("Config"));
+        assert_eq!(lines.len(), 2, "{text}");
+        assert_eq!(lines[0].split(':').next(), Some("Home directory"));
+        assert_eq!(lines[1].split(':').next(), Some("Alias directory"));
         assert!(text.ends_with('\n'), "{text:?}");
         assert!(!text.ends_with("\n\n"), "{text:?}");
         assert!(!text.starts_with('\n'), "{text:?}");
     }
 
     #[test]
+    fn env_root_is_annotated_in_the_cli_section() {
+        let response = response(&layout());
+        let text = strip_ansi(&render_sections(&[cli_lines(&response, true)]));
+        let first = text.lines().next().unwrap();
+        assert!(first.ends_with("(FCBYK_HOME)"), "{text}");
+
+        let plain = strip_ansi(&render_sections(&[cli_lines(&response, false)]));
+        assert!(!plain.contains("FCBYK_HOME"), "{plain}");
+    }
+
+    #[test]
     fn sections_skip_empty_lists_and_separate_non_empty_ones() {
-        let cli = vec!["CLI Home: /x".to_string()];
+        let cli = vec!["Home directory: /x".to_string()];
         let work = vec!["work@hello: /w/hello.byk.json".to_string()];
         let alias = vec!["alias@ops: /a/ops.byk.json".to_string()];
 
@@ -400,7 +407,11 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines,
-            vec!["CLI Home: /x", SEPARATOR, "alias@ops: /a/ops.byk.json"],
+            vec![
+                "Home directory: /x",
+                SEPARATOR,
+                "alias@ops: /a/ops.byk.json"
+            ],
             "{text}"
         );
 
