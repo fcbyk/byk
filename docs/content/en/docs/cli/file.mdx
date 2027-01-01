@@ -32,7 +32,7 @@ byk alias@ops.help                         # list all methods
 
 - `work@` and `alias@` are the only two file domains, abbreviated `w@` / `wo@` / `wor@` and `a@`; there are no other domains.
 - A file name cannot contain `.`, `@`, `/`, or spaces; ASCII letters, digits, `-`, `_`, and CJK ideographs are allowed. Because a file name cannot contain `.`, the first `.` after `@` is always the method separator.
-- An unknown method lists the available ones (`Unknown command: "..."`). A malformed address — `byk @ops.init`, `byk nope@ops.init` — reports an unknown or ambiguous domain before any method runs. `byk ops.init` has no `@` and is an ordinary alias lookup.
+- An unknown method lists the available ones (`Unknown method: "..."`). A malformed address — `byk @ops.init`, `byk nope@ops.init` — reports an unknown or ambiguous domain before any method runs. `byk ops.init` has no `@` and is an ordinary alias lookup.
 - With no dot, `byk alias@ops` still lists the aliases in that file; `byk alias@ops.help` or a trailing dot `byk alias@ops.` prints the method index. `-h` / `--help` after a method prints that method's help.
 - Mutating commands only write the addressed file; sources of `clone`, `merge`, `link`, and `init --link` are read-only.
 - `set` and `remove` refuse to rewrite a link file (a JSON string); edit the link target instead. `clear` empties the link file itself.
@@ -193,7 +193,7 @@ byk alias@ops.set -h       # usage and options for set
 byk alias@ops.set build -h # also shows help for set
 ```
 
-The index first says whether this is a work- or alias-domain alias file and points at `<command> -h` for a single command, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, `(broken symlink)` when a symlink's target is missing, or `(link)` for a link file), Usage, Options, and Commands. A single command's help shows its description, `FilePath`, Usage, and Options. An unknown command lists every available command.
+The index first says whether this is a work- or alias-domain alias file object and points at `<method> -h` for a single method, then prints `FilePath` (the absolute path, marked `(not created yet)` when missing, `(broken symlink)` when a symlink's target is missing, or `(link)` for a link file), Usage, and Methods. A single method's help shows its description, `FilePath`, Usage, and Options (including `--help, -h`). An unknown method lists every available method.
 
 ## Cloning, Merging, and Linking
 

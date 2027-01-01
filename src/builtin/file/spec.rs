@@ -145,10 +145,10 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         name: "help",
         verb: Verb::Help,
         description: Text {
-            en: "Show help for this alias file or a command",
-            zh: "显示这个别名文件或命令的帮助",
+            en: "Show help for this alias file or a method",
+            zh: "显示这个别名文件或方法的帮助",
         },
-        usage: Text::new("[command]", "[命令]"),
+        usage: Text::new("[method]", "[方法]"),
     },
 ];
 
@@ -328,8 +328,8 @@ fn verb_names() -> Vec<&'static str> {
 
 pub(crate) fn unknown_verb_message(verb: &str) -> String {
     trf!(
-        "Unknown command: {:?}\nAvailable: {}",
-        "未知命令：{:?}\n可用命令：{}",
+        "Unknown method: {:?}\nAvailable: {}",
+        "未知方法：{:?}\n可用方法：{}",
         verb,
         verb_names().join(", ")
     )
@@ -422,7 +422,7 @@ mod tests {
         );
         assert_eq!(
             describe_verb("help"),
-            Some("Show help for this alias file or a command")
+            Some("Show help for this alias file or a method")
         );
         assert_eq!(describe_verb("nope"), None);
     }

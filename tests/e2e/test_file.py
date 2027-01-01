@@ -68,7 +68,7 @@ def test_unknown_verb_lists_available_commands_and_alias_hint(runner):
     result = runner.run("alias@ops.explode")
 
     assert result.returncode == 1
-    assert 'Unknown command: "explode"' in result.stderr
+    assert 'Unknown method: "explode"' in result.stderr
     assert "init" in result.stderr
     assert "Hint: to run an alias from this file, use alias@ops <key>" in result.stderr
 

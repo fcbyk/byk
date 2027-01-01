@@ -1,6 +1,6 @@
-//! `help`：没给目标时列出别名文件地址与命令；给了目标与命令时显示用法与选项。
+//! `help`：没给目标时列出别名文件地址与方法；给了目标与方法时显示用法与选项。
 //!
-//! 输出格式与 `byk -h` 对齐：Usage / Targets / Options / Commands。
+//! 输出格式与 `byk -h` 对齐：Usage / Targets / Options / Methods。
 
 use std::path::Path;
 
@@ -27,7 +27,7 @@ pub(crate) fn run(
         [] => Ok(render_index(scope, stem, layout)),
         [command] if is_help_flag(command) => Ok(render_index(scope, stem, layout)),
         [command] => render_command(scope, stem, command, layout),
-        _ => Err(tr!("help takes at most one command", "help 最多接收一个命令名").to_string()),
+        _ => Err(tr!("help takes at most one method name", "help 最多接收一个方法名").to_string()),
     }
 }
 
@@ -74,8 +74,8 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
 
     let mut output = String::from("\n");
     output.push_str(&trf!(
-        "Commands for this alias file. Run `{}.<command> -h` for details.\n\n",
-        "这个别名文件的命令。运行 `{}.<命令> -h` 查看详情。\n\n",
+        "Methods for this alias file. Run `{}.<method> -h` for details.\n\n",
+        "这个别名文件对象的方法。运行 `{}.<方法> -h` 查看详情。\n\n",
         base
     ));
     output.push_str(&trf!(
@@ -85,15 +85,13 @@ fn render_index(scope: &Scope, stem: &str, layout: &PathLayout) -> String {
         target_line(scope, stem, layout)
     ));
     output.push_str(&trf!(
-        "{} {}.<command> [OPTIONS] [ARGS]...\n",
-        "{} {}.<命令> [选项] [参数]...\n",
+        "{} {}.<method> [OPTIONS] [ARGS]...\n",
+        "{} {}.<方法> [选项] [参数]...\n",
         tr!("Usage:", "用法:").green().bold(),
         base
     ));
     output.push('\n');
-    output.push_str(&table::section(tr!("Options:", "选项:"), &help_options()));
-    output.push('\n');
-    output.push_str(&table::section(tr!("Commands:", "命令:"), &commands));
+    output.push_str(&table::section(tr!("Methods:", "方法:"), &commands));
     output.push('\n');
     output
 }
@@ -258,13 +256,12 @@ mod tests {
         let text = strip_ansi(&run(&Scope::Alias, "ops", &[], &layout).unwrap());
 
         assert!(text.starts_with(
-            "\nCommands for this alias file. Run `byk alias@ops.<command> -h` for details.\n\nFilePath: "
+            "\nMethods for this alias file. Run `byk alias@ops.<method> -h` for details.\n\nFilePath: "
         ));
         assert!(text.contains(
-            "ops.byk.json (not created yet)\nUsage: byk alias@ops.<command> [OPTIONS] [ARGS]...\n\n"
+            "ops.byk.json (not created yet)\nUsage: byk alias@ops.<method> [OPTIONS] [ARGS]...\n\n"
         ));
-        assert!(text.contains("Options:\n  --help, -h  Show this help\n"));
-        assert!(text.contains("Commands:\n"));
+        assert!(text.contains("Methods:\n"));
         assert!(text.contains("  init     Create this alias file\n"));
         assert!(text.contains("  destroy  Delete this alias file\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
@@ -280,7 +277,7 @@ mod tests {
             )
         );
         assert!(text.contains("  link     Point this file at another alias file\n"));
-        assert!(text.contains("Show help for this alias file or a command"));
+        assert!(text.contains("Show help for this alias file or a method"));
         assert!(text.ends_with("\n\n"));
     }
 
@@ -398,13 +395,13 @@ mod tests {
     fn local_and_anonymous_prefix() {
         let local = strip_ansi(&run(&Scope::Work, "ops", &[], &layout()).unwrap());
         assert!(local.starts_with(
-            "\nCommands for this alias file. Run `byk work@ops.<command> -h` for details.\n\nFilePath: "
+            "\nMethods for this alias file. Run `byk work@ops.<method> -h` for details.\n\nFilePath: "
         ));
-        assert!(local.contains("Usage: byk work@ops.<command> [OPTIONS] [ARGS]..."));
+        assert!(local.contains("Usage: byk work@ops.<method> [OPTIONS] [ARGS]..."));
         assert!(local.contains("  init     Create this alias file"));
 
         let anonymous = strip_ansi(&run(&Scope::Alias, "", &[], &layout()).unwrap());
-        assert!(anonymous.contains("Usage: byk alias@.<command> [OPTIONS] [ARGS]..."));
+        assert!(anonymous.contains("Usage: byk alias@.<method> [OPTIONS] [ARGS]..."));
 
         let local_set = strip_ansi(&run(&Scope::Work, "ops", &args(&["set"]), &layout()).unwrap());
         assert!(local_set.contains("Usage: byk work@ops.set [OPTIONS] [key]"));
@@ -418,7 +415,7 @@ mod tests {
     fn rejects_unknown_command() {
         let err = run(&Scope::Alias, "ops", &args(&["bogus"]), &layout()).unwrap_err();
 
-        assert!(err.starts_with("Unknown command: \"bogus\""));
+        assert!(err.starts_with("Unknown method: \"bogus\""));
         assert!(err.contains(
             "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
         ));
@@ -428,6 +425,6 @@ mod tests {
     fn rejects_extra_arguments() {
         let err = run(&Scope::Alias, "ops", &args(&["set", "extra"]), &layout()).unwrap_err();
 
-        assert_eq!(err, "help takes at most one command");
+        assert_eq!(err, "help takes at most one method name");
     }
 }

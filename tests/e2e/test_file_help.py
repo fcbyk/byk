@@ -6,24 +6,21 @@ def test_file_home_matches_main_help_layout(runner):
     assert bare.returncode == 0
     assert bare.stderr == ""
     assert bare.stdout == long_flag.stdout == short_flag.stdout
-    assert bare.stdout.startswith("\nCommands for this alias file. Run `byk alias@ops.<command> -h` for details.\n\nFilePath: ")
+    assert bare.stdout.startswith("\nMethods for this alias file. Run `byk alias@ops.<method> -h` for details.\n\nFilePath: ")
     assert bare.stdout.endswith("\n\n")
 
     lines = bare.stdout.splitlines()
     assert lines[0] == ""
     assert lines[1] == (
-        "Commands for this alias file. "
-        "Run `byk alias@ops.<command> -h` for details."
+        "Methods for this alias file. "
+        "Run `byk alias@ops.<method> -h` for details."
     )
     assert lines[2] == ""
     assert lines[3].startswith("FilePath: ")
     assert lines[3].endswith("ops.byk.json (not created yet)")
-    assert lines[4] == "Usage: byk alias@ops.<command> [OPTIONS] [ARGS]..."
+    assert lines[4] == "Usage: byk alias@ops.<method> [OPTIONS] [ARGS]..."
     assert lines[5] == ""
-    assert lines[6] == "Options:"
-    assert lines[7] == "  --help, -h  Show this help"
-    assert lines[8] == ""
-    assert lines[9] == "Commands:"
+    assert lines[6] == "Methods:"
     assert "  init     Create this alias file" in lines
     assert "  destroy  Delete this alias file" in lines
     assert "  clear    Reset this alias file to an empty object" in lines
@@ -34,7 +31,7 @@ def test_file_home_matches_main_help_layout(runner):
     assert "  rename   Rename this alias file" in lines
     assert "  clone    Copy a local or remote alias file into this file" in lines
     assert "  link     Point this file at another alias file" in lines
-    assert any("Show help for this alias file or a command" in line for line in lines)
+    assert any("Show help for this alias file or a method" in line for line in lines)
 
 
 def test_help_for_command_shows_usage_and_options(runner):
@@ -96,17 +93,17 @@ def test_help_local_and_anonymous_prefixes(runner):
 
     assert local.returncode == 0
     assert local.stdout.startswith(
-        "\nCommands for this alias file. "
-        "Run `byk work@ops.<command> -h` for details.\n\nFilePath: "
+        "\nMethods for this alias file. "
+        "Run `byk work@ops.<method> -h` for details.\n\nFilePath: "
     )
-    assert "Usage: byk work@ops.<command> [OPTIONS] [ARGS]..." in local.stdout
+    assert "Usage: byk work@ops.<method> [OPTIONS] [ARGS]..." in local.stdout
     assert any(line.startswith("  init ") for line in local.stdout.splitlines())
     assert anonymous.returncode == 0
     assert anonymous.stdout.startswith(
-        "\nCommands for this alias file. "
-        "Run `byk alias@.<command> -h` for details.\n\nFilePath: "
+        "\nMethods for this alias file. "
+        "Run `byk alias@.<method> -h` for details.\n\nFilePath: "
     )
-    assert "Usage: byk alias@.<command> [OPTIONS] [ARGS]..." in anonymous.stdout
+    assert "Usage: byk alias@.<method> [OPTIONS] [ARGS]..." in anonymous.stdout
     assert any(line.startswith("  init ") for line in anonymous.stdout.splitlines())
 
     local_set = runner.run("work@ops.set", "-h")
@@ -122,14 +119,14 @@ def test_help_is_a_command(runner):
 
     assert result.returncode == 0
     assert result.stderr == ""
-    assert "Commands:" in result.stdout
+    assert "Methods:" in result.stdout
 
 
 def test_unknown_command_lists_available_commands(runner):
     result = runner.run("alias@ops.bogus")
 
     assert result.returncode == 1
-    assert 'Unknown command: "bogus"' in result.stderr
+    assert 'Unknown method: "bogus"' in result.stderr
     assert (
         "Available: init, destroy, clear, set, remove, json, path, rename, clone, merge, link, help"
         in result.stderr

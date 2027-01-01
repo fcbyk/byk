@@ -32,7 +32,7 @@ byk alias@ops.help                         # 列出全部方法
 
 - `work@` 与 `alias@` 是仅有的两个文件域，可缩写为 `w@` / `wo@` / `wor@` 与 `a@`；没有其他域。
 - 文件名不能包含 `.`、`@`、`/` 或空格；支持 ASCII 字母、数字、`-`、`_` 与中日韩表意文字。文件名不含 `.`，所以 `@` 后第一个 `.` 一定是方法分隔符。
-- 未知方法会列出可用方法（`Unknown command: "..."`）。地址本身不合法时——`byk @ops.init`、`byk nope@ops.init`——在进入方法之前报未知域或歧义域。`byk ops.init` 不含 `@`，只是一次普通的别名查找。
+- 未知方法会列出可用方法（`Unknown method: "..."`）。地址本身不合法时——`byk @ops.init`、`byk nope@ops.init`——在进入方法之前报未知域或歧义域。`byk ops.init` 不含 `@`，只是一次普通的别名查找。
 - 不带点时，`byk alias@ops` 仍然列出该文件的别名；`byk alias@ops.help` 或尾点 `byk alias@ops.` 显示方法索引。方法后的 `-h` / `--help` 显示该方法的帮助。
 - 改写类命令只写被寻址的这个文件；`clone`、`merge`、`link`、`init --link` 的来源只读。
 - `set` 与 `remove` 拒绝改写链接文件（JSON 字符串）；要改内容请直接编辑链接目标。`clear` 清空的是链接文件自身。
@@ -193,7 +193,7 @@ byk alias@ops.set -h       # set 的用法与选项
 byk alias@ops.set build -h # 同样是 set 的帮助
 ```
 
-命令列表会先说明这是工作目录还是 `alias` 域的别名文件，并提示用 `<command> -h` 查看单个命令；随后是 `FilePath`（绝对路径，未创建时标注 `(not created yet)`，符号链接目标缺失时标注 `(broken symlink)`，链接文件标注 `(link)`）、Usage、Options、Commands。单个命令的帮助依次给出描述、`FilePath`、Usage 与 Options。未知命令会列出全部可用命令。
+方法索引会先说明这是工作目录还是 `alias` 域的别名文件对象，并提示用 `<方法> -h` 查看单个方法；随后是 `FilePath`（绝对路径，未创建时标注 `(not created yet)`，符号链接目标缺失时标注 `(broken symlink)`，链接文件标注 `(link)`）、Usage 与 Methods。单个方法的帮助依次给出描述、`FilePath`、Usage 与 Options（其中含 `--help, -h`）。未知方法会列出全部可用方法。
 
 ## 克隆、合并与链接
 
