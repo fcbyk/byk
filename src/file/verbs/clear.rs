@@ -31,12 +31,12 @@ mod imp {
     use std::io;
     use std::path::PathBuf;
 
-    use crate::builtin::file::io::create::EMPTY_ALIAS_FILE;
-    use crate::builtin::file::io::path::{not_found_message, resolve_target};
-    use crate::builtin::file::io::summary;
-    use crate::builtin::file::io::summary::ContentSummary;
-    use crate::builtin::file::prompt;
-    use crate::builtin::file::prompt::Confirmation;
+    use crate::file::io::create::EMPTY_ALIAS_FILE;
+    use crate::file::io::path::{not_found_message, resolve_target};
+    use crate::file::io::summary;
+    use crate::file::io::summary::ContentSummary;
+    use crate::file::prompt;
+    use crate::file::prompt::Confirmation;
     use crate::model::PathLayout;
     use crate::model::Scope;
 

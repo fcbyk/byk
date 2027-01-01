@@ -6,8 +6,8 @@ use std::path::Path;
 
 use colored::Colorize;
 
-use crate::builtin::file::prompt;
-use crate::builtin::file::prompt::Confirmation;
+use crate::file::prompt;
+use crate::file::prompt::Confirmation;
 use crate::i18n::{Text, tr, trf};
 use crate::integrity::{self, report};
 use crate::model::{Config, PathLayout};

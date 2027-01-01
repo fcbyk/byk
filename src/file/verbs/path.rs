@@ -1,6 +1,6 @@
 //! `path`：输出目标文件的绝对路径。
 
-use crate::builtin::file::io::path::resolve_target;
+use crate::file::io::path::resolve_target;
 use crate::i18n::tr;
 use crate::model::{PathLayout, Scope};
 

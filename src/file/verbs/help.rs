@@ -7,11 +7,9 @@ use std::path::Path;
 use colored::Colorize;
 use serde_json::Value;
 
-use crate::builtin::file::io::path::resolve_target;
-use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{
-    OPTIONS, VERBS, Verb, VerbInfo, is_help_flag, unknown_verb_message,
-};
+use crate::file::io::path::resolve_target;
+use crate::file::source::Forge;
+use crate::file::spec::{OPTIONS, VERBS, Verb, VerbInfo, is_help_flag, unknown_verb_message};
 use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope};
 use crate::output::help::help_options;

@@ -5,6 +5,7 @@ pub(crate) mod address;
 use std::collections::HashMap;
 
 use crate::builtin;
+use crate::file;
 use crate::i18n::{tr, trf};
 use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
 use crate::resolve;
@@ -157,7 +158,7 @@ fn describe_in(candidate: &str, prefer_file_option: bool) -> Option<&'static str
     match candidate {
         "--help" | "-h" => Some(tr!("Print help", "打印帮助")),
         "--version" | "-V" => Some(tr!("Print version", "打印版本")),
-        _ if prefer_file_option => builtin::file::describe_option(candidate),
+        _ if prefer_file_option => file::describe_option(candidate),
         _ => candidate.strip_prefix('.').and_then(builtin::describe_name),
     }
 }
@@ -300,9 +301,7 @@ fn address_completion(
     };
 
     ResolvedCompletion {
-        candidates: builtin::file::complete::complete_args(
-            &scope, stem, method, rest, partial, layout,
-        ),
+        candidates: file::complete::complete_args(&scope, stem, method, rest, partial, layout),
         descriptions: HashMap::new(),
     }
 }
@@ -522,7 +521,7 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
     // `alias@ops.` 之后补方法：候选是完整首词，描述取方法自己的说明
     for candidate in address::complete_methods(partial, layout) {
         if let Some((_, verb)) = candidate.rsplit_once('.')
-            && let Some(description) = builtin::file::spec::describe_verb(verb)
+            && let Some(description) = file::spec::describe_verb(verb)
         {
             result
                 .descriptions

@@ -1,7 +1,8 @@
 //! 文件对象方法：`byk <文件地址>.<方法>` 改一个别名文件。
 //!
 //! 目标只有别名文件（`work@name` / `alias@name` / 域）。文件里的别名按文件地址
-//! 执行；这里只管文件本身。
+//! 执行；这里只管文件本身。它不属于内置命令表（`byk .file` 是未知命令），
+//! 由 `app` 的 `Route::Scope` 在地址后带方法时调用。
 
 pub(crate) mod complete;
 pub(crate) mod io;
@@ -10,7 +11,7 @@ pub(crate) mod source;
 pub(crate) mod spec;
 pub(crate) mod verbs;
 
-use crate::builtin::file::spec::{Invocation, Verb, is_help_flag, unknown_verb_message};
+use crate::file::spec::{Invocation, Verb, is_help_flag, unknown_verb_message};
 use crate::i18n::{tr, trf};
 use crate::model::{PathLayout, Scope};
 use crate::utils::io::write_stdout;

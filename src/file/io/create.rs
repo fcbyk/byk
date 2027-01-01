@@ -4,7 +4,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::builtin::file::io::path::target_path;
+use crate::file::io::path::target_path;
 use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
 

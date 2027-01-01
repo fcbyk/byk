@@ -41,9 +41,9 @@ mod imp {
     use crate::i18n::{tr, trf};
     use serde_json::{Map, Value};
 
-    use crate::builtin::file::io::create;
-    use crate::builtin::file::io::path::resolve_target;
-    use crate::builtin::file::source::{self, Origin};
+    use crate::file::io::create;
+    use crate::file::io::path::resolve_target;
+    use crate::file::source::{self, Origin};
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{is_alias_value, is_meta_object, is_meta_only, parse_clone};
@@ -234,7 +234,7 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::builtin::file::source::Origin;
+    use crate::file::source::Origin;
     use imp::{Prepared, prepare};
     use serde_json::Value;
     use serde_json::json;

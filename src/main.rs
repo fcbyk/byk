@@ -4,6 +4,7 @@ mod builtin;
 mod cli;
 mod completion;
 mod execution;
+mod file;
 mod i18n;
 mod integrity;
 mod model;

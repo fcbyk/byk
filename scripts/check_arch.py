@@ -12,10 +12,15 @@ Rules:
 - output renders pages and tables. It takes the builtin command table as data,
   so it must not depend on builtin.
 - builtin is the built-in command layer: `check` / `completion` / `config` /
-  `file` / `hash` / `list` / `paths` / `preview` / `skill`. It reaches output for
-  help primitives, completion for the generated scripts and candidate protocol,
-  execution for `preview`, net for `clone`, and cli for `preview` (which parses
-  its arguments with the same top-level route parser as `byk`).
+  `curl` / `hash` / `help` / `list` / `paths` / `preview` / `skill`. It reaches
+  output for help primitives, completion for the generated scripts and candidate
+  protocol, execution for `preview`, net for `curl`, cli for `preview` (which
+  parses its arguments with the same top-level route parser as `byk`), and file
+  for its confirmation prompt.
+- file owns alias-file objects and methods (`work@ops.<method>`), not a built-in
+  command. app calls it for a method route, completion for method candidates and
+  options, and builtin (`hash`) for its prompt. It reads model/resolve/utils,
+  output for method help, and net for `clone`.
 - integrity owns the alias file hash/lock file; it reads model/resolve/utils and is
   consumed by app (route checks), builtin (the lock command), and output (`-h` Lock line).
 - completion answers shell completion; it reads the builtin registry and specs.
@@ -43,6 +48,7 @@ ALLOWED = {
         "alias",
         "builtin",
         "cli",
+        "file",
         "i18n",
         "integrity",
         "model",
@@ -56,6 +62,7 @@ ALLOWED = {
         "cli",
         "completion",
         "execution",
+        "file",
         "i18n",
         "integrity",
         "model",
@@ -65,8 +72,17 @@ ALLOWED = {
         "resolve",
         "utils",
     },
+    "file": {
+        "file",
+        "i18n",
+        "model",
+        "net",
+        "output",
+        "resolve",
+        "utils",
+    },
     "output": {"i18n", "integrity", "model", "resolve", "utils"},
-    "completion": {"builtin", "completion", "i18n", "model", "resolve", "utils"},
+    "completion": {"builtin", "completion", "file", "i18n", "model", "resolve", "utils"},
     "alias": {"alias", "execution", "i18n", "model", "outcome", "resolve"},
     "integrity": {"i18n", "integrity", "model", "resolve", "utils"},
     "outcome": {"i18n", "resolve"},

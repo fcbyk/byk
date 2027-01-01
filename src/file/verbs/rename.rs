@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::builtin::file::spec::invalid_stem_message;
+use crate::file::spec::invalid_stem_message;
 use crate::i18n::tr;
 use crate::model::{PathLayout, Scope};
 use crate::resolve::validate_filename;
@@ -34,8 +34,8 @@ mod imp {
     use std::io;
     use std::path::PathBuf;
 
-    use crate::builtin::file::io::path::{not_found_message, resolve_target};
-    use crate::builtin::file::io::summary::{self, ContentSummary};
+    use crate::file::io::path::{not_found_message, resolve_target};
+    use crate::file::io::summary::{self, ContentSummary};
     use crate::model::PathLayout;
     use crate::model::Scope;
 

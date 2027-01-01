@@ -47,7 +47,7 @@ mod imp {
     use colored::Colorize;
     use serde_json::Value;
 
-    use crate::builtin::file::io::path::{not_found_message, resolve_target};
+    use crate::file::io::path::{not_found_message, resolve_target};
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::{describe_issue, expand_document};

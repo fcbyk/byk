@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::builtin::file::io::path::target_path;
-use crate::builtin::file::spec::invalid_stem_message;
+use crate::file::io::path::target_path;
+use crate::file::spec::invalid_stem_message;
 use crate::i18n::{tr, trf};
 use crate::model::PathLayout;
 use crate::resolve::validate_filename;
@@ -58,7 +58,7 @@ pub(crate) fn resolve(spec: &str, layout: &PathLayout) -> Result<PathBuf, String
 /// 传输通道（直连 / gh-proxy）从配置读一次，远程请求共用同一个判定：
 /// URL 里永远只出现规范上游地址，镜像只在请求那一刻套用。
 pub(crate) fn load(spec: &str, layout: &PathLayout) -> Result<Loaded, String> {
-    let channel = crate::builtin::file::source::channel(layout);
+    let channel = crate::file::source::channel(layout);
 
     match classify(spec)? {
         SourceKind::Url(url) => remote(url, channel),

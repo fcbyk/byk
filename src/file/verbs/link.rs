@@ -34,8 +34,8 @@ mod imp {
 
     use serde_json::Value;
 
-    use crate::builtin::file::io::path::resolve_target;
-    use crate::builtin::file::source;
+    use crate::file::io::path::resolve_target;
+    use crate::file::source;
     use crate::model::PathLayout;
     use crate::model::Scope;
     use crate::resolve::validate_filename;

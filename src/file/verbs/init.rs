@@ -4,8 +4,8 @@ use crate::i18n::tr;
 use std::path::PathBuf;
 
 use super::link;
-use crate::builtin::file::io::create::{self as create, EMPTY_ALIAS_FILE};
-use crate::builtin::file::source;
+use crate::file::io::create::{self as create, EMPTY_ALIAS_FILE};
+use crate::file::source;
 use crate::model::{PathLayout, Scope};
 
 pub(crate) fn run(

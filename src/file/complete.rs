@@ -9,9 +9,9 @@ use crate::model::PathLayout;
 use crate::model::Scope;
 use crate::resolve::validate_filename;
 
-use crate::builtin::file::io::path::resolve_target;
-use crate::builtin::file::source::Forge;
-use crate::builtin::file::spec::{HELP_FLAGS, OPTIONS, VERBS, Verb};
+use crate::file::io::path::resolve_target;
+use crate::file::source::Forge;
+use crate::file::spec::{HELP_FLAGS, OPTIONS, VERBS, Verb};
 
 /// 补全方法名：`byk alias@ops.<method>` 里点之后的部分。
 pub(crate) fn complete_verbs(partial: &str) -> Vec<String> {

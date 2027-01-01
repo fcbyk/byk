@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::builtin::file::io::key;
+use crate::file::io::key;
 use crate::i18n::{tr, trf};
 use crate::model::Scope;
 use crate::model::{Mode, PathLayout};
@@ -308,7 +308,7 @@ mod imp {
 
     use serde_json::{Map, Value};
 
-    use crate::builtin::file::io::edit;
+    use crate::file::io::edit;
     use crate::model::Mode;
     use crate::model::PathLayout;
     use crate::model::Scope;

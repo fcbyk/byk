@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::builtin::file::io::path::resolve_target;
+use crate::file::io::path::resolve_target;
 use crate::i18n::trf;
 use crate::model::{PathLayout, Scope};
 use crate::utils::json;

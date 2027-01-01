@@ -3,6 +3,7 @@
 use crate::alias;
 use crate::builtin;
 use crate::cli::{Cli, Route};
+use crate::file;
 use crate::i18n::trf;
 use crate::integrity;
 use crate::model::{PathLayout, build_file_key};
@@ -26,8 +27,7 @@ pub fn run(cli: &Cli, layout: &PathLayout) -> i32 {
         Route::Scope { file, method, args } => match resolve::parse_scope(layout, file) {
             Some((scope, stem)) => match method {
                 Some(method) => finish(
-                    builtin::file::run_method(&scope, &stem, method, args, layout)
-                        .map(|()| Outcome::Done),
+                    file::run_method(&scope, &stem, method, args, layout).map(|()| Outcome::Done),
                 ),
                 None => {
                     let check = integrity::check_scope(layout, &scope, &stem);

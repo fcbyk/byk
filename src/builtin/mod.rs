@@ -11,7 +11,6 @@ pub(crate) mod check;
 pub(crate) mod completion;
 pub(crate) mod config;
 pub(crate) mod curl;
-pub(crate) mod file;
 pub(crate) mod hash;
 pub(crate) mod help;
 pub(crate) mod list;

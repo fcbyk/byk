@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use crate::builtin::file::io::edit;
-use crate::builtin::file::source::{self, Origin};
-use crate::builtin::file::verbs::clone;
+use crate::file::io::edit;
+use crate::file::source::{self, Origin};
+use crate::file::verbs::clone;
 use crate::i18n::{Lang, current, tr, trf};
 use crate::model::{Mode, PathLayout, Scope, build_file_key};
 use crate::resolve::{
@@ -404,7 +404,7 @@ fn plural_alias(count: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::builtin::file::verbs::clone::prepare;
+    use crate::file::verbs::clone::prepare;
     use serde_json::json;
     use std::fs;
 
@@ -598,8 +598,7 @@ mod tests {
         .unwrap();
 
         let loaded =
-            crate::builtin::file::source::load(&source.to_string_lossy(), &layout(temp.path()))
-                .unwrap();
+            crate::file::source::load(&source.to_string_lossy(), &layout(temp.path())).unwrap();
         let prepared = prepare(&loaded.data, &loaded.origin).unwrap();
         let doc: Value = serde_json::from_slice(&prepared.body).unwrap();
 

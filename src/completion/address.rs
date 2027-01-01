@@ -1,6 +1,6 @@
 //! 文件地址（`work@` / `alias@`）与文件对象方法的补全。
 
-use crate::builtin;
+use crate::file;
 use crate::model::domain::split_method;
 use crate::model::{PathLayout, Scope};
 use crate::resolve;
@@ -31,7 +31,7 @@ pub(crate) fn complete_methods(partial: &str, _layout: &PathLayout) -> Vec<Strin
     if !validate_filename(stem) {
         return Vec::new();
     }
-    builtin::file::complete::complete_verbs(method)
+    file::complete::complete_verbs(method)
         .into_iter()
         .map(|verb| format!("{file}.{verb}"))
         .collect()
