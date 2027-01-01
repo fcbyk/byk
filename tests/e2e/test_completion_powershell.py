@@ -59,8 +59,8 @@ def test_completes_the_first_word(runner):
     )
 
     assert complete(runner, "byk de") == ["deploy", "destroy"]
-    # 第一词是别名与文件地址：内置命令以 `.` 开头，空输入不列
-    assert complete(runner, "byk ") == ["deploy", "destroy", "hello", "work@", "alias@"]
+    # 第一词只补合并别名：没有 @ 不列域名，内置命令以 `.` 开头也不列
+    assert complete(runner, "byk ") == ["deploy", "destroy", "hello"]
 
 
 def test_stops_after_the_first_word(runner):

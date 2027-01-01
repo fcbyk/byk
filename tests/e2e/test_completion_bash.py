@@ -42,7 +42,7 @@ run split_dot 'byk .co' byk .co
 run split_flags 'byk --' byk --
 run split_alias_leaf 'byk hello ' byk hello ''
 run split_group_children 'byk web ' byk web ''
-run split_domain_token 'byk work' byk work
+run split_no_domain 'byk work' byk work
 run split_address_keys 'byk work@demo ' byk work @ demo ''
 
 # Linux / macOS：@ 不切词
@@ -52,7 +52,7 @@ run intact_address_keys 'byk work@demo ' byk 'work@demo' ''
 run intact_methods 'byk alias@ops.' byk 'alias@ops.'
 run intact_method_keys 'byk work@demo.set ' byk 'work@demo.set' ''
 run intact_group_children 'byk web ' byk 'web' ''
-run intact_domain_token 'byk work' byk 'work'
+run intact_no_domain 'byk work' byk 'work'
 """
 
 METHODS = (
@@ -113,8 +113,8 @@ def test_git_bash_shapes_are_rejoined_and_stripped(runner, tmp_path):
     assert cases["split_alias_leaf"] == ""
     # 合并空间空格寻址：组名后补子层 key
     assert cases["split_group_children"] == "deploy"
-    # 首词地址补到 @ 为止，文件 key 留给下一次 TAB
-    assert cases["split_domain_token"] == "work@"
+    # 没敲 @ 不补域：`byk work` 不冒出 `work@`
+    assert cases["split_no_domain"] == ""
     assert cases["split_address_keys"] == "build web"
 
 
@@ -126,4 +126,4 @@ def test_intact_shapes_still_work(runner, tmp_path):
     assert cases["intact_methods"] == INTACT_METHODS
     assert cases["intact_method_keys"] == "build web web.deploy"
     assert cases["intact_group_children"] == "deploy"
-    assert cases["intact_domain_token"] == "work@"
+    assert cases["intact_no_domain"] == ""

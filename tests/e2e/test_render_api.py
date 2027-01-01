@@ -241,7 +241,7 @@ def test_api_paths_help(runner):
 
 
 def test_api_complete_lists_aliases(runner):
-    """complete 输出候选，一行一个；首词是别名与文件地址"""
+    """complete 输出候选，一行一个；首词只列合并空间别名，没有 @ 时不补域"""
     runner.prepare_alias_json("r", {"alpha": "echo a", "beta": "echo b"})
     r = runner.run(".completion", "candidates", "")
     assert r.returncode == 0, r.stderr
@@ -249,8 +249,8 @@ def test_api_complete_lists_aliases(runner):
     assert "alpha" in lines
     assert "beta" in lines
     assert "file" not in lines
-    assert "work@" in lines
-    assert "alias@" in lines
+    assert "work@" not in lines
+    assert "alias@" not in lines
 
 
 def test_api_complete_default_has_no_descriptions(runner):
@@ -330,6 +330,41 @@ def test_api_complete_with_descriptions_alias_group(runner, tmp_path):
     assert "dev\tAlias group #2" in r.stdout.splitlines()
 
 
+def test_api_complete_delegate_exec_argv(runner):
+    """直接执行数组末尾的 @${args} 也把后续参数交给目标命令补全"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "git1": [1, "git", "@${args}"],
+            "git2": "git ${args}",
+        },
+    )
+    for key in ("git1", "git2"):
+        r = runner.run(".completion", "candidates", "--delegate", "--after-space", key)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.splitlines() == ["\x01delegate", "git"]
+
+
+def test_api_complete_scoped_group_has_summary(runner):
+    """文件地址之后的键也带摘要：分组没有 --desc 时显示 Alias group #N"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "build": "echo build",
+            "dev": {"build": "echo b", "test": "echo t"},
+            "发布": {"--desc": "发布流程", "web": "echo w"},
+        },
+    )
+    r = runner.run(
+        ".completion", "candidates", "--with-descriptions", "--after-space", "alias@ops"
+    )
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert "build\techo build" in lines
+    assert "dev\tAlias group #2" in lines
+    assert "发布\t发布流程 #1" in lines
+
+
 def test_api_complete_scoped_keys(runner):
     """文件地址之后只补该文件的 key，一层一层来"""
     runner.prepare_alias_json("ops", {"build": "echo build", "dev": {"start": "echo start"}})
@@ -346,6 +381,20 @@ def test_api_completion_script_zsh_uses_descriptions(runner):
     assert r.returncode == 0, r.stderr
     assert "--with-descriptions" in r.stdout
     assert "_describe 'byk' items" in r.stdout
+
+
+def test_api_complete_domains_need_at_prefix(runner, tmp_path):
+    """没有 @ 不补域；敲了 @ 才补该域里的文件名"""
+    (tmp_path / "demo.byk.json").write_text(
+        json.dumps({"build": "echo hi"}), encoding="utf-8"
+    )
+    top = runner.run(".completion", "candidates", "w", cwd=str(tmp_path))
+    assert top.returncode == 0, top.stderr
+    assert top.stdout.splitlines() == []
+
+    prefixed = runner.run(".completion", "candidates", "w@", cwd=str(tmp_path))
+    assert prefixed.returncode == 0, prefixed.stderr
+    assert prefixed.stdout.splitlines() == ["w@demo"]
 
 
 def test_api_complete_at_prefix(runner):

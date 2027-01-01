@@ -339,24 +339,31 @@ fn file_completion(
     result
 }
 
-/// 候选摘要：分组看 `--desc`，叶子看 `--cmd`；都没有就不给描述。
+/// 候选摘要：分组看 `--desc`，没有描述就标 `Alias group` 并附直接子别名计数；
+/// 叶子看 `--desc` 或命令。
 fn alias_summary(value: &serde_json::Value) -> Option<String> {
-    if let Some(description) = value
+    let description = value
         .as_object()
         .and_then(|object| object.get("--desc"))
         .and_then(Description::from_json)
-        .and_then(|description| description.text().map(str::to_string))
-    {
-        return Some(description);
-    }
+        .and_then(|description| description.text().map(str::to_string));
 
     match value {
         serde_json::Value::String(command) => Some(command.clone()),
-        serde_json::Value::Object(object) => object
-            .get("--cmd")
-            .and_then(|value| value.as_str())
-            .map(str::to_string),
-        _ => None,
+        serde_json::Value::Object(object) => {
+            if let Some(command) = object.get("--cmd").and_then(|value| value.as_str()) {
+                return Some(description.unwrap_or_else(|| command.to_string()));
+            }
+            let text = description.unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
+            let count = object
+                .iter()
+                .filter(|(key, child)| {
+                    !resolve::is_metadata_key(key) && resolve::is_alias_value(child)
+                })
+                .count();
+            Some(format!("{} #{}", text, count))
+        }
+        _ => description,
     }
 }
 
@@ -410,11 +417,12 @@ fn delegation_target(args: &[String], layout: &PathLayout) -> Option<Vec<String>
         return None;
     }
 
-    // 直接执行数组不解析占位符、忽略多余参数，没有可委派的动态补全
-    let Command::Shell(command) = &hit.resolved.definition.command else {
-        return None;
+    let mut target = match &hit.resolved.definition.command {
+        Command::Shell(command) => passthrough_prefix(command)?,
+        // 直接执行数组末尾的 `@${args}` / `@${...args}` 把参数逐个展开成 argv
+        Command::Exec(argv) => exec_passthrough_prefix(argv)?,
+        Command::Sequence(_) => return None,
     };
-    let mut target = passthrough_prefix(command)?;
     target.extend(hit.remaining.iter().cloned());
     Some(target)
 }
@@ -447,6 +455,18 @@ fn passthrough_prefix(command: &str) -> Option<Vec<String>> {
         return None;
     }
     Some(words.into_iter().map(str::to_string).collect())
+}
+
+/// 直接执行数组末尾是独立的 `@${args}` / `@${...args}` 时，返回它前面的字面 argv。
+fn exec_passthrough_prefix(argv: &[String]) -> Option<Vec<String>> {
+    let (last, prefix) = argv.split_last()?;
+    if !matches!(last.as_str(), "@${args}" | "@${...args}") {
+        return None;
+    }
+    if prefix.is_empty() || !prefix.iter().all(|word| is_literal_command_word(word)) {
+        return None;
+    }
+    Some(prefix.to_vec())
 }
 
 /// 补全目标里的字面词：引号、变量、重定向、通配符都视为动态内容，不委派。
@@ -488,8 +508,9 @@ fn same_dir(dir: &std::path::Path) -> bool {
 
 const GLOBAL_FLAGS: &[&str] = &["--version", "-V", "--help", "-h"];
 
-/// 顶层补全：全局开关、顶级别名（合并树 key）、文件地址（`work@` / `alias@`）
-/// 与以 `.` 开头的内置命令。空输入不列内置命令——它们是隐藏的，敲了 `.` 才出。
+/// 顶层补全：全局开关、合并空间别名（合并树 key）与以 `.` 开头的内置命令。
+/// 文件地址只在已经敲了 `@` 之后补该域里的文件名，没有 `@` 时不补域本身。
+/// 空输入不列内置命令——它们是隐藏的，敲了 `.` 才出。
 fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     if partial.starts_with('-') {
         return ResolvedCompletion {
@@ -534,7 +555,7 @@ fn top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletio
 
 /// 补全顶级命令：只列合并树里的顶层 key，并附带节点摘要。
 ///
-/// 只列合并树里的顶层可执行别名；文件地址由 [`top_level_completion`] 追加。
+/// 只列合并树里的顶层可执行别名；文件地址只在敲了 `@` 后由 [`top_level_completion`] 追加。
 fn merged_top_level_completion(partial: &str, layout: &PathLayout) -> ResolvedCompletion {
     let merged = resolve::load_merged(layout);
     let mut result = ResolvedCompletion {
@@ -816,18 +837,20 @@ mod tests {
     }
 
     #[test]
-    fn top_level_offers_aliases_and_file_addresses() {
+    fn top_level_offers_aliases_without_domains() {
         let env = TestEnv::new();
+        env.add_alias_file("tools", &json!({"hello": "echo hi"}));
         let completions = get_completions("", &env.layout);
 
+        assert!(completions.contains(&"hello".to_string()));
+        // 没有 @ 不补域：work@ / alias@ 只在敲了 @ 后补文件
+        assert!(!completions.contains(&"work@".to_string()));
+        assert!(!completions.contains(&"alias@".to_string()));
         // 内置命令以 `.` 开头，空输入不列：它们是隐藏的
         for name in ["add", "file", "print", "remove"] {
             assert!(!completions.contains(&name.to_string()), "{name}");
         }
         assert!(!completions.iter().any(|c| c.starts_with('.')));
-        // 文件地址是第一词形态：`work@` / `alias@` 与别名并列
-        assert!(completions.contains(&"work@".to_string()));
-        assert!(completions.contains(&"alias@".to_string()));
     }
 
     #[test]
@@ -835,21 +858,18 @@ mod tests {
         let env = TestEnv::new();
 
         assert!(get_completions("fi", &env.layout).is_empty());
-        assert_eq!(
-            get_completions("wor", &env.layout),
-            vec!["work@".to_string()]
-        );
+        // 前缀不补域名
+        assert!(get_completions("wor", &env.layout).is_empty());
     }
 
     #[test]
-    fn aliases_complete_alongside_commands() {
+    fn aliases_complete_by_prefix() {
         let env = TestEnv::new();
         env.add_alias_file("tools", &json!({"workspace": "echo ws"}));
 
-        let completions = get_completions("work", &env.layout);
         assert_eq!(
-            completions,
-            vec!["workspace".to_string(), "work@".to_string()]
+            get_completions("work", &env.layout),
+            vec!["workspace".to_string()]
         );
     }
 
@@ -1006,8 +1026,8 @@ mod tests {
         env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
 
         let top = candidates(&words(&[""]), &env.layout);
-        assert!(top.contains(&"work@".to_string()));
-        assert!(top.contains(&"alias@".to_string()));
+        assert!(!top.contains(&"work@".to_string()));
+        assert!(!top.contains(&"alias@".to_string()));
         assert_eq!(
             candidates(&words(&["alias@r"]), &env.layout),
             vec!["alias@release".to_string()]
@@ -1030,6 +1050,38 @@ mod tests {
         assert_eq!(
             candidates(&words(&["alias@release", "bu"]), &env.layout),
             vec!["build".to_string()]
+        );
+    }
+
+    #[test]
+    fn address_completion_describes_groups_and_leaves() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "release",
+            &json!({
+                "build": "echo build",
+                "deploy": {
+                    "prod": "echo prod",
+                    "staging": "echo staging",
+                    "nested": {"x": "echo x"}
+                },
+                "发布": {"--desc": "发布流程", "web": "echo web"}
+            }),
+        );
+
+        let resolved = resolve_completion(&words(&["alias@release", ""]), &env.layout);
+        assert_eq!(
+            resolved.descriptions.get("build").map(String::as_str),
+            Some("echo build")
+        );
+        // 分组没有 --desc 也要有摘要；计数只算直接子别名
+        assert_eq!(
+            resolved.descriptions.get("deploy").map(String::as_str),
+            Some("Alias group #2")
+        );
+        assert_eq!(
+            resolved.descriptions.get("发布").map(String::as_str),
+            Some("发布流程 #1")
         );
     }
 
@@ -1066,11 +1118,14 @@ mod tests {
     }
 
     #[test]
-    fn top_level_offers_file_addresses() {
+    fn anonymous_file_is_not_completed_after_at() {
         let env = TestEnv::new();
-        let completions = get_completions("", &env.layout);
-        assert!(completions.contains(&"work@".to_string()));
-        assert!(completions.contains(&"alias@".to_string()));
+        env.add_alias_file("", &json!({"hidden": "echo hi"}));
+        env.add_alias_file("release", &json!({"deploy": "echo deploy"}));
+        assert_eq!(
+            address::complete_file_names("alias@", &env.layout),
+            vec!["alias@release".to_string()]
+        );
     }
 
     #[test]
@@ -1228,9 +1283,10 @@ mod tests {
         let env = TestEnv::new();
         env.add_alias_file("demo", &json!({"hello": "echo hi"}));
         let result = get_completions("", &env.layout);
-        // 别名与文件地址并列；内置命令不在第一词
+        // 别名可选；没有 @ 时不补域名；内置命令不在第一词
         assert!(result.contains(&"hello".to_string()));
-        assert!(result.contains(&"work@".to_string()));
+        assert!(!result.contains(&"work@".to_string()));
+        assert!(!result.contains(&"alias@".to_string()));
         assert!(!result.contains(&"file".to_string()));
     }
 
@@ -1645,6 +1701,44 @@ mod tests {
     }
 
     #[test]
+    fn delegate_supports_exec_argv_passthrough() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "tools",
+            &json!({
+                "git1": [1, "git", "@${args}"],
+                "git2": [1, "git", "commit", "--amend", "@${...args}"],
+                "joined": [1, "git", "${args}"],
+                "plain": [1, "git", "status"],
+                "named": [1, "git", "-C", "{dir}", "@${args}"],
+                "ask": {"--cmd": [1, "git", "@${args}"], "--mode": "interactive"},
+                "here": {"--cmd": [1, "git", "@${args}"], "--cwd": "/"}
+            }),
+        );
+
+        assert_eq!(
+            delegation_target(&words(&["git1", ""]), &env.layout),
+            Some(words(&["git"]))
+        );
+        assert_eq!(
+            delegation_target(&words(&["git1", "sta", ""]), &env.layout),
+            Some(words(&["git", "sta"]))
+        );
+        assert_eq!(
+            delegation_target(&words(&["git2", ""]), &env.layout),
+            Some(words(&["git", "commit", "--amend"]))
+        );
+
+        for key in ["joined", "plain", "named", "ask", "here"] {
+            assert_eq!(
+                delegation_target(&words(&[key, ""]), &env.layout),
+                None,
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
     fn delegate_to_byk_resolves_inside() {
         // `byk csh <TAB>` 等同 `byk .completion <TAB>`：byk 的命令行只能原地补
         let env = TestEnv::new();
@@ -1737,10 +1831,20 @@ mod tests {
     #[test]
     fn delegate_works_with_file_address() {
         let env = TestEnv::new();
-        env.add_alias_file("tools", &json!({"hello": "git branch ${args}"}));
+        env.add_alias_file(
+            "tools",
+            &json!({
+                "hello": "git branch ${args}",
+                "direct": [1, "git", "branch", "@${args}"]
+            }),
+        );
 
         assert_eq!(
             delegation_target(&words(&["alias@tools", "hello", ""]), &env.layout),
+            Some(words(&["git", "branch"]))
+        );
+        assert_eq!(
+            delegation_target(&words(&["alias@tools", "direct", ""]), &env.layout),
             Some(words(&["git", "branch"]))
         );
     }

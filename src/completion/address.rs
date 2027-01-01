@@ -1,20 +1,19 @@
 //! 文件地址（`work@` / `alias@`）与文件对象方法的补全。
 
 use crate::file;
+use crate::model::PathLayout;
 use crate::model::domain::split_method;
-use crate::model::{PathLayout, Scope};
 use crate::resolve;
 use crate::resolve::validate_filename;
 
-/// 文件地址候选：只补到 `@` 为止（`work@` / `alias@`），`@` 之后补文件名。
+/// 文件地址候选：只在已经敲了 `@` 之后补该域里的文件名。
+///
+/// 没有 `@` 时不补域本身：顶层只列合并空间别名，域名由用户自己敲出来。
 pub(crate) fn complete_address(partial: &str, layout: &PathLayout) -> Vec<String> {
-    if partial.contains('@') {
-        return complete_file_names(partial, layout);
+    if !partial.contains('@') {
+        return Vec::new();
     }
-
-    let mut tokens: Vec<String> = Scope::ALL.iter().map(Scope::token).collect();
-    tokens.retain(|token| token.starts_with(partial));
-    tokens
+    complete_file_names(partial, layout)
 }
 
 /// 文件对象方法候选：`byk alias@ops.<method>`。
@@ -51,8 +50,9 @@ pub(crate) fn complete_file_names(partial: &str, layout: &PathLayout) -> Vec<Str
     let mut candidates: Vec<String> = resolve::list_alias_files(&dir, &scope)
         .into_iter()
         .filter_map(|(key, _)| {
-            key.strip_prefix(&scope.token())
-                .map(|stem| format!("{}{}", typed, stem))
+            let stem = key.strip_prefix(&scope.token())?;
+            // 匿名 `.byk.json` 没有文件名；`work@` / `alias@` 本身不参与补全
+            (!stem.is_empty()).then(|| format!("{}{}", typed, stem))
         })
         .filter(|candidate| candidate.starts_with(partial))
         .collect();

@@ -87,7 +87,7 @@ def test_private_aliases_are_not_completed(runner, tmp_path):
 
     assert result.returncode == 0
     # 私有别名与分组不出现在合并空间；文件地址之后才补得出来
-    assert result.stdout.splitlines() == ["shown", "work@", "alias@"]
+    assert result.stdout.splitlines() == ["shown"]
     assert runner.run("secret", cwd=str(tmp_path)).returncode == 1
     assert runner.run("group", "hidden", cwd=str(tmp_path)).returncode == 1
 

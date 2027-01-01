@@ -164,13 +164,14 @@ def test_address_child_keys_are_completed(runner):
 
 def test_first_word_completes_file_addresses(runner):
     runner.prepare_alias_json("ops", {"build": "echo b"})
-    # 首词地址与别名并列；补到 `@` 为止，文件 key 留给下一次 TAB
+    # 没敲 @ 时不补域：顶层只列合并空间别名
     r = runner.run(".completion", "candidates", "--after-space")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
-    assert "work@" in lines
-    assert "alias@" in lines
+    assert "work@" not in lines
+    assert "alias@" not in lines
 
+    # 敲了 @ 才补该域里的文件名
     r = runner.run(".completion", "candidates", "alias@o")
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["alias@ops"]
