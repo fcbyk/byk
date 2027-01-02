@@ -1,14 +1,14 @@
 //! 把合并后的别名配置渲染成对齐的终端展示行（CJK 宽度对齐 + 终端宽度感知换行）。
 //!
-//! 整页与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` + `#N`），
-//! 叶子显示命令；同层名字按显示宽度对齐。只出行，标题与空态由调用方负责。
+//! 整页与 `byk <group>` 共用这套渲染：分组只占一行（描述或 `Alias group` +
+//! `#N`），叶子显示命令与 `#exec` / `#seq` 标签；同层名字按显示宽度对齐。
+//! 只出行，标题与空态由调用方负责。
 
 use colored::Colorize;
 use std::collections::HashMap;
 
-use crate::i18n::tr;
-use crate::model::{Description, MergedConfig};
-use crate::resolve::{alias_display_text, count_direct_aliases};
+use crate::model::MergedConfig;
+use crate::resolve::node_summary_parts;
 use crate::utils::display;
 
 /// 条目缩进：两个消费方都是 2，所以不开放参数。
@@ -32,60 +32,33 @@ pub(crate) fn render_lines_with_limit(merged: &MergedConfig, limit: usize) -> (V
     (render_entries(&entries), truncated)
 }
 
-/// 一条渲染单元：分组名（不可执行，显示 `--desc` 或 `Alias group` + 计数）、
-/// 叶子（名字 + 展示文本）或冲突路径（名字 + `multiple sources #clash`）。
-enum Entry {
-    Group {
-        indent: usize,
-        name: String,
-        count: usize,
-        description: Option<String>,
-        merged: bool,
-    },
-    Leaf {
-        indent: usize,
-        name: String,
-        text: String,
-    },
-    Conflict {
-        indent: usize,
-        name: String,
-    },
+/// 一条渲染单元：名字 + 摘要正文 + 可选行尾标签。
+/// 分组显示 `--desc` 或 `Alias group` + 计数，叶子显示命令/描述与命令形态标签，
+/// 冲突显示 `multiple sources #clash`。
+struct Entry {
+    indent: usize,
+    name: String,
+    text: String,
+    tag: Option<String>,
+    clash: bool,
 }
 
-/// 收集顶层节点。分组只显示一行摘要：有 `--desc` 用描述，
-/// 否则用 `Alias group`，计数只统计直接子别名。
+/// 收集顶层节点；摘要规则由 `resolve::node_summary_parts` 统一给出。
 fn collect_entries(merged: &MergedConfig, indent: usize, out: &mut Vec<Entry>) {
     let mut keys: Vec<&String> = merged.keys().collect();
     keys.sort();
     for key in keys {
         let node = &merged[key];
-        if node.conflicted {
-            out.push(Entry::Conflict {
-                indent,
-                name: key.clone(),
-            });
-        } else if node.children.is_empty() {
-            if let Some(alias) = &node.alias {
-                out.push(Entry::Leaf {
-                    indent,
-                    name: key.clone(),
-                    text: alias_display_text(alias),
-                });
-            }
-        } else {
-            out.push(Entry::Group {
-                indent,
-                name: key.clone(),
-                count: count_direct_aliases(node),
-                description: node
-                    .description
-                    .as_ref()
-                    .and_then(Description::text)
-                    .map(str::to_string),
-                merged: node.sources.len() > 1,
-            });
-        }
+        let Some(summary) = node_summary_parts(node) else {
+            continue;
+        };
+        out.push(Entry {
+            indent,
+            name: key.clone(),
+            text: summary.text,
+            tag: summary.tag,
+            clash: summary.clash,
+        });
     }
 }
 
@@ -95,14 +68,9 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
     // 各缩进层级名字的最大显示宽度（分组与叶子一起参与对齐）
     let mut name_width: HashMap<usize, usize> = HashMap::new();
     for entry in entries {
-        let (indent, name) = match entry {
-            Entry::Group { indent, name, .. } => (indent, name),
-            Entry::Leaf { indent, name, .. } => (indent, name),
-            Entry::Conflict { indent, name } => (indent, name),
-        };
-        let width = display::get_display_width(name);
+        let width = display::get_display_width(&entry.name);
         name_width
-            .entry(*indent)
+            .entry(entry.indent)
             .and_modify(|m| *m = (*m).max(width))
             .or_insert(width);
     }
@@ -111,63 +79,27 @@ fn render_entries(entries: &[Entry]) -> Vec<String> {
 
     let mut lines = Vec::new();
     for entry in entries {
-        match entry {
-            Entry::Group {
-                indent,
-                name,
-                count,
-                description,
-                merged,
-            } => {
-                let text = description
-                    .clone()
-                    .unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
-                let suffix = if *merged {
-                    format!("#merge-{}", count)
-                } else {
-                    format!("#{}", count)
-                };
-                let tail = Tail::Count(&suffix);
-                push_name_line(
-                    &mut lines,
-                    *indent,
-                    name,
-                    &text,
-                    tail,
-                    &name_width,
-                    terminal_width,
-                );
-            }
-            Entry::Leaf { indent, name, text } => {
-                push_name_line(
-                    &mut lines,
-                    *indent,
-                    name,
-                    text,
-                    Tail::None,
-                    &name_width,
-                    terminal_width,
-                );
-            }
-            Entry::Conflict { indent, name } => {
-                push_name_line(
-                    &mut lines,
-                    *indent,
-                    name,
-                    tr!("multiple sources", "多个来源"),
-                    Tail::Clash("#clash"),
-                    &name_width,
-                    terminal_width,
-                );
-            }
-        }
+        let tail = match (&entry.tag, entry.clash) {
+            (Some(tag), true) => Tail::Clash(tag),
+            (Some(tag), false) => Tail::Count(tag),
+            (None, _) => Tail::None,
+        };
+        push_name_line(
+            &mut lines,
+            entry.indent,
+            &entry.name,
+            &entry.text,
+            tail,
+            &name_width,
+            terminal_width,
+        );
     }
     lines
 }
 
 /// 渲染一行「名字 + 文本」：名字统一着色为青色粗体（分组与叶子一致），
 /// 名字按同层最大显示宽度补齐，文本超宽按终端宽度换行。
-/// 行尾附加项：`#` 后缀（计数、`#merge-N`、`#cmd`）用浅色，`#clash` 用黄色警告色。
+/// 行尾附加项：`#` 后缀（计数、`#merge-N`、`#exec`、`#seq`）用浅色，`#clash` 用黄色警告色。
 #[derive(Clone, Copy)]
 enum Tail<'a> {
     None,
@@ -260,7 +192,7 @@ fn push_name_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{AliasValue, MergedNode, ResolvedAlias};
+    use crate::model::{AliasValue, Command, Description, MergedNode, ResolvedAlias};
     use crate::resolve::to_alias_definition;
     use std::collections::HashMap;
 
@@ -559,6 +491,51 @@ mod tests {
         let result = format_lines(&merged);
         assert_eq!(result.len(), 1);
         assert!(result[0].contains("Say hello"));
+    }
+
+    #[test]
+    fn alias_format_tags_command_kind_and_keeps_description() {
+        let make = |value: AliasValue| MergedNode {
+            alias: Some(ResolvedAlias {
+                definition: to_alias_definition(&value),
+                source: "work@test".into(),
+                source_path: None,
+                paths: Vec::new(),
+                untrusted: false,
+            }),
+            ..Default::default()
+        };
+        let mut merged: MergedConfig = HashMap::new();
+        merged.insert(
+            "run".into(),
+            make(AliasValue::Exec(vec![
+                "git".into(),
+                "commit".into(),
+                "-m".into(),
+                "fix bug".into(),
+            ])),
+        );
+        merged.insert(
+            "all".into(),
+            make(AliasValue::Meta {
+                cmd: Command::Sequence(vec!["dev.lint".into(), "dev.test".into()]),
+                cwd: None,
+                mode: None,
+                description: Some(Description::Plain("一键检查".into())),
+            }),
+        );
+        let result = format_lines(&merged);
+        let exec_desc = format!(
+            "git commit -m {} #exec",
+            crate::utils::quote::quote("fix bug")
+        );
+        assert_eq!(
+            result,
+            vec![
+                "  all  一键检查 #seq".to_string(),
+                format!("  run  {exec_desc}")
+            ]
+        );
     }
 
     #[test]

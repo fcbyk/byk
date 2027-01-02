@@ -158,7 +158,7 @@ Unsupported shell: nushell
 
 空输入只补合并别名；没有 `@` 时不补域名（`byk <TAB>` 不会列出 `work@` / `alias@`），敲了 `@` 才补该域里的文件名（`byk w@<TAB>` 补 `w@ops` 这类候选，回显已敲的域前缀）。首词以 `.` 开头补隐藏的内置命令（`.check` 等）。合并空间的分组前缀按空格补子项；文件地址之后只补那个文件里的 key。文件方法在点后补（`byk alias@ops.<TAB>` 给出 `alias@ops.init` 等）；方法之后，`remove` / `set` 补文件里已有的 key，`clone` / `link` / `init --link` 补来源文件。`byk .preview` 委托给顶层补全（`byk .preview <TAB>` 与 `byk <TAB>` 的候选一致），`byk .completion` 补命令名与 shell 名。
 
-带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`。
+带 `--with-descriptions` 时，内置选项、命令动词与文件 key 都附带 tab 分隔的描述；文件 key 的描述是别名文件路径，家目录显示为 `~`，别名候选的摘要与 `.list` 同一套（含 `#exec` / `#seq` 等尾随标签）。一条候选列表里只要有一个候选没有摘要，整组就都不带摘要——不会出现有的带、有的不带的混排。
 
 ```bash
 $ byk .completion candidates -- grp ''

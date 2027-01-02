@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::builtin;
 use crate::file;
 use crate::i18n::{tr, trf};
-use crate::model::{Command, Description, MergedNode, Mode, PathLayout};
+use crate::model::{Command, MergedNode, Mode, PathLayout};
 use crate::resolve;
 use crate::utils::path::{display_path, resolve_working_dir};
 
@@ -61,12 +61,18 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
         first.contains('@') && crate::model::domain::split_method(first).1.is_some()
     }) && args.last().is_some_and(|partial| partial.starts_with('-'));
 
-    let descriptions = if with_descriptions {
+    // 全有或全无：任意候选缺摘要就整组不带摘要。zsh 的 `_describe` 会把有摘要
+    // 和没摘要的条目分成两段渲染，混着出现排版会很割裂。
+    let (descriptions, show_descriptions) = if with_descriptions {
         let mut descriptions = dynamic_descriptions(&args, &resolved.candidates, layout);
         descriptions.extend(resolved.descriptions);
-        descriptions
+        descriptions.retain(|_, description| !description.is_empty());
+        match uniform_descriptions(&resolved.candidates, descriptions, prefer_file_option) {
+            Some(descriptions) => (descriptions, true),
+            None => (HashMap::new(), false),
+        }
     } else {
-        HashMap::new()
+        (HashMap::new(), false)
     };
 
     for candidate in &resolved.candidates {
@@ -74,12 +80,29 @@ pub fn complete(args: &[String], layout: &PathLayout, with_descriptions: bool, d
             "{}",
             format_candidate(
                 candidate,
-                with_descriptions,
+                show_descriptions,
                 prefer_file_option,
                 descriptions.get(candidate).map(String::as_str),
             )
         );
     }
+}
+
+/// 全有或全无地保留摘要：每条候选都必须有非空摘要（动态描述或静态说明），
+/// 否则整组返回 `None`，由调用方不带摘要输出。
+fn uniform_descriptions(
+    candidates: &[String],
+    descriptions: HashMap<String, String>,
+    prefer_file_option: bool,
+) -> Option<HashMap<String, String>> {
+    let complete = candidates.iter().all(|candidate| {
+        descriptions
+            .get(candidate)
+            .is_some_and(|description| !description.is_empty())
+            || describe_in(candidate, prefer_file_option)
+                .is_some_and(|description| !description.is_empty())
+    });
+    complete.then_some(descriptions)
 }
 
 /// 补全结果：候选列表 + 别名候选的摘要描述。
@@ -317,13 +340,16 @@ fn file_completion(
         return empty();
     };
 
+    let mut inherited_cwd = file.inherited_cwd.clone();
     let mut current = &file.aliases;
     for part in rest {
+        inherited_cwd = effective_group_cwd(current, inherited_cwd);
         match current.get(part) {
             Some(serde_json::Value::Object(inner)) => current = inner,
             _ => return empty(),
         }
     }
+    let inherited_cwd = effective_group_cwd(current, inherited_cwd);
 
     let mut result = empty();
     for (key, value) in current {
@@ -331,40 +357,26 @@ fn file_completion(
             continue;
         }
         result.candidates.push(key.clone());
-        if let Some(description) = alias_summary(value) {
-            result.descriptions.insert(key.clone(), description);
+        if let Some(summary) =
+            resolve::value_summary(value, inherited_cwd.as_deref(), Some(&file.path))
+        {
+            result.descriptions.insert(key.clone(), summary.line());
         }
     }
     result.candidates.sort();
     result
 }
 
-/// 候选摘要：分组看 `--desc`，没有描述就标 `Alias group` 并附直接子别名计数；
-/// 叶子看 `--desc` 或命令。
-fn alias_summary(value: &serde_json::Value) -> Option<String> {
-    let description = value
-        .as_object()
-        .and_then(|object| object.get("--desc"))
-        .and_then(Description::from_json)
-        .and_then(|description| description.text().map(str::to_string));
-
-    match value {
-        serde_json::Value::String(command) => Some(command.clone()),
-        serde_json::Value::Object(object) => {
-            if let Some(command) = object.get("--cmd").and_then(|value| value.as_str()) {
-                return Some(description.unwrap_or_else(|| command.to_string()));
-            }
-            let text = description.unwrap_or_else(|| tr!("Alias group", "别名分组").to_string());
-            let count = object
-                .iter()
-                .filter(|(key, child)| {
-                    !resolve::is_metadata_key(key) && resolve::is_alias_value(child)
-                })
-                .count();
-            Some(format!("{} #{}", text, count))
-        }
-        _ => description,
-    }
+/// 当前分组生效的 `--cwd`：分组自己写了就覆盖继承值。
+fn effective_group_cwd(
+    object: &serde_json::Map<String, serde_json::Value>,
+    inherited: Option<String>,
+) -> Option<String> {
+    object
+        .get("--cwd")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .or(inherited)
 }
 
 fn empty() -> ResolvedCompletion {
@@ -1870,5 +1882,92 @@ mod tests {
         let error = generate("nushell").unwrap_err();
         assert!(error.contains("Unsupported shell: nushell"), "{error}");
         assert!(error.contains("zsh, bash, fish, powershell"), "{error}");
+    }
+
+    #[test]
+    fn uniform_descriptions_requires_every_candidate_described() {
+        let candidates = vec!["a".to_string(), "b".to_string()];
+        let mut descriptions = HashMap::new();
+        descriptions.insert("a".to_string(), "first".to_string());
+        assert!(uniform_descriptions(&candidates, descriptions.clone(), false).is_none());
+
+        descriptions.insert("b".to_string(), String::new());
+        assert!(uniform_descriptions(&candidates, descriptions.clone(), false).is_none());
+
+        descriptions.insert("b".to_string(), "second".to_string());
+        let kept = uniform_descriptions(&candidates, descriptions, false).unwrap();
+        assert_eq!(kept.len(), 2);
+
+        // 静态说明也算覆盖：`--help` 不在动态表里也视为有摘要
+        let candidates = vec!["--help".to_string(), "x".to_string()];
+        let mut descriptions = HashMap::new();
+        descriptions.insert("x".to_string(), "desc".to_string());
+        assert!(uniform_descriptions(&candidates, descriptions, false).is_some());
+    }
+
+    #[test]
+    fn address_completion_tags_array_commands() {
+        let env = TestEnv::new();
+        env.add_alias_file(
+            "ops",
+            &json!({
+                "a": "echo a",
+                "b": "echo b",
+                "all": [2, "a", "b"],
+                "run": [1, "git", "commit", "-m", "fix bug"],
+                "dev": {
+                    "test": "echo t",
+                    "e2e": "echo e",
+                    "all": [3, "test", "e2e"],
+                    "check": {"--cmd": [2, "dev.test", "dev.e2e"], "--desc": "一键检查"}
+                }
+            }),
+        );
+
+        let root = resolve_completion(&words(&["alias@ops", ""]), &env.layout);
+        assert_eq!(
+            root.descriptions.get("all").map(String::as_str),
+            Some("a, b #seq")
+        );
+        let exec_desc = format!(
+            "{} #exec",
+            crate::utils::quote::join(&[
+                "git".into(),
+                "commit".into(),
+                "-m".into(),
+                "fix bug".into()
+            ])
+        );
+        assert_eq!(
+            root.descriptions.get("run").map(String::as_str),
+            Some(exec_desc.as_str())
+        );
+        assert_eq!(
+            root.descriptions.get("dev").map(String::as_str),
+            Some("Alias group #4")
+        );
+
+        let dev = resolve_completion(&words(&["alias@ops", "dev", ""]), &env.layout);
+        assert_eq!(
+            dev.descriptions.get("all").map(String::as_str),
+            Some("dev.test, dev.e2e #seq")
+        );
+        assert_eq!(
+            dev.descriptions.get("check").map(String::as_str),
+            Some("一键检查 #seq")
+        );
+    }
+
+    #[test]
+    fn merged_conflict_description_carries_clash_tag() {
+        let env = TestEnv::new();
+        env.add_alias_file("one", &json!({"dup": "echo one"}));
+        env.add_alias_file("two", &json!({"dup": "echo two"}));
+
+        let resolved = resolve_completion(&words(&["d"]), &env.layout);
+        assert_eq!(
+            resolved.descriptions.get("dup").map(String::as_str),
+            Some("multiple sources #clash")
+        );
     }
 }

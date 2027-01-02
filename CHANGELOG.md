@@ -1,3 +1,15 @@
+## Unreleased
+
+### Features
+
+- **Dependency directory keeps up with the file**: `rename` renames `.byk_deps/<stem>` along with the file and `destroy` removes it; link files and symlinks are left alone
+- **Untrusted alias files**: terminal confirmation changes from typing the file stem to an interactive `y/n` prompt, asked separately for each step of a sequence
+- **Sequence display**: interactive sequences list each step as `[alias path] command`, `normal` sequences print a `> a, b, c` summary, and the `~` prompt prefix becomes `-`
+
+### Bug Fixes
+
+- **Display tags**: help, `.list`, and completion share trailing tags (`#exec`, `#seq`, `#N` / `#merge-N`, `#clash`); `--desc` keeps the tag, and completion descriptions are all-or-nothing
+
 ## v0.14.0 (2027-01-02)
 
 ### Breaking Changes

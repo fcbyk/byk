@@ -158,7 +158,7 @@ Hand it the words already typed on the command line and it returns candidates, o
 
 An empty word lists merged aliases only; domains are not completed until you type `@` (`byk <TAB>` does not offer `work@` / `alias@`), and once `@` is present it completes the file names inside that domain (`byk w@<TAB>` offers candidates like `w@ops`, echoing the domain prefix you typed). A leading `.` lists the hidden built-in commands (`.check`, ...). A merged-space group prefix completes its children as separate space-separated words; after a file address only that file's keys are completed. File methods complete after the dot (`byk alias@ops.<TAB>` offers `alias@ops.init`, ...); after a method, `remove` / `set` complete existing keys, `clone` / `link` / `init --link` complete source files. `byk .preview` delegates to top-level completion (`byk .preview <TAB>` offers the same candidates as `byk <TAB>`), and `byk .completion` completes command names and shell names.
 
-With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`.
+With `--with-descriptions`, built-in options, command verbs, and file keys carry a tab-separated description; a file key describes itself with its alias file path, home directory shown as `~`, and alias candidates use the same summaries as `.list` (including `#exec` / `#seq` trailing tags). If even one candidate in a list has no description, the whole list is printed without descriptions — described and undescribed entries are never mixed.
 
 ```bash
 $ byk .completion candidates -- grp ''

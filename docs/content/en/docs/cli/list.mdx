@@ -7,6 +7,8 @@ description: byk .list — every alias in the merged space
 
 `byk .list` prints every alias in the merged space: the same entries as the alias part of `-h`, with built-in commands left out and no cap. Groups take one line (`Alias group #N`, or their `--desc`); leaves show their description, or the command when there is none.
 
+Leaves and groups share one set of trailing tags: `#N` / `#merge-N` count a group's direct child aliases, `#exec` marks mode 1 (direct exec, argv quoted and joined), `#seq` marks mode 2 / 3 (sequence aliases, listing the expanded targets), and `#clash` marks a conflict (in yellow). Shell strings and mode 0 arrays carry no tag; `--desc` replaces only the body and the tag stays, e.g. `check all #seq`.
+
 ```bash
 byk .list        # everything
 byk .list 100    # keep the first 100 entries

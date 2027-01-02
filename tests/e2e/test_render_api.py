@@ -539,3 +539,72 @@ def test_list_rejects_json(runner):
     assert r.returncode == 1
     assert "list has no JSON form" in r.stderr
     assert r.stdout == ""
+
+
+def test_api_complete_tags_array_commands(runner, tmp_path):
+    """文件地址补全覆盖数组别名：exec/seq 带尾随标签，--desc 与标签共存"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "a": "echo a",
+            "b": "echo b",
+            "all": [2, "a", "b"],
+            "run": [1, "git", "commit", "-m", "fix bug"],
+            "check": {"--cmd": [2, "a", "b"], "--desc": "一键检查"},
+            "dev": {"x": "echo x", "y": "echo y", "both": [3, "x", "y"]},
+        },
+    )
+    r = runner.run(
+        ".completion", "candidates", "--with-descriptions", "--after-space", "alias@ops"
+    )
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert "a\techo a" in lines
+    assert "all\ta, b #seq" in lines
+    assert "run\tgit commit -m 'fix bug' #exec" in lines
+    assert "check\t一键检查 #seq" in lines
+
+    nested = runner.run(
+        ".completion",
+        "candidates",
+        "--with-descriptions",
+        "--after-space",
+        "alias@ops",
+        "dev",
+    )
+    assert nested.returncode == 0, nested.stderr
+    assert "both\tdev.x, dev.y #seq" in nested.stdout.splitlines()
+
+
+def test_api_complete_conflict_carries_clash_tag(runner, tmp_path):
+    """合并空间冲突在补全摘要里同样带 #clash"""
+    (tmp_path / "p.byk.json").write_text(
+        json.dumps({"dup": "echo local"}), encoding="utf-8"
+    )
+    runner.prepare_alias_json("ops", {"dup": "echo global"})
+    r = runner.run(
+        ".completion", "candidates", "--with-descriptions", "d", cwd=str(tmp_path)
+    )
+    assert r.returncode == 0, r.stderr
+    assert "dup\tmultiple sources #clash" in r.stdout.splitlines()
+
+
+def test_list_and_dashboard_tag_array_commands(runner, tmp_path):
+    """仪表盘与 .list 的数组别名带 #exec / #seq，模式 0 数组只显示拼接文本"""
+    runner.prepare_alias_json(
+        "ops",
+        {
+            "x": "echo x",
+            "y": "echo y",
+            "all": [2, "x", "y"],
+            "run": [1, "cargo", "run", "--release"],
+            "joined": ["echo", "joined"],
+        },
+    )
+    for cmd in ((), (".list",)):
+        r = runner.run(*cmd, cwd=str(tmp_path))
+        assert r.returncode == 0, r.stderr
+        assert "cargo run --release #exec" in r.stdout
+        assert "x, y #seq" in r.stdout
+        assert "echo joined" in r.stdout
+        assert "echo joined #" not in r.stdout

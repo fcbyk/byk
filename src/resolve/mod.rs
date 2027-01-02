@@ -35,7 +35,7 @@ pub use scope::load_scope_file;
 pub(crate) use scope::{invalid_stem_message, parse_scope, scope_error};
 #[cfg(test)]
 pub(crate) use summary::render_command;
-pub(crate) use summary::{alias_display_text, count_direct_aliases, node_summary};
+pub(crate) use summary::{node_summary, node_summary_parts, value_summary};
 pub(crate) use vars::expand_with;
 pub(crate) use vars::inject_file_vars;
 pub use vars::{

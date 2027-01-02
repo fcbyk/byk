@@ -386,7 +386,7 @@ byk pushes the call chain as `<file key>.<alias path>` onto the `BYK_ALIAS_STACK
 
 ### Description Text
 
-`--desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. A plain string serves both languages; write `{ "zh": ..., "en": ... }` to follow the interface language (the `lang` setting), falling back to the other language when one is missing. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`.
+`--desc` replaces the command text shown by default in the dashboard. It applies to the current alias only and is not inherited. A plain string serves both languages; write `{ "zh": ..., "en": ... }` to follow the interface language (the `lang` setting), falling back to the other language when one is missing. On a group, the description is dropped as soon as a second file contributes to that group, falling back to `Alias group`. `--desc` replaces only the body; trailing tags stay: array commands keep `#exec` / `#seq`, groups keep `#N` / `#merge-N`.
 
 ```json
 {
