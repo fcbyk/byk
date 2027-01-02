@@ -12,6 +12,16 @@
     "collapsed": false
   },
   {
+    "type": "file",
+    "name": "domain",
+    "label": "Domains"
+  },
+  {
+    "type": "file",
+    "name": "file",
+    "label": "File Methods"
+  },
+  {
     "type": "dir",
     "name": "alias",
     "label": "Command Aliases",

@@ -72,8 +72,9 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [Overview](https://cli.fcbyk.com/docs)
 - [Command line](https://cli.fcbyk.com/docs/cli/commands)
+- [Domains](https://cli.fcbyk.com/docs/domain)
 - [Check](https://cli.fcbyk.com/docs/cli/check)
-- [File](https://cli.fcbyk.com/docs/cli/file)
+- [File Methods](https://cli.fcbyk.com/docs/file)
 - [List](https://cli.fcbyk.com/docs/cli/list)
 - [Paths](https://cli.fcbyk.com/docs/cli/paths)
 - [Preview](https://cli.fcbyk.com/docs/cli/preview)

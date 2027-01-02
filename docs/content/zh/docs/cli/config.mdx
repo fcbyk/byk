@@ -5,7 +5,7 @@ description: byk .config —— byk 的设置文件与点号地址
 
 # Config
 
-`byk .config` 改 byk 自己的设置文件 `~/.fcbyk/alias/.cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `.` 开头的首词（`byk .config`）；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`curl`](/docs/cli/curl)、[`hash`](/docs/cli/hash)、[`list`](/docs/cli/list)、[`paths`](/docs/cli/paths)、[`preview`](/docs/cli/preview) 与 [`skill`](/docs/cli/skill)。别名文件用文件对象方法修改——见 [File](/docs/cli/file)。
+`byk .config` 改 byk 自己的设置文件 `~/.fcbyk/alias/.cli/byk.config.json`。它是 byk 的内置命令之一，唯一的入口是 `.` 开头的首词（`byk .config`）；其余是 [`check`](/docs/cli/check)、[`completion`](/docs/cli/completion)、[`curl`](/docs/cli/curl)、[`hash`](/docs/cli/hash)、[`list`](/docs/cli/list)、[`paths`](/docs/cli/paths)、[`preview`](/docs/cli/preview) 与 [`skill`](/docs/cli/skill)。别名文件用文件方法修改——见 [文件方法](/docs/file)。
 
 ```bash
 byk .config                         # 看全部设置
@@ -75,7 +75,7 @@ Hint: did you mean net.github?
 
 ## 域
 
-没有可配置的项：只有 `work`（当前目录）与 `alias`（`~/.fcbyk/alias/`）两个域，目录和是否参与合并都不能改。这两个目录之外的别名文件想要全局名字，就把它 link 进别名目录——见 [File](/docs/cli/file)。
+没有可配置的项：只有 `work`（当前目录）与 `alias`（`~/.fcbyk/alias/`）两个域，目录和是否参与合并都不能改。这两个目录之外的别名文件想要全局名字，就把它 link 进别名目录——见 [文件方法](/docs/file)。
 
 ## 补全
 

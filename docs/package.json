@@ -1,7 +1,6 @@
 {
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.32.1",
   "scripts": {
     "gen:assets": "node scripts/gen-assets.mjs",
     "predev": "pnpm run gen:assets",

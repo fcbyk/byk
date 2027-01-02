@@ -71,7 +71,7 @@ Ordinary commands, `-V`, and all built-ins (`check` / `config` / `completion` / 
 - **Global merged-space route** (`Route::Alias`, any bare alias or group invocation): full verification as soon as the route is entered, **before looking up any alias or parsing any alias file**; failure intercepts with exit 1, including group help and listings.
 - **`alias@...` file-address route** (`Route::Scope`): before loading or parsing the target alias file, verify only the lock file fingerprint and the target file's own hash (plus link target). It does not compute the total hash, check other files, or first determine whether the target is a leaf or a group. A target missing from both disk and the lock file is not intercepted; ordinary lookup reports `Alias file not found`.
 - **`work@...` file address**: never checked or intercepted, loaded directly.
-- An invalid file address still reports `Invalid file address` / `Unknown domain` / `Ambiguous domain` and never reaches the check.
+- An invalid file address still reports `Invalid file address` / `Unknown domain` and never reaches the check.
 
 While locked, `work@` leaves the global merged space entirely: bare lookups, the `-h` alias list, `byk .list`, and completion omit current-directory `work@` files. `work@...` file addresses still call them directly, and `unlock` restores the original behavior. `--private` in the `alias` domain keeps its original meaning.
 

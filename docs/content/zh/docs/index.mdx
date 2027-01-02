@@ -41,7 +41,7 @@ byk .completion install
 }
 ```
 
-项目里这份手写最直接。想放进 `alias` 目录 `~/.fcbyk/alias/` 时不必开编辑器：`byk alias@hello.init` 建文件，`byk alias@hello.set hello --cmd "echo hello world"` 加条目。详见 [File](/docs/cli/file)。
+项目里这份手写最直接。想放进 `alias` 目录 `~/.fcbyk/alias/` 时不必开编辑器：`byk alias@hello.init` 建文件，`byk alias@hello.set hello --cmd "echo hello world"` 加条目。详见 [文件方法](/docs/file)。
 
 执行：
 
@@ -70,8 +70,9 @@ byk work@hello hello
 ## 接下来的阅读顺序
 
 - [概述](/docs/cli/commands) —— 选项、别名查找、文件地址、内置命令与匹配顺序
+- [域](/docs/domain) —— `work` 与 `alias` 两个文件域、文件地址与合并规则
 - [Check](/docs/cli/check) —— `byk .check`：检查别名文件，有问题就退出 1
-- [File](/docs/cli/file) —— `byk <地址>.<方法>`：改一个别名文件
+- [文件方法](/docs/file) —— `byk <地址>.<方法>`：改一个别名文件
 - [List](/docs/cli/list) —— `byk .list [数量]`：合并空间里的全部别名
 - [Paths](/docs/cli/paths) —— `byk .paths [cli|work|alias] [--json]`：CLI 目录与扫描到的别名文件
 - [Preview](/docs/cli/preview) —— `byk .preview <参数...>`：`byk <参数...>` 会执行什么

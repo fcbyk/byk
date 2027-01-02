@@ -1,9 +1,9 @@
 ---
-title: File
+title: 文件方法
 description: byk <文件地址>.<方法> —— 创建、修改、克隆、合并、链接与查看一个别名文件
 ---
 
-# File
+# 文件方法
 
 文件地址后面加点和方法（`byk alias@ops.set ...`）管一个别名文件：建它、改它、复制它、查看它。它不执行别名——执行别名用 `byk 文件地址 <key>`，或走合并空间：
 
@@ -12,7 +12,7 @@ byk work@文件.<方法> [参数...]  # 当前目录
 byk alias@文件.<方法> [参数...] # alias 目录 ~/.fcbyk/alias/
 ```
 
-点号选的是文件对象的方法，空格选的是文件里的别名。文件名与域名不能含 `.`，别名 key 不能含 `@`，两者不会撞车：`byk alias@ops.set` 是 `set` 方法，`byk alias@ops set` 是运行叫 `set` 的别名。`file` 内置命令已经撤掉——这些方法是改别名文件的唯一入口。设置、完整性哈希锁与 shell 补全各自是一个命令：[Config](/docs/cli/config)、[Hash](/docs/cli/hash) 与 [Completion](/docs/cli/completion)。
+点号选的是文件方法，空格选的是文件里的别名。文件名与域名不能含 `.`，别名 key 不能含 `@`，两者不会撞车：`byk alias@ops.set` 是 `set` 方法，`byk alias@ops set` 是运行叫 `set` 的别名。`file` 内置命令已经撤掉——这些方法是改别名文件的唯一入口。设置、完整性哈希锁与 shell 补全各自是一个命令：[Config](/docs/cli/config)、[Hash](/docs/cli/hash) 与 [Completion](/docs/cli/completion)。
 
 ```bash
 byk alias@ops.init                         # 创建 ~/.fcbyk/alias/ops.byk.json

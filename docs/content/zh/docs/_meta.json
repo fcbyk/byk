@@ -12,6 +12,16 @@
     "collapsed": false
   },
   {
+    "type": "file",
+    "name": "domain",
+    "label": "域"
+  },
+  {
+    "type": "file",
+    "name": "file",
+    "label": "文件方法"
+  },
+  {
     "type": "dir",
     "name": "alias",
     "label": "命令别名",

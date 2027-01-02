@@ -11,11 +11,6 @@
   },
   {
     "type": "file",
-    "name": "file",
-    "label": "File"
-  },
-  {
-    "type": "file",
     "name": "hash",
     "label": "Hash"
   },

@@ -1,0 +1,68 @@
+---
+title: 域
+description: 文件域 work 与 alias、文件地址写法与合并规则
+---
+
+# 域
+
+**域**（domain）是文件地址里 `@` 前面的部分，决定别名文件从哪个目录查找。只有两个固定域，都不能改配置、不能改目录。
+
+| 域 | 目录 | 匿名文件 |
+|----|------|----------|
+| `work@` | 当前工作目录 | `./.byk.json` |
+| `alias@` | 别名目录 `~/.fcbyk/alias/`（随 `FCBYK_HOME` 移动） | `~/.fcbyk/alias/.byk.json` |
+
+## 文件地址
+
+首词含 `@` 就是**文件地址**，写法是 `域名@文件名`：
+
+```bash
+byk work@ops build    # 只查 ./ops.byk.json
+byk alias@ops build   # 只查 ~/.fcbyk/alias/ops.byk.json
+byk work@ build       # 当前目录的匿名文件 ./.byk.json
+byk alias@ build      # alias 目录的匿名文件 .byk.json
+```
+
+- 域名不能省；文件名可以为空（`work@` / `alias@`），表示该目录的匿名 `.byk.json`。
+- 域名可缩写成唯一前缀：`w@` / `wo@` / `wor@` 是 `work@`，`a@` / `al@` / `ali@` 是 `alias@`；全名永远优先。文件名与别名 key 永远不缩写——别名 key 本身就禁止 `@`。
+- 域名不能含 `.`，所以 `@` 后第一个 `.` 是[文件方法](/docs/file)的分隔符：`byk alias@ops.set` 的 `set` 是方法，不是别名。
+- 文件名遵循[别名文件命名规范](/docs/alias/config)：只能含 ASCII 字母、数字、`-`、`_` 与中日韩表意文字，不能含 `.`、`@`、`/` 或空格。
+- 文件地址只换查找的根，不换执行环境：`--cwd`、`${file_dir}`、`--mode`、`--paths` 照旧。不给路径时列出文件里的全部别名，落到分组列出子别名，不执行。
+
+查找失败只报这个文件里的情况，不做 fallback：
+
+- 文件不存在 → `Alias file not found: work@run`
+- 文件存在但无法加载 → `Alias file cannot be loaded: work@run`，附原因并提示 `byk .check`
+- 路径不存在 → `Alias not found in work@run: deploy prd`，并列出同层可替换的 key
+- 首词含 `@` 但不是已知域 → `Unknown domain: nope (available: work@, alias@)`
+- 格式不对 → `Invalid file address: ... (expected DOMAIN@NAME, e.g. work@hello)`
+
+不含 `@` 的首词只是一次普通的别名查找，不会被当成文件地址。
+
+## 合并空间
+
+`work` 与 `alias` 两个域的文件共同组成**合并空间**，所有文件地位平等，裸 `byk <别名>` 两边都查：
+
+- 同名分组取并集；同一个叶子被多个文件定义就是冲突，裸调用会列出这些文件并拒绝执行，直到用文件地址指定其中一份。
+- 开了完整性哈希锁后，`work` 域退出合并空间，裸调用与列表只覆盖 `alias` 域；`work@...` 文件地址仍可直接调用——见 [Hash](/docs/cli/hash)。
+- 标了 `--private: true` 的分组或别名、以及带 `--untrust: true` 的整份文件不进入合并空间，只能用文件地址调用——见[可见性](/docs/alias/config#可见性)与[不可信文件](/docs/alias/config#不可信文件)。
+
+## 域之外的别名文件
+
+两个目录之外的别名文件没有自己的域，也不能按任意路径寻址。要给它一个全局名字，把它 link 进 `alias` 目录：
+
+```bash
+byk alias@<名字>.init --link <路径>
+byk alias@<名字>.link <路径>
+```
+
+详见[文件方法](/docs/file)。
+
+## 查看域
+
+```bash
+byk .paths work    # 当前目录的别名文件
+byk .paths alias   # ~/.fcbyk/alias/ 的别名文件
+```
+
+见 [Paths](/docs/cli/paths)。

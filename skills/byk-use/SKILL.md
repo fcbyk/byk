@@ -131,5 +131,5 @@ Details live remotely; fetch only the page you need:
 
 - Index: https://cli.fcbyk.com/llms.txt
 - Everything at once: https://cli.fcbyk.com/llms-full.txt
-- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/cli/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/preview.md`
+- One page: `https://cli.fcbyk.com/<path>.md`, e.g. `/docs/alias/config.md`, `/docs/alias/placeholders.md`, `/docs/cli/commands.md`, `/docs/cli/check.md`, `/docs/file.md`, `/docs/cli/list.md`, `/docs/cli/paths.md`, `/docs/cli/preview.md`
 - Installed binary: `byk -h`, `byk alias@ops.help`, `byk alias@ops.set -h`

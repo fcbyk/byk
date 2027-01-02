@@ -1,9 +1,9 @@
 ---
-title: File
+title: File Methods
 description: byk <file address>.<method> — create, edit, clone, merge, link, and inspect one alias file
 ---
 
-# File
+# File Methods
 
 A file address followed by a dot and a method (`byk alias@ops.set ...`) manages one alias file: creating it, editing what is in it, copying it, and inspecting it. It never runs an alias — aliases run as `byk <file address> <key>`, or through the merged space:
 
@@ -12,7 +12,7 @@ byk work@file.<method> [args...]  # current directory
 byk alias@file.<method> [args...] # alias directory ~/.fcbyk/alias/
 ```
 
-The dot picks the file-object method; a space addresses aliases inside the file. File names and domains cannot contain `.`, and alias keys cannot contain `@`, so the two never collide: `byk alias@ops.set` is the `set` method, `byk alias@ops set` runs an alias named `set`. There is no `file` builtin — these methods are the only way to edit an alias file. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
+The dot picks the file method; a space addresses aliases inside the file. File names and domains cannot contain `.`, and alias keys cannot contain `@`, so the two never collide: `byk alias@ops.set` is the `set` method, `byk alias@ops set` runs an alias named `set`. There is no `file` builtin — these methods are the only way to edit an alias file. Settings, the integrity hash lock, and shell completion are their own commands: [Config](/docs/cli/config), [Hash](/docs/cli/hash), and [Completion](/docs/cli/completion).
 
 ```bash
 byk alias@ops.init                         # create ~/.fcbyk/alias/ops.byk.json

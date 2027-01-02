@@ -68,7 +68,7 @@ When the executable is a symlink, the `installed at` line gets a `-> target` suf
 
 ## Built-in Commands
 
-`check`, `config`, `completion`, `curl`, `hash`, `help`, `list`, `paths`, `preview`, and `skill` are not aliases and claim no names: the only way in is a leading `.` (`byk .check`), and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists. Alias files are edited with file-object methods (`byk alias@ops.set ...`) — see [File](/docs/cli/file).
+`check`, `config`, `completion`, `curl`, `hash`, `help`, `list`, `paths`, `preview`, and `skill` are not aliases and claim no names: the only way in is a leading `.` (`byk .check`), and each owns its own grammar. `byk file ...` is an ordinary alias lookup — it reports `Unrecognized command or alias` unless an alias called `file` exists. Alias files are edited with file methods (`byk alias@ops.set ...`) — see [File Methods](/docs/file).
 
 | Command | What it does |
 |---------|--------------|
@@ -148,7 +148,7 @@ Both forms share one addressing rule: **descend by spaces, longest prefix wins, 
 
 ### File address `<domain@file>`
 
-A first token containing `@` is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are — alias keys cannot contain `@` at all.
+A first token containing `@` is a **file address**: `domain@file`. The domain is mandatory; `work@` addresses the anonymous `.byk.json` in the current directory. Only a domain may be abbreviated, to a unique prefix (`w@` / `a@`); file names and alias keys never are — alias keys cannot contain `@` at all. See [Domains](/docs/domain) for the two domains and the address rules.
 
 ```bash
 byk work@ops deploy prod   # only ./ops.byk.json
@@ -175,7 +175,7 @@ Failures describe that one file and never fall back:
 - missing path → `Alias not found in work@run: deploy prd`, plus the keys that could replace the last segment
 - Fixed metadata names cannot be an alias path segment: `work@run --cmd`; other keys starting with `-` can be addressed
 
-All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. A first token containing `@` that does not resolve to a domain reports `Unknown domain` (with the available domains) or `Ambiguous domain` (with the matching candidates); a malformed one reports `Invalid file address`.
+All of them exit with code 1. Fixed metadata names cannot be alias paths; other aliases starting with `$` or `-` work normally. A top-level alias starting with `-` needs `--` to end CLI option parsing. A first token containing `@` that does not resolve to a domain reports `Unknown domain` (with the available domains); a malformed one reports `Invalid file address`.
 
 ### Diagnostics
 
@@ -243,4 +243,4 @@ Completion follows the same three forms:
 
 zsh adds one more layer: when a leaf command ends with `${args}` or `${...args}` (or a direct-exec argv ends with `@${args}` or `@${...args}`), `byk <path> <args...>` is swapped for the target command before completion. With `"hello": "git branch ${args}"` or `[1, "git", "branch", "@${args}"]`, `byk hello <TAB>` completes as `git branch <TAB>`. Only a target that has its own completion function is handed over: for `"sprout": "sprout ${args}"` zsh has nothing to call, and it would otherwise fall back to the current directory's files. The passthrough follows the same rule as execution, so every candidate runs as typed. Placeholders like `{name}` and `${N}` take values by name or index, so they are not delegated. A target that is byk's own command line (`"comp": "byk .completion ${...args}"`) is not handed to the shell either: byk completes the words after it, in all four shells. Other commands are delegated by zsh only, and when byk has no candidate of its own completion stops there instead of falling back to files.
 
-The generated scripts call `byk .completion candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File - Completion](/docs/cli/file#completion) for the file-method grammar.
+The generated scripts call `byk .completion candidates -- <words...>` on Tab. See [Completion](/docs/cli/completion) for registration and [File Methods - Completion](/docs/file#completion) for the file-method grammar.

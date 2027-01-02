@@ -1,0 +1,68 @@
+---
+title: Domains
+description: The work and alias file domains, file addresses, and merging rules
+---
+
+# Domains
+
+A **domain** is the part before `@` in a file address; it decides which directory an alias file is looked up in. There are exactly two fixed domains, and neither can be configured or moved.
+
+| Domain | Directory | Anonymous file |
+|--------|-----------|----------------|
+| `work@` | the current working directory | `./.byk.json` |
+| `alias@` | the alias directory `~/.fcbyk/alias/` (follows `FCBYK_HOME`) | `~/.fcbyk/alias/.byk.json` |
+
+## File Address
+
+A first token containing `@` is a **file address**, written `domain@file`:
+
+```bash
+byk work@ops build    # only ./ops.byk.json
+byk alias@ops build   # only ~/.fcbyk/alias/ops.byk.json
+byk work@ build       # the anonymous file ./.byk.json in the current directory
+byk alias@ build      # the anonymous file .byk.json in the alias directory
+```
+
+- The domain is mandatory; the file name may be empty (`work@` / `alias@`), meaning that directory's anonymous `.byk.json`.
+- A domain may be abbreviated to a unique prefix: `w@` / `wo@` / `wor@` for `work@`, and `a@` / `al@` / `ali@` for `alias@`; the full name always wins. File names and alias keys are never abbreviated — alias keys cannot contain `@` in the first place.
+- A domain cannot contain `.`, so the first `.` after `@` starts a [file method](/docs/file): in `byk alias@ops.set`, `set` is the method, not an alias.
+- File names follow the [alias file naming rules](/docs/alias/config): ASCII letters, digits, `-`, `_`, and CJK ideographs only; `.`, `@`, `/`, and spaces are forbidden.
+- A file address changes the lookup root only, not the execution environment: `--cwd`, `${file_dir}`, `--mode`, and `--paths` behave as usual. With no path it lists every alias in the file; landing on a group lists its children instead of executing.
+
+Lookup failures report only what happened in that file — there is no fallback:
+
+- File not found → `Alias file not found: work@run`
+- File exists but cannot be loaded → `Alias file cannot be loaded: work@run`, with the reason and a `byk .check` hint
+- Path not found → `Alias not found in work@run: deploy prd`, plus keys at the same level that could replace the last segment
+- A first token containing `@` that is not a known domain → `Unknown domain: nope (available: work@, alias@)`
+- A malformed address → `Invalid file address: ... (expected DOMAIN@NAME, e.g. work@hello)`
+
+A first token without `@` is an ordinary alias lookup, never a file address.
+
+## The Merged Space
+
+Files from the `work` and `alias` domains together make up the **merged space**. Every file has equal standing, and a bare `byk <alias>` scans both:
+
+- Groups with the same name are unioned; a leaf defined by several files is a conflict — bare calls list those files and refuse to run until you pick one with a file address.
+- With the integrity hash lock enabled, the `work` domain leaves the merged space: bare calls and listings cover `alias` only, while `work@...` file addresses still reach its files directly — see [Hash](/docs/cli/hash).
+- Subtrees marked `--private: true` and whole files marked `--untrust: true` stay out of the merged space and are reachable only by file address — see [Visibility](/docs/alias/config#visibility) and [Untrusted Files](/docs/alias/config#untrusted-files).
+
+## Alias Files Outside the Domains
+
+An alias file outside the two directories has no domain of its own and cannot be addressed by an arbitrary path. To give it a global name, link it into the `alias` directory:
+
+```bash
+byk alias@<name>.init --link <path>
+byk alias@<name>.link <path>
+```
+
+See [File Methods](/docs/file).
+
+## Inspecting Domains
+
+```bash
+byk .paths work    # alias files in the current directory
+byk .paths alias   # alias files in ~/.fcbyk/alias/
+```
+
+See [Paths](/docs/cli/paths).

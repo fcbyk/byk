@@ -186,7 +186,7 @@ export function BykHome() {
           </Link>
 
           <Link
-            href={`${langPrefix}/docs/cli/file#clone-source`}
+            href={`${langPrefix}/docs/file#clone-source`}
             className="b-feature"
           >
             <span className="b-feature__mark">github:user/repo</span>

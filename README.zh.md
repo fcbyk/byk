@@ -72,8 +72,9 @@ powershell -c "irm https://cli.fcbyk.com/install.ps1 | iex"
 
 - [概述](https://cli.fcbyk.com/zh/docs)
 - [命令行](https://cli.fcbyk.com/zh/docs/cli/commands)
+- [域](https://cli.fcbyk.com/zh/docs/domain)
 - [检查](https://cli.fcbyk.com/zh/docs/cli/check)
-- [文件](https://cli.fcbyk.com/zh/docs/cli/file)
+- [文件方法](https://cli.fcbyk.com/zh/docs/file)
 - [列表](https://cli.fcbyk.com/zh/docs/cli/list)
 - [目录](https://cli.fcbyk.com/zh/docs/cli/paths)
 - [预览](https://cli.fcbyk.com/zh/docs/cli/preview)

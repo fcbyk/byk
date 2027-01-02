@@ -41,7 +41,7 @@ Write an alias file:
 }
 ```
 
-The copy in your project is quickest to hand-write. For the alias directory `~/.fcbyk/alias/` there is no editor to open: `byk alias@hello.init` creates the file, then `byk alias@hello.set hello --cmd "echo hello world"` adds the entry. See [File](/docs/cli/file).
+The copy in your project is quickest to hand-write. For the alias directory `~/.fcbyk/alias/` there is no editor to open: `byk alias@hello.init` creates the file, then `byk alias@hello.set hello --cmd "echo hello world"` adds the entry. See [File Methods](/docs/file).
 
 Run it:
 
@@ -70,8 +70,9 @@ The path after the file address is addressed with spaces, exactly like the merge
 ## Where to Read Next
 
 - [Overview](/docs/cli/commands) — options, alias lookup, file addresses, built-in commands, and match order
+- [Domains](/docs/domain) — the work and alias file domains, file addresses, and merging rules
 - [Check](/docs/cli/check) — `byk .check`: alias file diagnostics that exit 1 on problems
-- [File](/docs/cli/file) — `byk <address>.<method>`: edit one alias file
+- [File Methods](/docs/file) — `byk <address>.<method>`: edit one alias file
 - [List](/docs/cli/list) — `byk .list [COUNT]`: every alias in the merged space
 - [Paths](/docs/cli/paths) — `byk .paths [cli|work|alias] [--json]`: the CLI directories and the scanned alias files
 - [Preview](/docs/cli/preview) — `byk .preview <args...>`: what `byk <args...>` would run
