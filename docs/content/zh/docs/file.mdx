@@ -336,7 +336,7 @@ byk alias@ops.untrust
 ```
 
 - 在文件根写入 `--untrust: true`，直接生效，不需要确认；已经标记时提示 `Already untrusted`，不写盘。
-- 不可信文件不进合并空间、忽略自带 `--mode`，执行时必须在真终端输入文件 stem 确认；`clone --trust` / `merge --trust` 可以让新文件不被打标。细节见[不可信文件](/docs/alias/config#不可信文件)。
+- 不可信文件不进合并空间、忽略自带 `--mode`，执行时强制在真终端走交互确认（`y/n`）；`clone --trust` / `merge --trust` 可以让新文件不被打标。细节见[不可信文件](/docs/alias/config#不可信文件)。
 
 ## 补全
 

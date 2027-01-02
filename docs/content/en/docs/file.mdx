@@ -336,7 +336,7 @@ byk alias@ops.untrust
 ```
 
 - Writes `--untrust: true` at the file root immediately without confirmation; an already-marked file reports `Already untrusted` and is not rewritten.
-- An untrusted file stays out of the merged space, ignores its `--mode`, and requires typing the file stem in a real terminal to run; `clone --trust` / `merge --trust` keep a new file from being marked. See [Untrusted Files](/docs/alias/config#untrusted-files).
+- An untrusted file stays out of the merged space, ignores its `--mode`, and forces interactive confirmation (`y/n`) in a real terminal to run; `clone --trust` / `merge --trust` keep a new file from being marked. See [Untrusted Files](/docs/alias/config#untrusted-files).
 
 ## Completion
 

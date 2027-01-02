@@ -46,7 +46,7 @@ type AliasFileJSON =
       "--mode"?: 'normal' | 'interactive' | 'silent';  // file- or group-level mode, inherited by child aliases
       "--private"?: boolean;      // file- or group-level visibility, inherited by child aliases; private aliases stay out of the merged space
       "--clone"?: boolean;        // file- or group-level copy tag, inherited by child aliases; false keeps a subtree out of clone copies
-      "--untrust"?: boolean;      // file root only: untrusted mark; leaves the merged space, ignores --mode, requires a typed-stem confirmation
+      "--untrust"?: boolean;      // file root only: untrusted mark; leaves the merged space, ignores --mode, forces interactive confirmation
       "--paths"?: string[];       // file-, group- or alias-level PATH directories; a child value replaces the inherited list entirely
       "--var"?: Record<string, string | Record<string, string>>;  // file-level variables
       [key: string]: string | CommandArray | AliasObject | number | boolean | undefined;
@@ -88,7 +88,7 @@ byk 开发 测试
 | `--desc` | string \| `{ zh?, en? }` | Dashboard description text (not inheritable); the object form follows the interface language |
 | `--private` | boolean | Keep this subtree out of the merged space, reachable only through a file address (inheritable), defaults to `false` — see [Visibility](#visibility) |
 | `--clone` | boolean | Keep this subtree out of `clone` copies (inheritable), defaults to `true` — see [Cloning](#cloning) |
-| `--untrust` | boolean | File root only: `true` marks the file untrusted — it leaves the merged space, ignores every `--mode`, and requires a typed file-stem confirmation to run; defaults to `false` — see [Untrusted Files](#untrusted-files) |
+| `--untrust` | boolean | File root only: `true` marks the file untrusted — it leaves the merged space, ignores every `--mode`, and forces interactive confirmation (`y/n`) to run; defaults to `false` — see [Untrusted Files](#untrusted-files) |
 
 :::note
 An object containing `--cmd` is an alias leaf node. An object with only `--cwd` / `--mode` / `--private` / `--clone` but no `--cmd` is a **group with inherited properties** and is not executable itself.
@@ -711,7 +711,7 @@ Cloning this file yields only `shared.whoami`; `deploy` is dropped. If nothing w
 
 - **Forced out of the merged space**: the whole file stays out of the merged space and is reachable only through an exact file address (`byk alias@name key` / `byk work@name key`); a child `--private: false` cannot re-expose it. Completion, listings, and merged-space lookups never see it.
 - **Own mode ignored**: every `--mode` (including `silent`) on the file, groups, and aliases is ignored; execution always goes through interactive confirmation.
-- **Real-terminal typed confirmation**: the prompt shows the path, resolved command, `cwd`, and `PATH`, and asks you to type the file stem (`.byk.json` for an anonymous file). Non-terminal stdin, EOF, cancel, or a mismatch exits 1; piped input such as `echo y | byk ...` cannot bypass it.
+- **Real-terminal interactive confirmation**: execution is forced into interactive mode and starts with `! Current alias file is untrusted: <file path>`; after showing the command or plan, press `y` to run or `n` to cancel. A sequence alias lists its plan at the top level and every step still confirms on its own like ordinary interactive mode (each step also prints the untrusted notice). Non-terminal stdin or stderr, EOF, or cancel exits 1; piped input such as `echo y | byk ...` cannot bypass it.
 - **Remote imports are stamped**: a remote (`http(s)` URL, `github:`, `gitee:`) `clone` always writes `--untrust: true` and ignores the source value; a remote `merge` marks the target file untrusted. `clone --trust` / `merge --trust` skips that mark. A local `clone` copies the source mark (and `--trust` clears it); a local `merge` from an untrusted source marks the target when it actually adds aliases (`--trust` skips it, and an existing target mark is never cleared).
 - **Clear and restore**: `byk alias@name.trust` shows a summary, asks you to type the file stem (`--yes` skips), and removes the field; `byk alias@name.untrust` writes `true` back directly. `set` / `remove` / `merge` never remove the mark.
 - For untrusted files `preview` returns `untrusted: true` and omits `command` / `argv` / `sequence`; see [Preview](/docs/cli/preview).

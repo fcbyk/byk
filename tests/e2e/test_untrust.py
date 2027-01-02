@@ -186,29 +186,33 @@ def test_untrusted_alias_requires_a_real_terminal(runner):
     assert not marker.exists()
 
 
-def test_untrusted_alias_confirms_by_typing_the_file_stem(runner):
+def test_untrusted_alias_confirms_with_yes(runner):
     marker = runner.home / "ran.txt"
     runner.prepare_alias_json(
         "hello",
         {"--untrust": True, "--mode": "silent", "run": f"echo ran > {marker}"},
     )
 
-    result = runner.run_in_terminal("alias@hello", "run", keys=b"hello\r")
+    result = runner.run_in_terminal(
+        "alias@hello", "run", keys=b"y", wait_for=b"[y/n]"
+    )
 
     assert result.returncode == 0, result.stderr
     assert "untrusted" in result.stderr.lower()
-    assert "Type hello:" in plain(result.stderr)
+    assert "Current alias file is untrusted" in plain(result.stderr)
     assert marker.exists()
 
 
-def test_untrusted_alias_wrong_confirmation_cancels_with_failure(runner):
+def test_untrusted_alias_declining_cancels_with_failure(runner):
     marker = runner.home / "ran.txt"
     runner.prepare_alias_json(
         "hello",
         {"--untrust": True, "run": f"echo ran > {marker}"},
     )
 
-    result = runner.run_in_terminal("alias@hello", "run", keys=b"nope\r")
+    result = runner.run_in_terminal(
+        "alias@hello", "run", keys=b"n", wait_for=b"[y/n]"
+    )
 
     assert result.returncode == 1
     assert "Cancelled" in result.stderr
@@ -227,9 +231,36 @@ def test_untrusted_aliases_are_forced_interactive_per_definition_mode(runner):
     )
 
     for key in ("silent", "normal"):
-        result = runner.run_in_terminal("alias@hello", key, keys=b"hello\r")
+        result = runner.run_in_terminal(
+            "alias@hello", key, keys=b"y", wait_for=b"[y/n]"
+        )
         assert result.returncode == 0, (key, result.stderr)
-        assert "Type hello:" in plain(result.stderr), (key, result.stderr)
+        assert "untrusted" in result.stderr.lower(), (key, result.stderr)
+        assert marker.exists(), (key, result.stderr)
+
+
+def test_untrusted_sequence_confirms_each_step_with_yes(runner):
+    marker = runner.home / "seq.txt"
+    runner.prepare_alias_json(
+        "hello",
+        {
+            "--untrust": True,
+            "seq": [3, "one", "two"],
+            "one": f"echo one >> {marker}",
+            "two": f"echo two >> {marker}",
+        },
+    )
+
+    result = runner.run_in_terminal(
+        "alias@hello", "seq", keys=b"yyy", wait_for=b"[y/n]"
+    )
+
+    assert result.returncode == 0, result.stderr
+    # 顶层与每个子步骤都照交互模式各确认一次
+    assert plain(result.stderr).count("[y/n]") == 3, result.stderr
+    assert marker.read_text(encoding="utf-8").splitlines() == ["one", "two"]
+    # 每次执行别名都有不可信提示
+    assert plain(result.stderr).count("Current alias file is untrusted") == 3
 
 
 def test_trust_method_requires_confirmation_and_clears_mark(runner):

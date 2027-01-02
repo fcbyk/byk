@@ -25,7 +25,7 @@
           "type": "boolean"
         },
         "--untrust": {
-          "description": "仅文件根：为 true 时文件不可信——整份文件强制退出合并空间（子级 --private: false 也无法重新暴露），忽略所有 --mode，执行时要求真终端输入文件 stem 确认。远程 clone/merge 自动写入（--trust 跳过），用 `byk alias@文件名.trust` 清除、`.untrust` 写入。默认 false。",
+          "description": "仅文件根：为 true 时文件不可信——整份文件强制退出合并空间（子级 --private: false 也无法重新暴露），忽略所有 --mode，执行时强制在真终端交互确认（`y/n`）。远程 clone/merge 自动写入（--trust 跳过），用 `byk alias@文件名.trust` 清除、`.untrust` 写入。默认 false。",
           "type": "boolean",
           "default": false
         },

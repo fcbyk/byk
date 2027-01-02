@@ -223,7 +223,7 @@ fn confirm_execute() -> bool {
 }
 
 /// 顺序执行别名的计划展示：每行一个目标路径，与交互模板的 `~` 前缀一致。
-fn format_sequence_plan(paths: &[String]) -> String {
+pub(super) fn format_sequence_plan(paths: &[String]) -> String {
     paths
         .iter()
         .map(|path| format!("~ {}", path))
@@ -231,61 +231,12 @@ fn format_sequence_plan(paths: &[String]) -> String {
         .join("\n")
 }
 
-/// 不可信文件的二次确认所需上下文。
-pub(super) struct Gate<'a> {
-    pub(super) source_path: Option<&'a Path>,
-    pub(super) stem: &'a str,
-    pub(super) cwd: &'a Path,
-    pub(super) paths: &'a [String],
-    pub(super) source: &'a str,
-}
-
-fn confirm_gate(gate: Option<&Gate>, command: &str) -> bool {
-    let Some(gate) = gate else {
-        return confirm_execute();
-    };
-    let path = gate.source_path.unwrap_or_else(|| Path::new(gate.source));
-    let expected = if gate.stem.is_empty() {
-        ".byk.json"
-    } else {
-        gate.stem
-    };
-    let mut note = format!(
-        "{}: {}\n  {}: {}",
-        tr!("command", "命令"),
-        command,
-        tr!("cwd", "工作目录"),
-        gate.cwd.display()
-    );
-    if !gate.paths.is_empty() {
-        note.push_str(&format!("\n  PATH: {}", gate.paths.join(", ")));
+/// 交互模式最后的 `y/n` 确认；取消时打印提示并按不可信标记决定退出码。
+pub(super) fn confirm_or_cancel(untrusted: bool) {
+    if !confirm_execute() {
+        println!("{}", tr!("\nCancelled", "\n已取消"));
+        exit(if untrusted { 1 } else { 0 });
     }
-    eprintln!();
-    eprintln!(
-        "{}",
-        tr!(
-            "This alias file is marked untrusted. Run this command?",
-            "此别名文件被标记为不可信。要执行这条命令吗？"
-        )
-    );
-    eprintln!("  {}", path.display());
-    eprintln!("  {note}");
-    eprintln!();
-    eprint!("{}", trf!("  Type {}: ", "  输入 {}： ", expected));
-    let _ = io::stdout().flush();
-    let _ = io::stderr().flush();
-    let mut input = String::new();
-    match io::stdin().read_line(&mut input) {
-        Ok(0) | Err(_) => false,
-        Ok(_) => input.trim() == expected,
-    }
-}
-
-/// 顺序执行别名的整串确认：列出全部步骤，再询问一次是否执行。
-pub(super) fn confirm_sequence(paths: &[String], gate: Option<&Gate>) -> bool {
-    let plan = format_sequence_plan(paths);
-    println!("{}", plan);
-    confirm_gate(gate, &plan)
 }
 
 /// 读取一个按键；终端下关闭行缓冲与回显，管道下从 stdin 读一个字节。
@@ -382,7 +333,7 @@ pub(super) fn execute_interactive_exec_impl(
     working_dir: &Path,
     custom_paths: &[String],
     alias_stack: &str,
-    gate: Option<&Gate>,
+    untrusted: bool,
 ) -> ! {
     let mut rl = DefaultEditor::new().unwrap_or_else(|_| {
         eprintln!(
@@ -577,10 +528,7 @@ pub(super) fn execute_interactive_exec_impl(
 
     let argv = render_exec_argv(template, &values);
     println!("~ \x1b[1;32m{}\x1b[0m", join(&argv));
-    if !confirm_gate(gate, &join(&argv)) {
-        println!("{}", tr!("\nCancelled", "\n已取消"));
-        exit(u8::from(gate.is_some()) as i32);
-    }
+    confirm_or_cancel(untrusted);
     println!();
 
     run_exec(&argv, working_dir, custom_paths, alias_stack);
@@ -593,7 +541,7 @@ pub(super) fn execute_interactive_impl(
     working_dir: &Path,
     custom_paths: &[String],
     alias_stack: &str,
-    gate: Option<&Gate>,
+    untrusted: bool,
 ) -> ! {
     // 零占位符：模板不接受参数，多写的直接丢弃
     let no_placeholders = placeholders.is_empty();
@@ -619,10 +567,7 @@ pub(super) fn execute_interactive_impl(
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
         println!("~ \x1b[1;32m{}\x1b[0m", final_command);
 
-        if !confirm_gate(gate, &final_command) {
-            println!("{}", tr!("\nCancelled", "\n已取消"));
-            exit(u8::from(gate.is_some()) as i32);
-        }
+        confirm_or_cancel(untrusted);
         println!();
 
         run_command(&final_command, working_dir, custom_paths, alias_stack);
@@ -827,10 +772,7 @@ pub(super) fn execute_interactive_impl(
     };
 
     println!("~ \x1b[1;32m{}\x1b[0m", final_command);
-    if !confirm_gate(gate, &final_command) {
-        println!("{}", tr!("\nCancelled", "\n已取消"));
-        exit(u8::from(gate.is_some()) as i32);
-    }
+    confirm_or_cancel(untrusted);
     println!();
 
     run_command(&final_command, working_dir, custom_paths, alias_stack);
