@@ -20,13 +20,21 @@ mod runner;
 
 pub(crate) use prepare::{ResolvedCommand, prepare};
 
+/// 顺序别名每个目标的预解析结果：目标路径与解析出的命令（拿不到时为 `None`）。
+///
+/// 解析由 `alias` 层在进入执行层之前完成，执行层不反向依赖 `resolve`。
+pub struct SequenceStep {
+    pub path: String,
+    pub command: Option<Command>,
+}
+
 use self::placeholder::{collect_placeholders, resolve_exec_argv};
 
 use chain::{inherited_stack, push_identity};
 use environment::{absolutize_paths, resolve_runtime_paths};
 use interactive::{
     confirm_or_cancel, execute_interactive_exec_impl, execute_interactive_impl,
-    format_sequence_plan,
+    format_sequence_plan, sequence_plan,
 };
 use runner::{execute_direct_impl, run_exec, run_sequence};
 
@@ -36,7 +44,12 @@ use runner::{execute_direct_impl, run_exec, run_sequence};
 /// 入口先做调用链检查：允许同一别名重复进入，超过深度上限就报错退出，不把一行
 /// 配置笔误变成上千个进程的进程链。`silent` 也压不住这条错误——它本来就是用来
 /// 解释「命令为什么卡住」的。
-pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: &str) {
+pub fn execute_alias(
+    resolved: &ResolvedAlias,
+    args: &[String],
+    display_source: &str,
+    sequence_steps: &[SequenceStep],
+) {
     let definition = resolved.definition.clone();
 
     let chain = match push_identity(&inherited_stack(), display_source) {
@@ -142,9 +155,12 @@ pub fn execute_alias(resolved: &ResolvedAlias, args: &[String], display_source: 
         Command::Sequence(paths) => {
             if mode == Mode::Interactive {
                 // 整串确认：取消时一个目标都不跑（子进程自己的取消语义仍是继续下一步）
-                println!("{}", format_sequence_plan(&paths));
+                let plan = sequence_plan(&paths, sequence_steps);
+                println!("{}", format_sequence_plan(&plan));
                 confirm_or_cancel(untrusted);
                 println!();
+            } else if announce {
+                eprintln!("> {}", paths.join(", "));
             }
             run_sequence(&paths, &resolved.source, &alias_stack);
         }

@@ -2,11 +2,17 @@
 
 import json
 import os
+import re
 import sys
 
 import pytest
 
 PY = sys.executable
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def plain(text):
+    return ANSI.sub("", text)
 
 
 def test_sequence_runs_targets_in_order(runner):
@@ -182,7 +188,10 @@ def test_sequence_interactive_confirms_once_and_runs_all(runner):
 
     r = runner.run("all", input="y")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.startswith("~ first\n~ second\n")
+    assert r.stdout.startswith(
+        "\x1b[90m[first]\x1b[0m echo ran-first\n"
+        "\x1b[90m[second]\x1b[0m echo ran-second\n"
+    )
     assert r.stdout.count("Proceed?") == 1
     assert r.stdout.endswith("ran-first\nran-second\n")
 
@@ -199,11 +208,50 @@ def test_sequence_interactive_cancel_skips_all_targets(runner):
 
     r = runner.run("all", input="n")
     assert r.returncode == 0, r.stderr
-    assert r.stdout.startswith("~ first\n~ second\n")
+    assert r.stdout.startswith(
+        "\x1b[90m[first]\x1b[0m echo ran-first\n"
+        "\x1b[90m[second]\x1b[0m echo ran-second\n"
+    )
     assert r.stdout.count("Proceed?") == 1
     assert "Cancelled" in r.stdout
-    assert "ran-first" not in r.stdout
-    assert "ran-second" not in r.stdout
+    executed = plain(r.stdout).splitlines()
+    assert "ran-first" not in executed
+    assert "ran-second" not in executed
+
+
+def test_sequence_plan_printed_in_normal_mode(runner):
+    runner.prepare_alias_json(
+        "seqplan",
+        {
+            "lint": "echo lint",
+            "fmt": "echo fmt",
+            "all": [2, "lint", "fmt"],
+        },
+    )
+
+    r = runner.run("all", tty_stderr=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "lint\nfmt\n"
+    assert "> lint, fmt\n" in r.stderr
+    assert "\x1b[90m[" not in r.stderr
+
+
+def test_sequence_plan_shows_interactive_target_template(runner):
+    runner.prepare_alias_json(
+        "seqtpl",
+        {
+            "ask": {"--cmd": "echo {name}", "--mode": "interactive"},
+            "all": {"--cmd": [2, "ask"], "--mode": "interactive"},
+        },
+    )
+
+    r = runner.run("all", input="n")
+    assert r.returncode == 0, r.stderr
+    # 交互目标还没填占位符，计划里显示带高亮的模板
+    assert (
+        "\x1b[90m[ask]\x1b[0m echo \x1b[33m{name}\x1b[0m\n" in r.stdout
+    )
+    assert "Cancelled" in r.stdout
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows 裸名查找只补 .exe")

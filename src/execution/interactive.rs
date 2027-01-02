@@ -6,12 +6,14 @@ use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::process::exit;
 
+use super::SequenceStep;
 use super::placeholder::{
     ExecValue, collect_exec_placeholders, collect_placeholders, expand_nested_exec,
     parse_alias_arguments_with_mapping, render_exec_argv, split_ternary,
 };
 use super::runner::{run_command, run_exec};
 use crate::i18n::{tr, trf};
+use crate::model::Command;
 use crate::utils::quote::{join, quote};
 
 /// 判断占位符是否为具名占位符 `{xxx}`（单层花括号，不含 ?）。
@@ -141,12 +143,17 @@ pub(super) fn pre_fill_from_cli(
 /// 显示带高亮占位符的命令模板。
 pub(super) fn display_interactive_template(command: &str, placeholders: &[String]) {
     let raw = crate::utils::display::escape_for_display(command);
-    let mut display = raw.clone();
+    println!("- {}", color_placeholders(&raw, placeholders));
+}
+
+/// 给模板里的占位符加黄色高亮；外围文本原样保留。
+pub(super) fn color_placeholders(text: &str, placeholders: &[String]) -> String {
+    let mut display = text.to_string();
     for ph in placeholders {
         let colored = format!("\x1b[33m{}\x1b[0m", ph);
         display = display.replace(ph.as_str(), &colored);
     }
-    println!("~ {}", display);
+    display
 }
 
 /// 读一行输入；读不到（无终端/EOF）按取消处理。
@@ -222,13 +229,52 @@ fn confirm_execute() -> bool {
     }
 }
 
-/// 顺序执行别名的计划展示：每行一个目标路径，与交互模板的 `~` 前缀一致。
-pub(super) fn format_sequence_plan(paths: &[String]) -> String {
-    paths
+/// 顺序执行计划的一步：目标别名路径与将要执行的命令（模板，占位符已高亮）。
+pub(super) struct SequencePlanEntry {
+    pub path: String,
+    pub command: Option<String>,
+}
+
+/// 顺序执行别名的计划展示：每步一行 `[key] 命令`，key 灰阶弱化，命令保持可读。
+pub(super) fn format_sequence_plan(entries: &[SequencePlanEntry]) -> String {
+    entries
         .iter()
-        .map(|path| format!("~ {}", path))
+        .map(|entry| match &entry.command {
+            Some(command) => format!("\x1b[90m[{}]\x1b[0m {}", entry.path, command),
+            None => format!("\x1b[90m[{}]\x1b[0m", entry.path),
+        })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// 把预解析的目标命令渲染成计划条目；找不到命令的步骤只列路径。
+pub(super) fn sequence_plan(paths: &[String], steps: &[SequenceStep]) -> Vec<SequencePlanEntry> {
+    paths
+        .iter()
+        .map(|path| {
+            let command = steps
+                .iter()
+                .find(|step| step.path == *path)
+                .and_then(|step| step.command.as_ref())
+                .and_then(plan_command);
+            SequencePlanEntry {
+                path: path.clone(),
+                command,
+            }
+        })
+        .collect()
+}
+
+/// 目标别名的命令预览：占位符保留模板并高亮，顺序别名嵌套时不出命令。
+fn plan_command(command: &Command) -> Option<String> {
+    match command {
+        Command::Shell(text) => Some(color_placeholders(text, &collect_placeholders(text))),
+        Command::Exec(argv) => {
+            let placeholders = collect_exec_placeholders(argv);
+            Some(color_placeholders(&join(argv), &placeholders))
+        }
+        Command::Sequence(_) => None,
+    }
 }
 
 /// 交互模式最后的 `y/n` 确认；取消时打印提示并按不可信标记决定退出码。
@@ -527,7 +573,7 @@ pub(super) fn execute_interactive_exec_impl(
     }
 
     let argv = render_exec_argv(template, &values);
-    println!("~ \x1b[1;32m{}\x1b[0m", join(&argv));
+    println!("- \x1b[1;32m{}\x1b[0m", join(&argv));
     confirm_or_cancel(untrusted);
     println!();
 
@@ -565,7 +611,7 @@ pub(super) fn execute_interactive_impl(
 
     if no_placeholders {
         let (final_command, _) = parse_alias_arguments_with_mapping(command, cli_args, &[]);
-        println!("~ \x1b[1;32m{}\x1b[0m", final_command);
+        println!("- \x1b[1;32m{}\x1b[0m", final_command);
 
         confirm_or_cancel(untrusted);
         println!();
@@ -771,7 +817,7 @@ pub(super) fn execute_interactive_impl(
         parse_alias_arguments_with_mapping(&cmd, &all_args, &pre_consumed).0
     };
 
-    println!("~ \x1b[1;32m{}\x1b[0m", final_command);
+    println!("- \x1b[1;32m{}\x1b[0m", final_command);
     confirm_or_cancel(untrusted);
     println!();
 
@@ -784,9 +830,29 @@ mod tests {
 
     #[test]
     fn sequence_plan_lists_each_target() {
-        let plan =
-            format_sequence_plan(&["git.查看本地标签".to_string(), "dev.fmt-check".to_string()]);
-        assert_eq!(plan, "~ git.查看本地标签\n~ dev.fmt-check");
+        let plan = format_sequence_plan(&[
+            SequencePlanEntry {
+                path: "git.查看本地标签".to_string(),
+                command: Some("git tag -l".to_string()),
+            },
+            SequencePlanEntry {
+                path: "dev.fmt-check".to_string(),
+                command: Some("cargo fmt --check".to_string()),
+            },
+        ]);
+        assert_eq!(
+            plan,
+            "\x1b[90m[git.查看本地标签]\x1b[0m git tag -l\n\x1b[90m[dev.fmt-check]\x1b[0m cargo fmt --check"
+        );
+    }
+
+    #[test]
+    fn sequence_plan_skips_missing_command_line() {
+        let plan = format_sequence_plan(&[SequencePlanEntry {
+            path: "dev.lint".to_string(),
+            command: None,
+        }]);
+        assert_eq!(plan, "\x1b[90m[dev.lint]\x1b[0m");
     }
 
     #[test]
