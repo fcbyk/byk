@@ -81,7 +81,11 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
         Verb::Init => init::run(scope, stem, args, layout)
             .map(|path| eprintln!("{}", trf!("Created {}", "已创建 {}", path.display()))),
         Verb::Destroy => destroy::run(scope, stem, args, layout).map(|outcome| match outcome {
-            destroy::Outcome::Removed { path, symlink } => {
+            destroy::Outcome::Removed {
+                path,
+                symlink,
+                deps,
+            } => {
                 if symlink {
                     eprintln!(
                         "{}",
@@ -89,6 +93,16 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                     );
                 } else {
                     eprintln!("{}", trf!("Removed {}", "已移除 {}", path.display()));
+                }
+                if let Some(deps) = deps {
+                    eprintln!(
+                        "{}",
+                        trf!(
+                            "Removed dependency directory {}",
+                            "已删除依赖目录 {}",
+                            deps.display()
+                        )
+                    );
                 }
             }
             destroy::Outcome::Cancelled => {
@@ -153,7 +167,7 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
         Verb::Path => {
             path::run(scope, stem, args, layout).and_then(|text| write_stdout(text.as_bytes()))
         }
-        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to, _)| {
+        Verb::Rename => rename::run(scope, stem, args, layout).map(|(from, to, _, deps)| {
             eprintln!(
                 "{}",
                 trf!(
@@ -162,7 +176,17 @@ fn dispatch(command: &Invocation, layout: &PathLayout) -> Result<(), String> {
                     from.display(),
                     to.display()
                 )
-            )
+            );
+            if let Some(deps) = deps {
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "Moved dependency directory {}",
+                        "已移动依赖目录 {}",
+                        deps.display()
+                    )
+                );
+            }
         }),
         Verb::Clone => clone::run(scope, stem, args, layout),
         Verb::Merge => merge::run(scope, stem, args, layout),

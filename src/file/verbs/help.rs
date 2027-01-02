@@ -258,7 +258,7 @@ mod tests {
         ));
         assert!(text.contains("Methods:\n"));
         assert!(text.contains("  init     Create this alias file\n"));
-        assert!(text.contains("  destroy  Delete this alias file\n"));
+        assert!(text.contains("  destroy  Delete this alias file and its dependency directory\n"));
         assert!(text.contains("  clear    Reset this alias file to an empty object\n"));
         assert!(text.contains("  set      Create or update an alias\n"));
         assert!(text.contains("  remove   Remove an alias or group\n"));

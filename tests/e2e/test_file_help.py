@@ -25,7 +25,7 @@ def test_file_home_matches_main_help_layout(runner):
     assert lines[5] == ""
     assert lines[6] == "Methods:"
     assert "  init     Create this alias file" in lines
-    assert "  destroy  Delete this alias file" in lines
+    assert "  destroy  Delete this alias file and its dependency directory" in lines
     assert "  clear    Reset this alias file to an empty object" in lines
     assert "  set      Create or update an alias" in lines
     assert "  remove   Remove an alias or group" in lines

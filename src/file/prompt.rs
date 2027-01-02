@@ -69,6 +69,35 @@ pub(crate) fn confirm_word(
     }
     eprintln!();
 
+    ask_confirmation(expected)
+}
+
+/// 多目标确认：每个目标一行（路径 + 可选的暗色内联注释），输入 stem 确认。
+pub(crate) fn confirm_targets(
+    targets: &[(&Path, Option<String>)],
+    stem: &str,
+    title: &str,
+) -> Result<Confirmation, String> {
+    eprintln!();
+    eprintln!("{}", title.yellow());
+    for (path, note) in targets {
+        if let Some(note) = note {
+            eprintln!(
+                "  {}  {}",
+                path.display().to_string().dimmed(),
+                note.dimmed()
+            );
+        } else {
+            eprintln!("  {}", path.display().to_string().dimmed());
+        }
+    }
+    eprintln!();
+
+    ask_confirmation(confirm_token(stem))
+}
+
+/// 目标展示之后的公共流程：读取确认词并比对。
+fn ask_confirmation(expected: &str) -> Result<Confirmation, String> {
     let plain = trf!("  Type {}: ", "  输入 {}： ", expected);
     let colored = trf!(
         "  {} {}: ",

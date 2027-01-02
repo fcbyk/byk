@@ -57,8 +57,8 @@ pub(crate) const VERBS: &[VerbInfo] = &[
         name: "destroy",
         verb: Verb::Destroy,
         description: Text {
-            en: "Delete this alias file",
-            zh: "删除这个别名文件",
+            en: "Delete this alias file and its dependency directory",
+            zh: "删除这个别名文件及依赖目录",
         },
         usage: Text::new("", ""),
     },
@@ -381,7 +381,10 @@ mod tests {
     #[test]
     fn describe_file_verbs() {
         assert_eq!(describe_verb("init"), Some("Create this alias file"));
-        assert_eq!(describe_verb("destroy"), Some("Delete this alias file"));
+        assert_eq!(
+            describe_verb("destroy"),
+            Some("Delete this alias file and its dependency directory")
+        );
         assert_eq!(
             describe_verb("clear"),
             Some("Reset this alias file to an empty object")

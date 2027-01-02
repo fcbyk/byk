@@ -29,7 +29,7 @@ mod imp {
     use crate::i18n::{tr, trf};
     use std::fs;
     use std::io;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use crate::file::io::path::{not_found_message, resolve_target};
     use crate::file::io::summary;
@@ -38,10 +38,16 @@ mod imp {
     use crate::file::prompt::Confirmation;
     use crate::model::PathLayout;
     use crate::model::Scope;
+    use crate::resolve::deps_dir;
 
     #[derive(Debug)]
     pub(crate) enum Outcome {
-        Removed { path: PathBuf, symlink: bool },
+        Removed {
+            path: PathBuf,
+            symlink: bool,
+            /// 一并删除的依赖目录；链接文件与符号链接没有（依赖属于目标）。
+            deps: Option<PathBuf>,
+        },
         Cancelled,
         Mismatch,
     }
@@ -79,17 +85,30 @@ mod imp {
 
         let symlink = metadata.file_type().is_symlink();
 
+        // 链接文件（符号链接或 JSON 链接）的依赖属于目标，不在这里处理。
+        let link = matches!(summary::summarize(&target), ContentSummary::Link);
+        let deps = if symlink || link {
+            None
+        } else {
+            deps_dir(&target).filter(|path| fs::symlink_metadata(path).is_ok())
+        };
+
         if !yes {
             prompt::require_tty(&target, "remove")?;
 
-            let (title, note) = if symlink {
+            let (title, targets) = if symlink {
                 (
                     tr!("This will remove the symlink:", "这将移除符号链接："),
-                    tr!(
-                        "(the link target will not be touched)",
-                        "（不会改动链接目标）"
-                    )
-                    .to_string(),
+                    vec![(
+                        target.as_path(),
+                        Some(
+                            tr!(
+                                "(the link target will not be touched)",
+                                "（不会改动链接目标）"
+                            )
+                            .to_string(),
+                        ),
+                    )],
                 )
             } else {
                 let note = match summary::summarize(&target) {
@@ -104,9 +123,20 @@ mod imp {
                         tr!("(alias count unavailable)", "（无法统计别名数量）").to_string()
                     }
                 };
-                (tr!("This will permanently remove:", "这将永久删除："), note)
+                let mut targets: Vec<(&Path, Option<String>)> =
+                    vec![(target.as_path(), Some(note))];
+                if let Some(deps) = &deps {
+                    targets.push((
+                        deps.as_path(),
+                        Some(tr!("(dependency directory)", "（依赖目录）").to_string()),
+                    ));
+                }
+                (
+                    tr!("This will permanently remove:", "这将永久删除："),
+                    targets,
+                )
             };
-            match prompt::confirm(&target, stem, title, Some(&note))? {
+            match prompt::confirm_targets(&targets, stem, title)? {
                 Confirmation::Confirmed => {}
                 Confirmation::Cancelled => return Ok(Outcome::Cancelled),
                 Confirmation::Mismatch => return Ok(Outcome::Mismatch),
@@ -122,9 +152,25 @@ mod imp {
             )
         })?;
 
+        if let Some(deps) = &deps {
+            let result = match fs::symlink_metadata(deps) {
+                Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(deps),
+                _ => fs::remove_file(deps),
+            };
+            result.map_err(|e| {
+                trf!(
+                    "Failed to remove {}: {}",
+                    "删除 {} 失败：{}",
+                    deps.display(),
+                    e
+                )
+            })?;
+        }
+
         Ok(Outcome::Removed {
             path: target,
             symlink,
+            deps,
         })
     }
 
@@ -151,6 +197,39 @@ mod imp {
 
             assert!(matches!(outcome, Outcome::Removed { symlink: false, .. }));
             assert!(!path.exists());
+        }
+
+        #[test]
+        fn run_with_yes_removes_the_deps_directory_too() {
+            let temp = tempfile::tempdir().unwrap();
+            let layout = test_layout(&temp);
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join("ops.byk.json");
+            fs::write(&path, "{}").unwrap();
+            let deps = layout.alias_dir().join(".byk_deps").join("ops");
+            fs::create_dir_all(&deps).unwrap();
+
+            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+
+            let Outcome::Removed { deps: removed, .. } = outcome else {
+                panic!("expected Removed, got {outcome:?}");
+            };
+            assert_eq!(removed.as_deref(), Some(deps.as_path()));
+            assert!(!path.exists());
+            assert!(!deps.exists());
+        }
+
+        #[test]
+        fn run_without_a_deps_directory_reports_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let layout = test_layout(&temp);
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let path = layout.alias_dir().join("ops.byk.json");
+            fs::write(&path, "{}").unwrap();
+
+            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+
+            assert!(matches!(outcome, Outcome::Removed { deps: None, .. }));
         }
 
         #[test]
@@ -191,9 +270,37 @@ mod imp {
 
             let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
 
-            assert!(matches!(outcome, Outcome::Removed { symlink: true, .. }));
+            assert!(matches!(
+                outcome,
+                Outcome::Removed {
+                    symlink: true,
+                    deps: None,
+                    ..
+                }
+            ));
             assert!(fs::symlink_metadata(&link).is_err());
             assert!(real.exists());
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn symlink_deps_belong_to_the_target_and_stay() {
+            use std::os::unix::fs::symlink;
+
+            let temp = tempfile::tempdir().unwrap();
+            let layout = test_layout(&temp);
+            fs::create_dir_all(layout.alias_dir()).unwrap();
+            let real = temp.path().join("real.byk.json");
+            fs::write(&real, "{}").unwrap();
+            let link = layout.alias_dir().join("ops.byk.json");
+            symlink(&real, &link).unwrap();
+            let deps = layout.alias_dir().join(".byk_deps").join("ops");
+            fs::create_dir_all(&deps).unwrap();
+
+            let outcome = apply(&Scope::Alias, "ops", true, &layout).unwrap();
+
+            assert!(matches!(outcome, Outcome::Removed { deps: None, .. }));
+            assert!(deps.exists());
         }
     }
 }

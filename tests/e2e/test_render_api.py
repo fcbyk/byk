@@ -297,7 +297,7 @@ def test_api_complete_with_descriptions_file_methods(runner):
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == [
         "alias@ops.init\tCreate this alias file",
-        "alias@ops.destroy\tDelete this alias file",
+        "alias@ops.destroy\tDelete this alias file and its dependency directory",
         "alias@ops.clear\tReset this alias file to an empty object",
         "alias@ops.set\tCreate or update an alias",
         "alias@ops.remove\tRemove an alias or group",

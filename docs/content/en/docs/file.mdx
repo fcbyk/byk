@@ -81,6 +81,8 @@ byk alias@ops.destroy --yes # skip confirmation
 
 - Deletes the addressed file. Interactive confirmation asks you to type the file name; non-TTY environments must pass `--yes`.
 - A symlink removes only the link itself, leaving its target untouched; directories are refused.
+- The dependency directory `.byk_deps/<stem>` is removed with the file when it exists: it is listed in the confirmation prompt and deleted on confirm; `--yes` deletes it directly.
+- Link files and symlinks keep their dependencies with the target file; `destroy` does not touch them.
 
 ### `clear`
 
@@ -184,7 +186,8 @@ byk alias@ops.rename tools
 
 - Renames within the same domain (`work@` only affects the current directory, `alias@` only the alias one).
 - The new name follows the same file-name rules; an existing target is refused.
-- For a link file, only the link file is renamed; its target is untouched.
+- The dependency directory follows: when `.byk_deps/<old>` exists it is renamed to `.byk_deps/<new>`; an existing target dependency directory is refused and the file stays put.
+- For a link file, only the link file is renamed; its target is untouched, and the dependencies stay with the target.
 
 ### `--help` / `-h`
 

@@ -15,6 +15,7 @@ mod validate;
 mod vars;
 
 pub use crate::model::to_alias_definition;
+pub(crate) use deps_dir::deps_dir;
 pub use diagnostic::{Diagnostic, DiagnosticReport, Level};
 pub(crate) use format::{
     filter_invalid_keys, is_alias_value, is_command_array, is_meta_object, is_meta_only,
